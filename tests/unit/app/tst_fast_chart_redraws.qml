@@ -102,7 +102,12 @@ Item {
             });
             verify(chart !== null, "Chart acceptance creates the production scan view");
             chart.shown = true;
-            tryCompare(chart.scan, "loaded", count, 8000, "Every independently generated pattern is loaded before observing placement");
+            tryCompare(chart.scan, "count", count, 8000, "The index includes each independently generated pattern");
+            if (count < 324)
+                tryCompare(chart.scan, "loaded", count, 8000, "Every pattern in the small scan loads before measuring its drawing");
+            else
+                tryVerify(() => chart.scan.loaded > 0 && chart.scan.pending === 0, 8000,
+                          "ADR-0102: the dense scan loads the patterns needed by its visible stack");
             settled(chart);
         }
         function named(name) {
@@ -210,11 +215,36 @@ Item {
                 closeEnough(axes.axisY.max, 1, "The unzoomed Stacked axis ends at one plot share");
                 for (let i = 0; i < data.n; ++i) {
                     closeEnough(layer.rowOf(i), margin + i * share * plotShare / data.n, "Every baseline obeys the spacing rule with a half-em plot margin");
-                    closeEnough(layer.peakOf(i) - layer.rowOf(i), height, "Each equal triangle has the independently specified spacing height");
-                    if (step === 4 && i > 0)
-                        verify(layer.peakOf(i - 1) <= layer.rowOf(i) + .00001, "Separate leaves adjacent traces nonoverlapping");
                 }
-                closeEnough(layer.peakOf(data.n - 1), 1 - margin, "The complete stack leaves a half-em clear above its highest peak");
+                function checkPeaks(from, to) {
+                    for (let i = from; i < to; ++i) {
+                        closeEnough(layer.peakOf(i) - layer.rowOf(i), height, "Each drawn triangle has the independently specified spacing height");
+                        if (step === 4 && i + 1 < data.n)
+                            verify(layer.peakOf(i) <= layer.rowOf(i + 1) + .00001, "Separate leaves adjacent traces nonoverlapping");
+                    }
+                }
+                if (data.n < 324) {
+                    checkPeaks(0, data.n);
+                    closeEnough(layer.peakOf(data.n - 1), 1 - margin, "The complete stack leaves a half-em clear above its highest peak");
+                    continue;
+                }
+                tryVerify(() => chart.scan.pending === 0 && Number.isFinite(layer.peakOf(0)), 8000,
+                          "The dense layout has finished drawing its first curve at this spacing");
+                for (let i = 0; i < data.n; ++i)
+                    if (Number.isFinite(layer.peakOf(i)))
+                        checkPeaks(i, i + 1);
+                if (step !== 4)
+                    continue;
+                // The renderer caps unzoomed drawing. View every group of separate traces so all of their peaks are checked.
+                for (let first = 0; first < data.n; first += 24) {
+                    const end = Math.min(first + 24, data.n);
+                    chart.zoomY = [margin + plotShare * first / data.n, margin + plotShare * end / data.n];
+                    tryVerify(() => axes.axisY.min === chart.zoomY[0] && axes.axisY.max === chart.zoomY[1]
+                                  && chart.scan.pending === 0 && Array.from({ length: end - first }, (_, i) => layer.peakOf(first + i)).every(Number.isFinite),
+                              8000, "Every pattern in the selected span loads and draws its peak: " + first + " to " + (end - 1));
+                    checkPeaks(first, end);
+                }
+                closeEnough(layer.peakOf(data.n - 1), 1 - margin, "The final visible group leaves a half-em clear above the highest peak");
             }
         }
 
@@ -243,23 +273,25 @@ Item {
             chart.zoomY = [0, .25];
             settled(chart);
             const axes = named("axes"), pointer = named("pointer"), layer = named("layer");
-            closeEnough(axes.axisY.min, 0, "Fixed-height stack starts at its default lower viewport");
-            closeEnough(axes.axisY.max, .25, "Zoomed stack starts with one plot-height viewport");
-            for (let step = 0; step < 35; ++step)
-                mouseWheel(pointer, pointer.width / 2, pointer.height / 2, 0, 120);
-            settled(chart);
-            closeEnough(axes.axisY.min, .75, "Real wheel input reaches the independently computed top viewport of twelve half-height traces");
-            closeEnough(axes.axisY.max, 1, "The complete fixed-height stack is reachable beyond zero to one");
-            closeEnough(layer.peakOf(11) - layer.rowOf(11), 1 / 12, "Wheel scrolling preserves the last trace's specified relative height");
+            tryVerify(() => axes.axisY.min === 0 && axes.axisY.max === .25, 2000,
+                      "The zoom animation settles at the lower quarter before wheel input");
+            function scrollTo(direction, bottom) {
+                for (let step = 0; step < 35 && Math.abs(axes.axisY.min - bottom) >= 1e-6; ++step) {
+                    mouseWheel(pointer, pointer.width / 2, pointer.height / 2, 0, direction * 120);
+                    tryVerify(() => axes.axisY.min === chart.zoomY[0] && axes.axisY.max === chart.zoomY[1], 2000,
+                              "Each wheel movement settles before sending another one");
+                }
+                closeEnough(axes.axisY.min, bottom, "Wheel input reaches the end of the stack");
+                closeEnough(axes.axisY.max - axes.axisY.min, .25, "Wheel input preserves a quarter-height viewport");
+            }
+            scrollTo(1, .75);
+            const margin = chart.em / (2 * layer.height), plotShare = 1 - 2 * margin;
+            closeEnough(layer.peakOf(11) - layer.rowOf(11), plotShare / 12, "Wheel scrolling preserves the last trace's specified height inside the plot margins");
             const x = (25 - axes.axisX.min) / (axes.axisX.max - axes.axisX.min) * pointer.width;
-            const y = (axes.axisY.max - (11.5 / 12)) / (axes.axisY.max - axes.axisY.min) * pointer.height;
+            const y = (axes.axisY.max - (margin + plotShare * 11.5 / 12)) / (axes.axisY.max - axes.axisY.min) * pointer.height;
             mouseClick(pointer, x, y);
             tryCompare(Session.project, "currentExperimentIndex", 11, 1500, "The last independently placed triangle is selectable by real pointer input after wheel scrolling");
-            for (let step = 0; step < 35; ++step)
-                mouseWheel(pointer, pointer.width / 2, pointer.height / 2, 0, -120);
-            settled(chart);
-            closeEnough(axes.axisY.min, 0, "Reverse wheel input returns to the first trace without losing the stack's lower end");
-            closeEnough(axes.axisY.max, .25, "Wheel navigation preserves the viewport span in both directions");
+            scrollTo(-1, 0);
         }
         function test_joint_exclusions_follow_placement_data() {
             return ["gpu", "software"].map(renderer => ({
@@ -314,11 +346,14 @@ Item {
                     return String(image.pixel(Math.floor(at.x * image.width / chart.width), Math.floor(at.y * image.height / chart.height)));
                 };
                 settled(chart);
+                tryVerify(() => axes.axisY.min === -.1 && axes.axisY.max === 1.1, 2000,
+                          "The enlarged range settles before sampling excluded pixels");
                 const full = grabImage(chart);
+                const margin = chart.em / (2 * layer.height), plotShare = 1 - 2 * margin;
                 for (let row = 0; row < 2; ++row) {
                     const x = (bands[row][0] + bands[row][1]) / 2;
                     const plainX = row === 0 ? bands[row][0] - 100 : bands[row][1] + 100;
-                    const span = placement.spans[row];
+                    const span = placement.spans[row].map(value => margin + plotShare * value);
                     for (const y of [span[0] + .035, (span[0] + span[1]) / 2, span[1] - .035])
                         compare(sample(full, x, y), sample(full, plainX, y), "Stacked excluded ranges never tint the empty vertical span above the curve");
                     let dimmed = false;
@@ -556,12 +591,15 @@ Item {
             tryVerify(() => Math.abs(win.width - requested) <= 1, 2000, "Toolbar geometry uses the actual supported minimum, middle or wide application width");
             tryVerify(() => pageReady(data.page), 3000, "The actual chart page reaches its viewport after application resize");
             settled(chart);
-            let previous = "", stable = 0;
+            const toolbar = findChild(chart, targetName + ".toolbar");
+            verify(toolbar !== null, "The active chart owns its actual control row");
+            let selector = null, previous = "", stable = 0;
             tryVerify(() => {
-                const selector = Ui.control(Probe, win, "mainArea.blocks");
-                if (!selector)
+                selector = Ui.find(body, "mainArea.blockSelectorRow");
+                if (!selector || toolbar.units.length === 0)
                     return false;
-                const geometry = [selector, chart].concat(controls(chart)).map(item => {
+                const items = toolbar.units.map(unit => unit.item);
+                const geometry = [selector, chart, toolbar].concat(items).map(item => {
                     const point = item.mapToItem(win.contentItem, 0, 0);
                     return [point.x, point.y, item.width, item.height].map(value => Math.round(value * 10) / 10);
                 });
@@ -569,53 +607,44 @@ Item {
                 stable = current === previous ? stable + 1 : 0;
                 previous = current;
                 return stable >= 3;
-            }, 4000, "The selector and toolbar finish their independent geometry animations before their centres are compared");
-            const items = controls(chart).filter(item => String(item.objectName).includes("toolbar."));
-            verify(items.length >= 6, "Toolbar grouping observes all production controls, including selectors and buttons; observed=" + JSON.stringify(items.map(item => item.objectName)));
-            const lines = {};
-            for (const item of items) {
-                const point = item.mapToItem(chart, 0, 0), y = Math.round(point.y);
-                if (!lines[y])
-                    lines[y] = [];
-                lines[y].push({
-                    left: point.x,
-                    right: point.x + item.width,
-                    combo: combo(item)
-                });
-                verify(point.x >= 0 && point.x + item.width <= chart.width + 1, "Every whole toolbar control stays inside the chart");
+            }, 4000, "The full block selector and actual toolbar finish moving after the resize");
+            const items = toolbar.units.map(unit => unit.item).filter(item => item.visible);
+            verify(items.length >= 6, "Toolbar acceptance observes the chart's selectors and actions");
+            const overflow = Array.from(toolbar.overflow);
+            const more = findChild(toolbar, toolbar.objectName + ".more");
+            verify(more !== null, "The live toolbar owns its More action");
+            compare(more.visible, overflow.length > 0, "More is shown exactly when the controls leave the row");
+            const shown = items.filter(item => !overflow.includes(item));
+            if (more.visible)
+                shown.push(more);
+            const handles = shown.map(item => {
+                const point = item.mapToItem(chart, 0, 0);
+                verify(Ui.exposed(item) && point.x >= 0 && point.x + item.width <= chart.width + 1,
+                       "Every control left in the row is exposed and wholly inside the chart: " + item.objectName);
+                return { left: point.x, right: point.x + item.width, y: Math.round(point.y) };
+            });
+            compare(new Set(handles.map(item => item.y)).size, 1, "ADR-0090 places the shown controls on one line");
+            const left = Math.min(...handles.map(item => item.left)), right = Math.max(...handles.map(item => item.right));
+            const availableLeft = selector.mapToItem(chart, selector.sharesRow ? selector.width + selector.margin : 0, 0).x;
+            const availableRight = selector.mapToItem(chart, selector.rowRoom, 0).x;
+            if (data.width === 1200)
+                verify(overflow.every(item => item.toolbarInMore === true), "The wide view has room for every control configured for the row");
+            if (overflow.length > 0) {
+                verify(overflow.every(item => !Ui.exposed(item)), "Overflow controls leave the chart row completely");
+                Ui.click(test, Probe, win, more.objectName, true);
+                const popup = findChild(toolbar, more.objectName + ".popup");
+                verify(popup !== null, "The actual More input owns the chart's popup");
+                tryCompare(popup, "opened", true, 2000, "The toolbar's More popup opens by pointer input");
+                for (const original of overflow) {
+                    const entry = findChild(popup.contentItem, original.objectName + ".overflow");
+                    verify(entry !== null && Ui.exposed(entry), "The open popup exposes the displaced control: " + original.objectName);
+                    compare(entry.enabled, original.enabled, "An overflow copy has its control's enabled state");
+                }
+                popup.close();
+                tryCompare(popup, "visible", false, 2000, "The toolbar popup releases the chart before the next case");
             }
-            const ys = Object.keys(lines).map(Number).sort((a, b) => a - b);
-            if (ys.length > 1) {
-                for (const y of ys.slice(0, -1))
-                    verify(lines[y].every(item => item.combo), "Every wrapped line above the last contains only comboboxes");
-                verify(lines[ys[ys.length - 1]].every(item => !item.combo), "Wrapped buttons occupy the final line below every combobox");
-            }
-            tryVerify(() => Ui.control(Probe, win, "mainArea.blocks") !== null, 3000, "The actual dataset selector reaches its settled viewport after application resize");
-            const selector = Ui.control(Probe, win, "mainArea.blocks");
-            verify(selector !== null && selector.width > 0, "Every chart toolbar has its actual visible dataset selector line above it");
-            const centre = selector.mapToItem(chart, selector.width / 2, 0).x;
-            for (const y of ys) {
-                const row = lines[y];
-                const left = Math.min(...row.map(item => item.left)), right = Math.max(...row.map(item => item.right));
-                console.log("TOOLBAR_CENTRE " + JSON.stringify({
-                    page: data.page,
-                    mode: data.mode,
-                    windowWidth: win.width,
-                    chartWidth: chart.width,
-                    line: [left, right],
-                    actual: (left + right) / 2,
-                    selector: centre
-                }));
-                verify(Math.abs((left + right) / 2 - centre) <= 1, "Every actual toolbar line shares the dataset selector line's horizontal centre; actual=" + (left + right) / 2 + "; selector=" + centre);
-            }
-            if (data.width === 1200) {
-                const conservativeRoom = items.reduce((sum, item) => sum + item.width, 0) + (items.length + 1) * Math.max(AppSizes.toolbarSpacing, Style.Sizes.fontPixelSize);
-                verify(chart.width - 2 * AppSizes.mainAreaMargin >= conservativeRoom, "The wide-window scenario leaves actual chart room for every control and its spacing before requiring one line");
-                compare(ys.length, 1, "A chart with room for all controls puts them on one centred line");
-            }
-            const comboWidth = items.filter(combo).reduce((sum, item) => sum + item.width, 0);
-            if (comboWidth > chart.width - 2 * AppSizes.mainAreaMargin)
-                verify(ys.length >= 3, "Comboboxes that physically cannot fit together wrap onto multiple lines above the buttons");
+            verify(Math.abs((left + right) / 2 - (availableLeft + availableRight) / 2) <= 1,
+                   "The toolbar is centred in its part of the full selector span: " + JSON.stringify({left, right, availableLeft, availableRight}));
         }
         function test_cache_and_pacing_data() {
             return ["stacked", "map"].map(mode => ({
