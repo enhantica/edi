@@ -1910,7 +1910,7 @@ private slots:
         QTest::newRow("sc-neut-cwl_cosio-heidi") << false << true << true;
         QTest::newRow("pd-neut-cwl_lbco-hrpt") << false << true << false;
         QTest::newRow("pd-neut-cwl_cosio-d20_2k") << false << true << true;
-        QTest::newRow("pd-neut-cwl_y2o3-spodi") << false << true << false;
+        QTest::newRow("pd-neut-cwl_y2o3-spodi") << false << true << true;
         QTest::newRow("pd-neut-tof_si-sepd") << false << true << true;
     }
     // Between two fits of a shown Auto fit a value changes only by the Undo or by being typed.
