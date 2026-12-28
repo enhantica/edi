@@ -138,8 +138,12 @@ TestCase {
         open("tests/fixtures/correlations/scan-sequential");
         clickTab("experiment");
         Ui.expandGroup(test, Probe, appWindow, "group.experiments");
-        const action = Ui.control(Probe, appWindow, "experiments.duplicate");
-        verify(action !== null && !action.enabled, "A scan project must show its experiment Duplicate action disabled");
+        const action = Ui.find(Ui.page(appWindow), "experiments.duplicate", true);
+        verify(action !== null, "The scan's Experiment group has a Duplicate action");
+        Ui.scrollIntoView(action);
+        tryVerify(() => Ui.control(Probe, appWindow, "experiments.duplicate") === action,
+                  3000, "The scan's Duplicate action is visible after scrolling");
+        verify(!action.enabled, "A scan project must show its experiment Duplicate action disabled");
         const before = Session.project.experiments.count;
         verify(!Session.project.duplicateExperiment(), "Direct invocation must also refuse a scan experiment duplicate");
         compare(Session.project.experiments.count, before, "A refused scan duplicate must leave its template inventory unchanged");
