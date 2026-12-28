@@ -3339,10 +3339,33 @@ private slots:
         QStringList ranked;
         for (const std::string& name : names.ranked) ranked << QString::fromStdString(name);
         ranked.sort();
-        QCOMPARE(ranked, (QStringList{"1 coefficient (lab)", "2 coefficient (lab)", "U (d1a)", "U (lab)", "W"}));
+        QCOMPARE(ranked, (QStringList{"background term 1", "background term 2", "peak broadening U (d1a)", "peak broadening U (lab)", "peak broadening W"}));
         QVERIFY(names.others.empty());
-        QCOMPARE(QString::fromStdString(edi::rank_text({"U (d1a)", "U (lab)", "W"}, 2)),
-                 QStringLiteral("U (d1a), U (lab), W: the data cannot separate them: 2 of them must be fixed"));
+        QCOMPARE(QString::fromStdString(edi::rank_text(names.ranked, 2)),
+                 QStringLiteral("peak broadening U (d1a), peak broadening W, peak broadening U (lab), background term 1, background term 2. "
+                                "The data cannot separate them, so 2 of them must be fixed"));
+        QCOMPARE(QString::fromStdString(edi::rank_text({"a", "b", "c", "d", "e", "f", "g"}, {})),
+                 QStringLiteral("a, b, c, d, e and 2 more. The data cannot separate them, so at least one of them must be fixed"));
+    }
+    // A background point with every data point between its neighbours excluded is named by its position, with what to do.
+    void aBackgroundPointWithoutDataIsNamed() {
+        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_hs-hrpt/project");
+        edi::ExperimentBase& experiment = *project.experiments[0];
+        auto& last = *experiment.background[experiment.background.size() - 1];
+        QVERIFY(!edi::background_without_data(project, last.intensity));
+        auto region = std::make_shared<edi::ExcludedRegion>(160.0, 180.0);
+        region->id = "end";
+        experiment.excluded_regions.push_back(region);
+        QVERIFY(edi::background_without_data(project, last.intensity));
+        // The point at 160 still has the data below it.
+        auto& before = *experiment.background[experiment.background.size() - 2];
+        QVERIFY(!edi::background_without_data(project, before.intensity));
+        auto names = edi::undetermined_names(project, {{&last.intensity, true}}, {});
+        QCOMPARE(edi::rank_notes(names, 1),
+                 (std::vector<std::string>{"background point at 165°. No data near it is used, so it kept its value. Untick Free or remove the point."}));
+        // Its direction is not one of those the others leave open.
+        names = edi::undetermined_names(project, {{&last.intensity, true}, {&before.intensity, true}}, {});
+        QCOMPARE(edi::rank_notes(names, 2).back(), std::string("background point at 160°. The data cannot determine it, so fix it."));
     }
     // A fit that leaves free parameters without an s.u. shows "undetermined" for each, as the s.u. column and the popup read
     // it, and its results name them, saying the data cannot separate them and how many must be fixed. cosio-d20 with Gs freed beside U and W: Gs sec² = Gs + Gs tan², so the three have no s.u.
@@ -3393,7 +3416,7 @@ private slots:
         QStringList undetermined;
         for (const auto& note : fit->results()->notes())
             if (note.title == QStringLiteral("Not determined")) undetermined << note.text;
-        QVERIFY2(undetermined.contains(QStringLiteral("U, W, Size G: the data cannot separate them: 1 of them must be fixed.")), qPrintable(undetermined.join(u'\n')));
+        QVERIFY2(undetermined.contains(QStringLiteral("peak broadening U, peak broadening W, phase cosio Size G. The data cannot separate them, so 1 of them must be fixed.")), qPrintable(undetermined.join(u'\n')));
     }
     // Several files loaded as separate experiments: each new one takes the scale and its estimated background (edi
     // ADR-0126's defaults), and one Undo takes all of it back.

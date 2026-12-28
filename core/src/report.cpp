@@ -187,9 +187,9 @@ bool shown_fitted(const FitResultRecord& record, std::string_view name) {
 bool su_undetermined(const Parameter& parameter) { return parameter.uncertainty.get().is_unknown(); }
 
 std::string rank_advice(std::size_t names, std::optional<std::size_t> directions) {
-    if (names == 1) return "the data cannot determine it: fix it";
+    if (names == 1) return "the data cannot determine it, so fix it";
     const std::string count = directions && *directions > 0 ? std::to_string(*directions) : std::string("at least one");
-    return "the data cannot separate them: " + count + " of them must be fixed";
+    return "the data cannot separate them, so " + count + " of them must be fixed";
 }
 
 std::string rank_advice(const FitResultRecord& record) {
@@ -1277,7 +1277,9 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
     };
     std::vector<Row> rows;
     bool any_undefined = false;
-    std::size_t ranked = 0;
+    // The parameters the rank names, each once: with the project by its parameter, else by its path.
+    std::vector<std::pair<const Parameter*, bool>> ranked;
+    std::vector<std::string> ranked_paths;
     // The flagged rows' reasons, as notes under the table: the app shows these s.u. values red (edi ADR-0085).
     std::vector<std::string> flagged;
     int name_width = kNameWidth;
@@ -1354,7 +1356,14 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
         if (undetermined(input)) {
             su_cell = padded_left(std::string(kUndefinedSu), su_width);
             any_undefined = true;
-            if (std::ranges::find(*input.undetermined, path) != input.undetermined->end()) ++ranked;
+            if (std::ranges::find(*input.undetermined, path) != input.undetermined->end()) {
+                const auto parameter = parameters.find(path);
+                if (parameter == parameters.end()) {
+                    if (std::ranges::find(ranked_paths, path) == ranked_paths.end()) ranked_paths.push_back(path);
+                } else if (std::ranges::find(ranked, std::pair{parameter->second, true}) == ranked.end()) {
+                    ranked.emplace_back(parameter->second, true);
+                }
+            }
         }
         name_width = std::max(name_width, shown_width(name) + 1);
         path_width = std::max(path_width, shown_width(input.shown) + 1);
@@ -1394,8 +1403,13 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
     }
     if (any_undefined) {
         out << "  - " << kUndefinedSu << ' ' << kUndefinedSuNote;
-        if (ranked > 0) out << "; where the fit's rank shows it, " << rank_advice(ranked, outcome.rank_deficiency);
-        out << '\n';
+        UndeterminedNames names;
+        // A scan's points were not fitted to the data the project holds.
+        if (project != nullptr && !ranked.empty()) names = undetermined_names(*project, ranked, {}, outcome.series_points.empty());
+        names.ranked.insert(names.ranked.end(), ranked_paths.begin(), ranked_paths.end());
+        const std::vector<std::string> notes = rank_notes(names, outcome.rank_deficiency);
+        out << (notes.empty() ? "\n" : "; where the fit's rank shows it:\n");
+        for (const std::string& note : notes) out << "      " << note << '\n';
     }
     if (!flagged.empty()) {
         out << "  - !       a poorly determined or strongly correlated parameter:\n";

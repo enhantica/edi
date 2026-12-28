@@ -41,8 +41,11 @@ datasets the table ran off the bottom of the screen, the same factor appeared on
    value that cannot be true, with its uncertainty and what may be missing. A displacement less than two
    s.u. below zero has "Zero within its uncertainty." instead. "Held at 0", in amber: Auto fit held it, with the
    value it would have had, until the user changes it. "Not determined", in amber: the uncertainty is larger than the
-   value, or the data do not tell it. A value the user keeps fixed has no line. The row "Undetermined" of the first
-   table is gone.
+   value, or the data do not tell it. It names each parameter with its row ("background point at 165°", "atom O B iso"),
+   at most six of them, a longer list as five "and N more", and says what to do: a background point with no used data
+   between its neighbours kept its value and is fixed or removed; of the others so many must be fixed. The app, the
+   reports, Python and the command lines take these sentences from `edi::rank_notes`. A value the user keeps fixed has
+   no line. The row "Undetermined" of the first table is gone.
 8. **Steps of Auto fit.** After Auto fit a button "Show steps" stands beside OK, where "Show evolution" is after a scan. It
    lists each step with its mark (kept, taken back, held), its parameters in plain words, χ² after it and one line with the
    reason. A plain fit has no steps, and a run without a fit has no button.

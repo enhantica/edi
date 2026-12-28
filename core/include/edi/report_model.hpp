@@ -283,6 +283,9 @@ struct ReportModel {
     std::vector<ReportParameter> parameters;
     /// How many of the parameters the fit's rank names must be fixed (FitResultRecord::rank_deficiency).
     std::optional<std::size_t> rank_deficiency;
+    /// What to do about them, in sentences that name them (edi::rank_notes; the JSON's `rank_notes`, written only when
+    /// there are some).
+    std::vector<std::string> rank_notes;
     bool fitted = false;
     std::optional<ReportCorrelations> correlations;
     std::optional<std::vector<ReportEvolution>> evolution;
@@ -324,12 +327,28 @@ struct ListedName {
 /// name a partner, "2 coefficient (hrpt)".
 std::vector<std::string> told_apart(const std::vector<ListedName>& list);
 /// The undetermined parameters of the shown fit, told apart among all of them: those its rank names
-/// (su_rank_undetermined) and the others. `short_name` gives a parameter's short name; an atom's takes its atom.
+/// (su_rank_undetermined) and the others. Each is named with its row: "atom O B iso", "background point at 165°",
+/// "peak broadening U". `short_name` gives a parameter's short name.
 struct UndeterminedNames {
     std::vector<std::string> ranked, others;
+    /// Of those the rank names, the background points between whose neighbours the fit used no data; not in `ranked`.
+    std::vector<std::string> without_data;
+    bool kept_value = true;  ///< and each of these has the value it had before the fit
 };
 UndeterminedNames undetermined_names(const Project& project, const std::function<std::string(const Parameter&)>& short_name);
-/// "U, W, Size G: the data cannot separate them: 1 of them must be fixed": the names with rank_advice.
+/// The same for a list of parameters, each with whether the rank names it. `data_shown`: the project holds the data they
+/// were fitted to.
+UndeterminedNames undetermined_names(const Project& project, const std::vector<std::pair<const Parameter*, bool>>& list,
+                                     const std::function<std::string(const Parameter&)>& short_name, bool data_shown = true);
+/// Whether `parameter` is a background point that no used data point depends on: none lies between its neighbours.
+bool background_without_data(const Project& project, const Parameter& parameter);
+/// What a surface says of the parameters the rank names, a sentence or more for each kind: "background point at 165°. No
+/// data near it is used, so it kept its value. Untick Free or remove the point.", then rank_text of the others.
+std::vector<std::string> rank_notes(const UndeterminedNames& names, std::optional<std::size_t> directions);
+/// The advice of the first kind alone: "No data near it is used, …".
+std::string without_data_advice(std::size_t names, bool kept_value);
+/// "peak broadening U, phase lbco Size G. The data cannot separate them, so 1 of them must be fixed": the names, a long
+/// list cut, with rank_advice.
 std::string rank_text(const std::vector<std::string>& names, std::optional<std::size_t> directions);
 /// One plain line for each reason, as every form's tooltip or note says it.
 std::string su_poor_text();
