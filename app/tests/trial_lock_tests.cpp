@@ -3570,6 +3570,59 @@ private slots:
         QVERIFY(!QDir(folder.path()).exists("reports"));
         QVERIFY(project.assistantProject()->report_files.empty());
     }
+    // A PDF takes its figures before the report is written. The project's texts made in the background meanwhile leave
+    // the report as it is until the save is over; an edit does not, also one undone again.
+    void reportFiguresOutlastTheTextsButNoEdit_data() {
+        QTest::addColumn<QString>("meanwhile");
+        for (const char* meanwhile : {"texts", "texts, no figure", "edited", "edited and undone"})
+            QTest::newRow(meanwhile) << QString::fromLatin1(meanwhile);
+    }
+    void reportFiguresOutlastTheTextsButNoEdit() {
+        QFETCH(QString, meanwhile);
+        QTemporaryDir copy;
+        QVERIFY(!lbcoCopy(copy).isEmpty());
+        Session session(nullptr);
+        QVERIFY(session.openProject(QUrl::fromLocalFile(copy.path())));
+        ProjectViewModel& project = *session.project();
+        project.assistantProject()->report_html_offline = false;
+        const auto settled = [&] { return !project.calculating() && project.readyForEdit(); };
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 30000);
+        ReportViewModel& report = *project.report();
+        report.setWritesPdf(true);
+        report.setActive(true);
+        QTRY_VERIFY_WITH_TIMEOUT(!report.calculating(), 30000);
+        QImage figure(16, 16, QImage::Format_ARGB32);
+        figure.fill(Qt::white);
+        QSignalSpy failures(&report, &ReportViewModel::saveFailed);
+        QSignalSpy saved(&report, &ReportViewModel::saved);
+        report.prepareSave();
+        QSignalSpy begun(&report, &ReportViewModel::partsMadeChanged);
+        report.setFigure(QStringLiteral("structure-0"), figure);
+        if (meanwhile.startsWith(QStringLiteral("texts"))) {
+            project.saved_files_.reset();
+            project.makeTextsLater();
+            QTRY_VERIFY_WITH_TIMEOUT(project.saved_files_.has_value(), 30000);
+            QCOMPARE(begun.count(), 0);
+            if (meanwhile.endsWith(QStringLiteral("no figure"))) report.refuseMissingFigures({QStringLiteral("structure-0")});
+            else report.saveReport(QStringLiteral("sans-serif"));
+            const bool written = meanwhile == QStringLiteral("texts");
+            QCOMPARE(saved.count(), written ? 1 : 0);
+            QCOMPARE(failures.count(), written ? 0 : 1);
+            QVERIFY(begun.count() > 0);  // the report is made again once the save is over
+            return;
+        }
+        auto& cell = project.assistantProject()->structures[0]->cell.length_a;
+        QVERIFY(project.applyRecordedEdit(project.valueEdit(cell, cell.value.get() + 0.002), false).applied);
+        QTRY_VERIFY_WITH_TIMEOUT(settled(), 30000);
+        if (meanwhile.endsWith(QStringLiteral("undone"))) {
+            project.undo();
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 30000);
+        }
+        report.saveReport(QStringLiteral("sans-serif"));
+        QCOMPARE(saved.count(), 0);
+        QCOMPARE(failures.count(), 1);
+        QVERIFY(failures.front().front().toString().contains(QStringLiteral("while its figures were taken")));
+    }
     void reportBetweenTurnsRetiresCandidate() {
         QTemporaryDir copy;
         QVERIFY(!lbcoCopy(copy).isEmpty());

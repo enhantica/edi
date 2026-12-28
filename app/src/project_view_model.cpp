@@ -17036,7 +17036,9 @@ void ProjectViewModel::makeTextsLater() {
                     if (!identity.empty()) {
                         self->identityMemoFor(self->project_.get()) = IdentityMemo{self->project_.get(), stamps, std::move(identity)};
                     }
-                    if (self->model_revision_ == self->scan_report_revision_) self->invalidateTexts();
+                    // These are the texts of a dataset shown, which no edit changed: the report's figures being taken
+                    // for a save stay its own.
+                    if (self->model_revision_ == self->scan_report_revision_ || self->report_->holdRefresh()) self->invalidateTexts();
                     else self->refreshTextsAndReport();
                 } catch (...) {
                 }

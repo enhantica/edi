@@ -90,6 +90,7 @@ void ReportViewModel::setActive(bool active) {
         // A build whose whole report is on view ends hidden too: only its saved reports are left to judge, and a page
         // shown again would make it all anew.
         if (!active_) {
+            taking_figures_ = refresh_held_ = false;  // a save keeps the page active, so none is under way
             if (!shown_whole_) withdrawBuilds();
         } else if (!current() && (dirty_ || !shown_whole_)) {
             requestBuild();
@@ -924,6 +925,17 @@ void ReportViewModel::prepareSave() {
     }
     figures_generation_ = adopted_generation_;
     figures_.clear();
+    taking_figures_ = true;
+}
+
+bool ReportViewModel::holdRefresh() {
+    if (taking_figures_) refresh_held_ = true;
+    return taking_figures_;
+}
+
+void ReportViewModel::endFigures() {
+    taking_figures_ = false;
+    if (std::exchange(refresh_held_, false) && !project_.retired_) refresh();
 }
 
 void ReportViewModel::setFigure(const QString& name, const QImage& image) {
@@ -933,6 +945,8 @@ void ReportViewModel::setFigure(const QString& name, const QImage& image) {
 }
 
 void ReportViewModel::refuseMissingFigures(const QStringList& names) {
+    const QPointer<ReportViewModel> self(this);
+    const auto ended = qScopeGuard([self] { if (self) self->endFigures(); });
     QStringList shown;
     for (const QString& name : names) {
         bool numbered = false;
@@ -1065,6 +1079,8 @@ void downloadReports(const QList<QPair<QString, QByteArray>>& downloads, const Q
 
 void ReportViewModel::saveReport(const QString& fontFamily) {
     const ProjectViewModel::PublicationScope publication(project_);
+    const QPointer<ReportViewModel> self(this);
+    const auto ended = qScopeGuard([self] { if (self) self->endFigures(); });
     if (const auto refusal = project_.criticalEditRefusal(); !refusal.isEmpty()) { emit saveFailed(refusal); return; }
     if (const auto refusal = project_.questionRefusal(); !refusal.isEmpty()) { emit saveFailed(refusal); return; }
     if (const auto refusal = project_.prepareSave(); !refusal.isEmpty()) { emit saveFailed(refusal); return; }
