@@ -41,8 +41,8 @@ then meets the 5 s bound. The runtimes were measured serially by
 | `unit/py` | 117 | 0.1 s | **0** | — | 1.170 s | 0 |
 | `unit/cpp` | 45 | 0.1 s | **1** | — | 0.341 s | 0 |
 | `integration` | 103 | 1.0 s | **163** | — | 21.630 s | 0 |
-| `system` | 77 | 5.0 s | **53** | — | 135.570 s | 0 |
-| **total** | **342** | | **217** | | | **0** |
+| `system` | 77 | 5.0 s | **55** | — | 135.570 s | 0 |
+| **total** | **342** | | **219** | | | **0** |
 
 Measured-count columns retain the dated corpus above; listed breach counts include
 the exact-archive exception below.
@@ -426,3 +426,9 @@ is measured below the 5 s system bound.
 - 442.412 s — `tests/system/app/test_shown_fit_held_values.py::test_held_retry_reaches_fit_without_repeating_shown_steps[Co2SiO4-2K-ticked]`
 - 278.204 s — `tests/system/app/test_shown_fit_held_values.py::test_held_retry_reaches_fit_without_repeating_shown_steps[Tb2Ti2O7-HEiDi-ticked]`
 - 230.058 s — `tests/system/app/test_shown_fit_held_values.py::test_held_retry_reaches_fit_without_repeating_shown_steps[LBCO-HRPT-mixed-site]`
+
+The two unticked cases run the same full project once with visible actions and once quietly.
+The passing JUnit times use the same stamped build and include setup, call and teardown.
+
+- 551.346 s — `tests/system/app/test_shown_fit_held_values.py::test_shown_auto_fit_changes_values_only_through_visible_steps[Co2SiO4]`
+- 328.886 s — `tests/system/app/test_shown_fit_held_values.py::test_shown_auto_fit_changes_values_only_through_visible_steps[LBCO-HRPT]`
