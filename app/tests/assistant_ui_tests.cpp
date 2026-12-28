@@ -7721,11 +7721,14 @@ private slots:
     // undo_fit, then restores the accepted fit by clicking Undo.
     void failedFitGoesBackByAClickOnUndo_data() {
         QTest::addColumn<bool>("covered");
-        QTest::newRow("Undo clicked") << false;
-        QTest::newRow("Undo covered, then undo_fit") << true;
+        QTest::addColumn<bool>("focus");
+        QTest::newRow("Undo clicked") << false << false;
+        QTest::newRow("Undo covered, then undo_fit") << true << false;
+        QTest::newRow("the focus is given back while Undo is held") << false << true;
     }
     void failedFitGoesBackByAClickOnUndo() {
         QFETCH(bool, covered);
+        QFETCH(bool, focus);
         QTemporaryDir storage;
         QVERIFY(storage.isValid());
         qputenv("EDI_UI_RECORD_RESULTS", "1");
@@ -7749,7 +7752,7 @@ private slots:
         QPointF pointer;
         QStringList accepted, after;
         QStringList whileCovered;
-        int undone = 0, fits = 0, changes = 0, covers = 0, offered = 0;
+        int undone = 0, fits = 0, changes = 0, covers = 0, offered = 0, given = 0;
         bool pressed = false;
         std::unique_ptr<QSignalSpy> spy;
         QObject observer;
@@ -7767,6 +7770,12 @@ private slots:
             connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&, undo] {
                 pressed = pressed || (fits == 2 && sceneBox(*undo).contains(pointer));
             });
+            // As when the assistant's panel hides at that moment: its focus goes back by a delayed call, before the release.
+            if (focus)
+                connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&, undo, win = &window] {
+                    if (given || fits != 2 || !sceneBox(*undo).contains(pointer)) return;
+                    given += int(QMetaObject::invokeMethod(win, "restoreAssistantFocus"));
+                });
             if (covered)
                 connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer,
                         [&, undo, contentItem = window.contentItem()](const QPointF& point) {
@@ -7815,6 +7824,7 @@ private slots:
         for (const auto& answer : out) qInfo().noquote() << QJsonDocument(answer).toJson(QJsonDocument::Compact).left(400);
         QCOMPARE(fits, 2);
         QVERIFY(pressed);
+        QCOMPARE(given, int(focus));
         QCOMPARE(offered, 0);
         QCOMPARE(undone, 1);
         QCOMPARE(changes, 1);

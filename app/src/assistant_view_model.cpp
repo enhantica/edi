@@ -22473,6 +22473,13 @@ QVariantMap AssistantViewModel::captureWorkReport() {
 bool AssistantViewModel::showActions() const { return state_->requested_show_actions; }
 double AssistantViewModel::actionPace() const { return assistant_action_pace(); }
 bool AssistantViewModel::showingActions() const { return state_->showing_actions; }
+bool AssistantViewModel::holdsPress() const {
+#ifndef __EMSCRIPTEN__
+    return state_->widget_input && state_->widget_input->holdsPress();
+#else
+    return false;
+#endif
+}
 QQuickWindow* AssistantViewModel::actionWindow() const { return state_->action_window; }
 void AssistantViewModel::setShowActions(bool value) {
     auto* const original=state_.get();

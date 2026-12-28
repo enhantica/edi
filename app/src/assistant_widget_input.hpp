@@ -63,6 +63,8 @@ class AssistantWidgetInput final : public QObject {
     void leave() noexcept; // The shown pointer leaves the window, so nothing under it stays hovered.
 
     bool injecting() const noexcept { return injecting_; }
+    /// Whether the shown pointer holds a press, until its release.
+    bool holdsPress() const noexcept { return pressed_; }
     /// Whether a dialog the user has to close first is open: one that the shown input did not open and the shown
     /// control is not part of, or a file chooser.
     bool dialogToClose() const { return !dialogsToClose().isEmpty(); }

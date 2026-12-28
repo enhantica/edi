@@ -210,6 +210,8 @@ class AssistantViewModel : public QObject {
     bool showActions() const;
     double actionPace() const;
     bool showingActions() const;
+    // Whether a shown click is between its press and its release: a button that loses the focus then does not click.
+    Q_INVOKABLE bool holdsPress() const;
     QQuickWindow* actionWindow() const;
     void setShowActions(bool value);
     void setActionWindow(QQuickWindow* window);

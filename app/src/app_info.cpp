@@ -2229,6 +2229,9 @@ QJSValue assistantGeometryArray(const PanelUsageFrame& frame, const QJSValueList
 }
 void mainAssistantDelayed(const PanelUsageFrame& frame, uint operation,
                           const std::function<QJSValue(uint)>& captured) {
+    // The assistant's own press has the focus until its click: a button that loses it does not click.
+    const auto assistant = assistantContextField(frame, "Session", "assistant");
+    if (panelUsageReady(frame) && panelUsageTruth(assistant) && panelUsageTruth(panelUsageMemberCall(frame, assistant, "holdsPress"))) return;
     if (operation == 2) {
         const auto epoch = captured(0), host = captured(1), project = captured(2), previous = captured(3);
         if (!assistantSameName(frame, epoch, "assistantFocusEpoch") || !assistantSameName(frame, host, "activeAssistantHost")) return;
