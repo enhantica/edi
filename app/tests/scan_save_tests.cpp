@@ -5747,7 +5747,8 @@ private:
         }
         const QString out = QString::fromLocal8Bit(process.readAll());
         if (!ended) return QStringLiteral("it never ended\n") + out;
-        return process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0 ? QString() : out;
+        if (process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0) return QString();
+        return QStringLiteral("%1 %2\n").arg(process.exitStatus() == QProcess::NormalExit ? "exit code" : "crashed, signal").arg(process.exitCode()) + out;
     }
 
     // Closes the project, or ends the program in the order its main does: the event loop first, so no answer comes any
@@ -6719,7 +6720,8 @@ private slots:
 
     // The patterns of a linked HDF5 series, whose last one lies in a block of its own that the server never sends, or that
     // it offers only as the whole file and then never sends. The project closes and the app quits within seconds, and no
-    // folder is left. Cancel ends the save as soon, and the project reads on: the next save has every pattern.
+    // folder is left. Cancel ends the save as soon, and the project reads on: the next save has every pattern, also when
+    // the server answers the cancelled request with an outage at the last moment.
     void aPatternSaveWaitsForNoSilentServer_data() {
         QTest::addColumn<QString>("way");
         QTest::addColumn<bool>("whole");
@@ -6727,6 +6729,8 @@ private slots:
             QTest::addRow("%s, a block", way) << QString::fromLatin1(way) << false;
             QTest::addRow("%s, the whole file", way) << QString::fromLatin1(way) << true;
         }
+        QTest::newRow("cancel, an outage for a block") << QStringLiteral("outage") << false;
+        QTest::newRow("cancel, an outage for the whole file") << QStringLiteral("outage") << true;
     }
     void aPatternSaveWaitsForNoSilentServer() {
         QFETCH(QString, way);
@@ -6766,6 +6770,7 @@ private slots:
         QVERIFY(server.listen(QHostAddress::LocalHost));
         bool silent = true;
         int held = 0;
+        QPointer<QTcpSocket> asking;  // the one held last
         connect(&server, &QTcpServer::newConnection, &server, [&] {
             QTcpSocket* const socket = server.nextPendingConnection();
             connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
@@ -6775,6 +6780,7 @@ private slots:
                 const bool last = first == kLastBlock;
                 if (silent && (whole ? !range.hasMatch() : last)) {
                     ++held;
+                    asking = socket;
                     return;
                 }
                 const bool part = range.hasMatch() && !(whole && last);
@@ -6819,13 +6825,18 @@ private slots:
         writer->saveAll(QUrl::fromLocalFile(place.path()));
         QTRY_VERIFY2_WITH_TIMEOUT(writer->done() == 2 && held == 1,
                                   qPrintable(QStringLiteral("%1 done, %2 held: %3").arg(writer->done()).arg(held).arg(project->lastError())), 30000);
-        if (way != QLatin1String("cancel")) {
+        if (way == QLatin1String("close") || way == QLatin1String("quit")) {
             const qint64 took = leave(session, way == QLatin1String("quit"));
             QVERIFY2(took < 5000, qPrintable(QStringLiteral("%1 ms").arg(took)));
             QVERIFY2(made().isEmpty(), qPrintable(made().join(u',')));
             return;
         }
         QVERIFY(writer->cancel());
+        if (way == QLatin1String("outage")) {
+            QVERIFY(asking);
+            asking->write("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\n\r\n");
+            asking->flush();
+        }
         QTRY_VERIFY_WITH_TIMEOUT(!writer->saving(), 5000);
         QVERIFY2(made().isEmpty(), qPrintable(made().join(u',')));
         QCOMPARE(saved.count() + failed.count(), 0);

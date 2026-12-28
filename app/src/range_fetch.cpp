@@ -356,8 +356,6 @@ edi::online::RangeTransport RangeFetcher::transport() {
             const std::lock_guard held(reply->lock);
             if (!reply->answered) {
                 reply->settled = edi::defer_scan_request();
-                // Says nothing of the address: the project may stay open, and reads on from it.
-                if (edi::scan_wait_cancelled()) throw edi::ScanClosed(url);
                 return unreachable(url + ": no answer in time");
             }
         }
