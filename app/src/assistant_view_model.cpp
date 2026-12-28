@@ -8052,8 +8052,8 @@ struct AssistantViewModel::State {
         QPointer<QQuickItem> table;QPointer<ParameterFilterModel> filter;
         if(!widget_parameter_filter_owner(run,"parameter_filter_admission",table,filter))return;
         // Category selection below can change its own filter. Reset only other
-        // conflicting live filters; consecutive rows retain the current category.
-        if(filter->nameFilter().isEmpty() && filter->variability()==ParameterFilterModel::All) {
+        // conflicting live filters, another datablock's too; consecutive rows retain the current category.
+        if(filter->nameFilter().isEmpty() && filter->variability()==ParameterFilterModel::All && filter->inDatablock(run->parameter)) {
             widget_filter_parameter(run);return;
         }
         bool ambiguous=false;const QPointer<QQuickItem> target(widget_analysis_control(run,"parameters.clearFilters",&ambiguous));
