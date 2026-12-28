@@ -6928,7 +6928,7 @@ struct AssistantViewModel::State {
     bool widget_field_shown(const std::shared_ptr<NativeWidget>& run) {
         auto* field=run->popup_editor.data();
         return field && widget_input && field->property("item").value<QObject*>()==widget_set_item(run) &&
-            widget_input->visibleTarget(*field) && widget_field_reads(*field);
+            widget_input->visibleTarget(*field) && !covering_item(*field) && widget_field_reads(*field);
     }
     // Keeps the popup open until its field shows the number just set, and a moment longer; then closes it. The limit of
     // every shown step ends the wait. A popup the user closed leaves nothing to show it in; one that went by itself does not.
@@ -22758,6 +22758,11 @@ bool AssistantViewModel::eventFilter(QObject* watched, QEvent* event) {
             const bool window_event = watched == state_->action_window;
             const bool focus_event = state_->action_window && watched == state_->action_window->focusObject();
             auto* delivered_item = qobject_cast<QQuickItem*>(watched);
+            // The Escape or the press beside it that closes a popup reaches no item.
+            if (const auto& run = state_->visible_sequence; run && run->unseen && state_->native_widget &&
+                (event->type() == QEvent::Shortcut ? watched == state_->native_widget->popup
+                                                   : window_event && (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::TouchBegin)))
+                run->touched = true;
             // Qt's actual delivery agent sends the selected mouse/wheel/touch item
             // through QCoreApplication::sendEvent. Observe that real receiver,
             // not an approximation of hit testing under Popup/Overlay branches.
