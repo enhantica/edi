@@ -58,7 +58,7 @@ LONG_SETUP = {
     # 28 programs, about two minutes.
     'tests/integration/app/test_shared_pattern_chart.py': 6,
 }
-# On macOS alone, whose test parts have 90 minutes; the Linux parts have 30, so a limit this long
+# On macOS alone, whose test parts have 240 minutes; the Linux parts have 30, so a limit this long
 # would never act there. Measured on 26 December 2026: 25.5 to 26.1 minutes on the three macOS
 # parts, and at most 5.7 minutes on Linux for the projects file.
 LONG_SETUP_MACOS = {
@@ -466,6 +466,10 @@ def pytest_configure(config) -> None:
     """List or record, as the step asks. A local run does neither."""
     part = os.environ.pop('EDI_OUTCOME_PART', '')
     listed, folder = os.environ.pop('EDI_TEST_LIST', ''), os.environ.pop('EDI_OUTCOMES', '')
+    if missing := os.environ.pop('EDI_NOT_PREPARED', '').split():
+        from tools.ci import not_prepared  # noqa: PLC0415 - it needs pytest
+
+        config.pluginmanager.register(not_prepared.NotPrepared(missing))
     if not (listed or folder):
         return
     if not part:
