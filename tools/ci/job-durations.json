@@ -78,6 +78,7 @@
     "ci.yml/cif": {"limit": 90, "why": "runs in a release candidate only; none has passed with these parts yet"},
     "ci.yml/cif-macos": {"limit": 90, "why": "runs in the macOS full run only, which has not passed yet"},
     "ci.yml/native-linux": {"limit": 85, "why": "with a new crysta version the build reached its limit of 55 minutes, 164 of 165 files done; 39.4 minutes for the whole job before that"},
+    "ci.yml/two-threads-linux": {"limit": 50, "why": "27.9 minutes in run 52240648216, 26 of them compiling; a slower machine had compiled only 63 of 100 files after 21 minutes"},
     "ci.yml/native-windows": {"limit": 170, "why": "a cold build reached its limit of 60 minutes on 25 December, 109 of the last 147 files done; 54.4 minutes before that"},
     "crysta-sdk.yml/build · linux-64": {"limit": 110, "why": "the build and its tests reached their limit of 54 minutes on 25 December, with nothing cached; 62.9 minutes for the whole job before that"},
     "ci.yml/portable": {"limit": 150, "why": "new; no green run yet"},

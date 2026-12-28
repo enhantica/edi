@@ -40,6 +40,7 @@ ROOT = Path(__file__).resolve().parents[3]
 MANIFEST = tomllib.loads((ROOT / 'pixi.toml').read_text())
 CHECKS = ('app-lint', 'app-format-check', 'app-test', 'app-ui-test', 'group-app')
 SCAN_CHECKS = ('app-test-scan-refresh', 'app-test-scan-save')
+APP_BUILD_OUTCOMES = APP_OUTPUTS | {('build', 'outcome'): 'success'}
 # Local aggregators omit both app tiers; desktop CI runs them on schedule/manual only.
 AUTOMATIC_CHECKS = ('app-lint', 'app-format-check', 'group-app')
 
@@ -290,6 +291,7 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
             'system durations · Linux',
             'app inputs · Linux · onboarding',
             'app inputs · Linux · watchdog',
+            'two threads · Linux',
             'motif · Linux',
             'compile · Linux',
             'compile · Windows',
@@ -870,6 +872,8 @@ def app_shard_outputs(jobs, job, platform, event, route, full):
             result = ci_shard.main(['steps', platform, shard, cadence])
         assert result == 0, f'The actual App planner publishes steps for shard {shard}'
         switches = dict(line.split('=', 1) for line in output.getvalue().splitlines())
+        # Actions evaluates an undeclared step output as an empty string.
+        switches.setdefault('tsan', '')
         if long_node := switches['long_app_node']:
             observed_long_nodes.append(long_node)
             assert switches['app'] == 'true'
@@ -885,7 +889,7 @@ def app_shard_outputs(jobs, job, platform, event, route, full):
 def assert_app_shard_cadence(jobs, job, platform, event, route, full):
     steps = job['steps']
     checks = {}
-    for task in (*CHECKS, 'app-test-scan-save'):
+    for task in (*CHECKS, 'app-test-scan-save', 'tsan-worker'):
         matches = [step for step in steps if step.get('run', '').endswith(' ' + task)]
         assert len(matches) == 1, f'The desktop test job declares one {task} step'
         checks[task] = matches[0]
@@ -921,7 +925,7 @@ def assert_app_shard_cadence(jobs, job, platform, event, route, full):
             and platform == 'Linux'
             and any(
                 switches[f'steps.shard.outputs.{unit}'] == 'true'
-                for unit in ('replay', 'replay_lessons', 'assistant_ui', 'tsan')
+                for unit in ('replay', 'replay_lessons', 'assistant_ui')
             )
         )
         app_tiers = full and not dedicated
@@ -946,15 +950,20 @@ def assert_app_shard_cadence(jobs, job, platform, event, route, full):
             'app-test': app_tiers,
             'app-ui-test': native_due,
             'app-test-scan-save': scan_due,
+            'tsan-worker': False,
             'images': native_due,
             'long app': bool(long_node) and full and platform == 'Linux',
         }
         for task, step in checks.items():
-            assert active(step, event, outputs=APP_OUTPUTS, bindings=bindings) is expected[task], (
-                f'{task} follows its own shard, cadence and producer condition'
-            )
+            assert (
+                active(step, event, outputs=APP_BUILD_OUTCOMES, bindings=bindings)
+                is expected[task]
+            ), f'{task} follows its own shard, cadence and producer condition'
             assert not active(
-                step, event, outputs=APP_OUTPUTS, bindings={**bindings, 'runner.os': 'Windows'}
+                step,
+                event,
+                outputs=APP_BUILD_OUTCOMES,
+                bindings={**bindings, 'runner.os': 'Windows'},
             ), f'{task} stays on its hosted Unix platform'
     assert qml_cohorts == int(platform == 'Linux'), 'Only the Linux planner assigns the QML lint'
     assert scan_save_cohorts == int(full and platform == 'Linux'), (
@@ -992,7 +1001,7 @@ def test_desktop_ci_sequence_builds_once_before_checks(tmp_path, platform, route
         'runner.os': platform,
         'env.APP_PLATFORM': platform,
     }
-    outcomes = {**APP_OUTPUTS, ('build', 'outcome'): 'success'}
+    outcomes = APP_BUILD_OUTCOMES
     native = next(step for step in producer_steps if step.get('id') == 'build')
     assert 'EDI_NATIVE_ARTIFACT=1 pixi run core-build' in native['run'], (
         'The app build restores native output without recompiling it'
