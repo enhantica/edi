@@ -10,14 +10,14 @@
 
 namespace edi_app {
 namespace {
-struct Searches {
+struct Work {
     std::mutex mutex;
     std::condition_variable none_left;
     int count = 0;
 };
-// Never destroyed: a search may outlive every static object.
-Searches& searches() {
-    static auto* const all = new Searches;
+// Never destroyed: work may outlive every static object.
+Work& work() {
+    static auto* const all = new Work;
     return *all;
 }
 }  // namespace
@@ -31,13 +31,13 @@ QThreadPool* search_pool() {
     return pool;
 }
 
-std::shared_ptr<void> search_token() {
-    Searches& all = searches();
+std::shared_ptr<void> work_token() {
+    Work& all = work();
     {
         const std::scoped_lock lock(all.mutex);
         ++all.count;
     }
-    return {&all, [](Searches* counted) {
+    return {&all, [](Work* counted) {
                 const std::scoped_lock lock(counted->mutex);
                 if (--counted->count == 0) counted->none_left.notify_all();
             }};
@@ -45,7 +45,7 @@ std::shared_ptr<void> search_token() {
 
 int end_program(int code, void (*clean_up)(), std::chrono::milliseconds wait) {
     search_pool()->clear();
-    Searches& all = searches();
+    Work& all = work();
     {
         // Not the pool's own wait: a search nobody waits for has lent its place, and the pool no longer counts it.
         std::unique_lock lock(all.mutex);

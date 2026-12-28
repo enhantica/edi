@@ -215,13 +215,18 @@ at once, each on one thread, and a Parametric fit that many patterns.
 - The single-thread web build has one thread and shows the preference disabled. The diagnostics show the preference
   and the engine's resulting worker count.
 
-### 11. The end of the program while a magnetic search runs
+### 11. The end of the program while other work runs
 
-The search for magnetic groups is one crysta call without a stop signal, and it reads tables that a program's exit
-destroys. The app and its test runner therefore both end with `end_program()` (`app/src/program_end.hpp`), called when
-the project, the settings, the log and the child processes are closed. It drops searches that wait and gives a running
-one two seconds. If the search still runs then, the program ends without destroying the tables; otherwise it ends as
-usual. Every search starts through `run_search()`, so none is missed. A stop signal in crysta would replace this.
+Two kinds of work can outlive the window and use tables that a program's exit destroys. The search for magnetic groups
+is one crysta call without a stop signal. A linked scan's download runs on threads that the window never joins, because
+a fetch may wait for the window's own thread; once a file has arrived, its copy into the shared cache runs to its end.
+
+The app and its test runner therefore both end with `end_program()` (`app/src/program_end.hpp`), called when the project,
+the settings, the log and the child processes are closed. Closing the project, or destroying it, closes its scan first:
+no further file starts, and a fetch stops waiting for the window. `end_program()` then drops searches that wait and gives
+the work that runs two seconds. If any still runs then, the program ends without destroying the tables; otherwise it ends
+as usual. Every search starts through `run_search()` and each download thread holds a `work_token()`, so none is missed.
+A part folder that such an end leaves in the cache goes with the next sweep.
 
 ## Consequences
 

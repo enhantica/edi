@@ -1916,6 +1916,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     std::shared_ptr<WidgetParameterInput> prepareWidgetFreeGroup(std::vector<const edi::Parameter*>, bool free);
     void finishWidgetInput(const std::shared_ptr<WidgetParameterInput>& input) noexcept;
     void retire() noexcept;
+    void closeLinkedScan();
     bool retired_ = false;
     bool group_fit_refresh_pending_ = false;
     int scan_results_batch_ = 0;

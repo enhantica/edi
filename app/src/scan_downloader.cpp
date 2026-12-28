@@ -16,6 +16,7 @@
 #include <utility>
 
 #include "edi/scan_demand.hpp"
+#include "program_end.hpp"
 
 namespace edi_app {
 
@@ -74,8 +75,11 @@ struct ScanDownloader::State {
         tell();
     }
 
-    // One batch at a time reaches the GUI thread, however many files arrive meanwhile.
+    // One batch at a time reaches the GUI thread, however many files arrive meanwhile. Nothing is told after the stop:
+    // the application object may be gone by then.
     void tell() {
+        const std::lock_guard held(lock);
+        if (stopping) return;
         if (pending.exchange(true)) return;
         QMetaObject::invokeMethod(
             QCoreApplication::instance(),
@@ -171,8 +175,8 @@ void ScanDownloader::setScan(const std::shared_ptr<edi::ScanDemand>& demand,
             }
         });
         state_ = state;
-        std::thread([state] { State::run(state, edi::ScanDemand::Slot::ahead); }).detach();
-        std::thread([state] { State::run(state, edi::ScanDemand::Slot::asked); }).detach();
+        for (const auto slot : {edi::ScanDemand::Slot::ahead, edi::ScanDemand::Slot::asked})
+            std::thread([token = work_token(), state, slot] { State::run(state, slot); }).detach();
     }
     emit countsChanged();
 }

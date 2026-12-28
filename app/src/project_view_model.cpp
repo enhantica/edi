@@ -844,6 +844,17 @@ void ProjectViewModel::holdCacheEntries() {
     edi_app::web_data_cache::hold(edi::online::held_cache_digests());
 }
 
+void ProjectViewModel::closeLinkedScan() {
+    // A fit or a view waiting for a scan file, or for an answer only this window's event loop can give, stops
+    // waiting now: the window is closing, and a worker joined below must not wait on it (the GUI thread).
+    for (const edi::Project* held : {project_.get(), scan_template_ ? &*scan_template_ : nullptr})
+        if (held != nullptr && held->linked_scan_demand) held->linked_scan_demand->close();
+    if (const std::shared_ptr<edi::ScanDemand> watched = scan_downloader_ ? scan_downloader_->demand() : nullptr)
+        watched->close();
+    if (scan_downloader_) scan_downloader_->setScan(nullptr, {});
+    if (range_fetcher_) range_fetcher_->close();
+}
+
 void ProjectViewModel::retire() noexcept {
     stopPropagationSearch();
     if (retired_) return;
@@ -862,14 +873,7 @@ void ProjectViewModel::retire() noexcept {
         pending_load_->cancelled->store(true);
         pending_load_.reset();  // its ScanCopy removes a folder no job writes any more
     }
-    // A fit or a view waiting for a scan file, or for an answer only this window's event loop can give, stops
-    // waiting now: the window is closing, and a worker joined below must not wait on it (the GUI thread).
-    for (const edi::Project* held : {project_.get(), scan_template_ ? &*scan_template_ : nullptr})
-        if (held != nullptr && held->linked_scan_demand) held->linked_scan_demand->close();
-    if (const std::shared_ptr<edi::ScanDemand> watched = scan_downloader_ ? scan_downloader_->demand() : nullptr)
-        watched->close();
-    if (scan_downloader_) scan_downloader_->setScan(nullptr, {});
-    if (range_fetcher_) range_fetcher_->close();
+    closeLinkedScan();
     // apply/recalculate own a local shared State and stop when the destructor
     // closes it. No worker request may continue from a retired publication hook.
     preview_.reset();
@@ -895,6 +899,7 @@ ProjectViewModel::~ProjectViewModel() {
     serving_.reset();
     edi::online::hold_cache_entries(this, {});
     edi_app::web_data_cache::hold(edi::online::held_cache_digests());  // other tabs may clear what this one held
+    closeLinkedScan();
     // No delivery after this: the fit and the preview first, then the worker, which waits for the job in flight.
     if (fit_ != nullptr) {
         fit_->close();

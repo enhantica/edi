@@ -974,9 +974,10 @@ if(TARGET edi_assistant_native)
     target_link_libraries(edi_trial_lock_tests PRIVATE edi_assistant_native)
 endif()
 
-# The end of the program while a magnetic search still runs.
-qt_add_executable(edi_program_end_tests tests/program_end_tests.cpp src/program_end.cpp)
-target_link_libraries(edi_program_end_tests PRIVATE Qt6::Core Qt6::Concurrent Qt6::Test)
+# The end of the program while a magnetic search or a linked scan's download still runs.
+qt_add_executable(edi_program_end_tests tests/program_end_tests.cpp src/program_end.cpp
+    src/scan_downloader.hpp src/scan_downloader.cpp)
+target_link_libraries(edi_program_end_tests PRIVATE edi_core Qt6::Core Qt6::Concurrent Qt6::Test)
 target_include_directories(edi_program_end_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 set_target_properties(edi_program_end_tests PROPERTIES AUTOMOC ON WIN32_EXECUTABLE FALSE MACOSX_BUNDLE FALSE
     QT_QML_MODULE_NO_IMPORT_SCAN TRUE)

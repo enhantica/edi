@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// The end of a program while a search still runs: this program starts itself, and each child ends in its own way. The
-// child's table stands for the static tables a real search reads; its end is held open, so a search that is still
-// running then always meets it.
+// The end of a program while a search or a linked scan's download still runs: this program starts itself, and each
+// child ends in its own way. The child's table stands for the static tables the work reads; its end is held open, so
+// work that is still running then always meets it.
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QElapsedTimer>
 #include <QProcess>
 #include <QTemporaryDir>
@@ -12,17 +13,23 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <memory>
 #include <optional>
+#include <string>
 #include <thread>
+#include <vector>
 
+#include "edi/online_link.hpp"
+#include "edi/scan_demand.hpp"
 #include "neutral_formats.hpp"
 #include "program_end.hpp"
+#include "scan_downloader.hpp"
 
 namespace {
 
 using namespace std::chrono_literals;
 constexpr int kCode = 7;        // the program's own result
-constexpr int kTableGone = 99;  // a search read the table after its end
+constexpr int kTableGone = 99;  // the work read the table after its end
 
 std::atomic<bool> table_gone = false;
 struct Table {
@@ -52,6 +59,30 @@ void search_for(std::chrono::milliseconds time) {
     std::puts("search finished");
 }
 
+// Opens a linked scan of three files with the app's own downloader, closes it as a closing project does while the first
+// file is fetched for `time`, and returns.
+void download_for(std::chrono::milliseconds time) {
+    const std::string bytes = "1 2 3\n";
+    const std::string digest = QCryptographicHash::hash(QByteArray::fromStdString(bytes), QCryptographicHash::Sha256).toHex().toStdString();
+    const std::vector<edi::online::ListedFile> members{{"a.xye", digest, 6}, {"b.xye", digest, 6}, {"c.xye", digest, 6}};
+    edi::online::set_cache_root(folder()->path().toStdString());
+    edi::online::DataLink link;
+    link.collection_id = "scan";
+    link.file_count = 3;
+    link.digest = edi::online::file_list_digest(members);
+    const edi::online::VerifiedView view = edi::online::demand_view(link);
+    static std::atomic<bool> started = false;
+    const auto demand = std::make_shared<edi::ScanDemand>(link, members, [bytes, time](const edi::online::ListedFile&) {
+        started = true;
+        search_for(time);
+        return edi::online::MemberReply{true, bytes, {}, false};
+    }, view.path);
+    edi_app::ScanDownloader downloader;
+    downloader.setScan(demand, {{"a.xye"}, {"b.xye"}, {"c.xye"}});
+    while (!started) std::this_thread::sleep_for(1ms);
+    demand->close();
+}
+
 int child(const QByteArray& way) {
     static const Table table;
     folder().emplace();
@@ -71,7 +102,10 @@ int child(const QByteArray& way) {
         start(200ms);
         (void)edi_app::run_search([] { search_for(60s); });
     }
-    if (way == "unguarded") return kCode;
+    if (way == "scan") download_for(200ms);
+    if (way == "scan-long") download_for(60s);
+    if (way == "scan-unguarded") download_for(60s);
+    if (way.endsWith("unguarded")) return kCode;
     return edi_app::end_program(kCode, remove_folder, 1s);
 }
 
@@ -90,8 +124,11 @@ class ProgramEndTests : public QObject {
         QTest::newRow("queued") << kCode << true << 1;
         QTest::newRow("long") << kCode << false << 0;
         QTest::newRow("left") << kCode << false << 0;
-        // Without end_program() the search meets the destroyed table, so the rows above can fail.
+        // Without end_program() the work meets the destroyed table, so the rows above can fail.
         QTest::newRow("unguarded") << kTableGone << true << 0;
+        QTest::newRow("scan") << kCode << true << 1;
+        QTest::newRow("scan-long") << kCode << false << 0;
+        QTest::newRow("scan-unguarded") << kTableGone << true << 0;
     }
     void ends() {
         QFETCH(int, code);
