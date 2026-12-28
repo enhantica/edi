@@ -6752,9 +6752,9 @@ private slots:
         struct FitClick {
             QString group, kind, title;
             int number;
-            QSet<QString> boxes, inputBoxes;
+            QSet<QString> boxes, inputBoxes, keptBoxes;
             QStringList staleValues;
-            std::optional<double> cell;
+            std::optional<double> cell, keptCell;
             bool mixedSiteTie;
         };
         struct Seen {
@@ -6768,25 +6768,42 @@ private slots:
             QJsonObject result;  // the tool's sequence report
             QList<FitClick> fits;
         };
-        // The HRPT fixture frees cell, offset and peak widths in the profile, and orientation and B in the structure.
+        // The marked terms in the HRPT fixture, grouped by the neutron CW diagram in ADR-0171.
         QVERIFY(!untied_lbco().isEmpty());
         auto fixture = edi::load_project(untied_lbco().toStdString());
         QString cellPath;
         double initialCell = 0.0;
-        QSet<QString> profileOnly, structureOnly;
+        QSet<QString> marked, scale, background;
+        QMap<QString, QSet<QString>> groups;
         for (const auto& entry : edi::parameter_entries(fixture)) {
             if (!entry.parameter || !entry.parameter->free.get() || entry.parameter->dependence != edi::Dependence::Independent) continue;
             const auto path = QString::fromStdString(entry.path);
-            if (entry.category == "cell" || entry.category == "instrument" || entry.category == "instrument_profile")
-                profileOnly.insert(path);
-            if (entry.category == "atom_site" || entry.category == "preferred_orientation") structureOnly.insert(path);
+            marked.insert(path);
+            if (entry.category == "linked_structure" && entry.name == "scale") scale.insert(path);
+            if (entry.category == "background" && entry.name == "intensity") background.insert(path);
+            if (entry.category == "cell" || entry.name == "calib_twotheta_offset" ||
+                (entry.category == "instrument_profile" && entry.name.starts_with("broad_gauss_")))
+                groups["profile.cell"].insert(path);
+            if (entry.category == "instrument_profile" && entry.name.starts_with("broad_lorentz_"))
+                groups["profile.shape"].insert(path);
+            if (entry.category == "preferred_orientation" && entry.name == "march_r")
+                groups["structure.effects"].insert(path);
+            if (entry.category == "atom_site" && entry.name == "adp_iso" && entry.row_label != "Ba")
+                groups["structure.displacements"].insert(path);
             if (entry.category == "cell" && entry.name == "length_a") {
                 cellPath = path;
                 initialCell = entry.parameter->value.get();
             }
         }
-        QVERIFY2(!cellPath.isEmpty() && !profileOnly.isEmpty() && !structureOnly.isEmpty(),
+        QVERIFY2(!cellPath.isEmpty() && !scale.isEmpty() && !background.isEmpty() &&
+                     !groups.value("profile.shape").isEmpty() && !groups.value("structure.effects").isEmpty() &&
+                     !groups.value("structure.displacements").isEmpty(),
                  "The authored HRPT input exercises separate profile and structure groups");
+        groups["profile.cell"].unite(scale | background);
+        groups["profile.shape"].unite(scale);
+        groups["structure.scale"] = scale | background;
+        groups["structure.effects"].unite(background);
+        groups["structure.displacements"].unite(background);
         const QString project = storage.filePath("project");
         const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", staged_call(untied_lbco(), project)}}};
         const auto run = [&](bool shown, Seen& seen) {
@@ -6806,7 +6823,8 @@ private slots:
                     if (!inputs || !inputs->project) return;
                     FitClick click{.group = QString::fromStdString(inputs->name), .kind = QString::fromStdString(inputs->kind),
                                    .title = fit->stepText(), .number = inputs->number, .boxes = {}, .inputBoxes = {},
-                                   .staleValues = {}, .cell = {}, .mixedSiteTie = hasMixedSiteTie(*model->assistantProject())};
+                                   .keptBoxes = {}, .staleValues = {}, .cell = {}, .keptCell = {},
+                                   .mixedSiteTie = hasMixedSiteTie(*model->assistantProject())};
                     const auto* table = model->parameters();
                     QMap<QString, double> values;
                     for (int row = 0; row < table->rowCount(); ++row) {
@@ -6816,14 +6834,26 @@ private slots:
                         if (item->isFree()) click.boxes.insert(item->path());
                         if (item->path() == cellPath) click.cell = item->value();
                     }
+                    for (const auto& path : marked)
+                        if (!values.contains(path)) click.staleValues << path;
                     for (const auto& path : inputs->free) click.inputBoxes.insert(QString::fromStdString(path));
                     for (const auto& entry : edi::parameter_entries(*inputs->project)) {
                         if (!entry.parameter || entry.parameter->dependence != edi::Dependence::Independent) continue;
                         const auto path = QString::fromStdString(entry.path);
                         const auto shownValue = values.constFind(path);
-                        if (shownValue != values.cend() && *shownValue != entry.parameter->value.get()) click.staleValues << path;
+                        if (shownValue != values.cend() && *shownValue != entry.parameter->value.get())
+                            click.staleValues << path;
                     }
                     seen.fits << std::move(click);
+                });
+                connect(fit, &edi_app::FitViewModel::stepTextChanged, &observer, [&, fit] {
+                    if (seen.fits.isEmpty() || fit->running()) return;
+                    auto& click = seen.fits.last();
+                    if (fit->stepText() != click.title + QStringLiteral(" · accepted")) return;
+                    if (const auto* accepted = fit->stagedAccepted(); accepted && !accepted->structures.empty())
+                        click.keptCell = accepted->structures.front()->cell.length_a.value.get();
+                    if (const auto* free = fit->stagedFree())
+                        for (const auto& path : *free) click.keptBoxes.insert(QString::fromStdString(path));
                 });
                 connect(fit, &edi_app::FitViewModel::goodnessOfFitChanged, &observer, [&, fit] {
                     const auto text = fit->goodnessOfFit();
@@ -7002,7 +7032,8 @@ private slots:
         qInfo().noquote() << "Step names:" << rowNames.join(" / ");
         int previous = -1, number = 0;
         bool together = false, displacementFit = false, profileFit = false, orientationFit = false;
-        std::optional<double> structureCell;
+        std::optional<double> profileCell;
+        QSet<QString> keptProfile, keptStructure, profileTerms, structureTerms;
         for (qsizetype i = 0; i < shownFits.size(); ++i) {
             const auto row = shownFits.at(i).toObject();
             const auto& click = shown.fits.at(i);
@@ -7023,18 +7054,30 @@ private slots:
                      qPrintable(title + ": extra " + QStringList((click.boxes - click.inputBoxes).values()).join(", ") +
                                 "; missing " + QStringList((click.inputBoxes - click.boxes).values()).join(", ")));
             QVERIFY2(click.staleValues.isEmpty() && click.cell.has_value(),
-                     qPrintable(title + ": values differ from the Fit input: " + click.staleValues.join(", ")));
+                     qPrintable(title + ": missing or different parameter values: " + click.staleValues.join(", ")));
 
-            // ADR-0171 fits the profile and structure in separate passes. Background and scale may be shared.
+            // A group starts beside terms already kept in its own pass. Retries and split fits may free fewer.
             together = together || click.group == "everything";
-            if (!together && click.group.startsWith("profile.")) {
-                QVERIFY2(!click.boxes.intersects(structureOnly), qPrintable(title + ": orientation and B stay fixed in the profile"));
-                profileFit = profileFit || click.boxes.contains(cellPath);
-            }
-            if (!together && click.group.startsWith("structure.")) {
-                QVERIFY2(!click.boxes.intersects(profileOnly), qPrintable(title + ": cell, offset and peak widths stay fixed in the structure"));
-                if (!structureCell) structureCell = click.cell;
-                QVERIFY2(click.cell == structureCell, qPrintable(title + ": the fitted cell is carried through the structure"));
+            const bool inProfile = click.group.startsWith("profile.");
+            if (!together && (inProfile || click.group.startsWith("structure."))) {
+                QVERIFY2(groups.contains(click.group), qPrintable(title + ": the HRPT fixture has no such group"));
+                auto& kept = inProfile ? keptProfile : keptStructure;
+                auto& terms = inProfile ? profileTerms : structureTerms;
+                const auto& own = groups.value(click.group);
+                const auto expected = own | kept;
+                const bool whole = click.kind == "first" && !stage.contains("part");
+                QVERIFY2(whole ? click.boxes == expected : (click.boxes - expected).isEmpty(),
+                         qPrintable(title + ": extra " + QStringList((click.boxes - expected).values()).join(", ") +
+                                    "; missing " + QStringList((expected - click.boxes).values()).join(", ")));
+                terms.unite(own);
+                if (click.keptCell) kept = click.keptBoxes & terms;
+                if (inProfile) {
+                    if (click.keptCell) profileCell = click.keptCell;
+                    profileFit = profileFit || click.boxes.contains(cellPath);
+                } else {
+                    QVERIFY2(profileCell.has_value() && *profileCell != initialCell && click.cell == profileCell,
+                             qPrintable(title + ": the fixed cell still shows the changed value kept by the profile"));
+                }
                 if (click.group == "structure.effects" && click.kind == "first")
                     orientationFit = orientationFit || std::ranges::any_of(click.boxes, [](const auto& path) { return path.endsWith(".march_r"); });
             }
@@ -7171,6 +7214,7 @@ private slots:
         QStringList unseen, unnamed;  // fits whose patterns are not the one shown, or that the status bar does not name
         QStringList lingering;        // moves away from Fit that left it hovered
         QStringList ends;             // what the status bar says of each fit's result
+        QList<qsizetype> endClicks;    // position of the Fit press when each result was shown
         int named = 0, lastNumber = 0;
         QString lastStage;
         QStringList barTexts, steps, tableRows;  // what the status bar, the chat's steps and its table say of each click
@@ -7281,6 +7325,7 @@ private slots:
             connect(fit, &edi_app::FitViewModel::stepTextChanged, &observer, [&, fit, win = &window] {
                 if (fit->running() || fit->stagedText().isEmpty() || fit->stepText() == fit->stagedText()) return;
                 ends << fit->stepText();
+                endClicks << clicks.size() - 1;
                 // EDI_WORKING_SHOTS names a folder for a screenshot of each result, each in the next theme and icon style.
                 const QString shots = qEnvironmentVariable("EDI_WORKING_SHOTS");
                 if (shots.isEmpty()) return;
@@ -7424,7 +7469,6 @@ private slots:
                          "Fits point in order to steps that ran");
                 previous = index;
             }
-            const auto lastFit = fits.last().toObject();
             const auto lastStep = rows.at(previous).toObject();
             const auto lastStatus = lastStep.value("status").toString();
             QVERIFY2(lastStatus == "accepted" || lastStatus == "reduced" || lastStatus == "undone",
@@ -7433,10 +7477,17 @@ private slots:
             QVERIFY2(lastStatus != "undone" || lastRejected, "The status bar names the last undone trial as rejected");
             QVERIFY2(clicks.constLast() == (lastRejected ? "undo" : "fit"), qPrintable(clicks.join(", ")));
             if (exhausted) {
-                qInfo().noquote() << "Strict stop rules, last fit:" << QJsonDocument(lastFit).toJson(QJsonDocument::Compact)
-                                  << "run:" << report.value("status").toString() << report.value("reason").toString();
-                if (lastFit.value("reason").toString() == "not_converged:max_iterations")
-                    QVERIFY2(lastRejected, "An unfinished final trial is taken back");
+                bool undidLimit = false;
+                qsizetype i = 0;
+                for (qsizetype press = 0; press < clicks.size(); ++press) {
+                    if (clicks.at(press) != "fit") continue;
+                    if (fits.at(i).toObject().value("reason").toString() == "not_converged:max_iterations" &&
+                        endClicks.at(i) == press && ends.at(i) == barTexts.at(i) + QStringLiteral(" · rejected") &&
+                        steps.at(i).contains("iteration limit") && clicks.value(press + 1) == "undo")
+                        undidLimit = true;
+                    ++i;
+                }
+                QVERIFY2(undidLimit, "The strict run shows an iteration-limit rejection and clicks Undo for that Fit");
                 if (report.value("status").toString() == "handed_back")
                     QVERIFY2(report.value("project_restored").toBool(), "A hand-back restores the starting project");
             } else QVERIFY2(report.value("status").toString() != "handed_back", "This fixture keeps a fitted result");
