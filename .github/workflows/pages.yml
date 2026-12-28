@@ -48,7 +48,7 @@ jobs:
       platforms: linux-64 wasm32
 
   docs:
-    timeout-minutes: 39
+    timeout-minutes: 55
     needs: [pin, crysta-sdk]
     name: build documentation
     permissions:
