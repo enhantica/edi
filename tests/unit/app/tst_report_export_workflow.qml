@@ -177,14 +177,14 @@ Rectangle {
             Session.project.name = "current";
             tryVerify(() => BoundaryProof.fullModel(report).name === "current", 2000, "The renamed project changes the filename this Save report would write");
             expected("rename before save", null);
-            if (data.format === "cif") {
-                verify(!box("CIF").enabled, "The retained CIF row gate preserves the unavailable writer's disabled control");
-                verify(SettingsProof.write(location, "reports/current.cif", "independent future-format bytes") && BoundaryProof.referenceRow(Session.project, "cif", "current.cif"), "A valid stored CIF row reaches the same selector without enabling its writer");
-            } else {
-                report.writesPdf = data.format === "pdf";
-                group().saveReport();
-                tryVerify(() => report.savedReports.some(row => row.name === "current." + data.format), 15000, "The actual Save report adds the current filename's row beside the older names");
-            }
+            setChecked(box("HTML"), data.format === "html");
+            setChecked(box("PDF"), data.format === "pdf");
+            setChecked(box("CIF"), data.format === "cif");
+            group().saveReport();
+            tryVerify(() => report.savedReports.some(row => row.name === "current." + data.format), 15000,
+                      "The actual Save report adds the current filename's row beside the older names");
+            if (data.format === "cif")
+                verify(/^data_\S+/m.test(SettingsProof.text(location, "reports/current.cif")), "The enabled CIF writer produces a real data block");
             expected("after save with several rows", "current." + data.format);
             verify(SettingsProof.remove(location, "reports/former." + data.format), "The historical file is genuinely removed beside the saved current report");
             report.active = false;
@@ -399,9 +399,12 @@ Rectangle {
         function evolutionWitness(included) {
             prepare(undefined, "tests/fixtures/report_evolution/project");
             const reference = JSON.parse(SettingsProof.repoText("tests/fixtures/report_evolution/reference.json"));
+            // The authored results.csv records χ² = 1 without an uncertainty at all three temperatures.
+            reference.names.push("fit_result.reduced_chi_square");
+            reference.points.push(reference.x.map(x => ({ x: x, y: 1, su: null })));
             const model = Session.project.evolution.parameters;
             const order = [], titles = [];
-            compare(model.count, reference.names.length, "The scan's actual Evolution tab lists all six independently declared free parameters");
+            compare(model.count, reference.names.length, "Evolution lists the six authored parameters and the reduced chi-square series");
             for (let i = 0; i < model.count; ++i) {
                 order.push(model.text(i, "name"));
                 Session.project.evolution.currentParameter = i;
@@ -446,6 +449,15 @@ Rectangle {
                 verify(waitForPolish(page), "The narrow preview lays out its actual text column before checking one chart per row");
             }
             const preview = witness.preview;
+            tryCompare(Session.project.report, "complete", true, 15000, "The native preview receives the finished report model");
+            if (data.included) {
+                tryVerify(() => {
+                    if (Render.descendants(preview).filter(item => item.objectName === "report.evolution").length === witness.order.length)
+                        return true;
+                    preview.contentY = Math.min(Math.max(0, preview.contentHeight - preview.height), preview.contentY + preview.height / 2);
+                    return false;
+                }, 10000, "Scrolling through the report makes each Evolution figure near the viewport");
+            }
             const allCharts = Render.descendants(preview).filter(item => item.objectName === "report.evolution");
             const charts = allCharts.filter(item => item.visible);
             const failures = [];
@@ -463,7 +475,8 @@ Rectangle {
                     failures.push("chart " + i + " actual reportSeries parameter=" + JSON.stringify(series));
                 const points = chart.reportPoints;
                 const expected = witness.reference.points[i];
-                if (!points || !expected || points.length !== expected.length || expected.some((row, index) => ["x", "y", "su"].some(key => Math.abs(points[index][key] - row[key]) > 1e-9)))
+                if (!points || !expected || points.length !== expected.length || expected.some((row, index) =>
+                    ["x", "y"].some(key => Math.abs(points[index][key] - row[key]) > 1e-9) || !matchesUncertainty(points[index].su, row.su)))
                     failures.push("chart " + i + " numeric points and uncertainties=" + JSON.stringify(points));
                 const yTitle = findChild(chart, "report.evolution.title") || findChild(chart, "evolution.title.y"), xTitle = findChild(chart, "evolution.title.x");
                 if (!yTitle || yTitle.text !== witness.titles[i] || !xTitle || xTitle.text !== Session.project.evolution.xTitle)
@@ -476,6 +489,10 @@ Rectangle {
                 }
             }
             compare(failures.length, 0, "The scan preview shows every free parameter's evolution in tab order, retains titles, axes, points and s.u. bars, uses one chart per row at every width, and leaves Evolution out only when excluded; actual " + failures.join("; "));
+        }
+        function matchesUncertainty(actual, expected) {
+            return expected === null ? actual === null || !Number.isFinite(actual)
+                                     : Number.isFinite(actual) && Math.abs(actual - expected) <= 1e-9;
         }
         function test_browser_observer_reaches_independent_plot_geometry_data() {
             return [
@@ -543,7 +560,9 @@ Rectangle {
                     failures.push(view + " actual browser Plotly trace order=" + JSON.stringify(names) + "; DOM figures=" + JSON.stringify(facts.figures) + "; runtime diagnostics=" + JSON.stringify(facts.errors));
                 for (let i = 0; i < plots.length; ++i) {
                     const plot = plots[i], trace = plot.traces[0], expected = witness.reference.points[i];
-                    if (plot.traces.length !== 1 || !expected || expected.some((point, index) => ["x", "y"].some(key => Math.abs(trace[key][index] - point[key]) > 1e-9) || Math.abs((trace.error_y.array || [])[index] - point.su) > 1e-9) || !trace.error_y.visible)
+                    if (plot.traces.length !== 1 || !expected || expected.some((point, index) =>
+                        ["x", "y"].some(key => Math.abs(trace[key][index] - point[key]) > 1e-9) ||
+                        !matchesUncertainty(trace.error_y?.array?.[index], point.su)) || !trace.error_y?.visible)
                         failures.push(view + " chart " + i + " numeric coordinates/s.u. bars=" + JSON.stringify(plot.traces));
                     if (!plot.xTitle || !plot.xTitle.includes("K") || (plot.title || plot.yTitle) !== witness.titles[i])
                         failures.push(view + " chart " + i + " actual title=" + plot.title + "; y-axis title=" + plot.yTitle + "; expected parameter title=" + witness.titles[i] + "; x-axis/temperature units=" + plot.xTitle);
@@ -576,8 +595,13 @@ Rectangle {
         function test_pdf_keeps_all_evolution_charts_whole(data) {
             const witness = evolutionWitness(data.included);
             setChecked(box("PDF"), true);
+            publicationFailed.target = Session.project.report;
+            publicationFailed.clear();
             saveReport();
-            tryVerify(() => SettingsProof.fileFacts(location, reportName("pdf")).bytes > 100, 15000, "The scan evolution gate reaches a real saved app PDF");
+            tryVerify(() => publicationFailed.count > 0 || SettingsProof.fileFacts(location, reportName("pdf")).bytes > 100,
+                      15000, "Saving the Evolution PDF returns an actual file or a failure message");
+            compare(publicationFailed.count, 0, "The Evolution PDF is saved: " + JSON.stringify(publicationFailed.signalArguments));
+            publicationFailed.target = null;
             const facts = SettingsProof.pdfFacts(SettingsProof.childUrl(location, reportName("pdf")));
             verify(!facts.error && facts.pages.length > 0, "The actual evolution PDF is independently readable and nonempty: " + facts.error);
             const draws = [];
@@ -614,14 +638,17 @@ Rectangle {
             compare(html.checked, true, "I34 absent formats select HTML");
             compare(pdf.checked, false, "I34 absent formats leave PDF unticked");
             compare(cif.checked, false, "I34 absent formats leave CIF unticked");
-            compare(cif.enabled, false, "I38 CIF is disabled until its writer task");
-            verify(String(cif.ToolTip.text).includes("CIF"), "I38 the disabled CIF box explains its pending writer");
-            // Before: two checkbox columns. After: one path row per format and its own Embed row.
+            compare(cif.enabled, true, "The shipped CIF writer is selectable");
+            // Each format has a path row. The HTML row also holds its own Embed option.
             const h = html.mapToItem(group(), 0, 0), p = pdf.mapToItem(group(), 0, 0), c = cif.mapToItem(group(), 0, 0), e = embed.mapToItem(group(), 0, 0);
             verify(p.y > h.y && c.y > p.y, "Each export format has its own HTML, PDF, CIF row in that order");
-            verify(e.y > h.y && e.y < p.y, "Embed has its own unindented row immediately below HTML");
-            fuzzyCompare(e.x, h.x, 1, "The HTML Embed row is not indented relative to the format checkboxes");
-            verify(embed.width >= group().contentItem.width - 1 && embed.text.includes("HTML"), "Embed occupies a full-width row explicitly naming HTML");
+            verify(Math.abs(e.y + embed.height / 2 - h.y - html.height / 2) <= 1,
+                   "Embed belongs to the HTML row");
+            const htmlPath = pathField("html");
+            verify(e.x >= htmlPath.mapToItem(group(), htmlPath.width, 0).x,
+                   "The HTML path and Embed option do not overlap");
+            verify(embed.text.includes("Embed") && embed.ToolTip.text.includes("HTML"),
+                   "The Embed option identifies what it changes about the HTML report");
             verify(html.mapToItem(group(), 0, 0).y < pdf.mapToItem(group(), 0, 0).y, "I38 the HTML row precedes the PDF row");
             setChecked(embed, true);
             setChecked(html, false);
@@ -630,6 +657,9 @@ Rectangle {
             compare(button().enabled, false, "I38 no ticked format disables Save report");
             setChecked(pdf, true);
             compare(button().enabled, true, "I38 a PDF selection enables the same Save report action");
+            setChecked(pdf, false);
+            setChecked(cif, true);
+            compare(button().enabled, true, "A CIF selection enables the same Save report action");
         }
         function test_project_save_writes_settings_only_and_preserves_unchanged_bytes_and_time() {
             prepare();
@@ -830,10 +860,13 @@ Rectangle {
             verify(saveStarts.valid && saveFinishes.valid && savePublishes.valid, "The save observer reaches actual worker start/finish and publication signals, without using busy state as a count proxy");
             verify(Session.save(), "The actual app project Save succeeds before saving its report");
             tryCompare(project, "calculating", false, 15000, "The one post-save calculation settles before taking the report");
-            compare(parameter.value, 5.04, "The already-open cell view adopts the independent file-rounded value; actual=" + parameter.value);
+            // The project uses two significant digits for s.u.: 0.0692616 rounds up to 0.070.
+            verify(/^_cell\.length_a\s+5\.036\(70\)$/m.test(SettingsProof.text(location, structureFile)),
+                   "The disk records the value to the thousandth set by its two-digit uncertainty");
+            compare(parameter.value, 5.036, "The already-open cell view adopts the independent file-rounded value; actual=" + parameter.value);
             compare(parameter.uncertainty, 0.07, "The already-open cell view adopts the upward IUCr s.u.; actual=" + parameter.uncertainty);
-            compare(saveStarts.count, 1, "Successful project Save starts exactly one real calculation; actual=" + saveStarts.count);
-            compare(saveFinishes.count, 1, "Successful project Save finishes exactly one real calculation; actual=" + saveFinishes.count);
+            compare(saveStarts.count, 0, "Adopting the staged save does not queue a second calculation worker");
+            compare(saveFinishes.count, 0, "Adopting the staged save does not finish a second calculation worker");
             compare(savePublishes.count, 1, "Successful project Save publishes its coherent saved-value calculation once; actual=" + savePublishes.count);
             compare(project.modified, false, "File-value adoption leaves the project saved, rather than introducing a new edit");
             compare(project.canUndo, undoBefore, "File-value adoption introduces no extra undo step");
@@ -844,7 +877,7 @@ Rectangle {
             page = null;
             Session.closeProject();
             prepare(undefined, savedLocation);
-            compare(Session.project.currentStructure.cell.lengthA.value, 5.04, "The reopened app sees precisely the saved cell used by its report");
+            compare(Session.project.currentStructure.cell.lengthA.value, 5.036, "The reopened app sees precisely the saved cell used by its report");
             tryVerify(() => !pathIsRed("html"), 2000, "The actual saved report remains current after reopening; actual path colour=" + pathField("html").color);
             verify(SettingsProof.fileFacts(location, name).bytes > 100, "The current mark describes a real saved HTML file rather than a missing-file placeholder");
             [saveStarts, saveFinishes, savePublishes].forEach(spy => spy.target = null);
