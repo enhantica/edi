@@ -3574,7 +3574,7 @@ private slots:
     // the report as it is until the save is over; an edit does not, also one undone again.
     void reportFiguresOutlastTheTextsButNoEdit_data() {
         QTest::addColumn<QString>("meanwhile");
-        for (const char* meanwhile : {"texts", "texts, no figure", "edited", "edited and undone"})
+        for (const char* meanwhile : {"texts", "texts, no figure", "texts, page gone", "edited", "edited and undone"})
             QTest::newRow(meanwhile) << QString::fromLatin1(meanwhile);
     }
     void reportFiguresOutlastTheTextsButNoEdit() {
@@ -3603,6 +3603,13 @@ private slots:
             project.makeTextsLater();
             QTRY_VERIFY_WITH_TIMEOUT(project.saved_files_.has_value(), 30000);
             QCOMPARE(begun.count(), 0);
+            if (meanwhile.endsWith(QStringLiteral("page gone"))) {
+                report.setActive(false);
+                QCOMPARE(begun.count(), 0);
+                report.setActive(true);
+                QVERIFY(begun.count() > 0);  // the page shown again makes the report the texts asked for
+                return;
+            }
             if (meanwhile.endsWith(QStringLiteral("no figure"))) report.refuseMissingFigures({QStringLiteral("structure-0")});
             else report.saveReport(QStringLiteral("sans-serif"));
             const bool written = meanwhile == QStringLiteral("texts");

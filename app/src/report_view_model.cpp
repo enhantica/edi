@@ -90,8 +90,12 @@ void ReportViewModel::setActive(bool active) {
         // A build whose whole report is on view ends hidden too: only its saved reports are left to judge, and a page
         // shown again would make it all anew.
         if (!active_) {
-            taking_figures_ = refresh_held_ = false;  // a save keeps the page active, so none is under way
             if (!shown_whole_) withdrawBuilds();
+            // A save keeps the page active: one still taking figures has gone with its page, as when a tutorial sets
+            // the project aside.
+            const QPointer<ReportViewModel> self(this);
+            endFigures();
+            if (!self) return;
         } else if (!current() && (dirty_ || !shown_whole_)) {
             requestBuild();
         }
