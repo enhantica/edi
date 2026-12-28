@@ -15,12 +15,14 @@ import "../../fixtures/scan_views/input.js" as Input
 Rectangle {
     id: surface
     width: 512
-    height: 384
+    // A 512×384 item is taller than the Cocoa backing store on the CI desktop at DPR 2.
+    // Use one complete viewport for both production rasters and the independent stroke.
+    height: 300
     color: "white"
     Item {
         id: viewport
         width: 512
-        height: 384
+        height: surface.height
         clip: true
     }
     Component {
@@ -138,7 +140,7 @@ Rectangle {
             view.parent = viewport;
             view.anchors.fill = undefined;
             view.width = 512;
-            view.height = 384;
+            view.height = viewport.height;
             view.marginLeft = 0;
             view.marginRight = 0;
             view.marginTop = 0;

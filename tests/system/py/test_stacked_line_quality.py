@@ -84,6 +84,15 @@ def raster_pairs():
                     continue
                 qt_reference, got = map(read_png, paths)
                 ref = stroke_reference(row)
+                if qt_reference.shape != ref.shape or got.shape != ref.shape:
+                    pairs[key] = {
+                        'error': (
+                            f'Unclipped physical rasters required at DPR {dpr}. '
+                            f'Expected {ref.shape}, Pattern {qt_reference.shape}, '
+                            f'Stacked {got.shape}.'
+                        )
+                    }
+                    continue
                 result = metrics(ref, got, row)
                 print('LINE_QUALITY_RESULT ' + json.dumps(dict(row, metrics=result)), flush=True)
                 pairs[key] = {
@@ -197,7 +206,7 @@ def test_quality_comparison_rejects_degraded_reference_controls(raster_pairs, ca
     pair = raster_pairs[case]
     assert 'error' not in pair, (
         'The quality controls require a fresh paired raster '
-        'and independent opacity-declared reference'
+        'and independent opacity-declared reference: ' + str(pair.get('error'))
     )
     ref, row = pair['reference'], pair['row']
     if case[1:] == ('gpu', 'peak'):
