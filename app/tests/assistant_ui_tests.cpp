@@ -7375,6 +7375,7 @@ private slots:
         qsizetype jointFit = 0;
         int previous = -1, number = 0;
         bool together = false, displacementFit = false, profileFit = false, orientationFit = false;
+        QStringList displacementTries;
         std::optional<double> profileCell;
         QSet<QString> keptProfile, keptStructure, profileTerms, structureTerms;
         QSet<QString> jointStart;  // what the joint Fit and its retries begin with
@@ -7401,7 +7402,7 @@ private slots:
             QVERIFY2(click.staleValues.isEmpty() && click.cell.has_value(),
                      qPrintable(title + ": missing or different parameter values: " + click.staleValues.join(", ")));
 
-            // A group is fitted beside the terms already kept in its own pass; only the displacements' retry frees one less.
+            // A group is fitted beside the terms already kept in its own pass; only the retry that holds r frees one less.
             together = together || click.group == "everything";
             if (click.group == "everything") {
                 QVERIFY2(jointFit < ordinaryJointFits.size(), "Each shown joint Fit has an ordinary counterpart");
@@ -7433,8 +7434,10 @@ private slots:
                 auto& kept = inProfile ? keptProfile : keptStructure;
                 auto& terms = inProfile ? profileTerms : structureTerms;
                 const auto& own = groups.value(click.group);
-                const bool holds = click.group == "structure.displacements" && click.kind == "retry";
+                // Only the click whose own report row holds the orientation's r leaves it out.
+                const bool holds = row.value("held").toArray() == QJsonArray{orientation};
                 const auto expected = (own | kept) - (holds ? orientations : QSet<QString>());
+                if (click.group == "structure.displacements") displacementTries << click.kind;
                 QVERIFY2(click.boxes == expected,
                          qPrintable(title + ": extra " + QStringList((click.boxes - expected).values()).join(", ") +
                                     "; missing " + QStringList((expected - click.boxes).values()).join(", ")));
@@ -7463,6 +7466,7 @@ private slots:
         }
         QVERIFY2(profileFit && orientationFit && displacementFit && together,
                  "HRPT fits its cell in the profile, orientation and B in the structure, and the groups together");
+        QCOMPARE(displacementTries, (QStringList{"first", "retry"}));
         QCOMPARE(jointFit, ordinaryJointFits.size());
         QCOMPARE(attempts, jointAttempts.size());
         // The displacements are named by the dictionary's title.
