@@ -19679,7 +19679,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(1490) (evolution-dark) 'Rendered indicator core and border pixels equal the exact themed alpha composite over the independent pre-selection frame"
+error = "tests/unit/app/tst_scan_view_content.qml(1506) (evolution-dark) 'Rendered indicator core and border pixels equal the exact themed alpha composite over the independent pre-selection frame"
 issue = "506"
 
 [[test]]

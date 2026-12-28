@@ -500,15 +500,8 @@ Rectangle {
             mouseClick(option, point.x, point.y);
             tryCompare(popup, "visible", false, 2000, "The real selection popup closes before another scan input");
             tryCompare(original, "currentIndex", index, 2000, "Pointer input commits the requested scan axis or palette to the toolbar");
-            if (morePopup && morePopup.visible) {
-                const root = chart.Window.window.contentItem;
-                const x = Math.floor(root.width / 2), y = Math.floor(root.height) - 2;
-                const background = morePopup.background;
-                const point = background.mapFromItem(root, x, y);
-                verify(!background.contains(point), "The dismissal click is outside the More popup");
-                mouseClick(root, x, y);
-                tryCompare(morePopup, "visible", false, 2000, "Outside pointer input dismisses More before observing the changed scan pixels");
-            }
+            if (morePopup)
+                dismissScanMore(morePopup, chart.Window.window.contentItem);
             if (original === preferencesSelector) {
                 verify(SettingsProof.key(control, Qt.Key_Escape), "Actual Escape input closes Preferences after the colour choice");
                 tryCompare(preferencesDialog, "visible", false, 2000, "The Preferences overlay closes before observing actual scan pixels");
@@ -516,19 +509,30 @@ Rectangle {
             chart.Window.window.update();
             verify(waitForRendering(chart), "The selected scan setting reaches an actual frame");
         }
+        function dismissScanMore(popup, root) {
+            if (popup.visible) {
+                const x = Math.floor(root.width / 2), y = Math.floor(root.height) - 2;
+                const background = popup.background;
+                const point = background.mapFromItem(root, x, y);
+                verify(!background.contains(point), "The dismissal click is outside the More popup");
+                mouseClick(root, x, y);
+            }
+            tryCompare(popup, "visible", false, 2000, "Outside pointer input dismisses More before observing the changed scan pixels");
+        }
         function clickScanToggle(control, checked) {
             if (control.checked === checked)
                 return;
             const original = control;
             const root = control.Window.window.contentItem;
             settledFrame(root, "The toolbar is drawn before the toggle is pressed");
-            if (control.x < -1000) {
-                const toolbar = control.parent;
+            const toolbar = control.parent;
+            let popup = null;
+            if (toolbar.overflow && toolbar.overflow.includes(original)) {
                 const more = findChild(toolbar, toolbar.objectName + ".more");
                 let point;
                 tryVerify(() => (point = scanHit(more)) !== null, 2000, "The visible More button can be pressed");
                 mouseClick(more, point.x, point.y);
-                const popup = findChild(toolbar, toolbar.objectName + ".more.popup");
+                popup = findChild(toolbar, toolbar.objectName + ".more.popup");
                 verify(popup !== null, "More has its actual popup");
                 tryCompare(popup, "opened", true, 2000, "The actual More popup opens for the requested toggle");
                 settledFrame(popup.contentItem, "The overflow controls finish drawing");
@@ -541,6 +545,8 @@ Rectangle {
             tryVerify(() => (point = scanHit(control)) !== null, 2000, "The actual toggle has a clickable position");
             mouseClick(control, point.x, point.y);
             tryCompare(original, "checked", checked, 1000, "Clicking the actual toolbar toggle publishes the requested state");
+            if (popup)
+                dismissScanMore(popup, root);
         }
         function plotDigest() {
             const layer = named("layer"), frame = logicalImage(chart), colours = [];
@@ -1276,15 +1282,25 @@ Rectangle {
             ready(scan);
             chart.width = 640;
             verify(waitForPolish(chart) && waitForRendering(chart), "The narrow chart lays out its actual toolbar and More button");
-            const reset = findChild(chart, "scanView." + data.mode + ".toolbar.reset");
-            verify(reset !== null && reset.visible, "The actual narrow toolbar still exposes the reset control");
-            const row = reset.parent;
-            const tools = row.children.filter(item => {
-                const left = item.mapToItem(chart, 0, 0).x;
-                return item.objectName.startsWith("scanView." + data.mode + ".toolbar.") &&
-                    Ui.rendered(item) && left >= 0 && left + item.width <= chart.width;
-            });
-            verify(tools.length > 1, "The wrapped line has multiple actually drawn controls");
+            const toolbar = findChild(chart, "scanView." + data.mode + ".toolbar");
+            verify(toolbar !== null, "The actual narrow chart exposes its toolbar");
+            const controls = toolbar.units.map(unit => unit.item).filter(item => item.visible);
+            verify(controls.some(item => item.objectName === toolbar.objectName + ".reset"),
+                "The actual narrow toolbar still exposes the reset control");
+            const overflow = Array.from(toolbar.overflow);
+            const more = findChild(toolbar, toolbar.objectName + ".more");
+            verify(more !== null, "The live toolbar owns its More action");
+            compare(more.visible, overflow.length > 0, "More is shown exactly when the controls leave the row");
+            const tools = controls.filter(item => !overflow.includes(item));
+            if (more.visible)
+                tools.push(more);
+            verify(tools.length > 1, "The row has multiple drawn controls");
+            for (const item of tools) {
+                const at = item.mapToItem(chart, 0, 0, item.width, item.height);
+                verify(Ui.exposed(item) && fullyExposed(item) && at.x >= 0 && at.y >= 0 &&
+                    at.x + at.width <= chart.width + 1 && at.y + at.height <= chart.height + 1,
+                    "Every row control including More is wholly inside the chart: " + item.objectName);
+            }
             const left = Math.min(...tools.map(item => item.mapToItem(chart, 0, 0).x));
             const right = Math.max(...tools.map(item => item.mapToItem(chart, item.width, 0).x));
             const layer = named("layer"), centre = chart.width / 2;
@@ -3341,6 +3357,7 @@ Rectangle {
             ready(scan);
             choose(axisControl("y"), data.byIndex ? 1 : 0);
             const rows = data.byIndex ? [0, 1, 2] : [100, 250, 400], selector = spacingSelector();
+            const colours = Approved.patternColours(SettingsProof, "main", rows.length, false);
             for (const choice of [0, 1, 2, 3, 4]) {
                 choose(selector, choice);
                 const layer = named("layer");
@@ -3349,9 +3366,7 @@ Rectangle {
                     fuzzyCompare(layer.rowOf(i), stackedAt(i, rows.length, 0), 1e-9, "A changed height places each Stacked baseline at the closed-form spacing rule");
                 const height = stackedAt(0, rows.length, 1) - stackedAt(0, rows.length, 0);
                 fuzzyCompare(layer.patternHeight, height, 1e-9, "The actual height equals the closed-form spacing height inside both half-em margins");
-                checkDatasetTicks(rows, Approved.colours(SettingsProof, "earth", "measured", 3, false, {
-                    scan: true
-                }));
+                checkDatasetTicks(rows, colours);
             }
         }
 
