@@ -59,7 +59,7 @@
     "tsan": {"when": "push", "seconds": {"Linux": 750}},
     "cli_projects": {"seconds": {"Linux": 393, "macOS": 284, "Windows": 390}},
     "assistant": {"app": true, "seconds": {"Linux": 280, "macOS": 222}},
-    "assistant_ui": {"app": true, "seconds": {"Linux": 420, "macOS": 340}},
+    "assistant_ui": {"app": true, "seconds": {"Linux": 1450, "macOS": 1350}},
     "wiring": {"app": true, "seconds": {"Linux": 69, "macOS": 111}},
     "voice": {"app": true, "seconds": {"Linux": 71, "macOS": 57}},
     "qml": {"app": true, "seconds": {"Linux": 13, "macOS": 19}},
