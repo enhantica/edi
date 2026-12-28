@@ -110,6 +110,12 @@ WATCH = r"""
         if (disconnect)
             disconnect();
         const objects = testAppObjects.snapshot();
+        const clear = objects.find(o => (o.objectName === 'parameters.clearFilters'
+            || o.objectName === 'parameters.clearFiltersBelow') && hit(o));
+        if (clear) {
+            watchClick(clear, 'clearFilters');
+            return;
+        }
         const header = objects.find(o => o.objectName === 'parameters.freeHeader');
         const filter = header && header.menu && header.menu.filter;
         const first = filter && filter.parameterAt(0);
@@ -281,8 +287,20 @@ def check_adopted(outcome):
 
 def actions(trace):
     return [
-        (event['action'], event['path']) for event in trace['actions'] if not event['afterFits']
+        (event['action'], event['path'])
+        for event in trace['actions']
+        if not event['afterFits'] and event['action'] != 'clearFilters'
     ]
+
+
+def check_filter_reset(trace):
+    kinds = [event['action'] for event in trace['actions']]
+    assert kinds and kinds[0] == 'clearFilters' and kinds.count('clearFilters') == 1, (
+        'Clear the user filter through its visible control before changing the first Free box'
+    )
+    assert all(not fit['nameFilter'] and fit['variability'] == 0 for fit in trace['fits']), (
+        'Every Fit must see the cleared search and All parameters variability'
+    )
 
 
 @pytest.mark.parametrize('keep_free', [False, True], ids=['fixed-all', 'keep-one-free'])
@@ -298,9 +316,7 @@ def test_fixing_background_uses_the_header_only_if_every_free_box_must_clear(tmp
     check_adopted(outcome)
     check_fit_selection(trace, wanted)
     if keep_free:
-        assert all(fit['nameFilter'] == 'experiment.' for fit in trace['fits']), (
-            'Keep the experiment search text active at every Fit'
-        )
+        check_filter_reset(trace)
         assert len(trace['fits']) > 1 and any(
             event['afterFits'] and event['action'] == 'box' for event in trace['actions']
         ), 'Observe the later background box clicks of the multi-stage fit'
@@ -336,9 +352,7 @@ def test_freeing_background_uses_the_header_only_if_it_saves_clicks(tmp_path, mo
         check_adopted(outcome)
         check_fit_selection(trace, wanted)
         if not most:
-            assert all(fit['variability'] == 2 for fit in trace['fits']), (
-                'Keep the Fixed parameters picker selected at each Fit click'
-            )
+            check_filter_reset(trace)
             assert sorted(actions(trace)) == [('box', path) for path in sorted(wanted[1:])], (
                 'When the header would cost more clicks, tick only the two requested boxes'
             )
