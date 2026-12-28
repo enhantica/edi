@@ -26630,15 +26630,6 @@ issue = "508"
 expires = 2027-01-15
 
 [[test]]
-nodeid = "tests/unit/app/tst_current_row_window.qml::CurrentRowWindow::test_input"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-issue = "505"
-expires = 2027-01-15
-error = "tests/unit/app/tst_current_row_window.qml(85) (window.parameters.list-selection-dark) An editable-cell click moves the actual page's line immediately without Tab"
-
-[[test]]
 nodeid = "tests/unit/app/tst_magnetic_k_set.qml::MagneticKSet::test_two_arms_make_two_chips_and_issue_a_request"
 platforms = ["Linux"]
 owner = "slot D"

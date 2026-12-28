@@ -60,7 +60,9 @@ TestCase {
     }
     function test_input(data) {
         Style.Colors.theme = data.dark ? Style.Colors.DarkTheme : Style.Colors.LightTheme;
-        verify(Examples.bundled(this, Session, "pd-neut-cwl_cosio-d20"), "The full-window input check opens a real scientific project");
+        const example = "pd-neut-cwl_cosio-d20";
+        verify(Examples.bundled(this, Session, example), "The full-window input check requests a real scientific project");
+        Examples.waitForOpen(this, Session, example);
         const atoms = data.table === "atomSites.list";
         Ui.click(test, Probe, appWindow, "appBar.tab." + (atoms ? "structure" : "analysis"));
         Ui.click(test, Probe, appWindow, "sideBar.tab.basic");
