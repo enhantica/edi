@@ -95,7 +95,6 @@
 #include "edi/report_model.hpp"
 #include "edi/hdf5_blocks.hpp"
 #include "edi/nexus.hpp"
-#include "edi/row_entry.hpp"
 #include "edi/scan.hpp"
 #include "edi/scan_views.hpp"
 #include "edi/selectors.hpp"
@@ -16719,23 +16718,6 @@ void ProjectViewModel::queueReversal(int delay) {
     else QTimer::singleShot(delay, this, reverse);
 }
 
-namespace {
-// What to do instead when the bound taken back, of a region that had no width yet, left out every point.
-QString regionAdvice(const edi::Project& now, const std::vector<std::vector<std::pair<double, double>>>& tried) {
-    for (std::size_t i = 0; i < now.experiments.size() && i < tried.size(); ++i) {
-        const auto& experiment = *now.experiments[i];
-        const auto kept = edi::excluded_region_ranges(experiment.excluded_regions);
-        for (std::size_t row = 0; row < kept.size() && kept.size() == tried[i].size(); ++row) {
-            const auto [start, end] = std::minmax(tried[i][row].first, tried[i][row].second);
-            if (kept[row].first == kept[row].second && kept[row] != tried[i][row] &&
-                !edi::excluded_region_problem(experiment, row, start, end).empty())
-                return QStringLiteral(". It left out all data: remove this region, add it again with its start (exclusion_append), then set its end");
-        }
-    }
-    return {};
-}
-}  // namespace
-
 QString ProjectViewModel::valuesTakenBack(const std::map<std::string, double>& tried) const {
     constexpr qsizetype most = 4;
     QStringList values;
@@ -16801,11 +16783,8 @@ void ProjectViewModel::reverseRefusedEdit() {
     const bool assistants = !edit.redo && history_.next_undo() != nullptr && history_.next_undo()->assistant;
     const QString step = assistants ? stepLabel(history_.next_undo()) : QString();
     std::map<std::string, double> tried;
-    std::vector<std::vector<std::pair<double, double>>> tried_regions;
-    if (assistants) {
+    if (assistants)
         for (const auto& entry : edi::parameter_entries(*project_)) tried.emplace(entry.path, entry.parameter->value.get());
-        for (const auto& experiment : project_->experiments) tried_regions.push_back(edi::excluded_region_ranges(experiment->excluded_regions));
-    }
     undo();
     // cppcheck-suppress nullPointerRedundantCheck ; the calls above can delete it
     if (!self || retired_) return;
@@ -16848,8 +16827,7 @@ void ProjectViewModel::reverseRefusedEdit() {
     if (self && !retired_ && assistants) {
         // A step that moved no value (a Free box, a relation, a structure, a load) is named as Undo names it.
         const QString values = valuesTakenBack(tried);
-        emit assistantChangeTakenBack(values.isEmpty() ? QStringLiteral("the step \"%1\" went back").arg(step) + regionAdvice(*project_, tried_regions)
-                                                        : values, edit.reason);
+        emit assistantChangeTakenBack(values.isEmpty() ? QStringLiteral("the step \"%1\" went back").arg(step) : values, edit.reason);
     }
     // Each load ends here, on its own receipt: taken back, with its folder removed.
     if (self) settleEdits(edit, edit.reason);

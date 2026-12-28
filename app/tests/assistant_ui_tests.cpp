@@ -7574,27 +7574,33 @@ private slots:
     }
 
     // One bound a call: with its start given, a region that ends before the first measured point, at 10 degrees, is kept.
-    // Without it the end goes back, also when it is that point, and the assistant is told to give the start.
+    // Without it the end goes back, also when it is that point. A region of one point the user made, at the last of
+    // the data, stays as it was when a new start would leave out every point, and nobody is told to remove it.
     void aRegionBelowTheDataIsSetBoundByBound_data() {
         QTest::addColumn<bool>("shown");
-        QTest::addColumn<bool>("started");
+        QTest::addColumn<QString>("region");
         QTest::addColumn<double>("end");
-        QTest::newRow("shown") << true << true << 5.0;
-        QTest::newRow("ordinary") << false << true << 5.0;
-        QTest::newRow("shown, no start, ends at the first point") << true << false << 10.0;
-        QTest::newRow("ordinary, no start") << false << false << 5.0;
-        QTest::newRow("ordinary, no start, ends at the first point") << false << false << 10.0;
+        for (const bool shown : {true, false}) {
+            const QByteArray mode = shown ? "shown" : "ordinary";
+            QTest::newRow((mode + ", start given").constData()) << shown << "started" << 5.0;
+            QTest::newRow((mode + ", no start").constData()) << shown << "default" << 5.0;
+            QTest::newRow((mode + ", no start, ends at the first point").constData()) << shown << "default" << 10.0;
+            QTest::newRow((mode + ", the user's own point").constData()) << shown << "own" << 164.85;
+        }
     }
     void aRegionBelowTheDataIsSetBoundByBound() {
         QFETCH(bool, shown);
-        QFETCH(bool, started);
+        QFETCH(QString, region);
         QFETCH(double, end);
+        const bool started = region == "started";
         QTemporaryDir storage;
         QVERIFY(storage.isValid());
         qputenv("EDI_UI_RECORD_RESULTS", "1");
         const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
         auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
-        project.experiments.front()->excluded_regions.clear();
+        std::vector<std::pair<double, double>> own;
+        if (region == "own") own.emplace_back(end, end);
+        project.experiments.front()->excluded_regions = edi::excluded_region_rows(own);
         edi::save_project_as(project, storage.filePath("project").toStdString());
         const auto edit = [](QJsonObject arguments) {
             arguments["experiment"] = "hrpt";
@@ -7602,7 +7608,9 @@ private slots:
         };
         QJsonObject append{{"operation", "exclusion_append"}};
         if (started) append["start"] = 0;
-        const QJsonArray tools{edit(append), edit({{"operation", "exclusion_end"}, {"region", "1"}, {"value", end}})};
+        const QJsonArray tools = region == "own"
+            ? QJsonArray{edit({{"operation", "exclusion_start"}, {"region", "1"}, {"value", 0}})}
+            : QJsonArray{edit(append), edit({{"operation", "exclusion_end"}, {"region", "1"}, {"value", end}})};
         QStringList notices;
         std::vector<std::pair<double, double>> kept;
         QList<QJsonObject> out;
@@ -7620,9 +7628,8 @@ private slots:
         if (QTest::currentTestFailed()) return;
         QCOMPARE(out.size(), tools.size());
         if (!started) {
-            QCOMPARE(kept.size(), std::size_t{1});
-            QCOMPARE(kept.front().first, kept.front().second);
-            QVERIFY2(notices.front().contains("with its start (exclusion_append)"), qPrintable(notices.front()));
+            QCOMPARE(kept, (std::vector<std::pair<double, double>>{{164.85, 164.85}}));
+            QVERIFY2(!notices.front().contains("remove"), qPrintable(notices.front()));
             return;
         }
         QVERIFY2(notices.isEmpty(), qPrintable(notices.join("; ")));
