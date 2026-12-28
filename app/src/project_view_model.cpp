@@ -7592,6 +7592,7 @@ bool ProjectViewModel::completePlanNow(const LoadPlan& plan) {
             if (widget_file_input_) {
                 options.background = widget_file_input_->background;
                 options.excluded_regions = widget_file_input_->excluded_regions;
+                options.scale = widget_file_input_->scale;
             }
             notes.emplace_back(bank.name.value(), apply_load(*plan.next, at, options));
         }

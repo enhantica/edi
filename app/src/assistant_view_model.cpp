@@ -15802,9 +15802,9 @@ struct AssistantViewModel::State {
                     if(run->project)run->project->finishWidgetFile(input);
                 });
                 run->file_input->bounded_result=!run->individual_tool.isEmpty();
-                // A set-up writes the points it names, or estimates once after its exclusions: an estimate here would stay
-                // when that one is refused.
-                run->file_input->background=!run->complete_setup;
+                // A set-up writes its own scale and the points it names, or estimates once at its end: what the load
+                // worked out here would stay when that estimate is refused.
+                run->file_input->background=run->file_input->scale=!run->complete_setup;
                 run->file_input->excluded_regions=!run->names_regions;
                 run->file_input->source_current=[origin] { return origin->content_current(); };
                 run->file_input->reader_path=run->measurement_reader_path;
@@ -16607,7 +16607,6 @@ struct AssistantViewModel::State {
                 if(category->id=="background") {
                     for(std::size_t i=0;i<experiment.background.size();++i)add(Kind::Navigate,QString("$background.%1").arg(i),number(experiment.background[i]->intensity.value.get()),-1,std::nullopt,number(experiment.background[i]->position.get()));
                     if(recipe.contains("background"))add(Kind::Navigate,"$background_names");
-                    else add(Kind::FileLoadCue,"background.estimate");
                 } else if(category->id=="excluded_region") {
                     for(std::size_t i=0;i<experiment.excluded_regions.size();++i) {
                         add(Kind::Navigate,"excludedRegions.append");
@@ -16622,6 +16621,8 @@ struct AssistantViewModel::State {
                     for(const auto& field:category->asymmetry)if(field.parameter && field.used_by_profile)value(field.parameter);
                 }
             }
+            // Last, as without shown actions: from every value of the recipe, which all stay when it is refused.
+            if(!recipe.contains("background"))add(Kind::FileLoadCue,"background.estimate");
             plan_visit(run->inputs,control_route(u"parameters."));
         };
         run->setup_sites.resize(structure.atom_sites.size(),nullptr);
