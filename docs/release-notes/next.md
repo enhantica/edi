@@ -22,7 +22,7 @@
 - Save data as CSV writes the measured and calculated pattern of one dataset, or of all datasets of a scan. `desktop` `web` <!-- interfaces: desktop,web -->
 - Save structure as CIF writes the shown structure. `desktop` `web` <!-- interfaces: desktop,web -->
 - A scan can save each pattern as it is fitted. `desktop` `web` <!-- interfaces: desktop,web -->
-- With Show actions on, Auto fit shows each of its steps in the app as it runs. `desktop` <!-- interfaces: desktop -->
+- With Show actions on, Auto fit shows each of its steps in the app as it runs; a value it holds is typed in its field. `desktop` <!-- interfaces: desktop -->
 
 ## 🔄 Changed
 
