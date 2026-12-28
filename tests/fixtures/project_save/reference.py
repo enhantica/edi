@@ -83,9 +83,9 @@ def tensor_readback(project, values, slots):
     return derived
 
 
-def cell_followers(structure):
+def cell_followers(name_h_m):
     """The cell lengths symmetry sets equal to a, by gemmi's crystal system."""
-    group = gemmi.find_spacegroup_by_name(str(structure.space_group.name_h_m or ''))
+    group = gemmi.find_spacegroup_by_name(str(name_h_m or ''))
     system = group.crystal_system_str() if group else ''
     if system == 'cubic' or (system == 'trigonal' and group.ext == 'R'):
         return ('length_b', 'length_c')
@@ -97,7 +97,7 @@ def follow_cell_uncertainties(project, values, slots):
     for structure in project.structures:
         cell = f'{structure.name}.cell.'
         _, su, _ = values[slots[cell + 'length_a']]
-        for field in cell_followers(structure):
+        for field in cell_followers(structure.space_group.name_h_m):
             value, _, free = values[slots[cell + field]]
             if not free:
                 values[slots[cell + field]] = (value, su, free)
