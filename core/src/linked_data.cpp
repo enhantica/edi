@@ -361,6 +361,8 @@ void prepare_web_scan(Project& project, const BraggPdExperiment& scan, const Tra
                     std::vector<ListedFile> members;
                     try {
                         members = listed_as(choice);
+                    } catch (const ScanClosed&) {
+                        throw;  // stopped: no word on the choice, and no other one is read
                     } catch (const std::exception&) {
                         if (!unread) unread = std::current_exception();
                         continue;

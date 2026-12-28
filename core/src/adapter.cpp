@@ -9931,6 +9931,7 @@ std::string prepare_scan(Project& project, const std::function<std::vector<onlin
     bool adopted = false;
     if (!folder && linked_scans_on_demand()) {
         std::vector<online::ListedFile> listing = members();
+        if (scan_wait_cancelled()) throw ScanClosed(link.collection_id);
         online::check_member_list(link, listing);
         if (previous.demand && !previous.demand->closed() && previous.demand->reads(link, listing)) {
             // The same checked list: its requests already out stay the only ones, within its two slots.
