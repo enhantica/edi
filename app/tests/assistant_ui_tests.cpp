@@ -7022,11 +7022,11 @@ private slots:
         const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
         struct FitClick {
             QString group, kind, title;
-            int number;
+            int number = 0;
             QSet<QString> boxes, inputBoxes, keptBoxes;
             QStringList staleValues;
             std::optional<double> cell, keptCell;
-            bool mixedSiteTie;
+            bool mixedSiteTie = false;
         };
         struct Seen {
             int presses = 0;
