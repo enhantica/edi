@@ -121,7 +121,7 @@ class Conversation {
         if (!write(home + "/fixture-account.txt", "octo-fixture")) return "no account file";
         // edi passes a fixed set of variables on, so the program gets the test's own from this
         // script.
-        const auto script = folder_.filePath("copilot");
+        const auto script = folder_.filePath("program");  // edi keeps a folder "copilot" here
         const auto text =
             QStringLiteral(
                 "#!/bin/sh\nexport EDI_PROVIDER_TEST_RECEIPT='%1' EDI_PROVIDER_TEST_GUARD='%2' "
