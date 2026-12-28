@@ -7899,7 +7899,10 @@ private slots:
                 const auto press = endClicks.at(i);
                 const bool actualUndo = clicks.value(press + 1) == "undo";
                 const bool rejectedTrial = ends.at(i).endsWith(" · rejected");
-                const bool startsOver = ends.at(i).endsWith(" · continues") && fitGroups.value(i + 1) == "first_fit";
+                const auto nextGroup = fitGroups.value(i + 1);
+                const bool continuesWithHold = i + 1 < fits.size() &&
+                    fits.at(i + 1).toObject().value("kind").toString() == "retry";
+                const bool startsOver = ends.at(i).endsWith(" · continues") && nextGroup == "first_fit" && !continuesWithHold;
                 rejected += rejectedTrial;
                 restarts += startsOver;
                 QVERIFY2(actualUndo == (rejectedTrial || startsOver) && (!actualUndo || clicks.value(press + 2) != "undo"),
@@ -7909,7 +7912,6 @@ private slots:
                     QVERIFY2(witness != undoClicks.cend() && witness->restored.has_value(),
                              qPrintable(ends.at(i) + ": the Undo click must publish its own restored values"));
                     // A separately named second attempt starts from the opening project.
-                    const auto nextGroup = fitGroups.value(i + 1);
                     const bool secondAttempt = (nextGroup == "first_fit" || nextGroup == "everything") &&
                                                barTexts.value(i + 1).endsWith(", second attempt");
                     const auto& expected = startsOver || secondAttempt ? witness->start : witness->kept;
@@ -7918,8 +7920,12 @@ private slots:
                 }
             }
             QCOMPARE(undone, rejected + restarts);
-            if (QString::fromUtf8(QTest::currentDataTag()) == "ticked, Co2SiO4")
-                QVERIFY2(rejected > 0 && restarts == 1, "The selected Co2SiO4 fixture rejects trials and restarts the selected fit once");
+            if (QString::fromUtf8(QTest::currentDataTag()) == "ticked, Co2SiO4") {
+                const auto attempts = std::ranges::count_if(barTexts, [](const QString& name) {
+                    return name.endsWith(", second attempt");
+                });
+                QVERIFY2(rejected > 0 && attempts == 1, "The selected Co2SiO4 fixture rejects trials and shows one second attempt");
+            }
             if (QString::fromUtf8(QTest::currentDataTag()) == "LBCO keeps its trials")
                 QVERIFY2(rejected == 0 && undone == 0, "The LBCO fixture keeps all its fits without Undo");
             for (qsizetype i = 0; i < barTexts.size(); ++i)

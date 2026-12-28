@@ -605,6 +605,36 @@ def repeated_retry_steps(trace, presses):
     return issues
 
 
+def assert_first_held_continuation(trace, solvers, start, stop, held):
+    result = next((i for i in range(start, stop) if trace[i]['kind'] == 'fit-result'), None)
+    assert result is not None and trace[result]['caption'].endswith(' · continues'), (
+        'The first selected trial must report a continuation before its held retry'
+    )
+    calls = solvers[trace[start]['solverCount'] : trace[result]['solverCount']]
+    assert calls, 'The continuing first trial must have run a real solver'
+    trial = calls[-1]['result']
+    published = next((i for i in range(result, stop) if trace[i]['values'] == trial), None)
+    assert published is not None, 'The desktop must publish the complete continuing trial'
+    gap = trace[published : stop + 1]
+    unexpected = [
+        (path, trial.get(path), row['values'].get(path))
+        for row in gap
+        for path in sorted(changed(trial, row['values']) - {held})
+    ]
+    assert not unexpected and not any(row['kind'] == 'undo' for row in trace[start:stop]), (
+        f'The continuation keeps every other fitted value without an Undo. {unexpected[:8]}'
+    )
+    free = set(trace[start]['free'])
+    observed_free = [set(row['free']) for row in gap if 'free' in row]
+    assert set(trace[stop]['free']) == free - {held} and all(
+        seen <= before and free - {held} <= seen
+        for before, seen in pairwise([free, *observed_free])
+    ), 'Only the held Free box may clear between the continuing trial and its retry'
+    assert any(
+        start < i < stop and path == held for i, path in editor_writes(trace, transitions(trace))
+    ), 'The continuation sets the held value in its original field before the retry'
+
+
 @pytest.mark.skipif(sys.platform != 'linux', reason='Solver observation uses Linux linking')
 @pytest.mark.parametrize(
     ('example', 'held'),
@@ -651,6 +681,7 @@ def test_held_retry_reaches_fit_without_repeating_shown_steps(
         and held in second['input']['held']
         and set(second['input']['held']) == set(fits[1]['held'])
     ), f'The second visible Fit must hold the originally free {held}'
+    assert_first_held_continuation(trace, solvers, presses[0], presses[1], held)
     boundaries = trace[presses[1] : presses[2] if len(presses) > 2 else None]
     clicks = [row for row in boundaries if row['kind'] == 'fit' and row['pointer']]
     result = next((row for row in boundaries if row['kind'] == 'fit-result'), None)
