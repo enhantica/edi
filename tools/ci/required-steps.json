@@ -478,6 +478,11 @@
        "steps.shard.outputs.assistant == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success'))"
       ]
      },
+     "Check the program's end while a search runs": {
+      "if": [
+       "steps.shard.outputs.assistant == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success'))"
+      ]
+     },
      "Check the assistant's interface": {
       "if": [
        "steps.shard.outputs.assistant_ui == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success'))"
@@ -699,6 +704,11 @@
       ]
      },
      "Check assistant edits, controls and runtime lifetime": {
+      "if": [
+       "steps.shard.outputs.assistant == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success'))"
+      ]
+     },
+     "Check the program's end while a search runs": {
       "if": [
        "steps.shard.outputs.assistant == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success'))"
       ]

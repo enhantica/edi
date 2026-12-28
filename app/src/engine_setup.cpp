@@ -22,6 +22,7 @@
 #include <QVariant>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <optional>
 #include <QPointer>
 #include <QTimer>
 #include <QWheelEvent>
@@ -447,8 +448,17 @@ QString app_local_data_location() {
     return path;
 }
 
+static std::optional<QTemporaryDir>& fresh_settings_folder() {
+    static std::optional<QTemporaryDir> dir;  // removed at exit
+    return dir;
+}
+
+void remove_fresh_settings() { fresh_settings_folder().reset(); }
+
 void use_fresh_settings() {
-    static QTemporaryDir dir;  // removed at exit
+    auto& folder = fresh_settings_folder();
+    if (!folder) folder.emplace();
+    const QTemporaryDir& dir = *folder;
     // A directory that could not be created has an empty path, which configure_engine() would read as
     // "the user's own settings": refuse instead, before any settings path is published or QML loads.
     if (!dir.isValid()) {

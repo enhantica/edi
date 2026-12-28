@@ -196,6 +196,7 @@ qt_add_qml_module(edi_app_module
         src/experiment_view_model.hpp src/experiment_view_model.cpp
         src/analysis_view_model.hpp src/analysis_view_model.cpp
         src/time_left.hpp
+        src/program_end.hpp src/program_end.cpp
         src/fit_view_model.hpp src/fit_view_model.cpp
         src/parameter_table_model.hpp src/parameter_table_model.cpp
         src/report_view_model.hpp src/report_view_model.cpp
@@ -972,6 +973,13 @@ set_target_properties(edi_trial_lock_tests PROPERTIES AUTOMOC ON WIN32_EXECUTABL
 if(TARGET edi_assistant_native)
     target_link_libraries(edi_trial_lock_tests PRIVATE edi_assistant_native)
 endif()
+
+# The end of the program while a magnetic search still runs.
+qt_add_executable(edi_program_end_tests tests/program_end_tests.cpp src/program_end.cpp)
+target_link_libraries(edi_program_end_tests PRIVATE Qt6::Core Qt6::Concurrent Qt6::Test)
+target_include_directories(edi_program_end_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+set_target_properties(edi_program_end_tests PROPERTIES AUTOMOC ON WIN32_EXECUTABLE FALSE MACOSX_BUNDLE FALSE
+    QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
 
 # Which file an error report attaches, over every load route (ADR-0063).
 qt_add_executable(edi_load_attempt_tests tests/load_attempt_tests.cpp)

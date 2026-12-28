@@ -29,6 +29,7 @@
 #include "engine_setup.hpp"
 #include "neutral_formats.hpp"
 #include "online_fetch.hpp"
+#include "program_end.hpp"
 #include "run_log.hpp"
 #include "stall_probe.hpp"
 #include "ui_probe.hpp"
@@ -71,7 +72,7 @@ class GuardedApplication final : public QGuiApplication {
 // Thin QML host (ADR-0009): it hosts the QML tree and wires the product core through the app-layer
 // view-models. No product logic here. One host, two build targets — desktop and WASM — from this one
 // source tree (ADR-0006).
-int main(int argc, char* argv[]) {
+static int run_app(int argc, char* argv[]) {
     // An exception nothing caught is written to the run log before the abort, so the next start can say what it was.
     std::set_terminate([] {
         if (const auto current = std::current_exception()) {
@@ -270,3 +271,5 @@ int main(int argc, char* argv[]) {
     QThreadPool::globalInstance()->waitForDone();
     return code;
 }
+
+int main(int argc, char* argv[]) { return edi_app::end_program(run_app(argc, argv), edi_app::remove_fresh_settings); }

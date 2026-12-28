@@ -18,6 +18,7 @@
 
 #include "online_fetch.hpp"
 #include "online_search.hpp"
+#include "program_end.hpp"
 #include "data_file_types.hpp"
 #include "range_fetch.hpp"
 #include "web_data_cache.hpp"
@@ -8196,18 +8197,6 @@ bool ProjectViewModel::duplicateStructure() {
     return true;
 }
 
-namespace {
-// The magnetic searches' own worker, so the global pool's long-running work never holds them back.
-QThreadPool* magneticPool() {
-    static QThreadPool* pool = [] {
-        auto* made = new QThreadPool;
-        made->setMaxThreadCount(1);
-        return made;
-    }();
-    return pool;
-}
-}  // namespace
-
 // crysta finds the groups and their irreps in one call that cannot be stopped. One nobody waits for any more is passed
 // over if it has not started; one that runs lends its place in the pool until it ends, so the next search starts at
 // once. One place is lent at a time, so searches left one after another never pile up.
@@ -8221,7 +8210,7 @@ struct ProjectViewModel::MagneticGraphJob {
         const std::scoped_lock lock(mutex);
         running = false;
         if (!std::exchange(lent, false)) return;
-        magneticPool()->reserveThread();
+        search_pool()->reserveThread();
         place_lent = false;
     }
     void leave() {
@@ -8235,7 +8224,7 @@ struct ProjectViewModel::MagneticGraphJob {
         const std::scoped_lock lock(mutex);
         if (!running || lent || place_lent.exchange(true)) return;
         lent = true;
-        magneticPool()->releaseThread();
+        search_pool()->releaseThread();
     }
     std::mutex mutex;
     bool running = false;
@@ -8248,7 +8237,7 @@ void ProjectViewModel::leaveMagneticGraph() {
     if (const auto job = std::exchange(magnetic_graph_job_, nullptr)) job->leave();
 }
 
-bool ProjectViewModel::magneticSearchRunning() const { return magneticPool()->activeThreadCount() > 0; }
+bool ProjectViewModel::magneticSearchRunning() const { return search_pool()->activeThreadCount() > 0; }
 
 QList<MagneticPreset> ProjectViewModel::magneticPresets(int index) const {
     QList<MagneticPreset> out;
@@ -8475,7 +8464,7 @@ int ProjectViewModel::findMagneticGroups(int index, const QStringList& members, 
     for (const QString& member : searched) ks.push_back(member.toStdString());
     auto job = std::make_shared<MagneticGraphJob>();
     magnetic_graph_job_ = job;
-    watcher->setFuture(QtConcurrent::run(magneticPool(), [parent, ks, ticked, withZeroMomentGroups, withIrreps, job]() -> Result {
+    watcher->setFuture(run_search([parent, ks, ticked, withZeroMomentGroups, withIrreps, job]() -> Result {
         if (!job->begin()) return tr("the search was stopped");
         const auto done = qScopeGuard([&job] { job->end(); });
         try {
@@ -8500,7 +8489,7 @@ bool ProjectViewModel::findMagneticIrreps(int graph) {
     if (magnetic_graph_job_) magnetic_graph_job_->lend();
     auto job = std::make_shared<MagneticGraphJob>();
     magnetic_graph_job_ = job;
-    watcher->setFuture(QtConcurrent::run(magneticPool(), [found = *magnetic_graph_, job]() mutable {
+    watcher->setFuture(run_search([found = *magnetic_graph_, job]() mutable {
         if (!job->begin()) return found;
         const auto done = qScopeGuard([&job] { job->end(); });
         edi::find_magnetic_irreps(found);
@@ -8675,7 +8664,7 @@ int ProjectViewModel::startMagneticAdd(int graph, const QList<int>& nodes, bool 
             setLastError(error);
             emit magneticCandidatesRefused(job->request, error);
         });
-        watcher->setFuture(QtConcurrent::run(magneticPool(),
+        watcher->setFuture(run_search(
             [source, candidates, job, index, nodes, startMoments, chosenOrderOnly, primaryChoices, symmetryModes]() -> Result {
                 try {
                     auto prepared = prepareMagneticAdd(source->project, index, *candidates, nodes, startMoments,
@@ -9305,8 +9294,8 @@ void ProjectViewModel::findPropagationVectors(qint64 id, bool multi) {
             });
     // The task reads the marks through the shared snapshot: copying the vector into it could
     // throw.
-    watcher->setFuture(QtConcurrent::run(
-        magneticPool(), [project, experiment, index, snapshot, multi, job]() -> Result {
+    watcher->setFuture(run_search(
+        [project, experiment, index, snapshot, multi, job]() -> Result {
             try {
                 return edi::magnetic_k_search(
                     *project, static_cast<std::size_t>(experiment),

@@ -44,6 +44,8 @@ QFont bundled_text_font(QFont font);
 // a fresh directory that lives as long as the process; it aborts when that directory cannot be created.
 // Call it before configure_engine().
 void use_fresh_settings();
+// Removes that directory at once, for an end of the program that destroys no static object (program_end.hpp).
+void remove_fresh_settings();
 // The folder use_fresh_settings() made, or empty when this run uses the user's own settings.
 QString fresh_settings_dir();
 // Qt's AppLocalDataLocation, every one of edi's own data folders lives under it. On macOS Qt asks the system for the

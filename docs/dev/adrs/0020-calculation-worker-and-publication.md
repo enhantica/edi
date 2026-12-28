@@ -215,6 +215,14 @@ at once, each on one thread, and a Parametric fit that many patterns.
 - The single-thread web build has one thread and shows the preference disabled. The diagnostics show the preference
   and the engine's resulting worker count.
 
+### 11. The end of the program while a magnetic search runs
+
+The search for magnetic groups is one crysta call without a stop signal, and it reads tables that a program's exit
+destroys. The app and its test runner therefore both end with `end_program()` (`app/src/program_end.hpp`), called when
+the project, the settings, the log and the child processes are closed. It drops searches that wait and gives a running
+one two seconds. If the search still runs then, the program ends without destroying the tables; otherwise it ends as
+usual. Every search starts through `run_search()`, so none is missed. A stop signal in crysta would replace this.
+
 ## Consequences
 
 - The window stays responsive while a calculation runs; the chart, the tables and the saved text change together,

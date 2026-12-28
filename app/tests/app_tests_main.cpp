@@ -11,6 +11,7 @@
 #include "edi/version.hpp"
 #include "engine_setup.hpp"
 #include "neutral_formats.hpp"
+#include "program_end.hpp"
 #include "assistant_test_settings.hpp"
 
 Q_IMPORT_QML_PLUGIN(edi_appPlugin)
@@ -49,7 +50,8 @@ int main(int argc, char** argv) {
     edi_app::finish_each_garbage_collection();
     QTEST_SET_MAIN_SOURCE_PATH
     Setup setup;
-    return quick_test_main_with_setup(argc, argv, "edi_app", QUICK_TEST_SOURCE_DIR, &setup);
+    return edi_app::end_program(quick_test_main_with_setup(argc, argv, "edi_app", QUICK_TEST_SOURCE_DIR, &setup),
+                                edi_app::remove_fresh_settings);
 }
 
 #include "app_tests_main.moc"
