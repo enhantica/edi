@@ -304,7 +304,7 @@ EaElements.ComboBox {
         font.family: control.listFontFamily
         textFormat: control.indexed ? Text.RichText : control.textFormat
         elide: control.elide
-        text: control.indexed ? FactorText.rich(plainText) : plainText
+        text: control.indexed ? FactorText.rich(control.nameOf(plainText)) : plainText
         // The entry the keys or the pointer are on; while none is, the box's own value, so it shows selected on opening.
         highlighted: control.highlightedIndex >= 0 ? control.highlightedIndex === entry.index : control.currentIndex === entry.index
         hoverEnabled: control.hoverEnabled

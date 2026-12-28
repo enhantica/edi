@@ -24,9 +24,11 @@ WorkflowPage {
         target: Session
         function onProjectAboutToChange() {
             page.letGo = true;
+            page.leaveUnfinishedTabs();
         }
         function onProjectChanged() {
             page.letGo = false;
+            page.buildLeftTabs();
             page.textDirty = false;
             page.showSidebarTab(false);
             // Main stays as the user left it: the group an example or a recent project was opened from stays open at

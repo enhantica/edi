@@ -19,6 +19,7 @@
 #include <QJSEngine>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
+#include <QQmlContext>
 #include <QQmlIncubationController>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -13435,6 +13436,125 @@ private slots:
             QCoreApplication::processEvents();
         }
         QVERIFY(std::ranges::all_of(loaders, finished));
+    }
+    // The Project page stays when the project is replaced or closed. A tab of it still being built is dropped: it goes
+    // before the next project appears, whichever way that comes, and is built anew for it.
+    void unfinishedTabGoesBeforeTheNextProject_data() {
+        QTest::addColumn<QString>("tab");
+        QTest::addColumn<QString>("way");
+        for (const char* const tab : {"extras", "info"})
+            for (const char* const way : {"close, open", "open, open", "close"})
+                QTest::addRow("%s: %s", tab, way) << QStringLiteral("sideBar.content.") + tab << QString::fromLatin1(way);
+    }
+    void unfinishedTabGoesBeforeTheNextProject() {
+        QFETCH(QString, tab);
+        QFETCH(QString, way);
+        QQmlIncubationController building;  // before the engine: it outlives the pages
+        QObject heard;  // one letter for each signal heard
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        engine.setIncubationController(&building);
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        auto* state = engine.singletonInstance<QObject*>("edi.app", "AppState");
+        QVERIFY(session && state);
+        const auto open = [session](const char* name) {
+            return session->openProject(
+                QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/") + name + QStringLiteral("/project")));
+        };
+        QVERIFY2(open("pd-neut-cwl_lbco-hrpt"), qPrintable(session->lastError()));
+        QVERIFY(state->setProperty("reached", 1));  // Project: the page stays without a project
+        auto* page = qobject_cast<QQuickItem*>(
+            window->property("pageLoaders").value<QJSValue>().toVariant().toList().constFirst().value<QObject*>());
+        QVERIFY(page);
+        const auto loader = [page, &tab]() -> QQuickItem* {
+            QList<QQuickItem*> items{page};
+            while (!items.isEmpty()) {
+                QQuickItem* const item = items.takeLast();
+                if (item->objectName() == tab) return item;
+                items << item->childItems();
+            }
+            return nullptr;
+        };
+        constexpr int kReady = 1, kLoading = 2;
+        // The tab's groups while they are being built: shown in its Loader, but not yet its item.
+        const auto unfinished = [&loader]() -> QQuickItem* {
+            QQuickItem* const at = loader();
+            if (at == nullptr || at->property("status").toInt() != kLoading) return nullptr;
+            for (QQuickItem* const child : at->childItems())
+                if (!child->inherits("QQuickLoader")) return child;
+            return nullptr;
+        };
+        const auto build = [&building](const auto& until) {
+            QElapsedTimer waited;
+            waited.start();
+            for (int step = 1; !until() && waited.elapsed() < 30000; ++step) {
+                std::atomic<bool> on = false;
+                building.incubateWhile(&on);  // the smallest piece
+                if (step % 20 == 0) QCoreApplication::processEvents();
+            }
+            return until();
+        };
+        // In the dropped part, something that listens to the signal it is dropped by.
+        QQmlContext context(engine.rootContext());
+        context.setContextProperty(QStringLiteral("heard"), &heard);
+        QQmlComponent listener(&engine);
+        listener.setData("import QtQuick\nimport edi.app\nItem { Connections { target: Session; "
+                         "function onProjectAboutToChange() { heard.objectName += \"x\"; } } }",
+                         QUrl());
+        QPointer<QQuickItem> groups;
+        const auto listen = [&] {
+            groups = unfinished();
+            auto* const item = qobject_cast<QQuickItem*>(listener.create(&context));
+            if (groups == nullptr || item == nullptr) return false;
+            item->setParent(groups);
+            item->setParentItem(groups);
+            return true;
+        };
+        const auto part = [&] { return unfinished() != nullptr; };
+        QVERIFY(build(part));
+        QVERIFY2(listen(), qPrintable(listener.errorString()));
+        const QPointer<QQuickItem> kept = page->childItems().value(0);
+        QVERIFY(kept);
+        int changes = 0;
+        bool gone = true;
+        connect(session, &Session::projectChanged, window, [&] {
+            ++changes;
+            gone = gone && groups.isNull();
+        });
+        if (way.startsWith(QStringLiteral("close"))) {
+            session->closeProject();
+            QVERIFY(session->project() == nullptr);
+            QVERIFY(groups.isNull());
+        } else {
+            QVERIFY2(open("pd-neut-cwl_yalo3-al2o3-spodi"), qPrintable(session->lastError()));
+            QVERIFY(groups.isNull());
+            QVERIFY(build(part));
+            QVERIFY(listen());
+        }
+        if (way.endsWith(QStringLiteral("open")))
+            QVERIFY2(open("pd-neut-cwl_lbco-hrpt"), qPrintable(session->lastError()));
+        QCOMPARE(changes, way == QStringLiteral("close") ? 1 : 2);
+        QVERIFY(gone);
+        QCOMPARE(heard.objectName().size(), way == QStringLiteral("open, open") ? 2 : 1);
+        // The page is the same one, and its tab is built again, for the project that is open now or for none.
+        QCOMPARE(page->childItems().value(0), kept.data());
+        QVERIFY(build([&] { return page->property("status").toInt() == kReady; }));
+        QCOMPARE(page->property("item").value<QObject*>(), static_cast<QObject*>(kept.data()));
+        QCOMPARE(loader()->property("status").toInt(), kReady);
+        int rows = 0;
+        QList<QQuickItem*> items{loader()};
+        while (!items.isEmpty()) {
+            QQuickItem* const item = items.takeLast();
+            if (item->objectName().startsWith(QStringLiteral("group."))) ++rows;
+            items << item->childItems();
+        }
+        QCOMPARE(rows > 0, session->project() != nullptr);
     }
     // What adds, removes or replaces something is refused at once during a shown fit, before a file is read, and says so.
     void shownFitRefusesBeforeAnyWork() {

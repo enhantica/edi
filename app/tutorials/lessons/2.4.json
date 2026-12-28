@@ -33,7 +33,7 @@
         },
         {
           "title": "Read a site's displacement type",
-          "text": "In **Atomic displacement**, the **Type** of **Y2** reads **beta**. The displacement describes how far an atom vibrates about its site. Y2 is anisotropic: it vibrates by different amounts along different directions, so its displacement is a tensor of β components, not one isotropic value.",
+          "text": "In **Atomic displacement**, the **Type** of **Y2** reads **β**. The displacement describes how far an atom vibrates about its site. Y2 is anisotropic: it vibrates by different amounts along different directions, so its displacement is a tensor of β components, not one isotropic value.",
           "page": "structure",
           "target": "atomSiteAdp.type.1",
           "tab": "basic"
@@ -54,7 +54,7 @@
         },
         {
           "title": "Compare with an isotropic site",
-          "text": "Y2 is **beta**, so **Iso/eq** is empty. Set Y2's **Type** to **Biso** to compare it with La in LBCO (0.5 Å²).",
+          "text": "Y2 is **β**, so **Iso/eq** is empty. Set Y2's **Type** to **Biso** to compare it with La in LBCO (0.5 Å²).",
           "page": "structure",
           "target": "atomSiteAdp.type.1",
           "tab": "basic",
@@ -68,8 +68,8 @@
           "tab": "basic"
         },
         {
-          "title": "Restore the beta tensor",
-          "text": "Click **Undo** in the app bar to restore Y2's **beta** type, tensor and free parameters before fitting.",
+          "title": "Restore the β tensor",
+          "text": "Click **Undo** in the app bar to restore Y2's **β** type, tensor and free parameters before fitting.",
           "page": "structure",
           "target": "appBar.button.undo",
           "tab": "basic",
