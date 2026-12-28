@@ -3667,6 +3667,8 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
     if(!current())return false;
     emit projectAboutToChange();if(!current())return false;
 #if EDI_APP_ASSISTANT
+    // The open project is retired by now, so there is no way back to it. No Stop comes in between: from its retirement
+    // to here nothing returns to the event loop, which would deliver the press.
     if(nativePrepared && !assistant_->commitNativeProject(target))return false;
 #endif
     if(target)connect(target,&ProjectViewModel::pathChanged,this,[this,target] {
