@@ -7451,8 +7451,9 @@ private slots:
         for (const auto* row : expected.in_order())
             rows << QString::fromStdString(row->name + " " + row->status + " " + row->reason);
         for (const auto& row : expected.held) held << QString::fromStdString(row.path + " " + row.rule);
-        QVERIFY2(!rows.filter(QRegularExpression("^everything (accepted|reduced|undone) ")).isEmpty(),
-                 "HRPT reaches the fit of everything before reporting the held terms");
+        // The fit of everything is kept, and the second one from the project's own values ends no lower.
+        const QStringList everything{QStringLiteral("everything accepted "), QStringLiteral("everything undone higher_end")};
+        QCOMPARE(rows.filter(QRegularExpression("^everything ")), everything);
         qputenv("EDI_UI_RECORD_RESULTS", "1");
         const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
         const QJsonArray tools{QJsonObject{{"tool", "run_fit_sequence"},
