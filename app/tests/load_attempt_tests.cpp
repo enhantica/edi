@@ -4103,11 +4103,15 @@ private slots:
     // Cancel and Escape end that wait at once: the calculation can finish while the dialog still fades out.
     void aDismissedCreateDialogMakesNoExperiment_data() {
         QTest::addColumn<bool>("escape");
-        QTest::newRow("Cancel") << false;
-        QTest::newRow("Escape") << true;
+        QTest::addColumn<QString>("then");
+        QTest::newRow("Cancel") << false << QString();
+        QTest::newRow("Escape") << true << QString();
+        QTest::newRow("Cancel, then Create") << false << QStringLiteral("create");
+        QTest::newRow("Cancel, then opened again") << false << QStringLiteral("open");
     }
     void aDismissedCreateDialogMakesNoExperiment() {
         QFETCH(bool, escape);
+        QFETCH(QString, then);
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
         auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
@@ -4131,7 +4135,7 @@ private slots:
         auto* dialog = holder->property("dialog").value<QObject*>();
         QVERIFY(dialog && QMetaObject::invokeMethod(dialog, "openCreate"));
         QTRY_VERIFY_WITH_TIMEOUT(dialog->property("opened").toBool(), 20000);
-        const auto click = [window](const QString& name) {
+        const auto click = [window](const QString& name, bool enabled = true) {
             const auto visit = [&](auto&& self, QQuickItem* item) -> QQuickItem* {
                 if (item->objectName() == name) return item;
                 for (auto* child : item->childItems())
@@ -4139,10 +4143,20 @@ private slots:
                 return nullptr;
             };
             auto* item = visit(visit, window->contentItem());
-            QVERIFY2(item && item->isVisible() && item->isEnabled(), qPrintable(name));
+            QVERIFY2(item && item->isVisible() && (item->isEnabled() || !enabled), qPrintable(name));
             QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(item->boundingRect().center()).toPoint());
         };
+        // The calculation waits until the dialog is dismissed.
+        const auto dismissed = std::make_shared<std::binary_semaphore>(0);
+        const auto holding = std::make_shared<std::atomic_bool>(false);
+        const auto release = qScopeGuard([dismissed] { dismissed->release(); });
         const std::size_t structures = project->project().structures.size();
+        project->assistantWorker().submit("hold calculation for the test", [dismissed, holding](const auto&, const auto&) {
+            holding->store(true);
+            (void)dismissed->try_acquire_for(std::chrono::seconds(20));
+            return edi::work::Delivery{};
+        });
+        QTRY_VERIFY_WITH_TIMEOUT(holding->load(), 5000);
         QVERIFY2(project->loadStructure(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project/structures/lbco.edi"))),
                  qPrintable(session->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(project->project().structures.size() > structures, 60000);
@@ -4153,8 +4167,24 @@ private slots:
         else click(QStringLiteral("experiments.createDialog.cancel"));
         QVERIFY(project->calculating() && project->project().experiments.empty());
         QVERIFY(dialog->property("visible").toBool());
+        dismissed->release();
         QTRY_VERIFY_WITH_TIMEOUT(rests(), 60000);
         QVERIFY(dialog->property("visible").toBool());
+        if (then == QStringLiteral("create")) {
+            click(QStringLiteral("experiments.createDialog.create"), false);
+            QTest::keyClick(window, Qt::Key_Return);
+        }
+        if (then == QStringLiteral("open")) {
+            const QPointer<ExperimentViewModel> old(project->newExperimentTarget());
+            QVERIFY(old && QMetaObject::invokeMethod(dialog, "openCreate"));
+            QVERIFY(project->newExperimentTarget() && project->newExperimentTarget() != old);
+            QTRY_VERIFY_WITH_TIMEOUT(dialog->property("opened").toBool(), 20000);
+            QVERIFY(project->project().experiments.empty());
+            click(QStringLiteral("experiments.createDialog.create"));
+            QTRY_COMPARE_WITH_TIMEOUT(project->project().experiments.size(), std::size_t{1}, 60000);
+            QTRY_VERIFY_WITH_TIMEOUT(!dialog->property("visible").toBool() && rests(), 60000);
+            return;
+        }
         QTRY_VERIFY_WITH_TIMEOUT(!dialog->property("visible").toBool() && rests(), 60000);
         QVERIFY(project->project().experiments.empty());
         QVERIFY(!project->newExperimentTarget());

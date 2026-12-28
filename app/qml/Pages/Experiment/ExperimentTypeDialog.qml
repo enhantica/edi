@@ -30,6 +30,8 @@ AppDialog {
     readonly property bool busy: project !== null && (project.newExperimentWaiting || project.loadingData || project.listingDatasetFolder)
     // Create or Cancel has ended it; closed any other way, it is cancelled.
     property bool finished: false
+    // Dismissed, while it still fades out: it makes nothing any more, and opened again it starts anew.
+    property bool leaving: false
     // The Experiments group's menus, to open under the button.
     signal loadDataRequested(Item anchor)
     signal loadInstrumentRequested(Item anchor)
@@ -56,7 +58,7 @@ AppDialog {
     modal: !AppState.tutorialRunning
     enterAccepts: !creating
     // Create waits for a file, a refused value to be corrected and a refused file to be replaced.
-    readonly property bool canCreate: !creating || !waiting && valueFields.acceptable && (project === null || project.newExperimentReady)
+    readonly property bool canCreate: !creating || !leaving && !waiting && valueFields.acceptable && (project === null || project.newExperimentReady)
     // A press outside would lose the files loaded: only Create, Cancel and Escape close it then.
     closePolicy: AppState.tutorialRunning || holdsFiles || waiting ? Popup.CloseOnEscape : Popup.CloseOnEscape | Popup.CloseOnPressOutside
     // Type of <experiment> applies each choice at once and closes on OK (the approved design, 2026-12-07).
@@ -90,7 +92,7 @@ AppDialog {
     }
     // A refusal leaves the dialog open with the reason and every choice.
     function create() {
-        if (project)
+        if (project && !leaving)
             project.createNewExperiment(valueFields.answers(false), valueFields.answers(true));
     }
     // Closed while its experiment is still being made, it shows again.
@@ -109,11 +111,12 @@ AppDialog {
     }
     onAboutToShow: {
         // Shown again after Create was pressed, it keeps what it collected.
-        if (creating && project && project.newExperimentTarget === null) {
+        if (creating && project && (project.newExperimentTarget === null || leaving && project.cancelNewExperiment())) {
             project.openNewExperiment();
             valueFields.fill(project.newExperimentValues, false);
         }
         finished = false;
+        leaving = false;
     }
     // Another type or a file changes the fields; only an instrument file replaces a typed value, where it states one.
     Connections {
@@ -134,12 +137,15 @@ AppDialog {
             dialog.finished = true;
             if (!created)
                 dialog.cancelled();
-            dialog.close();
+            if (!dialog.leaving)
+                dialog.close();
         }
     }
     // Closed comes only after the fade, in which the awaited calculation can end.
-    onAboutToHide: if (creating && !finished && project)
-        project.stopNewExperimentWait()
+    onAboutToHide: if (creating && !finished && project) {
+        leaving = true;
+        project.stopNewExperimentWait();
+    }
     onClosed: if (creating && !finished)
         cancel()
 
