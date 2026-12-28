@@ -1687,6 +1687,7 @@ private slots:
         mixed.retry_removed = {"structures[Al2O3].atom_sites[Al1].adp_iso", physical.pair_second};
         edi::FitSequenceReport report;
         report.status = "completed";
+        report.result.emplace();
         report.stages = {correlation, mixed, physical};
         // The row gives the cause, the pair is told by itself, and what is held for them follows.
         const auto text = QString::fromStdString(edi::fit_sequence_report_text(report));
