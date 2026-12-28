@@ -1591,6 +1591,10 @@ def reaches_current_gate(jobs, event, key, title, route):
     job = jobs.get(key)
     if not job or job.get('continue-on-error') or set(job['needs']) - jobs.keys():
         return False
+    if key == 'two-threads-linux' and self_hosted_runners(job) != [
+        ['github-hosted', 'Linux', 'X64']
+    ]:
+        return False
     producer = {
         'system': 'build-linux',
         'system-macos': 'build-macos',
@@ -1672,7 +1676,13 @@ def check_moved_gate(workflow, event, target):
         f'{key} must follow the fast, nightly, candidate and macOS full routes'
     )
     if expected:
-        for damage in ('missing', 'skipped', 'advisory', 'wrong-command'):
+        for damage in (
+            'missing',
+            'skipped',
+            'advisory',
+            'wrong-command',
+            *(('macos-runner',) if key == 'two-threads-linux' else ()),
+        ):
             damaged = copy.deepcopy(jobs)
             job = damaged[key]
             node = next(s for s in job['steps'] if s.get('name') == title) if title else job
@@ -1682,6 +1692,8 @@ def check_moved_gate(workflow, event, target):
                 node['if'] = 'false'
             elif damage == 'advisory':
                 node['continue-on-error'] = True
+            elif damage == 'macos-runner':
+                job['runs-on'] = 'macos-15'
             elif title:
                 node['run'] = 'true'
             else:
