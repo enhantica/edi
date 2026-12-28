@@ -72,91 +72,149 @@ PROBE = ROOT / 'build/app/assistant-ui-probe/assistant_real_owner_probe'
 PLAYBACK_SECONDS = 600
 PLAYBACK_POLL_SECONDS = 0.25
 
-# Read the same controls, parameter objects and calculated series as the QML views.
 WATCH_SCRIPT = """
-(function (checkSelectedBoxes = false) {
+(function (scenario, paths) {
     const project = Session.project;
     const named = name => testAppObjects.snapshot().find(o => o.objectName === name);
     const button = named('statusBar.fit.button');
-    const undo = named('appBar.button.undo');
-    const status = named('statusBar.fit.values');
-    const progress = named('statusBar.fit.progress');
-    const table = project.parameters;
-    const pattern = project.currentExperiment.pattern;
     const watch = Qt.createQmlObject(
         'import QtQml; QtObject { property var log; property var snapshot }',
         button, 'fitSequenceObserver');
     watch.objectName = 'fitSequenceObserver';
-    watch.log = {clicks: [], undoClicks: [], results: {}, statusStages: []};
-    function recordStageLabel() {
-        if (!progress.visible || !progress.text.startsWith('Step '))
-            return;
-        const label = progress.text.split(' · ', 1)[0];
-        const labels = watch.log.statusStages;
-        if (!labels.length || labels[labels.length - 1] !== label)
-            labels.push(label);
-    }
-    progress.visibleChanged.connect(recordStageLabel);
-    progress.textChanged.connect(recordStageLabel);
-    function snapshot() {
-        const free = [];
-        const independent = [];
-        const values = {};
-        for (let i = 0; i < table.count; ++i) {
-            const item = table.item(i, 'parameter');
-            values[item.path] = item.value;
-            if (item.free)
-                free.push(item.path);
-            if (item.free && item.fittable)
-                independent.push(item.path);
-        }
+    watch.log = {clicks: [], results: {}};
+    const table = project.parameters;
+    const pattern = project.currentExperiment.pattern;
+
+    function sampledPattern(withAxis) {
         const curve = [];
         const axis = [];
-        const stride = Math.max(1, Math.floor(pattern.count / 41));
-        for (let row = 0; row < pattern.count; row += stride) {
+        const count = pattern.count;
+        const stride = Math.max(1, Math.floor(count / 41));
+        for (let row = 0; row < count; row += stride) {
             const index = pattern.index(row, 0);
-            axis.push(pattern.data(index, 257));
             curve.push(pattern.data(index, 260));
+            if (withAxis)
+                axis.push(pattern.data(index, 257));
         }
-        const objects = testAppObjects.snapshot();
-        const chart = objects.some(o => o.objectName === 'chart' && o.visible);
-        const boxes = [];
-        for (const control of objects) {
-            if (!control.visible || !control.objectName.startsWith('parameters.free.'))
+        return withAxis ? {curve, axis} : {curve};
+    }
+    function selection(independent, values = null, valuePaths = null) {
+        const selected = [];
+        const count = table.count;
+        for (let i = 0; i < count; ++i) {
+            const item = table.item(i, 'parameter');
+            const free = item.free && (!independent || item.fittable);
+            if (!free && values === null)
                 continue;
-            const row = objects.find(o => o.objectName === control.objectName
-                                     .replace('parameters.free.', 'parameters.row.'));
-            if (row)
-                boxes.push([row.path, control.checked]);
+            const path = item.path;
+            if (values !== null && (valuePaths === null || valuePaths.includes(path)))
+                values[path] = item.value;
+            if (free)
+                selected.push(path);
         }
+        return selected.sort();
+    }
+    function parameterValues() {
+        const values = {};
+        const remaining = new Set(paths);
+        const count = table.count;
+        for (let i = 0; i < count && remaining.size; ++i) {
+            const path = table.text(i, 'path');
+            if (remaining.delete(path))
+                values[path] = table.item(i, 'parameter').value;
+        }
+        return values;
+    }
+    function relations() {
         const {aliases, constraints} = project.analysis;
         const bindings = Array.from({length: aliases.count}, (_, i) =>
             [aliases.text(i, 'id'), aliases.text(i, 'parameter')]);
-        const enabled = Array.from({length: constraints.count}, (_, i) => i)
-            .filter(i => constraints.text(i, 'enabled') === 'true')
-            .map(i => constraints.text(i, 'expression')).sort();
         const ties = Array.from({length: constraints.count}, (_, i) =>
             [constraints.text(i, 'id'), constraints.text(i, 'expression'),
              constraints.text(i, 'enabled')]);
-        return {free: free.sort(), independent: independent.sort(),
-                relations: {aliases: bindings.sort(), enabled, constraints: ties.sort()},
-                values, axis, curve, chi: status.text, chart, boxes,
-                visible: button.visible && status.visible};
+        const enabled = ties.filter(tie => tie[2] === 'true').map(tie => tie[1]).sort();
+        return {aliases: bindings.sort(), enabled, constraints: ties.sort()};
     }
-    watch.snapshot = snapshot;
-    watch.log.before = snapshot();
+    function mixedCheckpoint(samples) {
+        const values = {};
+        const independent = selection(true, values);
+        return {curve: samples.curve, axis: samples.axis, independent, values,
+                relations: relations()};
+    }
+
+    const twoStages = scenario === 'twoStages';
+    const mixed = scenario === 'mixed';
+    const correlated = scenario === 'correlated';
+    if (scenario === 'curve') {
+        watch.snapshot = () => sampledPattern(false);
+        return true;
+    }
+    if (twoStages) {
+        watch.log.before = {curve: sampledPattern(false).curve, values: parameterValues()};
+        watch.snapshot = () => ({independent: selection(true)});
+    } else if (mixed) {
+        watch.snapshot = () => mixedCheckpoint(sampledPattern(true));
+    } else if (correlated) {
+        watch.snapshot = () => ({values: parameterValues()});
+    }
+
+    const status = twoStages ? named('statusBar.fit.values') : null;
+    const progress = twoStages || mixed || correlated ? named('statusBar.fit.progress') : null;
     let position = null;
     let pressed = null;
-    Session.assistant.actionPointerMoved.connect(point => { position = point; });
-    let armedUndo = false;
-    function inside(control, scenePoint) {
-        const point = scenePoint ? control.mapFromItem(null, scenePoint.x, scenePoint.y) : null;
-        return point !== null && point.x >= 0 && point.x < control.width
-            && point.y >= 0 && point.y < control.height;
+    if (twoStages) {
+        watch.log.statusStages = [];
+        function recordStageLabel() {
+            if (!progress.visible || !progress.text.startsWith('Step '))
+                return;
+            const label = progress.text.split(' · ', 1)[0];
+            const labels = watch.log.statusStages;
+            if (!labels.length || labels[labels.length - 1] !== label)
+                labels.push(label);
+        }
+        progress.visibleChanged.connect(recordStageLabel);
+        progress.textChanged.connect(recordStageLabel);
+        Session.assistant.actionPointerMoved.connect(point => { position = point; });
+        Session.assistant.actionPointerPressed.connect(() => { pressed = position; });
+    }
+    function insideButton(scenePoint) {
+        const point = scenePoint ? button.mapFromItem(null, scenePoint.x, scenePoint.y) : null;
+        return point !== null && point.x >= 0 && point.x < button.width
+            && point.y >= 0 && point.y < button.height;
+    }
+    function displayedBoxes() {
+        const rows = new Map();
+        const controls = [];
+        let list = null;
+        for (const object of testAppObjects.snapshot()) {
+            const name = object.objectName;
+            if (name.startsWith('parameters.row.'))
+                rows.set(name.slice('parameters.row.'.length), object);
+            else if (name.startsWith('parameters.free.') && object.visible)
+                controls.push([name.slice('parameters.free.'.length), object]);
+            else if (name === 'parameters.list')
+                list = object;
+        }
+        const boxes = [];
+        for (const [index, control] of controls) {
+            const row = rows.get(index);
+            if (row)
+                boxes.push([row.path, control.checked]);
+        }
+        return {boxes, list};
+    }
+    function rowBox(item, name) {
+        if (item.objectName === name)
+            return item;
+        for (const child of item.children) {
+            const box = rowBox(child, name);
+            if (box)
+                return box;
+        }
+        return null;
     }
     // Reveal the current selection in the real table without changing any Free flags.
-    function selectedBoxes() {
-        const list = named('parameters.list');
+    function selectedBoxes(list) {
         if (!list || !list.visible)
             return [];
         const filter = list.sourceModel;
@@ -169,22 +227,23 @@ WATCH_SCRIPT = """
             list.positionViewAtBeginning();
             list.forceLayout();
             const boxes = [];
-            for (let index = 0; index < list.count; ++index) {
+            const count = list.count;
+            for (let index = 0; index < count; ++index) {
                 const row = list.itemAtIndex(index);
-                const box = named('parameters.free.' + index);
-                if (!row || !box || !box.visible || box.width <= 0 || box.height <= 0)
+                const box = row && rowBox(row, 'parameters.free.' + index);
+                if (!box || !box.visible || box.width <= 0 || box.height <= 0)
                     continue;
                 let exposed = true;
-                let belongsToRow = false;
                 for (let parent = box.parent; parent; parent = parent.parent) {
-                    belongsToRow = belongsToRow || parent === row;
                     if (!parent.clip)
                         continue;
                     const center = box.mapToItem(parent, box.width / 2, box.height / 2);
-                    exposed = exposed && center.x >= 0 && center.x < parent.width
-                                      && center.y >= 0 && center.y < parent.height;
+                    exposed = center.x >= 0 && center.x < parent.width
+                           && center.y >= 0 && center.y < parent.height;
+                    if (!exposed)
+                        break;
                 }
-                if (exposed && belongsToRow)
+                if (exposed)
                     boxes.push([row.path, box.checked]);
             }
             return boxes;
@@ -195,43 +254,81 @@ WATCH_SCRIPT = """
             list.contentY = saved[4];
         }
     }
-    Session.assistant.actionPointerPressed.connect(() => {
-        pressed = position;
-        armedUndo = undo.visible && undo.enabled && inside(undo, pressed);
-    });
-    undo.clicked.connect(() => {
-        watch.log.undoClicks.push({afterFits: watch.log.clicks.length, pointer: armedUndo});
-        armedUndo = false;
-        pressed = null;
-    });
     button.clicked.connect(() => {
-        const click = snapshot();
-        if (checkSelectedBoxes)
-            click.selectedBoxes = selectedBoxes();
-        click.stageLabel = progress.visible ? progress.text : '';
-        click.pointer = inside(button, pressed);
-        watch.log.clicks.push(click);
-        pressed = null;
-    });
-    function recordSettledStage() {
-        const stage = watch.log.clicks.length;
-        if (!stage || project.fit.running)
-            return;
-        Qt.callLater(() => {
-            if (!watch.log.results[stage] && watch.log.clicks.length === stage
-                    && !project.fit.running && !project.calculating) {
-                const settled = snapshot();
-                if (settled.curve.some(Number.isFinite))
-                    watch.log.results[stage] = settled;
+        const click = {};
+        if (progress)
+            click.stageLabel = progress.visible ? progress.text : '';
+        if (twoStages) {
+            click.visible = button.visible && status.visible;
+            click.pointer = insideButton(pressed);
+            pressed = null;
+            if (watch.log.clicks.length === 1) {
+                click.values = {};
+                click.curve = sampledPattern(false).curve;
             }
-        });
+            click.free = selection(false, click.values || null, paths);
+            const {boxes, list} = displayedBoxes();
+            click.boxes = boxes;
+            click.selectedBoxes = selectedBoxes(list);
+        } else if (mixed) {
+            click.values = {};
+            click.free = selection(false, click.values, paths);
+            click.visible = button.visible;
+            click.relations = relations();
+        } else if (correlated) {
+            click.independent = selection(true);
+        } else if (scenario === 'download' && !watch.log.clicks.length) {
+            click.visible = button.visible && named('statusBar.fit.values').visible;
+            click.measurements = Array.from({length: pattern.count}, (_, i) => {
+                const index = pattern.index(i, 0);
+                return [257, 258, 259].map(role => pattern.data(index, role));
+            });
+        }
+        watch.log.clicks.push(click);
+    });
+
+    if (twoStages || mixed) {
+        let scheduled = false;
+        function recordSettledStage() {
+            const stage = watch.log.clicks.length;
+            if (!stage || (twoStages && stage > 2) || project.fit.running
+                    || scheduled || watch.log.results[stage])
+                return;
+            scheduled = true;
+            Qt.callLater(() => {
+                scheduled = false;
+                if (watch.log.clicks.length !== stage || project.fit.running
+                        || project.calculating)
+                    return;
+                const samples = sampledPattern(mixed);
+                if (!samples.curve.some(Number.isFinite))
+                    return;
+                if (mixed) {
+                    watch.log.results[stage] = mixedCheckpoint(samples);
+                } else {
+                    const chart = testAppObjects.snapshot()
+                        .some(o => o.objectName === 'chart' && o.visible);
+                    watch.log.results[stage] = {
+                        curve: samples.curve, values: stage === 1 ? parameterValues() : {},
+                        chi: status.text, visible: button.visible && status.visible, chart,
+                    };
+                }
+            });
+        }
+        project.fit.runningChanged.connect(recordSettledStage);
+        project.recalculated.connect(recordSettledStage);
     }
-    project.fit.runningChanged.connect(recordSettledStage);
-    project.recalculated.connect(recordSettledStage);
+    WATCH_INTERRUPTION
     return true;
 })
 """
-WATCH = WATCH_SCRIPT + '()'
+
+
+def watch_script(scenario, paths=(), *, interruption=''):
+    return WATCH_SCRIPT.replace('WATCH_INTERRUPTION', interruption) + (
+        f'({json.dumps(scenario)}, {json.dumps(paths)})'
+    )
+
 
 FIT_STATUS_SPACING = """
 (function () {
@@ -383,11 +480,10 @@ FIT_BUTTON_EVENTS = """
     if (!button || !undo || constraints.count !== 0)
         return false;
     const observer = Qt.createQmlObject(
-        'import QtQml; QtObject { property var events; property var clicks }',
+        'import QtQml; QtObject { property var events }',
         button, 'fitButtonObserver');
     observer.objectName = 'fitButtonObserver';
     observer.events = [];
-    observer.clicks = [];
     let position = null;
     let sawRelation = false;
     function reached(control) {
@@ -404,17 +500,7 @@ FIT_BUTTON_EVENTS = """
             observer.events.push('undo_attempt');
         position = null;
     });
-    button.clicked.connect(() => {
-        observer.events.push('click');
-        const table = Session.project.parameters;
-        const free = [];
-        for (let i = 0; i < table.count; ++i) {
-            const parameter = table.item(i, 'parameter');
-            if (parameter.free)
-                free.push(parameter.path);
-        }
-        observer.clicks.push({free, visible: button.visible});
-    });
+    button.clicked.connect(() => { observer.events.push('click'); });
     undo.clicked.connect(() => { observer.events.push('undo_click'); });
     constraints.countChanged.connect(() => {
         if (!sawRelation && constraints.count > 0) {
@@ -517,7 +603,7 @@ def fit_report(outcome):
 
 def observe_two_stages(tmp_path):
     with shown_fit(tmp_path, fitted_project(tmp_path), [SCALE, BACKGROUND]) as actor:
-        assert native.qml(actor, WATCH_SCRIPT + '(true)'), (
+        assert native.qml(actor, watch_script('twoStages', [SCALE, BACKGROUND])), (
             'Observe the actual stage controls before submission'
         )
         before = actor.command('inspect')['ui']['project']
@@ -887,13 +973,7 @@ def test_linked_download_supplies_the_rows_at_the_first_visible_fit_press(tmp_pa
             encoding='utf-8',
         )
         with shown_fit(tmp_path, project, [SCALE]) as actor:
-            observer = WATCH.replace(
-                'watch.log.clicks.push(click);',
-                """click.measurements = Array.from({length: pattern.count}, (_, i) =>
-                    [257, 258, 259].map(role => pattern.data(pattern.index(i, 0), role)));
-                watch.log.clicks.push(click);""",
-            )
-            assert native.qml(actor, observer), (
+            assert native.qml(actor, watch_script('download')), (
                 'Record the measured columns at each real Fit press'
             )
             has_measurements = native.qml(
@@ -938,7 +1018,9 @@ def test_accepted_fit_keeps_the_automatic_background_calculating(tmp_path, show_
     mode = 'Session.project.currentExperiment.backgroundEstimateMode'
     with shown_fit(tmp_path, project, [scale], show_actions=show_actions) as actor:
         assert native.qml(actor, mode) == 'auto', 'The saved CoSiO background must start in auto'
-        assert native.qml(actor, WATCH), 'Observe the calculated pattern before and after the fit'
+        assert native.qml(actor, watch_script('curve')), (
+            'Observe the calculated pattern before and after the fit'
+        )
         submit(actor)
         outcome = settle(actor)
         assert outcome.get('adopted') and any(
@@ -990,13 +1072,16 @@ def observe_stop(tmp_path, subset, interruption, *, project=None):
             if b'()' in content:
                 source.write_bytes(content.replace(b'()', b''))
     with shown_fit(tmp_path, project, subset) as actor:
-        observer = WATCH.replace('return true;', f'{interruption}\n return true;')
+        observer = watch_script('stop', interruption=interruption)
         assert native.qml(actor, observer), 'Arm the interruption before the visible stages begin'
         before = state(actor.command('inspect')['ui']['project'])
         submit(actor)
         await_playback(actor, stop_has_settled)
         trace = native.qml(actor, LOG)
         reply = playback_reply(actor)
+        if trace.get('stop') and not reply:
+            # The assistant can become idle before the cancellation reply reaches the peer.
+            reply = await_playback(actor, playback_reply)
         trace['report'] = reply['value'].get('report') if reply else None
         if trace['report'] and trace['report']['status'] == 'cancelled':
             await_playback(
@@ -1303,7 +1388,9 @@ def observe_all_fit_clicks(tmp_path):
         assert native.qml(actor, FIT_BUTTON_EVENTS), (
             'Observe the native Fit button and Constraints model before starting the sequence'
         )
-        assert native.qml(actor, WATCH), 'Observe the accepted and rejected mixed-site selections'
+        assert native.qml(actor, watch_script('mixed', [PROFILE[1]])), (
+            'Observe the accepted and rejected mixed-site selections'
+        )
         submit(actor)
         outcome = settle(actor)
         report = fit_report(outcome)
@@ -1316,11 +1403,7 @@ def observe_all_fit_clicks(tmp_path):
         trace = closing_trace(actor)
         collect_stage_labels(actor, tmp_path, trace, report['fits'])
         trace['report_text'] = outcome['report_table']
-        clicks = native.qml(
-            actor,
-            "testAppObjects.snapshot().find(o => o.objectName === 'fitButtonObserver').clicks",
-        )
-    return report, events, trace, clicks
+    return report, events, trace, trace['clicks']
 
 
 @pytest.fixture(scope='module')
@@ -1333,7 +1416,9 @@ def correlated_background_playback(tmp_path_factory):
     folder = tmp_path_factory.mktemp('correlated-background-playback')
     project = determined_pattern(folder, 'background-correlated')
     with shown_fit(folder, project, [BACKGROUND_A, BACKGROUND_B]) as actor:
-        assert native.qml(actor, WATCH), 'Observe the independent background terms at each Fit'
+        assert native.qml(actor, watch_script('correlated', [BACKGROUND_A, BACKGROUND_B])), (
+            'Observe the independent background terms at each Fit'
+        )
         submit(actor)
         outcome = settle(actor)
         await_playback(actor, lambda host: host.command('messages_probe')['ui']['state'] == 'idle')
