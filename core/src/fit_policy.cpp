@@ -1129,9 +1129,10 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         first = false;
         for (const auto& row : own.members) members.push_back(std::make_shared<FittedParameter>(*row));
         record.rank_deficiency = combined.rank_deficiency;
-        for (const std::string& name : own.rank_undetermined) {
-            if (std::ranges::find(record.rank_undetermined, name) == record.rank_undetermined.end())
-                record.rank_undetermined.push_back(name);
+        for (const auto names : {&FitResultRecord::rank_undetermined, &FitResultRecord::rank_without_data}) {
+            for (const std::string& name : own.*names) {
+                if (std::ranges::find(record.*names, name) == (record.*names).end()) (record.*names).push_back(name);
+            }
         }
         for (const auto& row : own.correlations) {
             const auto copy = std::make_shared<FitParameterCorrelation>(*row);

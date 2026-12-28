@@ -861,9 +861,21 @@ private:
         });
         if (undefined) {
             out_ += "<li><span class=\"term\">" + std::string(kUndefinedSu) + "</span>" + std::string(kUndefinedSuNote);
-            // The sentences the app's fit results have.
-            if (!model_.rank_notes.empty()) out_ += "; where the fit's rank shows it:";
-            for (const std::string& note : model_.rank_notes) out_ += " " + escaped(note);
+            // The sentences the app's fit results have; a report saved before they were in it has the names alone.
+            std::vector<std::string> notes = model_.rank_notes;
+            if (notes.empty()) {
+                std::vector<UndeterminedParameter> list;
+                for (const ReportParameter& parameter : model_.parameters) {
+                    if (!parameter.su_rank && !(parameter.fitted && parameter.su_cell == kUndefinedSu)) continue;
+                    const bool atom = parameter.category.starts_with("atom_site");
+                    UndeterminedParameter& one = list.emplace_back();
+                    one.term = {parameter.unique_name, parameter.category, parameter.name, parameter.label, parameter.entry, parameter.datablock, !atom, {}, {}};
+                    one.by_rank = parameter.su_rank;
+                }
+                notes = rank_notes(undetermined_names(list), model_.rank_deficiency);
+            }
+            if (!notes.empty()) out_ += "; where the fit's rank shows it:";
+            for (const std::string& note : notes) out_ += " " + escaped(note);
             out_ += "</li>\n";
         }
         const bool flagged = std::any_of(model_.parameters.begin(), model_.parameters.end(), [](const auto& parameter) {

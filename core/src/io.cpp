@@ -5283,6 +5283,7 @@ void read_fitted_parameters(const Block& block, Project& project, const std::map
     // Which of them the data could not tell apart. An exact fit scales every uncertainty to zero, so its unknown ones say
     // nothing about that.
     result.rank_undetermined.clear();
+    result.rank_without_data.clear();
     result.rank_deficiency.reset();
     if (!result.covariance_available || result.reduced_chi_square.value_or(0.0) <= 0.0) return;
     for (const FittedParameter& row : rows)

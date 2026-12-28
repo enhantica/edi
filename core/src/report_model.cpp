@@ -1793,29 +1793,22 @@ std::vector<std::string> told_apart(const std::vector<ListedName>& list) {
     return names;
 }
 
-UndeterminedNames undetermined_names(const Project& project, const std::function<std::string(const Parameter&)>& short_name) {
-    std::vector<std::pair<const Parameter*, bool>> list;
-    for (const NamedParameter& named : named_parameters(project)) {
-        if (named.parameter->dependence != Dependence::Independent || !su_undetermined(*named.parameter)) continue;
-        list.emplace_back(named.parameter, su_rank_undetermined(project.fit_result, named.unique_name));
-    }
-    return undetermined_names(project, list, short_name);
-}
-
 namespace {
 // A parameter with its place, for a list that has no icons: "atom O B iso", "phase lbco scale", "peak broadening U".
-std::string placed_name(const FitWords& words, const ParameterEntry& entry, const std::string& label) {
-    if (const FitTerm term = words.term(entry.path); !term.place.empty()) return term.place;
-    if (entry.category == "cell") return "cell " + label;
-    if (entry.row_label.empty()) {
-        const std::string grouped = entry.block_kind == "experiment" ? words.group({entry.path}, false) : std::string();
-        return grouped.find(label) == std::string::npos ? label : grouped;
+std::string placed_name(const FitTerm& term) {
+    if (!term.place.empty()) return term.place;
+    if (term.category == "cell") return "cell " + term.shown;
+    if (term.row.empty()) {
+        const std::string grouped = term.experiment ? FitWords({term}).group({term.path}, false) : std::string();
+        return grouped.find(term.shown) == std::string::npos ? term.shown : grouped;
     }
-    std::string kind = category_label(entry.category);
-    if (entry.category.starts_with("atom_site")) kind = "atom";
-    else if (entry.category == "linked_structure" || entry.category.starts_with(microstructure::kCategory)) kind = "phase";
+    // Without its project a point has no position.
+    if (term.category == "background") return (term.name == "coef" ? "background term " : "background point ") + term.row;
+    std::string kind = category_label(term.category);
+    if (term.category.starts_with("atom_site")) kind = "atom";
+    else if (term.category == "linked_structure" || term.category.starts_with(microstructure::kCategory)) kind = "phase";
     else if (kind.size() > 1 && kind[0] >= 'A' && kind[0] <= 'Z' && kind[1] >= 'a' && kind[1] <= 'z') kind[0] = static_cast<char>(kind[0] - 'A' + 'a');
-    return kind + " " + entry.row_label + " " + label;
+    return kind + " " + term.row + " " + term.shown;
 }
 // The names of a list, a long one cut: "a, b, c, d, e and 7 more".
 std::string cut_list(const std::vector<std::string>& names) {
@@ -1825,88 +1818,105 @@ std::string cut_list(const std::vector<std::string>& names) {
     for (std::size_t k = 0; k < shown; ++k) text.append(k == 0 ? "" : ", ").append(names[k]);
     return shown == names.size() ? text : text + " and " + std::to_string(names.size() - shown) + " more";
 }
+// How many combinations the parameters with data leave open: each point without data is one of the fit's.
+std::optional<std::size_t> directions_left(const UndeterminedNames& names, std::optional<std::size_t> directions) {
+    if (!directions || *directions <= names.without_data.size()) return std::nullopt;
+    return *directions - names.without_data.size();
+}
+// "No data near it is used, so it kept its value. Untick Free or remove the point."
+std::string without_data_advice(std::size_t names, bool kept_value) {
+    const bool one = names == 1;
+    std::string text = one ? "No data near it is used" : "No data near them is used";
+    if (kept_value) text += one ? ", so it kept its value" : ", so they kept their values";
+    return text + (one ? ". Untick Free or remove the point." : ". Untick Free or remove the points.");
+}
 }  // namespace
 
-UndeterminedNames undetermined_names(const Project& project, const std::vector<std::pair<const Parameter*, bool>>& list,
-                                     const std::function<std::string(const Parameter&)>& short_name, bool data_shown) {
-    UndeterminedNames names;
-    if (list.empty()) return names;
+std::unordered_map<const Parameter*, FitTerm> placed_terms(const Project& project, const ShortName& short_name) {
     const std::unordered_map<const Parameter*, std::string> variants = parameter_variants(project);
-    std::unordered_map<const Parameter*, ParameterEntry> places;
-    for (ParameterEntry& entry : parameter_entries(const_cast<Project&>(project))) {  // only read
-        places.emplace(entry.parameter, std::move(entry));
+    std::unordered_map<std::string, FitTerm> by_path;
+    for (FitTerm& term : fit_terms(project, short_name)) {
+        std::string path = term.path;
+        by_path.emplace(std::move(path), std::move(term));
     }
-    const FitWords words(fit_terms(project, short_name));
-    std::vector<ListedName> listed;
-    for (const auto& [parameter, by_rank] : list) {
-        const auto variant = variants.find(parameter);
-        ListedName one{short_name ? short_name(*parameter) : std::string(), {}, {}, {}};
-        const auto place = places.find(parameter);
-        const std::string fallback = place != places.end() ? place->second.name : std::string("parameter");
-        if (one.shown.empty()) one.shown = label_of(*parameter, fallback, variant != variants.end() ? variant->second : std::string());
-        if (place != places.end()) {
-            one.shown = placed_name(words, place->second, one.shown);
-            one.block = place->second.block_name;
+    std::unordered_map<const Parameter*, FitTerm> terms;
+    for (const ParameterEntry& entry : parameter_entries(const_cast<Project&>(project))) {  // only read
+        const auto found = by_path.find(entry.path);
+        if (!entry.parameter || found == by_path.end()) continue;
+        FitTerm term = found->second;
+        if (!short_name || short_name(*entry.parameter).empty()) {
+            const auto variant = variants.find(entry.parameter);
+            term.shown = label_of(*entry.parameter, entry.name, variant != variants.end() ? variant->second : std::string());
         }
-        one.label = one.shown;
-        listed.push_back(std::move(one));
+        terms.emplace(entry.parameter, std::move(term));
     }
-    const std::vector<std::string> told = told_apart(listed);
-    for (std::size_t k = 0; k < told.size(); ++k) {
-        const auto& [parameter, by_rank] = list[k];
-        if (!by_rank) {
-            names.others.push_back(told[k]);
-        } else if (data_shown && background_without_data(project, *parameter)) {
-            names.without_data.push_back(told[k]);
-            const std::optional<double> before = parameter->start_value.get();
-            names.kept_value = names.kept_value && (!before || *before == parameter->value.get());
+    return terms;
+}
+
+UndeterminedNames undetermined_names(const Project& project, const std::function<std::string(const Parameter&)>& short_name) {
+    std::vector<UndeterminedParameter> list;
+    std::unordered_map<const Parameter*, FitTerm> terms;
+    const FitResultRecord& record = project.fit_result;
+    for (const NamedParameter& named : named_parameters(project)) {
+        const Parameter& parameter = *named.parameter;
+        if (parameter.dependence != Dependence::Independent || !su_undetermined(parameter)) continue;
+        if (list.empty()) terms = placed_terms(project, short_name);
+        UndeterminedParameter one;
+        if (const auto term = terms.find(&parameter); term != terms.end()) one.term = term->second;
+        else one.term.shown = label_of(parameter, "parameter");
+        one.parameter = &parameter;
+        one.by_rank = su_rank_undetermined(record, named.unique_name);
+        one.without_data = std::ranges::find(record.rank_without_data, named.unique_name) != record.rank_without_data.end();
+        const std::optional<double> before = parameter.start_value.get();
+        one.kept_value = before && *before == parameter.value.get();
+        list.push_back(std::move(one));
+    }
+    return undetermined_names(list);
+}
+
+UndeterminedNames undetermined_names(const std::vector<UndeterminedParameter>& list) {
+    UndeterminedNames names;
+    std::vector<std::string> placed;
+    placed.reserve(list.size());
+    for (const UndeterminedParameter& one : list) placed.push_back(placed_name(one.term));
+    for (std::size_t k = 0; k < list.size(); ++k) {
+        const UndeterminedParameter& one = list[k];
+        std::string of;
+        for (std::size_t j = 0; j < list.size(); ++j)
+            if (placed[j] == placed[k] && list[j].term.block != one.term.block) of = one.term.block;
+        if (!one.dataset.empty()) of += (of.empty() ? "" : ", ") + one.dataset;
+        const std::string name = of.empty() ? placed[k] : placed[k] + " (" + of + ")";
+        if (one.parameter != nullptr) names.name_of.emplace(one.parameter, name);
+        if (!one.by_rank) {
+            names.others.push_back(name);
+        } else if (one.without_data && one.term.category == "background" && one.term.name == "intensity") {
+            names.without_data.push_back(name);
+            names.kept_value = names.kept_value && one.kept_value;
         } else {
-            names.ranked.push_back(told[k]);
+            names.ranked.push_back(name);
         }
     }
     return names;
 }
 
-bool background_without_data(const Project& project, const Parameter& parameter) {
-    for (const auto& experiment : project.experiments) {
-        if (experiment->background_type != "line-segment" || !experiment->data.has_value()) continue;
-        const auto& points = experiment->background;
-        const auto own = std::ranges::find_if(points, [&](const auto& point) { return &point->intensity == &parameter; });
-        if (own == points.end()) continue;
-        // The background is linear between neighbours and flat beyond the first and the last point.
-        const double at = (*own)->position.get();
-        double low = -std::numeric_limits<double>::infinity();
-        double high = std::numeric_limits<double>::infinity();
-        for (const auto& point : points) {
-            const double other = point->position.get();
-            if (other < at) low = std::max(low, other);
-            if (other > at) high = std::min(high, other);
-        }
-        const std::vector<double>& axis = experiment->data->axis();
-        const std::vector<PointExclusion> rows = point_exclusions(*experiment);
-        for (std::size_t row = 0; row < axis.size(); ++row) {
-            if (!rows[row].out() && axis[row] > low && axis[row] < high) return false;
-        }
-        return !axis.empty();
-    }
-    return false;
-}
-
-std::string without_data_advice(std::size_t names, bool kept_value) {
-    const bool one = names == 1;
-    std::string text = one ? "No data near it is used" : "No data near them is used";
-    if (kept_value) text += one ? ", so it kept its value" : ", so they kept their values";
-    return text + (one ? ". Untick Free or remove the point" : ". Untick Free or remove the points");
-}
-
 std::vector<std::string> rank_notes(const UndeterminedNames& names, std::optional<std::size_t> directions) {
     std::vector<std::string> notes;
-    const std::size_t apart = names.without_data.size();
-    if (apart > 0) notes.push_back(cut_list(names.without_data) + ". " + without_data_advice(apart, names.kept_value) + ".");
-    // Each point without data is one of the combinations the data leave open.
-    if (directions) directions = *directions > apart ? std::optional(*directions - apart) : std::nullopt;
-    if (!names.ranked.empty()) notes.push_back(rank_text(names.ranked, directions) + ".");
+    if (!names.without_data.empty())
+        notes.push_back(cut_list(names.without_data) + ". " + without_data_advice(names.without_data.size(), names.kept_value));
+    if (!names.ranked.empty()) notes.push_back(rank_text(names.ranked, directions_left(names, directions)) + ".");
     return notes;
+}
+
+std::string rank_note_of(const UndeterminedNames& names, const Parameter& parameter, std::optional<std::size_t> directions) {
+    const auto found = names.name_of.find(&parameter);
+    if (found == names.name_of.end()) return {};
+    const std::string& name = found->second;
+    if (std::ranges::find(names.without_data, name) != names.without_data.end())
+        return name + ". " + without_data_advice(1, names.kept_value);
+    if (std::ranges::find(names.ranked, name) == names.ranked.end()) return {};
+    if (names.ranked.size() == 1) return rank_text({name}, {}) + ".";
+    return name + ". It is one of " + std::to_string(names.ranked.size()) + " parameters: " +
+           rank_text(names.ranked, directions_left(names, directions)) + ".";
 }
 
 std::string rank_text(const std::vector<std::string>& names, std::optional<std::size_t> directions) {

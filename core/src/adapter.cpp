@@ -17011,11 +17011,17 @@ void take_members(FitResultRecord& record, crysta::Project& fitted, const FitRes
     record.members_recorded = true;
     record.shown_fitted_names.clear();  // the fit's own result is shown now
     record.rank_undetermined.clear();
+    record.rank_without_data.clear();
     record.rank_deficiency = outcome.rank_deficiency;
     if (undetermined.empty()) return;
     if (const auto names = crysta::covariance_unique_names(fitted, undetermined)) {
         for (const std::string& name : *names)
             if (!name.empty()) record.rank_undetermined.push_back(name);
+    }
+    if (outcome.engine_zero_jacobian_columns.empty()) return;
+    if (const auto names = crysta::covariance_unique_names(fitted, outcome.engine_zero_jacobian_columns)) {
+        for (const std::string& name : *names)
+            if (!name.empty()) record.rank_without_data.push_back(name);
     }
 }
 

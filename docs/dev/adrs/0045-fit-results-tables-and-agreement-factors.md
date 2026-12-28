@@ -42,8 +42,10 @@ datasets the table ran off the bottom of the screen, the same factor appeared on
    s.u. below zero has "Zero within its uncertainty." instead. "Held at 0", in amber: Auto fit held it, with the
    value it would have had, until the user changes it. "Not determined", in amber: the uncertainty is larger than the
    value, or the data do not tell it. It names each parameter with its row ("background point at 165°", "atom O B iso"),
-   at most six of them, a longer list as five "and N more", and says what to do: a background point with no used data
-   between its neighbours kept its value and is fixed or removed; of the others so many must be fixed. The app, the
+   at most six of them, a longer list as five "and N more", and says what to do: a background point near which the fit
+   used no data kept its value and is fixed or removed; of the others so many must be fixed. That it had no data is the
+   fit's own finding, a derivative of zero at every point, so a later change of the excluded regions does not alter it and
+   a reopened project gives the general advice. A value of one dataset of a series has the dataset with its name. The app, the
    reports, Python and the command lines take these sentences from `edi::rank_notes`. A value the user keeps fixed has
    no line. The row "Undetermined" of the first table is gone.
 8. **Steps of Auto fit.** After Auto fit a button "Show steps" stands beside OK, where "Show evolution" is after a scan. It

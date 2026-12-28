@@ -44,6 +44,7 @@
 #include "edi/display.hpp"
 #include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
+#include "edi/report.hpp"
 #include "edi/report_model.hpp"
 #include "edi/selectors.hpp"
 #include "edi/structure_scene.hpp"
@@ -3347,25 +3348,49 @@ private slots:
         QCOMPARE(QString::fromStdString(edi::rank_text({"a", "b", "c", "d", "e", "f", "g"}, {})),
                  QStringLiteral("a, b, c, d, e and 2 more. The data cannot separate them, so at least one of them must be fixed"));
     }
-    // A background point with every data point between its neighbours excluded is named by its position, with what to do.
+    // A background point near which the fit used no data is named by its position, with what to do. The fit says so, not the
+    // regions excluded since.
     void aBackgroundPointWithoutDataIsNamed() {
         edi::Project project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_hs-hrpt/project");
         edi::ExperimentBase& experiment = *project.experiments[0];
         auto& last = *experiment.background[experiment.background.size() - 1];
-        QVERIFY(!edi::background_without_data(project, last.intensity));
         auto region = std::make_shared<edi::ExcludedRegion>(160.0, 180.0);
         region->id = "end";
         experiment.excluded_regions.push_back(region);
-        QVERIFY(edi::background_without_data(project, last.intensity));
-        // The point at 160 still has the data below it.
-        auto& before = *experiment.background[experiment.background.size() - 2];
-        QVERIFY(!edi::background_without_data(project, before.intensity));
-        auto names = edi::undetermined_names(project, {{&last.intensity, true}}, {});
-        QCOMPARE(edi::rank_notes(names, 1),
-                 (std::vector<std::string>{"background point at 165°. No data near it is used, so it kept its value. Untick Free or remove the point."}));
-        // Its direction is not one of those the others leave open.
-        names = edi::undetermined_names(project, {{&last.intensity, true}, {&before.intensity, true}}, {});
-        QCOMPARE(edi::rank_notes(names, 2).back(), std::string("background point at 160°. The data cannot determine it, so fix it."));
+        const edi::FitResultBase outcome = project.fit();
+        const auto notes = [&project] { return edi::rank_notes(edi::undetermined_names(project, {}), project.fit_result.rank_deficiency); };
+        const std::string told = "background point at 165°. No data near it is used, so it kept its value. Untick Free or remove the point.";
+        QCOMPARE(notes(), (std::vector<std::string>{told}));
+        QCOMPARE(edi::rank_note_of(edi::undetermined_names(project, {}), last.intensity, 1), told);
+        QVERIFY(edi::parameter_table(outcome, &project).find(told) != std::string::npos);
+        // Without the project the point has no position.
+        QVERIFY(edi::parameter_table(outcome).find("background point 10. No data near it is used") != std::string::npos);
+        region->second = 160.5;
+        QCOMPARE(notes(), (std::vector<std::string>{told}));
+        // A point the fit had data for keeps the general advice, whatever is excluded now.
+        region->second = 180.0;
+        project.fit_result.rank_without_data.clear();
+        QCOMPARE(notes(), (std::vector<std::string>{"background point at 165°. The data cannot determine it, so fix it."}));
+    }
+    // Each value of a series is named with its dataset, and all their open directions are counted.
+    void aSeriesNamesTheDatasetOfAnUndeterminedValue() {
+        edi::FitResultBase outcome;
+        const std::string width = "experiment.instrument_profile.broad_gauss_w";
+        const std::string scale = "experiment.linked_structure.scale";
+        outcome.values = {{scale, 1.0}, {width, 0.2}};
+        outcome.undetermined_columns = {scale, width};
+        outcome.rank_deficiency = 3;
+        for (const char* file : {"a.xye", "b.xye"}) {
+            edi::SeriesPointResult point;
+            point.point = file;
+            point.values = {{width, 0.2}};
+            point.undetermined_columns = {width};
+            point.rank_deficiency = 1;
+            outcome.series_points.push_back(point);
+        }
+        const QString table = QString::fromStdString(edi::parameter_table(outcome));
+        QVERIFY2(table.contains(QStringLiteral("peak broadening W (b.xye), peak broadening W (a.xye). The data cannot separate them, so 3 of them must be fixed.")), qPrintable(table));
+        QVERIFY(!table.contains(QStringLiteral("scale (")));
     }
     // A fit that leaves free parameters without an s.u. shows "undetermined" for each, as the s.u. column and the popup read
     // it, and its results name them, saying the data cannot separate them and how many must be fixed. cosio-d20 with Gs freed beside U and W: Gs sec² = Gs + Gs tan², so the three have no s.u.
