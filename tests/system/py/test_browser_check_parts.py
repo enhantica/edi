@@ -78,6 +78,8 @@ class Run:
         self.calls, self.outcomes = folder / 'calls', folder / 'outcomes'
         self.refused: dict[str, dict[str, str]] = {}  # step, part: what a step that failed said
         shutil.copytree(CI, folder / 'tools/ci', ignore=shutil.ignore_patterns('__pycache__'))
+        (folder / 'tests').mkdir()
+        shutil.copy2(ROOT / 'tests/test-groups.json', folder / 'tests/test-groups.json')
         # No check of this run is a known failure; reading the real list takes most of the time.
         (folder / 'tools/ci/known-reds.toml').write_text('')
         programs = folder / 'bin'
