@@ -1559,14 +1559,14 @@ class AssistantUiTests : public QObject {
     Q_OBJECT
     QString applicationName_;
     QString caseData_;
-    QProcessEnvironment peerEnvironment_;
+    QProcessEnvironment caseEnvironment_;
 
 private slots:
     void initTestCase() {
         qputenv("QT_QUICK_CONTROLS_HOVER_ENABLED", "1");
         edi_app::use_fresh_settings();
         applicationName_ = QCoreApplication::applicationName();
-        peerEnvironment_ = QProcessEnvironment::systemEnvironment();
+        caseEnvironment_ = QProcessEnvironment::systemEnvironment();
         const auto root = QString::fromUtf8(EDI_SOURCE_DIR);
         const auto cod = QUrl::fromLocalFile(root + "/tests/fixtures/online_sources/cod/").toString();
         const auto edb = QUrl::fromLocalFile(root + "/tests/fixtures/online_sources/easydiffraction/").toString();
@@ -1584,19 +1584,22 @@ private slots:
         const auto path = edi_app::app_local_data_location();
         QVERIFY2(QFileInfo(path).fileName() == caseName && QDir().mkpath(path), "Each assistant case needs its own local data folder");
         caseData_ = path;
+        // Recovery otherwise uses the shared fresh-settings directory, even with separate assistant local data.
+        QVERIFY2(qputenv("EDI_APP_DATA_DIR", QFile::encodeName(caseData_)), "Each assistant case needs its own recovery folder");
     }
 
     void cleanup() {
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-        const auto isPeerSetting = [](const QString& name) {
-            return name.startsWith(QLatin1String("EDI_UI_")) || name == QLatin1String("EDI_CODEX_DEVELOPMENT_EXECUTABLE") ||
+        const auto isCaseSetting = [](const QString& name) {
+            return name == QLatin1String("EDI_APP_DATA_DIR") || name.startsWith(QLatin1String("EDI_UI_")) ||
+                   name == QLatin1String("EDI_CODEX_DEVELOPMENT_EXECUTABLE") ||
                    name == QLatin1String("EDI_CLAUDE_DEVELOPMENT_EXECUTABLE") || name == QLatin1String("EDI_COPILOT_DEVELOPMENT_EXECUTABLE");
         };
         for (const auto& name : QProcessEnvironment::systemEnvironment().keys()) {
-            if (isPeerSetting(name) && !peerEnvironment_.contains(name)) qunsetenv(name.toLatin1());
+            if (isCaseSetting(name) && !caseEnvironment_.contains(name)) qunsetenv(name.toLatin1());
         }
-        for (const auto& name : peerEnvironment_.keys()) {
-            if (isPeerSetting(name)) qputenv(name.toLatin1(), peerEnvironment_.value(name).toLocal8Bit());
+        for (const auto& name : caseEnvironment_.keys()) {
+            if (isCaseSetting(name)) qputenv(name.toLatin1(), caseEnvironment_.value(name).toLocal8Bit());
         }
         QCoreApplication::setApplicationName(applicationName_);
         const auto path = std::exchange(caseData_, {});
@@ -4801,7 +4804,6 @@ private slots:
         QVERIFY(QTest::qWaitForWindowActive(window));
         auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
         QVERIFY(session);
-        const auto discardRecovery = discardUntitledRecoveryOnExit(*session);
         if (!session->hasProject()) QVERIFY(session->startUntitledProject());
         auto* project = session->project();
         const auto settled = [&] { return !project->calculating() && project->viewSettled(); };
