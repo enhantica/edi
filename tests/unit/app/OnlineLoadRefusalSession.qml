@@ -911,7 +911,18 @@ WebAddressSession {
         const location = prepareMeasured();
         const project = Session.project;
         const address = openAddress("data");
+        const copy = storageControls(address)[0];
+        click(copy);
+        compare(copy.checked, false, "The user first asks to link the pattern");
+        const before = measured();
         submitAddress(address, origin() + "/single/pattern.dat");
+        const note = findChild(address.contentItem, "webAddress.note");
+        tryVerify(() => {
+            settle();
+            return address.opened && copy.checked && note.visible && /GSAS.*Press OK to copy it\./.test(note.text);
+        }, 8000, "The converted GSAS format asks for a second OK with Copy checked");
+        compare(measured(), before, "The app applies no measurements before the user confirms Copy");
+        click(findChild(address.footer, "webAddress.ok"));
         const expected = [[12.5, 20, 2], [15, 48, 4], [17.5, 128, 8]];
         const published = () => !project.loadingData && JSON.stringify(measured()) === JSON.stringify(expected);
         const options = findChild(app, "dataLoad.options");
@@ -924,7 +935,10 @@ WebAddressSession {
             MeasuredLoad.confirm(this, app);
         }
         tryVerify(published, 8000, "The copied web pattern contains the authored centidegree conversion and observations");
-        verify(Session.save(), "Ordinary Save writes the downloaded GSAS observations");
+        Session.save();
+        // Save may continue asynchronously while the calculation from the load settles (ADR-0149).
+        tryVerify(() => { settle(); return !project.modified && !project.saving; }, 8000,
+                  "Ordinary Save completes after the downloaded GSAS observations are applied");
         const saved = SettingsProof.text(location, "experiments/" + project.currentExperiment.name + ".edi");
         verify(saved.includes("_data.intensity_meas") && !/^_data_source\.(url|path)\s/m.test(saved),
                "The native experiment stores the web observations without an external source");
