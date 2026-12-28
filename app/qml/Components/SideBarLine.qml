@@ -48,6 +48,8 @@ Item {
     readonly property int places: Math.floor(iconRoom / iconStep + 0.5)
     readonly property int shown: count <= places ? count : places - 1
 
+    readonly property Item foldButton: chevron
+
     // How far a group's icon stands from the first, the place of a title's icon.
     function slideOf(index: int): real {
         return Math.min(index, shown) * iconStep;
