@@ -30,6 +30,14 @@ Popup {
     readonly property bool offersKeep: temporary && tutorial !== null && tutorial.completion.includes("keep")
     readonly property var steps: tutorial ? tutorial.steps : []
     readonly property var current: step < steps.length ? steps[step] : null
+    // What this card and the next ones on its page point at (AppState.tutorialFields).
+    readonly property list<string> cardFields: {
+        const names = [];
+        for (let at = panel.step; at < panel.steps.length && panel.steps[at].page === panel.steps[panel.step].page; ++at)
+            names.push(panel.steps[at].target ?? "");
+        return names;
+    }
+    onCardFieldsChanged: AppState.tutorialFields = panel.cardFields
     // Every tutorial opens with the same introduction (app/tutorials/introduction.json), told by its kind: it is not
     // counted as a step, so the steps keep the numbers the documentation gives them.
     readonly property int firstStep: steps.length > 0 && steps[0].kind === "introduction" ? 1 : 0
@@ -851,6 +859,18 @@ Popup {
         case "constraint":
             if (project !== null) {
                 const constraints = project.analysis.constraints;
+                const wanted = panel.namedConstraint(argument);
+                if (wanted.id !== "") {
+                    // The row the cards filled in: its own question is answered with OK, and no other one.
+                    const row = panel.constraintRow(constraints, wanted, true);
+                    if (row < 0)
+                        return;
+                    constraints.leaveRow(row);
+                    const ok = panel.locate("entry.question.ok", false) as T.AbstractButton;
+                    if (constraints.askingRow() === row && ok !== null && ok.visible)
+                        ok.click();
+                    return;
+                }
                 constraints.append();
                 constraints.setText(constraints.rowCount() - 1, "expression", argument);
             }
@@ -1749,13 +1769,26 @@ Popup {
         return true;
     }
     // A constraint reads `expression`, spaces aside.
-    function hasConstraint(constraints, expression) {
-        const wanted = expression.replace(/\s+/g, "");
+    // "alias_2 = alias_1", or with the constraint's ID "tie:alias_2 = alias_1".
+    function namedConstraint(argument) {
+        const colon = argument.indexOf(":");
+        return {
+            "id": argument.slice(0, Math.max(colon, 0)).trim(),
+            "expression": argument.slice(colon + 1).trim()
+        };
+    }
+    // Its enabled row, one that still waits or one in the project; -1 for none.
+    function constraintRow(constraints, wanted, waiting) {
+        const plain = text => text.replace(/\s+/g, "");
         for (let row = 0; row < constraints.rowCount(); ++row) {
-            if (constraints.text(row, "expression").replace(/\s+/g, "") === wanted)
-                return true;
+            const named = wanted.id === "" || (constraints.text(row, "id") === wanted.id && constraints.text(row, "enabled") === "true");
+            if (named && (constraints.text(row, "waiting") === "true") === waiting && plain(constraints.text(row, "expression")) === plain(wanted.expression))
+                return row;
         }
-        return false;
+        return -1;
+    }
+    function hasConstraint(constraints, argument) {
+        return panel.constraintRow(constraints, panel.namedConstraint(argument), false) >= 0;
     }
     // Saves the tutorial's files where the user chose, or downloads them in the browser.
     function saveFiles(folder) {
@@ -2287,7 +2320,18 @@ Popup {
         case "aliases":
             return qsTr("Add the aliases this step lists first.");
         case "constraint":
-            return qsTr("Add the constraint this step gives first.");
+            {
+                const wanted = panel.namedConstraint(argument);
+                const constraints = Session.project ? Session.project.analysis.constraints : null;
+                if (wanted.id === "" || constraints === null)
+                    return qsTr("Add the constraint this step gives first.");
+                const row = panel.constraintRow(constraints, wanted, true);
+                if (row < 0)
+                    return qsTr("Add constraint %1 with the expression %2 again, then click OK in its question.").arg(wanted.id).arg(wanted.expression);
+                if (constraints.question !== "" && constraints.askingRow() !== row)
+                    return qsTr("Answer the open question first, then press Next.");
+                return qsTr("Click OK in the question first. If it is closed, press Next to open it again.");
+            }
         case "rows":
             {
                 const button = panel.locate(subject, false) as T.AbstractButton;
@@ -3729,6 +3773,7 @@ Popup {
             panel.outlineBox.destroy();
         if (panel.tutorial !== null) {
             AppState.tutorialRunning = false;
+            AppState.tutorialFields = [];
         }
     }
     onClosed: {

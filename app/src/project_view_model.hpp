@@ -573,6 +573,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Save and a fit leave every row typed into a table, as a click elsewhere does. False when one waits for the answer
     // to its question; one that cannot be applied stays out, and `rowsLeftOut` says so.
     bool leaveEntries();
+    // Why a fit, a save or an export does not go on while a table asks something; empty when none does.
+    QString questionRefusal() const;
+    void cancelQuestions();
     bool rowsWaiting() const;
     void forgetFreedMarks();
     FitViewModel* fit() const { return fit_; }
@@ -1286,7 +1289,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool control_prepared() const override {
         return (widget_relation_input_ && !widget_relation_input_->consumed) || (widget_creation_input_ && !widget_creation_input_->consumed);
     }
-    void rows_waiting_changed() override { emit rowsWaitingChanged(); }
+    void rows_waiting_changed() override;
     QString last_refusal() const override { return last_error_; }
     QString rename_structure(edi::Structure& structure, const std::string& name) override;
     QString apply_calc_method(edi::Structure& structure, const std::string& token) override;
@@ -3217,6 +3220,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     };
     std::map<int, std::pair<OneWayAsk, QByteArray>> one_way_asked_;
     std::optional<OneWayAnswer> one_way_agreed_;
+    bool rows_waited_ = false;  // rowsWaiting as it was last told
     int one_way_question_ = 0;
     // Whether the edit may go on. Without a window to ask in, the call is itself the decision.
     bool agreedOneWay(OneWayAsk ask);

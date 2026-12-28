@@ -163,6 +163,7 @@ Column {
         objectName: "excludedRegions.problem"
         entries: group.regions
         table: table
+        cells: "excludedRegion"
     }
 
     // Add region, and Estimate: the regions the detector finds in the measured data added (edi ADR-0126), placed

@@ -102,6 +102,7 @@ TestCase {
     function test_app_bar_save_applies_text_and_refuses_a_bad_edit() {
         page.visible = false;
         Ui.click(test, Probe, appWindow, "appBar.tab.structure");
+        Ui.waitForWorkflowPage(test, appWindow);
         Ui.selectSidebarTab(test, Ui.page(appWindow).item, "text");
         let editor;
         tryVerify(() => {
