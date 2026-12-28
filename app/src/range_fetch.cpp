@@ -36,11 +36,12 @@ using Answer = std::function<void(const edi::online::RangeReply&)>;
 // transfer timeout, so this only bounds a request that never ends.
 constexpr auto kWorkerWait = std::chrono::minutes(2);
 
-// Whether the answer came within `wait`. The GUI thread gives none once the app is closing.
+// Whether the answer came within `wait`. The GUI thread gives none once the project or the app is closing, and a
+// cancelled job waits for none.
 template <typename T>
-bool answered_within(const std::future<T>& future, std::chrono::milliseconds wait) {
+bool answered_within(const std::future<T>& future, std::chrono::milliseconds wait, const std::atomic<bool>& closed) {
     const auto end = std::chrono::steady_clock::now() + wait;
-    while (!worker_reads_stopped() && std::chrono::steady_clock::now() < end)
+    while (!closed && !worker_reads_stopped() && !edi::scan_wait_cancelled() && std::chrono::steady_clock::now() < end)
         if (future.wait_for(std::chrono::milliseconds(100)) == std::future_status::ready) return true;
     return false;
 }
@@ -351,7 +352,7 @@ edi::online::RangeTransport RangeFetcher::transport() {
             });
         }, Qt::QueuedConnection);
         if (!queued) return unreachable(url + ": the project is closed");
-        if (!answered_within(future, kWorkerWait)) {
+        if (!answered_within(future, kWorkerWait, state->closed)) {
             const std::lock_guard held(reply->lock);
             if (!reply->answered) {
                 reply->settled = edi::defer_scan_request();
