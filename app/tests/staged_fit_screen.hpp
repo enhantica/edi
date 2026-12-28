@@ -5,7 +5,8 @@
 // Plays an Auto fit as the desktop shows it, on the project alone: the fit's result, Undo, the boxes and relations, the
 // values set in their fields, Fit. What the solver really began from must be what the project showed at the click: a value
 // or a Free box that differs changed with nothing shown. Only a term the fit holds may be set, and an Undo changes no term
-// to a value no fit showed.
+// to a value no fit showed. After every step the app asks for the next one from the beginning, the Undo first, and so does
+// this: steps that take each other back never reach the click.
 
 #include <algorithm>
 #include <array>
@@ -73,7 +74,13 @@ inline StagedFitScreen play_staged_fit(edi::Project& live, const edi::FitSequenc
         for (const auto& [path, value] : values) seen[path].insert(value);
     };
     note(independent_values(live));
+    bool boxes = false;
+    int steps = 0, set = 0;
     while (!job.sequence_finished()) {
+        if (++steps > 20) {
+            screen.unexplained.push_back("fit " + std::to_string(screen.fits + 1) + ": its steps never reach the click");
+            break;
+        }
         (void)job.show_sequence_background();
         if (const auto back = job.sequence_back()) {
             edit(edi::Edit::restore_relations(live, *back));
@@ -81,17 +88,21 @@ inline StagedFitScreen play_staged_fit(edi::Project& live, const edi::FitSequenc
             for (const auto& [path, value] : independent_values(live))
                 if (const auto at = seen.find(path); at != seen.end() && !at->second.contains(value))
                     screen.unexplained.push_back("undo " + std::to_string(screen.undos) + ": " + path + " -> " + exact(value));
+            continue;
         }
         const auto inputs = job.sequence_inputs();
         if (!inputs) break;
-        auto rows = edi::capture_relations(live);
-        const auto wanted = edi::capture_relations(*inputs->project);
-        rows.aliases = wanted.aliases;
-        rows.constraints = wanted.constraints;
-        for (auto& state : rows.parameters)
-            for (const auto& other : wanted.parameters)
-                if (other.unique_name == state.unique_name) state.free = other.free;
-        edit(edi::Edit::restore_relations(live, rows));
+        if (!std::exchange(boxes, true)) {
+            auto rows = edi::capture_relations(live);
+            const auto wanted = edi::capture_relations(*inputs->project);
+            rows.aliases = wanted.aliases;
+            rows.constraints = wanted.constraints;
+            for (auto& state : rows.parameters)
+                for (const auto& other : wanted.parameters)
+                    if (other.unique_name == state.unique_name) state.free = other.free;
+            edit(edi::Edit::restore_relations(live, rows));
+            continue;
+        }
         const std::string fit = "fit " + std::to_string(screen.fits + 1) + ", " + inputs->name + " " + inputs->kind;
         if (const auto values = job.sequence_values(); !values.empty()) {
             for (const auto& [path, value] : values)
@@ -101,8 +112,12 @@ inline StagedFitScreen play_staged_fit(edi::Project& live, const edi::FitSequenc
                 for (const auto& [path, value] : values)
                     if (entry.parameter && entry.path == path) fields.emplace_back(entry.parameter, value);
             edit(edi::Edit::values(std::move(fields), &live));
-            screen.set.push_back(static_cast<int>(values.size()));
+            set += static_cast<int>(values.size());
+            continue;
         }
+        if (set > 0) screen.set.push_back(set);
+        steps = set = 0;
+        boxes = false;
         const auto shown = independent_values(live);
         note(shown);
         bool ended = false;

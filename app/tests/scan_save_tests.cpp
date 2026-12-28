@@ -1907,13 +1907,28 @@ private slots:
         QTest::addColumn<bool>("ticked");
         QTest::addColumn<bool>("sets");
         QTest::addColumn<bool>("undoes");
-        QTest::newRow("sc-neut-cwl_cosio-heidi") << false << true << true;
-        QTest::newRow("pd-neut-cwl_lbco-hrpt") << false << true << false;
-        QTest::newRow("pd-neut-cwl_cosio-d20_2k") << false << true << true;
-        QTest::newRow("pd-neut-cwl_y2o3-spodi") << false << true << true;
-        QTest::newRow("pd-neut-tof_si-sepd") << false << true << true;
-        QTest::newRow("pd-neut-cwl_pbso4_beba-asymmetry") << true << true << true;
-        QTest::newRow("pd-neut-cwl_yap-spodi_3k") << true << true << true;
+        QTest::addColumn<QStringList>("known");  // what differs today, no more and no less
+        const QStringList none;
+        // The scales of several phases are fitted after the click, before the fit itself.
+        const auto scale = [](const char* fit, const char* experiment, const char* phase) {
+            return QStringLiteral("%1: experiment%2.linked_structures[%3].scale").arg(fit, experiment, phase);
+        };
+        QTest::newRow("sc-neut-cwl_cosio-heidi")
+            << false << true << true
+            << QStringList{scale("fit 1, first_fit first", "s[heidi_2k5]", "cosio_2k5"), scale("fit 1, first_fit first", "s[heidi_300k]", "cosio_300k"),
+                           scale("fit 1, first_fit first", "s[heidi_55k]", "cosio_55k"), scale("undo 3", "s[heidi_2k5]", "cosio_2k5"),
+                           scale("undo 4", "s[heidi_300k]", "cosio_300k"), scale("undo 5", "s[heidi_55k]", "cosio_55k")};
+        QTest::newRow("pd-neut-cwl_lbco-hrpt") << false << true << false << none;
+        QTest::newRow("pd-neut-cwl_cosio-d20_2k") << false << true << true << none;
+        QTest::newRow("pd-neut-cwl_y2o3-spodi") << false << true << true << none;
+        QTest::newRow("pd-neut-tof_si-sepd") << false << true << true << none;
+        QTest::newRow("pd-neut-cwl_pbso4_beba-asymmetry") << true << true << true << none;
+        QTest::newRow("pd-neut-cwl_yap-spodi_3k")
+            << true << true << true
+            << QStringList{scale("fit 1, first_fit first", "", "Al2O3"), scale("fit 1, first_fit first", "", "YAlO3"),
+                           scale("fit 2, structure.scale first", "", "Al2O3"), scale("fit 2, structure.scale first", "", "YAlO3")};
+        // A chosen Lorentzian width that starts positive and that the second try holds at zero.
+        QTest::newRow("pd-neut-cwl_lamn-3t2") << true << true << true << none;
     }
     // Between two fits of a shown Auto fit a value changes only by the Undo or by a step that sets it, and the solver begins
     // from what was shown at the click.
@@ -1921,6 +1936,7 @@ private slots:
         QFETCH(bool, ticked);
         QFETCH(bool, sets);
         QFETCH(bool, undoes);
+        QFETCH(QStringList, known);
         QTemporaryDir project_dir;
         QVERIFY(project_dir.isValid());
         auto live = edi::load_project(std::string(EDI_SOURCE_DIR "/docs/user/cli/") + QTest::currentDataTag() + "/project");
@@ -1928,14 +1944,29 @@ private slots:
         live.metadata.path = live.path;
         if (!ticked)
             for (const auto& slot : edi::named_slots(live)) slot.parameter->free = false;
+        edi::Parameter* width = nullptr;
+        if (QTest::currentDataTag() == std::string("pd-neut-cwl_lamn-3t2"))
+            for (const auto& entry : edi::parameter_entries(live))
+                if (entry.parameter && entry.path.ends_with("broad_lorentz_y")) width = entry.parameter;
+        if (width) {
+            width->value = 0.05;
+            width->free = true;
+        }
         // The app has the pattern, and with it an automatic background, before any fit.
         auto pattern = edi::snapshot_for_work(live);
         edi::publish(live, edi::calculate(pattern, edi::work::CancelToken{}));
         const auto screen = edi_test::play_staged_fit(live, {});
         QCOMPARE(screen.report.status, std::string("completed"));
-        for (const char* row : {"sc-neut-cwl_cosio-heidi", "pd-neut-cwl_yap-spodi_3k"})
-            QEXPECT_FAIL(row, "The scales of several phases are fitted after the click", Continue);
-        QVERIFY2(screen.unexplained.empty(), screen.unexplained.empty() ? "" : screen.unexplained.front().c_str());
+        QStringList differs;
+        for (const auto& line : screen.unexplained) {
+            QString row = QString::fromStdString(line);
+            differs << row.remove(QRegularExpression("( [-+.e0-9]+)? -> \\S+$"));
+        }
+        QCOMPARE(differs, known);
+        if (!width) return;
+        QCOMPARE(screen.report.held.size(), std::size_t(1));
+        QCOMPARE(screen.report.held.front().path, std::string("experiment.instrument_profile.broad_lorentz_y"));
+        QCOMPARE(screen.report.held.front().value, 0.0);
         QCOMPARE(screen.unseen, 0);
         QCOMPARE(!screen.set.empty(), sets);
         QCOMPARE(screen.undos > 0, undoes);

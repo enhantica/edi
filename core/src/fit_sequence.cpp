@@ -6043,7 +6043,6 @@ FitSequenceReport FitSequenceRun::stopped_report() const {
 }
 const Project& FitSequenceRun::accepted() const { return *state_->accepted; }
 const std::pair<std::map<std::string, double>, std::set<std::string>>& FitSequenceRun::began() const { return state_->began; }
-const Project& FitSequenceRun::given() const { return *state_->origin; }
 const std::set<std::string>& FitSequenceRun::accepted_free() const { return state_->accepted_free; }
 
 void FitSequenceRun::begin() {

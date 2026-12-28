@@ -246,7 +246,8 @@ struct FitJob::State {
         // a shown stage has written the live project since the sequence began.
         std::shared_ptr<Project> calculated;
         bool shown = false;
-        bool rejected = false;  // the last fit was not kept: the caller undoes what it shows of it
+        bool rejected = false;  // the last fit was not kept
+        bool goes_back = false;  // the next fit starts from before the last one, and no Undo has been offered for that yet
         bool intermediate = false;  // the next fit goes on from its result
         // Writes the results files of the fit the run ended on; filled by the worker.
         std::shared_ptr<detail::FitRecordLater::Write> record = std::make_shared<detail::FitRecordLater::Write>();
@@ -936,7 +937,7 @@ bool FitJob::start_sequence_fit(std::function<void(const std::vector<FitSequence
             std::string failure;
             std::shared_ptr<Project> calculated;
             std::string name;
-            bool rejected = false, intermediate = false;
+            bool rejected = false, intermediate = false, goes_back = false;
             bool pattern = true;
             {
                 const FitWorkScope fit_work([&self](const FitWorkProgress& progress) { self->note_work(progress); },
@@ -954,6 +955,8 @@ bool FitJob::start_sequence_fit(std::function<void(const std::vector<FitSequence
                     const auto trial = steps.run->trial();
                     rejected = steps.run->rejected();
                     intermediate = steps.run->intermediate();
+                    // A second try of everything selected starts over, whatever came of the first.
+                    goes_back = rejected || (steps.run->next_name() == "first_fit" && !intermediate);
                     if (trial && (rejected || intermediate) && !token.cancelled()) {
                         calculated = std::make_shared<Project>(*trial);
                         // Values no pattern can be calculated from, a negative width for one, are shown without it.
@@ -978,7 +981,7 @@ bool FitJob::start_sequence_fit(std::function<void(const std::vector<FitSequence
                 }
                 self->end_work();
             }
-            const work::Delivery result = [self, outcomes, ended, run = steps.run, calculated, rejected, intermediate, pattern, name, token, failure] {
+            const work::Delivery result = [self, outcomes, ended, run = steps.run, calculated, rejected, intermediate, goes_back, pattern, name, token, failure] {
                 // A stopped stage ends stopped: none of it is shown and the sequence does not go on.
                 const bool stopped = self->stopped_here(token);
                 self->ticket = 0;
@@ -994,6 +997,7 @@ bool FitJob::start_sequence_fit(std::function<void(const std::vector<FitSequence
                     self->steps->calculated = stopped ? nullptr : calculated;
                     self->steps->rejected = rejected && !stopped;
                     self->steps->intermediate = intermediate && !stopped;
+                    self->steps->goes_back = goes_back && !stopped;
                     self->steps->pattern = pattern;
                     self->steps->stopped = self->steps->stopped || stopped;
                     self->steps->failure = failure;
@@ -1329,6 +1333,13 @@ bool FitJob::abandon_sequence(bool leave) {
         // The shown values go back to the start's; the caller calculates the pattern again.
         Project start(*state_->steps->start);
         write_sequence_values(state_->live, start, state_->steps->own, state_->steps->rules);
+        // Setting a value also took its "not set" mark away.
+        const auto before = parameters_by_path(start);
+        for (const auto& entry : parameter_entries(state_->live))
+            if (const auto was = before.find(entry.path); entry.parameter && was != before.end())
+                if (const auto own = state_->steps->own.find(entry.path);
+                    own != state_->steps->own.end() && still_owned(*entry.parameter, own->second).value)
+                    entry.parameter->placeholder = was->second->placeholder;
         state_->live.fit_result.shown_fitted_names = start.fit_result.shown_fitted_names;
         if (state_->steps->bare) remove_backgrounds(state_->live, *state_->steps->bare, state_->steps->own);
     }
@@ -1340,12 +1351,10 @@ std::optional<RelationsUndo> FitJob::sequence_back() {
     if (!state_->steps || state_->ticket != 0 || state_->steps->stopped || !state_->steps->failure.empty() ||
         sequence_cancelled())
         return std::nullopt;
+    // One Undo for each fit that goes back, however often the steps before its click ask.
+    if (!std::exchange(state_->steps->goes_back, false)) return std::nullopt;
     const auto& run = *state_->steps->run;
-    // A fit that was not kept goes back to what was. The first fit of everything selected starts from the project's own
-    // start: a trial of it that was not kept goes back there at once, one Undo.
-    const bool from_start = run.next_name() == "first_fit";
-    const bool rejected = std::exchange(state_->steps->rejected, false);
-    if (!rejected && !from_start) return std::nullopt;
+    const bool rejected = state_->steps->rejected;
     // The Undo takes back values and relations only: the boxes stay as the trial had them, so changing them is
     // always the visible re-selection before the next Fit.
     const auto owned = [&own = state_->steps->own](const ParameterEntry& entry) {
@@ -1358,17 +1367,16 @@ std::optional<RelationsUndo> FitJob::sequence_back() {
         return sequence_undo(state_->live, back, {}, rejected, owned);
     }
     Project kept(run.accepted());
-    if (!from_start) return sequence_undo(state_->live, kept, state_->steps->rules, rejected, owned);
+    // The first fit of everything selected starts from the project's own start: back there at once, one Undo.
+    if (run.next_name() != "first_fit") return sequence_undo(state_->live, kept, state_->steps->rules, rejected, owned);
     const auto inputs = run.next_inputs();
     if (!inputs) return std::nullopt;  // never so: a fit that has a name has its inputs
-    // A value that fit holds and nothing has shown yet is a step of its own too.
-    Project given(run.given());
-    const auto shown = parameters_by_path(kept), start = parameters_by_path(given);
+    // A value that fit holds is a step of its own too, the project's first value included.
+    const auto shown = parameters_by_path(kept);
     for (const auto& [path, parameter] : parameters_by_path(*inputs->project)) {
-        const auto before = shown.find(path), first = start.find(path);
+        const auto before = shown.find(path);
         if (inputs->free.contains(path) || parameter->dependence != Dependence::Independent || before == shown.end() ||
-            first == start.end() || parameter->value.get() == before->second->value.get() ||
-            parameter->value.get() == first->second->value.get())
+            parameter->value.get() == before->second->value.get())
             continue;
         parameter->value = before->second->value.get();
         parameter->uncertainty = before->second->uncertainty.get();

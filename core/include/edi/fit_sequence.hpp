@@ -297,8 +297,6 @@ public:
     /// What the solver of the last fit really began from: every value no relation sets, by path, and those
     /// it varied. Empty when it did not start.
     const std::pair<std::map<std::string, double>, std::set<std::string>>& began() const;
-    /// The project as it was given, with the background the run estimated.
-    const Project& given() const;
     /// The paths the stages accepted so far keep free.
     const std::set<std::string>& accepted_free() const;
     /// Goes on to the next fit without running it, past the stages that fit nothing. Done when the run has finished.

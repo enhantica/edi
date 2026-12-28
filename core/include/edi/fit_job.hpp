@@ -256,8 +256,9 @@ class FitJob {
     const std::set<std::string>* sequence_free() const;
     // What its next fit starts from; none while a fit runs and once no fit is left.
     std::optional<FitSequenceInputs> sequence_inputs() const;
-    // The Undo step that takes the live project back: to the accepted values after a fit that was not kept, asked for
-    // once, and then to the start's before the one fit of everything. Only fields still the sequence's go back. A fit
+    // The Undo step that takes the live project back once a fit has ended and the next one starts from before it: to the
+    // accepted values, or to the start's where everything selected is tried again. Given once for each fit, however often
+    // it is asked for; a value the next fit holds is not in it (sequence_values). Only fields still the sequence's go back. A fit
     // that moved no number but released a relation gets that back. None when the project is there already.
     std::optional<RelationsUndo> sequence_back();
     // What the last fit's result is to the sequence; None with none begun and after a stop or a failure.
