@@ -70,7 +70,7 @@ QString wanted(const char* name, const char* fallback) {
 QString hash_values(const QList<double>& values) {
     return QString::fromLatin1(
         QCryptographicHash::hash(QByteArray(reinterpret_cast<const char*>(values.constData()),
-                                            values.size() * sizeof(double)),
+                                            values.size() * qsizetype{sizeof(double)}),
                                  QCryptographicHash::Sha256)
             .toHex());
 }
@@ -296,7 +296,7 @@ void scan_screen_install(QQmlApplicationEngine& engine) {
             }
             return false;
         };
-        const auto configure = [=, &engine] {
+        const auto configure = [=] {
             QObject* combo = nullptr;
             QStringList options;
             bool label = false, extras = false;
@@ -414,12 +414,12 @@ void scan_screen_install(QQmlApplicationEngine& engine) {
                         auto* visibility = new QTimer(window);
                         visibility->setInterval(25);
                         QObject::connect(visibility, &QTimer::timeout, window, [=] {
-                            QStringList files;
+                            QStringList finished;
                             {
                                 std::lock_guard lock(completed_mutex);
-                                files = completed_files;
+                                finished = completed_files;
                             }
-                            if (files.size() < 3 || !project->fit()->running()) return;
+                            if (finished.size() < 3 || !project->fit()->running()) return;
                             visibility->stop();
                             hide();
                         });
