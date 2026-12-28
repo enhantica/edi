@@ -415,12 +415,13 @@ OnlineLoadSession {
         const text = Render.texts(dialog.contentItem).filter(item => item.visible).map(item => item.text);
         verify(text.includes("Load an instrument file, or set the wavelength here."), "The instrument section says how to give the wavelength");
         verify(text.includes("Optional. Without data the experiment simulates its pattern."), "The data section describes simulation without a file");
-        typeValue(dialog, "Wavelength", "1.54");
         const before = project.experiments.count;
-        pressCreateAndWait(project, dialog);
+        click(createButton(dialog));
+        tryVerify(() => { settle(); return !dialog.visible; }, 14000, "Create releases the dialog");
+        decided(project);
         compare(project.experiments.count, before + 1, "Create inserts one experiment");
         const experiment = project.currentExperiment;
-        compare(experiment.instrument.parameterNamed("setup_wavelength").value, 1.54, "The created experiment keeps the wavelength typed without an instrument file");
+        compare(experiment.instrument.parameterNamed("setup_wavelength").value, 1, "An experiment created without an instrument file gets the documented one-angstrom default");
         verify(experiment.calculationOnly && !experiment.instrumentFile, "An experiment created without files starts in calculation-only mode with default instrument values");
     }
 

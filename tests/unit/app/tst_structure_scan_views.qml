@@ -121,7 +121,10 @@ Item {
             return showPage("analysis");
         }
         function savedStructureCurves() {
-            return String(SettingsProof.value(Globals.Vars.settingsFile, "PatternChart", "structureCurves"));
+            const url = String(Globals.Vars.settingsFile);
+            const disk = SettingsProof.fileObservation(url.slice(0, url.lastIndexOf("/") + 1), SettingsProof.fileName(Globals.Vars.settingsFile));
+            const section = (disk.text ?? "").split(/^\[/m).find(group => /^PatternChart\]\r?\n/.test(group));
+            return /^structureCurves=(true|false)\r?$/m.exec(section ?? "")?.[1] ?? "";
         }
         function structureToggle(root) {
             return Render.descendants(root).find(item => item.toolTip === "Show each structure's curve" && typeof item.checked === "boolean" && Ui.rendered(item));
