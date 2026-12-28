@@ -100,8 +100,10 @@ static int target(const struct report_fault* fault, int fd, char* path, const vo
         if (!strcmp(kind, "settings-write")) return size && settings_bytes(buffer, size);
         return size == 0 && staged_settings(path);
     }
-    /* A report is staged beside the project's other writes, told apart by its first bytes. */
-    if (!strcmp(kind, "html") && write_set_file(path, directory, "new-0")) {
+    const int pdf = !strcmp(kind, "pdf");
+    /* The shared stage is beside reports/. Only its content identifies the format. */
+    if ((pdf || !strcmp(kind, "html")) && write_set_file(path, directory, "new-0")) {
+        if (pdf) return size >= 4 && !memcmp(buffer, "%PDF", 4);
         const char tag[] = "<!doctype html";
         if (size < sizeof(tag) - 1) return 0;
         const unsigned char* text = buffer;
@@ -114,7 +116,7 @@ static int target(const struct report_fault* fault, int fd, char* path, const vo
     }
     if (strncmp(path, directory, strlen(directory)) || path[strlen(directory)] != '/') return 0;
     const char* base = path + strlen(directory) + 1;
-    if (!strcmp(kind, "pdf")) return strstr(base, ".pdf") != NULL || (size >= 4 && !memcmp(buffer, "%PDF", 4));
+    if (pdf) return strstr(base, ".pdf") != NULL || (size >= 4 && !memcmp(buffer, "%PDF", 4));
     return !strstr(base, "report.edi") && !strstr(base, ".pdf") && !strstr(base, ".cif");
 }
 ssize_t FAULT(write)(int fd, const void* buffer, size_t size) {

@@ -138,8 +138,12 @@ Rectangle {
             project.title = "Changed report before a real late failure";
             project.name = "failure-replacement";
             report.hidden = [];
-            if (data.kind === "pdf")
+            if (data.kind === "pdf") {
+                // Exercise the post-open write without making figure capture a prerequisite.
                 report.writesPdf = true;
+                report.setIncluded("charts", false);
+                report.setIncluded("evolution", false);
+            }
             const before = SettingsProof.text(location, "reports/report.edi");
             const oldRows = report.savedReports.map(row => row.name + ":" + row.format + ":" + row.saved).join(";");
             tryCompare(project, "calculating", false, 15000, "The changed project settles before report publication");

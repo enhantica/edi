@@ -6,6 +6,7 @@ BUILD = 'tests/integration/py/test_e04_t2_build_contract.py::'
 SCAN = 'tests/integration/py/test_parameter_correlations.py::'
 APP = 'tests/integration/py/test_correlation_app_contract.py::'
 ROUTES = 'tests/system/py/test_c13_t14_fast_ci_routes.py::'
+SCAN_ACCIDENTS = 'tests/system/py/test_scan_accident_paths.py::'
 
 MIGRATIONS = {
     **{
@@ -66,6 +67,11 @@ MIGRATIONS = {
             ),
         )
     },
+    SCAN_ACCIDENTS
+    + 'test_damaged_retained_results_are_visible_and_cannot_be_replaced_by_start[foreign-path]': [
+        SCAN_ACCIDENTS + 'test_foreign_folder_results_survive_open_and_unanswered_start',
+        SCAN_ACCIDENTS + 'test_results_with_a_later_row_from_another_folder_are_refused',
+    ],
 }
 
 # ADR-0048 consolidates the old starts and short scans into one published case.
