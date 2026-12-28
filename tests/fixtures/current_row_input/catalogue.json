@@ -33,7 +33,9 @@
       3
     ],
     "passive": false,
-    "textColumn": 3
+    "textColumn": 3,
+    "editControls": {"2": "atomSiteAdp.type", "3": "atomSiteAdp.iso"},
+    "editRows": {"3": 0}
   },
   {
     "type": "ScatteringLengthsGroup",
@@ -45,7 +47,8 @@
       2
     ],
     "passive": false,
-    "textColumn": 1
+    "textColumn": 1,
+    "editControls": {"1": "scatteringLength.typeSymbol", "2": "scatteringLength.lengthFm"}
   },
   {
     "type": "ExperimentsGroup",
@@ -68,7 +71,8 @@
       3
     ],
     "passive": false,
-    "textColumn": 3
+    "textColumn": 3,
+    "editControls": {"2": "linkedStructure.structureId", "3": "linkedStructure.scale"}
   },
   {
     "type": "PreferredOrientationGroup",
@@ -151,7 +155,8 @@
       2
     ],
     "passive": false,
-    "textColumn": 2
+    "textColumn": 2,
+    "editControls": {"2": "parameters.value"}
   },
   {
     "type": "JointFitGroup",
@@ -232,6 +237,7 @@
     "owner": "",
     "editable": [],
     "passive": true,
+    "rowMarker": true,
     "textColumn": null
   },
   {
@@ -250,6 +256,7 @@
     "owner": "",
     "editable": [],
     "passive": true,
+    "rowMarker": true,
     "textColumn": null
   },
   {
@@ -259,6 +266,7 @@
     "owner": "",
     "editable": [],
     "passive": true,
+    "rowMarker": true,
     "textColumn": null
   },
   {

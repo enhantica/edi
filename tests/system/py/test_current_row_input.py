@@ -84,9 +84,9 @@ def input_output(request):
     for item in request.session.items:
         if item.module is request.module and hasattr(item, 'callspec'):
             case = item.callspec.params['case']
-            groups.setdefault(case.partition('-')[0], []).append(case)
+            groups.setdefault(input_batch(case), []).append(case)
     receipts = {}
-    for table, cases in groups.items():
+    for (table, theme), cases in groups.items():
         suite = 'CurrentRowWindow' if table.startswith('window.') else 'CurrentRowInput'
         qml = (
             'tst_current_row_window.qml'
@@ -109,7 +109,7 @@ def input_output(request):
             text=True,
             start_new_session=True,
         )
-        print(f'Real-input actor {process.pid}: {table}', flush=True)
+        print(f'Real-input actor {process.pid}: {table} {theme}'.rstrip(), flush=True)
         try:
             output, _ = process.communicate(timeout=60)
             code = process.returncode
@@ -130,6 +130,14 @@ def test_each_table_uses_one_current_row_for_real_input(input_output, case):
         'The real table input actor must finish without a crash or watchdog expiry: ' + case
     )
     assert receipt(output, case), (
-        'A real cell click or keyboard move must put the marker and bold accent number on '
-        'exactly its current row; passive tables must retain no current row: ' + case
+        'Real pointer and keyboard input must follow the current-row, marker and editing '
+        'policy of each table: ' + case
     )
+
+
+def input_batch(case):
+    table = case.partition('-')[0]
+    # The Scattering lengths fixture opens a saved project and waits for the real sidebar.
+    # Run each theme within the existing per-process timeout.
+    theme = case.rpartition('-')[2] if table == 'scatteringLengths.list' else ''
+    return table, theme
