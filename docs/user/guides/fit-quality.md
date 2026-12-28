@@ -138,7 +138,7 @@ counts are below 1, its factors carry that rounding.
 - [`pd-neut-cwl_cosio-d20_2k`](../cli/pd-neut-cwl_cosio-d20_2k/index.md), diffraction-lib: Magnetic structure: diffraction-lib has no magnetic structures.
 - [`pd-neut-cwl_nio-d20_synthetic`](../cli/pd-neut-cwl_nio-d20_synthetic/index.md), FullProf: No FullProf run: the pattern is simulated by edi, and the fit is compared with the values it was calculated from (the case's PROVENANCE.md).
 - [`pd-neut-cwl_nio-d20_synthetic`](../cli/pd-neut-cwl_nio-d20_synthetic/index.md), diffraction-lib: Magnetic structure: diffraction-lib has no magnetic structures.
-- [`pd-neut-cwl_ceb6-d20`](../cli/pd-neut-cwl_ceb6-d20/index.md), FullProf: FullProf's curve is not captured yet: its fit of these data with the same profile is in the case's fullprof/ folder (R<sub>wp</sub> 3.97 %, PROVENANCE.md), without the profile file this page compares.
+- [`pd-neut-cwl_ceb6-d20`](../cli/pd-neut-cwl_ceb6-d20/index.md), FullProf: FullProf's curve is not captured yet: its fit of these data with the same profile is in the case's fullprof/ folder (Rwp 3.97 %, PROVENANCE.md), without the profile file this page compares.
 - [`pd-neut-cwl_ceb6-d20`](../cli/pd-neut-cwl_ceb6-d20/index.md), diffraction-lib: Magnetic structure: diffraction-lib has no magnetic structures.
 - [`pd-neut-cwl_ho2banio5-d1b`](../cli/pd-neut-cwl_ho2banio5-d1b/index.md), diffraction-lib: Magnetic structure: diffraction-lib has no magnetic structures.
 - [`pd-neut-cwl_lamn-3t2`](../cli/pd-neut-cwl_lamn-3t2/index.md), diffraction-lib: The comparison uses a phase-specific Stephens strain model. The diffraction-lib comparison supports isotropic sample broadening.
