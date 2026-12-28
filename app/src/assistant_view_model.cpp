@@ -7747,12 +7747,13 @@ struct AssistantViewModel::State {
                 if(target){control_failure(run,ControlCause::Unavailable);widget_refuse(run,QObject::tr("The original Free-column popup choice is ambiguous"));return;}
                 target=item;
             }
-            if(!menu->property("visible").toBool() || !content || !target || !widget_input->usableTarget(*target)) {
+            if(!menu->property("visible").toBool() || !content || !target) {
                 control_failure(run,ControlCause::Unavailable);widget_refuse(run,QObject::tr("The original Free-column popup choice is not visible and enabled in this window"));return;
             }
         }else if(!widget_reveal_parameter(run,target))return;
         AssistantWidgetInput::Request request;
         request.kind=opened?AssistantWidgetInput::Kind::Free:AssistantWidgetInput::Kind::Navigate;request.target=target;
+        request.opening=opened;
         auto captured_current=[this,run,entry,header,target,content,menu,filter,opened] {
             if(!header || !target || !menu || !filter || !widget_entry_current(run,entry) || !widget_page_selected(run) ||
                 header->window()!=run->window || objectsBelow(*header,QStringLiteral("parameters.freeHeader.menu")).value(0)!=menu ||
@@ -12633,7 +12634,7 @@ struct AssistantViewModel::State {
         if (std::any_of(run->plan->stages.begin(), run->plan->stages.end(), [&](const auto& stage) { return stage.name == outcome.name; }))
             run->stages.append(row);
         // A skipped stage frees nothing and is not played, so it has no step of its own; a stage of two clicks has two.
-        if (outcome.status == "skipped") return;
+        if (!outcome.is_step()) return;
         const auto* registry = widget_parameter_registry();
         const auto clicks = FitViewModel::stagedClicks(++run->told, outcome, registry ? registry->items() : QList<ParameterItem*>{});
         for (const auto& click : clicks) {

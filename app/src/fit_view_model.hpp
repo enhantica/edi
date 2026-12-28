@@ -406,8 +406,8 @@ class FitViewModel : public QObject {
     static QString stagedChange(const edi::FitSequenceStageOutcome& outcome);
     // The staged fit's closing tables as Markdown, for the chat: its stages, then the fitted values, named as the
     // Analysis table names them.
-    // "Stage 1: Scale, cell, 2θ offset": a stage's number in its fit and what it adds, wherever it is shown.
-    static QString stagedName(int number, const std::string& stage, const std::vector<std::string>& added, const QList<ParameterItem*>& items);
+    // "Stage 1: Scale, cell, 2θ offset": a stage's number in its fit, what it adds and its part, wherever it is shown.
+    static QString stagedName(int number, const std::string& stage, int part, const std::vector<std::string>& added, const QList<ParameterItem*>& items);
     static QString stagedClick(const QString& name, const std::string& kind, const std::vector<std::string>& held,
                                const std::vector<std::string>& subset, const QList<ParameterItem*>& items);
     struct StagedClick {

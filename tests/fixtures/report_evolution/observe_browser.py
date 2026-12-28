@@ -38,6 +38,11 @@ if (REQUIRE_STRUCTURE) {
   }
 }
 const structureFacts = () => [...document.querySelectorAll('.structure-figure')].map(figure => ({
+  legend: [...figure.querySelectorAll('.structure-legend > div')].map(row => {
+    const mark = row.querySelector('.atom-mark');
+    return {text: row.textContent.trim(), color: mark ? getComputedStyle(mark).color : '',
+      icon: !!mark?.querySelector('svg')};
+  }),
   canvases: [...figure.querySelectorAll('canvas')].map(canvas => ({
     width: canvas.width, height: canvas.height, draws: structureDraws.get(canvas) || 0,
     clearColours: structureClears.get(canvas) || []}))}));
@@ -171,6 +176,8 @@ def _browser_launch(browser, profile, url, require_structure_rendering):
         if '--headless' in args:
             args.remove('--headless')
         environment.pop('MOZ_HEADLESS', None)
+        # The installed browser uses the host's EGL, separate from the Qt test host's libraries.
+        environment.pop('LD_LIBRARY_PATH', None)
         args = [
             'bash',
             str(Path(__file__).resolve().parents[3] / 'tests/fixtures/scan_views/run.sh'),
@@ -310,7 +317,10 @@ def observe(
 
 if __name__ == '__main__':
     try:
-        result = observe(Path(sys.argv[1]).read_text(encoding='utf-8'))
+        result = observe(
+            Path(sys.argv[1]).read_text(encoding='utf-8'),
+            require_structure_rendering=sys.argv[2:] == ['--structure'],
+        )
     except (OSError, RuntimeError, ValueError, queue.Empty, subprocess.TimeoutExpired) as error:
         result = {'error': type(error).__name__ + ': ' + str(error)}
     print(json.dumps(result))
