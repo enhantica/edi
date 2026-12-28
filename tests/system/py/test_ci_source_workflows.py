@@ -12,7 +12,13 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.fixtures.e09_t75_workflow import active, expression_value, render_workflow_string
+from tests.fixtures.e09_t75_workflow import (
+    CRYSTA_SDK_CACHE_PREFIX,
+    RETIRED_CRYSTA_CACHE_PREFIX,
+    active,
+    expression_value,
+    render_workflow_string,
+)
 from tests.integration.py import test_ci_source_runtime as runtime
 from tools.ci.source_lists import mark_entry
 
@@ -122,8 +128,7 @@ def uses(step, action):
 
 
 def compiler_cache_prefix(family):
-    # The Crysta SDK started fresh when the save check began counting only compiled results.
-    return f'ccache{3 if family == "crysta-sdk" else 2}-{family}-'
+    return CRYSTA_SDK_CACHE_PREFIX if family == 'crysta-sdk' else f'ccache2-{family}-'
 
 
 def workflow_cache_restore(steps, family, path):
@@ -527,6 +532,35 @@ def test_actual_compiler_restore_rejects_foreign_cache_family(
         f'{workflow}/{job}:' in line and foreign_key in line
         for line in refused.stderr.splitlines()
     ), 'Policy refuses a live restore whose fallback borrows a different compiler cache family'
+
+
+def test_actual_compiler_restore_rejects_retired_crysta_prefixes(policy_checkout):
+    root, check = policy_checkout
+    fallbacks = {
+        (
+            'crysta-sdk.yml',
+            'build',
+            'Restore the SDK compiler cache',
+        ): 'sdk-${{ matrix.platform }}-',
+        ('crysta.yml', 'checks', 'Restore the crysta compiler cache'): 'checks-${{ runner.os }}-',
+    }
+    for (workflow, job, name), suffix in fallbacks.items():
+        target = WORKFLOWS / workflow
+        document = yaml_file(root, target)
+        steps = document['jobs'][job]['steps']
+        index = next(i for i, step in enumerate(steps) if step.get('name') == name)
+        restore = dict(steps[index]['with'])
+        restore['restore-keys'] += '\n' + RETIRED_CRYSTA_CACHE_PREFIX + suffix
+        steps[index] = {**steps[index], 'with': restore}
+        rewrite_policy_file(root, target, document)
+
+    refused = check()
+    assert refused.returncode == 1, 'Policy refuses restored caches from the retired generation'
+    for (workflow, job, _), suffix in fallbacks.items():
+        assert any(
+            f'{workflow}/{job}:' in line and RETIRED_CRYSTA_CACHE_PREFIX + suffix in line
+            for line in refused.stderr.splitlines()
+        ), f'{workflow}/{job} must reject its own retired fallback'
 
 
 @pytest.mark.parametrize(

@@ -15,6 +15,8 @@ import yaml
 from tests.fixtures.native_process import environment_bash
 
 STORE_ACTION = './.github/actions/store'
+CRYSTA_SDK_CACHE_PREFIX = 'ccache3-crysta-sdk-'
+RETIRED_CRYSTA_CACHE_PREFIX = 'ccache2-crysta-'
 ARCHIVE_PRODUCERS = ('build-linux', 'build-macos')
 ARCHIVE_OUTPUTS = ('app_archive', 'moc_archive')
 
