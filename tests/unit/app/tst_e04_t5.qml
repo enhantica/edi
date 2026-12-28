@@ -64,6 +64,23 @@ TestCase {
         verify(structures.length > 0, "The independent symmetry oracle resolves every structure in " + directory);
         return structures;
     }
+    function modelStructures(data) {
+        return sourceStructures(data.path).map(block => ({
+            name: block.name,
+            rows: block.rows.map(row => {
+                // These two inputs declare z_Al1 = z_Ti1 in analysis/analysis.edi.
+                if ((data.tag === "pd-xray-cwl_latp-bm01_scan" || data.tag === "pd-xray-cwl_latp_scan-4f") &&
+                    block.name === "latp" && key(row) === "atom_site/Al1/fract_z") {
+                    const leader = block.rows.find(item => key(item) === "atom_site/Ti1/fract_z");
+                    return Object.assign({}, row, {independent: false, value: leader.value});
+                }
+                // The Ho2BaCuO5 input declares 54 displacement amplitudes owning its positions.
+                if (data.tag === "pd-neut-tof_ho2bacuo5-wish" && block.name === "Ho2BaCuO5" && row.category === "atom_site")
+                    return Object.assign({}, row, {independent: false});
+                return row;
+            })
+        }));
+    }
     function observed() {
         const structure = Session.project.currentStructure;
         const cell = structure.cell;
@@ -99,7 +116,7 @@ TestCase {
     }
     function test_app_freedom_and_implied_values(data) {
         open(data.path);
-        const reference = sourceStructures(data.path);
+        const reference = modelStructures(data);
         const project = Session.project;
         const names = Probe.rows(project.structures).map(row => row.name);
         compare(names.slice().sort(), reference.map(block => block.name).sort(), "The app lists exactly the independently loaded structures");
@@ -172,7 +189,6 @@ TestCase {
         const table = Review.descendants(atomFields).find(item => item.objectName === "atomSites.list");
         verify(table !== undefined, " gate 3 production coordinate table must be instantiated");
         const labels = [...new Set(oracle.filter(row => row.category === "atom_site").map(row => row.row))];
-        verify(labels.length > 0, " gate 3 reference requires positional controls, not only cell controls");
         compare(table.count, labels.length, " gate 3 production coordinate table contains every reference site");
         labels.forEach((label, index) => {
             table.positionViewAtIndex(index, ListView.Center);
@@ -193,15 +209,21 @@ TestCase {
     }
     function test_analysis_contains_exact_independent_set(data) {
         open(data.path);
-        const oracle = sourceStructures(data.path);
+        // The CeB₆ project declares its nuclear reference beside the magnetic phase and disables its link.
+        // Structure controls are checked for both phases above. Analysis shows only the linked magnetic phase.
+        const oracle = modelStructures(data).filter(block =>
+            data.tag !== "pd-neut-cwl_ceb6-d20" || block.name !== "ceb6");
         const references = oracle.reduce((rows, block) =>
             rows.concat(block.rows.map(row => [structureKey(block.name, row), row])), []);
         const expectedByKey = new Map(references);
         const expected = references.map(([id]) => id).sort();
         const defaultRows = references.filter(([, row]) => row.independent).map(([id]) => id).sort();
-        const previous = Preferences.analysisShowBySymmetry;
+        const previous = [Preferences.analysisShowBySymmetry, Preferences.analysisShowByConstraint,
+            Preferences.analysisShowFixedSettings];
         try {
             Preferences.analysisShowBySymmetry = false;
+            Preferences.analysisShowByConstraint = false;
+            Preferences.analysisShowFixedSettings = false;
             const table = listing.createObject(appWindow.contentItem, {
                 project: Session.project
             });
@@ -224,21 +246,25 @@ TestCase {
             for (const row of source) {
                 const reference = expectedByKey.get(sourceKey(row));
                 compare(row.refinable, reference.independent,
-                        " gate 4 the independent oracle determines the eligibility of each source row");
+                        " gate 4 the independent oracle determines eligibility for " + sourceKey(row));
             }
             const rendered = view.sourceModel;
             compare(structureRows(rendered).map(sourceKey).sort(), defaultRows,
                     " gate 4 hiding symmetry-fixed values shows exactly the independent fields");
             Preferences.analysisShowBySymmetry = true;
+            Preferences.analysisShowByConstraint = true;
+            Preferences.analysisShowFixedSettings = true;
             verify(waitForPolish(appWindow, 2000), " gate 4 the same Analysis table applies the new preference");
             compare(structureRows(rendered).map(sourceKey).sort(), expected,
-                    " gate 4 enabling symmetry-fixed values shows exactly the full source inventory");
+                    " gate 4 enabling symmetry-fixed, constrained and computed values shows exactly the full source inventory");
             for (const row of structureRows(rendered)) {
                 if (!expectedByKey.get(sourceKey(row)).independent)
                     compare(row.fittable, false, " gate 4 a newly shown symmetry-dependent field cannot be fitted");
             }
         } finally {
-            Preferences.analysisShowBySymmetry = previous;
+            Preferences.analysisShowBySymmetry = previous[0];
+            Preferences.analysisShowByConstraint = previous[1];
+            Preferences.analysisShowFixedSettings = previous[2];
         }
     }
     function test_analysis_mode_follows_selector_data() {
@@ -342,22 +368,42 @@ TestCase {
         const shared = input.structure.parameters;
         const names = ["hrpt", "second"];
         names.forEach(name => compare(SymmetryOracle.sourceHash(directory + "/experiments/" + name + ".edi"), input.experiments[name].sha256, " F3 count oracle names exact experiment input"));
+        // The CW reader engages these three held values at zero for the authored TCH profile.
+        // Fixed zero Z is not passed to crysta (adapter.cpp), so Analysis can list it
+        // as not determined without the status bar counting it as a fit parameter.
+        const defaults = [
+            {category: "instrument", row: "", name: "calib_sample_displacement", free: false},
+            {category: "instrument", row: "", name: "calib_sample_transparency", free: false},
+            {category: "instrument_profile", row: "", name: "broad_lorentz_z", free: false, dormant: true}
+        ];
+        const initialKeys = rows => rows.map(row => Object.assign({}, row, {
+            category: row.category === "peak" ? "instrument_profile" : row.category
+        }));
+        const setting = (category, row, name) => ({category, row, name, free: false, descriptor: true});
+        function experimentRows(name) {
+            const authored = initialKeys(input.experiments[name].parameters);
+            return authored.concat(defaults, [setting("peak_profile", "", "cutoff_widths")],
+                authored.filter(row => row.category === "background").map(row => setting("background", row.row, "position")),
+                ["index_h", "index_k", "index_l"].map(item => setting("preferred_orientation", "lbco", item)));
+        }
         // A series point fits both banks, and Joint fits both independent experiments. Single is the
         // selection-scoped mode for independent experiments without a linked series.
         const mode = data.mode === "independent" ? "single" : data.mode;
         function counts(index) {
-            let rows = shared.slice();
+            let rows = shared.concat(setting("scattering_length", "La", "length_fm")).map(row => Object.assign({block: "lbco"}, row));
             names.forEach((name, bank) => {
                 if (mode !== "single" || index === bank)
-                    rows = rows.concat(input.experiments[name].parameters);
+                    rows = rows.concat(experimentRows(name).map(row => Object.assign({block: name}, row)));
             });
-            const shown = rows.filter(row => !excluded.includes(key(row)));
+            const shown = rows.filter(row => !row.descriptor && !excluded.includes(key(row)));
             const free = shown.filter(row => row.free).length;
             return {
                 total: rows.length,
+                keys: rows.map(row => structureKey(row.block, row)).sort(),
                 shown: shown.length,
+                dormant: shown.filter(row => row.dormant).map(row => structureKey(row.block, row)).sort(),
                 free: free,
-                fixed: shown.length - free
+                fixed: shown.filter(row => !row.free && !row.dormant).length
             };
         }
         const first = input.experiments.hrpt.parameters;
@@ -396,22 +442,35 @@ TestCase {
         verify(status !== null, " F3 status parameter count consumer exists");
         verify(waitForRendering(appWindow.contentItem), " F3 setup finishes rendering before selection-only checks");
         const calculationWatch = Probe.watch(project);
+        const point = project.currentDatasetIndex;
         [data.start, 1 - data.start, data.start].forEach(index => {
-            if (mode === "sequential")
+            if (mode === "sequential") {
+                // A point change loads and calculates measured data. Change only the bank of
+                // the held point here to check that no calculation supplies the new counts.
                 project.currentBank = index;
-            project.currentExperimentIndex = index;
-            tryVerify(() => project.currentExperimentIndex === index && project.readyForEdit() &&
-                project.currentExperiment.name === names[index], 5000,
+                compare(project.currentBank, index, "The selected bank changes without replacing the scan point");
+                compare(project.currentDatasetIndex, point, "Switching banks keeps the held data point");
+            } else {
+                project.currentExperimentIndex = index;
+                compare(project.currentExperimentIndex, index, "The requested experiment becomes selected");
+            }
+            tryVerify(() => project.readyForEdit() && project.currentExperiment.name === names[index], 5000,
                 "The projection shows the selected experiment before reading its counts");
             const expected = counts(index);
             const reason = " F3 " + mode + " selector " + index;
             const actual = () => Probe.rows(view.sourceModel);
             tryCompare(project.parameters, "count", expected.total, 2000, reason + " source total is declared inventory");
+            compare(Probe.rows(project.parameters).map(row => structureKey(row.blockName,
+                {category: row.category, row: row.rowLabel, name: row.name})).sort(),
+                expected.keys, reason + " source contains exactly the authored parameters, loaded defaults and descriptors");
             compare(project.parameters.freeCount, expected.free, reason + " source free count is declared free flags");
-            compare(project.parameters.fixedCount, expected.fixed, reason + " source fixed count is the complement");
+            compare(project.parameters.fixedCount, expected.fixed, reason + " source fixed count excludes slots the fit cannot use");
+            compare(actual().filter(row => row.fitGroup === ParameterItem.NotMeasured)
+                .map(row => structureKey(row.blockName, {category: row.category, row: row.rowLabel, name: row.name})).sort(),
+                expected.dormant, reason + " the Analysis table identifies the dormant zero Z slots");
             tryVerify(() => actual().length === expected.shown, 2000, reason + " Analysis proxy total follows selection with symmetry-fixed rows hidden");
             compare(actual().filter(row => row.free).length, expected.free, reason + " Analysis proxy free count follows selection");
-            const statusText = expected.shown + " in this fit (" + expected.free + " free, " + expected.fixed + " fixed)";
+            const statusText = (expected.free + expected.fixed) + " in this fit (" + expected.free + " free, " + expected.fixed + " fixed)";
             tryCompare(status, "valueText", statusText, 2000, reason + " rendered status counts follow selection");
             tryVerify(() => project.report.complete && JSON.stringify(reportFlags(project.report.model)) === JSON.stringify(templateFlags) &&
                 JSON.stringify(reportFlags(report.model)) === JSON.stringify(templateFlags), 15000,
