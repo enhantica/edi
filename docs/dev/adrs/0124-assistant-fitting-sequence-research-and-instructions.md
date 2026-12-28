@@ -116,7 +116,8 @@ project. Source comments that name this ADR for a stage, a limit or a held value
     kept before it included; a relation a stage adds is on the project first.
   - A value a fit holds, when it differs from the one on screen, is set in its field by the shown step, after the boxes and
     before Fit is clicked: the step the app shows for every value the assistant changes, with the field opened and the
-    pointer on it, and no key strokes. The field shows the new number before it closes. A fit that costs too much beside
+    pointer on it, and no key strokes. The field shows the new number before it closes; if it does not within the limit of
+    every shown step, the Auto fit ends there and no Fit follows, unless the user closed it. A fit that costs too much beside
     the one before it goes back by one Undo to the result of that one, and a value the next fit holds is again set by its
     own step, never by the Undo, also when it is the project's first value (2026-12-28).
   - A fit's values and pattern are shown when it ends. When the sequence does not keep them (a physical check, a
