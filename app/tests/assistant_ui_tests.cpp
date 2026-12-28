@@ -8364,6 +8364,41 @@ private slots:
         QCOMPARE(out.at(3).value("applied"), QJsonValue(true));
     }
 
+    // A shown Auto fit of chosen boxes whose second try holds a value at zero reaches the click of that try: its Undo and the
+    // step that sets the value do not take each other back.
+    void shownAutoFitReachesItsSecondTry_data() {
+        QTest::addColumn<QString>("project");
+        QTest::newRow("Lorentzian width") << "pd-neut-cwl_cosio-d20_2k";
+        QTest::newRow("domain radius") << "sc-neut-cwl_tb2ti2o7-heidi";
+    }
+    void shownAutoFitReachesItsSecondTry() {
+        QFETCH(QString, project);
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        QObject observer;
+        int undone = 0, fits = 0;
+        std::unique_ptr<QSignalSpy> clicks;
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
+            auto* undo = namedItem(window.contentItem(), "appBar.button.undo");
+            QVERIFY(undo);
+            clicks = std::make_unique<QSignalSpy>(undo, SIGNAL(clicked()));
+            connect(session.project()->fit(), &edi_app::FitViewModel::runningChanged, &observer,
+                    [&, fit = session.project()->fit()] { fits += int(fit->running()); });
+        };
+        QList<QJsonObject> out;
+        toolAnswers(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/%1/project").arg(project), storage.filePath("second"),
+                    {QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", QJsonObject{{"purpose", "Fit the model with Auto fit"}}}}},
+                    true, out, watch, [&](QQuickWindow&, edi_app::Session&) { undone = int(clicks->count()); clicks.reset(); }, 300000);
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(out.size(), 1);
+        qInfo() << "fits" << fits << "undone" << undone << out.front().value("message").toString();
+        QVERIFY2(out.front().value("adopted").toBool(), QJsonDocument(out.front()).toJson(QJsonDocument::Compact).right(800).constData());
+        QVERIFY(fits >= 2);
+        QVERIFY2(undone < fits, "At most one Undo between two fits");
+    }
+
     // An Auto fit whose Undo cannot be clicked ends there: the result stays on the project, the answer says so, and undo_fit
     // goes back to the project before the Auto fit. After an edit made while it ends there is no such Undo, and none is
     // promised.
