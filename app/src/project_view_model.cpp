@@ -3876,6 +3876,8 @@ void ProjectViewModel::publishFilledData() {
         experiment->capturePattern();
     }
     if (retired_) return;
+    report_->refresh();  // a series' template may have been given its data, which no edit records
+    if (retired_) return;
     preview_->recalculate();
     if (retired_) return;
     syncLoadState();
@@ -11753,6 +11755,8 @@ void ProjectViewModel::reloadScanResults() {
         if (retired_) return;
     }
     showScanResults();
+    if (retired_) return;
+    report_->refresh();  // whichever file of the set changed, and whatever its length
 }
 
 void ProjectViewModel::showScanResults() {
@@ -12225,7 +12229,6 @@ bool ProjectViewModel::scanEnded(edi::FitStatus status, double seconds, const QS
     unwritten_outcome_ = wrote ? std::nullopt : std::optional(final_outcome);
     showScanResults();
     if (retired_) return false;
-    scan_report_revision_ = model_revision_;
     report_->refresh();
     return !retired_;
 }
@@ -17152,9 +17155,10 @@ void ProjectViewModel::makeTextsLater() {
                     if (!identity.empty()) {
                         self->identityMemoFor(self->project_.get()) = IdentityMemo{self->project_.get(), stamps, std::move(identity)};
                     }
-                    // These are the texts of a dataset shown, which no edit changed: the report's figures being taken
-                    // for a save stay its own.
-                    if (self->model_revision_ == self->scan_report_revision_ || self->report_->holdRefresh()) self->invalidateTexts();
+                    // These are the texts of a dataset shown, which no edit changed. A series' report is made from its
+                    // template and results, not from that dataset; another report whose figures are being taken for a
+                    // save is made again once it has ended.
+                    if ((self->scan_template_ && !self->report_->behind()) || self->report_->holdRefresh()) self->invalidateTexts();
                     else self->refreshTextsAndReport();
                 } catch (...) {
                 }
