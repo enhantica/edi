@@ -189,9 +189,14 @@ def test_held_scales_and_background_leave_the_selected_phase_project_fit_availab
         'Held scales and background must skip the empty phase screen'
     )
     real = [call for call in solvers if call['descent']]
-    assert len(delivered_fits(trace)) == len(real) > 0, (
+    clicks = delivered_fits(trace)
+    results = [i for i, row in enumerate(trace) if row['kind'] == 'fit-result']
+    assert len(clicks) == len(real) > 0, (
         'The selected cell fit must reach its own scientific solve through the real Fit button'
     )
+    assert len(results) == len(clicks) and all(
+        click < result for click, result in zip(clicks, results, strict=True)
+    ), 'The selected cell fit must publish its own result after the delivered Fit click'
     assert all(set(call['provider']) == {CELL} for call in solvers if call['descent']), (
         'Only the requested cell may enter a solver when all scales and background are held'
     )
