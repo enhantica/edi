@@ -15002,33 +15002,6 @@ message_contains = "The successful first read erased the original invalid-settin
 issue = "pending-prework-settings-first-cause"
 
 [[test]]
-nodeid = "tests/system/py/test_joint_bank_ties.py::test_two_bank_powder_ties_remove_one_joint_column_each[0]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The test's own loader finds no experiments/*.edi in the bank project; not run in the night of 24 December."
-expires = 2027-01-15
-error = "IoError tests/system/py/test_joint_bank_ties.py:36"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_joint_bank_ties.py::test_two_bank_powder_ties_remove_one_joint_column_each[1]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The test's own loader finds no experiments/*.edi in the bank project; not run in the night of 24 December."
-expires = 2027-01-15
-error = "IoError tests/system/py/test_joint_bank_ties.py:36"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_joint_bank_ties.py::test_two_bank_powder_ties_remove_one_joint_column_each[2]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The test's own loader finds no experiments/*.edi in the bank project; not run in the night of 24 December."
-expires = 2027-01-15
-error = "IoError tests/system/py/test_joint_bank_ties.py:36"
-issue = "498"
-
-[[test]]
 nodeid = "tests/system/py/test_linked_experiment_payloads.py::test_linked_sources_survive_every_replacement_and_save[single-crystal-tof-unchanged-existing-copy-zip-linked]"
 platforms = ["Linux"]
 owner = "slot C"
