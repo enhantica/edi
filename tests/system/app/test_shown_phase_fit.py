@@ -661,20 +661,18 @@ def assert_stopped_phase_fit(trace, solvers, chat, receipt):
     assert measured['descent'] and measured['chi_square'] is not None, (
         'The observed scale Fit must carry a measured trial chi-square'
     )
-    stage = trace[phase - 1]['input']['stage']
-    titles = [
-        row['caption'].partition(' · χ² ') for row in texts(chat) if row.get('stage') == stage
-    ]
-    matching_chat = [remainder for title, _, remainder in titles if title == heading]
-    matching_table = [row for row in table_steps(chat) if row[0] == heading]
-    assert len(matching_chat) == len(matching_table) == 1, (
+    captions = [row['caption'].partition(' · χ² ') for row in texts(chat)]
+    table = table_steps(chat)
+    chat_headings = [title for title, _, _ in captions]
+    report_headings = [row[0] for row in table]
+    assert chat_headings == report_headings == [heading], (
         'The finished scale Fit keeps its observed caption in its own chat and visible report rows'
     )
     score = f'{measured["chi_square"]:.2f}'
     rwp = f'{100 * measured["rwp"]:.2f}'
-    row = matching_table[0]
+    row = table[0]
     assert (
-        re.findall(r'\d+\.\d+', matching_chat[0].partition(' (')[0])[-1:] == [score]
+        re.findall(r'\d+\.\d+', captions[0][2].partition(' (')[0])[-1:] == [score]
         and re.findall(r'\d+\.\d+', row[2])[-1:] == [score]
         and re.findall(r'\d+\.\d+', row[3]) == [rwp]
         and row[4] == str(measured['iterations'])
