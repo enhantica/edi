@@ -55,6 +55,7 @@
 #include "experiment_models.hpp"
 #include "experiment_view_model.hpp"
 #include "fit_view_model.hpp"
+#include "fit_results_test_controls.hpp"
 #include "parameter_item.hpp"
 #include "pattern_model.hpp"
 #include "project_view_model.hpp"
@@ -670,34 +671,6 @@ private slots:
         const auto click = [view](QQuickItem* control) {
             QTest::mouseClick(view, Qt::LeftButton, {}, control->mapToScene(control->boundingRect().center()).toPoint());
         };
-        const auto click_after_layout = [&](QQuickItem* control) {
-            struct Bounds {
-                std::optional<QRectF> synchronized, previous, stable;
-            };
-            const auto frames = std::make_shared<Bounds>();
-            const QPointer<QQuickItem> target(control);
-            const auto bounds = [](const QQuickItem* part) { return part->mapRectToScene(part->boundingRect()); };
-            // Read the layout at scene-graph sync, when the GUI thread is blocked, and count only swapped frames.
-            const auto sync = connect(view, &QQuickWindow::afterSynchronizing, view, [frames, target, bounds, clickable] {
-                frames->synchronized = clickable(target) ? std::optional{bounds(target)} : std::nullopt;
-            }, Qt::DirectConnection);
-            const auto swap = connect(view, &QQuickWindow::frameSwapped, view, [view, frames] {
-                const auto drawn = std::exchange(frames->synchronized, std::nullopt);
-                QMetaObject::invokeMethod(view, [frames, drawn] {
-                    frames->stable = drawn == frames->previous ? drawn : std::nullopt;
-                    frames->previous = drawn;
-                }, Qt::QueuedConnection);
-            }, Qt::DirectConnection);
-            const auto disconnect_frames = qScopeGuard([&] { disconnect(sync); disconnect(swap); });
-            if (!QTest::qWaitFor([&] {
-                    if (frames->stable && clickable(target) && target->property("clickable").toBool() &&
-                        bounds(target) == *frames->stable) return true;
-                    view->update();
-                    return false;
-                }, 10000)) return false;
-            click(target);
-            return true;
-        };
         QTRY_VERIFY_WITH_TIMEOUT(clickable(item("appBar.tab.analysis")), 30000);
         click(item("appBar.tab.analysis"));
         QTRY_VERIFY_WITH_TIMEOUT(clickable(item("statusBar.fit.button")), 30000);
@@ -724,31 +697,9 @@ private slots:
                 if (dialog->property("visible").toBool()) visible.append(dialog);
             return visible;
         };
-        const auto visible_result_item = [](const QObject& dialog, const QString& name) -> const QQuickItem* {
-            const auto* content = dialog.property("contentItem").value<QQuickItem*>();
-            if (!content) return nullptr;
-            // A popup can reparent its items visually without also changing their QObject parents.
-            QList<QQuickItem*> pending = content->childItems();
-            while (!pending.isEmpty()) {
-                const auto* child = pending.takeLast();
-                if (child->objectName() == name && child->isVisible()) return child;
-                pending.append(child->childItems());
-            }
-            return nullptr;
-        };
         const auto results_table_is_shown = [&](const QObject& dialog, qsizetype count) {
-            const auto* table = visible_result_item(dialog, QStringLiteral("fit.results.list"));
+            const auto* table = test::visible_result_item(dialog, QStringLiteral("fit.results.list"));
             return table && table->property("count").toInt() == count;
-        };
-        const auto result_chi_cell = [&](const QObject& dialog, qsizetype count) -> const QQuickItem* {
-            const auto metric = QStringLiteral("Goodness-of-fit (%1)")
-                                    .arg(QString::fromStdString(edi::label("fit_result.reduced_chi_square")));
-            for (qsizetype row = 0; row < count; ++row) {
-                const auto* label = visible_result_item(dialog, QStringLiteral("fit.results.metric.%1").arg(row));
-                if (label && label->property("text").toString() == metric)
-                    return visible_result_item(dialog, QStringLiteral("fit.results.value.%1").arg(row));
-            }
-            return nullptr;
         };
         const auto snapshot_rows = [](const RowTableModel& model) {
             QList<QVariantList> rows;
@@ -770,14 +721,7 @@ private slots:
         bool outdated_before = false;
         if (check_restored_results) {
             QVERIFY(outcome && !results_dialogs.isEmpty());
-            const auto* status_values = item("statusBar.fit.values");
-            QVERIFY(status_values);
-            for (const auto* value : status_values->childItems()) {
-                if (value->property("keyIcon").toString() == QStringLiteral("ed:fit-agreement-2")) {
-                    status_chi = value->findChild<QQuickItem*>(QStringLiteral("statusBar.fit.value"));
-                    break;
-                }
-            }
+            status_chi = test::status_chi_readout(*view);
             QVERIFY2(status_chi, "The status bar has a chi-square readout");
             outcome_was_visible = outcome->isVisible();
             QCOMPARE(outcome_was_visible, !without_record);
@@ -791,7 +735,7 @@ private slots:
                 chi_before = QString::fromStdString(edi::shown_text("fit_result.reduced_chi_square", *prior.reduced_chi_square));
                 QCOMPARE(status_chi->property("text").toString(), chi_before);
                 QCOMPARE(outcome_before == QStringLiteral("Outdated"), outdated);
-                QVERIFY2(click_after_layout(outcome), "The earlier outcome settles and can be clicked before Fit");
+                QVERIFY2(test::click_status_when_still(*view, outcome), "The earlier outcome settles and can be clicked before Fit");
                 QTRY_VERIFY2_WITH_TIMEOUT(!visible_results().isEmpty(), "No Fit Results dialog opened before Fit", 10000);
                 QVERIFY2(visible_results().size() == 1, "More than one Fit Results dialog opened before Fit");
                 auto* results_dialog = visible_results().constFirst();
@@ -802,7 +746,7 @@ private slots:
                 agreement_rows_before = snapshot_rows(*shown->agreement());
                 QTRY_VERIFY_WITH_TIMEOUT(results_table_is_shown(*results_dialog, result_rows_before.size()), 10000);
                 const QQuickItem* chi_cell = nullptr;
-                QTRY_VERIFY2_WITH_TIMEOUT((chi_cell = result_chi_cell(*results_dialog, result_rows_before.size())),
+                QTRY_VERIFY2_WITH_TIMEOUT((chi_cell = test::result_chi_cell(*results_dialog, result_rows_before.size())),
                                           "Fit Results shows the earlier chi-square before Fit", 10000);
                 QCOMPARE(chi_cell->property("text").toString(), chi_before);
                 QCOMPARE(visible_results().size(), 1);
@@ -831,7 +775,7 @@ private slots:
             QCOMPARE(outcome->property("meaning").toString(), meaning_before);
             QVERIFY2(!outcome->property("meaning").toString().startsWith(QStringLiteral("Stop fitting was pressed")),
                      "The status bar must not say it kept the stopped fit");
-            QVERIFY2(click_after_layout(outcome), "The restored outcome settles and can be clicked after Stop");
+            QVERIFY2(test::click_status_when_still(*view, outcome), "The restored outcome settles and can be clicked after Stop");
             QTRY_VERIFY2_WITH_TIMEOUT(!visible_results().isEmpty(), "No Fit Results dialog reopened after Stop", 10000);
             QVERIFY2(visible_results().size() == 1, "More than one Fit Results dialog reopened after Stop");
             auto* results_dialog = visible_results().constFirst();
@@ -842,7 +786,7 @@ private slots:
             QCOMPARE(snapshot_rows(*shown->agreement()), agreement_rows_before);
             QTRY_VERIFY_WITH_TIMEOUT(results_table_is_shown(*results_dialog, result_rows_before.size()), 10000);
             const QQuickItem* chi_cell = nullptr;
-            QTRY_VERIFY2_WITH_TIMEOUT((chi_cell = result_chi_cell(*results_dialog, result_rows_before.size())),
+            QTRY_VERIFY2_WITH_TIMEOUT((chi_cell = test::result_chi_cell(*results_dialog, result_rows_before.size())),
                                       "Fit Results shows the earlier chi-square after Stop", 10000);
             QCOMPARE(chi_cell->property("text").toString(), status_chi->property("text").toString());
             QCOMPARE(chi_cell->property("text").toString(), chi_before);
@@ -1160,7 +1104,7 @@ private slots:
             QCOMPARE(button->property("valueText").toString(), QStringLiteral("Fit"));
             auto* auto_dialog = view->findChild<QObject*>(QStringLiteral("statusBar.fit.autoDialog"));
             QVERIFY(auto_dialog);
-            QVERIFY2(click_after_layout(button), "Fit settles and can be pressed again after Auto fit stops");
+            QVERIFY2(test::click_status_when_still(*view, button), "Fit settles and can be pressed again after Auto fit stops");
             QTRY_VERIFY_WITH_TIMEOUT(auto_dialog->property("opened").toBool(), 10000);
             QVERIFY(QMetaObject::invokeMethod(auto_dialog, "close"));
             QTRY_VERIFY_WITH_TIMEOUT(!auto_dialog->property("visible").toBool(), 10000);
@@ -1231,6 +1175,118 @@ private slots:
         QCOMPARE(reopened.iterations, disk_record.iterations);
         QCOMPARE(reopened.reduced_chi_square, disk_record.reduced_chi_square);
         if (stopping) QCOMPARE(session->project()->fit()->status(), QStringLiteral("Stopped"));
+    }
+
+    void stoppingAutoFitKeepsTheLastFailureVisible() {
+        QTemporaryDir directory;
+        QVERIFY(!lbcoCopy(directory).isEmpty());
+        auto authored = edi::load_project(directory.path().toStdString());
+        edi::clear_fit_result(authored);
+        auto& scale = authored.experiment().linked_structure().scale;
+        QString scale_name;
+        for (auto& slot : edi::named_slots(authored)) {
+            slot.parameter->free = slot.parameter == &scale;
+            if (slot.parameter == &scale) scale_name = QString::fromStdString(slot.unique_name);
+        }
+        QVERIFY(!scale_name.isEmpty());
+        scale.value = 1.2 * scale.value.get();
+        edi::save_project(authored, directory.path().toStdString());
+
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.loadFromModule("edi.app", "Main");
+        QScopedPointer<QObject> window(component.create());
+        QVERIFY2(window, qPrintable(component.errorString()));
+        auto* view = qobject_cast<QQuickWindow*>(window.data());
+        QVERIFY(view);
+        view->resize(1440, 900);
+        view->show();
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY2(session && session->openProject(QUrl::fromLocalFile(directory.path())),
+                 session ? qPrintable(session->lastError()) : "No session");
+        auto& project = *session->project();
+        auto* fit = project.fit();
+        const auto ready = [&] { return project.readyForEdit() && !project.calculating() && !fit->running() && !fit->finishing(); };
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 60000);
+        auto* outcome = view->findChild<QQuickItem*>(QStringLiteral("statusBar.fit.outcome"));
+        auto* shown_by_status = view->findChild<QObject*>(QStringLiteral("statusBar.fitResults"));
+        auto* shown_on_finish = view->findChild<QObject*>(QStringLiteral("fit.results"));
+        auto* error = view->findChild<QObject*>(QStringLiteral("fit.error"));
+        QVERIFY(outcome && shown_by_status && shown_on_finish && error);
+
+        // Fit A leaves an actual record and results in this session.
+        QSignalSpy finished(fit, &FitViewModel::finished);
+        QVERIFY(fit->available());
+        fit->start();
+        QTRY_VERIFY_WITH_TIMEOUT(finished.count() == 1 && ready(), 120000);
+        const auto earlier = edi::recorded_fit(project.project());
+        QVERIFY2(earlier.held() && earlier.reduced_chi_square && fit->results()->count() > 0,
+                 "Fit A leaves a kept record and result rows");
+        QTRY_VERIFY_WITH_TIMEOUT(shown_on_finish->property("opened").toBool(), 10000);
+        QVERIFY(QMetaObject::invokeMethod(shown_on_finish, "close"));
+        QTRY_VERIFY_WITH_TIMEOUT(!shown_on_finish->property("visible").toBool(), 10000);
+
+        // Fail B at the solver's first poll, after the job was admitted and cleared the displayed results.
+        std::optional<edi::FitStatus> completion;
+        edi::FitJob::Hooks hooks;
+        hooks.started = [fit](const auto& preamble) { fit->started(preamble); };
+        hooks.finished = [&](const edi::FitReport& report) { completion = report.status; fit->ended(report); };
+        fit->job_ = std::make_unique<edi::FitJob>(*project.assistantProject(), *project.worker_, std::move(hooks),
+            edi::FitJob::Seams{[](int) { throw std::runtime_error("The solver failed during Fit B"); }});
+        QSignalSpy refused(fit, &FitViewModel::refused);
+        QVERIFY(fit->available());
+        fit->start();
+        QVERIFY2(fit->running() && fit->nativeRunning(), "Fit B passes admission before its worker fails");
+        QTRY_VERIFY_WITH_TIMEOUT(completion.has_value() && ready(), 120000);
+        QCOMPARE(completion, std::optional(edi::FitStatus::ERROR));
+        QCOMPARE(refused.count(), 1);
+        QTRY_VERIFY_WITH_TIMEOUT(error->property("opened").toBool(), 10000);
+        QVERIFY(QMetaObject::invokeMethod(error, "close"));
+        QTRY_VERIFY_WITH_TIMEOUT(!error->property("visible").toBool(), 10000);
+
+        auto* scale_item = project.parameterNamed(scale_name);
+        QVERIFY(scale_item && scale_item->isFree());
+        scale_item->setFree(false);
+        QTRY_VERIFY_WITH_TIMEOUT(ready() && fit->autoFitOffered(), 30000);
+        const auto check_failed_result = [&] {
+            QVERIFY(outcome->isVisible());
+            QCOMPARE(outcome->property("valueText").toString(), QStringLiteral("Failed"));
+            QVERIFY(!outcome->property("clickable").toBool());
+            QVERIFY(!shown_on_finish->property("visible").toBool() && !shown_by_status->property("visible").toBool());
+            // Failed has no Results button. Inspect the same window's bound rows with it open.
+            QVERIFY(QMetaObject::invokeMethod(shown_by_status, "open"));
+            QTRY_VERIFY_WITH_TIMEOUT(shown_by_status->property("opened").toBool(), 10000);
+            const auto* rows = shown_by_status->property("results").value<FitResultListModel*>();
+            QVERIFY(rows);
+            QCOMPARE(rows->count(), 0);
+            QCOMPARE(rows->agreement()->count(), 0);
+            const auto* table = test::visible_result_item(*shown_by_status, QStringLiteral("fit.results.list"));
+            QVERIFY(table);
+            QCOMPARE(table->property("count").toInt(), 0);
+            QVERIFY(QMetaObject::invokeMethod(shown_by_status, "close"));
+            QTRY_VERIFY_WITH_TIMEOUT(!shown_by_status->property("visible").toBool(), 10000);
+        };
+        check_failed_result();
+        if (QTest::currentTestFailed()) return;
+        const auto failed_meaning = outcome->property("meaning").toString();
+        const auto failed_time = fit->elapsed();
+        QVERIFY(fit->goodnessOfFit().isEmpty());
+
+        // ADR-0171 §16: Stop C before the owner can receive its result.
+        completion.reset();
+        fit->startAuto();
+        QVERIFY2(fit->running() && fit->nativeRunning(), "Fit C is admitted before Stop");
+        fit->cancel();
+        QTRY_VERIFY_WITH_TIMEOUT(completion.has_value() && ready(), 120000);
+        QCOMPARE(completion, std::optional(edi::FitStatus::CANCELLED));
+        QCOMPARE(finished.count(), 1);
+        QCOMPARE(refused.count(), 1);
+        QCOMPARE(edi::recorded_fit(project.project()).reduced_chi_square, earlier.reduced_chi_square);
+        check_failed_result();
+        QCOMPARE(outcome->property("meaning").toString(), failed_meaning);
+        QCOMPARE(fit->elapsed(), failed_time);
+        QVERIFY(fit->goodnessOfFit().isEmpty());
     }
 
     // A shown standard fit closed while one of its stages runs: the stage is stopped and the sequence closes when it

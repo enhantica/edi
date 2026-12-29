@@ -69,6 +69,7 @@
 #include "edi/selectors.hpp"
 #include "edi/symmetry.hpp"
 #include "fit_view_model.hpp"
+#include "fit_results_test_controls.hpp"
 #include <QtQml/qqmlextensionplugin.h>
 #include "assistant_history.hpp"
 #include "assistant_markdown.hpp"
@@ -6496,6 +6497,116 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 30000);
         edi::Project after = session->project()->project();
         after.calculate();
+    }
+
+    void quietAssistantStopKeepsTheOutdatedFitNumbers() {
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        auto authored = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        edi::clear_fit_result(authored);
+        auto& scale = authored.experiment().linked_structure().scale;
+        QString scale_name;
+        for (auto& slot : edi::named_slots(authored)) {
+            slot.parameter->free = slot.parameter == &scale;
+            if (slot.parameter == &scale) scale_name = QString::fromStdString(slot.unique_name);
+        }
+        QVERIFY(!scale_name.isEmpty());
+        scale.value = 1.2 * scale.value.get();
+        const auto directory = storage.filePath(QStringLiteral("project"));
+        edi::save_project_as(authored, directory.toStdString());
+
+        const auto format_chi = [](double value) {
+            return QString::fromStdString(edi::shown_text("fit_result.reduced_chi_square", value));
+        };
+        const auto check_result = [&](QQuickWindow& window, const QString& status, const QString& chi, int count) {
+            auto* outcome = window.findChild<QQuickItem*>(QStringLiteral("statusBar.fit.outcome"));
+            const auto* readout = edi_app::test::status_chi_readout(window);
+            auto* dialog = window.findChild<QObject*>(QStringLiteral("statusBar.fitResults"));
+            const auto* other = window.findChild<QObject*>(QStringLiteral("fit.results"));
+            QVERIFY(outcome && readout && dialog && other);
+            QVERIFY(outcome->isVisible() && readout->isVisible());
+            QCOMPARE(outcome->property("valueText").toString(), QStringLiteral("Outdated"));
+            QCOMPARE(readout->property("text").toString(), status);
+            QVERIFY(!dialog->property("visible").toBool() && !other->property("visible").toBool());
+            QVERIFY2(edi_app::test::click_status_when_still(window, outcome), "The Outdated outcome settles and can be clicked");
+            QTRY_VERIFY_WITH_TIMEOUT(dialog->property("opened").toBool(), 10000);
+            QVERIFY(!other->property("visible").toBool());
+            QVERIFY(dialog->property("outdated").toBool());
+            const auto* table = edi_app::test::visible_result_item(*dialog, QStringLiteral("fit.results.list"));
+            QVERIFY(table);
+            QCOMPARE(table->property("count").toInt(), count);
+            const QQuickItem* chi_cell = nullptr;
+            QTRY_VERIFY2_WITH_TIMEOUT((chi_cell = edi_app::test::result_chi_cell(*dialog, count)),
+                                      "Outdated Fit Results shows the earlier chi-square", 10000);
+            QCOMPARE(chi_cell->property("text").toString(), chi);
+            QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+            QTRY_VERIFY_WITH_TIMEOUT(!dialog->property("visible").toBool(), 10000);
+        };
+
+        QObject stop_observer;
+        bool stopped = false;
+        QString fit_chi, fit_status_bar;
+        int fit_rows = 0;
+        const ToolRunHook prepare = [&](QQuickWindow& window, edi_app::Session& session) {
+            QVERIFY(!session.assistant()->showActions());
+            QVERIFY(openWorkflowTab(window, QStringLiteral("analysis")));
+            auto* model = session.project();
+            auto* fit = model->fit();
+            const auto ready = [&] { return !model->calculating() && model->readyForEdit() && !fit->running() && !fit->finishing(); };
+            QSignalSpy finished(fit, &edi_app::FitViewModel::finished);
+            QVERIFY(fit->available());
+            fit->start();
+            QTRY_VERIFY_WITH_TIMEOUT(finished.count() == 1 && ready(), 120000);
+            const auto record = edi::recorded_fit(model->project());
+            QVERIFY(record.held() && record.reduced_chi_square);
+            fit_chi = format_chi(*record.reduced_chi_square);
+            const auto* readout = edi_app::test::status_chi_readout(window);
+            QVERIFY(readout && readout->isVisible());
+            fit_status_bar = readout->property("text").toString();
+            QCOMPARE(fit_status_bar.section(QChar(u'→'), -1), fit_chi);
+            fit_rows = fit->results()->count();
+            QVERIFY(fit_rows > 0);
+            auto* results = window.findChild<QObject*>(QStringLiteral("fit.results"));
+            QVERIFY(results);
+            QTRY_VERIFY_WITH_TIMEOUT(results->property("opened").toBool(), 10000);
+            QVERIFY(QMetaObject::invokeMethod(results, "close"));
+            QTRY_VERIFY_WITH_TIMEOUT(!results->property("visible").toBool(), 10000);
+
+            auto* scale_item = model->parameterNamed(scale_name);
+            QVERIFY(scale_item && scale_item->isFree());
+            scale_item->setValue(1.8 * scale_item->value());
+            QTRY_VERIFY_WITH_TIMEOUT(ready() && model->modified() && !fit->changedSinceFit().isEmpty(), 60000);
+            QSignalSpy saved(&session, &edi_app::Session::localProjectSaved);
+            QVERIFY2(session.save(), qPrintable(session.lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(saved.count() == 1 && ready() && !model->saving() && !model->modified(), 60000);
+            const auto recalculated = edi::recorded_fit(model->project());
+            QVERIFY(recalculated.held() && recalculated.reduced_chi_square);
+            QVERIFY2(format_chi(*recalculated.reduced_chi_square) != fit_chi,
+                     "Save's recalculation must differ from the earlier fit at the displayed precision");
+            check_result(window, fit_status_bar, fit_chi, fit_rows);
+            if (QTest::currentTestFailed()) return;
+
+            // Stop the admitted native job while the owner is still delivering its start, before it can take a result.
+            connect(fit, &edi_app::FitViewModel::runningChanged, &stop_observer, [fit, &stopped] {
+                if (!fit->running() || !fit->nativeRunning() || std::exchange(stopped, true)) return;
+                fit->cancel();
+            });
+        };
+        const ToolRunHook settled = [&](QQuickWindow& window, edi_app::Session& session) {
+            QVERIFY2(stopped, "The assistant's Auto fit was admitted and stopped");
+            QTRY_VERIFY_WITH_TIMEOUT(!session.project()->fitHoldsProject() && !session.project()->calculating(), 60000);
+            check_result(window, fit_status_bar, fit_chi, fit_rows);
+        };
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        QList<QJsonObject> answers;
+        const QJsonObject args{{"givens", QJsonObject{{"subset", QJsonArray{scale_name}}}}};
+        toolAnswers(directory, storage.filePath(QStringLiteral("receipt")),
+                    {QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", args}}}, false, answers, prepare, settled);
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(answers.size(), 1);
+        QCOMPARE(answers.front().value("status").toString(), QStringLiteral("cancelled"));
+        QVERIFY(!answers.front().value("adopted").toBool());
     }
 
     // ADR-0171 holds or frees a displacement tensor as a whole. FullProf fits both independent Y2 terms (SPODI
