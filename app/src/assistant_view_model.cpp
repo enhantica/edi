@@ -2652,8 +2652,8 @@ struct AssistantViewModel::State {
     static QString draft_not_saved() {
         return QObject::tr("The conversation is active, but its restart/draft association could not be saved locally.");
     }
-    // Saves what the message box holds once it has had its turn: it empties itself only after the row of its message
-    // is shown as sent. One save, however often this is asked before the event loop runs.
+    // Corrects the saved draft from the event loop when the message box changed after the last save: it empties itself
+    // only once the row of its message is shown as sent. One save, however often this is asked before then.
     void save_draft_soon() noexcept {
         if(draft_save_queued)return;
         const QPointer<AssistantViewModel> receiver(&owner);
@@ -2661,6 +2661,7 @@ struct AssistantViewModel::State {
             draft_save_queued=QMetaObject::invokeMethod(&owner,[this,receiver] {
                 if(!receiver || receiver->state_.get()!=this)return;
                 draft_save_queued=false;
+                if(stored_draft==session_draft)return;
                 const auto told=sessions_error;
                 remember_session_draft();
                 if(receiver && receiver->state_.get()==this && sessions_error!=told)try {notify();} catch(...) {}
@@ -18887,7 +18888,7 @@ struct AssistantViewModel::State {
             const bool retained = generic_present(row);
             if (!publication.input_current()) return;
             if (!retained) { generic_fail(storage_error); return; }
-            if(genuine)save_draft_soon();
+            if(genuine)remember_current_session();
             return;
         }
     }
@@ -19922,8 +19923,10 @@ struct AssistantViewModel::State {
     }
     void return_queued_messages(const QList<QueuedMessage>& returned) {
         if (returned.isEmpty()) return;
+        const QPointer<AssistantViewModel> receiver(&owner);
         hold_returned_messages(returned);
         announce_returned_messages(returned);
+        if (receiver && receiver->state_.get() == this) remember_session_draft(); // The box has taken the text.
     }
     // Keeps returned text with its conversation now: the composer's held text for the shown one, the saved draft for
     // another. Nothing is emitted, so it is safe inside any callback.
