@@ -154,17 +154,18 @@ TestCase {
         }
     }
     function revealMagneticRow(table, index) {
-        let row;
         tryVerify(() => {
             table.positionViewAtIndex(index, ListView.Contain);
             table.forceLayout();
-            row = table.itemAtIndex(index);
+            const row = table.itemAtIndex(index);
             if (row)
                 Ui.scrollIntoView(row);
             return row && row.index === index && Ui.rendered(row);
         }, 2000, "The actual magnetic table exposes row " + index + " before inspection");
         appWindow.update();
         verify(waitForRendering(table, 2000), "The revealed magnetic row is drawn before its cells are inspected: " + index);
+        const row = table.itemAtIndex(index);
+        verify(row && row.index === index && Ui.rendered(row), "The drawn magnetic row still has its requested index: " + index);
         return row;
     }
     function test_main_order_all_sites_ids_ions_and_symmetry_form() {
@@ -2150,9 +2151,9 @@ TestCase {
         clickPropagationControl("propagationVector.remove.1");
         tryCompare(table, "count", 1, 3000, "Removing a propagation row leaves its peer intact");
         compare(propagationRows(table), [["1", half]], "Removal preserves the original half-order row");
-        revealMagneticRow(table, 0);
-        tryVerify(() => removes().length === 1 && !removes()[0].enabled, 2000,
-                  "Removal disables again at the last remaining row");
+        const lastRow = revealMagneticRow(table, 0);
+        const remove = findChild(lastRow, "propagationVector.remove.0");
+        verify(removes().length === 1 && remove && !remove.enabled, "Removal disables as soon as the last remaining row is drawn");
     }
     function test_named_magcif_import_uses_the_app_loader_data() {
         return [{tag: "isodistort", file: "isodistort.mcif"}, {tag: "fullprof", file: "cosio1.mcif"}];
