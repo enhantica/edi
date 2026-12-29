@@ -838,11 +838,14 @@ the editor revision, and acknowledgement never clears an active composition.
 Independent steering acknowledgements keep their
 own original row IDs rather than matching an arbitrary new equal-text row.
 
-The conversation's saved record follows the same rule, so an app that ends
-without a normal close neither loses a message nor offers it again. A send saves
-the text as the draft; the save at the acknowledgement leaves it out, because the
-message box is emptied only afterwards. After a connection that stays lost, the
-box still belongs to the conversation shown, and closing the app saves what it holds.
+The saved record holds the text the message box held at its last save. The save
+after an acknowledgement, and one after the box is emptied or takes returned text,
+is queued until the box has changed; nothing compares texts. Typing alone is not
+saved, because each save rewrites the whole settings file. After a lost connection
+the box stays with its conversation until it goes to another one, a new one, another
+account or another project; that handoff, and closing the app, save it. A crash can
+still lose text typed since the last save, or offer again a message acknowledged
+just before it.
 
 A user row owns bounded plain descriptor snapshots in its ordinary history
 payload: actual selected ID, filename, byte length, readability and format. It
