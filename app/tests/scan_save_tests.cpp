@@ -2808,19 +2808,22 @@ private slots:
         for (auto& link : project.experiment().linked_structures) link->enabled = true;
         edi::Parameter *magnetic = nullptr, *nuclear = nullptr;
         std::set<std::string> scales;
-        bool background = false;
+        edi::Parameter* width = nullptr;
         edi::FitSequenceOptions options;
         for (const auto& entry : edi::parameter_entries(project)) {
             if (!entry.parameter) continue;
             entry.parameter->free = false;
-            if (entry.category == "background" && !std::exchange(background, true)) options.subset.push_back(entry.path);  // something to fit
+            if (entry.name == "broad_gauss_w") {
+                width = entry.parameter;
+                options.subset.push_back(entry.path);
+            }
             if (entry.category != "linked_structure" || entry.name != "scale") continue;
             (entry.row_label == "ceb6" ? nuclear : magnetic) = entry.parameter;
             options.subset.push_back(entry.path);
             scales.insert(entry.path);
             if (entry.row_label == "ceb6") options.fixed = {entry.path};
         }
-        QVERIFY(magnetic && nuclear);
+        QVERIFY(magnetic && nuclear && width);
         QCOMPARE(options.subset.size(), std::size_t{3});
         const edi::Structure* phases[2] = {nullptr, nullptr};
         for (const auto& structure : project.structures) phases[structure->name.value() == "ceb6" ? 0 : 1] = structure.get();
@@ -2830,9 +2833,13 @@ private slots:
             if (structure->name.value() == "ceb6") structure->scattering_lengths_fm = std::map<std::string, double>{{"Ce", 4.84}, {"B", 6.65}};
         magnetic->value = follows;
         measureTheCalculatedPattern(project);
+        auto& intensity = present(project.experiment().data).intensity_meas;
+        auto measured = intensity.get();
+        for (std::size_t i = 0; i < measured.size(); ++i)
+            measured[i] += 0.01 * (static_cast<int>(i % 7) - 3);
+        intensity = measured;
         magnetic->value = 3.0 * follows;
-        for (const auto& entry : edi::parameter_entries(project))
-            if (entry.parameter && entry.path == options.subset.front()) entry.parameter->value = entry.parameter->value.get() + 0.5;
+        width->value = 1.1 * width->value.get();
         const auto report = edi::run_fit_sequence(project, byStages(project, options));
         QVERIFY2(report.status == "completed", (report.status + ": " + report.reason).c_str());
         const auto scaled = [&](const std::vector<std::string>& paths) {
@@ -2842,6 +2849,214 @@ private slots:
         QCOMPARE(nuclear->value.get(), held);
         QVERIFY2(std::abs(magnetic->value.get() - follows) < 1e-12 * std::abs(follows), qPrintable(QString::number(magnetic->value.get())));
         QVERIFY(magnetic->dependence == edi::Dependence::Constrained && !magnetic->free.get());
+    }
+
+    void magneticScaleFollowsItsParentInAutoFit_data() {
+        QTest::addColumn<QString>("choice");
+        for (const char* row : {"nuclear-unticked", "nuclear-held", "aliases", "magnetic-unticked",
+                                "magnetic-held", "user-relation", "undone", "stopped", "plain"})
+            QTest::newRow(row) << QString::fromLatin1(row);
+    }
+
+    // ADR-0171 §8: manufacture the observation from a known moment and two different cell volumes.
+    void magneticScaleFollowsItsParentInAutoFit() {
+        QFETCH(QString, choice);
+        const bool aliases = choice == "aliases" || choice == "user-relation";
+        const bool user_relation = choice == "user-relation";
+        const bool magnetic_held = choice == "magnetic-unticked" || choice == "magnetic-held";
+        const bool undone = choice == "undone", stopped = choice == "stopped", plain = choice == "plain";
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project");
+        project.path = directory.path().toStdString();
+        project.metadata.path = project.path;
+        project.minimizer_type = "crysta";
+        auto magnetic = project.structures.front();
+        magnetic->scattering_lengths_fm = std::map<std::string, double>{{"Ni", 0.0}, {"O", 0.0}};
+        const auto append_phase = [&](const std::string& input, double value) {
+            auto phase = std::make_shared<edi::Structure>(edi::structure_from_edi_text(input, "phase.edi"));
+            auto link = std::make_shared<edi::LinkedStructure>();
+            link->structure_id = phase->name.value();
+            link->scale.value = value;
+            project.structures.push_back(std::move(phase));
+            project.experiment().linked_structures.push_back(link);
+            return link;
+        };
+        constexpr double nuclear_scale = 6.4, other_scale = 0.25;
+        auto nuclear_link = append_phase(R"(data_parent
+_edi.schema_version 3
+_space_group.name_h_m 'F m -3 m'
+_space_group.it_number 225
+_cell.length_a 4.175
+_cell.length_b 4.175
+_cell.length_c 4.175
+_cell.angle_alpha 90
+_cell.angle_beta 90
+_cell.angle_gamma 90
+loop_
+_atom_site.id
+_atom_site.type_symbol
+_atom_site.fract_x
+_atom_site.fract_y
+_atom_site.fract_z
+_atom_site.occupancy
+_atom_site.adp_iso
+_atom_site.adp_type
+Ni Ni 0 0 0 1 0.3 Biso
+O O 0.5 0.5 0.5 1 0.4 Biso
+)", nuclear_scale);
+        // A second nuclear phase makes choosing the magnetic parent significant.
+        auto other_link = append_phase(R"(data_other
+_edi.schema_version 3
+_space_group.name_h_m 'P m -3 m'
+_space_group.it_number 221
+_cell.length_a 3.9
+_cell.length_b 3.9
+_cell.length_c 3.9
+_cell.angle_alpha 90
+_cell.angle_beta 90
+_cell.angle_gamma 90
+loop_
+_atom_site.id
+_atom_site.type_symbol
+_atom_site.fract_x
+_atom_site.fract_y
+_atom_site.fract_z
+_atom_site.occupancy
+_atom_site.adp_iso
+_atom_site.adp_type
+Cu Cu 0 0 0 1 0.3 Biso
+)", other_scale);
+        auto magnetic_link = project.experiment().linked_structures.front();
+        auto moment = magnetic->atom_site_moment.front();
+        constexpr double true_y = 0.78;
+        constexpr double volume_ratio_squared = 1.0 / 64.0;  // 4.175 Å parent, 8.35 Å magnetic cell
+        constexpr double true_scale = nuclear_scale * volume_ratio_squared;
+        constexpr double wrong_scale = 3.0 * true_scale;
+        moment->crystalaxis_x.value = true_y;
+        moment->crystalaxis_y.value = true_y;
+        moment->crystalaxis_z.value = -2.0 * true_y;
+        magnetic_link->scale.value = true_scale;
+
+        std::string nuclear_path, magnetic_path, moment_path, background_path;
+        edi::Parameter* width = nullptr;
+        for (const auto& entry : edi::parameter_entries(project)) {
+            if (!entry.parameter) continue;
+            entry.parameter->free = false;
+            if (entry.parameter == &nuclear_link->scale) nuclear_path = entry.path;
+            if (entry.parameter == &magnetic_link->scale) magnetic_path = entry.path;
+            if (entry.parameter == &moment->crystalaxis_y) moment_path = entry.path;
+            if (entry.category == "background" && background_path.empty()) background_path = entry.path;
+            if (entry.name == "broad_gauss_w") width = entry.parameter;
+        }
+        QVERIFY(width && !magnetic_path.empty() && !nuclear_path.empty() && !moment_path.empty() && !background_path.empty());
+        width->value = 0.41;
+        project.calculate();
+        auto& data = present(project.experiment().data);
+        auto observed = data.intensity_calc.values();
+        QVERIFY(observed.size() > 100 && observed.size() == data.intensity_meas.size());
+        QVERIFY(std::ranges::all_of(observed, [](double sample) { return std::isfinite(sample); }));
+        for (std::size_t i = 0; i < observed.size(); ++i)
+            observed[i] += 0.1 * (static_cast<int>(i % 7) - 3);
+        data.intensity_meas = observed;
+
+        magnetic_link->scale.value = wrong_scale;
+        moment->crystalaxis_y.value = 0.62;
+        edi::complete_relations(project);
+        const std::string user_expression = "magnetic_scale = nuclear_scale * 0.046875";
+        if (aliases) {
+            using namespace edi::assistant::detail;
+            std::vector<NativeConstraintInput> rules;
+            if (user_relation) rules.push_back({"user_magnetic_scale", user_expression, true});
+            prepare_relation_append(project, {{"nuclear_scale", nuclear_path}, {"magnetic_scale", magnetic_path}}, rules)();
+            edi::complete_relations(project);
+        }
+        const auto initial_aliases = project.aliases.size();
+        const auto initial_rules = project.constraints.size();
+        const auto fitted_moment = [&] {
+            return std::hypot(moment->crystalaxis_x.value.get(), moment->crystalaxis_y.value.get(), moment->crystalaxis_z.value.get());
+        };
+        const double true_moment = std::sqrt(6.0) * true_y;
+
+        if (plain) {
+            moment->crystalaxis_y.free = true;
+            const auto outcome = project.fit();
+            QCOMPARE(outcome.status, edi::FitStatus::DONE);
+            QCOMPARE(nuclear_link->scale.value.get(), nuclear_scale);
+            QCOMPARE(other_link->scale.value.get(), other_scale);
+            QCOMPARE(magnetic_link->scale.value.get(), wrong_scale);
+            QCOMPARE(project.aliases.size(), initial_aliases);
+            QCOMPARE(project.constraints.size(), initial_rules);
+            QVERIFY(std::abs(fitted_moment() - true_moment / std::sqrt(3.0)) < 0.02);
+            return;
+        }
+
+        edi::FitSequenceOptions options;
+        options.subset = {undone ? background_path : moment_path};
+        if (choice != "magnetic-unticked") options.subset.push_back(magnetic_path);
+        if (choice == "magnetic-held") options.fixed.push_back(magnetic_path);
+        if (choice == "nuclear-held") {
+            options.subset.push_back(nuclear_path);
+            options.fixed.push_back(nuclear_path);
+        }
+        // A fixed negative Gaussian variance makes the attempted background fit inadmissible.
+        if (undone) width->value = -0.5;
+        const auto before = edi::project_edi_files(project);
+        edi::FitSequenceRun run(project, options);
+        edi::FitSequenceCallbacks callbacks;
+        bool iterated = false;
+        if (stopped) {
+            callbacks.on_iteration = [&](const edi::IterationRecord&) { iterated = true; };
+            callbacks.should_cancel = [&] { return iterated; };
+        }
+        if (undone || stopped)
+            QCOMPARE(run.accepted().constraints.size(), initial_rules + 1);
+        const auto& report = run.finish(project, callbacks);
+        if (undone || stopped) {
+            if (stopped) {
+                QVERIFY(iterated);
+                QCOMPARE(report.status, std::string("cancelled"));
+            } else {
+                QVERIFY2(std::ranges::any_of(report.in_order(), [](const auto* row) { return row->status == "undone"; }),
+                         (report.status + ": " + report.reason).c_str());
+            }
+            QVERIFY(report.project_restored && !report.result && report.relations_added.empty());
+            QCOMPARE(edi::project_edi_files(project), before);
+            return;
+        }
+
+        QVERIFY2(report.status == "completed" && report.result, (report.status + ": " + report.reason).c_str());
+        QCOMPARE(nuclear_link->scale.value.get(), nuclear_scale);
+        QCOMPARE(other_link->scale.value.get(), other_scale);
+        QVERIFY(!magnetic_link->scale.free.get());
+        const auto expected_dependence = magnetic_held ? edi::Dependence::Independent : edi::Dependence::Constrained;
+        QCOMPARE(magnetic_link->scale.dependence, expected_dependence);
+        if (magnetic_held || user_relation) {
+            QVERIFY(std::abs(magnetic_link->scale.value.get() - wrong_scale) < 1e-12);
+            QVERIFY(std::abs(fitted_moment() - true_moment / std::sqrt(3.0)) < 0.02);
+            QVERIFY(report.relations_added.empty());
+            QCOMPARE(project.aliases.size(), initial_aliases);
+            QCOMPARE(project.constraints.size(), initial_rules);
+            if (magnetic_held) {
+                const std::string warning = "The scale of the magnetic phase nio is held at its value in the project: its moments depend on it.";
+                QCOMPARE(std::ranges::count(report.hints, warning), 1);
+            } else {
+                QCOMPARE(std::string(project.constraints.back()->expression.value()), user_expression);
+                QVERIFY(project.constraints.back()->enabled.get());
+            }
+        } else {
+            QVERIFY(std::abs(magnetic_link->scale.value.get() - true_scale) < 1e-12);
+            QVERIFY2(std::abs(fitted_moment() - true_moment) < 0.02, qPrintable(QString::number(fitted_moment())));
+            QCOMPARE(project.aliases.size(), initial_aliases + (aliases ? 0u : 2u));
+            QCOMPARE(project.constraints.size(), initial_rules + 1);
+            QCOMPARE(report.relations_added.size(), std::size_t{1});
+            const auto& expression = report.relations_added.front();
+            const std::string prefix = aliases ? "magnetic_scale = nuclear_scale * " : "scale_d20_nio = scale_d20_parent * ";
+            QVERIFY2(expression.starts_with(prefix), expression.c_str());
+            QCOMPARE(std::stod(expression.substr(prefix.size())), volume_ratio_squared);
+            QCOMPARE(std::string(project.constraints.back()->expression.value()), expression);
+            QVERIFY(project.constraints.back()->enabled.get());
+        }
     }
 
     // A fit undone for a parameter a physical check names runs again with it held, and the report keeps it held. Every
