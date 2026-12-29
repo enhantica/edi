@@ -20443,15 +20443,6 @@ setup_error = "Failed tests/integration/app/test_e04_t1_runtime_escapes.py:93"
 issue = "509"
 
 [[test]]
-nodeid = "tests/integration/app/test_e04_t1_runtime_escapes.py::test_owner_amendments_execute_in_the_production_qml_host"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes, so the check itself never runs."
-expires = 2027-01-15
-setup_error = "Failed tests/integration/app/test_e04_t1_runtime_escapes.py:93"
-issue = "509"
-
-[[test]]
 nodeid = "tests/system/py/test_chart_fonts_browser.py::test_web_ticks_and_titles_share_the_app_font[correlations]"
 platforms = ["Linux"]
 owner = "slot C"
@@ -22927,15 +22918,6 @@ expires = 2027-01-15
 error = "tests/unit/app/tst_experiment_colour_identity.qml(120) (scan-colourBlindSafe-dark) The rendered experiment icon uses its approved palette position or the shared scan icon colour"
 
 [[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_existing_projects_open_and_populate_pages"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-setup_error = "Failed tests/integration/app/test_e04_t1_projects.py:42"
-
-[[test]]
 nodeid = "tests/unit/app/tst_onboarding_tutorials.qml::OnboardingTutorials::test_scientific_tutorial_does_not_modify_the_user_project"
 platforms = ["Linux"]
 owner = "slot A"
@@ -23126,136 +23108,6 @@ reason = "Native view checks disagree with the rendered controls, geometry, pale
 issue = "508"
 expires = 2027-01-15
 error = "tests/unit/app/UiInteraction.js(238) (experiment) I#/I#: real input selects the requested tab: appBar.tab.experiment"
-
-[[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-neut-cwl_hs-hrpt]"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-neut-cwl_ho2banio5-d1b]"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-neut-tof_si-sepd]"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-neut-tof_ho2bacuo5-wish]"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-xray-cwl_latp-bm01_scan]"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_verification_directory_executes_in_the_production_host[pd-neut-tof_diamond-dream_basic]"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_verification_directory_executes_in_the_production_host[sc-neut-cwl_pr2nio4-5c2_basic]"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_retained_fixture_directory_executes_in_the_production_host[pd-neut-cwl_cosio-d20_start-1]"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_retained_fixture_directory_executes_in_the_production_host[pd-neut-cwl_lbco-hrpt_start-2]"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_retained_fixture_directory_executes_in_the_production_host[pd-neut-tof_ncaf-wish-5bank_start-fullprof]"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-setup_error = "Failed tests/integration/app/test_e04_t1_projects.py:42"
-
-[[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_retained_fixture_directory_executes_in_the_production_host[pd-neut-cwl_yap-spodi_3k]"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_retained_fixture_directory_executes_in_the_production_host[pd-neut-tof_ferrite-austenite-beer_joint]"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_retained_fixture_directory_executes_in_the_production_host[pd-xray-cwl_pbso4-lab_pawley]"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_retained_fixture_directory_executes_in_the_production_host[sc-neut-cwl_tb2ti2o7-heidi_exclusions]"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[sc-neut-cwl_tb2ti2o7-heidi_simulation]"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-neut-cwl_lbco_simulation]"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-error = "AssertionError tests/integration/app/test_e04_t1_projects.py:67"
 
 [[test]]
 nodeid = "tests/unit/app/tst_analysis_filters.qml::AnalysisFilters::test_rebuild_consistency"
@@ -23740,113 +23592,6 @@ issue = "507"
 expires = 2027-01-15
 
 [[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-neut-cwl_cosio-d20_2k]"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-setup_error = "Failed tests/integration/app/test_e04_t1_projects.py:42"
-
-[[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-neut-cwl_lmo-echidna]"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-neut-tof_ceo2-pearl]"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-neut-xray-cwl_pbso4-d1a-lab]"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[sc-neut-cwl_pr2nio4-5c2]"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_verification_directory_executes_in_the_production_host[pd-neut-tof_fe_pseudo-voigt]"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-setup_error = "Failed tests/integration/app/test_e04_t1_projects.py:42"
-
-[[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_verification_directory_executes_in_the_production_host[sc-neut-cwl_tb2ti2o7-heidi_isotropic-extinction]"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_retained_fixture_directory_executes_in_the_production_host[pd-neut-cwl_cosio-d20_scan-3f]"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_retained_fixture_directory_executes_in_the_production_host[pd-neut-tof_ncaf-wish-2bank_start-3]"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_retained_fixture_directory_executes_in_the_production_host[pd-neut-tof_si-sepd_start-2]"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_retained_fixture_directory_executes_in_the_production_host[pd-neut-tof_cecoal-polaris_chebyshev]"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_retained_fixture_directory_executes_in_the_production_host[pd-neut-cwl_lab6-11b-echidna_basic]"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-setup_error = "Failed tests/integration/app/test_e04_t1_projects.py:42"
-
-[[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_retained_fixture_directory_executes_in_the_production_host[pd-neut-cwl_cosio-d20_scan]"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-
-[[test]]
 nodeid = "tests/unit/app/tst_magnetic_operator_workflow.qml::MagneticOperatorWorkflow::test_find_k_table_analyse_add_stays_on_pattern"
 platforms = ["Linux"]
 owner = "slot D"
@@ -24008,63 +23753,6 @@ platforms = ["WebAssembly"]
 owner = "slot B"
 reason = "The one-worker fits: the LBCO one-worker route does not complete. Dev's own night run of 2026-12-17 fails the same way."
 issue = "524"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-neut-cwl_ceb6-d20]"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-neut-cwl_lbco-hrpt]"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-neut-cwl_yalo3-al2o3-spodi]"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-neut-tof_ncaf-wish]"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-setup_error = "Failed tests/integration/app/test_e04_t1_projects.py:42"
-
-[[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-neut-tof_y2cugamn4o12-wish_scan-32p]"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-xray-cwl_ceo2-round-robin]"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[sc-neut-cwl_cosio-heidi]"
-platforms = ["macOS"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
-issue = "509"
 expires = 2027-01-15
 
 [[test]]
