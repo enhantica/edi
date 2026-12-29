@@ -159,9 +159,10 @@ struct ManualControlGesture {
 };
 Q_LOGGING_CATEGORY(lcAssistantWidgetLookup, "edi.assistant.widget.lookup", QtWarningMsg)
 namespace {
-// Whether the project shows a fit of what it holds, or of its scan; one of a dataset it does not hold is history.
+// Whether the project shows a fit of what it holds, or of its scan; one of a dataset it does not hold is history, and one
+// from before a change is outdated, as Fit Results says.
 bool fit_is_current(edi_app::ProjectViewModel& project) {
-    return project.fit()->results()->rowCount() > 0 &&
+    return project.fit()->results()->rowCount() > 0 && project.fit()->changedSinceFit().isEmpty() &&
            edi::recorded_fit(project.project()).of != edi::FitReading::Of::dataset;
 }
 

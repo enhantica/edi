@@ -9177,6 +9177,11 @@
       "not_storage": "what the fit shown now varied, not saved"
     },
     {
+      "member": "FitResultRecord::lost_part",
+      "type": "bool",
+      "not_storage": "whether the model lost something the fit used, not saved"
+    },
+    {
       "member": "FitResultRecord::prof_wr_factor",
       "type": "std::optional<double>",
       "category": "_fit_result"

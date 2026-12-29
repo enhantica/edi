@@ -13593,6 +13593,43 @@ std::vector<std::string> relation_problems(const Project& project) {
 namespace {
 // The project converted, its relations checked and its dependents marked; none when it cannot be converted, which a
 // calculation refuses.
+// The aliases that name no parameter of the project, each with its constraints and with what to do about it; empty when
+// every one names one.
+std::string aliases_of_nothing(Project& project) {
+    if (project.aliases.empty()) return {};
+    std::set<std::string> present;
+    for (const NamedSlot& slot : named_slots(project)) {
+        present.insert(slot.unique_name);
+        present.insert(slot.id);
+    }
+    std::vector<std::string> gone;
+    std::string text;
+    for (const auto& alias : project.aliases) {
+        const std::string& target = alias->parameter_unique_name.value();
+        if (present.contains(target)) continue;
+        text += (gone.empty() ? "'" : ", '") + alias->id.value() + "' (" + target + ")";
+        gone.push_back(alias->id.value());
+    }
+    if (gone.empty()) return {};
+    text = gone.size() == 1 ? "the alias " + text + " names a parameter this project does not have"
+                            : "the aliases " + text + " name parameters this project does not have";
+    std::string readers;
+    std::size_t count = 0;
+    for (const auto& constraint : project.constraints) {
+        const auto is_gone = [&gone](const std::string& name) { return std::ranges::find(gone, name) != gone.end(); };
+        try {
+            if (std::ranges::none_of(detail::constraint_names(constraint->expression.value()), is_gone)) continue;
+        } catch (const std::invalid_argument&) {
+            continue;  // refused for itself once the aliases hold
+        }
+        readers += (count++ == 0 ? "'" : ", '") + constraint->id.value() + "'";
+    }
+    text += ". On the Analysis page, ";
+    if (count != 0) text += (count == 1 ? "delete the constraint " : "delete the constraints ") + readers + " and then ";
+    return text + (gone.size() == 1 ? "delete this alias, or choose another parameter for it"
+                                    : "delete these aliases, or choose other parameters for them");
+}
+
 std::optional<RelationProject> checked_relations(Project& project, const WarningSink& warn, bool from_file,
                                                  const SetAside& aside = {}) {
     if (project.structures.empty()) {
@@ -13606,6 +13643,9 @@ std::optional<RelationProject> checked_relations(Project& project, const Warning
     }
     const std::vector<crysta::RelationProblem> problems = crysta::relation_problems(*converted->project);
     if (!problems.empty()) {
+        // The same code, in words that say what to do.
+        if (const std::string text = from_file ? aliases_of_nothing(project) : std::string(); !text.empty())
+            throw DomainValidationError({Diagnostic{"crysta.domain.constraint_reference", Severity::Error, "analysis", text, {}, "crysta"}});
         throw coded_refusal(problems);
     }
     mark_dependents(project, crysta::compile_relations(*converted->project, false), warn, from_file,
@@ -13861,6 +13901,14 @@ std::vector<std::string> changed_since_fit(const Project& project) {
             names.push_back(slot.unique_name);
     }
     return names;
+}
+
+bool fit_lost_part(const Project& project) {
+    const FitResultRecord& result = project.fit_result;
+    if (result.lost_part || result.members.empty()) return result.lost_part;
+    std::set<std::string> present;
+    for (const NamedSlot& slot : named_slots(const_cast<Project&>(project))) present.insert(slot.unique_name);  // only read
+    return std::ranges::any_of(result.members, [&](const auto& row) { return !present.contains(row->unique_name.value()); });
 }
 
 void settle_read_uncertainties(Project& project) {

@@ -1952,7 +1952,8 @@ std::string rank_text(const std::vector<std::string>& names, std::optional<std::
 
 std::vector<std::string> changed_since_fit_names(const Project& project) {
     const std::vector<std::string> changed = changed_since_fit(project);
-    if (changed.empty()) return {};
+    const bool lost = fit_lost_part(project);
+    if (changed.empty() && !lost) return {};
     const std::unordered_map<const Parameter*, std::string> readers = reader_names(project);
     std::vector<std::string> names;
     for (const NamedSlot& slot : named_slots(const_cast<Project&>(project))) {  // only read
@@ -1960,6 +1961,7 @@ std::vector<std::string> changed_since_fit_names(const Project& project) {
         const auto reader = readers.find(slot.parameter);
         names.push_back(reader != readers.end() ? reader->second : slot.unique_name);
     }
+    if (lost) names.emplace_back("a part the fit used was removed");
     return names;
 }
 

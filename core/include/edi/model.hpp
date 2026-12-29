@@ -6424,6 +6424,9 @@ struct FitResultRecord {
     // The parameters the fit behind the shown values varied, by unique name, where that is not this record's fit: a
     // scan dataset's stored fit, whose record has no list, or a stage of a fit shown step by step. Not saved.
     std::vector<std::string> shown_fitted_names;
+    // The model lost something this fit used: a saved row or a correlation of it names what is gone. Set on opening and on
+    // Apply, ended by the next fit alone. Not saved.
+    bool lost_part = false;
     const FittedParameter* member(const std::string& unique_name) const {
         for (const auto& row : members)
             if (row->unique_name == unique_name) return row.get();
@@ -6448,6 +6451,7 @@ struct FitResultRecord {
         rank_without_data.clear();
         rank_deficiency.reset();
         shown_fitted_names.clear();
+        lost_part = false;
     }
     // Ends what the list says about the parameters `gone` names.
     template <typename Gone>
