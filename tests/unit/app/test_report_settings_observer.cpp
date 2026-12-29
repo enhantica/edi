@@ -120,10 +120,11 @@ struct ScanStopHold {
     std::vector<std::pair<std::string, double>> starts;
     std::vector<std::string> expectedFiles;
     std::string expectedIdentity;
-    std::string targetFile;
+    std::vector<std::string> targetFiles;
     unsigned long long generation = 0;
     int entered = 0;
     int exited = 0;
+    int resumed = 0;
     bool blocked = false;
     bool released = false;
     bool expired = false;
@@ -149,12 +150,12 @@ void observe_scan_stop_file(const std::string& file,
     }
     if (!hold) return;
     std::unique_lock lock(hold->mutex);
-    if (!hold->targetFile.empty() && file != hold->targetFile) return;
-    ++hold->entered;
-    if (hold->entered != 1 || hold->released) {
-        ++hold->exited;
+    if (hold->released) return;
+    if (hold->targetFiles.empty() ? hold->entered != 0
+                                 : std::size_t(hold->entered) >= hold->targetFiles.size() ||
+                                       file != hold->targetFiles[hold->entered])
         return;
-    }
+    const int entry = ++hold->entered;
     hold->workerThread = std::this_thread::get_id();
     hold->file = file;
     hold->starts = starts;
@@ -167,7 +168,7 @@ void observe_scan_stop_file(const std::string& file,
     hold->blocked = true;
     // Existing completion bound, solely a fatal deadlock guard, not a success wait.
     const auto safety = std::chrono::steady_clock::now() + std::chrono::milliseconds(12000);
-    if (!hold->changed.wait_until(lock, safety, [&] { return hold->released; }))
+    if (!hold->changed.wait_until(lock, safety, [&] { return hold->released || hold->resumed == entry; }))
         hold->expired = true;
     hold->blocked = false;
     ++hold->exited;
@@ -362,9 +363,12 @@ public:
         return held;
     }
     Q_INVOKABLE bool armScanStop(QObject* object, const QString& file = QString()) {
+        return armScanStops(object, file.isEmpty() ? QStringList{} : QStringList{file});
+    }
+    Q_INVOKABLE bool armScanStops(QObject* object, const QStringList& files) {
 #if EDI_WORKER_OWNER_THREAD
         Q_UNUSED(object);
-        Q_UNUSED(file);
+        Q_UNUSED(files);
         return false;  // Blocking is unsupported on an owner-thread worker.
 #else
         auto* project = qobject_cast<edi_app::ProjectViewModel*>(object);
@@ -380,10 +384,13 @@ public:
         auto hold = std::make_shared<ScanStopHold>();
         hold->ownerThread = std::this_thread::get_id();
         hold->expectedFiles = scan->datasets().files;
-        hold->targetFile = file.toStdString();
-        if (!hold->targetFile.empty() &&
-            std::find(hold->expectedFiles.begin(), hold->expectedFiles.end(), hold->targetFile) == hold->expectedFiles.end())
-            return false;
+        auto next = hold->expectedFiles.begin();
+        for (const auto& file : files) {
+            hold->targetFiles.push_back(file.toStdString());
+            next = std::find(next, hold->expectedFiles.end(), hold->targetFiles.back());
+            if (next == hold->expectedFiles.end()) return false;
+            ++next;
+        }
         const auto* originalTemplate = project->scanTemplate();
         hold->expectedIdentity = edi_app::ScanSession::templateIdentity(
             originalTemplate ? *originalTemplate : project->project());
@@ -414,7 +421,8 @@ public:
         const bool fileOwned = std::find(hold->expectedFiles.begin(), hold->expectedFiles.end(),
                                          hold->file) != hold->expectedFiles.end();
         const bool distinctThread = hold->workerThread != hold->ownerThread;
-        const bool ready = current && nativeRunning && hold->entered == 1 && hold->exited == 0 &&
+        const bool ready = current && nativeRunning && hold->entered == hold->exited + 1 &&
+                           hold->resumed < hold->entered &&
                            hold->blocked && !hold->released && !hold->expired && distinctThread &&
                            !hold->file.empty() && fileOwned && !hold->starts.empty();
         QVariantList starts;
@@ -449,6 +457,17 @@ public:
     }
     Q_INVOKABLE bool scanStopReady(QObject* object) const {
         return scanStopFacts(object).value("ready").toBool();
+    }
+    Q_INVOKABLE bool resumeHeldScanFile(QObject* object) {
+        if (!scanStopReady(object)) return false;
+        const auto hold = scan_stop_hold_;
+        {
+            const std::lock_guard lock(hold->mutex);
+            if (hold->expired) return false;
+            hold->resumed = hold->entered;
+        }
+        hold->changed.notify_all();
+        return true;
     }
     Q_INVOKABLE void releaseScanStop() {
         const auto hold = scan_stop_hold_;

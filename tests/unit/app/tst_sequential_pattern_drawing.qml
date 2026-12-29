@@ -281,7 +281,7 @@ Item {
             console.info("SEQUENTIAL_FRAME", JSON.stringify(receipt(frame)));
             return frame;
         }
-        function checkFills(phase) {
+        function captureFills(phase, file, held = null) {
             const project = Session.project;
             const running = phase === "running";
             const graph = findChild(chart, "chart.view.main");
@@ -297,9 +297,9 @@ Item {
                 // comparison with the other layers exercises the normal scene.
                 ink.forEach(item => item.visible = false);
             }
-            for (const area of areas) {
+            return areas.map(area => {
                 if (running)
-                    verify(project.fit.running && SettingsProof.scanStopReady(project), "The scan worker is held before the paired running capture");
+                    verify(project.fit.running && held(), "The scan handover is held before capturing " + file);
                 const colour = area.color, opacity = area.opacity;
                 const lower = seriesPoints(area.lowerSeries), upper = seriesPoints(area.upperSeries);
                 const series = observeSeries();
@@ -326,15 +326,52 @@ Item {
                 compare(offBox, box, "Both captures must use the same axes and plot bounds");
                 compare(observeSeries(), series, "The measured and calculated curves must stay fixed between captures");
                 if (running)
-                    verify(project.fit.running && SettingsProof.scanStopReady(project), "The same scan worker is held through both running captures");
+                    verify(project.fit.running && held(), "The scan handover is held through both captures of " + file);
                 const background = chart.colors.chartBackground;
                 const found = Drawing.fillPixels(on, off, box, lower, upper, colour, opacity, background);
                 const missing = Drawing.fillPixels(off, off, box, lower, upper, colour, opacity, background);
-                console.info("SEQUENTIAL_FILL", phase, area.objectName, JSON.stringify({found, missing, box, offBox}));
-                verify(Drawing.fillVisible(found), "The fill must colour clear interior pixels of the " + phase + " area");
+                console.info("SEQUENTIAL_FILL", phase, file, area.objectName, JSON.stringify({found, missing, box, offBox}));
                 compare(missing.candidates, found.candidates, "Both comparisons must use the same clear interior pixels");
                 verify(!Drawing.fillVisible(missing), "The rendered control without the fill must fail the same check");
+                return {phase, file, area: area.objectName, found, missing};
+            });
+        }
+        function liveFillPair(input, held) {
+            const series = observeSeries();
+            compare(measuredErrors(series.measured, input.measured), 0, "The held chart shows the expected observations");
+            compare(anchoredInput(series.points).file, input.file, "The held chart shows the expected calculation");
+            const frame = snapshot(series);
+            verify(frame && frame.running, "The expected chart rendered while the fit was running: " + input.file);
+            captures.push(frame);
+            return captureFills("running", input.file, held);
+        }
+        function captureRunningFills(project) {
+            const fit = project.fit, receipts = [];
+            const workerHeld = () => SettingsProof.scanStopReady(project);
+            for (let index = 0; index < files.length - 1; ++index) {
+                tryVerify(() => workerHeld() && fit.scanPatternUpdates >= index + 1, 8000,
+                          "A rendered frame reaches the next-file hold: " + files[index]);
+                compare(SettingsProof.scanStopFacts(project).file, files[index + 1], "Hold the worker on the following file");
+                receipts.push(...liveFillPair(inputs[index], workerHeld));
+                if (index < files.length - 2)
+                    verify(SettingsProof.resumeHeldScanFile(project), "The worker can advance to the next hold");
             }
+            // The desktop applies the live fitted pattern on the GUI thread.
+            // Its final readback uses the background pool, so it can wait
+            // while we capture the last live frame before the fit finishes.
+            SettingsProof.withBackgroundWorkHeld(() => {
+                SettingsProof.releaseScanStop();
+                const last = inputs[inputs.length - 1];
+                const finishing = () => fit.scanFitted === files.length && project.calculating;
+                tryVerify(() => fit.running && finishing() && measuredErrors(seriesPoints(measuredLine), last.measured) === 0,
+                          8000, "The last live file renders before the final readback");
+                receipts.push(...liveFillPair(last, finishing));
+            });
+            return receipts;
+        }
+        function unfilled(receipts) {
+            return receipts.filter(receipt => !Drawing.fillVisible(receipt.found))
+                .map(receipt => receipt.phase + " " + receipt.file + " " + receipt.area);
         }
         function test_pixel_observer_rejects_stale_and_empty_drawing() {
             const box = {
@@ -467,17 +504,19 @@ Item {
             const project = Session.project, fit = project.fit;
             const hold = data.kind === "fills";
             if (hold)
-                verify(SettingsProof.armScanStop(project, files[2]), "The worker can be held at the third input after two live handovers");
+                verify(SettingsProof.armScanStops(project, files.slice(1)), "The worker can be held after each of the first two files");
             const started = Date.now();
             let examined = -1;
-            let checkedRunningFill = false;
+            let runningFills = [];
             const seen = new Set([initialSeries.signature + initialSeries.measuredSignature]);
             try {
                 Ui.click(test, Probe, appWindow, "statusBar.fit.button");
                 verify(fit.running, "The real Start fitting button must launch the sequential worker");
                 // Keep watching through the finishing projection, even after
                 // the worker's fitted-file count reaches its total.
-                while (fit.running && Date.now() - started < 25000) {
+                if (hold)
+                    runningFills = captureRunningFills(project);
+                while (!hold && fit.running && Date.now() - started < 25000) {
                     appWindow.update();
                     wait(10);
                     if (fit.running && examined !== seriesRevision) {
@@ -490,15 +529,6 @@ Item {
                             seen.add(pair);
                         }
                     }
-                    if (hold && !checkedRunningFill && SettingsProof.scanStopReady(project) && fit.scanPatternUpdates >= 2) {
-                        compare(measuredErrors(seriesPoints(measuredLine), inputs[1].measured), 0,
-                                "The held second chart shows the second input's observations");
-                        compare(anchoredInput(seriesPoints(calculatedLine)).file, files[1],
-                                "The held second chart draws the second input's calculation");
-                        checkFills("running");
-                        checkedRunningFill = true;
-                        SettingsProof.releaseScanStop();
-                    }
                 }
             } finally {
                 if (hold)
@@ -509,8 +539,8 @@ Item {
             if (hold) {
                 const held = SettingsProof.scanStopFacts(project);
                 verify(SettingsProof.clearScanStop(), "Release the scoped scan observer after the run");
-                verify(checkedRunningFill && held.file === files[2] && !held.expired,
-                       "The live pair was captured during the actual third-file hold");
+                verify(held.entered === 2 && held.exited === 2 && !held.expired,
+                       "The two native worker holds completed without expiry");
             }
             verify(fit.scanFitted === 3 && fit.outcome === "success", "All three real scan files must finish with their ordinary scientific iteration limit");
             const calculations = new Map(files.map(file => [file, savedCalculation(file)]));
@@ -540,7 +570,15 @@ Item {
             } else {
                 for (const frame of running)
                     compare(frame.structureAreaCount, Session.project.structures.count, "Every linked structure must retain its visible nonempty area during the running fit");
-                checkFills("settled");
+                compare([...new Set(runningFills.map(receipt => receipt.file))], running.map(frame => frame.file),
+                        "Every distinct captured running pattern has its own rendered fill comparison");
+                const receipts = [...runningFills, ...captureFills("settled", finalFrame.file)];
+                compare(unfilled(receipts), [], "Clear interior pixels must be filled for each running file and after Fit");
+                const firstFileBlank = receipts.map(receipt => receipt.phase === "running" && receipt.file === files[0]
+                    ? Object.assign({}, receipt, {found: receipt.missing}) : receipt);
+                compare(unfilled(firstFileBlank), runningFills.filter(receipt => receipt.file === files[0])
+                    .map(receipt => "running " + receipt.file + " " + receipt.area),
+                    "The rendered empty capture must fail even when only the first running fill is missing");
             }
         }
     }
