@@ -840,7 +840,7 @@ jobs:
           if-no-files-found: warn
 
   publish-installers:
-    timeout-minutes: 6
+    timeout-minutes: 25
     name: Publish a test build
     needs: [installers, macos-test-build-assessment]
     if: >-
