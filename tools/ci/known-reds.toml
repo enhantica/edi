@@ -22178,7 +22178,7 @@ error = "AssertionError tests/system/py/test_features_reference.py:154"
 issue = "500"
 
 [[test]]
-nodeid = "tests/system/py/test_features_reference.py::test_definition_tables_cover_five_parts_and_every_interface"
+nodeid = "tests/system/py/test_features_reference.py::test_definition_tables_cover_three_parts_and_every_interface"
 platforms = ["Linux"]
 owner = "slot A"
 reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
@@ -22187,7 +22187,7 @@ error = "AssertionError tests/system/py/test_features_reference.py:44"
 issue = "500"
 
 [[test]]
-nodeid = "tests/system/py/test_features_reference.py::test_magnetic_manual_creation_matches_interfaces_and_cod_is_absent"
+nodeid = "tests/system/py/test_features_reference.py::test_magnetic_manual_creation_is_planned_and_cod_is_absent"
 platforms = ["Linux"]
 owner = "slot A"
 reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."

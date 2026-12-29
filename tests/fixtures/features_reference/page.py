@@ -22,13 +22,7 @@ VOID = {
     'track',
     'wbr',
 }
-PARTS = {
-    'crystal structures': 'crystal',
-    'magnetic structures': 'magnetic',
-    'experiments': 'experiments',
-    'measured data': 'measured',
-    'several datasets': 'datasets',
-}
+PARTS = ('crystal', 'magnetic', 'experiments')
 
 
 class Element:
@@ -44,10 +38,7 @@ class Element:
                 yield from child.walk(tag)
 
     def text(self):
-        if (
-            self.tag in {'svg', 'script', 'style'}
-            or 'headerlink' in self.attrs.get('class', '').split()
-        ):
+        if self.tag in {'svg', 'script', 'style'}:
             return ''
         return ' '.join(
             child.text() if isinstance(child, Element) else child for child in self.children
@@ -128,39 +119,36 @@ def interface(label):
 
 
 def part(label):
-    return PARTS.get(' '.join(label.casefold().split()))
+    text = label.casefold()
+    if 'magnetic' in text and 'structure' in text:
+        return 'magnetic'
+    if 'crystal' in text and 'structure' in text:
+        return 'crystal'
+    if 'experiment' in text and 'structure' not in text:
+        return 'experiments'
+    return None
+
+
+def experiment_way(text):
+    if 'dataset' in text or 'data set' in text:
+        return 'datasets'
+    source = (
+        'file'
+        if 'file' in text or 'disk' in text
+        else ('web' if 'web' in text or 'easydiffraction' in text else None)
+    )
+    prefix = 'measured_' if 'measured' in text else 'full_'
+    return prefix + source if source else None
 
 
 def way(label, group):
     text = label.casefold()
-    if group == 'datasets':
-        return next(
-            (
-                route
-                for title, route in (
-                    ('as separate experiments', 'separate_experiments'),
-                    ('as a scan from one nexus series', 'nexus_scan'),
-                    ('as a scan', 'scan'),
-                    ('in one experiment', 'one_experiment'),
-                    (
-                        'joint fit with shared atoms and a separate cell per experiment',
-                        'separate_cell',
-                    ),
-                )
-                if text.startswith(title)
-            ),
-            None,
-        )
-    if group == 'measured':
-        for variant in ('text', 'gsas', 'nexus'):
-            if variant + ' file' in text:
-                return variant + '_file'
     rules = [
-        ('project', 'saved project' in text),
+        ('project', 'project' in text),
         ('manual', 'manual' in text or 'by hand' in text),
         ('cod', bool(re.search(r'\bcod\b', text)) or 'crystallography open database' in text),
+        (experiment_way(text), group == 'experiments' and experiment_way(text) is not None),
         ('collection', 'easydiffraction' in text or 'collection' in text),
-        ('web', 'web' in text),
         ('file', any(word in text for word in ('file', 'disk', 'cif'))),
     ]
     return next((route for route, matched in rules if matched), None)
@@ -213,7 +201,10 @@ def observe(source):
             headings = {key: title for key, title in headings.items() if key < level}
             headings[level] = node.text()
         elif node.tag == 'table':
-            defining = 'defining structures and experiments' in headings.get(2, '').casefold()
+            titles = ' '.join(headings.values()).casefold()
+            defining = bool(re.search(r'defin|creat|import', titles)) and bool(
+                re.search(r'structur|experiment', titles)
+            )
             columns, rows = table_rows(node, headings)
             tables.append({'definition': defining, 'columns': columns, 'rows': rows})
     return {'legend': legend, 'tables': tables}
