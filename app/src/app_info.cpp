@@ -3636,7 +3636,9 @@ void ApplicationInfo::startUntitledOnProjectPage(const QJSValue& page) const {
     if (!assistantContextField(frame, "Session", "project").isNull()) return;
     const auto rule = assistantContextField(frame, "Preferences", "newProjectSuRule");
     const bool libraries = assistantContextField(frame, "Preferences", "newReportLibraries").strictlyEquals(QJSValue(QStringLiteral("embedded")));
+    projectWrite(frame, "AppState", "startingUntitled", QJSValue(true));
     projectInvoke(frame, "Session", "startUntitledProject", {rule, QJSValue(libraries)});
+    projectWrite(frame, "AppState", "startingUntitled", QJSValue(false));
 }
 void ApplicationInfo::resetWorkflow() const {
     const auto frame = panelUsageEngine(this);

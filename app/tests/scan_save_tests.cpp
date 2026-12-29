@@ -6100,6 +6100,8 @@ private slots:
         const auto click = [window](QQuickItem* item) {
             QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
         };
+        // The page may still slide in, its tabs partly beyond the window's edge.
+        const auto inside = [window](QQuickItem* item) { return item->mapToScene(QPointF(item->width(), 0)).x() <= window->width(); };
         const auto openPage = [&](const char* name) {
             QQuickItem* tab = nullptr;
             QTRY_VERIFY_WITH_TIMEOUT(take(tab, shown(QString::fromLatin1(name))) && tab->isEnabled(), 20000);
@@ -6117,14 +6119,14 @@ private slots:
         openPage("appBar.tab.analysis");
         QTRY_COMPARE_WITH_TIMEOUT(currentKey(), QStringLiteral("pattern"), 20000);
         QQuickItem* structureTab = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT(take(structureTab, shown("mainArea.tab.structure")), 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(take(structureTab, shown("mainArea.tab.structure")) && inside(structureTab), 20000);
         click(structureTab);
         QTRY_COMPARE_WITH_TIMEOUT(currentKey(), QStringLiteral("structure"), 20000);
         openPage("appBar.tab.structure");
         QTRY_COMPARE_WITH_TIMEOUT(currentKey(), QStringLiteral("structure"), 20000);
         openPage("appBar.tab.analysis");
         QTRY_COMPARE_WITH_TIMEOUT(currentKey(), QStringLiteral("pattern"), 20000);
-        QTRY_VERIFY_WITH_TIMEOUT(take(structureTab, shown("mainArea.tab.structure")), 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(take(structureTab, shown("mainArea.tab.structure")) && inside(structureTab), 20000);
         click(structureTab);
         QTRY_COMPARE_WITH_TIMEOUT(currentKey(), QStringLiteral("structure"), 20000);
         QVERIFY2(session->openProject(lbco), qPrintable(session->lastError()));

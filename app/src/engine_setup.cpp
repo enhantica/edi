@@ -165,6 +165,8 @@ namespace {
 // around frames it draws, which left an idle window building its pages for seconds; 12 ms slices took about half as
 // long again as 50 ms ones. The timer waits 1 ms between slices: at 0 ms a slice was always due, so a caller processing
 // events until a condition held (a test waiting for layout to settle) never got back control while pages were built.
+// While the pages slide to another one nothing is built, so the slide stays even. Pages built ahead, before anyone opens
+// them, take short slices with as long a pause between them.
 //
 // No QML garbage is collected while a workflow page is loading. Qt 6.11.2 collects in steps, which fall between the
 // slices. With such steps forced on Linux, a Connections of a page had lost a handler's function when the page was
@@ -178,6 +180,8 @@ constexpr bool kHoldsCollections = true;
 constexpr bool kHoldsCollections = false;
 #endif
 constexpr qint64 kLongestHoldMs = 30'000;
+constexpr int kSliceMs = 50, kAheadSliceMs = 8, kAheadPauseMs = 8;
+constexpr qint64 kLongestSlideMs = 2'000;  // a slide takes 0.3 s; one that never ends does not stop the building
 constexpr std::size_t kLargestHeldHeap = std::size_t{512} << 20U;
 
 class PageIncubation : public QObject, public QQmlIncubationController {
@@ -206,6 +210,8 @@ class PageIncubation : public QObject, public QQmlIncubationController {
         if (pages_with(kLoading) == 0 || !hold_collections()) release_collections();
     }
 
+    [[nodiscard]] int slices() const { return slices_; }
+
    protected:
     void incubatingObjectCountChanged(int count) override {
         if (count > 0 && !timer_.isActive()) timer_.start();
@@ -224,7 +230,22 @@ class PageIncubation : public QObject, public QQmlIncubationController {
             timer_.stop();
             return;
         }
-        incubateFor(50);
+        if (sliding()) return;
+        const bool ahead = any_page("ahead");
+        if (const int pause = ahead ? kAheadPauseMs : 1; timer_.interval() != pause) timer_.setInterval(pause);
+        ++slices_;
+        incubateFor(ahead ? kAheadSliceMs : kSliceMs);
+    }
+    [[nodiscard]] bool any_page(const char* property) const {
+        return std::ranges::any_of(pages_, [property](const auto& page) { return page && page->property(property).toBool(); });
+    }
+    [[nodiscard]] bool sliding() {
+        if (!any_page("sliding")) {
+            slide_.invalidate();
+            return false;
+        }
+        if (!slide_.isValid()) slide_.start();
+        return !slide_.hasExpired(kLongestSlideMs);
     }
     // Children of a Loader that are not its item; one that is not let go has no deletion waiting.
     static void find_unfinished(const QQuickItem* item, QList<QPointer<QQuickItem>>& left) {
@@ -288,8 +309,9 @@ class PageIncubation : public QObject, public QQmlIncubationController {
     static constexpr std::size_t kLimitNeverDue = std::numeric_limits<std::size_t>::max() / 4;
     QTimer timer_;
     QList<QPointer<QObject>> pages_;
-    QElapsedTimer since_;
+    QElapsedTimer since_, slide_;
     bool held_ = false, given_up_ = false;
+    int slices_ = 0;
     std::size_t used_slots_ = 0, unmanaged_limit_ = 0;
 };
 
@@ -370,6 +392,10 @@ static PageIncubation* page_incubation(const QQmlEngine* engine) {
 }
 void add_workflow_page(QObject* loader) {
     if (auto* pages = page_incubation(qmlEngine(loader))) pages->add_page(loader);
+}
+int page_slices(const QQmlEngine* engine) {
+    const auto* pages = page_incubation(engine);
+    return pages != nullptr ? pages->slices() : 0;
 }
 void leave_unfinished_pages(QObject* engine) {
     const auto* qml = qobject_cast<QQmlEngine*>(engine);

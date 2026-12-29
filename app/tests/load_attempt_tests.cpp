@@ -13438,6 +13438,87 @@ private slots:
         }
         QVERIFY(std::ranges::all_of(loaders, finished));
     }
+    // Project and Structure are built while Home is shown. Opening Structure without a project keeps the finished page
+    // though it starts an untitled project; a project that is opened gets a page of its own. Nothing is built while the
+    // pages slide.
+    void pagesAreReadyBeforeTheyAreOpened() {
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        auto* state = engine.singletonInstance<QObject*>("edi.app", "AppState");
+        QVERIFY(session && state);
+        QList<QQuickItem*> loaders;
+        for (const QVariant& each : window->property("pageLoaders").value<QJSValue>().toVariant().toList())
+            loaders << qobject_cast<QQuickItem*>(each.value<QObject*>());
+        QCOMPARE(loaders.size(), 5);
+        QVERIFY(!loaders.contains(nullptr));
+        const auto built = [&loaders](int page) { return loaders.at(page)->property("item").value<QObject*>(); };
+        const auto item = [window](const char* name) -> QQuickItem* {
+            QList<QQuickItem*> items{window->contentItem()};
+            while (!items.isEmpty()) {
+                QQuickItem* const at = items.takeLast();
+                if (at->objectName() == QLatin1String(name)) return at;
+                items << at->childItems();
+            }
+            return nullptr;
+        };
+        const QQuickItem* pages = loaders.constFirst();
+        while (pages != nullptr && !pages->inherits("QQuickListView")) pages = pages->parentItem();
+        QVERIFY(pages);
+        // Clicks, and gives the slices built from then until the page is in place.
+        const auto slide = [&](const char* name, int page) {
+            QQuickItem* const button = item(name);
+            if (button == nullptr || !button->isEnabled()) return -1;
+            const int before = edi_app::page_slices(&engine);
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                              button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint());
+            const auto away = [&] { return std::abs(loaders.at(page)->x() - pages->property("contentX").toReal()) >= 1; };
+            if (!away()) return -2;
+            int during = 0;
+            QElapsedTimer waited;
+            waited.start();
+            while (away() && waited.elapsed() < 10000) {
+                during = edi_app::page_slices(&engine) - before;
+                QCoreApplication::processEvents(QEventLoop::AllEvents | QEventLoop::WaitForMoreEvents, 20);
+            }
+            return away() ? -3 : during;
+        };
+
+        QTRY_VERIFY_WITH_TIMEOUT(built(0) && built(1), 60000);
+        QCOMPARE(state->property("reached").toInt(), 0);
+        QVERIFY(session->project() == nullptr);
+        QVERIFY(!built(2));
+        const QPointer<QObject> project = built(0);
+        const QPointer<QObject> structure = built(1);
+
+        QCOMPARE(slide("home.start", 0), 0);
+        QVERIFY(session->project() == nullptr);
+        QCOMPARE(slide("appBar.tab.structure", 1), 0);
+        QTRY_VERIFY_WITH_TIMEOUT(session->untitled(), 20000);
+        QVERIFY(structure);
+        QCOMPARE(built(0), project.data());
+        QCOMPARE(built(1), structure.data());
+        QCOMPARE(structure->property("project").value<QObject*>(), session->project());
+        QTRY_VERIFY_WITH_TIMEOUT(built(2) && built(3) && built(4), 60000);
+        QCOMPARE(built(1), structure.data());
+
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project"))),
+                 qPrintable(session->lastError()));
+        QTRY_VERIFY(structure.isNull());
+        QCOMPARE(built(0), project.data());
+        // The later pages are still being built when the finished Structure page is opened.
+        QTRY_VERIFY_WITH_TIMEOUT(built(1), 60000);
+        QTRY_VERIFY(item("appBar.tab.structure")->isEnabled());
+        QVERIFY(!built(4));
+        QCOMPARE(slide("appBar.tab.structure", 1), 0);
+        QTRY_VERIFY_WITH_TIMEOUT(built(2) && built(3) && built(4), 60000);
+    }
     // The Project page stays when the project is replaced or closed. A tab of it still being built is dropped: it goes
     // before the next project appears, whichever way that comes, and is built anew for it.
     void unfinishedTabGoesBeforeTheNextProject_data() {
