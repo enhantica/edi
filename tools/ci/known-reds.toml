@@ -15866,91 +15866,6 @@ setup_error = "AssertionError tests/system/py/test_scan_collection_delivery.py:3
 issue = "501"
 
 [[test]]
-nodeid = "tests/integration/py/test_app_fixture_host_isolation.py::test_app_fixture_prepares_only_the_requested_host[browser-receipt-selector]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
-expires = 2027-01-15
-issue = "504"
-
-[[test]]
-nodeid = "tests/integration/py/test_app_fixture_host_isolation.py::test_app_fixture_prepares_only_the_requested_host[browser-selector]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
-expires = 2027-01-15
-issue = "504"
-
-[[test]]
-nodeid = "tests/integration/py/test_app_fixture_host_isolation.py::test_app_fixture_prepares_only_the_requested_host[desktop-receipt-screen]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
-expires = 2027-01-15
-issue = "504"
-
-[[test]]
-nodeid = "tests/integration/py/test_app_fixture_host_isolation.py::test_app_fixture_prepares_only_the_requested_host[desktop-receipt-selector]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
-expires = 2027-01-15
-issue = "504"
-
-[[test]]
-nodeid = "tests/integration/py/test_app_fixture_host_isolation.py::test_app_fixture_prepares_only_the_requested_host[desktop-selector]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
-expires = 2027-01-15
-issue = "504"
-
-[[test]]
-nodeid = "tests/system/py/test_c34_t28_census_escapes.py::test_census_names_each_new_defect_even_while_unrelated_tables_are_pending[container]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t28_census_escapes.py:171"
-issue = "504"
-
-[[test]]
-nodeid = "tests/system/py/test_cwl_token_migration.py::test_external_profile_literal_is_limited_to_its_reader_boundary[wrong-backend]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_cwl_token_migration.py:75"
-issue = "504"
-
-[[test]]
-nodeid = "tests/system/py/test_cwl_token_migration.py::test_historical_refusal_capture_requires_exact_bytes_and_location[saved-before-rounded.json]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_cwl_token_migration.py:108"
-issue = "504"
-
-[[test]]
-nodeid = "tests/system/py/test_cwl_token_migration.py::test_historical_refusal_capture_requires_exact_bytes_and_location[saved-main.json]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_cwl_token_migration.py:108"
-issue = "504"
-
-[[test]]
-nodeid = "tests/system/py/test_cwl_token_migration.py::test_no_tracked_file_keeps_a_retired_cw_token"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_cwl_token_migration.py:20"
-issue = "504"
-
-[[test]]
 nodeid = "tests/system/py/test_scan_lazy_input.py::test_driver_opens_only_current_file_and_bounded_read_ahead"
 platforms = ["Linux"]
 owner = "slot C"
@@ -20227,14 +20142,6 @@ expires = 2027-01-15
 error = "tests/unit/app/tst_calculation_only_fitting.qml(358) () 'Measured data anywhere in the project enables fitting even when the selected experiment is calculation-only' returned FALSE. ()"
 
 [[test]]
-nodeid = "tests/integration/py/test_app_fixture_host_isolation.py::test_app_fixture_prepares_only_the_requested_host[browser-receipt-screen]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
-issue = "504"
-expires = 2027-01-15
-
-[[test]]
 nodeid = "tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[fitted_parent_handoff:fitted_magcif]"
 platforms = ["Linux"]
 owner = "slot D"
@@ -21198,23 +21105,6 @@ expires = 2027-01-15
 error = "tests/unit/app/tst_report_owner_looks.qml(118) () 'Develop remains a real Preferences tab' returned FALSE. ()"
 
 [[test]]
-nodeid = "tests/integration/py/test_app_fixture_host_isolation.py::test_app_fixture_prepares_only_the_requested_host[failed-browser-then-desktop-selector]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
-issue = "504"
-expires = 2027-01-15
-error = "ValueError tests/integration/py/test_app_fixture_host_isolation.py:113"
-
-[[test]]
-nodeid = "tests/integration/py/test_app_fixture_host_isolation.py::test_app_fixture_prepares_only_the_requested_host[failed-browser-then-desktop-receipt-selector]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
-issue = "504"
-expires = 2027-01-15
-
-[[test]]
 nodeid = "tests/unit/app/tst_reset_and_required.qml::ResetAndRequired::test_required_rule_click"
 platforms = ["Linux"]
 owner = "slot D"
@@ -21257,14 +21147,6 @@ reason = "The pattern layout is not complete at the first real swap on the Linux
 issue = "523"
 expires = 2027-01-15
 setup_error = "AssertionError tests/system/app/test_ui_responsiveness.py:43"
-
-[[test]]
-nodeid = "tests/integration/py/test_app_fixture_host_isolation.py::test_app_fixture_prepares_only_the_requested_host[failed-browser-then-desktop-receipt-screen]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
-issue = "504"
-expires = 2027-01-15
 
 [[test]]
 nodeid = "browser::site-multithread"
