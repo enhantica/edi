@@ -965,13 +965,13 @@ SideBarGroup {
                     height: parent.height
                     clip: true
 
-                    // The room of the cell, so a change too long for the column is fitted, in full on hover.
+                    // The room of the cell up to its left edge, so a change too long for the column is fitted, in full on hover.
                     NumberLabel {
                         id: changePercent
                         anchors.right: parent.right
                         anchors.rightMargin: AppSizes.tableCellMargin
                         anchors.verticalCenter: parent.verticalCenter
-                        width: Math.max(0, parent.width - 2 * AppSizes.tableCellMargin)
+                        width: Math.max(0, parent.width - AppSizes.tableCellMargin)
                         horizontalAlignment: Text.AlignRight
                         number: !row.parameter || row.parameter.changeText === "" ? "" : (parent.direction > 0 ? "+" : parent.direction < 0 ? "\u2212" : "") + row.parameter.changeText
                     }

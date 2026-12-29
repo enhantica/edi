@@ -42,6 +42,8 @@ DataTable {
         text: label + (table.sourceModel && table.sourceModel.sortRole === role ? (table.sourceModel.sortAscending ? " ˄" : " ˅") : "")
 
         TapHandler {
+            // Not while the table does not show the title (DataTable.pinColumns).
+            enabled: title.opacity > 0
             onTapped: ApplicationInfo.finishUiEvent(5, undefined)
         }
         ToolTip.text: uid !== "" ? Session.tooltip(uid) : ""
