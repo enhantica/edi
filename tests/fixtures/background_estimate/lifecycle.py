@@ -143,10 +143,14 @@ def scan_input(destination, source, engine, mode):
         baseline = 37.125 + 0.025 * axis
         baseline += 0.0375 * (axis - 83.25) ** 2 if index == 1 else index * 11.25
         y = baseline + peaks * (2.5 / 0.75)
-        np.savetxt(scan / (str(index) + '.xy'), np.column_stack([axis, y, np.ones(len(axis))]))
+        # Give the middle measurement a coarser grid over the same angular range.
+        indices = np.linspace(0, len(axis) - 1, 53, dtype=int) if index == 1 else slice(None)
+        x_i, y_i = axis[indices], y[indices]
+        uncertainty = np.ones(len(x_i))
+        np.savetxt(scan / (str(index) + '.xy'), np.column_stack([x_i, y_i, uncertainty]))
         control = engine.Project.load(seed)
         control.experiment.data = engine.PdCwlData(
-            two_theta=axis, intensity_meas=y, intensity_meas_su=np.ones(len(axis))
+            two_theta=x_i, intensity_meas=y_i, intensity_meas_su=uncertainty
         )
         control.experiment.background.auto_estimate(method='snip', width=3.25, use_model=False)
         counts.append(len(control.experiment.background))

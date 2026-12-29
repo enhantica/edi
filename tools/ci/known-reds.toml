@@ -253,60 +253,6 @@ error = "AssertionError tests/system/py/test_background_estimate_lifecycle_cli.p
 issue = "529"
 
 [[test]]
-nodeid = "tests/system/py/test_background_estimate_lifecycle_scan.py::test_auto_scan_preserves_rows_and_resumes_with_different_measured_files[failed-predecessor-independent]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The files of the scan get the same number of background points; the test expects different numbers. Likely the same cause as edi calc keeping other points than Python."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_background_estimate_lifecycle_scan.py:26"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_background_estimate_lifecycle_scan.py::test_auto_scan_preserves_rows_and_resumes_with_different_measured_files[failed-predecessor-sequential]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The files of the scan get the same number of background points; the test expects different numbers. Likely the same cause as edi calc keeping other points than Python."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_background_estimate_lifecycle_scan.py:26"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_background_estimate_lifecycle_scan.py::test_auto_scan_preserves_rows_and_resumes_with_different_measured_files[success-independent]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The files of the scan get the same number of background points; the test expects different numbers. Likely the same cause as edi calc keeping other points than Python."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_background_estimate_lifecycle_scan.py:26"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_background_estimate_lifecycle_scan.py::test_auto_scan_preserves_rows_and_resumes_with_different_measured_files[success-sequential]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The files of the scan get the same number of background points; the test expects different numbers. Likely the same cause as edi calc keeping other points than Python."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_background_estimate_lifecycle_scan.py:26"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_background_estimate_lifecycle_scan.py::test_cli_scan_uses_one_template_and_resumes_without_rewriting_finished_rows[independent]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The files of the scan get the same number of background points; the test expects different numbers. Likely the same cause as edi calc keeping other points than Python."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_background_estimate_lifecycle_scan.py:89"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_background_estimate_lifecycle_scan.py::test_cli_scan_uses_one_template_and_resumes_without_rewriting_finished_rows[sequential]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The files of the scan get the same number of background points; the test expects different numbers. Likely the same cause as edi calc keeping other points than Python."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_background_estimate_lifecycle_scan.py:89"
-issue = "529"
-
-[[test]]
 nodeid = "tests/system/py/test_c09_t8_complete_project_loading.py::test_c09_t8_joint_one_call_fit_reuses_the_full_value_set"
 platforms = ["Linux"]
 owner = "slot B"
