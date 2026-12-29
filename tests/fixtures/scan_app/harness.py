@@ -253,6 +253,11 @@ class GivenHost:
 
 class Harness(GivenHost):
     def __init__(self, scratch, library=None, preload=None):
+        super().__init__(scratch, self.prepare_receipt(scratch), library, preload)
+
+    @staticmethod
+    def prepare_receipt(scratch):
+        """Find or build the observed app independently of a consumer's scratch state."""
         existing = os.environ.get('EDI_SCAN_APP_PROBE_RECEIPT')
         prepared = ROOT / 'build/tutorial-transactions/scan-app/receipt.json'
         if not existing and prepared.is_file():  # the run links this host to its app build
@@ -284,7 +289,7 @@ class Harness(GivenHost):
                 command.extend(['--gui-source', gui])
             subprocess.run(command, cwd=ROOT, check=True)
             record_path = directory / 'receipt.json'
-        super().__init__(scratch, record_path, library, preload)
+        return record_path
 
 
 def parameter_columns(columns):
