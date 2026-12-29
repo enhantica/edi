@@ -2643,6 +2643,10 @@ struct AssistantViewModel::State {
     }
     void remember_session_draft() noexcept {
         remember_current_session(); // Text/files/disclosure share the same proven viewed owner.
+        // After a lost connection no conversation is proven, but the box still holds the draft of the one shown.
+        const auto thread=draft_thread();
+        if(!viewed_session && generic_thread.isEmpty() && !thread.isEmpty())
+            (void)store_saved_draft(thread,[this](const QString&){return session_draft;});
     }
     QJsonArray approved_source_locations() const {
         QJsonArray result;
@@ -2782,7 +2786,8 @@ struct AssistantViewModel::State {
     }
     QPointer<ProjectViewModel> session_held_project;
     QString session_held_thread;
-    void remember_current_session() noexcept {
+    // `sent` is a message just acknowledged: the box is emptied after this, so its text is not saved as a draft.
+    void remember_current_session(const QString& sent={}) noexcept {
         const QPointer<AssistantViewModel> receiver(&owner);const auto proof=file_projection();
         try {
             capture_viewed_session();
@@ -2790,7 +2795,7 @@ struct AssistantViewModel::State {
             const auto viewed=*viewed_session;const auto id=viewed.thread;
             auto index=session_associations();auto records=index.value("threads").toObject();
             Object record{{"cacheCleared",session_history_explicit_target==id?false:records.value(id).toObject().value("cacheCleared").toBool()},{"thread",id},{"originator","edi"},{"email",viewed.email},
-                {"model",model},{"effort",effort},{"draft",session_draft}};
+                {"model",model},{"effort",effort},{"draft",session_draft==sent?QString():session_draft}};
             if(!active_provider_account.id.isEmpty())record["account"]=active_provider_account.id;
             if(identity_unidentified)record["unidentified"]=true;
             record["updatedAt"]=static_cast<double>(QDateTime::currentSecsSinceEpoch());
@@ -17107,6 +17112,7 @@ struct AssistantViewModel::State {
         const bool cardTextReturned = generic_question_text_returned;
         generic_stop_returned_card_text = false;  // a Stop that never completed says nothing later
         if (cardTextReturned) remember_session_draft();
+        if (const auto thread = draft_thread(); !thread.isEmpty()) lost_draft_thread = thread;
         // A disconnect ends the session's trial too: its candidate goes back to the accepted fit once the failure is
         // settled, or when a still running fit ends (edi ADR-0055).
         const QPointer<ProjectViewModel> trial(project);const auto trialOwner=generation;
@@ -18857,7 +18863,7 @@ struct AssistantViewModel::State {
             const bool retained = generic_present(row);
             if (!publication.input_current()) return;
             if (!retained) { generic_fail(storage_error); return; }
-            if(genuine)remember_current_session();
+            if(genuine)remember_current_session(input->objective);
             return;
         }
     }
@@ -19858,16 +19864,25 @@ struct AssistantViewModel::State {
         return ids;
     }
     // The conversation whose draft the composer holds; remember_current_session saves it under the same one.
-    QString draft_thread() const { return viewed_session ? viewed_session->thread : generic_thread; }
+    // A lost connection ends both, yet the conversation stays shown with its draft.
+    QString draft_thread() const {
+        if (viewed_session) return viewed_session->thread;
+        return generic_thread.isEmpty() && lost_draft_thread == history_session ? lost_draft_thread : generic_thread;
+    }
+    QString lost_draft_thread;
     // A conversation the composer is not showing keeps returned text in its saved draft, ahead of what was there.
     bool keep_in_saved_draft(const QString& thread, const QString& text) noexcept {
+        return store_saved_draft(thread, [&text](const QString& existing) {
+            return existing.isEmpty() ? text : text + QStringLiteral("\n\n") + existing;
+        });
+    }
+    template <class Next> bool store_saved_draft(const QString& thread, const Next& next) noexcept {
         try {
             auto index = session_associations();
             auto records = index.value("threads").toObject();
             auto record = records.value(thread).toObject();
             if (record.value("thread") != thread || record.value("originator") != "edi") return false;
-            const auto existing = record.value("draft").toString();
-            record["draft"] = existing.isEmpty() ? text : text + QStringLiteral("\n\n") + existing;
+            record["draft"] = next(record.value("draft").toString());
             records[thread] = record; index["threads"] = records;
             store_session_associations(index);
             return true;
@@ -20324,6 +20339,7 @@ struct AssistantViewModel::State {
         generic_writing_input = false;
         taken_back_told();
         error.clear(); alias_cleanup_error.clear();
+        remember_session_draft(); // Until the acknowledgement the text is only a draft; a crash must not lose it.
         try { notify(); } catch (...) {} // Presentation cannot revoke a real admitted row.
         return publicId;
     }
