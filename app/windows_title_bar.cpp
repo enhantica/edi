@@ -21,7 +21,8 @@ class TitleBarHitTest final : public QAbstractNativeEventFilter {
     explicit TitleBarHitTest(QQuickWindow* window) : window_(window) {}
 
     bool nativeEventFilter(const QByteArray& type, void* message, qintptr* result) override {
-        if (type != "windows_generic_MSG" || window_.isNull()) return false;
+        // Messages still come while the window is destroyed, and winId() would create it again.
+        if (type != "windows_generic_MSG" || window_.isNull() || window_->handle() == nullptr) return false;
         const auto* msg = static_cast<const MSG*>(message);
         const auto hwnd = reinterpret_cast<HWND>(window_->winId());
         if (msg->message != WM_NCHITTEST || msg->hwnd != hwnd) return false;
