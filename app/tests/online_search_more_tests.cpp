@@ -3,6 +3,8 @@
 // itself are compared in the app. Few or none of the first 100 may fit: the dialog says so and offers the next ones,
 // one press at a time. The database is a server on 127.0.0.1.
 //
+// The same server holds a collection of measured data, whose list of entries can be held back.
+//
 // edi_online_search_tests runs these cases after those of online_search_paging_tests.cpp.
 #include <QDeadlineTimer>
 #include <QEventLoop>
@@ -11,6 +13,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMap>
+#include <QPointer>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQuickItem>
@@ -18,13 +21,17 @@
 #include <QSet>
 #include <QTcpServer>
 #include <QTcpSocket>
-#include <QTemporaryDir>
 #include <QTimer>
 #include <QUrlQuery>
 #include <QtTest/QtTest>
 
+#include <algorithm>
+#include <memory>
+#include <utility>
+
 #include "engine_setup.hpp"
 #include "online_search.hpp"
+#include "session.hpp"
 
 using edi_app::OnlineSearch;
 
@@ -41,20 +48,46 @@ class Database : public QTcpServer {
    public:
     int pages = 0;         // the requests for entries so far, each of at most 100
     bool failing = false;  // answers no request for entries
+    bool holding = false;  // the collection's list gets no answer until release()
+    int lists = 0;         // the requests for it so far
 
     Database() {
         connect(this, &QTcpServer::newConnection, this, [this] {
             while (QTcpSocket* socket = nextPendingConnection())
                 connect(socket, &QTcpSocket::readyRead, this, [this, socket] {
                     const QUrl url(QString::fromLatin1(socket->readAll().split(' ').value(1)));
-                    reply(socket, QUrlQuery(url));
+                    if (url.path() == "/collection/index.json") {
+                        ++lists;
+                        held_.append(socket);
+                        if (!holding) release();
+                    } else if (url.path().startsWith("/collection/")) send(socket, "404 Not Found", {});
+                    else reply(socket, QUrlQuery(url));
                 });
         });
         listen(QHostAddress::LocalHost);
     }
+    // How many requests for the list wait now; one given up has closed its connection.
+    int waiting() const {
+        return static_cast<int>(std::count_if(held_.begin(), held_.end(), [](const QPointer<QTcpSocket>& socket) {
+            return socket && socket->state() == QTcpSocket::ConnectedState;
+        }));
+    }
+    void release() {
+        holding = false;
+        for (const QPointer<QTcpSocket>& socket : std::exchange(held_, {}))
+            if (socket && socket->state() == QTcpSocket::ConnectedState)
+                send(socket, "200 OK", R"({"schema": "edi-data-index/1", "entries": [{"id": "one", "kind": "data", "name": "One", "radiation": "neutron",
+                    "technique": "constant wavelength", "files": [{"path": "data/one.xye", "format": "xye", "bytes": 5, "sha256": ""}]}]})");
+    }
 
    private:
     QString name_;
+    QList<QPointer<QTcpSocket>> held_;
+    static void send(QTcpSocket* socket, const QByteArray& status, const QByteArray& body) {
+        socket->write("HTTP/1.1 " + status + "\r\nConnection: close\r\nContent-Length: " + QByteArray::number(body.size()) +
+                      "\r\n\r\n" + body);
+        socket->disconnectFromHost();
+    }
     void reply(QTcpSocket* socket, const QUrlQuery& query) {
         const QString format = query.queryItemValue("format");
         if (query.hasQueryItem("text")) name_ = query.queryItemValue("text");
@@ -70,9 +103,7 @@ class Database : public QTcpServer {
                 rows.append(QJsonObject{{"file", id}, {"formula", name_ == "all" || answer.quartz.contains(id.toInt()) ? "- O2 Si -" : "- O2 Ti -"}});
             body = QJsonDocument(rows).toJson();
         }
-        socket->write(QByteArray("HTTP/1.1 ") + (failing && format == "json" ? "500 Broken" : "200 OK") +
-                      "\r\nConnection: close\r\nContent-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" + body);
-        socket->disconnectFromHost();
+        send(socket, failing && format == "json" ? "500 Broken" : "200 OK", body);
     }
 };
 
@@ -91,7 +122,6 @@ bool soon(Condition condition) {
 class OnlineSearchMore : public QObject {
     Q_OBJECT
 
-    QTemporaryDir empty_;
     Database database_;
     std::unique_ptr<QQmlApplicationEngine> engine_;
     std::unique_ptr<QObject> window_;
@@ -123,28 +153,39 @@ class OnlineSearchMore : public QObject {
         QVERIFY(soon([&] { return !search_->loadingMore(); }));
         QTest::qWait(100);
     }
-    void open() {
+    void open(const QString& kind = QStringLiteral("structure"), const QString& source = QStringLiteral("cod")) {
         // fromValue(nullptr) makes the same value, but MSVC warns of the code in it that nullptr never reaches (C4702).
         const QVariant null = QVariant::fromMetaType(QMetaType::fromType<std::nullptr_t>());
-        QVERIFY(QMetaObject::invokeMethod(dialog_, "openFor", Q_ARG(QVariant, "structure"), Q_ARG(QVariant, null), Q_ARG(QVariant, false)));
+        QVERIFY(QMetaObject::invokeMethod(dialog_, "openFor", Q_ARG(QVariant, kind), Q_ARG(QVariant, null), Q_ARG(QVariant, false)));
         QVERIFY(soon([&] { return dialog_->property("opened").toBool(); }));
-        QCOMPARE(search_->sourceId(), QStringLiteral("cod"));
+        QCOMPARE(search_->sourceId(), source);
     }
 
-   private slots:
-    void initTestCase() {
-        qputenv("EDI_ONLINE_SOURCES", QStringLiteral("cod=http://127.0.0.1:%1;easydiffraction=%2")
-                                          .arg(database_.serverPort()).arg(QUrl::fromLocalFile(empty_.path()).toString()).toUtf8());
+    // A fresh window, which has read no list yet.
+    void makeWindow() {
+        window_.reset();
+        database_.release();
+        const int lists = database_.lists;
+        qputenv("EDI_ONLINE_SOURCES", QStringLiteral("cod=http://127.0.0.1:%1;easydiffraction=http://127.0.0.1:%1/collection")
+                                          .arg(database_.serverPort()).toUtf8());
         engine_ = std::make_unique<QQmlApplicationEngine>();
         edi_app::configure_engine(*engine_);
+        auto* const session = engine_->singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session != nullptr && session->createProject("search", {}));
         QQmlComponent component(engine_.get());
         component.setData("import QtQuick.Controls\nimport edi.app\n"
                           "ApplicationWindow { width: 1200; height: 900; visible: true; property alias dialog: online\n"
-                          "OnlineLoadDialog { id: online; lastSource: ({structure: 'cod'}) } }", QUrl());
+                          "OnlineLoadDialog { id: online; project: Session.project; lastSource: ({structure: 'cod'}) } }", QUrl());
         window_.reset(component.create());
         QVERIFY2(window_, qPrintable(component.errorString()));
         dialog_ = window_->property("dialog").value<QObject*>();
         search_ = dialog_->property("search").value<OnlineSearch*>();
+        QVERIFY(soon([&] { return database_.lists > lists; }));  // the app's own examples, from the same list
+    }
+
+   private slots:
+    void initTestCase() {
+        makeWindow();
         open();
     }
     void cleanupTestCase() {
@@ -210,6 +251,57 @@ class OnlineSearchMore : public QObject {
         table->setProperty("contentY", table->property("contentHeight").toDouble() - table->height());
         QVERIFY(soon([&] { return rows() > before; }));
         QVERIFY(count().endsWith(QStringLiteral(" loaded")) || rows() == 250);
+    }
+    // Search or Clear pressed while the collection's list still loads: Radiation and Technique become selectors once it
+    // is there, and what was typed stays.
+    void choicesComeAfterAnEarlyPress_data() {
+        QTest::addColumn<QString>("button");
+        QTest::addColumn<QVariantMap>("typed");
+        QTest::addColumn<QString>("shows");  // the Radiation selector
+        QTest::newRow("none") << QString() << QVariantMap{{"radiation", "neutron"}} << QStringLiteral("neutron");
+        QTest::newRow("search") << QStringLiteral("onlineLoad.search") << QVariantMap{{"radiation", "neutron"}} << QStringLiteral("neutron");
+        QTest::newRow("search, half a word") << QStringLiteral("onlineLoad.search") << QVariantMap{{"radiation", "neutr"}} << QStringLiteral("neutr");
+        QTest::newRow("search, refused") << QStringLiteral("onlineLoad.search") << QVariantMap{{"formula", "?"}, {"radiation", "neutron"}} << QStringLiteral("neutron");
+        QTest::newRow("clear") << QStringLiteral("onlineLoad.clear") << QVariantMap{{"radiation", "neutron"}} << QStringLiteral("Any radiation");
+    }
+    void choicesComeAfterAnEarlyPress() {
+        QFETCH(const QString, button);
+        QFETCH(const QVariantMap, typed);
+        QFETCH(const QString, shows);
+        makeWindow();
+        database_.holding = true;
+        open(QStringLiteral("data"), QStringLiteral("easydiffraction"));
+        QVERIFY(soon([&] { return database_.waiting() == 1; }));
+        dialog_->setProperty("values", typed);
+        QVERIFY(shown("onlineLoad.field.radiation") && shown("onlineLoad.field.technique"));
+        const int asked = database_.lists;
+        if (!button.isEmpty()) {
+            QVERIFY(QMetaObject::invokeMethod(item(button), "clicked"));
+            soon([&] { return database_.lists > asked && database_.waiting() == 1; });
+            QCOMPARE(database_.waiting(), 1);  // the list is never read twice at once
+        }
+        database_.release();
+        QVERIFY(soon([&] { return shown("onlineLoad.choice.radiation") && shown("onlineLoad.choice.technique"); }));
+        QVERIFY(!shown("onlineLoad.field.radiation") && !shown("onlineLoad.field.technique"));
+        QQuickItem* const radiation = item("onlineLoad.choice.radiation");
+        QCOMPARE(radiation->property("displayText").toString(), shows);
+        QVERIFY(database_.lists <= asked + 1);
+        if (button.endsWith("search") && !typed.contains("formula")) QVERIFY(soon([&] { return rows() == 1; }));
+        // A choice made then holds.
+        QVERIFY(QMetaObject::invokeMethod(radiation, "activated", Q_ARG(int, 1)));
+        QCOMPARE(radiation->property("displayText").toString(), QStringLiteral("neutron"));
+        QCOMPARE(dialog_->property("values").toMap().value("radiation").toString(), QStringLiteral("neutron"));
+    }
+    void choicesStayEmptyAfterClosing() {
+        makeWindow();
+        database_.holding = true;
+        open(QStringLiteral("data"), QStringLiteral("easydiffraction"));
+        QVERIFY(soon([&] { return database_.waiting() == 1; }));
+        QVERIFY(QMetaObject::invokeMethod(dialog_, "close"));
+        QVERIFY(soon([&] { return database_.waiting() == 0; }));
+        database_.release();
+        QTest::qWait(100);
+        QVERIFY(search_->fields()->optionsAt(search_->fields()->indexOfKey("radiation")).isEmpty());
     }
 };
 

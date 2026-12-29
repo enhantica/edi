@@ -357,6 +357,9 @@ private:
     std::vector<std::string> pending_ids_;
     int total_ = -1;
     bool loading_more_ = false;
+    // Whether the selectors offer the source's values. A Search or Clear stops prepare()'s request for them, and then
+    // sees to them itself.
+    bool choices_known_ = false;
     QString chunk_error_, chunk_base_;
     edi::online::Query chunk_rest_;
     QHash<QString, Remembered> memory_;  // per kind and source, the app session only

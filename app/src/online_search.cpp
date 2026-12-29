@@ -292,6 +292,7 @@ void OnlineSearch::refreshFields() {
 }
 
 void OnlineSearch::buildFields(const edi::online::Index* index) {
+    choices_known_ = index != nullptr;
     QStringList keys;
     if (source_id_ == web_source()) {
         fields_model_->assign({{QStringLiteral("address"), {}, field_hint(QStringLiteral("address")), {}}});
@@ -413,6 +414,7 @@ void OnlineSearch::search() {
         if (!query.elements.empty()) edi::online::element_list(query.elements);
     } catch (const std::exception& error) {
         fail(QString::fromUtf8(error.what()), false);
+        if (!choices_known_) prepare();
         return;
     }
     if (codService(base)) {
@@ -485,6 +487,7 @@ void OnlineSearch::search() {
             fail(error, unreachable);
             return;
         }
+        if (!choices_known_) buildFields(index);
         std::vector<edi::online::Entry> found;
         for (const edi::online::Entry* entry : edi::online::search(*index, kind_.toStdString(), query)) found.push_back(*entry);
         finish(std::move(found));
@@ -1252,6 +1255,7 @@ void OnlineSearch::clear() {
     memory_.remove(memoryKey());
     field_values_.clear();
     reset();
+    if (!choices_known_) prepare();
 }
 
 QStringList OnlineSearch::fieldKeys() const { return field_values_.keys(); }
