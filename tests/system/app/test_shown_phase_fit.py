@@ -833,7 +833,7 @@ def assert_terminal_undo(trace, marked, press, kept):
     assert (
         len(clicks) == 1
         and clicks[0]['path'] == TERMINAL_SITE
-        and re.fullmatch(r'parameters.free.d+', clicks[0]['control'])
+        and re.fullmatch(r'parameters\.free\.\d+', clicks[0]['control'])
         and clicks[0]['before'] is False
         and clicks[0]['after'] is True
         and [after for before, after in pairwise(free) if after != before]
