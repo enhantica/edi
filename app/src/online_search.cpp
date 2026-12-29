@@ -421,8 +421,8 @@ void OnlineSearch::search() {
         if (!query.formula.empty()) edi::online::hill_formula(query.formula);
         if (!query.elements.empty()) edi::online::element_list(query.elements);
     } catch (const std::exception& error) {
-        if (!choices_known_) prepare();  // before the message, whose reader may end the search
         fail(QString::fromUtf8(error.what()), false);
+        if (generation == generation_ && !choices_known_) prepare();  // a reader of the message may have ended it
         return;
     }
     if (codService(base)) {
@@ -1401,14 +1401,19 @@ void OnlineSearch::withIndex(const QStringList& bases, const std::function<void(
         return;
     }
     // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the lambda; the analyzer does not follow libc++'s release of it
-    fetchFrom(bases, QStringLiteral("index.json"), [this, key, done](const QByteArray& bytes, const QString& error, bool unreachable) {
+    fetchFrom(bases, QStringLiteral("index.json"), [this, key, done, asked = ++index_asked_](const QByteArray& bytes, const QString& error, bool unreachable) {
         if (!error.isEmpty()) {
             done(nullptr, error, unreachable);
             return;
         }
         try {
             auto index = std::make_shared<edi::online::Index>(edi::online::parse_index(bytes.toStdString()));
-            indexes_.insert(key, index);
+            if (int& read = index_read_[key]; asked > read) {
+                read = asked;
+                indexes_.insert(key, index);
+            } else if (const auto newer = indexes_.value(key)) {
+                index = newer;  // this reply was overtaken by that of a later request
+            }
             done(index.get(), {}, false);
         } catch (const std::exception& problem) {
             done(nullptr, QString::fromUtf8(problem.what()), false);

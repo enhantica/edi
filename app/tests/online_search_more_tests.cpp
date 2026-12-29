@@ -73,12 +73,16 @@ class Database : public QTcpServer {
     int waiting() const {
         return static_cast<int>(std::count_if(held_.begin(), held_.end(), [](const Held& held) { return held.waits(); }));
     }
+    // Answers the one that has waited longest, or the newest, with an entry of this radiation.
+    void answer(bool newest, const QByteArray& radiation) {
+        const Held held = newest ? held_.takeLast() : held_.takeFirst();
+        send(held.socket, "200 OK", list(radiation));
+    }
     void release() {
         holding = false;
         for (const Held& held : std::exchange(held_, {}))
             if (held.waits())
-                send(held.socket, "200 OK", QByteArray(R"({"schema": "edi-data-index/1", "entries": [{"id": "one", "kind": "data", "name": "One", "radiation": "RADIATION",
-                    "technique": "constant wavelength", "files": [{"path": "data/one.xye", "format": "xye", "bytes": 5, "sha256": ""}]}]})").replace("RADIATION", held.radiation));
+                send(held.socket, "200 OK", list(held.radiation));
     }
 
    private:
@@ -89,6 +93,10 @@ class Database : public QTcpServer {
     };
     QString name_;
     QList<Held> held_;
+    static QByteArray list(const QByteArray& radiation) {
+        return QByteArray(R"({"schema": "edi-data-index/1", "entries": [{"id": "one", "kind": "data", "name": "One", "radiation": "RADIATION",
+            "technique": "constant wavelength", "files": [{"path": "data/one.xye", "format": "xye", "bytes": 5, "sha256": ""}]}]})").replace("RADIATION", radiation);
+    }
     static void send(QTcpSocket* socket, const QByteArray& status, const QByteArray& body) {
         socket->write("HTTP/1.1 " + status + "\r\nConnection: close\r\nContent-Length: " + QByteArray::number(body.size()) +
                       "\r\n\r\n" + body);
@@ -357,13 +365,15 @@ class OnlineSearchMore : public QObject {
         QVERIFY(soon([&] { return database_.waiting() == 1; }));
         dialog_->setProperty("values", typed);
         bool ended = false;
+        QObject here;  // the connections end with this test
         const auto end = [&] {
             if (std::exchange(ended, true)) return;
             search_->reset();
         };
-        if (!typed.isEmpty()) connect(search_, &OnlineSearch::messageChanged, search_, [&, end] { if (!search_->message().isEmpty()) end(); });
-        else if (button.endsWith("clear")) connect(search_, &OnlineSearch::searchedChanged, search_, end);
-        else connect(search_, &OnlineSearch::fieldsChanged, search_, end);
+        if (!typed.isEmpty()) connect(search_, &OnlineSearch::messageChanged, &here, [&, end] { if (!search_->message().isEmpty()) end(); });
+        else if (button.endsWith("clear")) connect(search_, &OnlineSearch::searchedChanged, &here, end);
+        else connect(search_, &OnlineSearch::fieldsChanged, &here, end);
+        const int asked = database_.lists;
         QVERIFY(QMetaObject::invokeMethod(item(button), "clicked"));
         if (!ended) QVERIFY(soon([&] { return database_.waiting() == 1; }));
         database_.release();
@@ -372,6 +382,26 @@ class OnlineSearchMore : public QObject {
         QVERIFY(!search_->busy() && !search_->searched());
         QCOMPARE(rows(), 0);
         if (button.endsWith("clear") || !typed.isEmpty()) QVERIFY(!shown("onlineLoad.choice.radiation"));
+        if (!typed.isEmpty()) QCOMPARE(database_.lists, asked);  // the refusal comes first, so nothing is asked for it
+    }
+    // Two requests for one list whose replies arrive the other way round: the later request's stays.
+    void theLaterListStays() {
+        makeWindow();
+        database_.holding = true;
+        open(QStringLiteral("data"), QStringLiteral("easydiffraction"));
+        QVERIFY(soon([&] { return database_.waiting() == 1; }));
+        search_->prepare();
+        QVERIFY(soon([&] { return database_.waiting() == 2; }));
+        const auto radiations = [&] { return search_->fields()->optionsAt(search_->fields()->indexOfKey("radiation")); };
+        database_.answer(true, "x-ray");
+        QVERIFY(soon([&] { return radiations() == QStringList("x-ray"); }));
+        QSignalSpy again(search_, &OnlineSearch::fieldsChanged);
+        database_.answer(false, "neutron");
+        QVERIFY(soon([&] { return !again.isEmpty(); }));
+        QCOMPARE(radiations(), QStringList("x-ray"));
+        search_->reset();
+        QVERIFY(QMetaObject::invokeMethod(dialog_, "runSearch"));
+        QCOMPARE(radiations(), QStringList("x-ray"));
     }
 };
 

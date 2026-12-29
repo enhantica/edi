@@ -347,6 +347,8 @@ private:
     // The requests of the current generation; a new one stops them (nextGeneration).
     std::shared_ptr<FetchStop> stop_ = std::make_shared<FetchStop>();
     QHash<QString, std::shared_ptr<edi::online::Index>> indexes_;
+    int index_asked_ = 0;             // the requests for an index so far
+    QHash<QString, int> index_read_;  // which of them each index came from
     struct Remembered {
         QHash<QString, QString> fields;
         std::vector<edi::online::Entry> entries;
