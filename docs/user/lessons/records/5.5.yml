@@ -94,7 +94,7 @@ steps:
     target: examples.search
     check: examples-search:pd-neut-cwl_nio-d20_synthetic
   - title: Open the NiO example
-    text: 'Click **NiO [C_c2/c] · D20 @ ILL, simulated** to open it: NiO with its magnetic model and a pattern calculated
+    text: 'Click **NiO [C_c2/c] · simulated** to open it: NiO with its magnetic model and a pattern calculated
       for D20. Its magnetic group is of type IV: some of its translations also reverse the moments.'
     page: project
     target: examples.open.pd-neut-cwl_nio-d20_synthetic
