@@ -16996,7 +16996,7 @@ owner = "slot D"
 reason = "Shown Create blocks the GUI while typing the long multiline Description, so the pending inspect command cannot reply."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:236"
-message_contains = "tests/system/py/test_e11_t5_dev_native_integration.py:4606:"
+message_contains = "Shown Create Description inspect deadline with 0 bytes received and the app still running"
 issue = "pending-shown-description-gui-stall"
 
 [[test]]
