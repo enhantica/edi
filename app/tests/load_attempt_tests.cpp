@@ -1526,19 +1526,17 @@ private slots:
             QCOMPARE(strain.size(), 3);
             for (const int edge : strain) QVERIFY2(std::ranges::any_of(six, [&](int one) { return std::abs(one - edge) <= 1; }), qPrintable(QString::number(edge)));
         }
-        // Values a fit left, the whole text at the normal sidebar and at the minimum: V and the third time-of-flight width have
-        // room for one digit only once the gap before their unit gave way.
+        // Values a fit left, the whole text at the normal sidebar and at the minimum: V has room for
+        // one digit only once the gap before its unit gave way, the third time-of-flight width stands two to a row there.
         struct Case { const char* field; double value; std::array<const char*, 2> shown; };
         QList<Case> cases;
-        if (stephens) cases = {{"microstructure.%1.strain.S400", 3.452e-10, {"3.452×10⁻¹⁰", "3.452×10⁻¹⁰"}}, {"instrument_profile.broad_gauss_v", -1.234567e-12, {"-1×10⁻¹²", nullptr}}};
-        if (project.contains("lamn-pol-str")) cases = {{"instrument_profile.broad_gauss_sigma_2", -1.234567e-12, {nullptr, "-1×10⁻¹²"}}};
+        if (stephens) cases = {{"microstructure.LaMnO3.strain.S400", 3.452e-10, {"3.452×10⁻¹⁰", "3.452×10⁻¹⁰"}}, {"instrument_profile.broad_gauss_v", -1.234567e-12, {"-1×10⁻¹²", nullptr}}};
+        if (project.contains("lamn-pol-str")) cases = {{"instrument_profile.broad_gauss_sigma_2", -1.234567e-12, {"-1.234567e-12", "-1.234567e-12"}}};
         for (const Case& one : cases) {
             QQuickItem* field = nullptr;
             for (QQuickItem* const each : fields())
-                if (one.field == QLatin1String("microstructure.%1.strain.S400") ? each->objectName().contains(".strain.") && each->property("label").toString() == QStringLiteral("S₄₀₀") : each->objectName() == QLatin1String(one.field)) field = each;
-            QStringList names;
-            for (const QQuickItem* const each : fields()) names.append(each->objectName() + u'=' + each->property("label").toString());
-            QVERIFY2(field, qPrintable(QString::fromUtf8(one.field) + u' ' + names.join(u' ')));
+                if (each->objectName() == QLatin1String(one.field)) field = each;
+            QVERIFY2(field, one.field);
             auto* item = field->property("item").value<ParameterItem*>();
             const auto rests = [&] { return session->project()->readyForEdit() && !session->project()->calculating(); };
             QTRY_VERIFY_WITH_TIMEOUT(rests(), 60000);
@@ -1565,6 +1563,8 @@ private slots:
         for (const auto& [chosen, options] : {std::pair{"strainModel", "strainModelOptions"}, std::pair{"sizeModel", "sizeModelOptions"}, std::pair{"extinctionType", "extinctionTypeOptions"},
                                               std::pair{"absorptionType", "absorptionTypeOptions"}, std::pair{"surfaceRoughnessType", "surfaceRoughnessTypeOptions"}, std::pair{"peakType", "peakTypeOptions"}}) {
             auto* list = experiment->property(options).value<OptionListModel*>();
+            // A single crystal has no peak profile and shows no group of it.
+            if (const QString model = QLatin1String(chosen); project.startsWith("sc-") && (model == "strainModel" || model == "sizeModel" || model == "peakType")) continue;
             for (int row = 0; list != nullptr && row < list->property("count").toInt(); ++row) {
                 if (!list->isEnabled(list->tokenAt(row))) continue;
                 const QString token = list->tokenAt(row);
