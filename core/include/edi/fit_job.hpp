@@ -256,6 +256,9 @@ class FitJob {
     const std::set<std::string>* sequence_free() const;
     // What its next fit starts from; none while a fit runs and once no fit is left.
     std::optional<FitSequenceInputs> sequence_inputs() const;
+    std::optional<FitSequenceStageOutcome> sequence_open_row() const;  // FitSequenceRun::open_row
+    /// The report of a sequence given up between two of its fits, with every fit that ended; null when none did.
+    std::shared_ptr<FitSequenceReport> sequence_left_report() const;
     // The Undo step that takes the live project back once a fit has ended and the next one starts from before it: to the
     // accepted values, or to the start's where everything selected is tried again. Given once for each fit, however often
     // it is asked for; a value the next fit holds is not in it (sequence_values). Only fields still the sequence's go back. A fit

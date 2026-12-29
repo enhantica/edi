@@ -1756,6 +1756,7 @@ struct AssistantViewModel::State {
 #ifndef __EMSCRIPTEN__
     void history_for_session(const QString& thread) noexcept {
         if(thread==history_session)return;
+        ++conversation;
         const QPointer<AssistantViewModel> receiver(&owner);const auto proof=file_projection();
         try {
             (void)queue_history(history); // Preserve the previous cache under its actual owner.
@@ -4778,8 +4779,11 @@ struct AssistantViewModel::State {
         QList<QPointer<QObject>> told_dialogs;
         quint64 breaks = 0;     // shown_clock.changes() when the step under way, or its pointer, last set off
         QPointer<ProjectViewModel> project;  // holds Save until the sequence's last cleanup; notes its writes
+        quint64 conversation = 0;  // the chat it was started in: a later one is told nothing of it
+        std::shared_ptr<edi::FitSequenceReport> left;  // given up between two fits: its report, told after the cleanup
     };
     std::shared_ptr<VisibleSequence> visible_sequence;
+    quint64 conversation = 0;  // one more with every new chat, and with every other session shown in it
     // A run_fit that ended without an accepted fit, held while its trial goes back with a click on Undo.
     struct TrialUndo {
         std::shared_ptr<NativeRecord> record;
@@ -5483,7 +5487,7 @@ struct AssistantViewModel::State {
         if (told) return;
         const QPointer<AssistantViewModel> receiver(&owner);
         QMetaObject::invokeMethod(&owner, [this, receiver, run] {
-            if (!receiver || receiver->state_.get() != this || visible_sequence != run) return;
+            if (!receiver || receiver->state_.get() != this || visible_sequence != run || run->conversation != conversation) return;
             const auto line = QObject::tr("The fit goes on when the open dialog is closed");
             (void)generic_present(public_row(QStringLiteral("activity"), line,
                 {{"type", QStringLiteral("fitSequenceStage")}, {"caption", line}}, QStringLiteral("completed")));
@@ -11268,6 +11272,26 @@ struct AssistantViewModel::State {
         facts["notes"] = notes;
         facts["steps"] = steps;
     }
+    // The report of an Auto fit in the call's result and as a card in the chat.
+    void sequence_report_card(Object& result, const edi::FitSequenceReport& sequence, bool adopted) {
+        auto facts = QJsonDocument::fromJson(QByteArray::fromStdString(edi::fit_sequence_report_json(sequence))).object();
+        if (const edi::Project* fitted = project->assistantProject()) add_notes_and_steps(facts, *fitted, sequence);
+        result["report"] = facts;
+        result["report_table"] = QString::fromStdString(edi::fit_sequence_report_text(sequence));
+        // The chat shows the same numbers as tables, after the steps.
+        if (const auto* registry = widget_parameter_registry(); registry && !sequence.stages.empty()) {
+            const auto caption = QObject::tr("Fit report");
+            const auto stopped = sequence.status == "cancelled" ? QObject::tr("Auto fit was stopped before its end.") + QStringLiteral("\n\n") : QString();
+            result["report_tables"] = stopped + FitViewModel::stagedTables(sequence, registry->items());
+            // Only a fit the project took has values on the Report page.
+            if (adopted && sequence.result)
+                result["result_key"] = FitViewModel::resultKeyOf(project->assistantProject()->fit_result);
+            result["report_shown"] = generic_present(public_row(QStringLiteral("activity"), caption,
+                {{"type", "fitSequenceReport"}, {"caption", caption}, {"report_tables", result.value("report_tables")}, {"result_key", result.value("result_key")}},
+                // A run that kept a value without a physical meaning did not complete.
+                QString::fromLatin1(sequence.status == "not_physical" ? "failed" : "completed")), false);
+        }
+    }
     void native_fit_finished(const edi::FitReport& report, bool presented, const NativeCall& original) noexcept {
         const auto completion_scope = native_settlement_scope(original);
         const QPointer<AssistantViewModel> receiver(&owner);
@@ -11320,23 +11344,8 @@ struct AssistantViewModel::State {
             if (!report.refusal.empty()) result["message"] = bounded_error(QString::fromStdString(report.refusal));
             // The standard sequence's report, numbers from the fit records, the same for every provider (ADR-0124).
             if (report.sequence) {
-                auto facts = QJsonDocument::fromJson(QByteArray::fromStdString(edi::fit_sequence_report_json(*report.sequence))).object();
-                if (const edi::Project* fitted = project->assistantProject()) add_notes_and_steps(facts, *fitted, *report.sequence);
-                result["report"] = facts;
-                result["report_table"] = QString::fromStdString(edi::fit_sequence_report_text(*report.sequence));
-                // The chat shows the same numbers as tables, after the steps.
-                if (const auto* registry = widget_parameter_registry(); registry && !report.sequence->stages.empty()) {
-                    const auto caption = QObject::tr("Fit report");
-                    result["report_tables"] = FitViewModel::stagedTables(*report.sequence, registry->items());
-                    // Only a fit the project took has values on the Report page.
-                    if (adopted && report.sequence->result)
-                        result["result_key"] = FitViewModel::resultKeyOf(project->assistantProject()->fit_result);
-                    result["report_shown"] = generic_present(public_row(QStringLiteral("activity"), caption,
-                        {{"type", "fitSequenceReport"}, {"caption", caption}, {"report_tables", result.value("report_tables")}, {"result_key", result.value("result_key")}},
-                        // A run that kept a value without a physical meaning did not complete.
-                        QString::fromLatin1(report.sequence->status == "not_physical" ? "failed" : "completed")), false);
-                    if (!original_call()) return;
-                }
+                sequence_report_card(result, *report.sequence, adopted);
+                if (!original_call()) return;
             }
             // A stopped fit's partial result is not accepted, so no fit details describe it.
             if(!report.scan && !report.sequence && presented && report.adopted() && report.result && report.status!=edi::FitStatus::CANCELLED)
@@ -12147,6 +12156,7 @@ struct AssistantViewModel::State {
             return receiver && receiver->state_.get() == this && shown_fit_gate(false) == ShownGate::Wait;
         });
         run->project = project;
+        run->conversation = conversation;
         project->openShownFit([this, receiver, weak = std::weak_ptr<VisibleSequence>(run)] {
             const auto held = weak.lock();
             if (receiver && receiver->state_.get() == this && held) visible_sequence_edited(held);
@@ -12497,10 +12507,11 @@ struct AssistantViewModel::State {
             if (!receiver || receiver->state_.get() != this || visible_sequence != run) return;
             if (!native_call || native_call->record != run->record) {
                 // The call retired between steps: the open sequence goes with it, and so do its writes.
+                visible_sequence_tell_open(run);
                 if (run->fit) run->fit->abandonStagedSequence();
                 visible_sequence.reset();
                 // Once the project takes edits again, as every other ending's cleanup.
-                try { visible_sequence_restore_then(run, [](bool) {}); } catch (...) { (void)visible_sequence_rollback(run); }
+                try { visible_sequence_restore_then(run, [this, run](bool) { Object told; visible_sequence_report_left(run, told); }); } catch (...) { (void)visible_sequence_rollback(run); }
                 return;
             }
             try {
@@ -12534,15 +12545,17 @@ struct AssistantViewModel::State {
             run->stays = run->phase == VisibleSequence::Phase::Undo && visible_sequence_may_stay(run);
             const bool rejected = run->fit && run->fit->stagedRejected();
             run->phase = VisibleSequence::Phase::Final;
+            visible_sequence_tell_open(run);
             if (run->fit && !run->stays) run->fit->abandonStagedSequence();
             if (visible_sequence == run) visible_sequence.reset();
             if (native_fit == run->fit) native_fit.clear();  // its last step may have failed to start
             const auto record = run->record;
             visible_sequence_restore_then(run, [this, run, record, reason, rejected](bool restored) {
-                if (!native_call || native_call->record != record) return;
                 try {
-                    auto said = reason.isEmpty() ? QStringLiteral("A visible step of Auto fit did not complete") : reason;
                     Object outcome{{"status", "refused"}, {"stages", run->stages}, {"restored", restored}};
+                    visible_sequence_report_left(run, outcome);
+                    if (!native_call || native_call->record != record) return;
+                    auto said = reason.isEmpty() ? QStringLiteral("A visible step of Auto fit did not complete") : reason;
                     if (run->stays) {
                         if (!said.endsWith(QLatin1Char('.'))) said += QLatin1Char('.');
                         said += QLatin1Char(' ') + (rejected ? QObject::tr("The rejected trial is still on the project.")
@@ -12765,6 +12778,19 @@ struct AssistantViewModel::State {
         run->waits = 0;
         visible_sequence_later(run, [this, run] { visible_sequence_next(run); });
     }
+    // A group given up between two of its fits while its project stays open: those that were shown have their steps too.
+    void visible_sequence_tell_open(const std::shared_ptr<VisibleSequence>& run) {
+        if (!run->fit || run->project != project) return;
+        run->left = run->fit->stagedLeftReport();
+        if (const auto row = run->fit->stagedOpenRow()) visible_sequence_tell(run, *row);
+    }
+    // And its report, as at any other end, once the values are back.
+    void visible_sequence_report_left(const std::shared_ptr<VisibleSequence>& run, Object& outcome) {
+        const auto left = std::exchange(run->left, nullptr);
+        if (!left || !project || run->project != project || run->conversation != conversation) return;
+        left->project_restored = !run->stays;
+        sequence_report_card(outcome, *left, false);
+    }
     // One chat step per played stage and closing fit, as the user saw it run.
     void visible_sequence_tell(const std::shared_ptr<VisibleSequence>& run, const edi::FitSequenceStageOutcome& outcome) {
         QJsonArray tried, kept, held;
@@ -12779,7 +12805,7 @@ struct AssistantViewModel::State {
         if (std::any_of(run->plan->stages.begin(), run->plan->stages.end(), [&](const auto& stage) { return stage.name == outcome.name; }))
             run->stages.append(row);
         // A skipped stage frees nothing and is not played, so it has no step of its own; a stage of two clicks has two.
-        if (!outcome.is_step()) return;
+        if (!outcome.is_step() || run->conversation != conversation) return;
         const auto* registry = widget_parameter_registry();
         const auto clicks = FitViewModel::stagedClicks(++run->told, outcome, registry ? registry->items() : QList<ParameterItem*>{});
         for (const auto& click : clicks) {
@@ -17539,6 +17565,7 @@ struct AssistantViewModel::State {
         clear_scope = std::move(remaining); generic_context_reuse = false;
         generic_clear_reports();
         generic_context_retention_pending = false; generic_context_retention_error.clear();
+        ++conversation;
         emit owner.conversationRetired();
         if (!publication.input_current()) return;
         emit owner.workReportReceiptChanged();
@@ -22200,6 +22227,7 @@ struct AssistantViewModel::State {
         // including after acknowledgement. Rebinding cannot erase that proof.
 #endif
         if (!current()) return false;
+        if(!keepConversation)++conversation;
         if(!keepConversation)emit owner.conversationRetired(); // Unrelated replacement still retires the conversation scope.
         if (!current()) return false;
         emit owner.workReportReceiptChanged();

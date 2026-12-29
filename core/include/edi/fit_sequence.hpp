@@ -81,7 +81,7 @@ FitSequencePlan plan_fit_sequence(Project& project, const FitSequenceOptions& op
 
 /// One fit of a stage, in the order they ran.
 struct FitSequenceFit {
-    std::string kind;  ///< `first` or `retry`
+    std::string kind;  ///< `first`, `retry`, or `scales` for a fit of these alone that gave none
     std::string reason{};  ///< why it was not kept; empty for the one that was
     double chi_square = std::numeric_limits<double>::quiet_NaN();  ///< reduced chi-square
     std::optional<double> rwp{};
@@ -255,7 +255,7 @@ std::string fit_sequence_missing_data(const Project& project, const FitSequenceO
 /// What one fit of the sequence starts from: the values, the relations and the parameters it varies.
 struct FitSequenceInputs {
     std::string name;                  ///< its group, or `first_fit`, `everything` or `weak_terms`
-    std::string kind;                  ///< `first` or `retry`
+    std::string kind;                  ///< `first`, `retry`, or `scales`: a fit of these alone, to begin the next from
     std::string mode;                  ///< `single`, `joint` or `independent`
     std::vector<std::string> experiments;  ///< those it fits
     std::set<std::string> free;        ///< paths, those earlier stages keep free included, a tied one left out
@@ -306,6 +306,8 @@ public:
     /// Runs that one fit and goes on to the next, across the groups to the end. Returns the outcomes of
     /// what ended with it; none when the same stage has another fit to run.
     std::vector<FitSequenceStageOutcome> run_fit(Project& project, const FitSequenceCallbacks& callbacks = {});
+    /// The group it waits in, when that has made a fit already: its row, for a caller that gives the run up here.
+    std::optional<FitSequenceStageOutcome> open_row() const;
     /// Whose fit the run waits before; empty when none.
     std::string next_name() const;
     /// The last fit's result, kept or not; null when it gave none.
@@ -314,8 +316,8 @@ public:
     bool rejected() const;
     /// Whether the next fit goes on from that result, with something held.
     bool intermediate() const;
-    /// The result of the fit before that one, when the next fit goes on from it as the last one cost too much: where an
-    /// Undo of the last one goes. Null otherwise.
+    /// Where an Undo of the last fit goes when that is not the accepted state: to the fit before it, when the next one goes
+    /// on from that as the last one cost too much, or to the click of a fit of the scales. Null otherwise.
     std::shared_ptr<const Project> returns() const;
 
 private:
