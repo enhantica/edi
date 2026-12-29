@@ -4582,6 +4582,14 @@ private slots:
         openInfo("appBar.tab.structure", "group.structures");
         expand("group.expanded_atom_site");
         QTRY_VERIFY2_WITH_TIMEOUT(wholeNumbers({"fract_z.7"}, &problem), qPrintable(problem), 20000);
+        // The sideways bar stands only while the columns pass the table: narrower, and gone in the wide window again.
+        QTRY_VERIFY_WITH_TIMEOUT(take(atoms, shown("generated.expanded_atom_site.list")), 20000);
+        window->resize(913, wide.height());
+        QTRY_VERIFY_WITH_TIMEOUT(atoms->width() < 440, 20000);
+        QTRY_VERIFY2_WITH_TIMEOUT(wholeNumbers({"fract_z.7"}, &problem), qPrintable(problem), 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(barFollowsColumns(atoms), 5000);
+        window->resize(wide);
+        QTRY_VERIFY_WITH_TIMEOUT(atoms->width() >= before && !atoms->property("scrollsSideways").toBool() && barFollowsColumns(atoms), 20000);
     }
     // A table the app makes reserves each parameter's column for a full value with its uncertainty, by its kind: the values
     // of a fit and an edit move no column and none is cut. Where the room is too little a value is drawn smaller, whole.

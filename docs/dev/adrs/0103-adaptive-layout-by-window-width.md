@@ -111,8 +111,8 @@ built from it was accepted on 2026-11-21.
      kind are equal to the pixel (ADP 11 = 22 = 33 = 12 = 13 = 23). The typical value counts with its sign, its power of
      ten and the mark after it, in the bold of a free value: a displacement's is -0.00026 or -9.0×10⁻⁵. Its columns
      narrow no further than the shortest whole form, -9×10⁻¹¹ without the mark, and Change holds −2×10¹⁰%.
-     In a table that narrows and then scrolls sideways (Atom sites, Atomic displacement) that limit comes from its own
-     numbers: the widest of their shortest whole forms (`DataTable.columnNumbers`) or of the titles, one for a kind, whose
+     In a table that narrows and then scrolls sideways (Atom sites, Atomic displacement, Atoms in the cell) that limit
+     comes from its own numbers: the widest of their shortest whole forms (`DataTable.columnNumbers`) or of the titles, one for a kind, whose
      columns stay equal. Kinds with room to spare give it first, and the table scrolls only when the limits together pass
      the panel. The limits are held: another model sets them afresh, and after that a kind only gains, when a number no
      longer fits it, and only at rest, a second after the last change with no field in use, no slider held, no calculation
@@ -151,10 +151,6 @@ built from it was accepted on 2026-11-21.
      digits times a power of ten, then one digit, in a table as in a row of fields; a click shows all, or hovering where
      there is none to click
      ([ADR-0017](0017-app-gui-design.md) §21).
-     Where a displacement stands beside other numbers (Atoms in the cell), the number columns narrow in steps, by their
-     kind and never by their values: the numbers to the room of 0.005 and the displacement to that of -0.005, then the
-     numbers to 0.05, then the displacement to 0.005, which it keeps. No step goes below a column's floor (T5) or its
-     title.
    - **T9** Headers show their whole text, start with a capital letter and align as their content (numbers right, text
      left, controls centred) ± 1 px.
    - **T10** Text a user gave elides in its middle only when its column is at its minimum, keeping at least 10
@@ -165,14 +161,14 @@ built from it was accepted on 2026-11-21.
 
    Only the Analysis parameter table (Change, Max, Min, Start, then the unit) and the results of Load online (decision
    2) drop columns, whole ones by their priority; every other table keeps its columns, each number column as wide as its widest value at the table's font
-   size, so a number is shortened only if it must (the owner, 2026-12-12). A table never scrolls sideways, with five
+   size, so a number is shortened only if it must (the owner, 2026-12-12). A table never scrolls sideways, with six
    exceptions: Measured data, where every linked structure adds a column, scrolls sideways once its columns at their
    titles' widths pass the panel, its row numbers kept in view (the owner, 2026-11-30, a measured-data display fix);
    and the single-crystal Reflections table the same way, whose ten columns otherwise cut its last three at a 1280
    pixel window (rule 1 below outranks the fit); and the powder Reflections table on Info, whose size and strain
    columns pass the panel at the default sidebar width (the owner, 2026-12-12); and Atomic displacement, once its seven
    number columns are at the shortest whole form of their own numbers and still pass the panel: its
-   row number and atom stay in view; and Atom sites the same way. The scrolling of these two is
+   row number and atom stay in view; and Atom sites and Atoms in the cell the same way. The scrolling of these three is
    our decision under the owner's table rules, for a number that fits in no other way (rule 1 below); the owner's words
    (2026-12-29) are that a mark gives way and a number stays whole. Both Reflections
    tables keep the Miller indices in view beside the row numbers. A column even partly under the kept ones is
@@ -184,7 +180,7 @@ built from it was accepted on 2026-11-21.
    (4) where the spare goes; (5) breathing room.
 
    **Never:** a number or header cut or ending in "…"; N1 a fixed label cut; N2 text under a combo arrow or another control;
-   N3 two sibling controls overlapping; N4 a sideways scroll bar in the sidebar (but the five tables above); N5 a vertical
+   N3 two sibling controls overlapping; N4 a sideways scroll bar in the sidebar (but the six tables above); N5 a vertical
    scroll bar with nothing to scroll; N6 a sidebar or column width change after a project is shown; N7 a table growing row by
    row; N8 a cell drawn at another column's x; N9 a unit in bold; N10 a header repeating its group's title.
 

@@ -7438,30 +7438,6 @@ void tableKindFloors(const PanelUsageFrame& f, const std::vector<double>& column
         }
     }
 }
-// Where displacements stand beside other numbers, the number columns narrow in steps, each to a width that still holds a
-// short form of a small value before any goes below it: 0.005 in a number and -0.005 in a displacement, then 0.05 in a
-// number, then 0.005 in a displacement, which keeps it while the numbers go down to `least`. No step goes below `least`:
-// the column's title, its longest text (columnSamples) and its kind's floor.
-void tableNarrowInSteps(const PanelUsageFrame& f, std::vector<double>& widths, const std::vector<bool>& numbers, double room, const std::vector<double>& least,
-                        const QJSValue& types, const QString& fallback, int filler) {
-    std::vector<bool> displacements(numbers.size(), false);
-    for (std::size_t index = 0; index < numbers.size(); ++index)
-        displacements[index] = numbers[index] && tableColumnType(types, fallback, index) == QLatin1String("displacement");
-    if (displacements == numbers || std::find(displacements.cbegin(), displacements.cend(), true) == displacements.cend()) return;
-    const double margins = 2 * assistantContextField(f, "AppSizes", "tableCellMargin").toNumber() - 1;
-    const auto holding = [&](const QString& text) { return projectInvoke(f, "metrics", "advanceWidth", {QJSValue(text)}).toNumber() + margins; };
-    const double small = holding(QStringLiteral("0.005")), negative = holding(QStringLiteral("-0.005")), shorter = holding(QStringLiteral("0.05"));
-    for (const auto& [number, displacement] : {std::pair(small, negative), std::pair(shorter, negative), std::pair(shorter, small), std::pair(0.0, small)}) {
-        std::vector<double> floors(least);
-        for (std::size_t index = 0; index < floors.size(); ++index)
-            floors[index] = std::max(least[index], displacements[index] ? displacement : number);
-        const std::vector<double> before(widths);
-        tighten_numbers(widths, numbers, room, floors, filler);
-        // Whole pixels never take a column below the width of its step.
-        for (std::size_t index = 0; index < widths.size(); ++index)
-            if (numbers[index]) widths[index] = std::max(widths[index], std::min(before[index], floors[index]));
-    }
-}
 // The spacings between the columns that take width: a column held at almost nothing (0.001) has its cells hidden,
 // and a row places no spacing beside a hidden cell.
 double tableShownGaps(const std::vector<double>& columns) {
@@ -7659,8 +7635,6 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
         widths[index] = capped(roomy ? std::ceil(text + margin) : std::floor(text + margin), index, std::max(cap, minimumOf(index))) + (spreads ? std::floor(spread) : 0);
     }
     tableGiveSpare(widths, fits, fitted, fillerIndex, count, margin, width, spacing, gaps, rowPadding);
-    if (!panelUsageTruth(panelUsageContextRead(f, "scrollsInSidebar")))
-        tableNarrowInSteps(f, widths, numberColumns, width - spacing * gaps - rowPadding * 2, numberFloors, types, fallback, fillerIndex);
     // A flexible column at its floor beside fixed numbers too wide for the row: the numbers narrow first.
     if (!panelUsageTruth(panelUsageContextRead(f, "scrollsInSidebar")) || panelUsageTruth(panelUsageContextRead(f, "narrowsFirst")))
         tighten_numbers(widths, numberColumns, width - spacing * gaps - rowPadding * 2, numberFloors, fillerIndex);
