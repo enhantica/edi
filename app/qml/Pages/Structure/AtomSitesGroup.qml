@@ -98,7 +98,8 @@ Column {
         // coordinates, occupancy and B numbers.
         // Its columns by kind (the shared column model, DataTable.columnKinds; ADR-0103 decision 4).
         readonly property real typeWidth: Math.ceil(widestType.implicitWidth + 2 * AppSizes.tableCellMargin)
-        columnKinds: ["index", "name", typeWidth, "value", "value", "value", "short", "value", "control"]
+        columnKinds: ["index", "name", typeWidth, "value", "value", "value", "code", "value", "control"]
+        codeArrowRoom: group.sites !== null && group.sites.wyckoffLabels.length > 0 && !group.hasModeRows ? AppSizes.listArrowRoom : 0
         // Narrowed to a small number's shortest whole form, it scrolls sideways, the row number and the label kept in view
         // (edi ADR-0103, as Atomic displacement).
         scrollsInSidebar: true
@@ -140,7 +141,7 @@ Column {
                 uid: "atom_site.fract_z"
             }
             HeaderLabel {
-                horizontalAlignment: Text.AlignHCenter
+                horizontalAlignment: Text.AlignRight
                 uid: "atom_site.wyckoff_letter"
             }
             HeaderLabel {
@@ -250,7 +251,7 @@ Column {
                 SearchableComboBox {
                     readonly property int letterIndex: group.sites ? group.sites.wyckoffLetters.indexOf(row.wyckoffLetter) : -1
 
-                    horizontalAlignment: Text.AlignLeft
+                    horizontalAlignment: Text.AlignRight
                     objectName: `atomSite.wyckoffLetter.${row.index}`
                     // Set by the modes: shown, not chosen here.
                     readOnly: group.hasModeRows
@@ -270,7 +271,7 @@ Column {
                     objectName: `atomSite.wyckoffText.${row.index}`
                     visible: !wyckoffCell.listed
                     anchors.verticalCenter: parent.verticalCenter
-                    horizontalAlignment: Text.AlignLeft
+                    horizontalAlignment: Text.AlignRight
                     text: row.wyckoffLetter
                 }
             }
