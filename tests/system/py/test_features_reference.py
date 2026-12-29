@@ -83,6 +83,49 @@ def expect_status(page, cell, status, description):
     assert actual == [legend[status]['mark']], description + ' must be marked ' + status
 
 
+MISSING_STATE = (
+    r'missing|unfinished|pending|planned|incomplete|unavailable|unsupported|'
+    r'not (?:yet )?(?:implemented|available|supported|complete)'
+)
+LIMITATION = re.compile(
+    rf'\b(?:{MISSING_STATE}|todo|only|without|lacks?|does not|limited to|'
+    r'drops?|omits?|loses?|lost|cannot|but not|not in|'
+    r'no(?!\s+(?:(?:known|major|other)\s+)?(?:problems?|issues?|concerns?)\b))\b'
+)
+MISSING_PREDICATE = re.compile(rf'\b(?:is|are|remains?)\s+(?:{MISSING_STATE})\b')
+GENERIC_LIMITATION_WORD = re.compile(
+    r'a|actions?|all|an|and|any|are|as|available|basic|be|but|can|cannot|capabilit(?:y|ies)|'
+    r'certain|completed?|concerns?|currently|details?|do|does|done|else|features?|for|full|fully|'
+    r'function(?:s|ality)?|further|general|has|have|implemented|implementation|in|incomplete|'
+    r'is|issues?|it|items?|its|known|lacks?|limited|limitations?|major|missing|more|no|not|of|on|'
+    r'only|operations?|options?|or|other|outputs?|partial|parts?|pending|planned|problems?|process|'
+    r'remains?|routes?|settings?|some|something|steps?|still|support(?:ed)?|that|the|their|these|'
+    r'things?|this|those|to|todo|unavailable|unfinished|unsupported|used?|was|were|with|without|'
+    r'work(?:ing|s)?|yet'
+)
+
+
+def names_detail(text):
+    return any(
+        not GENERIC_LIMITATION_WORD.fullmatch(word) for word in re.findall(r'[^\W\d_]+', text)
+    )
+
+
+def names_unfinished_work(description):
+    description = re.sub(r'^partial\b\s*:?\s*', '', description.casefold().strip())
+    # Look for the named object of a limitation or the subject of a missing
+    # state. Words in a separate clause about what already works do not count.
+    for clause in re.split(r'[;!?]|\.(?:\s|$)', description):
+        for marker in LIMITATION.finditer(clause):
+            if names_detail(clause[marker.end() :]):
+                return True
+        if (predicate := MISSING_PREDICATE.search(clause)) and names_detail(
+            clause[: predicate.start()]
+        ):
+            return True
+    return False
+
+
 def check_partial_cells(page):
     partial = page['legend'].get('partial')
     assert partial, 'The status legend must identify the partial-work mark'
@@ -91,52 +134,18 @@ def check_partial_cells(page):
             for cell in row['all_cells']:
                 if partial['mark'] not in PAGE.marks(cell):
                     continue
-                label = cell.label()
-                assert re.search(
-                    r'\b(missing|unfinished|pending|planned|todo|only|without|lacks?|'
-                    r'not yet|not implemented|not available|not supported|does not|limited to|'
-                    r'drops?|omits?|loses?|lost|cannot|no|but not|not in)\b',
-                    label,
-                    re.IGNORECASE,
-                ), 'Every partial cell must label the missing work: ' + row['label']
-                detail = set(re.findall(r'[a-z]+', label.casefold())) - {
-                    'partial',
-                    'missing',
-                    'unfinished',
-                    'pending',
-                    'planned',
-                    'todo',
-                    'only',
-                    'work',
-                    'feature',
-                    'support',
-                    'not',
-                    'yet',
-                    'implemented',
-                    'available',
-                    'currently',
-                    'fully',
-                    'complete',
-                    'limited',
-                    'to',
-                    'without',
-                    'lacks',
-                    'does',
-                    'drops',
-                    'omits',
-                    'loses',
-                    'lost',
-                    'cannot',
-                    'no',
-                    'but',
-                    'in',
-                    'the',
-                    'is',
-                    'a',
-                    'it',
-                    'use',
-                }
-                assert detail, 'A partial cell must name specific unfinished work'
+                descriptions = [
+                    cell.text(),
+                    *(
+                        node.attrs[key]
+                        for node in cell.walk()
+                        for key in ('aria-label', 'title', 'alt')
+                        if node.attrs.get(key)
+                    ),
+                ]
+                assert any(map(names_unfinished_work, descriptions)), (
+                    'Every partial cell must name specific unfinished work: ' + row['label']
+                )
 
 
 def check_legend(page):
@@ -206,6 +215,11 @@ def authored_features():
         'absent',
         'generic',
         'generic-cannot',
+        'unnamed-feature',
+        'no-problem',
+        'bare-status',
+        'unrelated-success',
+        'vague-scope',
         'specific',
         'specific-drops',
         'specific-no',

@@ -339599,10 +339599,14 @@ UNMEASURED:awaiting-linux-ci-measurement	tests/system/py/test_features_reference
 UNMEASURED:awaiting-linux-ci-measurement	tests/system/py/test_features_reference.py::test_definition_control_rejects_missing_routes_and_wrong_statuses[check_magnetic-manual-2]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_features_reference.py::test_definition_partial_explanations_reach_the_same_checker[absent-application]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_features_reference.py::test_definition_partial_explanations_reach_the_same_checker[absent-python]
+UNMEASURED:awaiting-linux-ci-measurement	tests/system/py/test_features_reference.py::test_definition_partial_explanations_reach_the_same_checker[bare-status-application]
+UNMEASURED:awaiting-linux-ci-measurement	tests/system/py/test_features_reference.py::test_definition_partial_explanations_reach_the_same_checker[bare-status-python]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_features_reference.py::test_definition_partial_explanations_reach_the_same_checker[generic-application]
 UNMEASURED:awaiting-linux-ci-measurement	tests/system/py/test_features_reference.py::test_definition_partial_explanations_reach_the_same_checker[generic-cannot-application]
 UNMEASURED:awaiting-linux-ci-measurement	tests/system/py/test_features_reference.py::test_definition_partial_explanations_reach_the_same_checker[generic-cannot-python]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_features_reference.py::test_definition_partial_explanations_reach_the_same_checker[generic-python]
+UNMEASURED:awaiting-linux-ci-measurement	tests/system/py/test_features_reference.py::test_definition_partial_explanations_reach_the_same_checker[no-problem-application]
+UNMEASURED:awaiting-linux-ci-measurement	tests/system/py/test_features_reference.py::test_definition_partial_explanations_reach_the_same_checker[no-problem-python]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_features_reference.py::test_definition_partial_explanations_reach_the_same_checker[specific-application]
 UNMEASURED:awaiting-linux-ci-measurement	tests/system/py/test_features_reference.py::test_definition_partial_explanations_reach_the_same_checker[specific-but-not-application]
 UNMEASURED:awaiting-linux-ci-measurement	tests/system/py/test_features_reference.py::test_definition_partial_explanations_reach_the_same_checker[specific-but-not-python]
@@ -339613,6 +339617,12 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_features_reference.py:
 UNMEASURED:awaiting-linux-ci-measurement	tests/system/py/test_features_reference.py::test_definition_partial_explanations_reach_the_same_checker[specific-no-application]
 UNMEASURED:awaiting-linux-ci-measurement	tests/system/py/test_features_reference.py::test_definition_partial_explanations_reach_the_same_checker[specific-no-python]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_features_reference.py::test_definition_partial_explanations_reach_the_same_checker[specific-python]
+UNMEASURED:awaiting-linux-ci-measurement	tests/system/py/test_features_reference.py::test_definition_partial_explanations_reach_the_same_checker[unnamed-feature-application]
+UNMEASURED:awaiting-linux-ci-measurement	tests/system/py/test_features_reference.py::test_definition_partial_explanations_reach_the_same_checker[unnamed-feature-python]
+UNMEASURED:awaiting-linux-ci-measurement	tests/system/py/test_features_reference.py::test_definition_partial_explanations_reach_the_same_checker[unrelated-success-application]
+UNMEASURED:awaiting-linux-ci-measurement	tests/system/py/test_features_reference.py::test_definition_partial_explanations_reach_the_same_checker[unrelated-success-python]
+UNMEASURED:awaiting-linux-ci-measurement	tests/system/py/test_features_reference.py::test_definition_partial_explanations_reach_the_same_checker[vague-scope-application]
+UNMEASURED:awaiting-linux-ci-measurement	tests/system/py/test_features_reference.py::test_definition_partial_explanations_reach_the_same_checker[vague-scope-python]
 UNMEASURED:awaiting-linux-ci-measurement	tests/system/py/test_features_reference.py::test_definition_tables_cover_five_parts_and_every_interface
 UNMEASURED:awaiting-linux-ci-measurement	tests/system/py/test_features_reference.py::test_magnetic_manual_creation_matches_interfaces_and_cod_is_absent
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_features_reference.py::test_partial_cells_in_every_table_name_missing_work
