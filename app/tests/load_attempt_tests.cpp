@@ -58,6 +58,7 @@
 #include "edi/linked_data.hpp"
 #include "edi/nexus.hpp"
 #include "edi/online_link.hpp"
+#include "edi/pattern_export.hpp"
 #include "edi/project_archive.hpp"
 #include "edi/report_html.hpp"
 #include "edi/report_model.hpp"
@@ -6270,7 +6271,11 @@ private slots:
                 QVERIFY2(project.fit()->continuable(), where);
                 const QList<FitNoteRow> notes = project.fit()->results()->notes();
                 QCOMPARE(notes.size(), 1);
-                QVERIFY2(notes.first().text.contains(QStringLiteral("cut off")), qPrintable(notes.first().text));
+                QCOMPARE(notes.first().title, QStringLiteral("The last results row is incomplete"));
+                QCOMPARE(notes.first().text, QStringLiteral("Continue goes on from the finished results."));
+                const edi::ScanPatterns patterns(project.project());
+                QCOMPARE(patterns.datasets(), std::size_t{3});
+                QVERIFY2(patterns.fitted(0) && patterns.fitted(1) && !patterns.fitted(2), where);
             });
             if (QTest::currentTestFailed()) return;
         }
@@ -6304,10 +6309,24 @@ private slots:
             opened([what = what](ProjectViewModel& project, const auto&) {
                 QVERIFY2(!project.scanSession()->index().error.empty(), what);
                 QVERIFY2(!project.fit()->continuable(), what);
+                // Save Patterns refuses what the results window refuses, in the same words.
+                std::string refusal;
+                try {
+                    const edi::ScanPatterns patterns(project.project());
+                } catch (const std::invalid_argument& failure) {
+                    refusal = failure.what();
+                }
+                QCOMPARE(QString::fromStdString(refusal), QString::fromStdString(project.scanSession()->index().error));
             });
             if (QTest::currentTestFailed()) return;
             QCOMPARE(bytes(results), text);
         }
+        // Only the first result, cut: nothing is finished, so the fit is started and no note names Continue.
+        QVERIFY(write(results, whole.left(whole.indexOf('\n') + 40)));
+        opened([](ProjectViewModel& project, const auto&) {
+            QVERIFY(project.scanSession()->index().cut_row && !project.fit()->continuable());
+            QVERIFY(project.fit()->results()->notes().isEmpty());
+        });
     }
 
     // Whatever a run left is asked about before a fit replaces it, a run that finished no dataset included, and so is a

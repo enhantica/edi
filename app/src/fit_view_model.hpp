@@ -55,7 +55,7 @@ struct ScanSummary {
     // A parametric fit (ADR-0116): one fit of every pattern, shown with its one outcome, its iterations and its
     // joint χ², never as files converged or failed.
     bool parametric = false;
-    bool cut_row = false;           // the last run ended while it wrote a file's result, so that file has none
+    bool cut_row = false;  // the last row of the results is incomplete, so its file has no result
     QString iterations;
     QString joint_chi;
     int files = 0;
@@ -66,6 +66,8 @@ struct ScanSummary {
     long long negative_points = 0;  // rows skipped for a negative intensity, over every file
     // Every completed file: a fitted one has a results row, a skipped one none (crysta writes no row for it).
     int processed() const { return fitted + skipped; }
+    // The fit button reads Continue fitting.
+    bool continuable() const { return processed() > 0 && processed() < files; }
     double chi_min = 0.0;
     double chi_max = 0.0;
     // The profile factors' ranges over the fitted files (each bank's, for a series of several), from this session's

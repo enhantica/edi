@@ -489,9 +489,8 @@ QString outcome_word(const QString& key) {
 
 void FitResultListModel::setScan(const ScanSummary& summary) {
     QList<FitNoteRow> notes;
-    // With no file done the fit is started, not continued.
-    if (summary.cut_row && summary.processed() > 0)
-        notes.append({tr("Last pattern"), tr("its result was cut off when the app ended; Continue fits it again."), false});
+    if (summary.cut_row && summary.continuable())
+        notes.append({tr("The last results row is incomplete"), tr("Continue goes on from the finished results."), false});
     setWords(std::move(notes), {}, {});
     agreement_->clear();  // a scan's agreement factors are in the Evolution tab
     if (summary.processed() == 0 && summary.outcome.isEmpty()) {
@@ -2896,7 +2895,7 @@ void FitViewModel::syncScanState() {
     // fitted, Continue fitting while some are not; once all are, Fit fits them again, each from its own result (owner,
     // 2026-11-27). Reset fits clears them.
     const bool scan = edi::fits_a_scan(project_) && owner_.scan();
-    setContinuable(scan && scan_.processed() > 0 && scan_.processed() < scan_.files);
+    setContinuable(scan && scan_.continuable());
     const ScanSession* session = owner_.scanSession();
     const bool unreadable = session != nullptr && (!session->index().error.empty() || session->run().invalid);
     const bool can_reset = scan && !running_ && (scan_.processed() > 0 || unreadable);
