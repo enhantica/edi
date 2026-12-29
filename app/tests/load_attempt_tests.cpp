@@ -2398,7 +2398,7 @@ private slots:
             if (!seen.empty() && seen.back().free == rows.freeCount()) return;
             seen.push_back({rows.freeCount(), rows.fixedCount()});
             terms_early = terms_early || !model.project().experiments[0]->background_terms.empty();
-            if (cancel) model.fit()->cancel();
+            if (cancel && seen.size() == 1) model.fit()->cancel();
         };
         // The fixed count changes last, with every stage but one that frees a row and adds another.
         connect(&rows, &ParameterTableModel::fixedCountChanged, &watcher, note);
