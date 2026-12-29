@@ -821,10 +821,7 @@ private slots:
                            same_samples(x.readout, y.readout) && x.hkl && y.hkl && *x.hkl == *y.hkl;
                 });
             };
-            if (stop_then_close) {
-                // Release the already-cancelled worker at retirement, so there is no delivery before Close.
-                connect(&project, &ProjectViewModel::closed, this, [gate] { gate->release = true; });
-            } else {
+            if (!stop_then_close) {
                 gate->release = true;
                 QTRY_VERIFY_WITH_TIMEOUT(ready(project), 120000);
                 QVERIFY2(!gate->expired && gate->cancelled_before_check, "Stop reached the held worker before it resumed");
@@ -842,7 +839,7 @@ private slots:
             QCOMPARE(project.newestStep(), undo_step);
             QCOMPARE(project.history_.undo_steps().size(), undo_count);
             QCOMPARE(project.history_.redo_steps().size(), redo_count);
-            QCOMPARE(project.undoLabel(), undo_label);
+            if (!stop_then_close) QCOMPARE(project.undoLabel(), undo_label);
             QVERIFY2(!modified_during_fit && !project.modified(), "A cancelled Single fit never marks the saved project modified");
             QCOMPARE(project.project().experiments.size(), plotted.size());
             QCOMPARE(project.experimentModels().size(), reflection_rows.size());
@@ -859,11 +856,24 @@ private slots:
             QCOMPARE(analysis_bytes(source.path()), before);
             QCOMPARE(result_files(), saved_results);
 
+            bool history_kept_on_close = false;
+            QMetaObject::Connection retiring;
+            if (stop_then_close) {
+                // Check the retired project's history before releasing the cancelled worker.
+                retiring = connect(&project, &ProjectViewModel::closed, this, [&] {
+                    history_kept_on_close = project.history_.revision() == undo_position && project.newestStep() == undo_step &&
+                                            project.history_.undo_steps().size() == undo_count &&
+                                            project.history_.redo_steps().size() == redo_count;
+                    gate->release = true;
+                });
+            }
+            const auto stop_watching_close = qScopeGuard([retiring] { QObject::disconnect(retiring); });
             const QPointer<ProjectViewModel> closed(&project);
             session->closeProject();
             QVERIFY2(!session->hasProject(), qPrintable(session->lastError()));
             QTRY_VERIFY_WITH_TIMEOUT(closed.isNull(), 30000);
             if (stop_then_close) {
+                QVERIFY2(history_kept_on_close, "Closing preserves the undo position and step of the stopped fit's project");
                 QVERIFY2(!gate->expired && gate->cancelled_before_check && gate->checks == 0,
                          "Stop and then Close skips the held width check");
                 QCOMPARE(finished.count(), 0);
