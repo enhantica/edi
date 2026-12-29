@@ -349,6 +349,9 @@ std::vector<std::array<int, 9>> space_group_rotations(const SpaceGroup& space_gr
 // experiments, analysis). Each bank's embedded `_data` loop is written back IFF present, so
 // presence round-trips — a complete project stays complete, a model-only one stays model-only.
 void save_project(const Project& project, const std::string& directory);
+/// What to tell the user when a save left out the correlations of a scan's start dataset, whose file name the saved
+/// table cannot hold (`mesuré.dat`: printable ASCII only). Empty when it left out none.
+std::string unsaved_correlations_note(const Project& project);
 
 // The same for a copy kept in the background, to be opened again: every value has all its digits, so the copy
 // calculates and can be fitted as the project, and nothing is calculated while it is written.

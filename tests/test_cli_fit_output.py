@@ -161,3 +161,35 @@ def test_a_scan_fails_only_when_none_of_its_files_was_fitted(tmp_path, command, 
     reason = 'edi fit: no file of the scan was fitted: no file has an intensity above zero'
     assert result.returncode == (0 if measured else 1), result.stderr
     assert (reason in result.stderr) == (not measured)
+
+
+@pytest.mark.parametrize('command', ['python', 'native'])
+@pytest.mark.parametrize('first', ['p0.xy', 'mesur\u00e9 0.xy'])
+def test_a_save_says_when_it_leaves_out_the_correlations(tmp_path, command, first):
+    project = tmp_path / 'scan'
+    shutil.copytree(SCAN, project)
+    analysis = project / 'analysis' / 'analysis.edi'
+    settings = analysis.read_text().split('loop_')[0]
+    analysis.write_text(
+        settings.replace('_fitting_mode.type joint', '_fitting_mode.type sequential').replace(
+            'p?.xy', '*.xy'
+        )
+    )
+    (project / 'scan' / 'p0.xy').rename(project / 'scan' / first)
+    start = [sys.executable, '-m', 'edi'] if command == 'python' else [str(_native_cli())]
+    result = subprocess.run(
+        [*start, 'fit', str(project)],
+        env={**os.environ, 'OMP_NUM_THREADS': '1'},
+        capture_output=True,
+        text=True,
+        encoding='utf-8',
+        timeout=60,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    kept = first.isascii()
+    assert result.stderr.count(f"The correlations of '{first}' were not saved") == (
+        0 if kept else 1
+    )
+    assert ('_fit_parameter_correlation.id' in analysis.read_text()) == kept
+    assert len((project / 'analysis' / 'results.csv').read_text().splitlines()) > 5

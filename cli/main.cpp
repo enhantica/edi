@@ -432,7 +432,11 @@ std::string fit(const std::string& source, const std::string& output, bool dry, 
             auto fitted = run_fit(project, kind, on_iteration, on_start, on_scan_start, on_file_complete);
             end_row();
             // Saved before it is reported: the values the files round can change how the fit ended.
-            if (!dry) edi::save_fitted_project(project, fitted, overwrite);
+            if (!dry) {
+                edi::save_fitted_project(project, fitted, overwrite);
+                if (const std::string note = edi::unsaved_correlations_note(project); !note.empty())
+                    std::cerr << "edi fit: warning: " << note << '\n';
+            }
             if (const auto write_record = record_later.take()) fitted.results_problem = write_record(fitted);
             return fitted;
         } catch (...) {

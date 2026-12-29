@@ -5814,6 +5814,28 @@ std::string effective_scan_template_file(const Project& scan, const ScanDatasets
     return datasets.files.front();
 }
 
+namespace {
+// Whether the saved table of correlations can name `file`.
+bool correlation_file_written(const std::string& file) {
+    return crysta::is_representable_id(file) && (crysta::bare_is_legal(file) || crysta::quoted_spelling(file, "\"'").has_value());
+}
+}  // namespace
+
+std::string unsaved_correlations_note(const Project& project) {
+    const auto unwritten = [](const auto& row) {
+        return !row->file_path.value().empty() && !correlation_file_written(row->file_path.value());
+    };
+    if (std::ranges::none_of(project.fit_result.correlations, unwritten)) return {};
+    // A scan saves its start dataset's correlations only (ADR-0034), so only those are missed.
+    const std::string start = effective_scan_template_file(project);
+    if (std::ranges::none_of(project.fit_result.correlations,
+                             [&](const auto& row) { return unwritten(row) && row->file_path.value() == start; }))
+        return {};
+    return "The correlations of '" + start +
+           "' were not saved: a project can save them only for a file name in plain ASCII. To keep them, rename the file and "
+           "fit again.";
+}
+
 std::string effective_scan_template_file(const Project& scan) {
     if (!scan.sequential_fit.template_file.empty()) {
         return scan.sequential_fit.template_file;
@@ -10516,6 +10538,9 @@ void with_saved_project(const Project& model, const std::function<void(crysta::P
         std::vector<crysta::FitParameterCorrelation> rows;
         rows.reserve(from.correlations.size());
         for (const auto& row : from.correlations) {
+            // crysta refuses a file name its table cannot hold, and a pair without its file would count as the project's
+            // own: such pairs are left out, and the save says so (unsaved_correlations_note).
+            if (!row->file_path.value().empty() && !correlation_file_written(row->file_path.value())) continue;
             crysta::FitParameterCorrelation& copy = rows.emplace_back();
             copy.id = row->id.value();
             copy.source_kind = row->source_kind.value();

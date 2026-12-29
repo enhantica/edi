@@ -1901,6 +1901,8 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
         edi::EngineWarningReading reading;  // said once the save is published, and never for one that failed
         edi::adopt_saved_project(*copy, staged.folder.toStdString(), &migratedResults, &fitRecords);
         for (const std::string& warning : reading.take()) staged.scan.warnings << QString::fromStdString(warning);
+        if (const std::string note = edi::unsaved_correlations_note(*copy); !note.empty())
+            staged.scan.warnings << QString::fromStdString(note);
         staged.project = std::move(copy);
     } catch (const std::exception& refusal) {
         if (!staged.root.isEmpty()) {

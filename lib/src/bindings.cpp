@@ -1568,6 +1568,12 @@ static void warn_python(const std::string& message) {
     warn_text(message);
 }
 
+// After a save, never before its last step: Python can be set to raise a warning as an error.
+static void warn_unsaved_correlations(const edi::Project& saved) {
+    const std::string note = edi::unsaved_correlations_note(saved);
+    if (!note.empty()) warn_python(note);
+}
+
 // What the reader did with the uncertainties of the file at `path`, as core reads it; nothing for an empty note.
 static void warn_uncertainties(const std::string& path, const std::string& note) {
     if (!note.empty()) warn_python(utf8_text(std::filesystem::path(path).filename()) + ": " + note);
@@ -7673,9 +7679,10 @@ NB_MODULE(_edi, m) {
                     refuse_taken_name(new_name_target(directory));
                     save_archive_then_adopt(self, archive_stage(),
                                             core_path(new_name_target(directory)), true);
-                    return;
+                } else {
+                    save_to_new_folder(self, directory);
                 }
-                save_to_new_folder(self, directory);
+                warn_unsaved_correlations(self);
             },
             "directory"_a,
             "Write the project out as a .edi project directory and remember it (inverse of "
@@ -7691,6 +7698,7 @@ NB_MODULE(_edi, m) {
                 warn_unfitted_edits(self);
                 save_archive_then_adopt(self, archive_stage(),
                                         core_path(std::filesystem::absolute(archive)), true);
+                warn_unsaved_correlations(self);
             },
             "archive"_a,
             "Internal: Save As one .zip or .h5 file at a name nothing holds; refuses, writing nothing there, when "
@@ -7808,14 +7816,15 @@ NB_MODULE(_edi, m) {
                     if (!self.archive.empty()) {
                         resave_archive(self, overwrite, edi::kOverwriteCommand,
                                        "Run the command again with --overwrite to remove them");
-                        return;
+                    } else {
+                        save_project_advancing_last_modified(self, self.path, overwrite, edi::kOverwriteCommand);
                     }
-                    save_project_advancing_last_modified(self, self.path, overwrite, edi::kOverwriteCommand);
                 } catch (const edi::ChangedElsewhere& refusal) {
                     if (!fitted) throw;
                     throw edi::IoError(
                         edi::keep_fit_beside(self, self.archive.empty() ? self.path : self.archive, refusal));
                 }
+                warn_unsaved_correlations(self);
             },
             "overwrite"_a = false, "fitted"_a = false,
             "Internal: write the project back silently (the machine channel's save). With `fitted`, a save refused "
@@ -7829,6 +7838,7 @@ NB_MODULE(_edi, m) {
                     throw edi::IoError(edi::keep_fit_beside(self, self.path, refusal));
                 }
                 (void)edi::take_saved_outcome(self, outcome);
+                warn_unsaved_correlations(self);
             },
             "outcome"_a, "overwrite"_a = false,
             "Internal: write a fitted project folder back silently; `outcome` takes how the fit ended at the values the "
@@ -7853,9 +7863,10 @@ NB_MODULE(_edi, m) {
                     resave_archive(self, overwrite, advice,
                                    "Use save_as with another name: this archive then stays as it is. "
                                    "save(overwrite=True) removes them");
-                    return;
+                } else {
+                    save_project_advancing_last_modified(self, self.path, overwrite, advice);
                 }
-                save_project_advancing_last_modified(self, self.path, overwrite, advice);
+                warn_unsaved_correlations(self);
             },
             nb::kw_only(), "overwrite"_a = false,
             "Write the project back to where it is: the directory it was loaded from or last saved to, or the "
