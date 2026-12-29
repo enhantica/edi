@@ -3,6 +3,7 @@
 
 #include <map>
 #include <optional>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -118,12 +119,14 @@ std::string fresh_archive_directory_at(const std::string& kind, const std::strin
 void write_project_archive_fresh(const std::string& directory, const std::string& archive);
 /// `source`: the project's own folder or archive. The new archive takes its mode, no more open than the umask allows,
 /// readable and writable by its owner and run by nobody, and its group as a new folder does (set_new_folder_access).
-void write_project_archive_fresh(const std::string& directory, const std::string& archive, const Project& project,
+/// What was written, for accept_project_files.
+std::shared_ptr<const ProjectFiles> write_project_archive_fresh(const std::string& directory, const std::string& archive, const Project& project,
                                  const std::string& source = {});
 /// The archive over the file at `archive` that `seen` (read_project_files) was read from when the user confirmed it.
-/// NameTakenError, that file as it is, when it changed since or a link is there.
-void write_project_archive_over(const std::string& directory, const std::string& archive, const Project& project,
-                                const ProjectFiles& seen);
+/// What was written, for accept_project_files. NameTakenError, with nothing replaced, when that file changed since or is
+/// gone, a link is there, or a stopped save keeps its project beside it.
+std::shared_ptr<const ProjectFiles> write_project_archive_over(const std::string& directory, const std::string& archive,
+                                                               const Project& project, const ProjectFiles& seen);
 /// Publish a child of an existing recorded temporary root atomically to a fresh
 /// final name. Refuses any final collision; owns no user destination reservation.
 void publish_fresh_project_path(const std::string& staged, const std::string& target);

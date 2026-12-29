@@ -706,7 +706,8 @@ void flush_name(const fs::path& target) {
 
 // `source`: the project's own folder or archive, whose permissions an archive at a new name takes (ADR-0137).
 // `seen`: the file to replace as the user confirmed it; one that differs right before the rename stays.
-static void write_project_archive_impl(const std::string& directory, const std::string& archive,bool replace,
+// What was written, read before anyone else can reach it, for a fresh archive and one over `seen`.
+static std::shared_ptr<const ProjectFiles> write_project_archive_impl(const std::string& directory, const std::string& archive,bool replace,
                                        const Project* project = nullptr, const std::string& source = {},
                                        const ProjectFiles* seen = nullptr) {
     const fs::path folder = fs::weakly_canonical(fs::path(directory));
@@ -772,15 +773,22 @@ static void write_project_archive_impl(const std::string& directory, const std::
     // Nobody else reaches the draft in its private folder, so its permissions are set before it gets its name.
     set_archive_access(staged, target, source, replace);
     flush_draft(staged, archive);
+    std::shared_ptr<ProjectFiles> written;
+    if (!replace || seen != nullptr) {
+        written = std::make_shared<ProjectFiles>(*read_project_files(staged.string()));
+        written->place = fs::weakly_canonical(target).string();
+        written->digests = {{target.filename().string(), written->digests.at(staged.filename().string())}};
+    }
     if (!replace) {
         detail::publish_fresh_project_path(staged.string(), target.string());
         flush_name(target);
-        return;
+        return written;
     }
     std::shared_ptr<void> archive_lock;
     if (seen != nullptr) {
         archive_lock = lock_project(target.string());
-        if (fs::is_symlink(requested) || !changed_files(*seen, *read_project_files(target.string())).empty())
+        if (!fs::is_regular_file(fs::symlink_status(requested)) || stopped_save_beside(target.string()) ||
+            read_project_files(target.string())->digests != seen->digests)
             throw detail::NameTakenError(archive + " changed after it was chosen to be replaced");
     }
     std::error_code error;
@@ -790,6 +798,7 @@ static void write_project_archive_impl(const std::string& directory, const std::
         throw IoError("cannot write " + archive);
     }
     flush_name(target);
+    return written;
 }
 
 void write_project_archive(const std::string& directory,const std::string& archive) {
@@ -801,13 +810,13 @@ void detail::write_project_archive_fresh(const std::string& directory,const std:
 void write_project_archive(const std::string& directory, const std::string& archive, const Project& project) {
     write_project_archive_impl(directory, archive, true, &project);
 }
-void detail::write_project_archive_fresh(const std::string& directory, const std::string& archive,
-                                         const Project& project, const std::string& source) {
-    write_project_archive_impl(directory, archive, false, &project, source);
+std::shared_ptr<const ProjectFiles> detail::write_project_archive_fresh(const std::string& directory, const std::string& archive,
+                                                                       const Project& project, const std::string& source) {
+    return write_project_archive_impl(directory, archive, false, &project, source);
 }
-void detail::write_project_archive_over(const std::string& directory, const std::string& archive,
-                                        const Project& project, const ProjectFiles& seen) {
-    write_project_archive_impl(directory, archive, true, &project, {}, &seen);
+std::shared_ptr<const ProjectFiles> detail::write_project_archive_over(const std::string& directory, const std::string& archive,
+                                                                      const Project& project, const ProjectFiles& seen) {
+    return write_project_archive_impl(directory, archive, true, &project, {}, &seen);
 }
 
 namespace {

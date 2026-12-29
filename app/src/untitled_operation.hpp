@@ -9,13 +9,10 @@
 #include <memory>
 #include <optional>
 
-namespace edi {
-struct ProjectFiles;
-}
-
 namespace edi_app {
 
 class ProjectViewModel;
+struct SaveAsRequest;
 
 // Naming and first saving of an untitled project, from the Create dialog to the written project (ADR-0100). One
 // operation carries one request: who asked (`origin`), what waits for the result (`continuation`), what the dialog
@@ -44,7 +41,7 @@ class UntitledOperation {
         QString path;   // desktop
         bool replace = false;
         bool zip = false;  // desktop: a .zip at `path` (a Save as of untitled work)
-        std::shared_ptr<const edi::ProjectFiles> over;  // the archive at `path` the user confirmed replacing
+        std::shared_ptr<const SaveAsRequest> asked;  // the Save as that chose `path` in the system's dialog
         FileIdentity folder, file;
     };
 

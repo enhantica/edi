@@ -1152,6 +1152,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // `countCarried`: the save writes every carried file even into the project's own folder (it is staged whole).
     // `followLinks`: the writer stores what each link to a file reaches (a .zip, a browser place, a download), so it
     // counts those bytes too.
+    // Whether the project reads measured data from `place`, or from inside it: a linked file, a series' file or a file of
+    // a scan, whichever name or link leads there.
+    bool readsDataAt(const QString& place) const;
     Q_INVOKABLE edi_app::SaveDataPlan saveDataPlan(bool wholeTree = false, bool countCarried = false, bool followLinks = false) const;
     /// For a writer that stores what links reach (a .zip, a browser place, a download): each link in the checked stage
     /// replaced by the bytes it reaches, those bytes checked against the receipt as they are written; a link to a

@@ -828,9 +828,8 @@ EaComponents.ApplicationWindow {
     function saveProjectAs(intent = "") {
         ApplicationInfo.saveCurrentProjectAs(intent);
     }
-    // `chosen`: a person named the place in the system's dialog.
-    function finishAssistantSaveAs(target, zip, copy, chosen = false) {
-        return ApplicationInfo.finishProjectSaveAs(target, zip, copy, chosen);
+    function finishAssistantSaveAs(target, zip, copy) {
+        return ApplicationInfo.finishProjectSaveAs(target, zip, copy);
     }
     function cancelAssistantSaveAs() {
         ApplicationInfo.cancelProjectSaveAs();
@@ -1356,14 +1355,11 @@ EaComponents.ApplicationWindow {
     // folder it is in (owner, 2026-10-25); the folder is made if it is new.
     FileDialog {
         id: saveFolder
-        // The project it was opened over (ApplicationInfo.openProjectSavePicker): an answer after another one replaced it
-        // is ignored, that Save As having ended at the handoff.
-        property real ownerGeneration: -1
+        // Its Save as (Session.beginSaveAs): an answer after that one ended is ignored.
+        property int request: 0
         onRejected: {
-            if (!ApplicationInfo.takeProjectSavePicker())
-                return;
-            Session.setNextSaveData("");
-            window.cancelAssistantSaveAs();
+            if (Session.cancelSaveAs(request))
+                window.cancelAssistantSaveAs();
         }
         // In the folder a project was last saved to, unless the assistant chose the place (the owner, 2026-11-17).
         function openAt(target) {
@@ -1375,7 +1371,7 @@ EaComponents.ApplicationWindow {
         options: FileDialog.DontConfirmOverwrite
         acceptLabel: qsTr("Save")
         onAccepted: {
-            if (!ApplicationInfo.takeProjectSavePicker())
+            if (!Session.saveAsCurrent(request))
                 return;
             DialogFolders.remember("saveProject", selectedFile);
             ApplicationInfo.acceptProjectSavePicker(false);
@@ -1385,14 +1381,11 @@ EaComponents.ApplicationWindow {
     FileDialog {
         id: saveZip
         objectName: "project.saveZipChooser"
-        // The project it was opened over (ApplicationInfo.openProjectSavePicker): an answer after another one replaced it
-        // is ignored, that Save As having ended at the handoff.
-        property real ownerGeneration: -1
+        // Its Save as (Session.beginSaveAs): an answer after that one ended is ignored.
+        property int request: 0
         onRejected: {
-            if (!ApplicationInfo.takeProjectSavePicker())
-                return;
-            Session.setNextSaveData("");
-            window.cancelAssistantSaveAs();
+            if (Session.cancelSaveAs(request))
+                window.cancelAssistantSaveAs();
         }
         // In the folder a project was last saved to, unless the assistant chose the place (the owner, 2026-11-17).
         function openAt(target) {
@@ -1405,12 +1398,12 @@ EaComponents.ApplicationWindow {
         title: saveAsChoice.copy ? qsTr("Save a copy of the project as one file") : qsTr("Save the project as one file")
         fileMode: FileDialog.SaveFile
         // The system asks before a file is replaced. No defaultSuffix: some systems add it after asking, so the ending
-        // is added in ApplicationInfo.acceptProjectSavePicker, which asks about the file it then names (ADR-0052).
+        // is added in Session.answerSaveAs, and edi asks about the file it then names (ADR-0052).
         readonly property string ending: selectedNameFilter.extensions[0] ?? (saveAsChoice.h5 ? "h5" : "zip")
         nameFilters: saveAsChoice.h5 ? [qsTr("NeXus projects (*.h5)"), qsTr("Zip archives (*.zip)")] : [qsTr("Zip archives (*.zip)"), qsTr("NeXus projects (*.h5)")]
         acceptLabel: qsTr("Save")
         onAccepted: {
-            if (!ApplicationInfo.takeProjectSavePicker())
+            if (!Session.saveAsCurrent(request))
                 return;
             DialogFolders.remember("saveProject", selectedFile);
             ApplicationInfo.acceptProjectSavePicker(true);
@@ -1419,17 +1412,14 @@ EaComponents.ApplicationWindow {
     ReplaceProjectDialog {
         id: saveReplace
         objectName: "saveAs.replace"
-        property url selectedFile
-        property real ownerGeneration: -1
+        property int request: 0
         onAccepted: {
-            if (ApplicationInfo.takeProjectSavePicker())
-                ApplicationInfo.acceptProjectSavePicker(true);
+            if (Session.saveAsCurrent(request))
+                ApplicationInfo.finishProjectSavePicker();
         }
         onRejected: {
-            if (!ApplicationInfo.takeProjectSavePicker())
-                return;
-            Session.setNextSaveData("");
-            window.cancelAssistantSaveAs();
+            if (Session.cancelSaveAs(request))
+                window.cancelAssistantSaveAs();
         }
     }
 

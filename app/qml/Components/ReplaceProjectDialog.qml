@@ -27,6 +27,7 @@ AppDialog {
         id: replaceText
         width: dialog.contentWidth
         wrapMode: Text.Wrap
+        textFormat: Text.PlainText
         text: qsTr("A project named %1 already exists in %2. Replace it?").arg(dialog.projectName).arg(dialog.folder)
     }
 }
