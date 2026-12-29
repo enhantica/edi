@@ -511,7 +511,7 @@ TestCase {
         const buttons = Render.descendants(popup.contentItem).filter(item => item instanceof T.AbstractButton && item.visible);
         for (const label of ["Load data", "Load resolution"])
             verify(buttons.some(item => caption(item.text) === label), "The optional create action is named " + label);
-        const ok = findChild(popup.footer, "experiments.createDialog.create");
+        const ok = popup.standardButton(Dialog.Ok) || popup.standardButton(Dialog.Save);
         verify(ok && ok.enabled, "Both file loads are optional for a simulated experiment");
         clickItem(ok);
         tryCompare(exposed(page, "experiments.list"), "count", count + 1, 2000, "Accepting without uploads adds one experiment");
