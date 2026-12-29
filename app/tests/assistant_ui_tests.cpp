@@ -736,7 +736,7 @@ public:
 // Holds the first pause of the given length that runs out: its timer comes again until it is let through.
 class HeldPause : public QObject {
 public:
-    std::chrono::milliseconds length{500};  // between two shown steps
+    const std::chrono::milliseconds length{500};  // between two shown steps
     QPointer<QObject> pause;
 
     bool eventFilter(QObject* watched, QEvent* event) override {
@@ -11560,10 +11560,10 @@ private slots:
         // The fit after that of the scales: stopped while it runs, and once it ended.
         QTest::newRow("Stop, the next fit running") << "the next fit running" << "Stop";
         QTest::newRow("Stop, after the next fit") << "after the next fit" << "Stop";
-        // A new chat on the same project: before the next step looks whether its fit is still wanted, and while a stopped fit
-        // still has to end.
+        // A new chat on the same project, before the next step looks whether its fit is still wanted. After a Stop the old fit
+        // has gone back before the new chat is ready.
         QTest::newRow("New session") << "before its Undo" << "New session";
-        QTest::newRow("Stop, then New session") << "running" << "Stop, New session";
+        QTest::newRow("Stop, then New session") << "before its Undo" << "Stop, New session";
     }
     void shownScaleFitEndsEarly() {
         QFETCH(QString, moment);
@@ -11614,15 +11614,12 @@ private slots:
                         // The new chat comes in the held pause. The old fit goes on once that chat is ready.
                         auto* assistant = session.assistant();
                         qApp->installEventFilter(&held);
-                        if (action.startsWith("Stop")) {
-                            held.length = std::chrono::milliseconds(20);  // between two looks whether the values can go back
-                            assistant->cancel();
-                        }
                         auto* look = new QTimer(&observer);
                         connect(look, &QTimer::timeout, &observer, [&, assistant, model, look, asked = false, emptied = std::make_shared<bool>(false)]() mutable {
                             if (!held.pause) return;
                             if (!asked) {
                                 asked = true;
+                                if (action.startsWith("Stop")) assistant->cancel();
                                 QTimer::singleShot(50, assistant, [assistant, emptied] {
                                     assistant->clearHistory();
                                     *emptied = true;
@@ -11630,7 +11627,7 @@ private slots:
                                 return;
                             }
                             if (!*emptied || assistant->messages()->rowCount() > 0 || assistant->state() != "idle" || !assistant->draftAdmissionReady()) return;
-                            waited = model->fitHoldsProject();
+                            waited = model->fitHoldsProject() != action.startsWith("Stop");
                             qApp->removeEventFilter(&held);
                             look->stop();
                         });
@@ -11685,7 +11682,7 @@ private slots:
             // Longer than every pause of a shown step.
             QTest::qWait(4000);
             QCOMPARE(fits, last);
-            QCOMPARE(ends, int(running && action.startsWith("Stop")));
+            QCOMPARE(ends, int(running && action == "Stop"));
             const auto* chat = session.assistant()->messages();
             QStringList clicks, reports;  // the fits as steps of the chat, and the report cards
             for (int row = 0; row < chat->rowCount(); ++row) {
@@ -11702,7 +11699,7 @@ private slots:
                 clicks << said;
             }
             if (cleared) {
-                QVERIFY2(waited, "The new chat must be ready before the old fit has gone back");
+                QVERIFY2(waited, "The new chat must be ready before the old fit has gone back, and after it when the fit was stopped");
                 QCOMPARE(chat->rowCount(), 0);
             }
             const bool stays = action != "Close" && action != "Open" && !cleared;
