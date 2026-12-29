@@ -174,11 +174,15 @@ QtObject {
 
     // The width of the shortest form rowValue may give the number `text`, whole: as written, one digit times a power
     // of ten, or, written in plain decimals, one significant digit or the whole digits before the point. What a column
-    // that narrows to its own numbers keeps room for (DataTable.numberNeeds).
-    function shortestWidth(text, metrics) {
+    // that narrows to its own numbers keeps room for (DataTable.numberNeeds). `rounded` is the number its cell rounds, where
+    // that is not the one `text` writes: 0.094999, written 0.0950, has the one digit 0.09, not 0.1.
+    function shortestWidth(text, metrics, rounded) {
         const bare = withoutUncertainty(text);
-        const value = numberOf(bare);
+        const value = rounded ?? numberOf(bare);
         const forms = [bare];
+        // As in rowValue, a small number written with only zeros stays so.
+        if (value !== 0 && significantDigitsOf(bare) === 0)
+            return renderedWidth(bare, metrics);
         if (value === 0)
             forms.push("0");
         else if (isFinite(value) && isNumber(bare) && !/[%°]$/.test(bare))

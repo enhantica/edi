@@ -168,7 +168,7 @@ EaComponents.ListView {
     property bool scrollsInSidebar: false
     // Such a table narrows its number columns before it scrolls, as far as the shortest whole forms of its own numbers, a
     // kind's columns equal (Atom sites, Atomic displacement): `columnNumbers` gives a column's text in a row, by the
-    // column's index.
+    // column's index, or `{text, value}` where the cell rounds another number than the text writes.
     property bool narrowsFirst: false
     property var columnNumbers: ({})
     // The width each such column needs for its numbers, in the bold of a free value; a read-only table has none, so its
@@ -181,7 +181,11 @@ EaComponents.ListView {
     readonly property int numbersAtOnce: 200
     property bool numbersFresh: true
     property bool numbersStale: true
-    onSourceModelChanged: {
+    // What the numbers belong to, where the model outlives it: a generated table's block, whose rows change in one model.
+    property var numbersOf: null
+    onNumbersOfChanged: readNumbersAfresh()
+    onSourceModelChanged: readNumbersAfresh()
+    function readNumbersAfresh(): void {
         numbersFresh = true;
         numbersChanged();
         Qt.callLater(readNumbers);
@@ -193,7 +197,7 @@ EaComponents.ListView {
     }
     function numbersHeld(): bool {
         const project = Session.project;
-        return project !== null && (project.calculating || project.adjusting || project.fit !== null && project.fit.running) || table.Window.activeFocusItem instanceof TextInput;
+        return project !== null && (project.calculating || project.adjusting || project.fit !== null && project.fit.running) || table.Window.activeFocusItem instanceof TextInput && !table.Window.activeFocusItem.readOnly;
     }
     function numberRows(): var {
         if (count <= numbersAtOnce)
@@ -222,11 +226,14 @@ EaComponents.ListView {
         const rows = numberRows();
         for (const column in columnNumbers) {
             const textOf = columnNumbers[column];
-            const texts = new Set(rows.map(row => textOf(row)));
+            const numbers = new Map(rows.map(row => {
+                const number = textOf(row);
+                return typeof number === "string" ? [number, [number]] : [`${number.text} ${number.value}`, [number.text, number.value]];
+            }));
             let widest = 0;
-            for (const text of texts)
+            for (const [text, value] of numbers.values())
                 if (text !== "")
-                    widest = Math.max(widest, NumberText.shortestWidth(text, readOnly ? metrics : boldMetrics));
+                    widest = Math.max(widest, NumberText.shortestWidth(text, readOnly ? metrics : boldMetrics, value));
             needs[column] = Math.max(needs[column] ?? 0, Math.ceil(widest) + 1 + 2 * AppSizes.tableCellMargin);
         }
         // A table without rows yet is read again with its first ones.
@@ -248,6 +255,15 @@ EaComponents.ListView {
         }
         function onCalculatingChanged() {
             table.numbersChanged();
+        }
+    }
+    Connections {
+        target: table.narrowsFirst && table.mirrorsRows ? table.sourceModel : null
+        ignoreUnknownSignals: true
+        function onModelReset() {
+            table.numbersChanged();
+            if (table.numbersFresh)
+                Qt.callLater(table.readNumbers);
         }
     }
     Connections {
