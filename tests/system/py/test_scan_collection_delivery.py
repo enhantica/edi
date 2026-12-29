@@ -193,16 +193,16 @@ def resource_inventory(tmp_path, web, production=None):
     harness = f"""cmake_minimum_required(VERSION 3.25)
 project(ResourceProbe NONE)
 set(PROJECT_SOURCE_DIR "{ROOT.as_posix()}")
-set(CMAKE_CURRENT_SOURCE_DIR "{APP.as_posix()}")
 set(EMSCRIPTEN {'TRUE' if web else 'FALSE'})
 file(WRITE "{receipt.as_posix()}" "")
 # This observer configures resources without a compiler or Qt installation.
-# Resolve only the two current compilation-package declarations; resource
+# Resolve only the current compilation-package declarations; resource
 # producers, target edges, source reachability and payload bytes stay observed.
 function(find_package package)
  if(package STREQUAL "crysta" AND "${{ARGN}}" STREQUAL "CONFIG;QUIET")
   return()
- elseif(package STREQUAL "Qt6QmlPrivate" AND "${{ARGN}}" STREQUAL "REQUIRED")
+ elseif(package MATCHES "^(Qt6QmlPrivate|Qt6QuickTemplates2Private)$"
+        AND "${{ARGN}}" STREQUAL "REQUIRED")
   return()
  endif()
  message(FATAL_ERROR "Examples: unexpected unobserved package ${{package}} ${{ARGN}}")
@@ -212,6 +212,11 @@ function(edi_bundle_assistant_runtime)
   message(FATAL_ERROR "Examples: unexpected native runtime publication arguments")
  endif()
 endfunction()
+function(edi_bundle_runtime runtime)
+ if(NOT ARGC EQUAL 1 OR NOT runtime MATCHES "^(claude|copilot)$")
+  message(FATAL_ERROR "Examples: unexpected runtime publication arguments")
+ endif()
+endfunction()
 foreach(command include configure_file qt_add_library
  target_include_directories set_target_properties
  qt_add_executable target_compile_definitions add_custom_target add_dependencies
@@ -219,6 +224,20 @@ foreach(command include configure_file qt_add_library
  function(${{command}})
  endfunction()
 endforeach()
+function(add_custom_command)
+ cmake_parse_arguments(GENERATED "VERBATIM" "WORKING_DIRECTORY" "OUTPUT;COMMAND;DEPENDS" ${{ARGN}})
+ if(GENERATED_OUTPUT MATCHES "^${{CMAKE_CURRENT_BINARY_DIR}}/examples/[^/]+[.]zip$")
+  list(SUBLIST GENERATED_COMMAND 0 7 prefix)
+  if(NOT "${{prefix}}" STREQUAL
+      "${{CMAKE_COMMAND}};-E;tar;cf;${{GENERATED_OUTPUT}};--format=zip;--")
+   message(FATAL_ERROR "Examples: unobserved archive producer ${{GENERATED_COMMAND}}")
+  endif()
+  file(MAKE_DIRECTORY "${{CMAKE_CURRENT_BINARY_DIR}}/examples")
+  execute_process(COMMAND ${{GENERATED_COMMAND}}
+                  WORKING_DIRECTORY "${{GENERATED_WORKING_DIRECTORY}}"
+                  COMMAND_ERROR_IS_FATAL ANY)
+ endif()
+endfunction()
 function(target_sources target)
  foreach(source IN LISTS ARGN)
   if(source MATCHES "^(PRIVATE|PUBLIC|INTERFACE)$")
@@ -285,6 +304,12 @@ function(qt_add_qml_module target)
   PREFIX "${{QML_RESOURCE_PREFIX}}" BASE "${{CMAKE_CURRENT_SOURCE_DIR}}"
   FILES ${{QML_RESOURCES}})
 endfunction()
+add_subdirectory(app)
+"""
+    app = scratch / 'app'
+    app.mkdir()
+    (app / 'CMakeLists.txt').write_text(
+        f"""set(CMAKE_CURRENT_SOURCE_DIR "{APP.as_posix()}")
 {body}
 set(queue edi_app)
 set(reachable)
@@ -306,6 +331,7 @@ endwhile()
 list(JOIN reachable "\\n" target_text)
 file(WRITE "{(scratch / 'targets.txt').as_posix()}" "${{target_text}}\\n")
 """
+    )
     (scratch / 'CMakeLists.txt').write_text(harness)
     result = subprocess.run(
         ['cmake', '-S', str(scratch), '-B', str(scratch / 'build')],
@@ -323,7 +349,7 @@ file(WRITE "{(scratch / 'targets.txt').as_posix()}" "${{target_text}}\\n")
     effective = [
         line for line in receipt.read_text().splitlines() if line.split('\t')[0] in reachable
     ]
-    return effective, (scratch / 'build/examples/index.txt').read_text().splitlines()
+    return effective, (scratch / 'build/app/examples/index.txt').read_text().splitlines()
 
 
 def bundled_inputs(files, project_id):
