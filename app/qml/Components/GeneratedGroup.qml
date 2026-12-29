@@ -147,12 +147,29 @@ Column {
                 sourceModel: categoryData.loop ? categoryData.rows : null
                 readOnly: categoryData.output
                 // Its columns by kind (the shared column model, DataTable.columnKinds; ADR-0103 decision 4): a parameter's
-                // value, which the file writes with its uncertainty, a bracketed number, any other a number, a choice a
+                // value, which the file writes with its uncertainty, a bracketed number, any other a number, a calculated Uiso
+                // a displacement as in the Atomic displacement table, a choice a
                 // fixed text, a flag (true, false) a short one; a parameter's name and any other value (a symmetry
                 // operation, a site's label, an ID) is a name: its own text's width, left, never cut while there is room.
                 // Its texts sit in one list per row, so it is measured from its rows.
-                readonly property var dataKinds: categoryData.cells.map(cell => group.showsNumber(cell.name, cell.kind) ? (cell.parameter && !categoryData.output ? "bracketed" : "number") : cell.kind === "choice" || cell.kind === "readout" ? "text" : cell.kind === "flag" ? "short" : "name")
+                readonly property var dataKinds: categoryData.cells.map(cell => group.showsNumber(cell.name, cell.kind) ? (cell.parameter && !categoryData.output ? "bracketed" : atomsInCell && cell.name === "u_iso" ? "displacement" : "number") : cell.kind === "choice" || cell.kind === "readout" ? "text" : cell.kind === "flag" ? "short" : "name")
                 columnKinds: ["index"].concat(dataKinds)
+                readonly property bool atomsInCell: group.categoryId === "expanded_atom_site"
+                // The atoms in the cell scroll sideways once their numbers are at their shortest, the row number, ID and site
+                // kept in view (edi ADR-0103, as Atom sites).
+                scrollsInSidebar: atomsInCell
+                narrowsFirst: scrollsInSidebar
+                pinnedColumns: atomsInCell ? 3 : 1
+                columnNumbers: {
+                    const numbers = {};
+                    for (const [index, cell] of categoryData.cells.entries())
+                        if (atomsInCell && ["number", "displacement"].includes(dataKinds[index]))
+                            numbers[index + 1] = row => {
+                                const token = categoryData.value(row, cell.column);
+                                return token === "" || !isFinite(Number(token)) ? token : NumberText.compact(Session.display(cell.uid, Number(token)));
+                            };
+                    return numbers;
+                }
 
                 header: EaComponents.ListViewHeader {
                     EaComponents.ListViewLabel {
@@ -168,7 +185,7 @@ Column {
                             readonly property string units: categoryData.units[index] ?? ""
                             readonly property string description: categoryData.descriptions[index] ?? ""
                             // Aligned as its column's content: numbers right, text left.
-                            horizontalAlignment: ["number", "bracketed"].includes(table.dataKinds[index]) ? Text.AlignRight : Text.AlignLeft
+                            horizontalAlignment: ["number", "bracketed", "displacement"].includes(table.dataKinds[index]) ? Text.AlignRight : Text.AlignLeft
                             // The label alone, as every table header; its units and what it holds are its tooltip.
                             // A name with an index draws it below the line (FactorText).
                             readonly property string title: modelData
@@ -293,6 +310,7 @@ Column {
                                     accepts: group.showsNumber(modelData.name, modelData.kind) ? "number" : "text"
                                     uid: isNumber ? modelData.uid : ""
                                     displayed: categoryData.output
+                                    waitsForWidth: table.narrowsFirst
                                     value: isNumber ? Number(cellText) : cellText
                                     readOnly: categoryData.output || group.source === null || group.source.file === ""
                                     parameterValue: modelData.parameter && !categoryData.output && cellText !== ""

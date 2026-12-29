@@ -68,8 +68,11 @@ Item {
     Accessible.role: Accessible.ProgressBar
     Accessible.name: bar.displayText
 
+    readonly property Item tutorialFrame: track
+
     // The track.
     Rectangle {
+        id: track
         anchors.fill: parent
         radius: height / 2
         color: Qt.rgba(bar.accent.r, bar.accent.g, bar.accent.b, 0.17)

@@ -40,6 +40,9 @@ TestCase {
         tryCompare(app, "active", true, 2000, "Real input belongs to the active production window");
         Ui.click(test, Probe, app, "appBar.tab.home");
         Ui.click(test, Probe, app, "home.start");
+        const loader = app.contentArea[AppState.Page.Project];
+        tryVerify(() => AppState.projectPageEnabled && loader.status === Loader.Ready && loader.item !== null,
+                  10000, "Home Start admits and loads the Project page before pointer input");
         Ui.click(test, Probe, app, "appBar.tab.project");
     }
 

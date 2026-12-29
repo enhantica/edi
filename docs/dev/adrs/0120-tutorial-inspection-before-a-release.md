@@ -28,11 +28,19 @@ same class kept coming back in lessons not yet looked at.
    - every lesson's command-line steps are run with their real output (`tools/docs/lesson_cli.py`).
 2. **The replay checks the visible geometry.** On the first settled frame after Next, the card is fully opaque.
    The arrow is a small triangle of fixed height and width. The card moves and the arrow slides along its straight
-   edge so the tip touches the midpoint of the facing target edge. The walk checks the arrow size and a tip within
+   edge so the tip touches the midpoint of the outline's facing edge. The walk checks the arrow size and a tip within
    2 px of that midpoint from the SVG path given to the renderer. Every control named for reading in the current
-   card must resolve to a visible element. The outline follows the full target border 2 px in, including on dialog
-   buttons and text
-   viewports. It follows rows and dialogs as they move during layout and leaves content readable. The walk also checks that the
+   card must resolve to a visible element. The outline is a 2 px line completely outside its element (the owner,
+   2026-12-29, replacing 2 px in): 1 px clear of an element that draws a box, and 4 px clear of one that is only text
+   or icons, across no wider than its text and icons, unless it draws a tick or a circle beside its text or is a row
+   as wide as its menu, which is framed whole. A box is one the element always draws, a table's border included, not one that shows under the
+   pointer. Its corners are concentric with the element's. At the border of the window, or of the open menu a row is in,
+   a side without room stops there and is drawn whole, over the outermost 2 px of the element, while the other
+   sides stay outside; its corners are square, but in a rounded window corner it takes that rounding. An element cut by
+   its scrolling area is
+   framed around its visible part. One function gives the frame for every element (`TutorialPanel.frameAround`), and
+   the arrow and the card's distance start from the frame. It follows rows and dialogs as they move during layout and
+   leaves content readable. The walk also checks that the
    card leaves the target and the controls used by this and the next step visible. The project heading, chart toolbar
    controls, parameter filters and table labels keep their visible space. Layout gaps can hold the card. The app first tries empty
    space, then empty plot area, then unused controls. Placement reads the view and sidebar on screen. When
