@@ -100,7 +100,7 @@ built from it was accepted on 2026-11-21.
    user's id or label is a name, a fitted parameter a value.
 
    - **T1** The gap between neighbouring columns' content is two thirds of an em ± 1 px (the owner, 2026-12-08; 1 em
-     before).
+     before); before WP it is one and a half em (T9).
    - **T2** A unit starts one space after its value ± 1 px, in the value's size and never bold.
    - **T3** Trailing check boxes and buttons end at the table's right edge less the cell margin ± 1 px, with no spare
      after them.
@@ -154,7 +154,9 @@ built from it was accepted on 2026-11-21.
      there is none to click
      ([ADR-0017](0017-app-gui-design.md) §21).
    - **T9** Headers show their whole text, start with a capital letter and align as their content (numbers right, text
-     left, controls centred) ± 1 px.
+     left, controls centred) ± 1 px. One text stands at the right, its title too: the Wyckoff position (WP), in every
+     table that has it, one and a half em after its neighbour; where it is chosen from a list, the arrow follows that
+     edge (the owner, 2026-12-28). Names, types and IDs stay at the left.
    - **T10** Text a user gave elides in its middle only when its column is at its minimum, keeping at least 10
      characters, the whole text in a tooltip.
    - **T11** The row-number column shows at every width.

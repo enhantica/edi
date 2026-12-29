@@ -434,6 +434,7 @@ EaComponents.ListView {
     //   "mark"    a small icon at the row's start (a colour, a datablock's icon);
     //   "name"    text a user gave: cut in its middle only when the sidebar cannot fit it;
     //   "text", "short"    fixed text, at a long or a short text's width;
+    //   "code"    a short text at the right, like a number, one and a half em after its neighbour (a Wyckoff position);
     //   "number", "value", "uncertainty", "displacement", "change"    a number at its content type's width;
     //   "bracketed" a value with its uncertainty in brackets behind it, at the width of both;
     //   "unit"    a unit, right after its value;
@@ -443,6 +444,11 @@ EaComponents.ListView {
     // is left before the controls, or at the right end; nothing scrolls sideways (the owner, 2026-11-23). A table that
     // sets `columns` itself (the parameter table, which drops columns) keeps its own rule.
     property var columnKinds: []
+    // The left padding of a "code" column, which makes its gap one and a half em, and the room its title and plain texts
+    // leave at the right for the arrow of the lists in it, so that all of them end at one edge.
+    readonly property real codeInset: EaStyle.Sizes.fontPixelSize * 1.5 - AppSizes.tableCellMargin - columnSpacing
+    property real codeArrowRoom: 0
+    onCodeArrowRoomChanged: Qt.callLater(refit)
     // The longest text of a number column that shows every digit, by the column's index: the column is as wide as it, and
     // wider than its kind's others.
     property var columnSamples: ({})
@@ -703,6 +709,8 @@ EaComponents.ListView {
     function kindOf(cell, index) {
         if (kindModel && index !== undefined && index < columnKinds.length) {
             const kind = columnKinds[index];
+            if (kind === "code")
+                return "code";
             if (typeof kind === "string" && !kindIsControl(kind) && kind !== "index")
                 return ["number", "value", "uncertainty", "displacement", "change", "bracketed"].includes(kind) ? "number" : "text";
         }

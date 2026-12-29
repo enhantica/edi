@@ -1337,6 +1337,96 @@ private slots:
         press();
         QTRY_COMPARE(window->property("sorted").toInt(), 1);
     }
+    // The Wyckoff position stands at the right, its title too, in every table that has it: chosen from a list or plain
+    // text, the values end where the title ends, one and a half em after the column before it.
+    void theWyckoffColumnStandsAtTheRight_data() {
+        QTest::addColumn<QString>("project");
+        QTest::addColumn<QString>("shown");
+        QTest::addColumn<QString>("list");
+        QTest::addColumn<bool>("chosen");
+        const QString sites = QStringLiteral("AtomSitesGroup { width: 460; structure: Session.project.currentStructure }");
+        QTest::newRow("a list") << "pd-neut-cwl_y2o3-spodi" << sites << "atomSites.list" << true;
+        QTest::newRow("plain text") << "pd-neut-cwl_ho2banio5-d1b" << sites << "atomSites.list" << false;
+        QTest::newRow("mode table") << "pd-neut-cwl_ho2banio5-d1b" << "SymmetryModesGroup { width: 460; structure: Session.project.currentStructure }" << "symmetryModes.list" << false;
+        QTest::newRow("magnetic sites") << "pd-neut-cwl_y2o3-spodi"
+                                        << "MagneticSitesBox { id: box; allocatedWidth: 640; structure: Session.project.currentStructure; sites: [{ id: \"Y1\", type: \"Y\" }]; chosen: [\"Y1\"]; Component.onCompleted: popup.open() }"
+                                        << "magnetic.sites.list" << false;
+    }
+    void theWyckoffColumnStandsAtTheRight() {
+        QFETCH(const QString, project);
+        QFETCH(const QString, shown);
+        QFETCH(const QString, list);
+        QFETCH(const bool, chosen);
+        QTemporaryDir root;
+        const QString folder = root.filePath(QStringLiteral("project"));
+        std::filesystem::copy(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/%1/project").arg(project).toStdString(), folder.toStdString(),
+                              std::filesystem::copy_options::recursive);
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(folder)), qPrintable(session->lastError()));
+        QQmlComponent component(&engine);
+        component.setData(QStringLiteral("import QtQuick\nimport QtQuick.Controls\nimport EasyApplication.Gui.Style as EaStyle\nimport edi.app\n"
+                                         "ApplicationWindow { width: 700; height: 600; visible: true; color: EaStyle.Colors.contentBackground\n"
+                                         "readonly property real em: EaStyle.Sizes.fontPixelSize\n%1 }").arg(shown).toUtf8(), QUrl());
+        QScopedPointer<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(holder.data());
+        QVERIFY(window);
+        QQuickItem* table = nullptr;
+        QTRY_VERIFY((table = item_named(window, list)) != nullptr && table->property("drawn").toBool());
+        QTest::qWait(500);
+        const QVariantList kinds = table->property("columnKinds").toList();
+        const qsizetype column = kinds.indexOf(QVariant(QStringLiteral("code")));
+        QVERIFY(column > 0);
+        // A row's cells, or the title's, and where the text of one is drawn: its own, or the closed list's.
+        const auto cells = [](QQuickItem* row) {
+            for (QList<QQuickItem*> all{row}; !all.isEmpty(); all.removeFirst()) {
+                if (all.first()->childItems().size() >= 7) return all.first()->childItems();
+                all += all.first()->childItems();
+            }
+            return QList<QQuickItem*>{};
+        };
+        const auto ends = [&](QQuickItem* cell) {
+            for (QQuickItem* child : cell->childItems())
+                if (child->isVisible() && child->property("fittedWidth").isValid())
+                    cell = child->property("contentItemLabel").isValid() ? child->property("contentItemLabel").value<QQuickItem*>() : child;
+            const double right = cell->mapToItem(table, QPointF(cell->width() - cell->property("rightPadding").toDouble(), 0)).x();
+            return std::pair{right - cell->property("contentWidth").toDouble(), right};
+        };
+        const QList<QQuickItem*> titles = cells(table->property("headerItem").value<QQuickItem*>());
+        QVERIFY(titles.size() == kinds.size());
+        const double edge = ends(titles.at(column)).second;
+        double left = edge, before = 0;
+        int rows = 0, lists = 0;
+        for (int row = 0; row < table->property("count").toInt(); ++row) {
+            QQuickItem* item = nullptr;
+            QMetaObject::invokeMethod(table, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, item), Q_ARG(int, row));
+            if (item == nullptr) continue;
+            const QList<QQuickItem*> all = cells(item);
+            QVERIFY(all.size() == kinds.size());
+            const auto [start, end] = ends(all.at(column));
+            QVERIFY2(std::abs(end - edge) <= 0.5, qPrintable(QString::fromStdString(std::format("row {}: {} under a title that ends at {}", row, end, edge))));
+            left = std::min(left, start);
+            QQuickItem* neighbour = all.at(column - 1);
+            const double padding = neighbour->property("fullRightPadding").isValid() ? neighbour->property("fullRightPadding").toDouble() : neighbour->property("rightPadding").toDouble();
+            const bool text = kinds.at(column - 1).toString() == QLatin1String("short");
+            before = std::max(before, neighbour->mapToItem(table, QPointF(text ? neighbour->property("leftPadding").toDouble() + neighbour->property("contentWidth").toDouble() : neighbour->width() - padding, 0)).x());
+            for (QQuickItem* child : all.at(column)->childItems())
+                if (child->isVisible() && child->property("indicator").value<QQuickItem*>() != nullptr) {
+                    ++lists;
+                    QQuickItem* arrow = child->property("indicator").value<QQuickItem*>();
+                    const double at = arrow->mapToItem(table, QPointF()).x() - end;
+                    QVERIFY2(at >= 0 && at <= window->property("em").toDouble() * 0.6, qPrintable(QString::number(at)));
+                }
+            ++rows;
+        }
+        QVERIFY(rows > 0);
+        QCOMPARE(lists, chosen ? rows : 0);
+        const double gap = left - before, due = window->property("em").toDouble() * 1.5;
+        QVERIFY2(std::abs(gap - due) <= 1.0, qPrintable(QString::fromStdString(std::format("{} px, due {}", gap, due))));
+    }
     // A structure of 1200 atoms, of which the tables read their first, their last and those in view: a number in the middle
     // that needs more room gets it when it is scrolled to, and one typed there once the field is left.
     void aRowFarDownGetsItsRoom_data() {
