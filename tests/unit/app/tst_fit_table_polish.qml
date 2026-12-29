@@ -270,7 +270,6 @@ TestCase {
         frame();
         const beforePixel = PatternProof.pixel(appWindow, row, row.width - 7, row.height / 2);
         const beforeRows = JSON.stringify(Probe.rows(view.model));
-        const beforeIndex = view.currentIndex;
         currentChanges.target = view;
         verify(currentChanges.valid, "The click witness observes the actual table current-row signal");
         currentChanges.clear();
@@ -285,10 +284,13 @@ TestCase {
             compare(view.selectedIndexes.length, 0, "Pointer selection leaves both read-only fit-result tables unselected");
             compare(PatternProof.pixel(appWindow, row, row.width - 7, row.height / 2), beforePixel, "Selecting a fit-result row never draws a selected-row background");
         } else {
+            verify(view.currentIndex !== row.index, "The click targets a different fit-result row");
             mouseClick(row, row.width / 2, row.height / 2);
             frame();
-            compare(view.currentIndex, beforeIndex, "Clicking a fit-result row does not change its current row");
-            compare(currentChanges.count, 0, "Clicking either fit-result table emits no current-row change");
+            compare(view.currentIndex, row.index, "Clicking a fit-result row makes that row current");
+            compare(view.markerRow, row.index, "The current marker follows the clicked fit-result row");
+            compare(currentChanges.count, 1, "The one click emits exactly one current-row change");
+            compare(view.selectedIndexes.length, 0, "The marked fit-result row remains unselected");
         }
         compare(JSON.stringify(Probe.rows(view.model)), beforeRows, "Hover, selection and clicks preserve every displayed fit-result value");
         verify(dialog.opened, "Table pointer input does not dismiss or activate the fit-results dialog");
