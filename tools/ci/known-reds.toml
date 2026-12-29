@@ -20812,15 +20812,6 @@ error = "tests/unit/app/tst_pattern_polish_drawn.qml(73) (dark) 'Look checks mus
 issue = "508"
 
 [[test]]
-nodeid = "tests/unit/app/tst_project_category_tables.qml::ProjectCategoryTables::test_constraints_disable_every_visible_parameter_editor"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_project_category_tables.qml(492) () 'Each relevant page actually shows the constrained value instead of silently omitting it' returned FALSE. ()"
-issue = "508"
-
-[[test]]
 nodeid = "tests/unit/app/tst_replaced_data_drawn.qml::ReplacedData::test_a_hover_all_chart_panes"
 platforms = ["Linux"]
 owner = "slot D"
@@ -24061,14 +24052,6 @@ error = "tests/unit/app/tst_e04_t2.qml(244) () A plain numeric field follows the
 
 [[test]]
 nodeid = "tests/unit/app/tst_project_category_tables.qml::ProjectCategoryTables::test_dictionary_field_and_header_capitalisation_census"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/unit/app/tst_project_category_tables.qml::ProjectCategoryTables::test_generated_single_row_and_loop_groups"
 platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
