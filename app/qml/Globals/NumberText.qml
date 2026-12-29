@@ -176,21 +176,38 @@ QtObject {
     // of ten, or, written in plain decimals, one significant digit or the whole digits before the point. What a column
     // that narrows to its own numbers keeps room for (DataTable.numberNeeds).
     function shortestWidth(text, metrics) {
-        const bare = withoutUncertainty(text);
-        const number = numberOf(bare);
-        const shortest = value => {
-            const forms = [bare];
-            if (value === 0)
-                forms.push("0");
-            else if (isFinite(value) && isNumber(bare) && !/[%°]$/.test(bare))
-                forms.push(poweredDigits(value, 1));
-            if (value !== 0 && /^[-+]?[0-9]*\.?[0-9]+$/.test(bare))
-                forms.push(plainDigits(value, Math.max(1, Math.floor(Math.log10(Math.abs(value))) + 1)));
-            return Math.min(...forms.map(form => renderedWidth(form, metrics)));
+        return widestShortest([text], metrics);
+    }
+    // The widest shortestWidth of `texts`. A number with one form no wider than the widest so far cannot widen the
+    // column, so its other forms are not made: a column of 200 numbers measures a few of them.
+    function widestShortest(texts, metrics) {
+        const widths = new Map();
+        const widthOf = form => {
+            let width = widths.get(form);
+            if (width === undefined) {
+                width = renderedWidth(form, metrics);
+                widths.set(form, width);
+            }
+            return width;
         };
-        // The text may itself be rounded, up to where one digit less turns: 0.095 may stand for 0.0949999, which a cell
-        // shortens to 0.09, not to 0.1.
-        return Math.max(shortest(number), shortest(number * (1 - 1e-9)));
+        let widest = 0;
+        for (const text of texts) {
+            const bare = withoutUncertainty(text);
+            const number = numberOf(bare);
+            const plain = /^[-+]?[0-9]*\.?[0-9]+$/.test(bare);
+            // The text may itself be rounded, up to where one digit less turns: 0.095 may stand for 0.0949999, which a
+            // cell shortens to 0.09, not to 0.1.
+            for (const value of [number, number * (1 - 1e-9)]) {
+                const short = value === 0 ? "0" : plain ? plainDigits(value, Math.max(1, Math.floor(Math.log10(Math.abs(value))) + 1)) : bare;
+                if (widthOf(short) <= widest || widthOf(bare) <= widest)
+                    continue;
+                let least = Math.min(widthOf(short), widthOf(bare));
+                if (value !== 0 && isFinite(value) && isNumber(bare) && !/[%°]$/.test(bare))
+                    least = Math.min(least, widthOf(poweredDigits(value, 1)));
+                widest = Math.max(widest, least);
+            }
+        }
+        return widest;
     }
 
     // A parameter's value beside its mark: fitted to the room the mark leaves, and where not even its shortest form fits
