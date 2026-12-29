@@ -1128,7 +1128,6 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         record.covariance_available = (first || record.covariance_available) && own.covariance_available;
         first = false;
         for (const auto& row : own.members) members.push_back(std::make_shared<FittedParameter>(*row));
-        for (const std::string& name : own.rests_on) record.rests_on.push_back(name);
         record.rank_deficiency = combined.rank_deficiency;
         for (const std::string& name : own.rank_undetermined) {
             if (std::ranges::find(record.rank_undetermined, name) == record.rank_undetermined.end())

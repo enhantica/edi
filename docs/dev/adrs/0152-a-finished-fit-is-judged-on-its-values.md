@@ -107,19 +107,13 @@ a value outside its documented range.
    table, and the report has a line in its fit result. The mark is worked out from the list and the present values, in
    the digits a file has, and never stored, so it is there after opening too; Undo ends it, and so does the fit's
    number typed back.
-6. **A record of a parameter that is gone stops nothing** (the owner, 2026-12-28). A saved row of a finished fit (what it
-   varied, the start values, a dataset's or a phase's share) can name something the project no longer has, after a loop
-   was deleted in a file's text or in the file itself. The row is read and checked as any other and then left out, and the
-   edit or the opening goes on. The results count as changed since the fit (point 5), as after a removal in a table, and
-   name what is gone with "(removed)", whichever of the lists named it and also when the fit varied one parameter or none
-   of the phase that went. `changed_since_fit` alone decides this, for Fit Results, the reports and the assistant. After a
-   save the fit's correlations, which keep their names, still say so. Opening such a file gives one message, applying a
-   text none, and Undo brings the text and the results back. It was refused before: a mistyped name
-   in these rows was thought worth an error, but nobody types them. An alias or a constraint that names something the
-   project does not have stays refused, and the refusal names the alias, its constraints and what to do.
-   A `_fit_start_state` row without its `_fit_parameter` row is a typing error and is refused by name. Known limit: a
-   saved file holds no row of what is gone, so a project opened from it no longer shows its results as outdated where no
-   correlation names the gone part (a fit of one parameter, a phase, a dataset).
+6. **A record of what is gone stops nothing** (the owner, 2026-12-28). A saved row of a finished fit that names a
+   parameter, phase or dataset the project no longer has is checked and left out, and the edit or the opening goes on; a
+   start value of no parameter of the fit is a typing error and is refused by name, as is an alias or a constraint that
+   names nothing. The result then carries one mark, that the model lost something the fit used (`fit_lost_part`), which
+   an applied text keeps, Undo and Redo move with the result and only a new fit or Reset fits ends, and with it Fit
+   Results, the reports and the assistant call the result outdated. A saved file holds the mark only through the fit's
+   correlations, which keep their names, so a project opened again shows no mark where none of them names what is gone.
 
 ## Consequences
 

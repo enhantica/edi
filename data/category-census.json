@@ -9167,9 +9167,9 @@
       "not_storage": "what the fit shown now varied, not saved"
     },
     {
-      "member": "FitResultRecord::rests_on",
-      "type": "std::vector<std::string>",
-      "not_storage": "the phases the fit calculated and what its saved rows name that is gone, read from those rows"
+      "member": "FitResultRecord::lost_part",
+      "type": "bool",
+      "not_storage": "whether the model lost something the fit used, not saved"
     },
     {
       "member": "FitResultRecord::prof_wr_factor",

@@ -224,9 +224,15 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 30000);
         QCOMPARE(applied(project, project->currentExperiment()->text(), loop), QString());
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 30000);
-        const QStringList changed = project->fit()->changedSinceFit();
-        QVERIFY(!changed.isEmpty());
-        for (const QString& name : changed) QVERIFY2(name.contains("special_reflection") && name.endsWith("(removed)"), qPrintable(name));
+        const QStringList lost{QStringLiteral("a part the fit used was removed")};
+        QCOMPARE(project->fit()->changedSinceFit(), lost);
+        // Another text applied keeps the mark, though no saved row names the reflections any more.
+        QCOMPARE(applied(project, project->metadataText(), QRegularExpression(QStringLiteral("Ho₂(?=BaCuO₅ )"))), QString());
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 30000);
+        QCOMPARE(project->fit()->changedSinceFit(), lost);
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 30000);
+        QCOMPARE(project->fit()->changedSinceFit(), lost);
         project->undo();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 30000);
         QCOMPARE(project->fit()->changedSinceFit(), QStringList());
@@ -267,60 +273,132 @@ private slots:
         QCOMPARE(edi::changed_since_fit_names(project), std::vector<std::string>());
         edi::save_project(project, folder);
         QCOMPARE(edi::changed_since_fit_names(edi::load_project(folder, quiet)), std::vector<std::string>());
-        // In the project: the fitted point, or a phase none of whose values the fit varied.
+        const std::vector<std::string> none, lost{"a part the fit used was removed"};
+        // In the project: the only fitted point removed, then the title changed as text. No row and no correlation names the
+        // point after that, and each Undo and Redo brings what stood there.
         {
-            edi::Project without = edi::load_project(folder, quiet);
-            auto& points = without.experiments[0]->background;
-            for (std::size_t i = points.size(); i-- > 0;)
-                if (points[i]->id.value() == "3") points.erase_at(i);
-            QCOMPARE(edi::changed_since_fit_names(without).size(), std::size_t(1));
-            QVERIFY(contains(edi::changed_since_fit_names(without), ".background.3.intensity (removed)"));
-            QVERIFY(edi::report_html(edi::build_report(without, {})).find("Changed since the fit") != std::string::npos);
+            edi::Project open = edi::load_project(folder, quiet);
+            edi::History history;
+            const auto step = [&](const std::function<void()>& change) {
+                const edi::Capture before = edi::capture(open, edi::Footprint::loaded());
+                change();
+                edi::History::Step made;
+                made.changes = edi::changed_slots(before, edi::capture(open, edi::Footprint::loaded()));
+                made.folder = edi::link_folder(open);
+                history.commit(std::move(made));
+            };
+            const auto undo = [&] {
+                const edi::History::Step& last = *history.next_undo();
+                edi::restore_slots(open, last.changes, edi::Side::Before, last.folder);
+                history.undone(last.id);
+                return edi::changed_since_fit_names(open);
+            };
+            const auto redo = [&] {
+                const edi::History::Step& next = *history.next_redo();
+                edi::restore_slots(open, next.changes, edi::Side::After, next.folder);
+                history.redone(next.id);
+                return edi::changed_since_fit_names(open);
+            };
+            step([&] {
+                auto& points = open.experiments[0]->background;
+                for (std::size_t i = points.size(); i-- > 0;)
+                    if (points[i]->id.value() == "3") points.erase_at(i);
+            });
+            QCOMPARE(edi::changed_since_fit_names(open), lost);
+            step([&] {
+                std::string text;
+                for (const auto& [name, held] : edi::project_edi_files(open))
+                    if (name == "project.edi") text = held;
+                const std::size_t title = text.find(open.metadata.title);
+                QVERIFY(title != std::string::npos);
+                text.insert(title, "New ");
+                edi::Edit::replace_project(open, edi::project_with_file_text(open, "project.edi", text, quiet)).apply_result();
+            });
+            QVERIFY(open.metadata.title.find("New ") == 0);
+            QVERIFY(open.fit_result.members.empty() && open.fit_result.correlations.empty());
+            QCOMPARE(edi::changed_since_fit_names(open), lost);
+            QVERIFY(edi::report_html(edi::build_report(open, {})).find("a part the fit used was removed") != std::string::npos);
+            QCOMPARE(undo(), lost);
+            QCOMPARE(undo(), none);
+            QCOMPARE(redo(), lost);
+            QCOMPARE(redo(), lost);
+            // The next fit ends the mark.
+            for (const edi::NamedSlot& slot : edi::named_slots(open)) slot.parameter->free = slot.unique_name.ends_with(".background.4.intensity");
+            (void)open.fit();
+            QCOMPARE(edi::changed_since_fit_names(open), none);
         }
-        {
-            edi::Project without = edi::load_project(folder, quiet);
-            without.experiments[0]->linked_structures.erase_at(0);
-            QVERIFY(contains(edi::changed_since_fit_names(without), ".linked_structure.lbco.scale (removed)"));
-        }
-        // In the files: `from` replaced once by `to` in one of them.
-        const auto edited = [&](const char* name, const std::string& from, const std::string& to) {
+        // In the analysis file: each text replaced once by the other.
+        using Changes = std::vector<std::pair<std::string, std::string>>;
+        const auto edited = [&](const Changes& changes) {
+            const std::string file = "/analysis/analysis.edi";
             const std::string copy = root.path().toStdString() + "/edited";
             std::filesystem::remove_all(copy);
             std::filesystem::copy(folder, copy, std::filesystem::copy_options::recursive);
-            std::ifstream in(copy + "/" + name);
+            std::ifstream in(copy + file);
             std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
             in.close();
-            const std::size_t at = text.find(from);
-            if (at == std::string::npos) throw std::invalid_argument("no '" + from + "' in " + text);
-            text.replace(at, from.size(), to);
-            std::ofstream(copy + "/" + name) << text;
+            for (const auto& [from, to] : changes) {
+                const std::size_t at = text.find(from);
+                if (at == std::string::npos) throw std::invalid_argument("no '" + from + "' in " + text);
+                text.replace(at, from.size(), to);
+            }
+            std::ofstream(copy + file) << text;
             return copy;
         };
-        const auto named = [&](const std::string& from, const std::string& to) {
+        const auto named = [&](const Changes& changes) {
             std::vector<std::string> said;
-            const edi::Project opened = edi::load_project(edited("analysis/analysis.edi", from, to),
+            const edi::Project opened = edi::load_project(edited(changes),
                                                           edi::WarningSink([&said](const std::string& message) { said.push_back(message); }));
             if (!contains(said, "The last fit's results name what the project no longer has")) return std::vector<std::string>();
             return edi::changed_since_fit_names(opened);
         };
-        const auto refused = [&](const std::string& from, const std::string& to) {
+        const auto refused = [&](const Changes& changes) {
             try {
-                (void)edi::load_project(edited("analysis/analysis.edi", from, to), quiet);
+                (void)edi::load_project(edited(changes), quiet);
             } catch (const std::exception& error) {
                 return std::string(error.what());
             }
             return std::string("opened");
         };
-        QCOMPARE(named("\nhrpt lbco ", "\nhrpt other "), (std::vector<std::string>{"hrpt.linked_structure.other.scale (removed)"}));
-        QCOMPARE(named("\nhrpt ", "\nd20 "), (std::vector<std::string>{"d20 (removed)"}));
+        QCOMPARE(named({{"\nhrpt lbco ", "\nhrpt other "}}), lost);
+        QCOMPARE(named({{"\nhrpt ", "\nd20 "}}), lost);
         const std::string start = "_fit_start_state.uncertainty\n";
-        QVERIFY(refused(start + "hrpt.background.3 ", start + "hrpt.background.3x ").find("'hrpt.background.3x' names no _fit_parameter row") != std::string::npos);
-        QCOMPARE(named("\nhrpt.background.3.intensity ", "\nhrpt.background.99.intensity "), (std::vector<std::string>{"hrpt.background.99.intensity (removed)"}));
+        QVERIFY(refused({{start + "hrpt.background.3 ", start + "hrpt.background.3x "}}).find("'hrpt.background.3x' names no _fit_parameter row") != std::string::npos);
+        const std::pair<std::string, std::string> gone{"\nhrpt.background.3.intensity ", "\nhrpt.background.99.intensity "};
+        QCOMPARE(named({gone}), lost);
+        // A start value of nothing is a typing error, also beside a parameter that is gone, and so is a row left of a start
+        // value whose own loop was deleted.
+        const std::string starts = "_fit_parameter.start_tied\n";
+        QVERIFY(refused({gone, {starts + "hrpt.background.3 ", starts + "hrpt.background.5x "}}).find("_fit_parameter row 'hrpt.background.5x' names no parameter") != std::string::npos);
+        std::ifstream in(folder + "/analysis/analysis.edi");
+        const std::string saved{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        const std::size_t loop = saved.find("loop_\n_fit_parameter.id\n");
+        QVERIFY(loop != std::string::npos);
+        QVERIFY(refused({{saved.substr(loop, saved.find("\n\n", loop) - loop), ""}}).find("'hrpt.background.3' names no _fit_parameter row") != std::string::npos);
+        // An atom's start row has another spelling than its parameter: the atom deleted in the saved file, the project opens.
+        {
+            edi::Project atoms = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project", quiet);
+            for (const edi::NamedSlot& slot : edi::named_slots(atoms))
+                slot.parameter->free = slot.unique_name == "lbco.atom_site.Co.adp_iso" || slot.unique_name.ends_with(".background.3.intensity");
+            (void)atoms.fit();
+            QCOMPARE(atoms.fit_result.members.size(), std::size_t(2));
+            const std::string other = root.path().toStdString() + "/atoms";
+            edi::save_project(atoms, other);
+            QCOMPARE(edi::changed_since_fit_names(edi::load_project(other, quiet)), none);
+            const std::string file = other + "/structures/lbco.edi";
+            std::ifstream held(file);
+            std::string kept;
+            for (std::string line; std::getline(held, line);)
+                if (!line.starts_with("Co ")) kept += line + "\n";
+            held.close();
+            std::ofstream(file) << kept;
+            QCOMPARE(edi::changed_since_fit_names(edi::load_project(other, quiet)), lost);
+        }
         // A row of what is gone is no excuse for a cell that is no number.
         for (const auto& [from, to] : {std::pair{"\nhrpt lbco ", "\nhrpt other x"}, std::pair{"\nhrpt ", "\nd20 x"},
                                        std::pair{"\nhrpt.background.3.intensity ", "\nhrpt.background.99.intensity x"},
-                                       std::pair{"_fit_parameter.start_tied\nhrpt.background.3 ", "_fit_parameter.start_tied\nhrpt.background.99 x"}})
-            QVERIFY2(refused(from, to) != "opened", to);
+                                       std::pair{"_fit_parameter.start_tied\nhrpt.background.3 ", "_fit_parameter.start_tied\nhrpt.background.3 x"}})
+            QVERIFY2(refused({{from, to}}) != "opened", to);
     }
 
     void tiedCellLengthsKeepWrittenParentPrecision() {

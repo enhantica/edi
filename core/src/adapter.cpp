@@ -13878,17 +13878,6 @@ bool same_number(const Parameter& parameter, double value) {
            crysta::same_fitted_value(value, parameter.value.get(), parameter.uncertainty.get(), crysta::kDefaultSuRule);
 }
 
-std::vector<std::string> phase_scales(const Project& project, const std::function<bool(const LinkedStructure&)>& wanted) {
-    std::set<const Parameter*> scales;
-    for (const auto& experiment : project.experiments)
-        for (const auto& link : experiment->linked_structures)
-            if (wanted(*link)) scales.insert(&link->scale);
-    std::vector<std::string> names;
-    for (const NamedSlot& slot : named_slots(const_cast<Project&>(project)))  // only read
-        if (scales.contains(slot.parameter)) names.push_back(slot.unique_name);
-    return names;
-}
-
 std::vector<std::string> changed_since_fit(const Project& project) {
     // A file gives a value without an uncertainty, or a fixed one, fewer digits than the fit's own: the same number in
     // those is no change.
@@ -13898,28 +13887,21 @@ std::vector<std::string> changed_since_fit(const Project& project) {
                                          crysta::kDefaultSuRule);
     };
     std::vector<std::string> names;
-    if (project.fit_result.members.empty() && project.fit_result.rests_on.empty()) return names;
-    std::set<std::string> present;
+    if (project.fit_result.members.empty()) return names;
     for (const NamedSlot& slot : named_slots(const_cast<Project&>(project))) {  // only read
-        present.insert(slot.unique_name);
         const FittedParameter* row = project.fit_result.member(slot.unique_name);
         if (row != nullptr && !holds_fitted_value(project, *slot.parameter, *row) && !same_as_written(*slot.parameter, *row))
             names.push_back(slot.unique_name);
     }
-    // One that is gone changed too, and so did the result with a phase or dataset that is gone. A save leaves their rows
-    // out, and the fit's correlations still name a parameter: the pairs of the first name every other.
-    const auto look = [&](const std::string& name) {
-        if (present.insert(name).second) names.push_back(name);
-    };
-    for (const auto& row : project.fit_result.members) look(row->unique_name.value());
-    for (const std::string& name : project.fit_result.rests_on) look(name);
-    const std::string* first = nullptr;
-    for (const auto& pair : project.fit_result.correlations) {
-        if (!pair->file_path.value().empty()) continue;
-        if (first == nullptr) look(*(first = &pair->parameter_unique_name_i.value()));
-        if (pair->parameter_unique_name_i.value() == *first) look(pair->parameter_unique_name_j.value());
-    }
     return names;
+}
+
+bool fit_lost_part(const Project& project) {
+    const FitResultRecord& result = project.fit_result;
+    if (result.lost_part || result.members.empty()) return result.lost_part;
+    std::set<std::string> present;
+    for (const NamedSlot& slot : named_slots(const_cast<Project&>(project))) present.insert(slot.unique_name);  // only read
+    return std::ranges::any_of(result.members, [&](const auto& row) { return !present.contains(row->unique_name.value()); });
 }
 
 void settle_read_uncertainties(Project& project) {
@@ -17067,13 +17049,7 @@ void carry_rank(FitResultBase& outcome, const crysta::FitResultBase& result) {
 }
 
 // What the fit varied, as crysta listed it when the solver ended, and those its rank could not tell apart.
-void take_members(Project& project, crysta::Project& fitted, const FitResultBase& outcome) {
-    FitResultRecord& record = project.fit_result;
-    record.rests_on = phase_scales(project, [&project](const LinkedStructure& link) {
-        return std::ranges::any_of(project.experiments, [&link](const auto& experiment) {
-            return !experiment->calculation_only && std::ranges::any_of(experiment->linked_structures, [&link](const auto& each) { return each.get() == &link; });
-        });
-    });
+void take_members(FitResultRecord& record, crysta::Project& fitted, const FitResultBase& outcome) {
     const std::vector<std::string>& undetermined = outcome.engine_undetermined_columns;
     std::vector<FittedParameter> members;
     for (const crysta::FittedParameter& row : fitted.fit_result.members) {
@@ -17803,7 +17779,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
             const auto [correlations, quality] = publish_fit_transaction(*this, refined, publish, restage, measure);
             record_fit_result(*this, outcome, considered, correlations, quality);
             keep_admission(*this, *calculated, admitted);
-            take_members(*this, project, outcome);
+            take_members(fit_result, project, outcome);
             write_engine_fit_record(*this, calculated.value(), result);
             return outcome;
         };
@@ -19111,7 +19087,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
             auto [correlations, quality] = publish_fit_transaction(*this, refined, publish, restage, measure);
             record_fit_result(*this, outcome, considered, correlations, quality);
             keep_admission(*this, *calculated, admitted);
-            take_members(*this, project, outcome);
+            take_members(fit_result, project, outcome);
             write_engine_fit_record(*this, calculated.value(), result);
             // Before shared items this copied bank 0 into the single-bank mirror (the loader set it
             // up that way), so `experiment` never reports stale values after a joint refinement.

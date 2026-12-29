@@ -312,8 +312,9 @@ struct SuMarks {
     double correlation = 0.0;
 };
 std::unordered_map<const Parameter*, SuMarks> su_marks(const Project& project);
-/// The parameters of the fit's list that have another value now or are gone (changed_since_fit), named for a reader as
-/// the marks name a partner: "length a (lbco)", a gone one by its unique name with "(removed)". The fit's result is from before those changes (edi ADR-0152).
+/// The parameters of the fit's list that have another value now (changed_since_fit), named for a reader as the marks
+/// name a partner: "length a (lbco)", and a last entry where the model lost something the fit used (fit_lost_part). Not
+/// empty, the fit's result is from before a change (edi ADR-0152): Fit Results, the reports and the assistant ask here.
 std::vector<std::string> changed_since_fit_names(const Project& project);
 /// A parameter in a list of names: the short name a surface shows, and its row, label and datablock.
 struct ListedName {
