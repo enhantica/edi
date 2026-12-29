@@ -903,6 +903,60 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(owner.data(), "over", Q_RETURN_ARG(QVariant, over), Q_ARG(QVariant, value), Q_ARG(QVariant, text)));
         QVERIFY2(over.toReal() <= 0.02, qPrintable(over.toString()));
     }
+    // The room of a column is that of its widest number, whatever stands beside it and in whatever order, in both fonts
+    // of a number and at every size of the text.
+    void theRoomOfAColumnIsItsWidestNumbers() {
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData(R"qml(import QtQuick
+import edi.app
+Item {
+    FontMetrics { id: metrics }
+    // Every form a cell may give the number, as the rule names them.
+    function room(text) {
+        const bare = NumberText.withoutUncertainty(text), number = NumberText.numberOf(bare);
+        const shortest = value => {
+            const forms = [bare];
+            if (value === 0)
+                forms.push("0");
+            else if (isFinite(value) && NumberText.isNumber(bare) && !/[%°]$/.test(bare))
+                forms.push(NumberText.poweredDigits(value, 1));
+            if (value !== 0 && /^[-+]?[0-9]*\.?[0-9]+$/.test(bare))
+                forms.push(NumberText.plainDigits(value, Math.max(1, Math.floor(Math.log10(Math.abs(value))) + 1)));
+            return Math.min(...forms.map(form => NumberText.renderedWidth(form, metrics)));
+        };
+        return Math.max(shortest(number), shortest(number * (1 - 1e-9)));
+    }
+    function wrong() {
+        const texts = ["", "?", ".", "0", "0.000", "-0.0", "5", "-7", ".5", "0.095", "0.95", "9.5", "10", "563", "-1234.56", "12345678901234567890", "0.1234567890123456789012345678901234567890",
+            "0.123(4)", "-0.0123(45)", "12(3)", "1.5(2)×10⁴", "9×10⁻⁹", "-2.6×10⁻⁴", "1e-5", "12.3%", "45°", "+3.4", "−78.6", "NaN", "0.0000001", "-0.00095"];
+        for (let at = 0; at < 400; ++at)
+            texts.push(((at % 2 ? -1 : 1) * Math.pow(10, at % 13 - 7) * (1 + at * 0.7321 % 9)).toFixed(at % 8));
+        const found = [];
+        for (const size of [9, 14, 23])
+            for (const bold of [false, true]) {
+                metrics.font = Qt.font({ family: "PT Sans", pixelSize: size, bold: bold });
+                const rooms = texts.map(room);
+                texts.forEach((text, at) => {
+                    if (NumberText.shortestWidth(text, metrics) !== rooms[at])
+                        found.push(`${text} at ${size}`);
+                });
+                for (let from = 0; from < texts.length; from += 7) {
+                    const column = texts.slice(from, from + 40), widest = Math.max(...rooms.slice(from, from + 40));
+                    if (NumberText.widestShortest(column, metrics) !== widest || NumberText.widestShortest(column.reverse(), metrics) !== widest)
+                        found.push(`the column from ${from} at ${size}`);
+                }
+            }
+        return found.join("; ");
+    }
+})qml", QUrl());
+        QScopedPointer<QObject> owner(component.create());
+        QVERIFY2(owner, qPrintable(component.errorString()));
+        QVariant wrong;
+        QVERIFY(QMetaObject::invokeMethod(owner.data(), "wrong", Q_RETURN_ARG(QVariant, wrong)));
+        QVERIFY2(wrong.toString().isEmpty(), qPrintable(wrong.toString()));
+    }
     // The room a table keeps is its own structure's: another structure's numbers set it afresh, in a table with a model for
     // each structure and in one that keeps its model.
     void anotherStructureSetsTheRoomAfresh() {
