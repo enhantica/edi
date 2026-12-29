@@ -98,4 +98,4 @@ function fillPixels(on, off, box, lower, upper, colour, opacity, background) {
     return {candidates:candidates, hits:hits};
 }
 function currentVisible(result) { return result.pixels >= 40 && result.offCurve === 0; }
-function fillVisible(result) { return result.hits >= 10 && result.hits >= 0.8 * result.candidates; }
+function fillVisible(result) { return result.candidates >= 20 && result.hits >= 10 && result.hits >= 0.8 * result.candidates; }

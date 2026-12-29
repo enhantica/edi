@@ -120,6 +120,7 @@ struct ScanStopHold {
     std::vector<std::pair<std::string, double>> starts;
     std::vector<std::string> expectedFiles;
     std::string expectedIdentity;
+    std::string targetFile;
     unsigned long long generation = 0;
     int entered = 0;
     int exited = 0;
@@ -148,6 +149,7 @@ void observe_scan_stop_file(const std::string& file,
     }
     if (!hold) return;
     std::unique_lock lock(hold->mutex);
+    if (!hold->targetFile.empty() && file != hold->targetFile) return;
     ++hold->entered;
     if (hold->entered != 1 || hold->released) {
         ++hold->exited;
@@ -359,9 +361,10 @@ public:
         hold->changed.notify_all();
         return held;
     }
-    Q_INVOKABLE bool armScanStop(QObject* object) {
+    Q_INVOKABLE bool armScanStop(QObject* object, const QString& file = QString()) {
 #if EDI_WORKER_OWNER_THREAD
         Q_UNUSED(object);
+        Q_UNUSED(file);
         return false;  // Blocking is unsupported on an owner-thread worker.
 #else
         auto* project = qobject_cast<edi_app::ProjectViewModel*>(object);
@@ -377,6 +380,10 @@ public:
         auto hold = std::make_shared<ScanStopHold>();
         hold->ownerThread = std::this_thread::get_id();
         hold->expectedFiles = scan->datasets().files;
+        hold->targetFile = file.toStdString();
+        if (!hold->targetFile.empty() &&
+            std::find(hold->expectedFiles.begin(), hold->expectedFiles.end(), hold->targetFile) == hold->expectedFiles.end())
+            return false;
         const auto* originalTemplate = project->scanTemplate();
         hold->expectedIdentity = edi_app::ScanSession::templateIdentity(
             originalTemplate ? *originalTemplate : project->project());

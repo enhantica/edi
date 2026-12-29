@@ -30,6 +30,7 @@ Item {
         property url projectRoot
         readonly property string fixture: "tests/fixtures/scan_template/project"
         readonly property var files: ["all594687.dat", "all594791.dat", "all594842.dat"]
+        property var inputs
         property var measuredLine: null
         property var calculatedLine: null
         property int seriesRevision: 0
@@ -56,6 +57,7 @@ Item {
                 Preferences.patternMeasuredStyle = "linePoints";
         }
         function cleanup() {
+            SettingsProof.releaseScanStop();
             Preferences.showFitResults = savedFitResults;
             if (savedMeasuredStyle !== null)
                 Preferences.patternMeasuredStyle = savedMeasuredStyle;
@@ -63,6 +65,7 @@ Item {
                 Session.project.fit.cancel();
                 tryVerify(() => !Session.project.fit.running, 10000, "The real scan worker must stop before the chart is destroyed");
             }
+            const cleared = SettingsProof.clearScanStop();
             Session.closeProject();
             if (appWindow) {
                 appWindow.close();
@@ -72,8 +75,10 @@ Item {
             chart = null;
             measuredLine = null;
             calculatedLine = null;
+            inputs = null;
             captures = [];
             initialPoints = [];
+            verify(cleared, "Clear the test-owned file hold before closing the project");
         }
         function setupScan() {
             AppState.reset();
@@ -81,8 +86,19 @@ Item {
             verify(appWindow !== null, "Sequential drawing uses the actual Main window");
             appWindow.requestActivate();
             tryCompare(appWindow, "active", true, 2000, "The real scan window must receive pointer input");
+            if (captureKind === "fills") {
+                // A restored or initially clamped window can leave too few
+                // interior pixels. Size the real window after it is shown.
+                appWindow.minimumWidth = surface.width;
+                appWindow.minimumHeight = surface.height;
+                appWindow.width = surface.width;
+                appWindow.height = surface.height;
+                tryVerify(() => appWindow.width >= surface.width && appWindow.height >= surface.height,
+                          2000, "The fill witness needs the full logical raster");
+            }
             projectRoot = SettingsProof.copyProject(Probe.repoUrl(fixture));
             verify(String(projectRoot) !== "", "The saved three-file scan must be copied before fitting");
+            inputs = files.map(prepareInput);
             verify(Session.openProject(projectRoot), "The sequential drawing witness must open the saved independent scan");
             tryVerify(() => !Session.project.calculating && Probe.datasetReady(Session.project), 10000, "The scan must finish loading its initial pattern");
             verify(Session.project.scan && Session.project.fit.scanTotal === 3, "The real worker must retain all three saved measured files");
@@ -123,15 +139,39 @@ Item {
                 });
             return result;
         }
-        function measuredInput(file) {
-            const points = new Map();
-            for (const row of Probe.readFile(fixture + "/experiments/d20_scan/" + file).split("\n")) {
+        function prepareInput(file, index) {
+            const path = "experiments/d20_scan/" + file;
+            const measured = new Map();
+            const rows = Probe.readFile(fixture + "/" + path).split("\n").map(row => {
                 const cells = row.trim().split(/\s+/).map(Number);
-                if (cells.length === 3 && cells.every(Number.isFinite))
-                    points.set(Math.round(cells[0] * 10000) / 10000, cells[1]);
-            }
-            verify(points.size > 0, "The independently supplied measured file must be readable: " + file);
-            return points;
+                if (cells.length !== 3 || !cells.every(Number.isFinite))
+                    return row;
+                const x = Math.round(cells[0] * 10000) / 10000;
+                // Give each real input a distinct baseline in the low-angle
+                // band. The fitted background is free to follow this offset.
+                const y = Number((cells[1] + index * 400).toFixed(3));
+                measured.set(x, y);
+                return `   ${x.toFixed(4)}          ${y.toFixed(3)}      ${cells[2].toFixed(3)}`;
+            });
+            verify(SettingsProof.write(projectRoot, path, rows.join("\n")), "Write the marked measured source " + file);
+            // d20.edi excludes 0–8 and 150–180 degrees. The measured series
+            // shows those samples, but the fitted calculated grid omits them.
+            const grid = [...measured.keys()].filter(x => x > 8 && x < 150);
+            verify(grid.length > 0, "The input supplies its independent calculated grid " + file);
+            const band = bandMean([...measured].map(([x, y]) => ({x, y})));
+            return {file, measured, grid, band};
+        }
+        function bandMean(points) {
+            const band = points.filter(point => point.x >= 10 && point.x <= 14);
+            compare(band.length, 40, "The 10–14 degree baseline anchor must cover its complete band");
+            return band.reduce((total, point) => total + point.y, 0) / band.length;
+        }
+        function anchoredInput(points) {
+            const mean = bandMean(points);
+            // Less than half the separation of the authored backgrounds.
+            const matches = inputs.filter(input => Math.abs(input.band - mean) <= 100);
+            compare(matches.length, 1, "The candidate's calculated baseline must identify exactly one original input: " + mean);
+            return matches[0];
         }
         function savedCalculation(file) {
             const csv = SettingsProof.text(projectRoot, "analysis/patterns/" + file.replace(/\.dat$/, ".csv"));
@@ -156,12 +196,6 @@ Item {
         function measuredErrors(actual, input) {
             const wrong = actual.filter(point => !input.has(point.x) || input.get(point.x) !== point.y).length;
             return wrong + Math.abs(actual.length - input.size);
-        }
-        function identify(frame, references) {
-            return references.filter(reference => frame.pixels.points.every(point => {
-                const value = reference.calculated.get(point.x);
-                return value && Math.abs(point.y - value.y) <= value.tolerance;
-            }));
         }
         function observeSeries() {
             const points = seriesPoints(calculatedLine), measured = seriesPoints(measuredLine);
@@ -216,7 +250,7 @@ Item {
                 initial: initialPoints,
                 background: chart.colors.chartBackground
             };
-            if (running !== fit.running || (running && fit.scanFitted >= fit.scanTotal))
+            if (running !== fit.running)
                 return null;
             if (revision !== seriesRevision) {
                 const drawn = observeSeries();
@@ -226,6 +260,7 @@ Item {
             const record = {
                 file: "",
                 running,
+                fitted: fit.scanFitted,
                 count: series.points.length,
                 signature: series.signature,
                 measured: series.measured,
@@ -241,29 +276,37 @@ Item {
             // Analyze immutable captures after the worker runs; pixel scans must not delay handovers.
             const p = frame.pixels;
             frame.calculation = Drawing.calculatedPixels(p.image, p.box, p.points, p.colour, p.initial, p.background);
-            p.image.save("sequential-" + captureKind + "-" + (frame.file || "initial") + ".png");
+            const stage = frame.running ? "running-" : "settled-";
+            p.image.save("sequential-" + captureKind + "-" + stage + (frame.file || "initial") + ".png");
             console.info("SEQUENTIAL_FRAME", JSON.stringify(receipt(frame)));
             return frame;
         }
-        function checkSettledFills() {
+        function checkFills(phase) {
+            const project = Session.project;
+            const running = phase === "running";
             const graph = findChild(chart, "chart.view.main");
             const areas = structureAreas(graph);
-            compare(areas.length, Session.project.structures.count, "The settled chart retains each structure area");
+            compare(areas.length, project.structures.count, "The chart retains each structure area " + phase);
             verify(areas.length > 0, "The fit fixture supplies a structure area to compare");
-            // The densely sampled measured points cover the fill's interior.
-            // Keep the data and axes while clearing the overplotted ink for
-            // both captures. The window is destroyed after the comparison.
-            findChild(chart, "chart.measured").visible = false;
-            for (const name of ["meas", "calc", "bkg"])
-                findChild(chart, "chart.series." + name).visible = false;
+            const ink = ["meas", "calc", "bkg"].map(name => findChild(chart, "chart.series." + name));
+            ink.push(findChild(chart, "chart.measured"));
+            if (running) {
+                verify(ink.every(item => item.visible), "The held running chart shows its ordinary measured, calculated and background layers");
+            } else {
+                // Isolate the settled fill as a second check. The running
+                // comparison with the other layers exercises the normal scene.
+                ink.forEach(item => item.visible = false);
+            }
             for (const area of areas) {
+                if (running)
+                    verify(project.fit.running && SettingsProof.scanStopReady(project), "The scan worker is held before the paired running capture");
                 const colour = area.color, opacity = area.opacity;
                 const lower = seriesPoints(area.lowerSeries), upper = seriesPoints(area.upperSeries);
                 const series = observeSeries();
                 appWindow.update();
                 verify(waitForRendering(appWindow.contentItem), "The chart must render with the fill enabled");
                 const on = grabImage(appWindow.contentItem), box = plotBox(graph, on);
-                let off;
+                let off, offBox;
                 // Empty the fill's geometry and leave its separate outline.
                 // A transparent AreaSeries colour selects Qt's theme colour.
                 area.upperSeries.clear();
@@ -272,6 +315,7 @@ Item {
                     appWindow.update();
                     verify(waitForRendering(appWindow.contentItem), "The chart must render without the fill");
                     off = grabImage(appWindow.contentItem);
+                    offBox = plotBox(graph, off);
                     compare(area.upperSeries.count, 0, "The off capture has no upper fill edge");
                     compare(area.lowerSeries.count, 0, "The off capture has no lower fill edge");
                 } finally {
@@ -279,13 +323,15 @@ Item {
                     area.lowerSeries.replace(lower.map(point => Qt.point(point.x, point.y)));
                 }
                 compare([off.width, off.height], [on.width, on.height], "Both captures must use the same physical raster");
-                compare(plotBox(graph, off), box, "Both captures must use the same axes and plot bounds");
+                compare(offBox, box, "Both captures must use the same axes and plot bounds");
                 compare(observeSeries(), series, "The measured and calculated curves must stay fixed between captures");
+                if (running)
+                    verify(project.fit.running && SettingsProof.scanStopReady(project), "The same scan worker is held through both running captures");
                 const background = chart.colors.chartBackground;
                 const found = Drawing.fillPixels(on, off, box, lower, upper, colour, opacity, background);
                 const missing = Drawing.fillPixels(off, off, box, lower, upper, colour, opacity, background);
-                console.info("SEQUENTIAL_FILL", area.objectName, JSON.stringify({found, missing}));
-                verify(Drawing.fillVisible(found), "The fill must colour clear interior pixels of the settled area");
+                console.info("SEQUENTIAL_FILL", phase, area.objectName, JSON.stringify({found, missing, box, offBox}));
+                verify(Drawing.fillVisible(found), "The fill must colour clear interior pixels of the " + phase + " area");
                 compare(missing.candidates, found.candidates, "Both comparisons must use the same clear interior pixels");
                 verify(!Drawing.fillVisible(missing), "The rendered control without the fill must fail the same check");
             }
@@ -383,10 +429,29 @@ Item {
                 }
             ];
         }
+        function checkPair(frame, calculations, expectedFile = "") {
+            const points = frame.pixels.points;
+            const input = anchoredInput(points);
+            if (expectedFile)
+                compare(input.file, expectedFile, "The completed chart belongs to the last fitted input");
+            compare(points.map(point => point.x), input.grid, "The calculated curve covers exactly the unexcluded grid of its input");
+            frame.file = input.file;
+            frame.measuredWrong = measuredErrors(frame.measured, input.measured);
+            compare(frame.measuredWrong, 0, "The chart measurements must come from the input whose calculation is drawn");
+            // The final preview recalculates from its saved parameter row.
+            // The worker CSV records the live fit before that readback.
+            if (frame.running) {
+                const csv = calculations.get(input.file);
+                verify(points.every(point => {
+                    const value = csv.get(point.x);
+                    return value && Math.abs(point.y - value.y) <= value.tolerance;
+                }), "The live chart curve agrees with the separately named fit CSV for " + input.file);
+            }
+            return analyze(frame);
+        }
         function test_drawn_pattern(data) {
             captureKind = data.kind;
-            if (data.kind === "fills")
-                Preferences.showFitResults = false; // Keep the summary overlay off the paired captures.
+            Preferences.showFitResults = false; // Keep the summary overlay off the final chart capture.
             setupScan();
             compare(Preferences.patternYScale, "linear", "The drawing witness uses the ordinary fresh linear axis, with no presentation transform ambiguity");
             appWindow.update();
@@ -397,69 +462,85 @@ Item {
                 analyze(initial);
             verify(initial !== null && initial.calculation.pixels >= 40 && initial.calculation.offCurve === 0,
                    "The pixel observer must positively see the initial real calculated curve at its current physical coordinates");
-            const inputs = files.map(file => measuredInput(file));
-            compare(measuredErrors(initial.measured, inputs[0]), 0,
+            compare(measuredErrors(initial.measured, inputs[0].measured), 0,
                     "The initial measured series is the first scan input");
-            const fit = Session.project.fit;
-            Ui.click(test, Probe, appWindow, "statusBar.fit.button");
-            verify(fit.running, "The real Start fitting button must launch the sequential worker");
+            const project = Session.project, fit = project.fit;
+            const hold = data.kind === "fills";
+            if (hold)
+                verify(SettingsProof.armScanStop(project, files[2]), "The worker can be held at the third input after two live handovers");
             const started = Date.now();
             let examined = -1;
+            let checkedRunningFill = false;
             const seen = new Set([initialSeries.signature + initialSeries.measuredSignature]);
-            // The final preview reads back the final dataset after the worker.
-            // Witness the in-flight handovers before that completion projection.
-            while (fit.running && fit.scanFitted < fit.scanTotal && Date.now() - started < 25000) {
-                appWindow.update();
-                wait(10);
-                if (!fit.running || fit.scanFitted >= fit.scanTotal || examined === seriesRevision)
-                    continue;
-                examined = seriesRevision;
-                const series = observeSeries();
-                const pair = series.signature + series.measuredSignature;
-                if (seen.has(pair))
-                    continue;
-                const frame = snapshot(series);
-                if (frame) {
-                    captures.push(frame);
-                    seen.add(pair);
+            try {
+                Ui.click(test, Probe, appWindow, "statusBar.fit.button");
+                verify(fit.running, "The real Start fitting button must launch the sequential worker");
+                // Keep watching through the finishing projection, even after
+                // the worker's fitted-file count reaches its total.
+                while (fit.running && Date.now() - started < 25000) {
+                    appWindow.update();
+                    wait(10);
+                    if (fit.running && examined !== seriesRevision) {
+                        examined = seriesRevision;
+                        const series = observeSeries();
+                        const pair = series.signature + series.measuredSignature;
+                        const frame = seen.has(pair) ? null : snapshot(series);
+                        if (frame) {
+                            captures.push(frame);
+                            seen.add(pair);
+                        }
+                    }
+                    if (hold && !checkedRunningFill && SettingsProof.scanStopReady(project) && fit.scanPatternUpdates >= 2) {
+                        compare(measuredErrors(seriesPoints(measuredLine), inputs[1].measured), 0,
+                                "The held second chart shows the second input's observations");
+                        compare(anchoredInput(seriesPoints(calculatedLine)).file, files[1],
+                                "The held second chart draws the second input's calculation");
+                        checkFills("running");
+                        checkedRunningFill = true;
+                        SettingsProof.releaseScanStop();
+                    }
                 }
+            } finally {
+                if (hold)
+                    SettingsProof.releaseScanStop();
             }
             tryVerify(() => !fit.running, Math.max(1000, 25000 - (Date.now() - started)),
                       "The real worker and its completion projection must finish");
-            verify(fit.scanFitted === 3 && fit.outcome === "success", "All three real scan files must finish with their ordinary scientific iteration limit");
-            const references = files.map((file, i) => ({file, measured: inputs[i], calculated: savedCalculation(file)}));
-            const running = captures;
-            for (const frame of running) {
-                const candidates = identify(frame, references);
-                compare(candidates.length, 1, "The drawn calculated curve must match exactly one fitted input's saved result");
-                const reference = candidates[0];
-                frame.file = reference.file;
-                frame.measuredWrong = measuredErrors(frame.measured, reference.measured);
-                analyze(frame);
+            if (hold) {
+                const held = SettingsProof.scanStopFacts(project);
+                verify(SettingsProof.clearScanStop(), "Release the scoped scan observer after the run");
+                verify(checkedRunningFill && held.file === files[2] && !held.expired,
+                       "The live pair was captured during the actual third-file hold");
             }
+            verify(fit.scanFitted === 3 && fit.outcome === "success", "All three real scan files must finish with their ordinary scientific iteration limit");
+            const calculations = new Map(files.map(file => [file, savedCalculation(file)]));
+            const running = captures;
+            for (const frame of running)
+                checkPair(frame, calculations);
+            appWindow.update();
+            verify(waitForRendering(appWindow.contentItem), "The final chart must finish rendering after the fit");
+            const finalFrame = snapshot(observeSeries());
+            verify(finalFrame && !finalFrame.running, "Capture the final displayed chart after the fit");
+            checkPair(finalFrame, calculations, files[2]);
             console.info("SEQUENTIAL_CAPTURE", data.kind, JSON.stringify(running.map(receipt)));
             verify(new Set(running.map(frame => frame.file)).size >= 2,
                    "The witness must inspect two distinct current patterns while the real scan is still running");
-            for (const frame of running)
-                compare(frame.measuredWrong, 0, "Each running frame's measurements must come from the input whose calculated curve is drawn");
             const first = running[0];
             const other = running.find(frame => frame.file !== first.file);
-            const reference = identify(first, references)[0];
+            const reference = anchoredInput(first.pixels.points);
             verify(measuredErrors(other.measured, reference.measured) > 0,
                    "The same comparison must reject one captured curve paired with another real file's measurements");
             if (data.kind === "current") {
                 verify(running.some(frame => frame.calculation.separatedInitial >= 10), "The initial and current curves must separate in visible space so a retained initial curve cannot escape the pixel check");
-                let previous = initial.signature;
-                for (const frame of running) {
-                    verify(frame.signature !== initial.signature && frame.signature !== previous, "The published calculated curve must change with each distinct running file, rather than retaining the initial curve");
-                    previous = frame.signature;
-                    compare(frame.calculatedCount, 1, "Exactly one visible calculated series must remain during a sequential fit");
+                for (const frame of [...running, finalFrame]) {
+                    verify(frame.signature !== initial.signature, "The chart replaces its initial calculated curve");
+                    compare(frame.calculatedCount, 1, "Exactly one calculated series is visible in each scan frame");
                     verify(Drawing.currentVisible(frame.calculation), "Every drawn calculated-colour pixel must follow the current curve; no stale initial pattern may remain");
                 }
             } else {
                 for (const frame of running)
                     compare(frame.structureAreaCount, Session.project.structures.count, "Every linked structure must retain its visible nonempty area during the running fit");
-                checkSettledFills();
+                checkFills("settled");
             }
         }
     }
