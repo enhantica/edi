@@ -13,7 +13,6 @@ import "RenderedTable.js" as Render
 import "TutorialGeometry.js" as Geometry
 import "ExampleProjects.js" as Examples
 import EasyApplication.Gui.Style as Style
-
 TestCase {
     id: test
     name: "TutorialNavigation"
