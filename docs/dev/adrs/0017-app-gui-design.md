@@ -1566,10 +1566,11 @@ hovering a number that cannot shows every digit it holds, written plainly, by th
 ([ADR-0076](0076-tooltip-levels-and-the-app-bar.md)). A field being edited shows the value as edited. The text is set again whenever the column's width changes. It applies to every numeric table
 cell: the parameter values on every page, the Analysis table's s.u., min and max, the editable number cells (atom
 sites, scattering lengths, constraints), the fit's start values, a scan's extracted values, the derived cells and the
-fit results dialog's agreement factors. Measured data keep their digits instead: in the measured data and reflections
-tables, and for a position on the pattern's axis (background points, excluded regions, the resolution table), a number
-has six digits at every size, not a table's three, and is never shortened to its column, which is as
-wide as its numbers (`NumberText.measured`). Three digits showed 40094.5 and 40126.4 µs both as 40100. The popup's own
+fit results dialog's agreement factors. Measured data keep their digits instead: a measured or extracted value in the
+measured data and reflections tables, and a position on the pattern's axis (a reflection's, background points, excluded
+regions, the resolution table), has six digits at every size, not a table's three, and is never shortened to its column,
+which is as wide as its numbers (`NumberText.measured`). Three digits showed 40094.5 and 40126.4 µs both as 40100. The
+calculated values of the reflections tables (F², |M⊥|², sizes, strain) have a table's three digits. The popup's own
 read-only fields are sized to their number and shrink it only as a last resort. It changes only what the screen
 shows: the saved files, the Report and the CLI write the numbers as before.
 
