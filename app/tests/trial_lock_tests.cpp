@@ -745,8 +745,12 @@ private slots:
                 agreement_rows_before = snapshot_rows(*shown->agreement());
                 QTRY_VERIFY_WITH_TIMEOUT(results_table_is_shown(*results_dialog, result_rows_before.size()), 10000);
                 const QQuickItem* chi_cell = nullptr;
-                QTRY_VERIFY2_WITH_TIMEOUT((chi_cell = test::result_chi_cell(*results_dialog, result_rows_before.size())),
-                                          "Fit Results shows the earlier chi-square before Fit", 10000);
+                const auto find_chi_cell = [&] {
+                    chi_cell = test::result_chi_cell(*results_dialog, result_rows_before.size());
+                    return chi_cell != nullptr;
+                };
+                QTRY_VERIFY2_WITH_TIMEOUT(
+                    find_chi_cell(), "Fit Results shows the earlier chi-square before Fit", 10000);
                 QCOMPARE(chi_cell->property("text").toString(), chi_before);
                 QCOMPARE(visible_results().size(), 1);
                 outdated_before = results_dialog->property("outdated").toBool();
@@ -785,7 +789,11 @@ private slots:
             QCOMPARE(snapshot_rows(*shown->agreement()), agreement_rows_before);
             QTRY_VERIFY_WITH_TIMEOUT(results_table_is_shown(*results_dialog, result_rows_before.size()), 10000);
             const QQuickItem* chi_cell = nullptr;
-            QTRY_VERIFY2_WITH_TIMEOUT((chi_cell = test::result_chi_cell(*results_dialog, result_rows_before.size())),
+            const auto find_chi_cell = [&] {
+                chi_cell = test::result_chi_cell(*results_dialog, result_rows_before.size());
+                return chi_cell != nullptr;
+            };
+            QTRY_VERIFY2_WITH_TIMEOUT(find_chi_cell(),
                                       "Fit Results still shows the earlier chi-square", 10000);
             QCOMPARE(chi_cell->property("text").toString(), status_chi->property("text").toString());
             QCOMPARE(chi_cell->property("text").toString(), chi_before);
@@ -1425,6 +1433,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(ready(), 60000);
         const auto values = [&] {
             std::vector<double> result;
+            result.reserve(scales.size());
             for (const auto* scale : scales) result.push_back(scale->value());
             return result;
         };
