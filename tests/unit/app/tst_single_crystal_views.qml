@@ -808,9 +808,14 @@ TestCase {
         return Probe.rows(Session.loadWarnings).map(row => row.message).filter(text => /adp_not_positive_definite|constraint_range|outside.*range/i.test(text) && !initialFitWarnings.includes(text));
     }
     function openCompoundExample(compound) {
-        Ui.click(test, Probe, appWindow, "appBar.tab.home");
-        Ui.click(test, Probe, appWindow, "home.start");
-        Ui.click(test, Probe, appWindow, "appBar.tab.project");
+        const home = Ui.control(Probe, appWindow, "appBar.tab.home");
+        verify(home && home.enabled, "The example opens from the real Home tab");
+        if (!home.checked)
+            Ui.click(test, Probe, appWindow, "appBar.tab.home", true);
+        Ui.click(test, Probe, appWindow, "home.start", true);
+        tryVerify(() => Ui.control(Probe, appWindow, "appBar.tab.project")?.checked, 5000,
+                  "The Start button selects the Project tab");
+        Ui.waitForWorkflowPage(test, appWindow);
         Ui.click(test, Probe, appWindow, "sideBar.tab.basic");
         expand("group.examples");
         const rows = exampleRows(compound);
@@ -1529,15 +1534,21 @@ TestCase {
         const toggle = Review.find(table.itemAtIndex(0), "singleCrystal.reflections.fitUse.0");
         verify(toggle !== null, "The existing fit-use cell owns the reflection exclusion toggle");
         Ui.scrollIntoView(toggle);
-        verify(waitForPolish(appWindow.contentItem), "The reflection toggle reaches a settled pointer target");
-        const point = Ui.clickPoint(toggle);
-        verify(point !== null, "The reflection toggle has a real visible pointer target");
+        const point = Ui.pointerAfterFrame(test, appWindow, toggle);
         // A list passes a press on after a moment, which a click without any length is over by then.
-        mousePress(toggle, point.x, point.y);
-        wait(60);
-        mouseRelease(toggle, point.x, point.y);
-        tryVerify(() => !project.calculating, 10000, "The real reflection-toggle edit publishes its new calculation");
-        verify(/_excluded_reflection.index_h/.test(project.currentExperiment.text.inputText), "A physical reflection toggle writes the declared exclusion loop in the same project");
+        let clicks = 0;
+        const clicked = () => ++clicks;
+        toggle.clicked.connect(clicked);
+        try {
+            mousePress(toggle, point.x, point.y);
+            wait(60);
+            mouseRelease(toggle, point.x, point.y);
+            tryVerify(() => clicks === 1, 2000, "The drawn reflection cell receives exactly one click");
+        } finally {
+            toggle.clicked.disconnect(clicked);
+        }
+        tryVerify(() => !project.calculating && /_excluded_reflection.index_h/.test(project.currentExperiment.text.inputText),
+                  10000, "A physical reflection toggle publishes its calculation and writes the exclusion loop in the same project");
         const dimmed = Review.find(chart, "singleCrystal.leftOut"), included = Review.find(chart, "singleCrystal.points");
         tryVerify(() => SettingsProof.points(dimmed).length === 1 && SettingsProof.points(included).length === 3, 3000, "Exactly the user-omitted reflection moves to the chart's dimmed layer");
         verify(dimmed.opacity > 0 && dimmed.opacity < included.opacity, "A user exclusion remains visible at a dimmed opacity");
