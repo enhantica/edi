@@ -29,6 +29,7 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 #endif
+#include <QClipboard>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QDirIterator>
@@ -217,6 +218,60 @@ struct AliasPage {
         return made;
     }
 };
+
+namespace {
+// The atoms in the cell, with rows written here: each `x` in one row, every other coordinate 0.3.
+struct CellAtoms {
+    static std::string text(const std::vector<std::string>& xs) {
+        std::string text = "data_cell\n\nloop_\n";
+        for (const char* name : {"id", "atom_site_id", "site_symmetry", "fract_x", "fract_y", "fract_z", "cartn_x", "cartn_y", "cartn_z", "occupancy", "u_iso", "cluster_id"})
+            text += std::string("_expanded_atom_site.") + name + "\n";
+        for (std::size_t row = 0; row < xs.size(); ++row) text += std::to_string(row + 1) + " O1 1_555 " + xs[row] + " 0.3 0.3 3 3 3 1 0.6 1\n";
+        return text;
+    }
+    QQmlApplicationEngine engine;
+    std::unique_ptr<QObject> made;
+    QQuickWindow* window = nullptr;
+    // At the width the smallest window leaves a sidebar's table.
+    QString open(edi_app::BlockText& block) {
+        edi_app::configure_engine(engine);
+        return show("source: top.block", {{"block", QVariant::fromValue(&block)}});
+    }
+    QString show(const QByteArray& source, const QVariantMap& values) {
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick; import QtQuick.Controls; import edi.app; ApplicationWindow { id: top; property BlockText block: null;"
+                          "readonly property real cellMargin: AppSizes.tableCellMargin; width: 332; height: 700; visible: true;"
+                          "GeneratedGroup { width: parent.width; categoryId: \"expanded_atom_site\"; " + source + " } }", QUrl());
+        made.reset(component.createWithInitialProperties(values));
+        window = qobject_cast<QQuickWindow*>(made.get());
+        return window == nullptr ? component.errorString() : QString();
+    }
+    QQuickItem* item(const QString& name) const {
+        QList<QQuickItem*> items{window->contentItem()};
+        for (qsizetype at = 0; at < items.size(); ++at) {
+            if (items.at(at)->objectName() == name && items.at(at)->isVisible()) return items.at(at);
+            items += items.at(at)->childItems();
+        }
+        return nullptr;
+    }
+    QQuickItem* table() const { return item(QStringLiteral("generated.expanded_atom_site.list")); }
+    QQuickItem* cell(const char* name, int row) const { return item(QStringLiteral("generated.expanded_atom_site.%1.%2").arg(QLatin1StringView(name)).arg(row)); }
+    // The room the x column keeps for its numbers, and what a number written `form` needs in the font of its cells.
+    double kept() const { return table() == nullptr ? 0 : table()->property("numberNeeds").value<QJSValue>().property(4).toNumber(); }
+    double need(const char* form) const {
+        QQuickItem* one = cell("fract_y", 0);
+        return one == nullptr ? -1 : std::ceil(QFontMetricsF(one->property("font").value<QFont>()).horizontalAdvance(QString::fromUtf8(form))) + 1 + 2 * window->property("cellMargin").toReal();
+    }
+    bool keeps(const char* form) const { return std::abs(kept() - need(form)) <= 1; }
+    bool keepsNoMoreThan(const char* form) const { return kept() <= need(form) + 1; }
+    void click(QQuickItem* cell) const { QTest::mouseClick(window, Qt::LeftButton, {}, cell->mapToScene(QPointF(cell->width() / 2, cell->height() / 2)).toPoint()); }
+    static bool fits(QQuickItem* cell) {
+        const double room = cell->width() - cell->property("leftPadding").toDouble() - cell->property("rightPadding").toDouble();
+        return QFontMetricsF(cell->property("font").value<QFont>()).horizontalAdvance(cell->property("text").toString()) <= room + 0.5;
+    }
+    static bool whole(QQuickItem* cell) { return fits(cell) && !cell->property("text").toString().isEmpty(); }
+};
+}  // namespace
 
 class ScanSaveTests : public QObject {
     Q_OBJECT
@@ -1280,6 +1335,166 @@ private slots:
             cell->setWidth(padding + metrics.horizontalAdvance(QString::fromLatin1(shown)) + 0.5);
             QTRY_COMPARE(cell->property("text").toString(), QString::fromLatin1(shown));
         }
+    }
+    // A column narrows no further than the number its cells round, not the one their text writes: 0.094999, written 0.09500,
+    // is 0.09 with one digit, 0.095001 is 0.1. The other coordinates are as wide.
+    void aFloorMeasuresTheNumberItsCellRounds() {
+        edi_app::BlockText below([] { return CellAtoms::text({"0.094999", "0.3"}); }, nullptr), above([] { return CellAtoms::text({"0.095001", "0.3"}); }, nullptr);
+        for (const auto& [block, form] : {std::pair{&below, "0.09"}, std::pair{&above, "0.1"}}) {
+            CellAtoms atoms;
+            QCOMPARE(atoms.open(*block), QString());
+            QTRY_VERIFY2_WITH_TIMEOUT(atoms.kept() >= atoms.need(form) - 1 && atoms.keepsNoMoreThan("0.09"), qPrintable(QStringLiteral("%1 for %2").arg(atoms.kept()).arg(form)), 10000);
+            QTRY_VERIFY(atoms.table()->property("scrollsSideways").toBool());
+            QTRY_VERIFY2(CellAtoms::whole(atoms.cell("fract_x", 0)), qPrintable(atoms.cell("fract_x", 0)->property("text").toString()));
+            QVERIFY(CellAtoms::whole(atoms.cell("fract_y", 0)));
+            for (const char* name : {"fract_x", "fract_y", "fract_z", "cartn_x"}) QCOMPARE(atoms.cell(name, 0)->width(), atoms.cell("cartn_z", 0)->width());
+        }
+    }
+    // The table keeps its model for another structure, whose numbers set the room afresh in both directions, here with as many
+    // atoms in each.
+    void anotherStructureSetsTheRoomOfItsAtoms() {
+        QTemporaryDir root;
+        const QString folder = root.filePath(QStringLiteral("project"));
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project", folder.toStdString(), std::filesystem::copy_options::recursive);
+        QFile source(folder + QStringLiteral("/structures/y2o3.edi"));
+        QVERIFY(source.open(QIODevice::ReadOnly));
+        const QString written = QString::fromUtf8(source.readAll()).replace(QStringLiteral("Y1 Y -0.03()"), QStringLiteral("Y1 Y 0.3()"));
+        source.close();
+        for (const auto& [name, x] : {std::pair{QStringLiteral("fine"), QStringLiteral("0.094999()")}, std::pair{QStringLiteral("coarse"), QStringLiteral("0.39()")}}) {
+            QString text = written;
+            text.replace(QStringLiteral("data_y2o3"), QStringLiteral("data_") + name).replace(QStringLiteral("O1 O 0.39()"), QStringLiteral("O1 O ") + x);
+            QVERIFY(text.contains(x) && text.contains(QStringLiteral("data_") + name));
+            QFile file(folder + QStringLiteral("/structures/") + name + QStringLiteral(".edi"));
+            QVERIFY(file.open(QIODevice::WriteOnly) && file.write(text.toUtf8()) > 0);
+        }
+        CellAtoms atoms;
+        edi_app::configure_engine(atoms.engine);
+        auto* session = atoms.engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(folder)), qPrintable(session->lastError()));
+        auto* project = session->project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 60000);
+        const auto choose = [&](const QString& name) {
+            for (int index = 0; index < 3; ++index) {
+                project->setCurrentStructureIndex(index);
+                if (project->currentStructure()->name() == name) return true;
+            }
+            return false;
+        };
+        QVERIFY(choose(QStringLiteral("fine")));
+        QCOMPARE(atoms.show("source: Session.project.currentStructure.text", {}), QString());
+        QTRY_VERIFY2_WITH_TIMEOUT(atoms.keeps("0.09"), qPrintable(QString::number(atoms.kept())), 20000);
+        QQuickItem* table = atoms.table();
+        const int rows = table->property("count").toInt();
+        QVERIFY(rows > 50);
+        for (const char* name : {"coarse", "fine", "coarse", "fine"}) {
+            QVERIFY(choose(QString::fromLatin1(name)));
+            const char* form = *name == 'c' ? "0.1" : "0.09";
+            QTRY_VERIFY2(atoms.keeps(form), qPrintable(QStringLiteral("%1 for %2").arg(atoms.kept()).arg(form)));
+            QCOMPARE(atoms.table(), table);
+            QCOMPARE(table->property("count").toInt(), rows);
+        }
+    }
+    // A calculated number shows no piece of itself when it is clicked or reached by Tab, and is copied whole.
+    void aCalculatedNumberStaysFittedWhenClicked() {
+        edi_app::BlockText block([] { return CellAtoms::text({"0.094999", "0.3"}); }, nullptr);
+        CellAtoms atoms;
+        QCOMPARE(atoms.open(block), QString());
+        QVERIFY(QTest::qWaitForWindowExposed(atoms.window));
+        QTRY_VERIFY_WITH_TIMEOUT(atoms.keeps("0.09"), 10000);
+        QQuickItem* cell = atoms.cell("fract_x", 0);
+        QTRY_VERIFY(CellAtoms::whole(cell) && cell->x() > 100);
+        QCOMPARE(cell->property("fullText").toString(), QStringLiteral("0.094999"));
+        atoms.click(cell);
+        QTRY_VERIFY(cell->hasActiveFocus());
+        QTest::qWait(300);
+        QVERIFY2(CellAtoms::whole(cell), qPrintable(cell->property("text").toString()));
+        QGuiApplication::clipboard()->clear();
+        QVERIFY(QMetaObject::invokeMethod(cell, "selectAll"));
+        QTest::keySequence(atoms.window, QKeySequence::Copy);
+        QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("0.094999"));
+    }
+    void aCalculatedNumberStaysFittedAfterTab() {
+        edi_app::BlockText block([] { return CellAtoms::text({"0.094999", "0.3"}); }, nullptr);
+        CellAtoms atoms;
+        QCOMPARE(atoms.open(block), QString());
+        QVERIFY(QTest::qWaitForWindowExposed(atoms.window));
+        QTRY_VERIFY_WITH_TIMEOUT(atoms.keeps("0.09"), 10000);
+        QQuickItem* symmetry = atoms.cell("site_symmetry", 0);
+        QTRY_VERIFY(CellAtoms::whole(atoms.cell("fract_x", 0)) && symmetry->x() > 50);
+        atoms.click(symmetry);
+        QTRY_VERIFY(symmetry->hasActiveFocus());
+        for (const char* name : {"fract_x", "fract_y"}) {
+            QTest::keyClick(atoms.window, Qt::Key_Tab);
+            QTRY_VERIFY(atoms.cell(name, 0)->hasActiveFocus());
+            QTest::qWait(300);
+            QVERIFY2(CellAtoms::whole(atoms.cell(name, 0)), qPrintable(atoms.cell(name, 0)->property("text").toString()));
+        }
+    }
+    // A long table reads the room of a row far down once it is seen; until then a number too wide for it is not drawn, also
+    // with the focus in the table.
+    void aRowNotYetReadShowsNoPieceOfANumber_data() {
+        QTest::addColumn<bool>("clicked");
+        QTest::newRow("scrolled to") << false;
+        QTest::newRow("clicked first") << true;
+    }
+    void aRowNotYetReadShowsNoPieceOfANumber() {
+        QFETCH(bool, clicked);
+        edi_app::BlockText block([] {
+            std::vector<std::string> xs(400, "0.3");
+            for (std::size_t row = 195; row < 205; ++row) xs[row] = "0.00021";
+            return CellAtoms::text(xs);
+        }, nullptr);
+        CellAtoms atoms;
+        QCOMPARE(atoms.open(block), QString());
+        QVERIFY(QTest::qWaitForWindowExposed(atoms.window));
+        QTRY_VERIFY_WITH_TIMEOUT(atoms.keeps("0.3"), 10000);
+        QTRY_VERIFY(atoms.table()->property("scrollsSideways").toBool());
+        const double before = atoms.kept();
+        if (clicked) {
+            QTRY_VERIFY(CellAtoms::whole(atoms.cell("fract_y", 0)) && atoms.cell("fract_y", 0)->x() > 100);
+            atoms.click(atoms.cell("fract_y", 0));
+            QTRY_VERIFY(atoms.cell("fract_y", 0)->hasActiveFocus());
+        }
+        QVERIFY(QMetaObject::invokeMethod(atoms.table(), "positionViewAtIndex", Q_ARG(int, 200), Q_ARG(int, 1)));
+        QTRY_VERIFY(atoms.cell("fract_x", 200) != nullptr);
+        QStringList pieces;
+        QElapsedTimer since;
+        for (since.start(); since.elapsed() < 4000; QTest::qWait(10))
+            if (QQuickItem* cell = atoms.cell("fract_x", 200); cell && cell->width() > 0 && !CellAtoms::fits(cell))
+                pieces.append(QStringLiteral("%1 after %2 ms").arg(cell->property("text").toString()).arg(since.elapsed()));
+        QVERIFY2(pieces.isEmpty(), qPrintable(QStringLiteral("%1 times, last %2").arg(pieces.size()).arg(pieces.isEmpty() ? QString() : pieces.last())));
+        QVERIFY(atoms.kept() > before);
+        QVERIFY(CellAtoms::whole(atoms.cell("fract_x", 200)));
+    }
+    // With the row number, the ID and the site kept in view in the smallest window, scrolling brings every other column whole
+    // between them and the right edge.
+    void everyColumnIsReachedBesideTheKeptOnes() {
+        edi_app::BlockText block([] { return CellAtoms::text(std::vector<std::string>(120, "0.094999")); }, nullptr);
+        CellAtoms atoms;
+        QCOMPARE(atoms.open(block), QString());
+        QTRY_VERIFY_WITH_TIMEOUT(atoms.keeps("0.09"), 10000);
+        QTRY_VERIFY(atoms.table()->property("scrollsSideways").toBool());
+        QTest::qWait(500);
+        QQuickItem* table = atoms.table();
+        const QList<QQuickItem*> cells = atoms.cell("fract_x", 0)->parentItem()->childItems();
+        const auto columns = table->property("columnKinds").toList().size();
+        QVERIFY(columns == 13 && cells.size() >= columns);
+        const auto left = [&](QQuickItem* cell) { return cell->mapToItem(table, QPointF()).x(); };
+        const QList<double> kept{left(cells[0]), left(cells[1]), left(cells[2])};
+        QSet<qsizetype> reached;
+        const double last = table->property("rowsWidth").toDouble() - table->width();
+        for (double at = 0; at < last + 4; at += 4) {
+            table->setProperty("contentX", table->property("originX").toDouble() + std::min(at, last));
+            QTest::qWait(1);
+            for (int pinned : {0, 1, 2}) QVERIFY2(std::abs(left(cells[pinned]) - kept[pinned]) < 0.5 && cells[pinned]->opacity() == 1, qPrintable(QStringLiteral("%1 at %2, kept at %3").arg(pinned).arg(left(cells[pinned])).arg(kept[pinned])));
+            for (qsizetype column = 3; column < columns; ++column)
+                if (cells[column]->opacity() == 1) {
+                    QVERIFY2(left(cells[column]) >= kept[2] + cells[2]->width() - 0.5 && left(cells[column]) + cells[column]->width() <= table->width() + 0.5, qPrintable(QString::number(column)));
+                    reached.insert(column);
+                }
+        }
+        QCOMPARE(reached.size(), columns - 3);
     }
     // The table and the fields made from the dictionary take a count from its type, not from how the number is written: a
     // ratio written 1 is 100 under its title's percent, beside one written 0.1432.

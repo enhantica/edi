@@ -152,18 +152,22 @@ Column {
                 // fixed text, a flag (true, false) a short one; a parameter's name and any other value (a symmetry
                 // operation, a site's label, an ID) is a name: its own text's width, left, never cut while there is room.
                 // Its texts sit in one list per row, so it is measured from its rows.
-                readonly property var dataKinds: categoryData.cells.map(cell => group.showsNumber(cell.name, cell.kind) ? (cell.parameter && !categoryData.output ? "bracketed" : categoryData.output && cell.name === "u_iso" ? "displacement" : "number") : cell.kind === "choice" || cell.kind === "readout" ? "text" : cell.kind === "flag" ? "short" : "name")
+                readonly property var dataKinds: categoryData.cells.map(cell => group.showsNumber(cell.name, cell.kind) ? (cell.parameter && !categoryData.output ? "bracketed" : atomsInCell && cell.name === "u_iso" ? "displacement" : "number") : cell.kind === "choice" || cell.kind === "readout" ? "text" : cell.kind === "flag" ? "short" : "name")
                 columnKinds: ["index"].concat(dataKinds)
+                readonly property bool atomsInCell: group.categoryId === "expanded_atom_site"
                 // The atoms in the cell scroll sideways once their numbers are at their shortest, the row number, ID and site
                 // kept in view (edi ADR-0103, as Atom sites).
-                scrollsInSidebar: dataKinds.includes("displacement")
+                scrollsInSidebar: atomsInCell
                 narrowsFirst: scrollsInSidebar
-                pinnedColumns: scrollsInSidebar ? 3 : 1
+                pinnedColumns: atomsInCell ? 3 : 1
                 columnNumbers: {
                     const numbers = {};
                     for (const [index, cell] of categoryData.cells.entries())
-                        if (scrollsInSidebar && ["number", "displacement"].includes(dataKinds[index]))
-                            numbers[index + 1] = row => Session.display(cell.uid, Number(categoryData.value(row, cell.column)));
+                        if (atomsInCell && ["number", "displacement"].includes(dataKinds[index]))
+                            numbers[index + 1] = row => {
+                                const token = categoryData.value(row, cell.column);
+                                return token === "" || !isFinite(Number(token)) ? token : NumberText.compact(Session.display(cell.uid, Number(token)));
+                            };
                     return numbers;
                 }
 
