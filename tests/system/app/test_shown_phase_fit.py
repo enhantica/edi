@@ -452,8 +452,9 @@ def test_joint_phase_fit_has_one_click_text_and_report_row_per_solver_attempt(
         # With nothing ticked, hold the complement so the selected terms go through their groups.
         prepare(actor, app_source, {'fixed': sorted(set(paths) - selected)})
         trace, solvers, chat, report = finish(actor, tmp_path)
-    assert phase_press(trace) is not None and set(report.get('scope', [])) == set(BANKS), (
-        'The joint example must run the shown phase screen on the two original measured banks'
+    reported_banks = {row['name'] for row in report.get('banks', [])}
+    assert phase_press(trace) is not None and reported_banks == set(BANKS), (
+        'The joint example must run the shown phase screen and report both original measured banks'
     )
     attempts = assert_measured_fit_count(trace, solvers, chat, report)
     assert any(set(solvers[i]['datasets']) == set(BANKS) for i in attempts), (

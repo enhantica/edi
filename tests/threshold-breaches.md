@@ -41,8 +41,8 @@ then meets the 5 s bound. The runtimes were measured serially by
 | `unit/py` | 117 | 0.1 s | **0** | — | 1.170 s | 0 |
 | `unit/cpp` | 45 | 0.1 s | **1** | — | 0.341 s | 0 |
 | `integration` | 103 | 1.0 s | **163** | — | 21.630 s | 0 |
-| `system` | 77 | 5.0 s | **55** | — | 135.570 s | 0 |
-| **total** | **342** | | **219** | | | **0** |
+| `system` | 77 | 5.0 s | **67** | — | 135.570 s | 0 |
+| **total** | **342** | | **231** | | | **0** |
 
 Measured-count columns retain the dated corpus above; listed breach counts include
 the exact-archive exception below.
@@ -432,3 +432,21 @@ The passing JUnit times use the same stamped build and include setup, call and t
 
 - 551.346 s — `tests/system/app/test_shown_fit_held_values.py::test_shown_auto_fit_changes_values_only_through_visible_steps[Co2SiO4]`
 - 328.886 s — `tests/system/app/test_shown_fit_held_values.py::test_shown_auto_fit_changes_values_only_through_visible_steps[LBCO-HRPT]`
+
+## Shown phase fit replays on Linux
+
+These cases run the native desktop and production solver on stamped app `d088158be`.
+The Linux outcome records include setup, call and teardown. The tests lane ran up to two Edi processes at a time.
+
+- 34.374 s — `tests/system/app/test_shown_phase_fit.py::test_held_scales_and_background_leave_the_selected_phase_project_fit_available`
+- 180.579 s — `tests/system/app/test_shown_phase_fit.py::test_phase_fit_failure_keeps_its_own_chat_report_and_undo[refusal]`
+- 208.802 s — `tests/system/app/test_shown_phase_fit.py::test_phase_fit_failure_keeps_its_own_chat_report_and_undo[error]`
+- 64.913 s — `tests/system/app/test_shown_phase_fit.py::test_phase_interruption_cannot_publish_or_move_its_result[stop-worker]`
+- 71.783 s — `tests/system/app/test_shown_phase_fit.py::test_phase_interruption_cannot_publish_or_move_its_result[stop-published]`
+- 85.728 s — `tests/system/app/test_shown_phase_fit.py::test_phase_interruption_cannot_publish_or_move_its_result[close-worker]`
+- 68.416 s — `tests/system/app/test_shown_phase_fit.py::test_phase_interruption_cannot_publish_or_move_its_result[close-published]`
+- 97.183 s — `tests/system/app/test_shown_phase_fit.py::test_phase_interruption_cannot_publish_or_move_its_result[open-worker]`
+- 92.174 s — `tests/system/app/test_shown_phase_fit.py::test_phase_interruption_cannot_publish_or_move_its_result[open-published]`
+- 225.189 s — `tests/system/app/test_shown_phase_fit.py::test_joint_phase_fit_has_one_click_text_and_report_row_per_solver_attempt`
+- 48.288 s — `tests/system/app/test_shown_phase_fit.py::test_one_enabled_phase_needs_no_phase_screen[nuclear-only]`
+- 52.434 s — `tests/system/app/test_shown_phase_fit.py::test_one_enabled_phase_needs_no_phase_screen[magnetic-only]`
