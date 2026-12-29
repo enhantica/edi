@@ -41,8 +41,8 @@ then meets the 5 s bound. The runtimes were measured serially by
 | `unit/py` | 117 | 0.1 s | **0** | — | 1.170 s | 0 |
 | `unit/cpp` | 45 | 0.1 s | **1** | — | 0.341 s | 0 |
 | `integration` | 103 | 1.0 s | **163** | — | 21.630 s | 0 |
-| `system` | 77 | 5.0 s | **67** | — | 135.570 s | 0 |
-| **total** | **342** | | **231** | | | **0** |
+| `system` | 77 | 5.0 s | **75** | — | 135.570 s | 0 |
+| **total** | **342** | | **239** | | | **0** |
 
 Measured-count columns retain the dated corpus above; listed breach counts include
 the exact-archive exception below.
@@ -450,3 +450,16 @@ The Linux outcome records include setup, call and teardown. The tests lane ran u
 - 225.189 s — `tests/system/app/test_shown_phase_fit.py::test_joint_phase_fit_has_one_click_text_and_report_row_per_solver_attempt`
 - 48.288 s — `tests/system/app/test_shown_phase_fit.py::test_one_enabled_phase_needs_no_phase_screen[nuclear-only]`
 - 52.434 s — `tests/system/app/test_shown_phase_fit.py::test_one_enabled_phase_needs_no_phase_screen[magnetic-only]`
+
+## Assistant draft persistence in 27.1
+
+The stamped Linux app at `a6f11fc5c` provides these setup, call and teardown times.
+
+- 13.277 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_original_acknowledgement_already_saved_the_newer_draft`
+- 15.006 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_original_connected_acknowledgement_and_return_preserve_the_draft[returned-follow-up]`
+- 16.969 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_original_connected_acknowledgement_and_return_preserve_the_draft[same-text-edit]`
+- 14.728 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_original_draft_quit_preserves_unsent_input[before-acknowledgement]`
+- 22.105 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_original_draft_quit_preserves_unsent_input[lost-connection]`
+- 29.861 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_original_offline_account_switch_preserves_departed_draft_at_quit`
+- 35.012 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_original_offline_clear_retires_draft_owner_before_quit`
+- 29.704 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_original_offline_project_handoff_preserves_departed_draft_at_quit`
