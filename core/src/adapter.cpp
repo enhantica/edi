@@ -3403,10 +3403,50 @@ const std::vector<std::string>& distortion_mode_types() {
     return kTypes;
 }
 
+// crysta reads a mode's label with the published name of its irrep where the file has an older or no name. The kept
+// text takes that label, and nothing else of it changes.
+static void adopt_mode_labels(Structure& s, const crysta::Structure& built) {
+    using Labels = std::vector<std::pair<std::string, crysta::IsoMagneticMode>>;
+    const std::array<std::pair<const char*, const Labels*>, 5> families{{
+        {"_iso_magneticmode", &built.iso_magnetic_modes.get()},
+        {"_iso_displacivemode", &built.iso_displacive_modes.get()},
+        {"_iso_occupancymode", &built.iso_occupancy_modes.get()},
+        {"_iso_strainmode", &built.iso_strain_modes.get()},
+        {"_iso_rotationalmode", &built.iso_rotational_modes.get()},
+    }};
+    std::vector<crysta::KeptDeclaration> kept = s.magnetic->kept_iso;
+    for (crysta::KeptDeclaration& declaration : kept) {
+        for (const auto& [family, labels] : families) {
+            const auto& names = declaration.names;
+            const auto id = std::ranges::find(names, std::string(family) + "_ID") - names.begin();
+            const auto label = std::ranges::find(names, std::string(family) + "_label") - names.begin();
+            const auto columns = std::ssize(names);
+            if (!declaration.loop || id == columns || label == columns) continue;
+            for (auto& cells : declaration.rows) {
+                const std::string number = crysta::kept_token_value(cells.at(id)).value;
+                const auto read = std::ranges::find(*labels, number, &Labels::value_type::first);
+                if (read == labels->end() || read->second.label.empty()) continue;
+                std::string& token = cells.at(label);
+                const std::string written = crysta::kept_token_value(token).value;
+                if (written == read->second.label) continue;
+                const auto at = token.find(written);
+                const bool named = written.size() > 1 && at != std::string::npos;
+                token = named ? token.substr(0, at) + read->second.label + token.substr(at + written.size())
+                              : "\"" + read->second.label + "\"";
+            }
+        }
+    }
+    if (kept != s.magnetic->kept_iso) {
+        s.magnetic.modify([&kept](MagneticDescription& magnetic) { magnetic.kept_iso = std::move(kept); });
+    }
+}
+
 static void read_mode_amplitude_rows(Structure& s, bool infer_families) {
     if (!s.magnetic->kept_iso.empty() || !s.mode_amplitudes.empty()) {
         s.mode_amplitudes.clear();
-        adopt_amplitude_rows(s, to_crysta_structure(s, StructureModes::All, infer_families));
+        const crysta::Structure built = to_crysta_structure(s, StructureModes::All, infer_families);
+        adopt_amplitude_rows(s, built);
+        adopt_mode_labels(s, built);
     }
     sync_mode_family_selection(s);
 }
