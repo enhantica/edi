@@ -462,25 +462,6 @@ Rectangle {
             const hit = item.mapToItem(root, point.x, point.y);
             return hit.x >= 0 && hit.x < root.width && hit.y >= 0 && hit.y < root.height ? point : null;
         }
-        function outsideMoveDuringPress(events) {
-            const buttons = events.filter(event => event.type === "MouseButtonPress" ||
-                                                   event.type === "MouseButtonRelease" ||
-                                                   event.type === "MouseButtonDblClick");
-            if (buttons.length !== 2)
-                return null;
-            const [press, release] = buttons;
-            if (press.type !== "MouseButtonPress" || release.type !== "MouseButtonRelease" ||
-                    press.button !== Qt.LeftButton || release.button !== Qt.LeftButton ||
-                    press.targetPressed || release.targetPressed || !press.insideTarget || !release.insideTarget ||
-                    press.points[0].x !== release.points[0].x || press.points[0].y !== release.points[0].y)
-                return null;
-            const between = events.slice(events.indexOf(press) + 1, events.indexOf(release));
-            if (!between.every(event => event.type === "MouseMove"))
-                return null;
-            // mouseClick only sends the press and release. An outside move
-            // recorded while the selector still held the press is extra input.
-            return between.find(event => event.targetPressed && !event.insideTarget) || null;
-        }
         function clickScanSelector(control, point, morePopup, toolbar) {
             const popup = control.popup, window = control.Window.window;
             const root = window.contentItem;
@@ -511,7 +492,7 @@ Rectangle {
                     continue;
                 const record = () => {
                     if (item.pressed)
-                        pressed.push({name: item.objectName, type: String(item), selector: item === control});
+                        pressed.push(item);
                 };
                 item.pressedChanged.connect(record);
                 watches.push([item, record]);
@@ -519,35 +500,25 @@ Rectangle {
             let showed = false;
             const showing = () => { showed = true; };
             popup.aboutToShow.connect(showing);
-            function clickOnce() {
-                showed = false;
-                pressed.length = 0;
-                const before = state();
-                const events = Array.from(SettingsProof.selectorPointerEvents(control,
-                    () => mouseClick(control, point.x, point.y)));
-                return {before, after: state(), pressed: pressed.slice(), events, showed};
-            }
+            const before = state();
+            let events;
             try {
-                const receipt = {first: clickOnce()};
-                const first = receipt.first;
-                const foreign = outsideMoveDuringPress(first.events);
-                if (foreign && first.pressed.some(item => item.selector) && !first.showed && !popup.visible &&
-                        (!morePopup || morePopup.opened) && first.before.windowActive && first.after.windowActive &&
-                        control.contains(point) && scanHit(control)) {
-                    receipt.foreignMove = foreign;
-                    receipt.retry = clickOnce();
-                    console.info("Retried the scan selector once after a foreign pointer move: " +
-                                 control.objectName + " " + JSON.stringify(receipt));
-                }
-                tryCompare(popup, "opened", true, 2000,
-                           "Real input opens the requested scan selector: " + control.objectName +
-                           "; press receipt " + JSON.stringify(receipt));
+                events = SettingsProof.selectorPointerEvents(control, () => mouseClick(control, point.x, point.y));
             } finally {
                 popup.aboutToShow.disconnect(showing);
                 for (const [item, record] of watches)
                     if (item)
                         item.pressedChanged.disconnect(record);
             }
+            const receipt = {
+                before, after: state(), events: Array.from(events), showed,
+                pressed: pressed.map(item => ({
+                    name: item?.objectName, type: String(item), selector: item === control
+                }))
+            };
+            tryCompare(popup, "opened", true, 2000,
+                       "Real input opens the requested scan selector: " + control.objectName +
+                       "; press receipt " + JSON.stringify(receipt));
         }
         function choose(control, index) {
             if (control === preferencesSelector)
