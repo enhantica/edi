@@ -338,6 +338,7 @@ def search_filter_script(shared, delegate=None):
 const selector = control; const EaStyle = {Sizes: {comboBoxHeight:
 24}};
 control.indexed = true;
+control.nameOf = option => option;
 control.blocksTextRole = "label";
 const FactorText = {rich: value => value.replace("Rwp", "R<sub>wp</sub>")};
 Object.defineProperty(control, 'searchThreshold', {get: () => THRESHOLD}
@@ -1838,6 +1839,16 @@ def test_search_accepts_direct_field_and_state_compositions():
     )
     assert_search(shared)
     assert_search(direct, visible_delegate)
+    label = property_value(delegate, 'text')
+    assert evaluate(
+        '[true,false].map(indexed=>{'
+        'const control={indexed,nameOf:option=>"Named "+option};'
+        'return (' + label + ');})',
+        'const plainText="Rwp";'
+        'const FactorText={rich:value=>value.replace("Rwp","R<sub>wp</sub>")};',
+    ) == ['Named R<sub>wp</sub>', 'Rwp'], (
+        'An indexed row displays the supplied name as rich text and a plain row keeps its option'
+    )
     rich_search = delegate.replace('control.matches(plainText)', 'control.matches(text)', 1)
     assert rich_search != delegate, 'Search wiring: the test changes the live search predicate'
     with pytest.raises(
