@@ -4,6 +4,7 @@ Each case changes a few lines of the small LBCO simulation, and the case holds t
 The rule a value breaks is the one the message states; the wording is a pin of today's messages.
 """
 
+import json
 import shutil
 import sys
 from pathlib import Path
@@ -106,14 +107,14 @@ FIT_RECORD_ROWS = {
             'loop_\n_fit_result_phase.experiment_id\n_fit_result_phase.structure_id\n'
             '_fit_result_phase.bragg_r_factor\nhrpt lbco 2.0\nhrpt other 3.0'
         ),
-        'other in hrpt',
+        'other',
         '_fit_result_phase.experiment_id',
     ),
     'fitted-parameter': (
         (
             'loop_\n_fit_result_parameter.id\n_fit_result_parameter.value\n'
             '_fit_result_parameter.uncertainty\n'
-            'lbco.cell.length_a 3.9 0.1\nlbco.atom_site.gone.fract_x 0.25 0.01'
+            'lbco.cell.length_a 3.88 0.1\nlbco.atom_site.gone.fract_x 0.25 0.01'
         ),
         'lbco.atom_site.gone.fract_x',
         '_fit_result_parameter.id',
@@ -130,7 +131,8 @@ FIT_RECORD_ROWS = {
     'start-uncertainty': (
         (
             'loop_\n_fit_parameter.id\n_fit_parameter.start_value\n'
-            '_fit_parameter.start_uncertainty\nstructure.cell.length_a 3.9 .\n'
+            '_fit_parameter.start_uncertainty\n'
+            'structure.cell.length_a 3.9 .\nstructure.gone.fract_x 0.25 .\n'
             'loop_\n_fit_start_state.id\n_fit_start_state.uncertainty\n'
             'structure.cell.length_a none\nstructure.gone.fract_x none'
         ),
@@ -233,23 +235,52 @@ def test_analysis_fault_is_refused_by_name(folder, case):
 @pytest.mark.parametrize('case', FIT_RECORD_ROWS)
 def test_finished_fit_opens_without_a_row_for_a_removed_name(folder, tmp_path, capfd, case):
     rows, removed, header = FIT_RECORD_ROWS[case]
-    write_analysis(
-        folder, '_fit_result.result_kind deterministic\n_fit_result.success true\n' + rows
+    result = (
+        '_fit_result.result_kind deterministic\n'
+        '_fit_result.success true\n'
+        '_fit_result.scope single\n'
     )
+    if case in {'start-parameter', 'start-uncertainty'}:
+        fitted = FIT_RECORD_ROWS['fitted-parameter'][0]
+        if case == 'start-uncertainty':
+            broken = rows.replace('structure.gone.fract_x 0.25 .\n', '')
+            diagnostic = f"_fit_start_state row '{removed}' names no _fit_parameter row"
+            write_analysis(folder, result + fitted + '\n' + broken)
+        else:
+            unowned = fitted.replace('lbco.atom_site.gone.fract_x', 'lbco.atom_site.other.fract_x')
+            diagnostic = f"_fit_parameter row '{removed}' names no parameter"
+            write_analysis(folder, result + unowned + '\n' + rows)
+        error = refusal(folder)
+        assert type(error) is edi.IoError and diagnostic in str(error), (
+            'An unowned start row or companion is refused by its full name'
+        )
+        rows = fitted + '\n' + rows
+    write_analysis(folder, result + rows)
     capfd.readouterr()
     project = edi.Project.load(folder)
     notices = [
         line for line in capfd.readouterr().err.splitlines() if "The last fit's results" in line
     ]
     assert len(notices) == 1, 'Opening a fit record with a missing name gives one notice'
-    assert removed in notices[0] and 'outdated' in notices[0], (
-        'The notice identifies the missing model item and marks the result outdated'
+    assert 'the project no longer has' in notices[0] and 'outdated' in notices[0], (
+        'The notice marks the result outdated because part of the fitted model is gone'
+    )
+    model = json.loads(project.report.model(excluded=['data', 'reflections']).to_json())
+    changes = [
+        row['text']
+        for category in model['analysis_categories']
+        if category['id'] == 'fit_result'
+        for row in category['rows']
+        if row['label'] == 'Changed since the fit'
+    ]
+    assert changes == ['a part the fit used was removed'], (
+        'The report gives one removal mark even when the missing item owns several fit rows'
     )
     destination = tmp_path / 'saved'
     project.save_as(destination)
     saved = (destination / ANALYSIS).read_text(encoding='utf-8')
     assert header in saved, 'The surviving row of the same kind is still saved'
-    assert removed.split()[0] not in saved, 'Saving omits the row whose model item is gone'
+    assert removed not in saved, 'Saving omits the row whose model item is gone'
 
 
 @pytest.mark.parametrize('mistake', ['alias', 'constraint'])

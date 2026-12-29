@@ -122,6 +122,7 @@ Item {
             fuzzyCompare(apply.width, apply.height, 1, "The Text apply button is square");
             fuzzyCompare(apply.height, show.height, 1, "The Text apply button matches the Editable selector's height");
             compare(apply.fontIcon, "ed:save", "The Text action uses the application bar Save icon");
+            verify(apply.highlighted, "The enabled Text action uses the Save highlight");
             compare(apply.toolTip, "Apply the text to the project. The project is not saved to disk", "The apply control explains its action");
             click(apply);
             tryCompare(block.cell.lengthA, "value", 5.4317, 1000, "A valid text edit reaches the real model");
