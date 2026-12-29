@@ -278,6 +278,8 @@ Column {
                             }
                             DelegateChoice {
                                 TextCell {
+                                    id: generatedCell
+
                                     required property var modelData
                                     readonly property string token: row.values[modelData.column] ?? ""
                                     // A parameter's value as the file writes it: free, and without the mark that alone says so.
@@ -296,7 +298,7 @@ Column {
                                     // Bold and green, as in a parameter's own cell.
                                     font.bold: free
                                     Binding on color {
-                                        when: free && !warned && !readOnly
+                                        when: generatedCell.free && !generatedCell.warned && !generatedCell.readOnly
                                         value: EaStyle.Colors.textFitted
                                     }
                                     onCommitted: text => group.apply(row.index, modelData.name, free ? categoryData.withFreeMark(text) : text)
