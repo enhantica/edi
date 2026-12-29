@@ -197,7 +197,7 @@ Item {
         }
         function test_store_uses_the_named_ini_inside_an_isolated_root() {
             compare(SettingsProof.fileName(location), "EasyDiffraction.ini", "The one desktop app store has the declared application name and INI format");
-            compare(SettingsProof.parentName(location), "EasyScience", "The desktop store uses QSettings user scope under the EasyScience organization");
+            compare(SettingsProof.parentName(location), "EasyDiffraction", "The desktop store uses its own EasyDiffraction organisation");
             verify(SettingsProof.temporary(location), "The actual GUI test continues to use its own fresh configuration directory");
         }
         function test_preferences_projects_holds_only_new_defaults() {
@@ -242,7 +242,8 @@ Item {
                 compare(Preferences.engineThreads, count,
                         "Choosing a positive count stores the exact core budget");
                 choose(cores, 0);
-                compare(cores.displayText, "Auto", "The automatic setting displays Auto");
+                compare(cores.displayText, "Auto · " + ApplicationInfo.engineThreadsAuto,
+                        "Auto displays the core count actually selected by this machine");
                 compare(Preferences.engineThreads, 0,
                         "Choosing Auto persists automatic core selection");
             } else {

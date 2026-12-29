@@ -15704,15 +15704,6 @@ error = "tests/unit/app/tst_report_settings.qml(283) () The first engine carries
 issue = "507"
 
 [[test]]
-nodeid = "tests/unit/app/tst_report_settings.qml::ReportSettings::test_preferences_projects_holds_only_new_defaults"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_settings.qml(245) () The automatic setting displays Auto"
-issue = "507"
-
-[[test]]
 nodeid = "tests/unit/app/tst_report_settings.qml::ReportSettings::test_preferences_share_columns_without_truncating_any_item"
 platforms = ["Linux"]
 owner = "slot C"
@@ -15746,15 +15737,6 @@ owner = "slot C"
 reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
 expires = 2027-01-15
 error = "tests/unit/app/tst_report_settings.qml(544) (experiment) 'The chart retains its visible y-axis type selector on each pattern page' returned FALSE. ()"
-issue = "507"
-
-[[test]]
-nodeid = "tests/unit/app/tst_report_settings.qml::ReportSettings::test_store_uses_the_named_ini_inside_an_isolated_root"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_settings.qml(200) () The desktop store uses QSettings user scope under the EasyScience organization"
 issue = "507"
 
 [[test]]
