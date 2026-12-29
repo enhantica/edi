@@ -29,20 +29,30 @@ Grid {
     readonly property int fieldCount: fields ? fields.usedCount : 0
 
     // At most `maxColumns` (fewer to fill the rows evenly), and fewer still where a field would be too narrow for its
-    // value at four significant digits (AppSizes.fieldColumns).
+    // value at four significant digits (AppSizes.fieldMinimumFor).
     readonly property int widestColumns: fillRows && fieldCount > 0 ? Math.ceil(fieldCount / Math.ceil(fieldCount / maxColumns)) : maxColumns
-    // The widest unit its fields show (the peak widths' deg²).
-    property string widestUnit: "deg\u00b2"
+    // The room the field with the widest unit needs: each row of fields asks its own (the strain coefficients' 10⁻¹² Å⁻⁴
+    // is twice as wide as the peak widths' deg²).
+    readonly property real fieldLeast: {
+        let least = AppSizes.fieldMinimumFor("");
+        for (let at = 0; at < made.count; ++at) {
+            const field = made.itemAt(at) as ParameterField;
+            if (field !== null && field.used)
+                least = Math.max(least, AppSizes.fieldMinimumFor(field.units));
+        }
+        return least;
+    }
     // A group's grids share one column count (sharedColumns, set by the group), so its fields line up row under row
-    // ("one grid per group").
+    // ("one grid per group"); a row whose own fields need more room takes every second or third edge of it.
     property int sharedColumns: 0
     // The width the fields share: the sidebar's, or less where the grid stands in a row beside a selector.
     property real rowWidth: EaStyle.Sizes.sideBarContentWidth
-    columns: sharedColumns > 0 ? sharedColumns : AppSizes.fieldColumns(Math.max(1, fieldCount), widestColumns, rowWidth, columnSpacing, widestUnit)
+    columns: sharedColumns > 0 ? AppSizes.alignedColumns(sharedColumns, rowWidth, columnSpacing, fieldLeast) : AppSizes.fieldColumnsOf(Math.max(1, fieldCount), widestColumns, rowWidth, columnSpacing, fieldLeast)
     columnSpacing: AppSizes.inputSpacing
     rowSpacing: AppSizes.groupContentSpacing
 
     Repeater {
+        id: made
         // The fields through a mirror: another block's fields of the same kind (the next experiment's) keep the
         // fields made for the last one, each reading its new row (ADR-0102 rule 2).
         model: ListModelMirror {
@@ -50,10 +60,11 @@ Grid {
         }
         delegate: ParameterField {
             required property var model
+            readonly property bool used: model.usedByProfile
 
             objectName: `${grid.prefix}.${model.name}`
             item: model.parameter
-            visible: model.usedByProfile
+            visible: used
             label: grid.labels[model.name] ?? model.shortName
             hint: grid.hints[model.name] ?? ""
             width: (grid.rowWidth - (grid.columns - 1) * grid.columnSpacing) / grid.columns

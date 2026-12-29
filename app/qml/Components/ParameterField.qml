@@ -49,6 +49,12 @@ EaElements.ParamTextField {
     readonly property var fitted: opensPopup && item !== null ? NumberText.besideMark(item, written ? item.fileSavedValue : NumberText.full(item.value), width - leftPadding - unitsSpace - badgeSpace, badgeSpace, fullMetrics) : null
     readonly property bool marked: fitted === null || fitted.marked
     markSpace: marked ? badgeSpace : 0
+    // Then most of the gap before the unit, for a number whose shortest form is still wider: its form is chosen again for
+    // the room with that gap, so it is never cut.
+    readonly property real fittedRoom: width - leftPadding - unitsSpace - markSpace
+    readonly property bool gapGives: fitted !== null && fittedRoom > 0 && fullMetrics.advanceWidth(fitted.text) > fittedRoom + 0.01
+    readonly property string fittedText: fitted === null ? "" : gapGives ? NumberText.rowValue(item, written ? item.fileSavedValue : NumberText.full(item.value), fittedRoom + AppSizes.unitGapSpare(units), fullMetrics) : fitted.text
+    unitsGiven: gapGives ? Math.min(AppSizes.unitGapSpare(units), Math.max(0, fullMetrics.advanceWidth(fittedText) - fittedRoom)) : 0
     ValueMark {
         id: mark
         badge: field.valueBadge
@@ -73,7 +79,7 @@ EaElements.ParamTextField {
     // On a page, as every row of fields shows a value: the popup's text, fewer digits where it does not fit, never a
     // smaller font (NumberText.rowValue; the owner's digits table, 2026-12-10). In the popup the value as the .edi
     // writes it (editText), but a value symmetry fixes as its fraction and a size without broadening as ∞.
-    readonly property string pageValue: item === null ? "" : fitted !== null ? fitted.text : exactValue !== "∞" && (refinable || NumberText.hidesDigits(item, exactValue)) ? editText : exactValue
+    readonly property string pageValue: item === null ? "" : fitted !== null ? fittedText : exactValue !== "∞" && (refinable || NumberText.hidesDigits(item, exactValue)) ? editText : exactValue
     parameter: item ? {
         "value": pageValue,
         "error": written ? item.fileSu : item.hasUncertainty ? NumberText.error(item.uncertainty, 0, item.value) : "",
