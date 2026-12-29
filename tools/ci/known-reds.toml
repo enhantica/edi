@@ -19981,7 +19981,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t5.qml(228) (independent) ' gate # joint table carries every experiment' returned FALSE. ()"
+error = "tests/unit/app/tst_e04_t5.qml(233) (independent) ' gate # joint table carries every experiment' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -19999,7 +19999,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t5.qml(240) (independent-from-#)  F# count oracle names exact experiment input"
+error = "tests/unit/app/tst_e04_t5.qml(245) (independent-from-#)  F# count oracle names exact experiment input"
 issue = "508"
 
 [[test]]
@@ -26014,6 +26014,6 @@ platforms = ["Linux"]
 owner = "edi"
 reason = "Auto fit can finish with the magnetic scale still at its starting value instead of following the held nuclear scale."
 expires = 2027-01-15
-error = "app/tests/scan_save_tests.cpp(2843) 'std::abs(magnetic->value.get() - follows) < 1e-12 * std::abs(follows)' returned FALSE."
+error = "app/tests/scan_save_tests.cpp(2845) 'std::abs(magnetic->value.get() - follows) < 1e-12 * std::abs(follows)' returned FALSE."
 message_contains = "(0.0029297)"
 issue = "pending-held-nuclear-scale"
