@@ -175,7 +175,7 @@ struct ScanResultIndex {
         /// From crysta's `analysis/scan-notes.csv`: the file's rows skipped for a negative intensity, whether the
         /// whole file was skipped, for having no intensity above zero or a fit that could not start (it then has no
         /// row), and why its fit refused (a file that has a row has a failed one, with `nan` where the fit produced
-        /// nothing).
+        /// nothing). A refused file the notes do not name says that its reason was not written.
         std::size_t negative_points = 0;
         bool skipped = false;
         std::string refusal;

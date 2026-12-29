@@ -6279,6 +6279,21 @@ private slots:
             });
             if (QTest::currentTestFailed()) return;
         }
+        // An edit of the template makes the button read Refit, so the note goes, and Undo brings both back.
+        opened([](ProjectViewModel& project, const auto& settled) {
+            QCOMPARE(project.fit()->action(), QStringLiteral("continue"));
+            ParameterItem* item = project.parameterNamed(QString::fromStdString(
+                edi::named_slots(*project.assistantProject()).front().unique_name));
+            QVERIFY(item);
+            item->setFree(!item->isFree());  // a value edited here would be the shown point's start, not the template's
+            QTRY_COMPARE_WITH_TIMEOUT(project.fit()->action(), QStringLiteral("refit"), 20000);
+            QVERIFY(project.fit()->results()->notes().isEmpty());
+            QTRY_VERIFY_WITH_TIMEOUT(settled() && project.canUndo(), 60000);
+            project.undo();
+            QTRY_COMPARE_WITH_TIMEOUT(project.fit()->action(), QStringLiteral("continue"), 20000);
+            QCOMPARE(project.fit()->results()->notes().size(), 1);
+        });
+        if (QTest::currentTestFailed()) return;
         // The last of them is continued: two rows stay as they are, and the file has its third again.
         opened([&](ProjectViewModel& project, const auto& settled) {
             QSignalSpy refused(project.fit(), &FitViewModel::refused), asked(&project, &ProjectViewModel::oneWayAsked);
@@ -6321,6 +6336,16 @@ private slots:
             if (QTest::currentTestFailed()) return;
             QCOMPARE(bytes(results), text);
         }
+        // A refused file whose reason was not written says so to every reader, in a complete scan too.
+        QList<QByteArray> header = whole.left(whole.indexOf('\n')).split(','), cells = whole.mid(last).chopped(1).split(',');
+        QCOMPARE(cells.size(), header.size());
+        cells[header.indexOf("fit_result.success")] = "False";
+        cells[header.indexOf("fit_result.termination")] = "refused";
+        QVERIFY(write(results, whole.left(last) + cells.join(',') + '\n'));
+        const edi::ScanNotesReport report = edi::scan_notes_report(edi::load_project(place.toStdString()));
+        QCOMPARE(report.fitted, std::size_t{2});
+        QCOMPARE(report.refused.size(), std::size_t{1});
+        QCOMPARE(report.refused.front().second, std::string("the run ended before the reason was written"));
         // Only the first result, cut: nothing is finished, so the fit is started and no note names Continue.
         QVERIFY(write(results, whole.left(whole.indexOf('\n') + 40)));
         opened([](ProjectViewModel& project, const auto&) {

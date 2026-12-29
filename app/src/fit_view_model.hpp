@@ -66,8 +66,6 @@ struct ScanSummary {
     long long negative_points = 0;  // rows skipped for a negative intensity, over every file
     // Every completed file: a fitted one has a results row, a skipped one none (crysta writes no row for it).
     int processed() const { return fitted + skipped; }
-    // The fit button reads Continue fitting.
-    bool continuable() const { return processed() > 0 && processed() < files; }
     double chi_min = 0.0;
     double chi_max = 0.0;
     // The profile factors' ranges over the fitted files (each bank's, for a series of several), from this session's
@@ -196,7 +194,9 @@ class FitResultListModel : public RowTableModel {
     QList<FitStepRow> steps() const { return steps_; }
     // A scan's summary instead (edi ADR-0017 §19): its outcome, the files fitted, the ok and fail counts and the χ²
     // range, from `analysis/results.csv`.
-    void setScan(const ScanSummary& summary);
+    // `goes_on`: the next fit continues the scan, which a cut last row is said for.
+    void setScan(const ScanSummary& summary, bool goes_on = false);
+    void sayCutRow(bool goes_on);
     void clear();
     // All the window shows, kept over a run that takes nothing over.
     struct Shown {
@@ -237,6 +237,8 @@ class FitViewModel : public QObject {
     // A scan project with some datasets fitted and some not: Start fitting reads Continue fitting, and fits from
     // the first unfitted one. `canReset`: Reset fits can clear the scan's fit results (one Undo step).
     Q_PROPERTY(bool continuable READ continuable NOTIFY continuableChanged)
+    // What the fit button does and is named for: "stop", "refit", "continue" or "fit".
+    Q_PROPERTY(QString action READ action NOTIFY actionChanged)
     Q_PROPERTY(bool canReset READ canReset NOTIFY canResetChanged)
     // The fitting mode is a scan's, sequential or independent: the Evolution tab and Follow are shown only then.
     Q_PROPERTY(bool scanMode READ scanMode NOTIFY scanModeChanged)
@@ -377,6 +379,7 @@ class FitViewModel : public QObject {
                               std::vector<std::pair<std::string, bool>> flags, bool relations);
     // The project as the last adopted sequence found it, once: its Undo restores that whole state.
     bool continuable() const { return continuable_; }
+    QString action() const { return action_; }
     bool canReset() const { return can_reset_; }
     bool scanMode() const { return scan_mode_; }
     bool scanning() const { return scanning_; }
@@ -597,6 +600,7 @@ class FitViewModel : public QObject {
    signals:
     void runningChanged();
     void continuableChanged();
+    void actionChanged();
     void canResetChanged();
     void scanModeChanged();
     void parametricChanged();
@@ -884,6 +888,7 @@ class FitViewModel : public QObject {
     void setScanning(bool scanning);
     void setScanRefused(bool refused);
     void setContinuable(bool continuable);
+    void syncAction();
     // Continue fitting and Reset fits from the scan's fitted count and the mode.
     void syncScanState();
     void setScanCounts(const ScanSummary& counts, const QString& file);
@@ -980,6 +985,7 @@ class FitViewModel : public QObject {
     bool can_reset_ = false;
     bool scan_mode_ = false;
     bool scanning_ = false, continuable_ = false, out_of_date_ = false, scan_last_ = true;
+    QString action_ = QStringLiteral("fit");
     QStringList changed_since_fit_;
     bool parametric_ = false;
     int round_done_ = 0;

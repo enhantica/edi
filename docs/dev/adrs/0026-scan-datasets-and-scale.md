@@ -205,8 +205,9 @@ when it has a `results.csv` row; experiment rows of a point without one are a to
 index, the live index, Reset, Undo, Continue, Save Patterns, `edi fit`, the report) reads both by the same rule: both headers crysta's,
 every `results.csv` point having all its experiment rows, a cut last row left out. A run that ends while it writes
 leaves such a row: one without its line break, whatever its cells look like, or with too few cells. crysta gives edi the
-test, so both decide alike. Its point counts as not fitted, the fit results say that the row is incomplete, and Continue fits it. The same
-holds for `scan-notes.csv`, without a message. Any other damage refuses the file. A live point event carries both files'
+test, so both decide alike. Its point counts as not fitted, the fit results say that the row is incomplete
+while the fit button reads Continue, and Continue fits it. The same holds for `scan-notes.csv`: a refused point whose
+note was lost says that the run ended before the reason was written. Any other damage refuses the file. A live point event carries both files'
 row offsets, so each new row is read from the end of its file. Reset fits sets both files aside together and has no Undo
 (ADR-0149).
 

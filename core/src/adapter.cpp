@@ -8687,6 +8687,12 @@ ScanResultIndex index_scan_results(const Project& project, const ScanDatasets& d
     if (index.error.empty()) {
         try {
             index.notes_end = read_scan_notes(project, places, index, 0, writing);
+            // A series writes a refused point before its reason: a run that ended in between left only the point.
+            for (ScanResultIndex::Row& row : index.rows) {
+                if (!writing && row.termination == "refused" && row.refusal.empty()) {
+                    row.refusal = "the run ended before the reason was written";
+                }
+            }
             check_series_bank_rows(project, datasets, places, index);
         } catch (const std::exception& refusal) {
             ScanResultIndex error;
