@@ -6383,14 +6383,15 @@ struct SeriesFile {
 
 // Whether the file at `path` has the SHA-256 `digest`. A file whose state has not moved since it was read is not read
 // again. On Windows that state has the file's number but no change time, so a file written over with its size and time
-// kept has it too: a listing reads the file `anew` there, and its points do not.
+// kept has it too: a listing reads the file `anew` there, and its points do not. Without that number each asks anew.
 bool file_has_digest(const std::string& path, const std::string& digest, bool anew) {
     static std::mutex lock;
     static std::map<std::string, std::pair<std::string, std::string>> known;  // by file: its state and its SHA-256
-    const auto state_now = [&path] { return checked_file_state(path) + online::file_number(path); };
-    const std::string state = state_now();
+    const std::string number = online::file_number(path), state = checked_file_state(path) + number;
     if (state.empty() || digest.empty()) return false;
-#ifndef _WIN32
+#ifdef _WIN32
+    anew = anew || number.empty();
+#else
     anew = false;
 #endif
     if (!anew) {
@@ -6399,7 +6400,7 @@ bool file_has_digest(const std::string& path, const std::string& digest, bool an
         if (found != known.end() && found->second.first == state) return found->second.second == ascii_lower(digest);
     }
     const std::string actual = online::file_sha256(path);
-    if (state_now() != state) return false;
+    if (checked_file_state(path) + online::file_number(path) != state) return false;
     const std::lock_guard held(lock);
     known[path] = {state, actual};
     return actual == ascii_lower(digest);

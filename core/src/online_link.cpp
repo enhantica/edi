@@ -576,12 +576,15 @@ std::string file_number([[maybe_unused]] const std::string& path) {
     const HANDLE file = CreateFileW(fs::path(path).wstring().c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                                     nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file == INVALID_HANDLE_VALUE) return {};
-    BY_HANDLE_FILE_INFORMATION known{};
-    const bool read = GetFileInformationByHandle(file, &known) != 0;
+    // The whole number: the older, shorter one can be two files' on some volumes.
+    FILE_ID_INFO known{};
+    const bool read = GetFileInformationByHandleEx(file, FileIdInfo, &known, sizeof known) != 0;
     CloseHandle(file);
-    if (!read) return {};
-    return ' ' + std::to_string(known.dwVolumeSerialNumber) + ':' + std::to_string(known.nFileIndexHigh) + ':' +
-           std::to_string(known.nFileIndexLow);
+    const auto& number = known.FileId.Identifier;
+    if (!read || std::ranges::all_of(number, [](unsigned byte) { return byte == 0; })) return {};
+    std::string out = ' ' + std::to_string(known.VolumeSerialNumber);
+    for (const unsigned byte : number) out += ':' + std::to_string(byte);
+    return out;
 #else
     return {};
 #endif
