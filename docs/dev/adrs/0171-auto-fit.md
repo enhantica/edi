@@ -39,9 +39,10 @@ squares, χ²ᵣ is χ² / (N − P).
    ticked S/L is fitted. The scale of a magnetic-only phase follows a nuclear one: scale_mag = scale_nuc (V_nuc / V_mag)²,
    set once before the first fit with the cells of that moment, also when the nuclear scale is held. It is the only
    nuclear phase of the pattern with the parent space group the magnetic one names, or the only one there if it names
-   none. Without such a phase the scale is held. User ties, on or off, go first; an alias alone is none. A magnetic
-   scale not fitted, such as one left unticked beside ticked terms, keeps its value and the report says that the moments
-   depend on it. With only this tie to set, the pattern is calculated and the run completes without a fit.
+   none. When the run fits no moment or mode of that phase, it follows only if this alone raises χ² of the dataset by at
+   most 2 %. A scale that does not follow is held. User ties, on or off, go first; an alias alone is none. A magnetic
+   scale not fitted keeps its value and the report says that the moments depend on it. With only this tie to set, the
+   pattern is calculated and the run completes without a fit.
 9. **Tried effects.** Each stays only if it passes its test, with the s.u. of Bérar and Lelann.
    - extinction, single crystal: F = (χ²_without / χ²_with − 1) × reflections / terms is at least 4, the value above
      3 s.u. Reported as "extinction or another loss at the strongest reflections";
@@ -66,8 +67,8 @@ squares, χ²ᵣ is χ² / (N − P).
 15. A group is kept when its fit finished and χ², not χ²ᵣ, did not rise. In a joint fit no dataset may end 2 % above
     its lowest kept χ², the start included. When zeros made a group worse, its other terms are asked at the end.
 16. When χ² ends over 2 % above the start, and more than rules 12 and 13 explain, the project comes back unchanged,
-    with why. So does Stop; one Undo reverts a run. This start is taken with the magnetic ties of rule 8, which are
-    physics and no trial. The report shows the start of the project as opened, and both χ²ᵣ where these ties raise it.
+    with why. So does Stop; one Undo reverts a run. The start is the project as
+    opened, before the ties of rule 8; where a tie raises χ² and the moments are fitted, the report names both χ²ᵣ.
 17. The report names each held term, tried effect and refused lower end, with reason, and where each dataset fits badly.
 18. A run takes about ten plain fits, at most 60, a group at most 100 iterations.
 19. Before a release every single example runs with and without boxes, beside plain fit and last version.

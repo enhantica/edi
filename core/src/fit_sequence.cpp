@@ -708,10 +708,11 @@ std::optional<int> parent_group_number(const Structure& phase) {
     }
 }
 
-// Whether a constraint, on or off, names the parameter by any of its aliases.
-bool in_a_constraint(const Project& project, const ParameterEntry& entry) {
+// Whether a constraint names the parameter by any of its aliases, one that is off included unless `on` is asked.
+bool in_a_constraint(const Project& project, const ParameterEntry& entry, bool on = false) {
     const auto name = edi_name_of(entry);
     return std::ranges::any_of(project.constraints, [&](const auto& rule) {
+        if (on && !rule->enabled.get()) return false;
         try {
             return std::ranges::any_of(detail::constraint_names(rule->expression.value()), [&](const auto& id) {
                 return std::ranges::any_of(project.aliases, [&](const auto& row) { return row->id.value() == id && row->parameter_unique_name.value() == name; });
@@ -731,7 +732,14 @@ struct MagneticScale {
     std::string leader, leader_path;  // the nuclear phase it belongs to, empty where that is not told
     double factor = 0;
     bool related = false;             // a constraint of the user's names one of the two, and goes first
+    bool ruled = false;               // one that is on names this scale
+    // What the preparation of a run made of it, once for the whole run.
+    bool tied = false;           // its relation is set
+    bool moments = false;        // the run fits moments of the phase
+    bool leader_fitted = false;  // and the scale it follows
     bool follows() const { return !leader.empty() && !related; }
+    // Why it cannot be told from the moments (ADR-0124): a difference pattern, or a nuclear phase that is not known.
+    std::string unresolved() const { return !beside_nuclear ? "difference_pattern" : leader.empty() && !ruled ? "no_parent_phase" : ""; }
 };
 
 // The nuclear phase is the only one on the pattern with the space group the magnetic phase names as its parent; where it
@@ -756,7 +764,7 @@ std::vector<MagneticScale> magnetic_scales(const Project& project) {
             if (!own) continue;
             const auto user_sets = [&](const ParameterEntry& entry) { return entry.parameter->dependence != Dependence::Independent || in_a_constraint(project, entry); };
             auto& scale = scales.emplace_back();
-            scale = {.path = own->path, .bank = bank, .phase = own->row_label, .beside_nuclear = !nuclear.empty(), .leader = {}, .leader_path = {}, .related = user_sets(*own)};
+            scale = {.path = own->path, .bank = bank, .phase = own->row_label, .beside_nuclear = !nuclear.empty(), .leader = {}, .leader_path = {}, .related = user_sets(*own), .ruled = own->parameter->dependence != Dependence::Independent || in_a_constraint(project, *own, true)};
             auto parents = nuclear;
             if (const auto parent = parent_group_number(*phase)) std::erase_if(parents, [&](const auto* structure) { return *parent == 0 || space_group_number(*structure) != *parent; });
             if (parents.size() != 1) continue;
@@ -812,7 +820,7 @@ std::string tie_magnetic_scale(Project& project, const MagneticScale& scale) {
 }
 
 FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& options,
-                              const std::set<std::string>& generated_backgrounds) {
+                              const std::set<std::string>& generated_backgrounds, const std::vector<MagneticScale>& magnetic) {
     refresh_fittability(project);
     bool xray = false;
     FitSequencePlan plan;
@@ -863,14 +871,9 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
         return !fittable(walk) || contains(options.fixed, walk.path) || from_file(walk) ||
                (declared && !walk.parameter->free && !contains(options.subset, walk.path));
     };
-    // A magnetic scale without a nuclear one to follow cannot be told from the moments and is held (ADR-0124): that of a
-    // difference pattern, and one whose nuclear phase is not known.
-    const auto magnetic = magnetic_scales(project);
-    const auto unled = [&](const ParameterEntry& walk) -> std::string {
+    const auto unresolved = [&](const ParameterEntry& walk) {
         const auto scale = std::ranges::find(magnetic, walk.path, &MagneticScale::path);
-        if (scale == magnetic.end()) return {};
-        if (!scale->beside_nuclear) return "difference_pattern";
-        return scale->leader.empty() && !scale->related ? "no_parent_phase" : "";
+        return scale == magnetic.end() ? std::string() : scale->unresolved();
     };
     const bool single = plan.family == FitSequenceFamily::SingleCrystalCw || plan.family == FitSequenceFamily::SingleCrystalTof;
     const auto bank_of = [&](const ParameterEntry& walk) {
@@ -966,7 +969,7 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
         if (nothing_free && !estimated && !by_itself(row, walk)) continue;
         const std::string group(beside_nuclear(walk) ? std::string_view("structure.moments") : row ? row->group : std::string_view("structure.effects"));
         const auto hold = [&](const std::string& why) { plan.held.push_back({walk.path, std::string(group).append(":").append(why), walk.parameter->value.get()}); };
-        if (const auto why = unled(walk); !why.empty()) hold(why);
+        if (const auto why = unresolved(walk); !why.empty()) hold(why);
         else if (nothing_free && dense_background(walk)) hold("dense_background");
         else if (without_data.contains(walk.parameter)) hold("no_data");
         else if (no_anchor(row, walk)) hold("no_anchor");
@@ -1045,7 +1048,7 @@ FitSequencePlan plan_fit_sequence(Project& project, const FitSequenceOptions& gi
     const FitSequenceOptions options = with_given_paths(project, given);
     Project selected(project);
     select_scope(selected, options);
-    return plan_selected(selected, options, {});
+    return plan_selected(selected, options, {}, magnetic_scales(selected));
 }
 
 namespace {
@@ -2990,14 +2993,17 @@ struct FitSequenceRun::State : KeptResult {
     // this fit whatever comes of it; the result is why its scales are of no use, empty when they are.
     Part<std::string> fit_scales(Project& scales, FitSequenceStageOutcome& row, std::string reason);
     std::shared_ptr<const Project> scales_from;  // where that fit began: an Undo goes back there
-    static bool seen(const std::string& phase, const Project& fitted, const std::set<std::string>& free, double sizes = kSeen);
+    // Whether a pattern shows `phase`: one where its scale is above zero, or for a phase of magnetic peaks alone the scale it follows there.
+    bool seen(const std::string& phase, const Project& fitted, const std::set<std::string>& free, double sizes = kSeen) const;
     bool waits(const std::string& path);
-    // The phase that tells whether `phase` is seen: the one its scale follows, else itself.
-    std::string leader(const std::string& phase) const {
-        const auto at = follows.find(phase);
-        return at == follows.end() ? phase : at->second;
+    std::vector<MagneticScale> magnetic;  // every such scale of the run, as its preparation left it
+    const MagneticScale* tie_of(const std::string& path) const {
+        const auto at = std::ranges::find_if(magnetic, [&](const auto& scale) { return scale.tied && scale.path == path; });
+        return at == magnetic.end() ? nullptr : &*at;
     }
-    std::map<std::string, std::string> follows;
+    bool tied(const std::string& phase) const { return std::ranges::any_of(magnetic, [&](const auto& scale) { return scale.tied && scale.phase == phase; }); }
+    // Whether `phase` follows `leader` in some experiment.
+    bool follows(const std::string& phase, const std::string& leader) const { return std::ranges::any_of(magnetic, [&](const auto& scale) { return scale.tied && scale.phase == phase && scale.leader == leader; }); }
     bool stopped = false;  // a fit ended by Stop
 
     // What one fit of the sequence is asked: to free `paths` beside `with`.
@@ -3120,6 +3126,11 @@ struct FitSequenceRun::State : KeptResult {
     // Sets the magnetic scales that follow a nuclear one, once and before any fit: every fit, trial and attempt begins with
     // these relations and their factors.
     void tie_magnetic_scales();
+    // Whether the relation alone makes the scale's dataset agree less, by more than a run may end above its start.
+    bool dearer(const MagneticScale& scale, const Project& without, const Project& with) const;
+    void warn_of_held_scales();
+    // Tells both starts where the relations of phases whose moments are fitted make the project as opened agree less.
+    void tell_of_dearer_start(const FitResultBase& fitted, double dof);
     // The starting record of a fit of `free` in `from`, without a step.
     FitResultBase begun(Project from, const std::set<std::string>& free) const;
     // Ends a run whose only work was these relations.
@@ -3137,7 +3148,6 @@ struct FitSequenceRun::State : KeptResult {
     std::string mode;       // the fit entry every stage uses: single, joint or independent
     std::map<std::string, double> starts;
     std::vector<std::string> ties_before;    // the relations set before the first fit
-    std::vector<std::string> tied_phases;    // and the magnetic phases they are of
     std::unique_ptr<Project> opened;         // the project without them, where they changed a value
     std::optional<FitResultBase> opened_record;  // and its starting record
     bool first_kept = false;  // the fit of everything selected is the result, so no group runs
@@ -3228,7 +3238,6 @@ struct FitSequenceRun::State : KeptResult {
     std::function<bool()> cancelled;
     std::function<void(const FitResultBase&)> begin_from;
     std::function<void(const std::set<std::string>&)> sample_start;
-    std::function<void(double, double)> note_dearer;  // tells what the magnetic relations alone cost
     // The value a rule holds a parameter at. A physical check keeps the last kept value; a term the fit can do without goes to
     // where it does nothing, and any other to the project's own value. A higher-order rise or decay does nothing at zero only
     // beside a positive base term.
@@ -3443,6 +3452,7 @@ double FitSequenceRun::State::start_wss_of(const FitResultBase& fitted, const st
 std::optional<FitSequenceRise> FitSequenceRun::State::rise_above_start(double share, bool each,
                                                                        bool less_held) const {
     if (!start_record || !accepted_result) return std::nullopt;
+    const auto& first = opened_record ? *opened_record : *start_record;  // the project as it was opened
     std::optional<FitSequenceRise> worst;
     double most = 0;
     // What the F-test allows for the terms of `scope` held, for whatever reason, at another value than
@@ -3476,11 +3486,11 @@ std::optional<FitSequenceRise> FitSequenceRun::State::rise_above_start(double sh
         most = judged / limit;
         worst = FitSequenceRise{scope, start, end, {}};
     };
-    if (!each) compare({}, start_wss, accepted_wss, start_record->n_points_fitted, accepted_result->n_points_fitted);
+    if (!each) compare({}, first.pre_fit.objective_value.value_or(start_wss), accepted_wss, first.n_points_fitted, accepted_result->n_points_fitted);
     else
-        for (const auto& begun : start_record->pre_fit_banks)
-            if (const auto kept = bank_state.find(begun.name); kept != bank_state.end())
-                compare(begun.name, begun.chi_square, kept->second.chi_square, begun.n_points, kept->second.n_points);
+        for (const auto& bank : first.pre_fit_banks)
+            if (const auto kept = bank_state.find(bank.name); kept != bank_state.end())
+                compare(bank.name, bank.chi_square, kept->second.chi_square, bank.n_points, kept->second.n_points);
     if (!worst) return worst;
     // The rows the plan left out have `<stage>:<reason>`; they stayed at the project's values.
     for (const auto& row : report.held)
@@ -3815,7 +3825,8 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         if (const auto missing = fit_sequence_missing_data(*accepted, options); !missing.empty())
             throw std::invalid_argument(missing);
         const auto generated = estimate_missing_backgrounds(*accepted);
-        plan = plan_selected(*accepted, options, generated);
+        magnetic = magnetic_scales(*accepted);
+        plan = plan_selected(*accepted, options, generated, magnetic);
         hold_what_modes_refuse(*accepted, plan);
     } catch (const std::invalid_argument& error) {
         restore("refused", error.what());
@@ -3842,15 +3853,6 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
     tie_magnetic_scales();
     origin = std::make_unique<Project>(*accepted);
 
-    // The relations are physics and stay, also where the data agree less with them: the report has both numbers.
-    note_dearer = [this](double without, double with) {
-        const auto text = [](double value) { return display_text("fit_result.reduced_chi_square", value); };
-        if (!opened_record || !(with > without) || text(with) == text(without)) return;
-        const bool one = tied_phases.size() == 1;
-        std::string phases;
-        for (const auto& phase : tied_phases) phases += (phases.empty() ? "" : phase == tied_phases.back() ? " and " : ", ") + phase;
-        report.hints.push_back((one ? "The scale of the magnetic phase " : "The scales of the magnetic phases ") + phases + (one ? " follows its nuclear phase" : " follow their nuclear phases") + ". This alone raises the reduced chi-square of the start from " + text(without) + " to " + text(with) + ".");
-    };
     // cppcheck-suppress passedByValue ; a coroutine keeps its own copy: a reference would outlive the caller's text
     finish = [this](std::string given_status, std::string given_reason) -> Part<FitSequenceReport> {
         if (any_accepted && given_status == "completed" && !cancelled()) {
@@ -3883,6 +3885,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                 report.trial = last_trial;
                 for (auto& row : report.held)
                     if (const auto start = starts.find(row.path); start != starts.end()) row.value = start->second;
+                tell_of_dearer_start(*accepted_result, static_cast<double>(accepted_result->n_points_fitted) - static_cast<double>(accepted->fit_result.n_free_parameters));
                 co_return restore("handed_back", status == "handed_back" ? reason : "objective_rose");
             }
             report.rise = rise_above_start(kSameMinimum, each);
@@ -3904,8 +3907,8 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             report.reduced_chi_square = r.reduced_chi_square;
             report.weighted_sum_of_squares = accepted_wss;
             const double dof = static_cast<double>(report.n_points) - static_cast<double>(report.n_free);
-            const double tied = start_wss_of(r), start = opened_record ? start_wss_of(r, opened_record) : tied;
-            if (dof > 0) note_dearer(start / dof, tied / dof);
+            const double start = start_wss_of(r, opened_record ? opened_record : start_record);
+            tell_of_dearer_start(r, dof);
             report.reduced_chi_square_start = dof > 0 && std::isfinite(start) ? start / dof
                                                                                : std::numeric_limits<double>::quiet_NaN();
             report.rwp = r.rwp;
@@ -4134,14 +4137,9 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                 for (const auto& entry : parameter_entries(*accepted))
                     if (entry.path == row.path)
                         report.hints.push_back("The pattern of " + entry.block_name + " does not show the phase " + entry.row_label + ": its scale is held at 0.");
-        const auto magnetic = magnetic_scales(*accepted);
-        for (const auto& scale : magnetic) {
-            if (accepted_free.contains(scale.path) || std::ranges::any_of(parameter_entries(*accepted), [&](const auto& entry) { return entry.path == scale.path && entry.parameter->dependence != Dependence::Independent; })) continue;
-            const bool several = std::ranges::count(magnetic, scale.phase, &MagneticScale::phase) > 1;
-            report.hints.push_back("The scale of the magnetic phase " + scale.phase + (several ? " in " + scale.bank : "") + " is held at its value in the project: its moments depend on it.");
-        }
+        warn_of_held_scales();
         for (const auto& phase : unseen)
-            if (!absent(*accepted, phase))
+            if (!absent(*accepted, phase) && !tied(phase))
                 report.hints.push_back("The data hardly show the phase " + phase + ": of it only the scale is fitted.");
         // An atom held at occupancy 0 gives no signal: its other terms were not told either.
         for (const auto& row : report.held)
@@ -4296,13 +4294,17 @@ std::string FitSequenceRun::State::tie_group(Project& candidate, const std::set<
     return refused;
 }
 
-bool FitSequenceRun::State::seen(const std::string& phase, const Project& fitted, const std::set<std::string>& free, double sizes) {
-    for (const auto& entry : parameter_entries(const_cast<Project&>(fitted))) {
-        if (!entry.parameter || entry.category != "linked_structure" || entry.name != "scale" || entry.row_label != phase ||
-            !free.contains(entry.path))
-            continue;
-        const double su = entry.parameter->uncertainty.get().number().value_or(0.0) * neighbour_factor(const_cast<Project&>(fitted));
-        if (su > 0 && entry.parameter->value.get() > sizes * su) return true;
+bool FitSequenceRun::State::seen(const std::string& phase, const Project& fitted, const std::set<std::string>& free, double sizes) const {
+    const auto entries = parameter_entries(const_cast<Project&>(fitted));
+    for (const auto& entry : entries) {
+        if (!entry.parameter || entry.category != "linked_structure" || entry.name != "scale" || entry.row_label != phase) continue;
+        const auto* tie = tie_of(entry.path);
+        const auto& judged = tie ? *std::ranges::find(entries, tie->leader_path, &ParameterEntry::path) : entry;
+        const double value = judged.parameter->value.get();
+        if (tie && !tie->leader_fitted && value > 0) return true;  // the user gave it
+        if (!free.contains(judged.path)) continue;
+        const double su = judged.parameter->uncertainty.get().number().value_or(0.0) * neighbour_factor(const_cast<Project&>(fitted));
+        if (su > 0 && value > sizes * su) return true;
     }
     return false;
 }
@@ -4392,6 +4394,9 @@ Part<bool> FitSequenceRun::State::ask_phases(Project& candidate, FitSequenceStag
         const auto all = phases.size();
         std::erase_if(phases, [&](const auto& phase) { return seen(phase, scales, free); });
         if (phases.size() == all) phases = unseen;
+        else
+            for (const auto& scale : magnetic)
+                if (scale.tied && !seen(scale.phase, scales, free)) phases.insert(scale.phase);
         // The first group begins from these scales: from one that is far too small, a cell can go anywhere.
         std::map<std::string, double> found;
         for (const auto& entry : parameter_entries(scales))
@@ -4422,7 +4427,7 @@ bool FitSequenceRun::State::waits(const std::string& path) {
     if (unseen.empty() || path.ends_with(".scale")) return false;
     std::string owner;
     for (const auto& entry : parameter_entries(*accepted))
-        if (entry.path == path) owner = leader(phase_of(entry));
+        if (entry.path == path) owner = phase_of(entry);
     if (!unseen.contains(owner)) return false;
     if (seen(owner, *accepted, accepted_free)) unseen.erase(owner);
     return unseen.contains(owner);
@@ -4865,9 +4870,17 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
             if (unseen.insert(phase).second) doubted.push_back(phase);
             for (auto& entry : parameter_entries(*candidate))
                 if (entry.path == held.front()) entry.parameter->value = 0.0;
-            if (absent(*candidate, phase))
-                for (const auto& entry : parameter_entries(*candidate))
-                    if (leader(phase_of(entry)) == phase && free.contains(entry.path) && entry.path != held.front()) held.push_back(entry.path);
+            const auto at_zero = held.front();
+            std::set<std::string> gone;
+            if (absent(*candidate, phase)) gone.insert(phase);
+            // With it a phase that follows it goes, where no other pattern shows that one.
+            for (const auto& scale : magnetic)
+                if (scale.tied && scale.leader_path == at_zero && !seen(scale.phase, *candidate, free)) {
+                    gone.insert(scale.phase);
+                    if (unseen.insert(scale.phase).second) doubted.push_back(scale.phase);
+                }
+            for (const auto& entry : parameter_entries(*candidate))
+                if (gone.contains(phase_of(entry)) && free.contains(entry.path) && entry.path != at_zero) held.push_back(entry.path);
         }
         // A width below zero goes to zero and an occupancy outside 0 to 1 to the limit it crossed, the nearest value that is
         // physical: that hold has nothing to go back to.
@@ -5066,7 +5079,7 @@ Part<bool> FitSequenceRun::State::run_everything() {
     std::map<std::string, std::pair<std::string, double>> absent_scales;
     if (!plan.from_selection)
         for (const auto& entry : parameter_entries(*accepted))
-            if (entry.parameter && phase_scale(entry) && unseen.contains(leader(entry.row_label)) && !seen(leader(entry.row_label), *accepted, accepted_free) &&
+            if (entry.parameter && phase_scale(entry) && unseen.contains(entry.row_label) && !seen(entry.row_label, *accepted, accepted_free) &&
                 (contains(all, entry.path) || accepted_free.contains(entry.path)))
                 absent_scales[entry.path] = {"phase_not_seen", 0.0};
     std::erase_if(all, [&](const auto& path) { return absent_scales.contains(path); });
@@ -5190,7 +5203,7 @@ Part<std::string> FitSequenceRun::State::try_orientation(const TriedEffect& effe
                 return datablock_key(item->name.value(), "structure") == datablock_key(phase, "structure");
             });
             // In a cubic phase no test tells a true one from a false one, and a weak phase tells none.
-            if (structure == accepted->structures.end() || extracts_intensities(**structure) || !seen(phase, *accepted, accepted_free)) continue;
+            if (structure == accepted->structures.end() || extracts_intensities(**structure) || tied(phase) || !seen(phase, *accepted, accepted_free)) continue;
             const auto system = crystal_system_name((*structure)->space_group);
             if (system == "cubic" || std::ranges::any_of(accepted->experiments[index]->preferred_orientation, [&](const auto& row) { return row->structure_id.value() == phase; })) continue;
             std::vector<std::array<int, 3>> axes{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
@@ -5233,10 +5246,13 @@ Part<bool> FitSequenceRun::State::judge_end() {
     for (const auto& [path, rule] : hold_rule)
         if (rule == "phase_not_seen" && path.ends_with(".scale") && !accepted_free.contains(path)) scales.push_back(path);
     if (!scales.empty()) co_await fit_group({.name = "weak_terms", .paths = scales, .with = accepted_free, .needed = kTold, .holds = false, .whole = true});
-    for (const auto& phase : std::set<std::string>(unseen)) {
+    const auto waiting_phases = unseen;
+    for (const auto& phase : waiting_phases) {
+        // One that follows another of them is asked with that one.
+        if (std::ranges::any_of(waiting_phases, [&](const auto& other) { return follows(phase, other); })) continue;
         std::vector<std::string> terms;
         for (const auto& entry : parameter_entries(*accepted))
-            if (const auto rule = hold_rule.find(entry.path); !phase_scale(entry) && leader(phase_of(entry)) == phase && rule != hold_rule.end() && rule->second == "phase_not_seen")
+            if (const auto rule = hold_rule.find(entry.path); !phase_scale(entry) && (phase_of(entry) == phase || follows(phase_of(entry), phase)) && rule != hold_rule.end() && rule->second == "phase_not_seen")
                 terms.push_back(entry.path);
         if (!terms.empty() && !absent(*accepted, phase) && !stopped)
             co_await fit_group({.name = "weak_terms", .paths = std::move(terms), .with = accepted_free, .needed = kTold, .phase = phase, .whole = true});
@@ -5897,7 +5913,7 @@ Part<bool> FitSequenceRun::State::second_attempt(const std::vector<std::string>&
         std::map<std::string, std::pair<std::string, double>> absent_scales;
         if (!plan.from_selection && not_found.size() < accepted->structures.size())
             for (const auto& entry : parameter_entries(*accepted))
-                if (entry.parameter && phase_scale(entry) && not_found.contains(leader(entry.row_label)) && std::erase(asked, entry.path) > 0) absent_scales[entry.path] = {"phase_not_seen", 0.0};
+                if (entry.parameter && phase_scale(entry) && not_found.contains(entry.row_label) && std::erase(asked, entry.path) > 0) absent_scales[entry.path] = {"phase_not_seen", 0.0};
         auto end = (co_await fit_group({.name = name, .part = 2, .paths = asked, .holding = absent_scales, .second = true, .below = first ? &aside : nullptr, .iterations = most, .whole = true})).failure;
         second = end.empty();
         // The limit is for an attempt that may come to nothing. One that is lower already goes on from where it is.
@@ -5963,26 +5979,56 @@ FitResultBase FitSequenceRun::State::begun(Project from, const std::set<std::str
     return fit_once(from, {{}, [] { return true; }, {}, {}, {}, {}}, mode, kIterationCeiling).result;
 }
 
+bool FitSequenceRun::State::dearer(const MagneticScale& scale, const Project& without, const Project& with) const {
+    const auto agreement = [&](Project project) {
+        project.fitting_mode = "single";
+        project.single_fit_experiment = scale.bank;
+        set_free(project, {scale.leader_path});
+        return fit_once(project, {{}, [] { return true; }, {}, {}, {}, {}}, "single", kIterationCeiling).result.pre_fit.objective_value.value_or(std::numeric_limits<double>::quiet_NaN());
+    };
+    try {
+        return agreement(with) > agreement(without) * (1.0 + kBankAllowance);
+    } catch (const std::exception&) {
+        return false;  // nothing to compare with, or no pattern: the run says so
+    }
+}
+
 void FitSequenceRun::State::tie_magnetic_scales() {
     const auto group = std::ranges::find(plan.stages, "structure.scale", &FitSequenceStage::name);
     if (group == plan.stages.end()) return;
+    // A fitted moment makes up for the scale; without one the relation has to agree with the data by itself.
+    const auto moments_fitted = [&](const std::string& phase) {
+        return std::ranges::any_of(parameter_entries(*accepted), [&](const auto& entry) {
+            return entry.block_name == phase && (entry.path.find(".atom_site_moment[") != std::string::npos || entry.path.find(".iso_magneticmode[") != std::string::npos) &&
+                   std::ranges::any_of(plan.stages, [&](const auto& stage) { return contains(stage.paths, entry.path); });
+        });
+    };
     std::vector<std::string> gone;
-    for (const auto& scale : magnetic_scales(*accepted)) {
+    for (auto& scale : magnetic) {
         if (!scale.follows() || !contains(group->paths, scale.path)) continue;
         gone.push_back(scale.path);
+        const double before = starts.at(scale.path);
+        const auto hold = [&](const std::string& why) { report.held.push_back({scale.path, "structure.scale:" + why, before}); };
         auto related = std::make_unique<Project>(*accepted);
+        std::string relation;
         try {
-            ties_before.push_back(tie_magnetic_scale(*related, scale));
+            relation = tie_magnetic_scale(*related, scale);
         } catch (const std::exception&) {
-            report.held.push_back({scale.path, "structure.scale:magnetic_scale_relation_refused", starts.at(scale.path)});
+            hold("magnetic_scale_relation_refused");
             continue;
         }
-        const double before = starts.at(scale.path), now = values_of(*related).at(scale.path);
-        if (!opened && std::abs(now - before) > kSameScale * std::abs(now)) opened = std::make_unique<Project>(*accepted);
+        const double now = values_of(*related).at(scale.path);
+        const bool moved = std::abs(now - before) > kSameScale * std::abs(now);
+        scale.moments = moments_fitted(scale.phase);
+        scale.leader_fitted = contains(group->paths, scale.leader_path);
+        if (moved && !scale.moments && dearer(scale, *accepted, *related)) {
+            hold("magnetic_scale_relation_dearer");
+            continue;
+        }
+        if (moved && !opened) opened = std::make_unique<Project>(*accepted);
+        ties_before.push_back(relation);
         accepted = std::move(related);
-        if (!contains(tied_phases, scale.phase)) tied_phases.push_back(scale.phase);
-        // A phase is seen in a pattern when the one its scale follows is.
-        follows[scale.phase] = scale.leader;
+        scale.tied = true;
     }
     if (gone.empty()) return;
     report.relations_added = ties_before;
@@ -5996,22 +6042,36 @@ void FitSequenceRun::State::tie_magnetic_scales() {
     if (std::ranges::all_of(plan.stages, [](const auto& stage) { return stage.paths.empty(); })) plan.stages.clear();
 }
 
+void FitSequenceRun::State::warn_of_held_scales() {
+    const auto entries = parameter_entries(*accepted);
+    for (const auto& scale : magnetic) {
+        const auto& own = *std::ranges::find(entries, scale.path, &ParameterEntry::path);
+        if (accepted_free.contains(scale.path) || own.parameter->dependence != Dependence::Independent) continue;
+        const bool several = std::ranges::count(magnetic, scale.phase, &MagneticScale::phase) > 1;
+        report.hints.push_back("The scale of the magnetic phase " + scale.phase + (several ? " in " + scale.bank : "") + " is held at its value in the project: its moments depend on it.");
+    }
+}
+
+void FitSequenceRun::State::tell_of_dearer_start(const FitResultBase& fitted, double dof) {
+    if (!opened_record || !(dof > 0)) return;
+    const auto text = [](double value) { return display_text("fit_result.reduced_chi_square", value); };
+    const double without = start_wss_of(fitted, opened_record) / dof, with = start_wss_of(fitted) / dof;
+    std::vector<std::string> phases;
+    for (const auto& scale : magnetic)
+        if (scale.tied && scale.moments && !contains(phases, scale.phase)) phases.push_back(scale.phase);
+    if (phases.empty() || !(with > without) || text(with) == text(without)) return;
+    std::string names;
+    for (const auto& phase : phases) names += (names.empty() ? "" : phase == phases.back() ? " and " : ", ") + phase;
+    report.hints.push_back((phases.size() == 1 ? "The scale of the magnetic phase " + names + " follows its nuclear phase" : "The scales of the magnetic phases " + names + " follow their nuclear phases") + ". This alone raises the reduced chi-square of the start from " + text(without) + " to " + text(with) + ".");
+}
+
 // No fit has tried these values: the pattern is calculated with them before the project takes them.
 Part<FitSequenceReport> FitSequenceRun::State::end_with_relations() {
-    const auto leaders = [this] {
-        std::set<std::string> paths;
-        for (const auto& scale : magnetic_scales(*accepted))
-            if (contains(tied_phases, scale.phase)) paths.insert(scale.leader_path);
-        return paths;
-    }();
     try {
         accepted->calculate(DueEstimates::Defer);
-        begin_from(begun(*accepted, leaders));
-        if (opened) opened_record = begun(*opened, leaders);
     } catch (const std::exception& error) {
         co_return restore("refused", std::string("engine_refusal: ") + error.what());
     }
-    if (start_record && opened_record) note_dearer(opened_record->pre_fit.reduced_chi_square, start_record->pre_fit.reduced_chi_square);
     co_return co_await finish("completed", "relation_only");
 }
 
@@ -6100,7 +6160,14 @@ Part<bool> FitSequenceRun::State::run_closing() {
             report.hints.push_back((width ? "A peak width of " : "The pseudo-Voigt mixing of ") + dataset + (width ? " is not above zero" : " is outside 0 to 1") + ", and holding terms did not help: the project is as it was.");
             restore("handed_back", width ? "physical_check:width_gauss" : "mixing_outside");
         } else if (any_accepted || (why.empty() && fits_ran)) restore("handed_back", "undetermined");
-        else if (why.empty()) restore("refused", "no_eligible_parameter");
+        else if (why.empty()) {
+            warn_of_held_scales();
+            for (const auto& scale : magnetic)
+                if (scale.unresolved() == "no_parent_phase") report.hints.push_back("No single nuclear phase of " + scale.bank + " has the parent space group of " + scale.phase + ", so its scale is not told.");
+                else if (std::ranges::any_of(report.held, [&](const auto& row) { return row.path == scale.path && row.rule.ends_with("relation_dearer"); }))
+                    report.hints.push_back("The scale of " + scale.phase + " does not follow its nuclear phase: this alone makes the agreement worse.");
+            restore("refused", "no_eligible_parameter");
+        }
         else {
             // A check is named, without the parameters.
             const auto check = why.starts_with("check_failed:") ? why.find_first_of(":;", std::string_view("check_failed:").size()) : why.find_first_of(":;");
