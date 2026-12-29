@@ -64,8 +64,8 @@ def test_python_freshness_inputs_and_route_inventory_stay_bound(tmp_path, monkey
 )
 def test_python_write_keeps_the_pre_move_freshness_regression_pin(tmp_path, route):
     observed = reference.observe(route, tmp_path / route, ROOT)
-    assert observed == BASELINE['routes'][route], (
-        ' I23 a Python write preserves the exact old geometry and pattern renewal: ' + route
+    assert observed == expected_after_save(tmp_path, route), (
+        'a Python write preserves the declared geometry and pattern renewal: ' + route
     )
 
 
@@ -144,3 +144,53 @@ def test_geometry_changing_fit_and_undo_stale_held_geometry(tmp_path, route, fie
     assert not window.is_current(), (
         'a fit or undo that moves a coordinate or ADP must stale its retained geometry window'
     )
+
+
+SAVE_RECALCULATION_ROUTES = {
+    'background',
+    'cell-changed',
+    'cell-equal',
+    'exclusions-equal',
+    'geom-changed',
+    'geom-equal',
+    'measured-equal',
+    'offset',
+    'scale-equal',
+}
+
+
+def expected_after_save(directory, route):
+    expected = BASELINE['routes'][route]
+    if route not in SAVE_RECALCULATION_ROUTES:
+        return expected
+    assert_saved_result_matches_explicit_calculation(directory, route)
+    return {
+        **expected,
+        'after': {
+            **expected['after'],
+            'geometry_saved': True,
+            'pattern_saved': True,
+            'reflections_saved': True,
+        },
+    }
+
+
+def assert_saved_result_matches_explicit_calculation(directory, route):
+    # ADR-0052 requires a save to agree with the recalculated project.
+    project, window = reference.prepared(edi, directory / 'explicit', route, ROOT)
+    reference.state(project, window, directory / 'explicit-before')
+    reference.mutate(project, route)
+    project.analysis.calculate()
+    project.structure.geometry()
+    expected = directory / 'explicit-after'
+    reference.state(project, window, expected)
+    actual = directory / route / 'after'
+    for group in ('structures', 'experiments'):
+        actual_files = {file.name: file.read_bytes() for file in (actual / group).glob('*.edi')}
+        expected_files = {
+            file.name: file.read_bytes() for file in (expected / group).glob('*.edi')
+        }
+        assert actual_files == expected_files, (
+            'saving immediately after the write must serialize the same values as explicit '
+            f'recalculation: {route} ({group})'
+        )
