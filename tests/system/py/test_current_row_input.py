@@ -11,11 +11,17 @@ from pathlib import Path
 import pytest
 
 from tests.fixtures.native_process import environment_bash
-from tests.integration.py.test_table_and_about_contract import table_census
+from tests.integration.py.test_table_and_about_contract import (
+    QML,
+    properties,
+    qml_objects,
+    table_census,
+)
 from tests.system.app.test_report_and_parameter_views import CASES as APP_CASES
 
 ROOT = Path(__file__).resolve().parents[3]
 CATALOGUE = json.loads((ROOT / 'tests/fixtures/current_row_input/catalogue.json').read_text())
+ADDITIONAL = json.loads((ROOT / 'tests/fixtures/current_row_input/additional.json').read_text())
 APP_INPUT_CASES = {
     'Components/AtomTypeDialog.qml': (
         'tst_atom_type_popup_filter.qml',
@@ -40,6 +46,10 @@ CASES += [
     for mode in ('selection', 'cursor', 'background')
     for theme in ('light', 'dark')
 ]
+ADDITIONAL_CASES = {
+    f'{row["table"]}-cells-{theme}' for row in ADDITIONAL for theme in ('light', 'dark')
+}
+CASES += sorted(ADDITIONAL_CASES)
 
 
 def test_every_production_table_has_a_real_input_case():
@@ -49,17 +59,37 @@ def test_every_production_table_has_a_real_input_case():
     live = Counter(path for path, _ in table_census())
     covered = Counter(row['path'] for row in CATALOGUE)
     covered.update(APP_INPUT_CASES.keys())
+    covered.update(row['path'] for row in ADDITIONAL)
+    assert len(CASES) == len(set(CASES)) and len(ADDITIONAL_CASES) == 2 * len(ADDITIONAL), (
+        'Every production table, input path and theme has one distinct runtime witness'
+    )
+    declarations = [(row['path'], row['source']) for row in ADDITIONAL]
+    assert len(set(declarations)) == len(declarations), (
+        'Each additional case identifies a distinct production table declaration'
+    )
+    for path, identity in declarations:
+        matches = []
+        for kind, body in qml_objects((QML / path).read_text()):
+            values = dict(properties(body))
+            if kind.rsplit('.', 1)[-1] in {'DataTable', 'ListView'} and 'delegate' in values:
+                matches.append(values.get('id', values.get('objectName', '').strip('"')))
+        assert matches.count(identity) == 1, (path, identity, matches)
     assert live == covered, (
         'The real-input inventory covers every production table, including both background forms. '
         f'Missing input cases: {dict(live - covered)}. Stale input cases: {dict(covered - live)}.'
     )
-    assert len(CASES) == len(set(CASES)), (
-        'Every production table, input path and theme has one distinct runtime witness'
-    )
+
+
+def input_suite(case):
+    if case.startswith('window.'):
+        return 'CurrentRowWindow', 'tst_current_row_window.qml'
+    if case in ADDITIONAL_CASES:
+        return 'CurrentRowCatalogue', 'tst_current_row_catalogue.qml'
+    return 'CurrentRowInput', 'tst_current_row_input.qml'
 
 
 def receipt(output, case):
-    suite = 'CurrentRowWindow' if case.startswith('window.') else 'CurrentRowInput'
+    suite, _ = input_suite(case)
     identity = r'(?:edi_app::)?' + re.escape(suite + '::test_input(' + case + ')')
     passed = re.findall(r'^PASS\s*:\s*' + identity + r'\s*$', output, re.MULTILINE)
     failed = re.findall(r'^(?:FAIL!|SKIP|QFATAL)\s*:\s*' + identity, output, re.MULTILINE)
@@ -87,12 +117,7 @@ def input_output(request):
             groups.setdefault(input_batch(case), []).append(case)
     receipts = {}
     for (table, theme), cases in groups.items():
-        suite = 'CurrentRowWindow' if table.startswith('window.') else 'CurrentRowInput'
-        qml = (
-            'tst_current_row_window.qml'
-            if table.startswith('window.')
-            else 'tst_current_row_input.qml'
-        )
+        suite, qml = input_suite(cases[0])
         process = subprocess.Popen(
             [
                 environment_bash(),

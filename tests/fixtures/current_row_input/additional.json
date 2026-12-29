@@ -1,0 +1,21 @@
+[
+  {"path": "Components/AppPreferencesDialog.qml", "source": "onlineTable", "type": "AppPreferencesDialog", "table": "preferences.online.sources"},
+  {"path": "Components/AppPreferencesDialog.qml", "source": "sourceTable", "type": "AppPreferencesDialog", "table": "preferences.ai.sources"},
+  {"path": "Components/AssistantAccountList.qml", "source": "table", "type": "AssistantAccountList", "table": "assistant.accounts.list"},
+  {"path": "Components/KVectorPopup.qml", "source": "list", "type": "KVectorPopup", "table": "chart.kVectors", "example": "pd-neut-cwl_cosio-d20"},
+  {"path": "Components/ModeTable.qml", "source": "group.tableName", "type": "SymmetryModesGroup", "table": "symmetryModes.list", "fixture": "tests/fixtures/magnetic_pnma/app-project", "owner": "structure"},
+  {"path": "Components/OnlineLoadDialog.qml", "source": "results", "type": "OnlineLoadDialog", "table": "onlineLoad.results", "example": "pd-neut-cwl_cosio-d20"},
+  {"path": "Pages/Experiment/BanksGroup.qml", "source": "table", "type": "BanksGroup", "table": "banks.list", "example": "pd-neut-tof_ncaf-wish", "owner": "project"},
+  {"path": "Pages/Experiment/DatasetsGroup.qml", "source": "table", "type": "DatasetsGroup", "table": "datasets.list", "example": "pd-neut-cwl_cosio-d20_scan-3f", "owner": "project"},
+  {"path": "Pages/Experiment/KSearchGroup.qml", "source": "marksTable", "type": "KSearchGroup", "table": "kSearch.list"},
+  {"path": "Pages/Experiment/MagneticReflectionsGroup.qml", "source": "magneticReflections.list", "type": "MagneticReflectionsGroup", "table": "magneticReflections.list", "example": "pd-neut-cwl_cosio-d20_2k", "owner": "experiment"},
+  {"path": "Pages/Experiment/MicrostructureTable.qml", "source": "table", "type": "MicrostructureTable", "table": "microstructure.list", "example": "pd-neut-cwl_cosio-d20", "owner": "experiment"},
+  {"path": "Pages/Experiment/PeakGroup.qml", "source": "resolutionTable", "type": "PeakGroup", "table": "peak.resolutionTable", "owner": "experiment"},
+  {"path": "Pages/Home/TutorialsDialog.qml", "source": "table", "type": "TutorialsDialog", "table": "tutorials.list"},
+  {"path": "Pages/Structure/AtomSiteMomentGroup.qml", "source": "table", "type": "AtomSiteMomentGroup", "table": "atomSiteMoments.list", "fixture": "tests/fixtures/magnetic_pnma/app-project", "owner": "structure"},
+  {"path": "Pages/Structure/AtomSiteMomentGroup.qml", "source": "converted", "type": "AtomSiteMomentGroup", "table": "atomSiteMoments.converted", "fixture": "tests/fixtures/magnetic_pnma/app-project", "owner": "structure"},
+  {"path": "Pages/Structure/MagneticFormFactorsGroup.qml", "source": "table", "type": "MagneticFormFactorsGroup", "table": "magneticFormFactors.list", "fixture": "tests/fixtures/magnetic_pnma/app-project", "owner": "structure"},
+  {"path": "Pages/Structure/MagneticPopup.qml", "source": "listView", "type": "MagneticPopup", "table": "magnetic.list", "example": "pd-neut-cwl_cosio-d20_2k", "owner": "project"},
+  {"path": "Pages/Structure/MagneticSitesBox.qml", "source": "table", "type": "MagneticSitesBox", "table": "magnetic.sites.list", "example": "pd-neut-cwl_cosio-d20", "owner": "structure"},
+  {"path": "Pages/Structure/PropagationVectorsGroup.qml", "source": "propagationVectors.list", "type": "PropagationVectorsGroup", "table": "propagationVectors.list", "example": "pd-neut-cwl_ho2banio5-d1b", "owner": "structure"}
+]
