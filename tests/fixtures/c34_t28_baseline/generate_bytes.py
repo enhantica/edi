@@ -290,7 +290,7 @@ def main():
             parser.error('a new-project invariant cannot replace any existing byte witness')
         additions[case] = {
             'kind': 'input-text hashes and second-save fixed-point invariant; no output pin',
-            'input_sha256': hashes(source),
+            'input_sha256': hashes(source, historical_banks=True),
         }
         destination.write_text(json.dumps(retained, indent=2, sort_keys=True) + '\n')
         return

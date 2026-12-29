@@ -21,6 +21,7 @@ import pytest
 
 from tests.fixtures import experiment_blocks
 from tests.fixtures.background_estimate import manual_bytes as estimate_bytes
+from tests.fixtures.example_catalogue.current_selection import APP_ONLY_IDS
 from tests.fixtures.excluded_display.historical_bytes import (
     current_excluded_bytes,
     historical_excluded_bytes,
@@ -339,18 +340,24 @@ def test_saved_byte_inventory_covers_every_current_cli_and_corpus_project(tmp_pa
         (ROOT / 'tests/fixtures/example_catalogue/catalogue-selection.json').read_text()
     )['cases']
     current_cases = {'repo:docs/user/cli/' + row['id'] + '/project' for row in catalogue}
-    assert set(NEW_FIXED_POINTS) == current_cases | {
-        'repo:docs/user/cli/pd-neut-cwl_lab6-11b-echidna_basic/project',
-        'repo:docs/user/cli/pd-neut-cwl_cosio-d20_scan/project',
-        'repo:docs/user/cli/pd-neut-tof_diamond-dream_mcstas/project',
-        'repo:docs/user/cli/pd-xray-cwl_latp_scan-4f/project',
-        'repo:docs/user/cli/pd-xray-cwl_lif_single/project',
-        'repo:docs/user/cli/pd-xray-cwl_pbso4-lab_round-robin/project',
-    } | SINGLE_CRYSTAL_FIXED_POINTS | {
-        'corpus:multiphase-scales/project'
-    } | ADDED_FIXED_POINTS | set(ADMITTED_CASES), (
-        'every declared extended or new X-ray input retains its separate complete byte witness'
-    )
+    app_only = {'repo:docs/user/cli/' + case + '/project' for case in APP_ONLY_IDS}
+    assert (
+        set(NEW_FIXED_POINTS)
+        == current_cases
+        | {
+            'repo:docs/user/cli/pd-neut-cwl_lab6-11b-echidna_basic/project',
+            'repo:docs/user/cli/pd-neut-cwl_cosio-d20_scan/project',
+            'repo:docs/user/cli/pd-neut-tof_diamond-dream_mcstas/project',
+            'repo:docs/user/cli/pd-xray-cwl_latp_scan-4f/project',
+            'repo:docs/user/cli/pd-xray-cwl_lif_single/project',
+            'repo:docs/user/cli/pd-xray-cwl_pbso4-lab_round-robin/project',
+        }
+        | SINGLE_CRYSTAL_FIXED_POINTS
+        | {'corpus:multiphase-scales/project'}
+        | ADDED_FIXED_POINTS
+        | set(ADMITTED_CASES)
+        | app_only
+    ), 'every declared extended or new X-ray input retains its separate complete byte witness'
     assert set(NEW_FIXED_POINTS).isdisjoint(BASELINE['cases']), (
         'a new project invariant cannot replace any old serialization oracle'
     )

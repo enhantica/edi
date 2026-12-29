@@ -492,15 +492,6 @@ error = "AssertionError tests/system/py/test_case_record_escapes.py:44"
 issue = "529"
 
 [[test]]
-nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_saved_byte_inventory_covers_every_current_cli_and_corpus_project"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The frozen copies of the example files are older than the examples, and quotes are written only where CIF needs them."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:365"
-issue = "529"
-
-[[test]]
 nodeid = "tests/system/py/test_c11_t43_rejection_classes.py::test_completed_resume_cli_recovers_recorded_cause_or_legacy_unknown[max-iter-legacy]"
 platforms = ["Linux"]
 owner = "slot B"
