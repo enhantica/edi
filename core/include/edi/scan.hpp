@@ -117,6 +117,11 @@ std::vector<bool> scan_points_changed(const Project& project, const ScanDatasets
 std::string effective_scan_template_file(const Project& scan, const ScanDatasets& datasets);
 /// The same, listing the scan's files itself; the declared file, or empty, when they cannot be listed.
 std::string effective_scan_template_file(const Project& scan);
+/// Whether the table of a fit's correlations can name `file`: crysta writes printable ASCII there, in quotes where
+/// needed. The pairs of a start dataset of another name (`mesuré.dat`) are saved without it.
+bool correlation_file_written(const std::string& file);
+/// Whether pairs that name no file are a scan's, and so its start dataset's, rather than a single or joint fit's.
+bool unnamed_pairs_are_the_scans(const Project& project);
 
 /// One dataset's measured pattern, read as the driver reads it, on the axis of `mode`; an HDF5 series point's
 /// axis converted by the file's own calibration, else `known` (the experiment's), as the fit converts it.

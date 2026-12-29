@@ -70,7 +70,8 @@ and save, and copies all the rows on Reset fits. The fits themselves did not get
    (decision 3), whose first member is the correlation table. Per-phase R-factor rows join it as another immutable member, made in
    the same per-file event and shared the same way, so a later per-file result adds no second map and no copies.
 10. **The saved format does not change.** The `_fit_parameter_correlation` loop keeps its columns, and a scan saves the
-    template's pairs only.
+    template's pairs only. crysta names the file there in printable ASCII only, so the pairs of a template whose name
+    has another character (`mesuré.dat`) are saved without the file column, and read back as the template's.
 11. **Rows hold numbers (amended 2026-10-24).** A row's coefficient is a double, in edi and in crysta. A single or joint
     fit's rows take crysta's doubles directly, and a loaded row's text is parsed once, when the file is read. Text is
     made only when saving. The chart, the report, Python's `correlation` and crysta's weight-fraction s.u. read the

@@ -5814,6 +5814,15 @@ std::string effective_scan_template_file(const Project& scan, const ScanDatasets
     return datasets.files.front();
 }
 
+bool correlation_file_written(const std::string& file) {
+    return crysta::is_representable_id(file) && (crysta::bare_is_legal(file) || crysta::quoted_spelling(file, "\"'").has_value());
+}
+
+bool unnamed_pairs_are_the_scans(const Project& project) {
+    const FitResultRecord& record = project.fit_result;
+    return project.sequential_fit.declared() && !record.of_own_values() && record.scope != "unknown";
+}
+
 std::string effective_scan_template_file(const Project& scan) {
     if (!scan.sequential_fit.template_file.empty()) {
         return scan.sequential_fit.template_file;
@@ -10515,14 +10524,23 @@ void with_saved_project(const Project& model, const std::function<void(crysta::P
         // A scan's per-file pairs are held with no result, so they cross whether or not one is held.
         std::vector<crysta::FitParameterCorrelation> rows;
         rows.reserve(from.correlations.size());
+        std::optional<std::string> start;  // the start dataset, asked for when a name needs it
         for (const auto& row : from.correlations) {
+            std::string file = row->file_path.value();
+            if (!correlation_file_written(file)) {
+                // Only the start dataset's pairs are saved, so its name says nothing the scan's record does not. Beside
+                // a fit of the project's own values an unnamed pair would be that fit's: left out.
+                if (from.of_own_values()) continue;
+                if (!start) start = effective_scan_template_file(model);
+                if (file == *start) file.clear();
+            }
             crysta::FitParameterCorrelation& copy = rows.emplace_back();
             copy.id = row->id.value();
             copy.source_kind = row->source_kind.value();
             copy.parameter_unique_name_i = row->parameter_unique_name_i.value();
             copy.parameter_unique_name_j = row->parameter_unique_name_j.value();
             copy.correlation = row->correlation.get();
-            copy.file_path = row->file_path.value();
+            copy.file_path = std::move(file);
         }
         to.correlations.assign(rows);
         give_members(from, to);
