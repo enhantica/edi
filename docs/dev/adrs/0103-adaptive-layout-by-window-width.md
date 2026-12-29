@@ -184,6 +184,8 @@ built from it was accepted on 2026-11-21.
    tables keep the Miller indices in view beside the row numbers. A column even partly under the kept ones is
    not shown and takes no input; one the right edge cuts is not shown either, as a piece of a number reads as another; a
    press there is a press on the row, and it comes into view when the keyboard gives it the focus.
+   The fill behind the kept columns has every colour the row has, under the pointer too, and the current row's marker
+   stands at their left edge however far the table is scrolled.
    This replaces ADR-0029's content fitting: its shared header and cell widths and alignments stay.
 
    **When rules conflict** the higher wins: (1) nothing the app wrote is cut, numbers, headers and fixed labels;

@@ -1777,6 +1777,99 @@ private slots:
         QTRY_VERIFY2_WITH_TIMEOUT(item_named(window, QStringLiteral("atomSite.wyckoffLetter.0"))->property("displayText").toString() != was, qPrintable(picked), 20000);
         QVERIFY2(picked.startsWith(item_named(window, QStringLiteral("atomSite.wyckoffLetter.0"))->property("displayText").toString()), qPrintable(picked));
     }
+    // A row looks one: over its number and the columns that stay while the others scroll it has the colour it has everywhere
+    // else, under the pointer or not, and the marker of a row clicked stands at its left end.
+    void aRowIsOneColour_data() {
+        QTest::addColumn<QString>("project");
+        QTest::addColumn<QString>("shown");
+        QTest::addColumn<QString>("list");
+        QTest::addColumn<bool>("dark");
+        for (const bool dark : {false, true}) {
+            const QByteArray theme = dark ? ", dark" : ", light";
+            const QString structure = QStringLiteral(" { width: 460; structure: Session.project.currentStructure }"), experiment = QStringLiteral(" { width: 460; experiment: Session.project.currentExperiment }");
+            QTest::newRow("atom sites" + theme) << "pd-neut-cwl_lbco-hrpt" << "AtomSitesGroup" + structure << "atomSites.list" << dark;
+            QTest::newRow("displacements" + theme) << "sc-neut-cwl_tb2ti2o7-heidi_anisotropic-adp" << "AtomSiteAdpGroup" + structure << "atomSiteAdps.list" << dark;
+            QTest::newRow("modes" + theme) << "pd-neut-cwl_ho2banio5-d1b" << "SymmetryModesGroup" + structure << "symmetryModes.list" << dark;
+            QTest::newRow("measured data" + theme) << "pd-neut-cwl_lbco-hrpt" << "MeasuredRangeGroup" + experiment << "data.list" << dark;
+            QTest::newRow("reflections" + theme) << "pd-neut-cwl_lbco-hrpt" << "ReflectionsGroup" + experiment << "reflections.list" << dark;
+            QTest::newRow("reflections of a crystal" + theme) << "sc-neut-cwl_tb2ti2o7-heidi_anisotropic-adp" << "SingleCrystalTable" + experiment << "singleCrystal.reflections" << dark;
+        }
+    }
+    void aRowIsOneColour() {
+        QFETCH(const QString, project);
+        QFETCH(const QString, shown);
+        QFETCH(const QString, list);
+        QFETCH(const bool, dark);
+        QTemporaryDir root;
+        const QString folder = root.filePath(QStringLiteral("project"));
+        std::filesystem::copy(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/%1/project").arg(project).toStdString(), folder.toStdString(), std::filesystem::copy_options::recursive);
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(folder)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        QQmlComponent component(&engine);
+        component.setData(QStringLiteral("import QtQuick\nimport QtQuick.Controls\nimport EasyApplication.Gui.Style as EaStyle\nimport edi.app\n"
+                                         "ApplicationWindow { width: 700; height: 600; visible: true; color: EaStyle.Colors.contentBackground\n"
+                                         "property int theme: EaStyle.Colors.SystemTheme\nonThemeChanged: EaStyle.Colors.theme = theme\nreadonly property int lightTheme: EaStyle.Colors.LightTheme\n"
+                                         "readonly property int darkTheme: EaStyle.Colors.DarkTheme\nreadonly property int systemTheme: EaStyle.Colors.SystemTheme\n%1 }").arg(shown).toUtf8(), QUrl());
+        const QScopedPointer<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(holder.data());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        const auto system = qScopeGuard([window] { window->setProperty("theme", window->property("systemTheme")); });
+        window->setProperty("theme", window->property(dark ? "darkTheme" : "lightTheme"));
+        QTRY_VERIFY_WITH_TIMEOUT(item_named(window, list) != nullptr && item_named(window, list)->property("drawn").toBool() && item_named(window, list)->property("count").toInt() > 1, 30000);
+        QQuickItem* const table = item_named(window, list);
+        QVERIFY(table);
+        table->setWidth(260);
+        QTRY_VERIFY_WITH_TIMEOUT(table->property("scrollsSideways").toBool(), 20000);
+        QTest::qWait(1500);
+        const auto row = [&](int index) {
+            QQuickItem* item = nullptr;
+            QMetaObject::invokeMethod(table, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, item), Q_ARG(int, index));
+            return item;
+        };
+        // The colours of a row along a line above its text, from its left end to the scroll bar.
+        const auto colours = [&](const QImage& image, int index) {
+            QSet<QRgb> found;
+            const QPointF left = table->mapToScene(QPointF(4, 0));
+            const double ratio = double(image.width()) / window->width(), y = row(index)->mapToScene(QPointF(0, 3)).y();
+            for (int x = 0; x < int(table->width()) - 24; ++x) found.insert(image.pixel(int((left.x() + x) * ratio), int(y * ratio)));
+            return found;
+        };
+        QVERIFY(row(0) && row(1));
+        const QPoint away(window->width() - 5, window->height() - 5);
+        const double most = table->property("contentWidth").toReal() - table->width();
+        for (const double scrolled : {0.0, most / 2, most}) {
+            table->setProperty("contentX", table->property("originX").toReal() + scrolled);
+            for (const bool enabled : {true, false}) {
+                table->setEnabled(enabled);
+                for (const int index : {0, 1}) {
+                    QTest::mouseMove(window, away);
+                    QTest::qWait(500);
+                    const QImage plain = window->grabWindow().convertToFormat(QImage::Format_RGB32);
+                    QTest::mouseMove(window, QPoint(int(table->mapToScene(QPointF(12, 0)).x()), int(row(index)->mapToScene(QPointF(0, row(index)->height() / 2)).y())));
+                    QTest::qWait(500);
+                    const QImage hovered = window->grabWindow().convertToFormat(QImage::Format_RGB32);
+                    const QByteArray where = list.toUtf8() + " row " + QByteArray::number(index) + " at " + QByteArray::number(scrolled) + (enabled ? "" : ", disabled");
+                    if (const QString pictures = qEnvironmentVariable("PIC"); !pictures.isEmpty() && index == 0 && enabled)
+                        hovered.save(QStringLiteral("%1/row-%2-%3.png").arg(pictures, QString::fromUtf8(QTest::currentDataTag())).arg(int(scrolled)));
+                    QVERIFY2(colours(plain, index).size() == 1, where + " without the pointer");
+                    QVERIFY2(colours(hovered, index).size() == 1, where + " under the pointer");
+                    // A table that is only read has no colour of its own under the pointer.
+                    QCOMPARE(colours(plain, index) != colours(hovered, index), !table->property("readOnly").toBool());
+                }
+            }
+            table->setEnabled(true);
+            click(window, QPoint(int(table->mapToScene(QPointF(12, 0)).x()), int(row(1)->mapToScene(QPointF(0, row(1)->height() / 2)).y())));
+            const auto all = table->property("contentItem").value<QQuickItem*>()->childItems();
+            const auto marker = std::ranges::find_if(all, [](const QQuickItem* item) { return item->objectName() == "currentRowBar"; });
+            QVERIFY(marker != all.end());
+            QTRY_VERIFY((*marker)->isVisible());
+            QCOMPARE((*marker)->mapToItem(table, QPointF()).x(), 1.0);
+        }
+    }
     // The amplitude is the last column of a table of modes, after the Wyckoff position: at every width of the sidebar it is
     // whole in view, or the table scrolls sideways to it.
     void aModeAmplitudeIsAlwaysReached_data() {
