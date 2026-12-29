@@ -798,12 +798,11 @@ def assert_refusal_row(trace, start, stop, chat, fit, ordinal, bank='joint'):
         and row[0] == title
         and 'the fit could not run' in row[-1]
     ), f'The refusal must be attached to its own scale Fit: {title}'
-    if bank == TERMINAL_BANK:
-        assert (
-            re.match(r'(?:rejected|refused|undone):', caption.rpartition(' (')[2])
-            and re.match(r'(?:rejected|refused|undone):', row[-1])
-            and (row[1] == '—' or re.fullmatch(r'0 of \d+', row[1]))
-        ), 'The visible terminal scale Fit must be refused or undone with no kept terms'
+    assert (
+        re.match(r'(?:rejected|refused|undone):', caption.rpartition(' (')[2])
+        and re.match(r'(?:rejected|refused|undone):', row[-1])
+        and (row[1] == '—' or re.fullmatch(r'0 of \d+', row[1]))
+    ), 'The visible scale Fit must be refused or undone with no kept terms'
 
 
 def test_terminal_scale_refusal_undo_restores_the_actual_click(tmp_path, app_source):
