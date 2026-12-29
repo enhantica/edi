@@ -229,6 +229,16 @@ def _build_native_observer(destination: Path) -> tuple[Path, str]:
 
 
 @pytest.fixture(scope='session')
+def scan_app_receipt(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Share the checked scan build across the two files assigned to one system part."""
+    from tests.fixtures.scan_app.harness import (  # noqa: PLC0415 - imports corpus helpers here
+        Harness,
+    )
+
+    return Harness.prepare_receipt(tmp_path_factory.mktemp('scan-app-host'))
+
+
+@pytest.fixture(scope='session')
 def session_joint_fit(tmp_path_factory: pytest.TempPathFactory) -> SessionJointFit:
     """The F-live producer — the ONE declared live fit anchor.
 

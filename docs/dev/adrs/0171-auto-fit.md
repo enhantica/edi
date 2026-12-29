@@ -37,7 +37,8 @@ squares, χ²ᵣ is χ² / (N − P).
    tells which the data show; the groups begin from its scales. Shown, it has its own click and Undo.
 8. Ties: atoms on one site share one isotropic B. S/L and D/L are one value; two different ones stay, or with both
    ticked S/L is fitted. A magnetic-only phase has scale_mag = scale_nuc (V_nuc / V_mag)², from the phase of its parent
-   space group. User ties stay. With only the magnetic tie left, the run completes without a fit.
+   space group. User ties stay. With only the magnetic tie left, the run completes without a fit. A magnetic scale
+   neither tied nor fitted is named: the moments depend on it.
 9. **Tried effects.** Each stays only if it passes its test, with the s.u. of Bérar and Lelann.
    - extinction, single crystal: F = (χ²_without / χ²_with − 1) × reflections / terms is at least 4, the value above
      3 s.u. Reported as "extinction or another loss at the strongest reflections";

@@ -205,6 +205,7 @@ struct FitSequenceReport {
     std::vector<FitSequenceHeld> held;  ///< the project's free parameters a rule kept out of every stage
     std::vector<std::string> undetermined;  ///< the fitted moments and modes the data do not tell, by path
     std::vector<std::string> hints;     ///< what the user can choose to describe the data better
+    std::vector<std::string> scale_warnings;  ///< those of the hints a refusal says too
     /// With a selection of the user's the first row is `first_fit`: all of it at once, before any stage.
     std::vector<FitSequenceStageOutcome> stages;
     /// The groups in the order they ran.
