@@ -74,12 +74,12 @@ TestCase {
             item.visible && typeof item.clicked === "function" &&
             typeof item.text === "string" && label.test(item.text.replace(/&/g, "")));
     }
-    function choose(suffix, name) {
+    function openPicker(suffix, copy = false) {
         // Use the ordinary menu action and the chooser's own filename and Save controls.
         if (suffix === "h5")
-            AppState.saveAsNexusRequested(false);
+            AppState.saveAsNexusRequested(copy);
         else
-            AppState.saveAsFormatRequested(true, false);
+            AppState.saveAsFormatRequested(true, copy);
         let picker;
         tryVerify(() => {
             const dialogs = SettingsProof.projectFileDialogs(app, false);
@@ -87,6 +87,9 @@ TestCase {
             return picker !== null;
         }, 5000, "One actual file chooser belongs to the archive Save As");
         picker.currentFolder = root;
+        return picker;
+    }
+    function submitName(name) {
         const field = findChild(app, "fileNameTextField");
         press(field, "The file chooser exposes a clickable filename field");
         tryCompare(field, "activeFocus", true, 2000, "The filename field receives focus from a real press");
@@ -95,6 +98,10 @@ TestCase {
         const popup = findChild(app, "FileDialog");
         verify(popup !== null, "The actual file chooser has a rendered popup");
         press(button(popup, /^Save$/), "The real file chooser enables Save for the entered name");
+    }
+    function choose(suffix, name) {
+        const picker = openPicker(suffix);
+        submitName(name);
         return picker;
     }
     function decision(pickerOnly = false) {
@@ -110,14 +117,18 @@ TestCase {
         verify(confirm, "An existing archive asks before any write. Actual outcome: " + Session.lastError);
         return confirm;
     }
-    function allLeft(name) {
+    function settled(picker) {
+        tryVerify(() => !picker.visible && !decision() && !Session.saveGoesOn() && finished.count > 0,
+                  5000, "The answered Save As reaches a settled outcome");
+    }
+    function allLeft(...names) {
         destinationEntries.folder = "";
         destinationEntries.folder = root;
         tryCompare(destinationEntries, "status", FolderListModel.Ready, 3000,
                    "The independent directory listing finishes reading the destination");
         compare(Array.from({length: destinationEntries.count}, (_, i) =>
-                    destinationEntries.get(i, "fileName")), [name],
-                "The archive is the only entry left beside the save, including hidden directories");
+                    destinationEntries.get(i, "fileName")).sort(), names.sort(),
+                "Only the expected entries remain beside the save, including hidden directories");
     }
     function verifyReopens(name, ownedOriginal) {
         const expected = SettingsProof.projectFolderBytes(ownedOriginal);
@@ -203,6 +214,65 @@ TestCase {
                "The new file has the independently recognised signature of the chosen archive format");
         verifyReopens(name, expected);
     }
+    function test_destination_changes_while_question_is_open_data() {
+        const rows = [];
+        for (const suffix of ["zip", "h5"])
+            for (const replace of [false, true])
+                rows.push({tag: suffix + (replace ? "-replaced" : "-removed"), suffix, replace});
+        return rows;
+    }
+    function test_destination_changes_while_question_is_open(data) {
+        const name = prepare(data.suffix, false);
+        const before = bytes(name), sourceBefore = SettingsProof.projectFolderBytes(source);
+        const picker = choose(data.suffix, "occupied");
+        const confirm = newNameQuestion();
+        compare(bytes(name), before, "The archive in the open question still has its original bytes");
+        verify(SettingsProof.remove(root, name), "The independent writer removes the file named in the question");
+        const newer = "The new file from a different program";
+        if (data.replace)
+            verify(SettingsProof.write(root, name, newer), "The independent writer leaves a different file under the same name");
+        const observed = SettingsProof.fileObservation(root, name);
+        compare(observed.exists, data.replace, "The file change precedes the confirmation answer");
+        press(button(confirm, /^(Yes|Replace|Overwrite)$/i), "The person answers the still-open original question");
+        settled(picker);
+        compare(finished.count, 1, "The outdated answer reaches one outcome");
+        compare(finished.signalArguments[0][0], false, "The outdated answer cannot commit a save");
+        const after = SettingsProof.fileObservation(root, name);
+        compare(after.exists, data.replace, "A removed destination is never recreated by its old confirmation");
+        if (data.replace)
+            compare(after.text, newer, "The different file survives the old confirmation byte for byte");
+        compare(SettingsProof.projectFolderBytes(source), sourceBefore, "Refusal leaves the open project's saved bytes intact");
+        verify(Session.project.modified && Session.lastError !== "", "The user is told the save failed and can retry the same edit");
+        allLeft(...(data.replace ? [name] : []));
+    }
+
+    function test_late_answer_after_second_save_as() {
+        const firstName = prepare("zip", false);
+        const before = bytes(firstName), sourceBefore = SettingsProof.projectFolderBytes(source);
+        choose("zip", "occupied");
+        const firstQuestion = newNameQuestion();
+        const secondPicker = openPicker("zip", true);
+        tryVerify(() => !firstQuestion.visible, 3000, "Starting Save a copy retires the first move confirmation");
+        const secondName = "second.zip";
+        finished.clear();
+        firstQuestion.accept();
+        verify(secondPicker.visible, "Answering the retired question leaves the second chooser open");
+        compare(finished.count, 0, "The retired answer cannot finish the second Save As");
+        compare(bytes(firstName), before, "The retired move leaves its original destination byte for byte");
+        verify(!SettingsProof.fileObservation(root, secondName).exists, "The second destination has not been chosen yet");
+        submitName(secondName);
+        settled(secondPicker);
+        compare(finished.count, 1, "Only the second Save As reaches an outcome after the stale answer");
+        compare(finished.signalArguments[0][0], true, "The second Save a copy publishes its own destination");
+        compare(Session.projectLocation, SettingsProof.localPath(source), "The second request keeps its copy mode and the open project");
+        compare(SettingsProof.projectFolderBytes(source), sourceBefore, "The copy leaves the current project's saved bytes intact");
+        compare(bytes(firstName), before, "The second save does not touch the first request's destination");
+        allLeft(firstName, secondName);
+        Session.closeProject();
+        verify(Session.openProject(location(secondName)), "The second copy opens normally");
+        compare(Session.project.description, description, "Only the chosen second copy contains the pending edit");
+    }
+
     function test_tutorial_cannot_replace_data() {
         return [{tag: "zip", suffix: "zip"}, {tag: "h5", suffix: "h5"}];
     }

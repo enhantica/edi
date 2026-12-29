@@ -1106,6 +1106,106 @@ private slots:
         refused(series, "reads measured data from");
     }
 
+    void saveAsPreservesLinkedMeasurements_data() {
+        QTest::addColumn<bool>("banked");
+        QTest::newRow("banked-hdf5") << true;
+        QTest::newRow("scan-folder") << false;
+    }
+
+    void saveAsPreservesLinkedMeasurements() {
+        QFETCH(bool, banked);
+        const QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString place = root.filePath(QStringLiteral("current"));
+        const QString dataPath = root.filePath(QStringLiteral("measurements"));
+        QVERIFY(QDir().mkpath(dataPath));
+        const auto bytes = [](const QString& path) {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const QDir data(dataPath);
+        QStringList names;
+        if (banked) {
+            names << QStringLiteral("series.h5");
+            QVERIFY(QFile::copy(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/table_widths/series/twelve-series.h5"),
+                                data.filePath(names.first())));
+        } else {
+            const QDir originals(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/scan_template/project/experiments/d20_scan"));
+            names = originals.entryList({QStringLiteral("*.dat")}, QDir::Files, QDir::Name).mid(0, 2);
+            QCOMPARE(names.size(), 2);
+            for (const QString& name : std::as_const(names))
+                QVERIFY(QFile::copy(originals.filePath(name), data.filePath(name)));
+        }
+        QList<QUrl> scans;
+        QMap<QString, QByteArray> before;
+        for (const QString& name : std::as_const(names)) {
+            const QString input = data.filePath(name);
+            scans.append(QUrl::fromLocalFile(input));
+            const QByteArray original = bytes(input);
+            QVERIFY(!original.isEmpty());
+            before.insert(input, original);
+        }
+
+        edi_app::Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(QStringLiteral(
+                     EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))), qPrintable(session.lastError()));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(place), false, false), qPrintable(session.lastError()));
+        auto* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        const int load = project->loadDatasets(project->experimentModels().constFirst(), scans, true, false);
+        QVERIFY2(wait_for_load_answered(*project, load), qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit() && project->hasLinkedData(), 60000);
+        project->setTitle(QStringLiteral("The edit must stay available"));
+        QVERIFY(project->modified());
+
+        const QString point = data.filePath(names.first());
+        const QString spelled = root.filePath(QStringLiteral("measurements/../measurements/") + names.first());
+        QList<std::pair<QString, bool>> destinations{{point, true}, {spelled, true}};
+        if (!banked) destinations.append({dataPath, false});
+#if defined(Q_OS_UNIX)
+        const QString symbolic = root.filePath(QStringLiteral("through-link.h5"));
+        QVERIFY(QFile::link(point, symbolic));
+        const QString sameFile = root.filePath(QStringLiteral("hard-linked.h5"));
+        QVERIFY(::link(QFile::encodeName(point).constData(), QFile::encodeName(sameFile).constData()) == 0);
+        destinations.append({symbolic, true});
+        destinations.append({sameFile, true});
+#endif
+        const QDir destination(root.path());
+        const auto entries = [&] {
+            return destination.entryList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot);
+        };
+        const QStringList originalEntries = entries();
+        for (const auto& [target, archive] : std::as_const(destinations)) {
+            for (const bool copy : {false, true}) {
+                for (const QString& choice : {QStringLiteral("linked"), QStringLiteral("copy")}) {
+                    session.setNextSaveData(choice);
+                    QVERIFY2(!saveAsConfirmed(session, QUrl::fromLocalFile(target), archive, copy), qPrintable(target));
+                    QVERIFY2(!session.lastError().isEmpty(), "The refusal must tell the user why the save did not happen");
+                    const QFileInfo named(target);
+                    if (named.isFile() && !named.isSymLink() && named.suffix() == u"h5")
+                        QVERIFY2(session.lastError().contains(QStringLiteral("measured data")), qPrintable(session.lastError()));
+                    QCOMPARE(QFileInfo(session.projectLocation()).canonicalFilePath(), QFileInfo(place).canonicalFilePath());
+                    QVERIFY(session.project() == project && project->modified() && project->hasLinkedData());
+                    QCOMPARE(entries(), originalEntries);
+                    QCOMPARE(data.entryList(QDir::Files | QDir::Hidden, QDir::Name), names);
+                    for (auto file = before.cbegin(); file != before.cend(); ++file)
+                        QCOMPARE(bytes(file.key()), file.value());
+#if defined(Q_OS_UNIX)
+                    QVERIFY(QFileInfo(symbolic).isSymLink());
+                    QVERIFY(std::filesystem::equivalent(point.toStdString(), sameFile.toStdString()));
+                    QCOMPARE(bytes(symbolic), before.value(point));
+                    QCOMPARE(bytes(sameFile), before.value(point));
+#endif
+                }
+            }
+        }
+        const QUrl unrelated = QUrl::fromLocalFile(root.filePath(QStringLiteral("unrelated.h5")));
+        QVERIFY2(saveAsConfirmed(session, unrelated, true, true), qPrintable(session.lastError()));
+        edi_app::Session reopened(nullptr);
+        QVERIFY2(reopened.openProject(unrelated), qPrintable(reopened.lastError()));
+        QCOMPARE(reopened.project()->title(), QStringLiteral("The edit must stay available"));
+    }
+
     // One Save as at a time: the next one, a Cancel or another project ends it, and its answer then does nothing.
     void anEndedSaveAsDoesNothing() {
         const QTemporaryDir root;
