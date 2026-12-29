@@ -245,7 +245,7 @@ EaComponents.ListViewTextInput {
     // A double click selects the whole text, as the app's other text fields do (the owner, 2026-11-04).
     TapHandler {
         acceptedButtons: Qt.LeftButton
-        enabled: !cell.locked
+        enabled: !cell.locked && cell.opacity > 0
         onDoubleTapped: cell.selectAll()
     }
 

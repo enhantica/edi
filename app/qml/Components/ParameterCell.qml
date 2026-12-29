@@ -188,7 +188,7 @@ EaComponents.ListViewParameter {
     readonly property bool reduced: !activeFocus && (shownValue !== valueText || contentWidth > width)
     Loader {
         anchors.fill: parent
-        active: cell.hovered && !cell.activeFocus && !cell.warned && !cell.popupOpen
+        active: cell.hovered && cell.opacity > 0 && !cell.activeFocus && !cell.warned && !cell.popupOpen
         sourceComponent: Component {
             EaElements.ToolTip {
                 text: EaGlobals.Vars.toolTipComposed(cell.helpText, cell.valueText, cell.item === null && cell.reduced)
@@ -221,7 +221,7 @@ EaComponents.ListViewParameter {
     ToolTip.text: warningText
     Loader {
         anchors.fill: parent
-        active: cell.warned && !cell.popupOpen && (cell.hovered || cell.activeFocus)
+        active: cell.warned && cell.opacity > 0 && !cell.popupOpen && (cell.hovered || cell.activeFocus)
         sourceComponent: Component {
             WarningToolTip {
                 text: cell.warningText

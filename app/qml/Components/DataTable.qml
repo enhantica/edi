@@ -362,7 +362,8 @@ EaComponents.ListView {
             table.Window.activeFocusItem.focus = false;
     }
     // Over cells that are not shown: a press there is one on the row, as beside its cells, never on a button or a field that
-    // is not seen. Over the titles it does nothing: one that sorts is not pressed unseen.
+    // is not seen. Over the titles it does nothing: one that sorts is not pressed unseen. A TapHandler in a cell gets the
+    // press all the same: it is enabled only while its cell's opacity is not 0.
     Component {
         id: cellCover
         MouseArea {
