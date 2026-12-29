@@ -3025,7 +3025,7 @@ Popup {
     // The part of `element`, a part of a view in `main`, whose frame crosses none of the buttons at the bottom left: it ends
     // above them, or, where that takes more than a third of it, starts at their right.
     function clearOfButtons(main, item, element) {
-        const out = panel.frameLine + panel.boxClearance;
+        const out = panel.frameLine + (panel.framedBox ? panel.boxClearance : panel.textClearance);
         for (const button of main.cornerButtons) {
             if (!ItemLocator.shown(button) || panel.isWithin(item, button))
                 continue;
@@ -3035,7 +3035,7 @@ Popup {
             const around = element.x <= box.x && right >= box.x + box.width && element.y <= box.y && bottom >= box.y + box.height;
             if (apart || around)
                 continue;
-            const height = box.y - out - element.y, left = box.x + box.width + out;
+            const height = Math.floor(box.y) - out - element.y, left = Math.ceil(box.x + box.width) + out;
             if (height >= element.height * 2 / 3)
                 element = Qt.rect(element.x, element.y, element.width, height);
             else if (left < right)

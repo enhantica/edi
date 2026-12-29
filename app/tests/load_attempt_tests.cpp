@@ -6132,6 +6132,14 @@ private slots:
         };
         press("appBar.tab." + page);
         QTest::qWait(800);
+        if (tab == "correlations" || tab == "evolution") {
+            FitViewModel* fit = session->project()->fit();
+            QTRY_VERIFY2_WITH_TIMEOUT(session->project()->readyForEdit() && fit->property("available").toBool(), qPrintable(fit->property("unavailableReason").toString()), 20000);
+            QSignalSpy running(fit, &FitViewModel::runningChanged);
+            fit->start();
+            QTRY_VERIFY_WITH_TIMEOUT(!running.isEmpty(), 20000);
+            QTRY_VERIFY_WITH_TIMEOUT(!fit->property("running").toBool() && !session->project()->calculating(), 90000);
+        }
         press("mainArea.tab." + tab);
         QTRY_VERIFY_WITH_TIMEOUT(on_screen(target), 60000);
         auto* panel = item_named(window, QStringLiteral("tutorialPanel"));
@@ -6141,7 +6149,8 @@ private slots:
         const QVariantMap card{{"title", "Here"}, {"text", "This view."}, {"page", page}, {"mainTab", "mainArea.tab." + tab}, {"target", target}};
         QVERIFY(QMetaObject::invokeMethod(step, "start", Q_ARG(QVariant, QVariantMap({{"id", "views"}, {"title", "Views"}, {"steps", QVariantList{card}}}))));
         const auto outline = [&] { return step->property("outlineBox").value<QQuickItem*>(); };
-        for (const QSize size : {QSize(1440, 900), QSize(360, 640)}) {
+        // The matrix is drawn only where its cells have room, not in the smallest window.
+        for (const QSize size : {QSize(1440, 900), QSize(360, tab == "correlations" ? 900 : 640)}) {
             window->resize(size.expandedTo(window->minimumSize()));
             QTest::qWait(1500);
             const QByteArray where = QByteArray::number(window->width()) + "x" + QByteArray::number(window->height());
@@ -6149,9 +6158,13 @@ private slots:
             QTest::qWait(500);
             const QRectF frame = rect_of(outline());
             const auto inner = frame.adjusted(2, 2, -2, -2);
-            QQuickItem* view = on_screen(target);
-            QVERIFY(view);
-            while (view != nullptr && !view->property("tabKeys").isValid()) view = view->parentItem();
+            // The page's main view, wherever a narrow window moved the item of the step.
+            QQuickItem* view = nullptr;
+            for (QList<QQuickItem*> all{window->contentItem()}; view == nullptr && !all.isEmpty(); all.removeFirst()) {
+                const double left = rect_of(all.first()).left();
+                if (all.first()->isVisible() && all.first()->property("cornerButtons").isValid() && left >= 0 && left < window->width()) view = all.first();
+                else all += all.first()->childItems();
+            }
             QVERIFY(view);
             const QRectF main = rect_of(view), tabs = rect_of(on_screen("mainArea.tab." + tab));
             if (whole) {
