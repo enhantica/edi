@@ -446,7 +446,22 @@ def test_joint_phase_fit_has_one_click_text_and_report_row_per_solver_attempt(
 ):
     project = values.unchecked_project(tmp_path, BEER)
     with shown.shown_fit(tmp_path, project, None) as actor:
-        prepare(actor, app_source, joint_givens(), banks=BANKS)
+        selected = set(joint_givens()['subset'])
+        paths = native.qml(
+            actor,
+            """(() => {
+                const table = Session.project.parameters;
+                const paths = [];
+                for (let i = 0; i < table.count; ++i) {
+                    const parameter = table.item(i, 'parameter');
+                    if (parameter) paths.push(parameter.path);
+                }
+                return paths;
+            })()""",
+        )
+        assert selected <= set(paths), 'The native project exposes every authored scale and width'
+        # With nothing ticked, hold the complement so the selected terms go through their groups.
+        prepare(actor, app_source, {'fixed': sorted(set(paths) - selected)})
         trace, solvers, chat, report = finish(actor, tmp_path)
     assert phase_press(trace) is not None and set(report.get('scope', [])) == set(BANKS), (
         'The joint example must run the shown phase screen on the two original measured banks'
