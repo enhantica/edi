@@ -7563,10 +7563,15 @@ private slots:
         // Fit ordinals start at one. The target zero denotes the project before the assistant acts.
         // Co2SiO4 restarts after Fit 2, refuses its second attempt at Fit 4, and takes back the final trial.
         // HEiDi takes back two trials with costly holds, restarts after Fit 3, and takes back the final trial.
-        const QMap<qsizetype, qsizetype> undoTargets = tickedCo2
-            ? QMap<qsizetype, qsizetype>{{2, 0}, {4, 2}, {6, 5}}
-            : tickedHeidi ? QMap<qsizetype, qsizetype>{{2, 1}, {3, 0}, {6, 5}, {7, 5}}
-                          : QMap<qsizetype, qsizetype>{};
+        struct UndoTarget {
+            qsizetype fit;
+            QStringList setToOpening;
+        };
+        const QString radius = QStringLiteral("experiment.extinction.domain_radius");
+        const QMap<qsizetype, UndoTarget> undoTargets = tickedCo2
+            ? QMap<qsizetype, UndoTarget>{{2, {0, {}}}, {4, {2, {}}}, {6, {5, {}}}}
+            : tickedHeidi ? QMap<qsizetype, UndoTarget>{{2, {1, {radius}}}, {3, {0, {}}}, {6, {5, {radius}}}, {7, {5, {}}}}
+                          : QMap<qsizetype, UndoTarget>{};
         QPointF pointer;
         QStringList clicks, unclicked;  // in order: "fit" and "undo"; fits begun with no click
         QStringList hidden;           // fits whose ticked boxes are not the fit's
@@ -7591,9 +7596,16 @@ private slots:
         bool watched = false;                            // the table was on screen
         bool opened = false, chosen = false;             // the last press was on the category picker, or on its choice
         using FitValues = QMap<QString, double>;
+        struct EditorWrite {
+            QString path;
+            double value;
+            QPointer<QQuickItem> editor;
+            bool shown = false;
+        };
         struct UndoClick {
             FitValues start, kept;
             std::optional<FitValues> restored;
+            QList<EditorWrite> writes;
         };
         FitValues sequenceStart, lastKept;
         QMap<qsizetype, FitValues> fitStarts, solverStarts, publishedFits;
@@ -7601,6 +7613,10 @@ private slots:
         QMap<int, UndoClick> undoClicks;  // by position among the Fit and Undo presses
         QStringList jumped;  // values on screen at a click that its fit does not start from
         bool fitClicked = false;
+        int followingUndo = -1;
+        FitValues previousValues;
+        QPointer<QQuickItem> previousEditor;
+        QList<QPointer<edi_app::ParameterItem>> boundItems;
         QObject observer;
         QSignalMapper undoSignal;
         const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
@@ -7611,9 +7627,86 @@ private slots:
             std::set<std::string> openingPaths;
             for (const auto& entry : edi::parameter_entries(*model->assistantProject()))
                 if (entry.parameter) openingPaths.insert(entry.path);
+            const auto observeEditors = [&, model, root = window.contentItem()] {
+                if (followingUndo < 0) return;
+                auto& writes = undoClicks[followingUndo].writes;
+                QQuickItem* editor = nullptr;
+                QString editorPath;
+                QList<QQuickItem*> items{root};
+                while (!items.isEmpty() && !editor) {
+                    auto* item = items.takeLast();
+                    if (!item->isVisible() || item->opacity() == 0) continue;
+                    items += item->childItems();
+                    if (!item->objectName().endsWith(".popup.value") || !item->isEnabled() ||
+                        item->property("readOnly").toBool()) continue;
+                    auto* popup = item;
+                    const QPointF center = sceneBox(*item).center();
+                    bool exposed = !item->boundingRect().isEmpty() && sceneBox(*root).contains(center);
+                    for (auto* parent = item->parentItem(); parent; parent = parent->parentItem()) {
+                        if (parent->clip() && !sceneBox(*parent).contains(center)) exposed = false;
+                        if (parent->objectName() == "Menu") popup = parent;
+                    }
+                    auto* overlay = popup->parentItem();
+                    if (!exposed || popup == item || !overlay ||
+                        overlay->childAt(overlay->mapFromScene(center).x(), overlay->mapFromScene(center).y()) != popup) continue;
+                    if (const auto* parameter = qobject_cast<edi_app::ParameterItem*>(item->property("item").value<QObject*>())) {
+                        editor = item;
+                        editorPath = parameter->path();
+                    }
+                }
+                const auto values = fitValues(*model->assistantProject(), true);
+                for (auto it = values.cbegin(); it != values.cend(); ++it) {
+                    const auto previous = previousValues.constFind(it.key());
+                    if (previous != previousValues.cend() && *previous == it.value()) continue;
+                    const bool original = editor && editor == previousEditor && editorPath == it.key() &&
+                                          sceneBox(*editor).contains(pointer);
+                    writes.append(EditorWrite{it.key(), it.value(), original ? editor : nullptr});
+                }
+                for (auto it = previousValues.cbegin(); it != previousValues.cend(); ++it)
+                    if (!values.contains(it.key())) writes.append(EditorWrite{it.key(), it.value(), nullptr});
+                if (!writes.isEmpty() && !writes.last().shown && writes.last().editor) {
+                    auto& write = writes.last();
+                    if (editor != write.editor || editorPath != write.path || values.value(write.path) != write.value)
+                        write.editor.clear();
+                    else {
+                        bool valid = false;
+                        const auto displayed = QLocale().toDouble(editor->property("text").toString(), &valid);
+                        write.shown = valid && displayed == write.value;
+                    }
+                }
+                previousValues = values;
+                previousEditor = editor;
+            };
+            if (ticked) {
+                auto* sample = new QTimer(&observer);
+                sample->setInterval(10);
+                sample->setTimerType(Qt::PreciseTimer);
+                connect(sample, &QTimer::timeout, &observer, observeEditors);
+                connect(model, &edi_app::ProjectViewModel::recalculated, &observer, observeEditors);
+                connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer, observeEditors);
+                auto* table = model->parameters();
+                const auto bind = [&, table, observeEditors] {
+                    for (int row = 0; row < table->rowCount(); ++row) {
+                        auto* item = qobject_cast<edi_app::ParameterItem*>(table->item(row, "parameter"));
+                        if (!item || boundItems.contains(item)) continue;
+                        boundItems.append(item);
+                        connect(item, &edi_app::ParameterItem::valueChanged, &observer, observeEditors);
+                    }
+                };
+                bind();
+                connect(table, &QAbstractItemModel::rowsInserted, &observer, bind);
+                connect(table, &QAbstractItemModel::dataChanged, &observer, bind);
+                sample->start();
+            }
             connect(&undoSignal, &QSignalMapper::mappedInt, &observer, [&, model](int press) {
                 auto undoClick = undoClicks.find(press);
-                if (undoClick != undoClicks.end()) undoClick->restored = fitValues(*model->assistantProject(), ticked);
+                if (undoClick == undoClicks.end()) return;
+                undoClick->restored = fitValues(*model->assistantProject(), ticked);
+                if (ticked) {
+                    previousValues = *undoClick->restored;
+                    previousEditor.clear();
+                    followingUndo = press;
+                }
             }, Qt::QueuedConnection);
             connect(model, &edi_app::ProjectViewModel::recalculated, &observer, [&, model] {
                 if (!std::exchange(fitAwaitsPublication, false)) return;
@@ -7639,7 +7732,7 @@ private slots:
                 auto* button = namedItem(contentItem, "statusBar.fit.button");
                 if (button && button->isVisible() && !sceneBox(*button).contains(point) && button->property("hovered").toBool()) lingering << clicks.join(", ");
             });
-            connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&, model, fit, openingPaths = std::move(openingPaths), contentItem = window.contentItem()] {
+            connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&, model, fit, observeEditors, openingPaths = std::move(openingPaths), contentItem = window.contentItem()] {
                 const auto on = [&](const char* name) {
                     auto* button = namedItem(contentItem, name);
                     return button && button->isVisible() && sceneBox(*button).contains(pointer);
@@ -7648,6 +7741,8 @@ private slots:
                 opened = on("parameters.category");
                 QVERIFY2(!fitAwaitsPublication, "The Fit publishes its values before the next shown press");
                 if (on("statusBar.fit.button")) {
+                    observeEditors();
+                    followingUndo = -1;
                     const auto values = fitValues(*model->assistantProject(), ticked);
                     if (!ticked && clicks.isEmpty()) sequenceStart = lastKept = values;
                     fitStarts.insert(clicks.size(), values);
@@ -7655,7 +7750,7 @@ private slots:
                     fitClicked = true;
                 }
                 if (on("appBar.button.undo")) {
-                    undoClicks.insert(int(clicks.size()), UndoClick{sequenceStart, lastKept, std::nullopt});
+                    undoClicks.insert(int(clicks.size()), UndoClick{sequenceStart, lastKept, std::nullopt, {}});
                     clicks << "undo";
                 }
                 if (const auto inputs = fit->stagedInputs(); on("statusBar.fit.button") && inputs) {
@@ -7963,14 +8058,14 @@ private slots:
                     QVERIFY2(witness != undoClicks.cend() && witness->restored.has_value(),
                              qPrintable(ends.at(i) + ": the Undo click must publish its own restored values"));
                     if (ticked) {
-                        const auto published = *target == 0 ? sequenceStart : publishedFits.value(endClicks.at(*target - 1));
-                        const auto checkpoint = *target == 0 ? QStringLiteral("the opening project")
-                                                             : QStringLiteral("the published end of Fit %1").arg(*target);
-                        QVERIFY2(!published.isEmpty(), qPrintable(QStringLiteral("No snapshot was published for %1").arg(checkpoint)));
+                        auto expected = target->fit == 0 ? sequenceStart : publishedFits.value(endClicks.at(target->fit - 1));
+                        const auto checkpoint = target->fit == 0 ? QStringLiteral("the opening project")
+                                                                 : QStringLiteral("the published end of Fit %1").arg(target->fit);
+                        QVERIFY2(!expected.isEmpty(), qPrintable(QStringLiteral("No snapshot was published for %1").arg(checkpoint)));
                         const auto compare = [&](const FitValues& actual, const QString& boundary) {
-                            if (actual == published) return;
+                            if (actual == expected) return;
                             const auto prefix = QStringLiteral("After Fit %1, %2 differs from %3").arg(i + 1).arg(boundary, checkpoint);
-                            for (auto it = published.cbegin(); it != published.cend(); ++it) {
+                            for (auto it = expected.cbegin(); it != expected.cend(); ++it) {
                                 const auto value = actual.constFind(it.key());
                                 if (value == actual.cend() || *value != it.value())
                                     undoMismatches << QStringLiteral("%1 at %2 (expected %3, found %4)")
@@ -7978,9 +8073,21 @@ private slots:
                                              value == actual.cend() ? QStringLiteral("no value") : QString::number(*value, 'g', 17));
                             }
                             for (auto it = actual.cbegin(); it != actual.cend(); ++it)
-                                if (!published.contains(it.key())) undoMismatches << prefix + ": unexpected value " + it.key();
+                                if (!expected.contains(it.key())) undoMismatches << prefix + ": unexpected value " + it.key();
                         };
                         compare(*witness->restored, QStringLiteral("the delivered Undo"));
+                        QVERIFY2(witness->writes.size() == target->setToOpening.size(),
+                                 qPrintable(QStringLiteral("Undo after Fit %1 requires exactly %2 authored value edits, observed %3")
+                                                .arg(i + 1).arg(target->setToOpening.size()).arg(witness->writes.size())));
+                        for (qsizetype edit = 0; edit < target->setToOpening.size(); ++edit) {
+                            const auto& path = target->setToOpening.at(edit);
+                            const auto& write = witness->writes.at(edit);
+                            QVERIFY2(sequenceStart.contains(path) && write.path == path && write.value == sequenceStart.value(path) &&
+                                         write.shown,
+                                     qPrintable(QStringLiteral("After Undo of Fit %1, the original visible %2 editor must deliver its opening value")
+                                                    .arg(i + 1).arg(path)));
+                            expected[path] = sequenceStart.value(path);
+                        }
                         if (i + 1 < endClicks.size()) {
                             const auto next = endClicks.at(i + 1);
                             compare(fitStarts.value(next), QStringLiteral("the screen at the next Fit"));
