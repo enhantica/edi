@@ -14364,6 +14364,15 @@ error = "AssertionError tests/system/py/test_single_crystal_pattern.py:69"
 issue = "495"
 
 [[test]]
+nodeid = "tests/system/py/test_tutorial_app_lifecycle.py::test_tutorial_accident_preserves_the_real_user_project[home_reentry_cannot_replace_the_user_project:pd-neut-cwl_lbco-hrpt-then-pd-neut-cwl_lbco_simulation]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The complete tutorial actor can miss the settled post-Create card in lesson 3.2 before the Home press. The isolated row and a later full replay passed."
+expires = 2027-01-15
+error = "AssertionError tests/system/py/test_tutorial_app_lifecycle.py:83"
+issue = "495"
+
+[[test]]
 nodeid = "tests/system/py/test_sealed_publication_contract.py::test_user_publication_contains_only_the_complete_planned_payload[existing-copy-zip-copy-same-size-newline]"
 platforms = ["Linux"]
 owner = "slot C"
