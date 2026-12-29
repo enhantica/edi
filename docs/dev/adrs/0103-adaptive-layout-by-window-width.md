@@ -159,9 +159,10 @@ built from it was accepted on 2026-11-21.
    and the single-crystal Reflections table the same way, whose ten columns otherwise cut its last three at a 1280
    pixel window (rule 1 below outranks the fit); and the powder Reflections table on Info, whose size and strain
    columns pass the panel at the default sidebar width (the owner, 2026-12-12); and Atomic displacement, once its seven
-   number columns are at their shortest whole form and still pass the panel, from a window of about 1100 px down: its
-   row number and atom stay in view (rule 1 below; the owner, 2026-12-29, a number is never cut); and Atom sites the
-   same way, in the smallest windows. Both Reflections
+   number columns are at their shortest whole form and still pass the panel, from a window of about 1150 px down: its
+   row number and atom stay in view; and Atom sites the same way, in the smallest windows. The scrolling of these two is
+   our decision under the owner's table rules, for a number that fits in no other way (rule 1 below); the owner's words
+   (2026-12-29) are that a mark gives way and a number stays whole. Both Reflections
    tables keep the Miller indices in view beside the row numbers. A column even partly under the kept ones is
    not shown and takes no input.
    This replaces ADR-0029's content fitting: its shared header and cell widths and alignments stay.

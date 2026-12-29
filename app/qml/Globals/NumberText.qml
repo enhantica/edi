@@ -132,6 +132,9 @@ QtObject {
         if (fits(popup))
             return popup;
         const most = significantDigitsOf(popup);
+        // A small number its s.u. leaves only zeros of (0.000) stays so, never with a digit its rule did not give.
+        if (most === 0)
+            return popup;
         const least = Math.min(most, Math.max(2, Math.floor(Math.log10(Math.abs(value))) + 1));
         if (written) {
             for (let digits = most - 1; digits >= least; --digits) {
@@ -162,8 +165,7 @@ QtObject {
         // its rule did not give (9×10⁻⁹ is not 9.0×10⁻⁹).
         if (!written)
             return most > 2 ? powered : popup;
-        // A small number written as zeros (0.000) has no significant digit to round to.
-        const plain = least > 0 ? plainDigits(value, least) : popup;
+        const plain = plainDigits(value, least);
         if (renderedWidth(powered, metrics) < renderedWidth(plain, metrics))
             return powered;
         // No form is narrower: the number stays as it is written, never with other digits in the same room.
