@@ -930,12 +930,108 @@ private slots:
             for (const auto& [name, value] : {std::pair{"ani12", "0.00026"}, std::pair{"ani13", "0.00017"}})
                 QVERIFY2(cell(name, 2)->property("text").toString().contains(QLatin1String(value)), qPrintable(cell(name, 2)->property("text").toString()));
         }
-        // Only a negative one is ever too wide for its mark: the column stays wide enough for a sign and a second raised digit.
+        // Only a negative one is ever too wide for its mark: the columns are as wide as the widest of the table's shortest forms.
         QCOMPARE(mostGave > 0, tied.startsWith(QLatin1Char('-')));
         // The zero, which keeps its uncertainty while it is free, showed every decimal where it fitted and fewer where not.
         if (!free) return;
         const QString seen = QStringList(zeros.cbegin(), zeros.cend()).join(QStringLiteral(", "));
         QVERIFY2(zeros.size() >= 2 && std::ranges::any_of(zeros, [](const QString& zero) { return zero.startsWith(QStringLiteral("0.00000")); }), qPrintable(seen));
+    }
+    // The Atomic displacement table narrows its number columns, all equal, to the shortest whole form of its own numbers
+    // and only then scrolls, its sideways bar in view at rest. While a value is typed no column moves;
+    // where a new number needs more, the columns gain it together once the field is left.
+    void aScrollingTableFitsItsOwnNumbers() {
+        QTemporaryDir root;
+        const QString folder = root.filePath(QStringLiteral("project"));
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project", folder.toStdString(),
+                              std::filesystem::copy_options::recursive);
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(folder)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nimport QtQuick.Controls\nimport edi.app\n"
+                          "ApplicationWindow { width: 1000; height: 400; visible: true\n"
+                          "readonly property real cellMargin: AppSizes.tableCellMargin\n"
+                          "AtomSiteAdpGroup { structure: Session.project.currentStructure } }", QUrl());
+        QScopedPointer<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(holder.data());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QTRY_VERIFY(item_named(window, QStringLiteral("atomSiteAdp.ani23.2")) != nullptr);
+        auto* table = item_named(window, QStringLiteral("atomSiteAdps.list"));
+        QVERIFY(table);
+        const auto cell = [&](const QString& name, int row) {
+            return item_named(window, QStringLiteral("atomSiteAdp.%1.%2").arg(name).arg(row));
+        };
+        const auto widths = [&] {
+            QList<double> all;
+            for (const QVariant& width : table->property("columnWidths").value<QJSValue>().toVariant().toList()) all.append(width.toDouble());
+            return all;
+        };
+        const auto bar = [&]() -> QQuickItem* {
+            for (QQuickItem* child : table->childItems())
+                if (child->property("policy").isValid() && child->property("orientation").toInt() == Qt::Horizontal) return child;
+            return nullptr;
+        };
+        QVERIFY(bar());
+        QTRY_COMPARE(widths().size(), 10);
+        QTest::qWait(300);
+        QVERIFY(!table->property("scrollsSideways").toBool());
+        QVERIFY(!bar()->isVisible());
+        for (qreal width = 700; !table->property("scrollsSideways").toBool() && width > 200; width -= 4) {
+            table->setWidth(width);
+            QTest::qWait(20);
+        }
+        QVERIFY(table->property("scrollsSideways").toBool());
+        QTest::qWait(3500);
+        QVERIFY(bar()->isVisible());
+        QCOMPARE(bar()->property("contentItem").value<QQuickItem*>()->opacity(), 1.0);
+        QFont bold = cell(QStringLiteral("ani11"), 0)->property("font").value<QFont>();
+        bold.setBold(true);
+        const auto need = [&](const char* text) {
+            return std::ceil(QFontMetricsF(bold).horizontalAdvance(QString::fromUtf8(text))) + 1 + 2 * window->property("cellMargin").toReal();
+        };
+        const QList<double> atRest = widths();
+        // Equal, and as wide as 0.00111 needs with one digit, not as the widest small number there may be.
+        for (const int column : {3, 4, 5, 6, 7, 8, 9}) QVERIFY2(std::abs(atRest.at(column) - need("0.001")) <= 1, qPrintable(QString::fromStdString(std::format("{} for {}", atRest.at(column), need("0.001")))));
+        QVERIFY(atRest.at(4) < need("-0×10⁻⁰⁰"));
+        for (int row = 0; row < 3; ++row) QVERIFY(cell(QStringLiteral("ani11"), row)->property("text").toString().startsWith(QStringLiteral("0.001")));
+        const auto stays = [&](int milliseconds) {
+            QElapsedTimer since;
+            for (since.start(); since.elapsed() < milliseconds; QTest::qWait(20))
+                if (widths() != atRest) return false;
+            return true;
+        };
+        // A typed number that needs more room.
+        QQuickItem* typed = cell(QStringLiteral("ani12"), 1);
+        typed->forceActiveFocus(Qt::MouseFocusReason);
+        QTRY_VERIFY(typed->hasActiveFocus());
+        QVERIFY(QMetaObject::invokeMethod(typed, "selectAll"));
+        for (const char key : QByteArray("-0.00000000009")) {
+            QTest::keyClick(window, key);
+            QVERIFY(widths() == atRest);
+        }
+        QTest::keyClick(window, Qt::Key_Return);
+        auto* parameter = typed->property("item").value<ParameterItem*>();
+        QVERIFY(parameter);
+        QTRY_COMPARE(parameter->value(), -0.00000000009);
+        typed->forceActiveFocus(Qt::MouseFocusReason);
+        QVERIFY(stays(2500));
+        typed->setFocus(false);
+        window->contentItem()->forceActiveFocus();
+        QTRY_VERIFY_WITH_TIMEOUT(widths().at(7) > atRest.at(7), 10000);
+        const QList<double> gained = widths();
+        for (const int column : {3, 4, 5, 6, 7, 8, 9}) QVERIFY(std::abs(gained.at(column) - need("-9×10⁻¹¹")) <= 1);
+        for (const int column : {0, 1, 2}) QCOMPARE(gained.at(column), atRest.at(column));
+        // Short again, it keeps the room it has.
+        parameter->setValue(0);
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        QTest::qWait(1500);
+        QCOMPARE(widths(), gained);
     }
     // The same in the app's own window, from the smallest it opens at to the normal sidebar: the displacements, the
     // cell's fields with their marks and units, and the parameter table with a fit's negative change.

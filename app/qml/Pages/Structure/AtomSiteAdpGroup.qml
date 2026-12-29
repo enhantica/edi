@@ -42,6 +42,20 @@ Column {
         // sideways, the row number and the site kept in view (edi ADR-0103, as Measured data).
         scrollsInSidebar: true
         narrowsFirst: true
+        // As the cells below show them: a beta row leaves its Iso cell empty.
+        columnNumbers: {
+            const shown = role => row => NumberText.shown(group.adps.item(row, role), 5);
+            const iso = shown("adpIso");
+            return {
+                3: row => group.adps.text(row, "adpType") === "beta" ? "" : iso(row),
+                4: shown("ani11"),
+                5: shown("ani22"),
+                6: shown("ani33"),
+                7: shown("ani12"),
+                8: shown("ani13"),
+                9: shown("ani23")
+            };
+        }
         pinnedColumns: 2
         defaultInfoText: qsTr("No atom sites yet")
         sourceModel: group.adps

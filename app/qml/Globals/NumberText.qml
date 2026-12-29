@@ -172,6 +172,20 @@ QtObject {
         return least < most ? plain : popup;
     }
 
+    // The width of the shortest form rowValue may give the number `text`, whole: as written, one significant digit or the
+    // whole digits before the point, or one digit times a power of ten. What a column that narrows to its own numbers
+    // keeps room for (DataTable.numberNeeds).
+    function shortestWidth(text, metrics) {
+        const bare = withoutUncertainty(text);
+        const value = numberOf(bare);
+        const forms = [bare];
+        if (value === 0)
+            forms.push("0");
+        else if (isFinite(value) && isNumber(bare) && !/[%°]$/.test(bare))
+            forms.push(plainDigits(value, Math.max(1, Math.floor(Math.log10(Math.abs(value))) + 1)), poweredDigits(value, 1));
+        return Math.min(...forms.map(form => renderedWidth(form, metrics)));
+    }
+
     // A parameter's value beside its mark: fitted to the room the mark leaves, and where not even its shortest form fits
     // there, the mark gives way and the number takes the whole room (the owner, 2026-12-29). A number is never cut.
     function besideMark(item, popup, room, markWidth, metrics) {

@@ -7408,6 +7408,7 @@ void tableKindFloors(const PanelUsageFrame& f, const std::vector<double>& column
         const auto headings = tableNumbers(panelUsageContextRead(f, "kindHeadings"));
         QHash<QString, double> kindFloor;
         const bool scrolls = panelUsageTruth(panelUsageContextRead(f, "narrowsFirst"));
+        const auto needs = scrolls ? panelUsageContextRead(f, "numberNeeds") : QJSValue();
         for (std::size_t index = 1; index < columns.size(); ++index) {
             const QString kind = typeOf(index);
             if (!numberColumns[index] || (kind != QLatin1String("value") && kind != QLatin1String("uncertainty") && kind != QLatin1String("change") &&
@@ -7416,8 +7417,12 @@ void tableKindFloors(const PanelUsageFrame& f, const std::vector<double>& column
             kindFloor[kind] = std::max({kindFloor.value(kind), leastNumber, index < headings.size() ? std::ceil(headings[index]) : 0.0});
             // A small displacement, in the bold of a free value, stays whole in its shortest form: a sign, a digit and its
             // power of ten, of two digits. The ink of a raised 4 passes the text's own width by a pixel. So does any
-            // parameter's value in a table that scrolls sideways once its columns are that narrow (Atom sites).
-            if (kind == QLatin1String("displacement") || (kind == QLatin1String("value") && scrolls))
+            // parameter's value in a table that scrolls sideways. Such a table names its numbers: the shortest forms of
+            // those it holds then count instead (DataTable.numberNeeds), the widest of a kind's columns for all of them.
+            const auto need = scrolls ? textIndex(f, needs, QJSValue(QString::number(index))) : QJSValue();
+            if (need.isNumber())
+                kindFloor[kind] = std::max(kindFloor[kind], need.toNumber());
+            else if (kind == QLatin1String("displacement") || (kind == QLatin1String("value") && scrolls))
                 kindFloor[kind] = std::max(kindFloor[kind], std::ceil(projectInvoke(f, "boldMetrics", "advanceWidth", {QJSValue(QStringLiteral("-0×10⁻⁰⁰"))}).toNumber()) + 1 +
                                                                 2 * assistantContextField(f, "AppSizes", "tableCellMargin").toNumber());
         }

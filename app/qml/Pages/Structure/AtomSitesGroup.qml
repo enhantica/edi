@@ -103,6 +103,15 @@ Column {
         // (edi ADR-0103, as Atomic displacement).
         scrollsInSidebar: true
         narrowsFirst: true
+        columnNumbers: {
+            const shown = role => row => NumberText.shown(group.sites.item(row, role), 6);
+            return {
+                3: shown("fractX"),
+                4: shown("fractY"),
+                5: shown("fractZ"),
+                7: shown("occupancy")
+            };
+        }
         pinnedColumns: 2
 
         header: EaComponents.ListViewHeader {
