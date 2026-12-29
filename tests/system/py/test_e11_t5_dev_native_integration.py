@@ -23,6 +23,7 @@ import stat
 import subprocess
 import sys
 import time
+import warnings
 import zipfile
 from decimal import ROUND_HALF_UP, Decimal
 from fractions import Fraction
@@ -9073,12 +9074,23 @@ def _type_original_draft(actor, text):
     )
 
 
-def _type_original_restart_followup(actor, text):
+def _type_original_restart_followup(actor, original_sent_text, text):
     editor = '(' + _scene_control_expression('assistant.composer') + ').text'
     before_click = qml(actor, editor)
     actor.command('click', name='assistant.composer')
     before_typing = qml(actor, editor)
     print(f'Composer before replacing text: {before_typing!r}')
+    allowed = ('', original_sent_text)
+    assert before_click in allowed and before_typing in allowed, (
+        'The reopened composer may contain only an empty draft or the one original sent message. '
+        f'Before clicking: {before_click!r}; after clicking: {before_typing!r}; '
+        f'original sent message: {original_sent_text!r}'
+    )
+    if before_click or before_typing:
+        warnings.warn(
+            f'Reopened composer still contains the original sent message: {original_sent_text!r}',
+            stacklevel=2,
+        )
     actor.command('manual_key', key='select_all')
     actor.command('manual_text', text=text)
     return before_click, before_typing
@@ -16523,7 +16535,7 @@ def test_actual_auto_restart_first_send_keeps_original_thread_history_and_inputs
         auto = _session_wire(restored)
         startup = restored.command('inspect')['ui']
         followup_text = 'Continue the same original task by reading the original attached file.'
-        _type_original_restart_followup(restored, followup_text)
+        _type_original_restart_followup(restored, original_task, followup_text)
         assert (
             qml(restored, '(' + _scene_control_expression('assistant.composer') + ').text')
             == followup_text
@@ -16960,7 +16972,7 @@ def test_actual_no_project_auto_restart_first_send_keeps_original_conversation_w
             'substitute project'
         )
         followup_text = 'What was my earlier message in this same ordinary conversation?'
-        _type_original_restart_followup(restored, followup_text)
+        _type_original_restart_followup(restored, first_text, followup_text)
         assert (
             qml(restored, '(' + _scene_control_expression('assistant.composer') + ').text')
             == followup_text
@@ -25332,7 +25344,7 @@ def _held_view_arm_send(actor, tmp_path, facts, outcome):
     )
     drafts = facts['draft_before_typing']
     drafts['before_composer_click'], drafts['after_click_before_typing'] = (
-        _type_original_restart_followup(actor, facts['text'])
+        _type_original_restart_followup(actor, facts['original_text'], facts['text'])
     )
     before = _held_view_retain(actor, facts, 'before')['scene']
     assert before['draft'] == facts['text'] and before['connected'], (
