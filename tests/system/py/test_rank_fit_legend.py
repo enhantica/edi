@@ -12,7 +12,7 @@ from tests.system.py.test_tutorial_display_tables import document
 
 RANK_ADVICE = re.compile(
     r'cannot determine|do not determine|cannot separate|told apart|rank deficien|'
-    r'fix it|fix one|constrain it',
+    r'fix it|fix one|constrain it|no data near',
     re.IGNORECASE,
 )
 
@@ -30,9 +30,7 @@ def test_exact_full_rank_fit_legend_does_not_claim_rank_loss(tmp_path, capsys, s
         assert 'undetermined' in coefficient.casefold(), (
             'The CLI keeps the prescribed uncertainty label for the exactly fitted coefficient'
         )
-        legend = ' '.join(
-            line.strip() for line in text.splitlines() if 'undetermined' in line.casefold()
-        )
+        legend = text_legend(text)
     else:
         project = edi.Project.load(source)
         fit = project.analysis.fit()
@@ -49,11 +47,24 @@ def test_exact_full_rank_fit_legend_does_not_claim_rank_loss(tmp_path, capsys, s
         legend = ' '.join(
             row.get_text(' ', strip=True)
             for row in report.select('li')
-            if 'undetermined' in row.get_text(' ', strip=True).casefold()
+            if row.get_text(' ', strip=True).startswith('undetermined')
         )
     assert RANK_ADVICE.search(legend) is None, (
         f'The exact-fit uncertainty legend never attributes zero variance to rank loss: {legend}'
     )
+
+
+def text_legend(text):
+    lines = text.splitlines()
+    starts = [index for index, line in enumerate(lines) if line.startswith('  - undetermined')]
+    assert len(starts) == 1, 'The text table has one undetermined uncertainty legend'
+    (start,) = starts
+    legend = [lines[start].strip()]
+    for line in lines[start + 1 :]:
+        if not line.startswith('      '):
+            break
+        legend.append(line.strip())
+    return ' '.join(legend)
 
 
 def advice_of(surface, source, capsys, *, fit):
@@ -62,7 +73,8 @@ def advice_of(surface, source, capsys, *, fit):
         assert cli.main(['fit', str(source), '--verbosity', 'full']) == 0, (
             'The command completes the fit with undetermined directions'
         )
-        lines = [line.strip() for line in capsys.readouterr().out.splitlines()]
+        text = capsys.readouterr().out
+        lines = [line.strip() for line in text.splitlines()]
         marked = [
             re.search(r'\w+\]?\.background\[\w+\]\.coef', line)
             for line in lines
@@ -70,7 +82,7 @@ def advice_of(surface, source, capsys, *, fit):
         ]
         assert all(marked), 'Every parameter marked undetermined is given with its full path'
         names = [tuple(re.findall(r'\w+', name[0])[:3]) for name in marked]
-        return ' '.join(line for line in lines if line.startswith('- undetermined')), names
+        return text_legend(text), names
     project = edi.Project.load(source)
     if fit:
         result = project.analysis.fit()
@@ -106,16 +118,15 @@ def test_independent_groups_say_how_many_parameters_must_be_fixed(tmp_path, caps
     if surface == 'reopened':
         legend, names = advice_of(surface, source, capsys, fit=False)
         count = 'at least one'
-    assert f'the data cannot separate them: {count} of them must be fixed' in legend, (
+    advice = f'. The data cannot separate them, so {count} of them must be fixed.'
+    assert legend.endswith(advice), (
         f'The legend gives one count for all groups, or at least one without it: {legend}'
     )
     assert sorted(names) == [
         (dataset, 'background', term) for dataset in ('alpha', 'omega') for term in ('1', '2')
     ], f'The parameters the count is of are each marked once, with dataset and row: {names}'
-    if surface != 'cli':  # the command's legend stands under a table of full paths
-        listed = legend.partition('shows it: ')[2].partition(': the data')[0].split(', ')
-        words = [re.findall(r'\w+', name) for name in listed]
-        assert sorted((name[-1], name[0]) for name in words) == [
-            (dataset, term) for dataset in ('alpha', 'omega') for term in ('1', '2')
-        ], f'The page names each parameter once, with its row and dataset: {listed}'
+    listed = legend.partition('rank shows it: ')[2].removesuffix(advice).split(', ')
+    assert sorted(listed) == sorted(
+        f'background term {term} ({dataset})' for dataset in ('alpha', 'omega') for term in (1, 2)
+    ), f'The legend names each parameter once, with its row and dataset: {listed}'
     assert legend.count('must be fixed') == 1, 'The legend gives the advice once for all groups'

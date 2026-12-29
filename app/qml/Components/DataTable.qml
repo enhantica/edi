@@ -249,6 +249,7 @@ EaComponents.ListView {
     //   "name"    text a user gave: cut in its middle only when the sidebar cannot fit it;
     //   "text", "short"    fixed text, at a long or a short text's width;
     //   "number", "value", "uncertainty", "displacement", "change"    a number at its content type's width;
+    //   "bracketed" a value with its uncertainty in brackets behind it, at the width of both;
     //   "unit"    a unit, right after its value;
     //   "control" a check box or a button: at the table's right edge;
     // or a number, a fixed width (a selector sized from its options). A number, unit, mark, control or the row number
@@ -484,7 +485,7 @@ EaComponents.ListView {
         if (kindModel && index !== undefined && index < columnKinds.length) {
             const kind = columnKinds[index];
             if (typeof kind === "string" && !kindIsControl(kind) && kind !== "index")
-                return ["number", "value", "uncertainty", "displacement", "change"].includes(kind) ? "number" : "text";
+                return ["number", "value", "uncertainty", "displacement", "change", "bracketed"].includes(kind) ? "number" : "text";
         }
         return ApplicationInfo.tableCellKind(cell);
     }

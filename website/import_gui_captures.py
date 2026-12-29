@@ -1002,8 +1002,8 @@ page.
 **Main** contains the primary controls for the active page. **Extra** and **Settings** add \
 controls where the page has them. Every page has a **Text** tab with the `.edi` text a save \
 writes for what the page shows. Its **Show** box picks **Editable**, text you can change and \
-apply with **✓**, or **Everything**, which adds the measured data and results and is read-only. A \
-disabled tab has no available view in the current state.
+apply with the save icon beside it, or **Everything**, which adds the measured data and results \
+and is read-only. A disabled tab has no available view in the current state.
 
 The page views below introduce each enabled tab. Then follow a \
 [tutorial](tutorials/index.md) to build an analysis step by step.

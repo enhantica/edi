@@ -31,18 +31,15 @@ Column {
         const options = categoryData.options[column] ?? null;
         return options ? options.labelOf(token) : token === "true" ? qsTr("Yes") : token === "false" ? qsTr("No") : token;
     }
-    // A calculated number in its item's format, an R factor in per cent; a whole number, as a count, as it is.
-    function outputText(name: string, kind: string, text: string): string {
-        if (!categoryData.output || kind !== "number" || text === "" || group.isWhole(text) || !isFinite(Number(text)))
+    // A calculated number in its item's format, an R factor in per cent; a count as it is.
+    function outputText(column: int, name: string, kind: string, text: string): string {
+        if (!categoryData.output || kind !== "number" || text === "" || categoryData.isCount(column) || !isFinite(Number(text)))
             return text;
         return Session.display(`${group.categoryId}.${name}`, Number(text));
     }
     // An ID or a label is a name, also where its item is a whole number.
     function showsNumber(name: string, kind: string): bool {
         return kind === "number" && !/(^|_)(id|label)$/.test(name);
-    }
-    function isWhole(text: string): bool {
-        return /^-?[0-9]+$/.test(text);
     }
     function apply(row: int, name: string, value: string) {
         ApplicationInfo.applyGeneratedCategory(row, name, value);
@@ -128,7 +125,7 @@ Column {
                         label: categoryData.labels[field.index] ?? field.modelData
                         unit: categoryData.units[field.index] ?? ""
                         accepts: field.kind === "number" ? "number" : "text"
-                        fieldValue: group.outputText(field.modelData, field.kind, field.value)
+                        fieldValue: group.outputText(field.index, field.modelData, field.kind, field.value)
                         editable: field.editable
                         onCommitted: text => group.apply(0, field.modelData, text)
                     }
@@ -148,11 +145,12 @@ Column {
                 objectName: `generated.${group.categoryId}.list`
                 defaultInfoText: qsTr("No rows")
                 sourceModel: categoryData.loop ? categoryData.rows : null
-                // Its columns by kind (the shared column model, DataTable.columnKinds; ADR-0103 decision 4): a number or
-                // a real value a number, a choice a fixed text, a flag (true, false) a short one; a parameter's name and
-                // any other value (a symmetry operation, a site's label, an ID) is a name: its own text's width, left,
-                // never cut while there is room. Its texts sit in one list per row, so it is measured from its rows.
-                readonly property var dataKinds: categoryData.cells.map(cell => group.showsNumber(cell.name, cell.kind) ? "number" : cell.kind === "choice" || cell.kind === "readout" ? "text" : cell.kind === "flag" ? "short" : "name")
+                // Its columns by kind (the shared column model, DataTable.columnKinds; ADR-0103 decision 4): a parameter's
+                // value, which the file writes with its uncertainty, a bracketed number, any other a number, a choice a
+                // fixed text, a flag (true, false) a short one; a parameter's name and any other value (a symmetry
+                // operation, a site's label, an ID) is a name: its own text's width, left, never cut while there is room.
+                // Its texts sit in one list per row, so it is measured from its rows.
+                readonly property var dataKinds: categoryData.cells.map(cell => group.showsNumber(cell.name, cell.kind) ? (cell.parameter && !categoryData.output ? "bracketed" : "number") : cell.kind === "choice" || cell.kind === "readout" ? "text" : cell.kind === "flag" ? "short" : "name")
                 columnKinds: ["index"].concat(dataKinds)
 
                 header: EaComponents.ListViewHeader {
@@ -169,7 +167,7 @@ Column {
                             readonly property string units: categoryData.units[index] ?? ""
                             readonly property string description: categoryData.descriptions[index] ?? ""
                             // Aligned as its column's content: numbers right, text left.
-                            horizontalAlignment: table.dataKinds[index] === "number" ? Text.AlignRight : Text.AlignLeft
+                            horizontalAlignment: ["number", "bracketed"].includes(table.dataKinds[index]) ? Text.AlignRight : Text.AlignLeft
                             // The label alone, as every table header; its units and what it holds are its tooltip.
                             // A name with an index draws it below the line (FactorText).
                             readonly property string title: modelData
@@ -281,8 +279,11 @@ Column {
                             DelegateChoice {
                                 TextCell {
                                     required property var modelData
-                                    readonly property string cellText: row.values[modelData.column] ?? ""
-                                    readonly property bool isNumber: group.showsNumber(modelData.name, modelData.kind) && cellText !== "" && isFinite(Number(cellText)) && !(categoryData.output && group.isWhole(cellText))
+                                    readonly property string token: row.values[modelData.column] ?? ""
+                                    // A parameter's value as the file writes it: free, and without the mark that alone says so.
+                                    readonly property bool free: modelData.parameter && !categoryData.output && categoryData.isFree(token)
+                                    readonly property string cellText: free ? categoryData.withoutFreeMark(token) : token
+                                    readonly property bool isNumber: !parameterValue && group.showsNumber(modelData.name, modelData.kind) && cellText !== "" && isFinite(Number(cellText)) && !(categoryData.output && categoryData.isCount(modelData.column))
 
                                     objectName: `generated.${group.categoryId}.${modelData.name}.${row.index}`
                                     horizontalAlignment: Text.AlignHCenter
@@ -291,7 +292,14 @@ Column {
                                     displayed: categoryData.output
                                     value: isNumber ? Number(cellText) : cellText
                                     readOnly: categoryData.output || group.source === null || group.source.file === ""
-                                    onCommitted: text => group.apply(row.index, modelData.name, text)
+                                    parameterValue: modelData.parameter && !categoryData.output && cellText !== ""
+                                    // Bold and green, as in a parameter's own cell.
+                                    font.bold: free
+                                    Binding on color {
+                                        when: free && !warned && !readOnly
+                                        value: EaStyle.Colors.textFitted
+                                    }
+                                    onCommitted: text => group.apply(row.index, modelData.name, free ? categoryData.withFreeMark(text) : text)
                                 }
                             }
                         }

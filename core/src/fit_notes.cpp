@@ -266,12 +266,25 @@ std::vector<FitTerm> fit_terms(const Project& project, const ShortName& short_na
     for (const auto& structure : project.structures)
         for (const auto& atom : structure->atom_sites)
             symbols.emplace(&atom->adp_iso, std::string(atom->adp_type).starts_with("U") ? "U" : "B");
+    std::unordered_map<const Parameter*, std::string> places;
+    std::unordered_map<const Parameter*, double> positions;
+    for (const auto& experiment : project.experiments) {
+        const std::string units = experiment->data && !experiment->data->two_theta.has_value() ? " µs" : "°";
+        for (const auto& point : experiment->background) {
+            places.emplace(&point->intensity, "background point at " + sentence_text(point->position.get()) + units);
+            positions.emplace(&point->intensity, point->position.get());
+        }
+        for (const auto& one : experiment->background_terms) places.emplace(&one->coef, "background term " + one->id.value());
+    }
     for (const ParameterEntry& entry : parameter_entries(const_cast<Project&>(project))) {  // only read
         if (!entry.parameter) continue;
-        std::string shown = short_name ? short_name(*entry.parameter) : std::string();
+        // A size or strain coefficient is known by its basis label, S400, as in every table.
+        std::string shown = !entry.coefficient_label.empty() ? entry.coefficient_label : short_name ? short_name(*entry.parameter) : std::string();
         if (shown.empty()) shown = label_or_name(entry.category, entry.name);
         terms.push_back({entry.path, entry.category, entry.name, std::move(shown), entry.row_label, entry.block_name, entry.block_kind == "experiment", {}});
         if (const auto symbol = symbols.find(entry.parameter); symbol != symbols.end()) terms.back().symbol = symbol->second;
+        if (const auto place = places.find(entry.parameter); place != places.end()) terms.back().place = place->second;
+        if (const auto at = positions.find(entry.parameter); at != positions.end()) terms.back().position = at->second;
     }
     return terms;
 }
@@ -320,7 +333,8 @@ std::string FitWords::in_sentence(const std::string& path) const {
     // A letter alone says little: "peak broadening γ₀".
     if (one.experiment && one.row.empty())
         if (auto with_group = group({path}, false); with_group.find(one.shown) != std::string::npos) text = std::move(with_group);
-    if (!one.row.empty()) text += " of " + one.row;
+    if (!one.place.empty()) text = one.place;
+    else if (!one.row.empty()) text += " of " + one.row;
     std::set<std::string_view> blocks;
     for (const auto& other : terms_)
         if (other.experiment == one.experiment) blocks.insert(other.block);
@@ -604,7 +618,7 @@ void add_not_determined(Notes& at, const ShortName& short_name) {
         std::string shown = short_name ? short_name(one) : std::string();
         return !shown.empty() || !one.spec ? shown : label_or_name(one.spec->category, one.spec->name);
     });
-    if (!without.ranked.empty()) at.add(kNotDetermined, rank_text(without.ranked, at.project.fit_result.rank_deficiency) + ".", {});
+    for (const std::string& note : rank_notes(without, at.project.fit_result.rank_deficiency)) at.add(kNotDetermined, note, {});
     if (!without.others.empty()) at.add(kNotDetermined, "the fit gave no uncertainty for " + listed_short(without.others) + ".", {});
 }
 

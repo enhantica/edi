@@ -35,7 +35,7 @@ differently and why.
 | [Rietveld fit: herbertsmithite, HRPT](pd-neut-cwl_hs-hrpt/index.md) | ZnCu₃(OD)₆Cl₂ [R-3m] · HRPT @ PSI | Rietveld | [pd-neut-cwl_hs-hrpt](../tutorials/pd-neut-cwl_hs-hrpt.ipynb) |
 | [Rietveld fit: Co₂SiO₄, D20](pd-neut-cwl_cosio-d20/index.md) | Co₂SiO₄ [Pnma] · D20 @ ILL | Rietveld | [pd-neut-cwl_cosio-d20](../tutorials/pd-neut-cwl_cosio-d20.ipynb) |
 | [Magnetic structure: Co₂SiO₄, D20, 2.3 K](pd-neut-cwl_cosio-d20_2k/index.md) | Co₂SiO₄ [Pnma.1] · D20 @ ILL | Rietveld | [pd-neut-cwl_cosio-d20_2k](../tutorials/pd-neut-cwl_cosio-d20_2k.ipynb) |
-| [Type IV magnetic structure: NiO, D20, simulated pattern](pd-neut-cwl_nio-d20_synthetic/index.md) | NiO [C_c2/c] · D20 @ ILL, simulated | Rietveld | [pd-neut-cwl_nio-d20_synthetic](../tutorials/pd-neut-cwl_nio-d20_synthetic.ipynb) |
+| [Type IV magnetic structure: NiO, simulated pattern](pd-neut-cwl_nio-d20_synthetic/index.md) | NiO [C_c2/c] · simulated | Rietveld | [pd-neut-cwl_nio-d20_synthetic](../tutorials/pd-neut-cwl_nio-d20_synthetic.ipynb) |
 | [Magnetic structure with two propagation vectors: CeB₆, D20](pd-neut-cwl_ceb6-d20/index.md) | CeB₆ [P_abam] · D20 @ ILL | Rietveld | – |
 | [Magnetic symmetry-mode fit: Ho₂BaNiO₅, D1B](pd-neut-cwl_ho2banio5-d1b/index.md) | Ho₂BaNiO₅ [P_a2_1/c] · D1B @ ILL | Rietveld | [pd-neut-cwl_ho2banio5-d1b](../tutorials/pd-neut-cwl_ho2banio5-d1b.ipynb) |
 | [Size and strain fit: LaMnO₃, 3T2](pd-neut-cwl_lamn-3t2/index.md) | LaMnO₃ [Pbnm] · 3T2 @ LLB | Rietveld | [pd-neut-cwl_lamn-3t2](../tutorials/pd-neut-cwl_lamn-3t2.ipynb) |

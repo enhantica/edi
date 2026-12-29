@@ -298,7 +298,20 @@ TestCase {
                 verify(remove.visible && remove.mapToItem(table, remove.width, 0).x <= table.width + 1,
                     "The remove control stays within the constrained table");
                 const cell = cells[aliasParameterColumn];
-                checkAliasSelector(cell, aliasSelector(cell, row), true);
+                const selector = aliasSelector(cell, row);
+                checkAliasSelector(cell, selector, true);
+                const picker = findChild(cell, "alias.parameter." + row);
+                picker.popup.open();
+                tryVerify(() => picker.popup.opened && picker.searchField !== null, 2000,
+                          "The narrowed alias can open its searchable list");
+                picker.searchField.text = aliasSites[row];
+                tryCompare(picker, "searchText", aliasSites[row], 2000,
+                           "The open list searches for the independently named site");
+                picker.popup.close();
+                tryVerify(() => !picker.popup.visible && picker.searchText === "", 2000,
+                          "Closing an alias list clears its search before it can affect later options");
+                compare(picker.displayText, `lbco.atom_site.${aliasSites[row]}.adp_iso`,
+                        "Opening, searching and closing keep the chosen alias parameter");
             }
         });
         verify(found.includes("aliases.list"), "The constrained viewport is applied to the real Analysis alias table");

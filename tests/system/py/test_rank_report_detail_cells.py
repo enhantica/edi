@@ -65,6 +65,21 @@ def test_detail_cell_labels_a_dropped_fitted_direction(tmp_path, category, path,
         'The field is undetermined before the report renders it'
     )
     model = json.loads(project.report.model(excluded=['data', 'reflections']).to_json())
+    coefficient_types = {
+        'microstructure_size_coefficient': 'size',
+        'microstructure_strain_coefficient': 'strain',
+    }
+    if category in coefficient_types:
+        [parameter] = [
+            row
+            for row in model['parameters']
+            if row['category'] == category and row['unique_name'].endswith(f'.{row_key}.value')
+        ]
+        assert parameter['label'] == row_key, 'The saved report row uses the coefficient basis'
+        expected = f'phase structure {coefficient_types[category]} {row_key}.'
+        assert any(note.startswith(expected) for note in model['rank_notes']), (
+            'The rank note identifies the phase, coefficient family and basis'
+        )
     section = (
         'structures' if category in {'cell', 'atom_site', 'atom_site_aniso'} else 'experiments'
     )

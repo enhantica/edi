@@ -45,6 +45,8 @@ EaComponents.ListViewTextInput {
     // every read-only surface is (edi ADR-0051): rounded, so a value within rounding of zero reads as zero.
     property bool displayed: false
     readonly property string written: numeric ? (uid !== "" ? (displayed ? Session.display(uid, value) : Session.written(uid, value)) : NumberText.plain(value, 8)) : String(value)
+    // The number the cell's text writes, for its shorter forms and the hover text: a ratio shown in percent is 14.32, not 0.1432.
+    readonly property real displayNumber: !numeric ? NaN : displayed && uid !== "" ? Session.displayNumber(uid, value) : value
     readonly property real room: width - leftPadding - rightPadding
     // Like ParameterCell, do not bind displayed text back to its own implicit width.
     property string shownValue: written
@@ -54,7 +56,7 @@ EaComponents.ListViewTextInput {
     function refit() {
         ApplicationInfo.textCellRefit();
         if (whole && numeric && !activeFocus)
-            shownValue = NumberText.measured(NumberText.compact(written), value);
+            shownValue = NumberText.measured(NumberText.compact(written), displayNumber);
     }
     onRoomChanged: refit()
     onWrittenChanged: refit()
@@ -119,6 +121,8 @@ EaComponents.ListViewTextInput {
     // never a smaller font (NumberText.rowValue, in the refit; ADR-0017 §21); so does one a page wrote as text in a cell
     // that shows a value.
     readonly property bool fitted: !activeFocus && (numeric || showsNumber && NumberText.isNumber(shown))
+    // A parameter's value as text, as the file writes it, with its uncertainty in brackets: a number to its column.
+    property bool parameterValue: false
     font.pixelSize: EaStyle.Sizes.fontPixelSize
     // "text", "number" or "integer": what the cell accepts before anything reaches the model.
     property string accepts: "text"
@@ -196,7 +200,7 @@ EaComponents.ListViewTextInput {
     }
     // The base owns the ordinary popup (edi ADR-0076 point 6): a cut name whole, and a number as the file writes it,
     // or in full, where the cell cannot be clicked into; a click into any other shows every digit.
-    fullText: !numeric || (uid !== "" && !displayed) ? written : NumberText.plainFull(value)
+    fullText: !numeric || (uid !== "" && !displayed) ? written : NumberText.plainFull(displayNumber)
     shortened: shown !== written || cut || overflows
     fullTextOnHover: cut || readOnly
     onValueChanged: ApplicationInfo.editorValueChanged(ApplicationInfo.TextCellEditor)

@@ -95,8 +95,9 @@ built from it was accepted on 2026-11-21.
    width and 600 px high from it.
 
 4. **Tables (rules T1-T12).** Every sidebar table declares its columns' kinds (`DataTable.columnKinds`): the row
-   number, a mark, a name, short or long text, a number (value, s.u., displacement, change), a unit, a control, or a
-   fixed width; a user's id or label is a name, a fitted parameter a value.
+   number, a mark, a name, short or long text, a number (value, s.u., displacement, change, or a value with its s.u. in
+   brackets, as the tables the app makes from the dictionary show a parameter), a unit, a control, or a fixed width; a
+   user's id or label is a name, a fitted parameter a value.
 
    - **T1** The gap between neighbouring columns' content is two thirds of an em ± 1 px (the owner, 2026-12-08; 1 em
      before).
@@ -136,9 +137,11 @@ built from it was accepted on 2026-11-21.
      description wraps) counts at its own height. It is one rule for every sidebar table (`SideBarColumn.plan`); no
      table sets its own row count. A table is drawn from its first frame at that height and does not change while
      nothing around it opens, closes or resizes.
-   - **T8** Numbers show at most six significant digits. In a table a number keeps its digits and is drawn
-     smaller if it must ([ADR-0017](0017-app-gui-design.md) §21); in a row of fields it shows fewer digits, never fewer
-     than two, and the popup shows all. It is never cut.
+   - **T8** Numbers show at most six significant digits, never in a smaller font. Where a column is short of the room its
+     kind reserves (T5), a value in brackets first shows without its s.u., then a number shows fewer digits, then two
+     digits times a power of ten, in a table as in a row of fields; a click shows all, or hovering where
+     there is none to click
+     ([ADR-0017](0017-app-gui-design.md) §21).
    - **T9** Headers show their whole text, start with a capital letter and align as their content (numbers right, text
      left, controls centred) ± 1 px.
    - **T10** Text a user gave elides in its middle only when its column is at its minimum, keeping at least 10
@@ -148,7 +151,7 @@ built from it was accepted on 2026-11-21.
 
    Only the Analysis parameter table (Change, Max, Min, Start, then the unit) and the results of Load online (decision
    2) drop columns, whole ones by their priority; every other table keeps its columns, each number column as wide as its widest value at the table's font
-   size, so a number is drawn smaller only if it must (the owner, 2026-12-12). A table never scrolls sideways, with three
+   size, so a number is shortened only if it must (the owner, 2026-12-12). A table never scrolls sideways, with three
    exceptions: Measured data, where every linked structure adds a column, scrolls sideways once its columns at their
    titles' widths pass the panel, its row numbers kept in view (the owner, 2026-11-30, a measured-data display fix);
    and the single-crystal Reflections table the same way, whose ten columns otherwise cut its last three at a 1280
@@ -262,7 +265,7 @@ built from it was accepted on 2026-11-21.
      documentation; Value, the value input with its unit inside; s.u.; Min and Max; and Free. The s.u., Min and Max are
      disabled inputs, there before a fit too (Min and Max for now). The gaps between neighbouring cells are equal, 1 em,
      and the s.u., Min and Max inputs have one width, a whole s.u.'s in either form it is written in (0.00021,
-     1.9×10⁻⁸⁸): an s.u. is never cropped, and a longer number is drawn smaller as in a table's cell, in full on hover (the
+     1.9×10⁻⁸⁸): an s.u. is never cropped, and a longer number is drawn smaller there, in full on hover (the
      owner, 2026-11-24). Every cell's vertical centre is equal ± 1 px. The popup's layout and width are the same before
      and after a fit, to the pixel (the owner, 2026-11-23). Editing happens in the popup; Enter commits, Escape closes.
    - **F3a** A derived value in a table (|M|, θ, ϕ, a weight fraction and any other computed, not fittable, quantity)

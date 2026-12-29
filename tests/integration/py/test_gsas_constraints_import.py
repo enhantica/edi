@@ -94,7 +94,14 @@ def test_gsas_equivalence_scales_the_second_occupancy_from_the_first(tmp_path, m
     )
     assert sites['Ca1'].occupancy.free is True, 'The first value of an equivalence stays refined'
     assert sites['O1'].occupancy.free is False, 'The second value follows the first'
-    assert len(project.analysis.constraints) == 1, 'One equivalence of two values is one relation'
+    aliases = {alias.parameter_unique_name: alias.id for alias in project.analysis.aliases}
+    block = project.structures[0].name
+    leader = aliases[f'{block}.atom_site.Ca1.occupancy']
+    follower = aliases[f'{block}.atom_site.O1.occupancy']
+    (relation,) = project.analysis.constraints
+    assert relation.expression == f'{follower} = 0.5 * {leader}', (
+        'The occupancy tie is a half-scale relation with no offset'
+    )
 
 
 def test_gsas_equal_displacements_stay_one_refined_value(tmp_path, monkeypatch):
@@ -108,7 +115,14 @@ def test_gsas_equal_displacements_stay_one_refined_value(tmp_path, monkeypatch):
     sites = _sites(project)
     assert sites['Ca1'].adp_iso.free is True, 'The first displacement stays refined'
     assert sites['O1'].adp_iso.free is False, 'The second displacement follows the first'
-    assert len(project.analysis.constraints) == 1, 'Two equal displacements need one relation'
+    aliases = {alias.parameter_unique_name: alias.id for alias in project.analysis.aliases}
+    block = project.structures[0].name
+    leader = aliases[f'{block}.atom_site.Ca1.adp_iso']
+    follower = aliases[f'{block}.atom_site.O1.adp_iso']
+    (relation,) = project.analysis.constraints
+    assert relation.expression == f'{follower} = {leader}', (
+        'An equality of displacements needs only the two alias names'
+    )
 
 
 @pytest.mark.parametrize(

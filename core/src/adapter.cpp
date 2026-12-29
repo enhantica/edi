@@ -11106,6 +11106,13 @@ std::vector<std::string> constraint_names(const std::string& expression) {
     return out;
 }
 
+double constraint_value(const std::string& text, const std::map<std::string, double>& values) {
+    const crysta::Expression parsed = crysta::parse_expression(text);
+    std::vector<double> at;
+    for (const std::string& name : parsed.references()) at.push_back(values.at(name));
+    return parsed.evaluate(at);
+}
+
 // The engine's own physical domains (crysta/cell_metric.hpp), for the loader.
 std::string cell_domain_message(double a, double b, double c, double alpha_deg, double beta_deg,
                                 double gamma_deg) {
@@ -13586,6 +13593,43 @@ std::vector<std::string> relation_problems(const Project& project) {
 namespace {
 // The project converted, its relations checked and its dependents marked; none when it cannot be converted, which a
 // calculation refuses.
+// The aliases that name no parameter of the project, each with its constraints and with what to do about it; empty when
+// every one names one.
+std::string aliases_of_nothing(Project& project) {
+    if (project.aliases.empty()) return {};
+    std::set<std::string> present;
+    for (const NamedSlot& slot : named_slots(project)) {
+        present.insert(slot.unique_name);
+        present.insert(slot.id);
+    }
+    std::vector<std::string> gone;
+    std::string text;
+    for (const auto& alias : project.aliases) {
+        const std::string& target = alias->parameter_unique_name.value();
+        if (present.contains(target)) continue;
+        text += (gone.empty() ? "'" : ", '") + alias->id.value() + "' (" + target + ")";
+        gone.push_back(alias->id.value());
+    }
+    if (gone.empty()) return {};
+    text = gone.size() == 1 ? "the alias " + text + " names a parameter this project does not have"
+                            : "the aliases " + text + " name parameters this project does not have";
+    std::string readers;
+    std::size_t count = 0;
+    for (const auto& constraint : project.constraints) {
+        const auto is_gone = [&gone](const std::string& name) { return std::ranges::find(gone, name) != gone.end(); };
+        try {
+            if (std::ranges::none_of(detail::constraint_names(constraint->expression.value()), is_gone)) continue;
+        } catch (const std::invalid_argument&) {
+            continue;  // refused for itself once the aliases hold
+        }
+        readers += (count++ == 0 ? "'" : ", '") + constraint->id.value() + "'";
+    }
+    text += ". On the Analysis page, ";
+    if (count != 0) text += (count == 1 ? "delete the constraint " : "delete the constraints ") + readers + " and then ";
+    return text + (gone.size() == 1 ? "delete this alias, or choose another parameter for it"
+                                    : "delete these aliases, or choose other parameters for them");
+}
+
 std::optional<RelationProject> checked_relations(Project& project, const WarningSink& warn, bool from_file,
                                                  const SetAside& aside = {}) {
     if (project.structures.empty()) {
@@ -13599,6 +13643,9 @@ std::optional<RelationProject> checked_relations(Project& project, const Warning
     }
     const std::vector<crysta::RelationProblem> problems = crysta::relation_problems(*converted->project);
     if (!problems.empty()) {
+        // The same code, in words that say what to do.
+        if (const std::string text = from_file ? aliases_of_nothing(project) : std::string(); !text.empty())
+            throw DomainValidationError({Diagnostic{"crysta.domain.constraint_reference", Severity::Error, "analysis", text, {}, "crysta"}});
         throw coded_refusal(problems);
     }
     mark_dependents(project, crysta::compile_relations(*converted->project, false), warn, from_file,
@@ -13854,6 +13901,14 @@ std::vector<std::string> changed_since_fit(const Project& project) {
             names.push_back(slot.unique_name);
     }
     return names;
+}
+
+bool fit_lost_part(const Project& project) {
+    const FitResultRecord& result = project.fit_result;
+    if (result.lost_part || result.members.empty()) return result.lost_part;
+    std::set<std::string> present;
+    for (const NamedSlot& slot : named_slots(const_cast<Project&>(project))) present.insert(slot.unique_name);  // only read
+    return std::ranges::any_of(result.members, [&](const auto& row) { return !present.contains(row->unique_name.value()); });
 }
 
 void settle_read_uncertainties(Project& project) {
@@ -17000,8 +17055,16 @@ void carry_rank(FitResultBase& outcome, const crysta::FitResultBase& result) {
     }
 }
 
+// Where a fitted background point stands, for a reader of the outcome after the point is moved.
+void keep_position(FitResultBase& outcome, const Project& project, const detail::ResolvedParameter& fitted) {
+    for (const auto& experiment : project.experiments)
+        for (const auto& point : experiment->background)
+            if (&point->intensity == fitted.target) outcome.background_positions[fitted.path] = point->position.get();
+}
+
 // What the fit varied, as crysta listed it when the solver ended, and those its rank could not tell apart.
-void take_members(FitResultRecord& record, crysta::Project& fitted, const FitResultBase& outcome) {
+void take_members(Project& project, crysta::Project& fitted, const FitResultBase& outcome) {
+    FitResultRecord& record = project.fit_result;
     const std::vector<std::string>& undetermined = outcome.engine_undetermined_columns;
     std::vector<FittedParameter> members;
     for (const crysta::FittedParameter& row : fitted.fit_result.members) {
@@ -17011,11 +17074,22 @@ void take_members(FitResultRecord& record, crysta::Project& fitted, const FitRes
     record.members_recorded = true;
     record.shown_fitted_names.clear();  // the fit's own result is shown now
     record.rank_undetermined.clear();
+    record.rank_without_data.clear();
     record.rank_deficiency = outcome.rank_deficiency;
     if (undetermined.empty()) return;
     if (const auto names = crysta::covariance_unique_names(fitted, undetermined)) {
         for (const std::string& name : *names)
             if (!name.empty()) record.rank_undetermined.push_back(name);
+    }
+    if (outcome.engine_zero_jacobian_columns.empty()) return;
+    if (const auto names = crysta::covariance_unique_names(fitted, outcome.engine_zero_jacobian_columns)) {
+        for (const std::string& name : *names) {
+            if (name.empty()) continue;
+            std::optional<double>& position = record.rank_without_data.emplace_back(name, std::nullopt).second;
+            for (const auto& experiment : project.experiments)
+                for (const auto& point : experiment->background)
+                    if (detail::background_parameter_name(*experiment, point->id.value()) == name) position = point->position.get();
+        }
     }
 }
 
@@ -17677,6 +17751,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
                 outcome.values[item.resolved.path] = item.value;
                 outcome.uncertainty[item.resolved.path] = item.uncertainty;
                 outcome.engine_labels[item.resolved.path] = item.label;
+                keep_position(outcome, *this, item.resolved);
             }
             carry_rank(outcome, result);
             // The pre-fit values, translated through the SAME resolver so `start` is keyed identically
@@ -17731,7 +17806,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
             const auto [correlations, quality] = publish_fit_transaction(*this, refined, publish, restage, measure);
             record_fit_result(*this, outcome, considered, correlations, quality);
             keep_admission(*this, *calculated, admitted);
-            take_members(fit_result, project, outcome);
+            take_members(*this, project, outcome);
             write_engine_fit_record(*this, calculated.value(), result);
             return outcome;
         };
@@ -18625,6 +18700,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                 if (!resolved || !recorded_in_fit(resolved->target)) continue;
                 judged.values[resolved->path] = value;
                 judged.engine_labels[resolved->path] = label;
+                keep_position(judged, *this, *resolved);
                 const auto su = result.scan_outcome->uncertainty.find(label);
                 judged.uncertainty[resolved->path] = su != result.scan_outcome->uncertainty.end() ? su->second : 0.0;
                 if (const auto start = result.scan_outcome->start.find(label); start != result.scan_outcome->start.end()) {
@@ -18653,6 +18729,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
             outcome.values[item.resolved.path] = item.value;
             outcome.uncertainty[item.resolved.path] = item.uncertainty;
             outcome.engine_labels[item.resolved.path] = item.label;
+            keep_position(outcome, *this, item.resolved);
             // The last point's seed, as its results row saves it; none from a parametric replay.
             if (const auto start = result.start.find(item.label); start != result.start.end()) {
                 outcome.start[item.resolved.path] = start->second;
@@ -18991,6 +19068,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                 outcome.values[item.resolved.path] = item.value;
                 outcome.uncertainty[item.resolved.path] = item.uncertainty;
                 outcome.engine_labels[item.resolved.path] = item.label;
+                keep_position(outcome, *this, item.resolved);
             }
             carry_rank(outcome, result);
             for (const auto& [label, value] : start_by_label) {
@@ -19039,7 +19117,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
             auto [correlations, quality] = publish_fit_transaction(*this, refined, publish, restage, measure);
             record_fit_result(*this, outcome, considered, correlations, quality);
             keep_admission(*this, *calculated, admitted);
-            take_members(fit_result, project, outcome);
+            take_members(*this, project, outcome);
             write_engine_fit_record(*this, calculated.value(), result);
             // Before shared items this copied bank 0 into the single-bank mirror (the loader set it
             // up that way), so `experiment` never reports stale values after a joint refinement.
