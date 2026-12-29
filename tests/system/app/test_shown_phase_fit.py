@@ -427,9 +427,15 @@ def test_phase_interruption_cannot_publish_or_move_its_result(
 def test_joint_phase_fit_has_one_click_text_and_report_row_per_solver_attempt(
     tmp_path, app_source
 ):
-    project = beer_project(tmp_path)
+    project = values.unchecked_project(tmp_path, BEER)
+    subset = [path for path in phase_givens()['subset'] if path.endswith('.scale')]
+    subset.extend(
+        f'experiments[{bank}].instrument_profile.broad_gauss_sigma_{term}'
+        for bank in BANKS
+        for term in (0, 1, 2)
+    )
     with shown.shown_fit(tmp_path, project, None) as actor:
-        prepare(actor, app_source, phase_givens(), banks=BANKS)
+        prepare(actor, app_source, {'subset': subset}, banks=BANKS)
         trace, solvers, chat, report = finish(actor, tmp_path)
     assert phase_press(trace) is not None and set(report.get('scope', [])) == set(BANKS), (
         'The joint example must run the shown phase screen on the two original measured banks'
@@ -466,7 +472,8 @@ def test_one_enabled_phase_needs_no_phase_screen(tmp_path, app_source, case):
 def test_finished_scale_fit_keeps_its_rows_when_stop_interrupts_scale_edits(tmp_path, app_source):
     project = beer_project(tmp_path)
     with shown.shown_fit(tmp_path, project, None) as actor:
-        prepare(actor, app_source, phase_givens(), banks=BANKS)
+        prepare(actor, app_source, phase_givens(), banks=BANKS, mode='hold')
+        reach_phase_boundary(actor, 'testAppObjects.solverHeld()')
         scales = [path for path in phase_givens()['subset'] if path.endswith('.scale')]
         guard = f"""JSON.stringify((() => {{
             const scales = {json.dumps(scales)};
@@ -495,8 +502,11 @@ def test_finished_scale_fit_keeps_its_rows_when_stop_interrupts_scale_edits(tmp_
             return {{written, later, solverCount: press.solverCount}};
         }})())"""
         name = 'assistant.stopVisibleAction'
-        actor.command('arm_guarded_input', action='click', name=name, guard=guard)
-        receipt = guarded_press_receipt(actor, name, seconds=150)
+        try:
+            actor.command('arm_guarded_input', action='click', name=name, guard=guard)
+        finally:
+            native.qml(actor, '(testAppObjects.releaseSolver(), true)')
+        receipt = guarded_press_receipt(actor, name, seconds=90)
         shown.await_playback(actor, shown.stop_has_settled)
         shown.await_playback(
             actor, lambda host: host.command('messages_probe')['ui']['state'] == 'idle'
@@ -584,6 +594,8 @@ def test_terminal_scale_refusal_undo_restores_the_actual_click(tmp_path, app_sou
     with shown.shown_fit(tmp_path, project, None) as actor:
         prepare(actor, app_source, {}, mode='terminal-refusal')
         trace, solvers, chat, report = finish(actor, tmp_path)
+        actor.until(lambda row: not row['ui']['project']['calculating'])
+        restored = native.qml(actor, 'testAppObjects.fitValues()')
     marked = phase_press(trace)
     assert marked is not None and trace[marked]['armed'], (
         f'Reach the independent second-attempt scale Fit on {TERMINAL_BANK}'
@@ -599,9 +611,7 @@ def test_terminal_scale_refusal_undo_restores_the_actual_click(tmp_path, app_sou
     assert len([row for row in trace[marked:] if row['kind'] == 'fit' and row['pointer']]) == 1, (
         'The refusal must be the last Fit so its Undo has no following Fit target'
     )
-    restored = [
-        row['values'] for row in trace[marked:] if row['kind'] == 'undo' and row['pointer']
-    ]
-    assert len(restored) == 1 and restored[0] == press['values'], (
+    undos = [row for row in trace[marked:] if row['kind'] == 'undo' and row['pointer']]
+    assert len(undos) == 1 and restored == press['values'], (
         'The final real Undo must restore the whole project present at the refused Fit click'
     )
