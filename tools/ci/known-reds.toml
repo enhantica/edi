@@ -24778,24 +24778,6 @@ expires = 2027-01-15
 error = "AssertionError tests/system/py/test_c11_t43_rejection_classes.py:499"
 
 [[test]]
-nodeid = "tests/system/py/test_c11_t43_rejection_classes.py::test_mode_contract_is_closed_across_edi_loader_setters_dispatch_native_and_save"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The frozen lists have peak.* where the program says instrument_profile.*, and the names of the fit entries before fit_joint_scan and fit_sequence."
-issue = "525"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c11_t43_rejection_classes.py:662"
-
-[[test]]
-nodeid = "tests/system/py/test_c11_t43_rejection_classes.py::test_declared_mode_by_native_entry_matrix_is_exact"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The frozen lists have peak.* where the program says instrument_profile.*, and the names of the fit entries before fit_joint_scan and fit_sequence."
-issue = "525"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c11_t43_rejection_classes.py:674"
-
-[[test]]
 nodeid = "tests/system/py/test_c34_t28_frozen_api.py::test_pre_move_api_witnesses_and_helpers_stay_byte_unchanged"
 platforms = ["Linux"]
 owner = "slot B"

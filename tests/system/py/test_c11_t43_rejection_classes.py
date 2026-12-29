@@ -37,7 +37,7 @@ DECLARED_MODES = {'single', 'joint', 'sequential', 'independent'}
 LOOKALIKES = ('Sequential', 'sequentially', 'independent ', 'parallel', '', ' ', '\t')
 NATIVE_SCAN_ENTRY_BY_MODE = {
     'single': 'fit',
-    'joint': 'fit_parametric',
+    'joint': 'fit_joint_scan',
     'sequential': 'fit_sequential',
     'independent': 'fit_independent',
 }
@@ -670,7 +670,7 @@ def test_declared_mode_by_native_entry_matrix_is_exact(tmp_path: Path) -> None:
     """Each native entry accepts its declared mode and matching input shape."""
     probe = edi.Project.load(CASE / 'project')
     discovered_entries = {name for name in dir(probe) if name == 'fit' or name.startswith('fit_')}
-    expected_entries = {*NATIVE_SCAN_ENTRY_BY_MODE.values(), 'fit_joint'}
+    expected_entries = {*NATIVE_SCAN_ENTRY_BY_MODE.values(), 'fit_joint', 'fit_sequence'}
     assert discovered_entries == expected_entries, (
         ' native-entry matrix must classify every public refinement entry; '
         f'missing={sorted(expected_entries - discovered_entries)!r}, '
@@ -678,8 +678,9 @@ def test_declared_mode_by_native_entry_matrix_is_exact(tmp_path: Path) -> None:
     )
 
     violations: list[str] = []
+    # Auto fit (ADR-0124) selects a sequence from its scope, outside the mode matrix.
     for mode in sorted(DECLARED_MODES):
-        for entry in sorted(discovered_entries):
+        for entry in sorted(discovered_entries - {'fit_sequence'}):
             project_dir = _copy_bounded_project(tmp_path, f'matrix-{mode}-{entry}')
             project = edi.Project.load(project_dir)
             project.analysis.fitting_mode = mode
@@ -710,7 +711,7 @@ def test_declared_mode_by_native_entry_matrix_is_exact(tmp_path: Path) -> None:
     except ValueError as error:
         violations.append(f'ordinary Joint refused fit_joint: {error!s}')
     try:
-        experiment_joint.fit_parametric()
+        experiment_joint.fit_joint_scan()
     except ValueError as error:
         if not re.search(r'fitting_mode|fitting mode|mode', str(error), re.IGNORECASE):
             violations.append(f'ordinary Joint reached a later error: {error!s}')
