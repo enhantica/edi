@@ -261,6 +261,7 @@ def real_recent_control(actor, replacement):
     index = native.qml(actor, f'RecentProjects.rowOf({json.dumps(str(replacement))})')
     assert index >= 0, 'The replacement has its own row in the real Recent Projects list'
     name = f'recentProjects.path.{index}'
+
     def reachable(host):
         return native._unique_input_control(host.command('inspect'), name)
 
@@ -269,8 +270,9 @@ def real_recent_control(actor, replacement):
         group = native.control_expression(group_name)
         title = 'test.phase.recentProjectsTitle'
         assert native.qml(
-            actor, f'(() => {{ const title = ({group})?.titleArea; if (!title) return false; '
-            f'title.objectName = {json.dumps(title)}; return true; }})()'
+            actor,
+            f'(() => {{ const title = ({group})?.titleArea; if (!title) return false; '
+            f'title.objectName = {json.dumps(title)}; return true; }})()',
         ), 'Identify the original Recent Projects title button for a real press'
         actor.command('click', name=title)
     shown.await_playback(actor, reachable, seconds=10)
@@ -371,12 +373,22 @@ def test_phase_interruption_cannot_publish_or_move_its_result(
         actor.until(lambda row: not row['ui']['project'].get('calculating', False))
         trace = values.read_trace(actor)
         outcome = shown.playback_reply(actor)
+        after_chat = native.qml(actor, CHAT)
+        (tmp_path / 'phase-interruption.json').write_text(
+            json.dumps({
+                'trace': trace,
+                'before_chat': before_chat,
+                'after_chat': after_chat,
+                'outcome': outcome,
+            }),
+            encoding='utf-8',
+        )
         assert phase_press(trace) is not None and not any(
             row['kind'] == 'undo' for row in trace
         ), 'Interrupt the actual phase attempt before an Undo can deliver'
         assert not any(
-            row.get('status') in {'accepted', 'completed'}
-            for row in texts(before_chat + native.qml(actor, CHAT))
+            row.get('status') in {'accepted', 'reduced', 'completed', 'plateau'}
+            for row in texts(before_chat + after_chat)
         ), 'The interrupted phase Fit must not leave a successful chat step'
         assert not (outcome and outcome['value'].get('adopted')), (
             'The interrupted phase Fit must not report adopted values'
@@ -412,7 +424,7 @@ def test_joint_phase_fit_has_one_click_text_and_report_row_per_solver_attempt(
 
 
 @pytest.mark.parametrize('case', ['nuclear-only', 'magnetic-only'])
-def test_single_nuclear_phase_needs_no_phase_screen(tmp_path, app_source, case):
+def test_one_enabled_phase_needs_no_phase_screen(tmp_path, app_source, case):
     if case == 'nuclear-only':
         project = values.unchecked_project(tmp_path, 'pd-neut-cwl_lbco-hrpt')
         wanted = ['experiment.linked_structures[lbco].scale']
