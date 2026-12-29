@@ -25,6 +25,7 @@
 #include <QtTest/QtTest>
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <cmath>
 #include <limits>
@@ -66,6 +67,38 @@
 
 namespace edi_app {
 namespace {
+
+struct WidthCheckGate {
+    std::atomic<bool> entered{false};
+    std::atomic<bool> release{false};
+    std::atomic<bool> cancelled_before_check{false};
+    std::atomic<bool> expired{false};
+    std::atomic<int> checks{0};
+
+    void hold(const edi::work::CancelToken& token, bool closing) {
+        entered = true;
+        // A broken close must fail the test and let the project thread join its worker.
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+        while (!release && !(closing && token.cancelled()) && std::chrono::steady_clock::now() < deadline) {
+            std::this_thread::yield();
+        }
+        cancelled_before_check = token.cancelled();
+        expired = !release && !(closing && token.cancelled());
+    }
+};
+
+// Both callbacks run on the worker. The first is after the solver returns, before the cancellation decision at the
+// width-check boundary. The second runs only when that decision lets the actual width evaluation begin.
+template <typename Job>
+bool holdWidthCheck(Job& job, const std::shared_ptr<WidthCheckGate>& gate, bool closing) {
+    auto hold = [gate, closing](const edi::work::CancelToken& token) { gate->hold(token, closing); };
+    auto check = [gate] { ++gate->checks; };
+    if constexpr (requires { job.set_width_check_seam(hold, check); }) {
+        job.set_width_check_seam(std::move(hold), std::move(check));
+        return true;
+    }
+    return false;
+}
 
 class RecoveryFolderRefusal {
 public:
@@ -536,6 +569,225 @@ private slots:
         QCOMPARE(edi::engine_calculations().load() - at_last_iteration, 1LL);
         QVERIFY(project.experiment().computed_current());
     }
+
+    void fitFinishingKeepsTheRightResult_data() {
+        QTest::addColumn<bool>("joint");
+        QTest::addColumn<QString>("action");
+        QTest::newRow("stop-single") << false << QStringLiteral("stop");
+        QTest::newRow("stop-joint") << true << QStringLiteral("stop");
+        QTest::newRow("stop-auto") << false << QStringLiteral("auto");
+        QTest::newRow("close") << false << QStringLiteral("close");
+        QTest::newRow("finish-single") << false << QStringLiteral("finish");
+        QTest::newRow("finish-joint") << true << QStringLiteral("finish");
+    }
+
+    void fitFinishingKeepsTheRightResult() {
+        QFETCH(bool, joint);
+        QFETCH(QString, action);
+        const bool automatic = action == QLatin1String("auto");
+        const bool closing = action == QLatin1String("close");
+        const bool stopping = action == QLatin1String("stop");
+        QTemporaryDir source, output;
+        QVERIFY(source.isValid() && output.isValid());
+        const QString example = joint ? QStringLiteral("pd-neut-tof_ferrite-austenite-beer_joint")
+                                      : QStringLiteral("pd-neut-cwl_lbco-hrpt");
+        QVERIFY(!exampleCopy(source, example).isEmpty());
+        const auto scales = [](const edi::Project& model) {
+            std::vector<double> values;
+            for (const auto& bank : model.experiments) values.push_back(bank->linked_structures[0]->scale.value.get());
+            return values;
+        };
+        auto authored = edi::load_project(source.path().toStdString());
+        QCOMPARE(authored.experiments.size(), joint ? std::size_t{2} : std::size_t{1});
+        authored.minimizer_type = "crysta";
+        for (auto& slot : edi::named_slots(authored)) slot.parameter->free = false;
+        for (const auto& bank : authored.experiments) {
+            auto& scale = bank->linked_structures[0]->scale;
+            scale.value = 1.2 * scale.value.get();
+            scale.free = true;
+        }
+        if (automatic || closing) {
+            const auto prior = authored.fit();
+            QVERIFY2(prior.status != edi::FitStatus::ERROR && edi::recorded_fit(authored).held(),
+                     "The fixture starts with a real older fit to preserve");
+        }
+        if (automatic) authored.experiment().linked_structures[0]->scale.free = false;
+        edi::save_project(authored, source.path().toStdString());
+
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QQmlComponent component(&engine);
+        component.loadFromModule("edi.app", "Main");
+        QScopedPointer<QObject> window(component.create());
+        QVERIFY2(window, qPrintable(component.errorString()));
+        auto* view = qobject_cast<QQuickWindow*>(window.data());
+        QVERIFY(view);
+        view->resize(1440, 900);
+        view->show();
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(source.path())), qPrintable(session->lastError()));
+        auto& project = *session->project();
+        auto* fit = project.fit();
+        const auto ready = [](const ProjectViewModel& model) {
+            return !model.calculating() && model.readyForEdit() && !model.fit()->running();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(ready(project), 60000);
+        QCOMPARE(project.analysis()->fittingMode(), joint ? QStringLiteral("joint") : QStringLiteral("single"));
+        const auto item = [view](const char* name) { return view->findChild<QQuickItem*>(QString::fromLatin1(name)); };
+        const auto clickable = [view](QQuickItem* control) {
+            return control && control->isVisible() && control->isEnabled() && control->width() > 0 && control->height() > 0 &&
+                   QRectF(QPointF(), QSizeF(view->size())).contains(control->mapToScene(control->boundingRect().center()));
+        };
+        const auto click = [view](QQuickItem* control) {
+            QTest::mouseClick(view, Qt::LeftButton, {}, control->mapToScene(control->boundingRect().center()).toPoint());
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(clickable(item("appBar.tab.analysis")), 30000);
+        click(item("appBar.tab.analysis"));
+        QTRY_VERIFY_WITH_TIMEOUT(clickable(item("statusBar.fit.button")), 30000);
+
+        const auto start_values = scales(project.project());
+        const auto start_files = edi::project_edi_files(project.project());
+        const auto prior = edi::recorded_fit(project.project());
+        const auto analysis_bytes = [](const QString& directory) {
+            QFile file(QDir(directory).filePath(QStringLiteral("analysis/analysis.edi")));
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
+        };
+        const auto before = analysis_bytes(source.path());
+        QVERIFY(!before.isEmpty());
+        auto expected = project.project();
+        if (!automatic && !closing) {
+            // ADR-0020 §9: the app and direct fit adopt the same computation. A late Stop keeps its last iterate.
+            const auto result = joint ? expected.fit_joint() : expected.fit();
+            QVERIFY2(result.status != edi::FitStatus::ERROR && result.status != edi::FitStatus::CANCELLED,
+                     "The direct fit must yield a result without Stop");
+        }
+        const auto expected_values = scales(expected);
+        if (!automatic && !closing) {
+            for (std::size_t i = 0; i < start_values.size(); ++i)
+                QVERIFY2(std::abs(expected_values[i] - start_values[i]) > 1e-8, "Each bank's fit moves its scale");
+        }
+        const auto expected_record = edi::recorded_fit(expected);
+        const auto gate = std::make_shared<WidthCheckGate>();
+        QVERIFY2(holdWidthCheck(*fit->job_, gate, closing), "FitJob needs a worker seam around the actual width check");
+        const auto release_on_failure = qScopeGuard([gate] { gate->release = true; });
+        QSignalSpy finished(fit, &FitViewModel::finished);
+        QSignalSpy showed_results(fit, &FitViewModel::automaticResultsRequested);
+        auto* button = item("statusBar.fit.button");
+        if (automatic) {
+            QVERIFY2(prior.held() && fit->autoFitOffered(), "Auto fit starts with an earlier recorded fit and no free box");
+            fit->startAuto();
+        } else {
+            QVERIFY2(fit->available() && button->property("clickable").toBool(), "The visible Fit button can start the plain fit");
+            click(button);
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(gate->entered.load() || !fit->running(), 120000);
+        QVERIFY2(gate->entered && fit->running(), "The solver has returned and the actual width check is still held");
+        QTRY_VERIFY_WITH_TIMEOUT(([&] {
+            const auto* progress = item("statusBar.fit.progress");
+            return progress && progress->isVisible() && progress->property("displayText").toString().contains(QStringLiteral("Finishing"));
+        }()), 10000);
+        QCOMPARE(finished.count(), 0);
+        QCOMPARE(scales(project.project()), start_values);
+        QCOMPARE(analysis_bytes(source.path()), before);
+
+        if (closing) {
+            // ADR-0020 §9: a closed fit delivers nothing. Closing itself must cancel before any more width work.
+            const QPointer<ProjectViewModel> closed(&project);
+            session->closeProject();
+            QVERIFY2(!session->hasProject(), qPrintable(session->lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(closed.isNull(), 30000);
+            QVERIFY2(!gate->expired && gate->cancelled_before_check && gate->checks == 0,
+                     "Close returns by cancelling the held worker, without starting the remaining width check");
+            QCOMPARE(finished.count(), 0);
+            QCOMPARE(analysis_bytes(source.path()), before);
+            QVERIFY2(session->openProject(QUrl::fromLocalFile(source.path())), qPrintable(session->lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(ready(*session->project()), 60000);
+            QCOMPARE(scales(session->project()->project()), start_values);
+            QCOMPARE(edi::recorded_fit(session->project()->project()).exit_reason, prior.exit_reason);
+            return;
+        }
+
+        if (stopping || automatic) {
+            QCOMPARE(button->property("valueText").toString(), QStringLiteral("Stop"));
+            QVERIFY2(clickable(button) && button->property("clickable").toBool(), "The real Stop is enabled during Finishing");
+            QSignalSpy pressed(button, SIGNAL(clicked()));
+            QVERIFY(pressed.isValid());
+            click(button);
+            QCOMPARE(pressed.count(), 1);
+            QCOMPARE(finished.count(), 0);
+        }
+        gate->release = true;
+        QTRY_VERIFY_WITH_TIMEOUT(ready(project), 120000);
+        QCOMPARE(finished.count(), automatic ? 0 : 1);
+        QCOMPARE(showed_results.count(), automatic ? 0 : 1);
+        QVERIFY2(!gate->expired, "The test releases the gate before its deadlock guard");
+        QTRY_VERIFY_WITH_TIMEOUT(item("statusBar.fit.outcome") && item("statusBar.fit.outcome")->isVisible(), 10000);
+        if (stopping || automatic) {
+            QCOMPARE(item("statusBar.fit.outcome")->property("valueText").toString(), QStringLiteral("Stopped"));
+            QVERIFY2(gate->cancelled_before_check, "Stop reached the held worker before it resumed");
+        } else {
+            QCOMPARE(gate->checks.load(), 1);
+            QCOMPARE(item("statusBar.fit.outcome")->property("outcome").toString(), fit->outcome());
+        }
+
+        const auto held = edi::recorded_fit(project.project());
+        if (automatic) {
+            // ADR-0171 §16 and test_stop_during_final_calculation_cannot_publish_the_sequence: the older fit stays.
+            QCOMPARE(edi::project_edi_files(project.project()), start_files);
+            QCOMPARE(analysis_bytes(source.path()), before);
+            QCOMPARE(held.status, prior.status);
+        } else {
+            // ADR-0017: a stopped plain fit displays and records the result it took, including its bank shares.
+            QCOMPARE(held.status, stopping ? edi::FitStatus::CANCELLED : expected_record.status);
+            QCOMPARE(held.iterations, expected_record.iterations);
+            QCOMPARE(held.n_data_points, expected_record.n_data_points);
+            QCOMPARE(held.n_free_parameters, expected_record.n_free_parameters);
+            QVERIFY(held.reduced_chi_square && expected_record.reduced_chi_square);
+            QCOMPARE(*held.reduced_chi_square, *expected_record.reduced_chi_square);
+            const auto values = scales(project.project());
+            for (std::size_t i = 0; i < values.size(); ++i) {
+                QCOMPARE(values[i], expected_values[i]);
+                const auto share = edi::recorded_share(project.project(), i);
+                const auto expected_share = edi::recorded_share(expected, i);
+                QVERIFY2(share.held() && share.prof_wr_factor && expected_share.prof_wr_factor,
+                         "The kept record has each fitted bank's Rwp");
+                QCOMPARE(*share.prof_wr_factor, *expected_share.prof_wr_factor);
+            }
+        }
+
+        const QString saved = output.filePath(QStringLiteral("saved"));
+        const QString reference = output.filePath(QStringLiteral("direct"));
+        edi::save_project(expected, reference.toStdString());
+        const auto rounded = edi::load_project(reference.toStdString());
+        QTRY_VERIFY_WITH_TIMEOUT(project.saveRefusal().isEmpty(), 30000);
+        QSignalSpy saved_signal(session, &Session::localProjectSaved);
+        QVERIFY2(session->saveAs(QUrl::fromLocalFile(saved)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(saved_signal.count() == 1 && !project.saving(), 60000);
+        QCOMPARE(QFileInfo(project.path()).canonicalFilePath(), QFileInfo(saved).canonicalFilePath());
+        const auto on_disk = edi::load_project(saved.toStdString());
+        const auto disk_record = edi::recorded_fit(on_disk);
+        QVERIFY2(disk_record.held(), "Analysis saves the result the project took or already held");
+        QCOMPARE(disk_record.status, held.status);
+        QCOMPARE(disk_record.iterations, held.iterations);
+        QCOMPARE(scales(on_disk), scales(rounded));
+        QCOMPARE(scales(on_disk), scales(project.project())); // ADR-0052: Save adopts its rounded values.
+        for (std::size_t i = 0; i < on_disk.experiments.size(); ++i) {
+            const auto share = edi::recorded_share(on_disk, i);
+            QVERIFY2(share.held() && share.prof_wr_factor, "Each bank's share survives in the saved analysis");
+        }
+        session->closeProject();
+        QVERIFY(!session->hasProject());
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(saved)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(ready(*session->project()), 60000);
+        QCOMPARE(scales(session->project()->project()), scales(on_disk));
+        const auto reopened = edi::recorded_fit(session->project()->project());
+        QCOMPARE(reopened.status, disk_record.status);
+        QCOMPARE(reopened.iterations, disk_record.iterations);
+        QCOMPARE(reopened.reduced_chi_square, disk_record.reduced_chi_square);
+        if (stopping) QCOMPARE(session->project()->fit()->status(), QStringLiteral("Stopped"));
+    }
+
     // A shown standard fit closed while one of its stages runs: the stage is stopped and the sequence closes when it
     // ends, so the next Fit is the user's own, never the sequence's next stage; nothing is told of that stage.
     void stagedSequenceClosedDuringAStageEndsWithIt() {
