@@ -93,7 +93,7 @@ EaElements.ComboBox {
     // value need not be an entry (a site's type takes any isotope of a listed element). Enter then gives it to
     // typedAccepted, unless an entry is spelled as typed.
     property string typedEntry: ""
-    property Item searchField: null
+    property SearchField searchField: null
     readonly property string filter: searchable ? control.folded(searchText) : ""
     // Some entry matches the search, or the box takes it as typed (true while there is none).
     readonly property bool anyMatch: ApplicationInfo.searchAnyMatch()
