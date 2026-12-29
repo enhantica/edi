@@ -14,9 +14,9 @@ Refused, by kind:
 - platform-header: a header of one operating system, processor or compiler outside a platform file
   and outside a branch for that platform;
 - platform-function: a POSIX function under the same condition;
-- windows-name: after a Windows header, a name that header defines as a macro: small, near, far or
-  interface, and outside a branch for Windows also IN, OUT, ERROR, DELETE and the like. Min and max
-  are not among them: edi's Windows build defines NOMINMAX;
+- windows-name: after a Windows header the file itself includes, a name that header defines as a
+  macro: small, near, far or interface, and outside a branch for Windows also IN, OUT, ERROR,
+  DELETE and the like. Min and max are not among them: edi's Windows build defines NOMINMAX;
 - process-locale: in library code, a call that reads or writes a number or a date the way the host
   program's locale says: std::stod, strtod and scanf, printf of a real number, strftime of a name,
   and a string stream written to, or a date read from, without the classic locale. A
@@ -215,7 +215,7 @@ WINDOWS_NAME = re.compile(
     r'|PASCAL|CDECL|ERROR|DELETE|IGNORE|INFINITE|ABSOLUTE|RELATIVE|OPAQUE|TRANSPARENT|ALTERNATE'
     r'|WINDING|DIFFERENCE|PURE|THIS|STRICT)\b'
 )
-UNDEFINED = re.compile(r'^[ \t]*#[ \t]*undef[ \t]+(\w+)', re.MULTILINE)
+UNDEFINED = re.compile(r'[ \t]*#[ \t]*undef[ \t]+(\w+)')
 MATH_MACRO = re.compile(
     r'\bM_(?:E|LOG2E|LOG10E|LN2|LN10|PI|PI_2|PI_4|1_PI|2_PI|2_SQRTPI|SQRT2|SQRT1_2)(?:[flq]|f\d+x?)?\b'
     r'|\b_USE_MATH_DEFINES\b'
@@ -683,23 +683,38 @@ def header_findings(source: str, code: str) -> Iterator[Finding]:
 def windows_name_findings(
     source: str, code: str, compiled: list[frozenset[Platform]]
 ) -> Iterator[Finding]:
-    """Yield the names a Windows header included above them replaces."""
-    headers = [
-        match
+    """Yield the names a Windows header replaces where they stand.
+
+    The includes, the #undefs and the uses are followed in the order of the file, for each Windows
+    compiler by itself, so one in a branch a compiler skips does not count for it.
+    """
+    headers = {
+        match.start(): match[1]
         for match in INCLUDE.finditer(source)
         if code[match.start()] == '#' and WINDOWS_HEADER.fullmatch(match[1])
-    ]
+    }
     if not headers:
         return
-    undefined = set(UNDEFINED.findall(code))
-    if any(match[1].endswith('windows_sdk.hpp') for match in headers):
-        undefined.add('ERROR')  # that header takes it away again
-    start = headers[0].end()
-    for match in WINDOWS_NAME.finditer(code, start):
-        here = compiled[code.count('\n', 0, match.start())]
-        if match.group() not in undefined and here & on('windows'):
-            allowed = None if match['plain'] else on('windows')
-            yield match.start(), 'windows-name', match.group(), allowed
+    # What each compiler has taken from the names since the header; none before it.
+    taken: dict[Platform, set[str]] = {}
+    offset = 0
+    for line, platforms in zip(code.split('\n'), compiled, strict=True):
+        here = platforms & on('windows')
+        start = offset + len(line) - len(line.lstrip())
+        if header := headers.get(start):
+            for platform in here:
+                names = taken.setdefault(platform, set())
+                if header.endswith('windows_sdk.hpp'):
+                    names.add('ERROR')  # that header takes it away again
+        elif undefined := UNDEFINED.match(line):
+            for platform in here & taken.keys():
+                taken[platform].add(undefined[1])
+        elif not line.lstrip().startswith('#'):
+            for match in WINDOWS_NAME.finditer(line):
+                if any(match.group() not in taken[platform] for platform in here & taken.keys()):
+                    allowed = None if match['plain'] else on('windows')
+                    yield offset + match.start(), 'windows-name', match.group(), allowed
+        offset += len(line) + 1
 
 
 def escape_findings(source: str, literals: list[tuple[int, str]]) -> Iterator[Finding]:

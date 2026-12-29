@@ -23,10 +23,18 @@ conditional expression that copies a type without a copy constructor. crysta and
    a predefined platform or compiler macro. The place has to be the right one: a POSIX header in the Windows branch, or
    a GCC builtin in a file that MSVC also compiles, is refused.
 4. **The lint.** `tools/checks/cpp_portability.py` refuses what a pattern can catch: the constants above, compiler
-   builtins and extensions, escapes the standard does not define, platform code outside its place, below a Windows
-   header the names it defines as macros (`small`, `near`, `ERROR`), and in library code the calls that follow the host
-   program's locale ([ADR-0144](0144-neutral-number-and-date-formats.md)). A site it must accept is one reviewed line, with its reason, in `tools/checks/cpp_portability_allowlist.txt`.
-   crysta and edi hold the same lint.
+   builtins and extensions, escapes the standard does not define, platform code outside its place, names that Windows
+   headers define as macros (below), and in library code the calls that follow the host program's locale
+   ([ADR-0144](0144-neutral-number-and-date-formats.md)). A site it must accept is one reviewed line, with its reason,
+   in `tools/checks/cpp_portability_allowlist.txt`. crysta and edi hold the same lint, except for the Windows names,
+   which only edi checks.
+
+   The Windows names are a list in the script (`small`, `near`, `IN`, `DELETE` and others), refused below a Windows
+   header from its list that the same file includes. Includes and `#undef` lines are followed in the order of the file
+   and only in branches Windows compiles. `ERROR` is free after `windows_sdk.hpp`, which undefines it. Three cases are
+   left to the MSVC compile job: a Windows header that arrives through another header, as in `test_observer.cpp`, which
+   uses none of the names; one that is not on the list, such as `minwindef.h`; and a name in capitals declared in
+   Windows-only code, where the same word is usually the Windows constant itself. No source of edi has the last two.
 5. **The compile jobs.** What no pattern can catch, such as a copy of a non-movable type or a narrowing conversion, is
    caught by a compiler: each pull request compiles what it changes with Clang and libc++ and with MSVC, warnings as
    errors. That is every
