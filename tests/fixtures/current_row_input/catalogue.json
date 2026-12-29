@@ -21,7 +21,8 @@
       3
     ],
     "passive": false,
-    "textColumn": 1
+    "textColumn": 1,
+    "editControls": {"2": "atomSite.fractX", "3": "atomSite.fractY"}
   },
   {
     "type": "AtomSiteAdpGroup",
@@ -99,7 +100,8 @@
       3
     ],
     "passive": false,
-    "textColumn": 1
+    "textColumn": 1,
+    "editControls": {"3": "background.intensity"}
   },
   {
     "type": "BackgroundGroup",
@@ -112,7 +114,8 @@
       3
     ],
     "passive": false,
-    "textColumn": 1
+    "textColumn": 1,
+    "editControls": {"3": "background.coef"}
   },
   {
     "type": "ExcludedRegionsGroup",
