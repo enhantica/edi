@@ -77,83 +77,89 @@ Rectangle {
         }
         function test_underlays(data) {
             Style.Colors.theme = data.dark ? Style.Colors.DarkTheme : Style.Colors.LightTheme;
-            verify(Session.openProject(Qt.resolvedUrl("../../fixtures/element_contrast/project")), "The independent complete element project supplies actual atom and parameter items");
+            const source = Qt.resolvedUrl("../../fixtures/element_contrast/project");
+            const shifted = SettingsProof.emptyDirectory();
+            const file = "structures/elements.edi";
+            const original = SettingsProof.text(source, file);
+            const first = /^H H a Biso .+$/m;
+            verify(first.test(original), "The authored element order starts with the hydrogen site");
+            verify(SettingsProof.write(shifted, "project.edi", SettingsProof.text(source, "project.edi"))
+                && SettingsProof.write(shifted, file, original.replace(first, "UnderlayAnchor H a Biso 0.06 0.06 0.06 1 0.5\n$&")),
+                "A leading site places the same 118 authored sites on the opposite alternating underlays");
+            const samples = [];
+            underlayRows(source, data, 0, samples);
+            underlayRows(shifted, data, 1, samples);
+            console.log("ELEMENT_UNDERLAYS " + JSON.stringify({tag: data.tag, samples}));
+        }
+        function underlayRows(project, data, anchor, samples) {
+            verify(Session.openProject(project), "The complete element project supplies actual atom and parameter items");
             Session.project.structureViewOptions.colorScheme = data.scheme;
-            const atoms = createTemporaryObject(tableFactory, surface, {
-                structure: Session.project.currentStructure
-            });
+            const atoms = createTemporaryObject(tableFactory, surface, {structure: Session.project.currentStructure});
             const parameters = createTemporaryObject(parameterFactory, surface);
             verify(atoms !== null && parameters !== null, "Both actual production element table owners instantiate");
             const atomList = findChild(atoms, "atomSites.list"), parameterList = findChild(parameters, "parameters.list");
-            verify(atomList !== null && parameterList !== null, "Both actual element-bearing lists expose their delegates");
+            verify(atomList !== null && parameterList !== null, "Both element-bearing lists expose their real delegates");
+            const sites = Probe.rows(atoms.sites);
+            compare(sites.length, reference.length + anchor, "The fixture has one row per element plus the optional parity anchor");
+            if (anchor)
+                compare(sites[0].label, "UnderlayAnchor", "The extra site shifts every authored element's row parity");
             parameterRows.clear();
-            for (let i = 0; i < 2; ++i) {
+            for (let i = 0; i < sites.length; ++i) {
                 const parameter = atoms.sites.item(i, "fractX");
-                verify(parameter !== null, "Each parameter row uses the real atom coordinate item");
-                parameterRows.append({
-                    parameter,
-                    path: "elements.atom_site.fract_x",
-                    units: "",
-                    minimum: -Infinity,
-                    maximum: Infinity
-                });
+                verify(parameter !== null && parameter.elementSymbol === sites[i].typeSymbol,
+                    "Each Analysis row uses its corresponding authored atom coordinate");
+                parameterRows.append({parameter, path: parameter.fullName, units: "", minimum: -Infinity, maximum: Infinity});
             }
             parameterList.sourceModel = parameterRows;
-            for (const list of [atomList, parameterList]) {
+            for (const [use, list] of [["table", atomList], ["parameter", parameterList]]) {
                 list.maxRowCountShow = 2;
-                list.forceLayout();
-            }
-            verify(waitForPolish(surface), "The actual first and alternating element rows complete layout");
-            const samples = [];
-            const theme = data.dark ? "dark" : "light";
-            for (const [use, list] of [["table", atomList], ["parameter", parameterList]])
-                for (const index of [0, 1])
+                for (let index = anchor; index < sites.length; ++index) {
+                    const published = reference[index - anchor], site = sites[index];
+                    compare(site.typeSymbol, published.symbol, "The drawn row starts with the actual authored element");
+                    list.positionViewAtIndex(index, ListView.Beginning);
+                    list.forceLayout();
+                    let row;
+                    tryVerify(() => (row = list.itemAtIndex(index)) !== null,
+                        1500, "The actual authored atom or Analysis row is rendered for " + published.symbol);
+                    const line = use === "table" ? findChild(row, "atomSite.icon." + index)
+                        : Render.descendants(findChild(row, "parameters.name." + index)).find(item => item.segments !== undefined);
+                    verify(line !== null && line !== undefined, "The shown row exposes its original foreground for " + published.symbol);
+                    const label = use === "table" ? published.symbol : site.label;
+                    if (use === "parameter")
+                        compare(row.parameter.elementSymbol, published.symbol, "The live Analysis delegate owns the same element");
+                    const cells = Render.cells(row);
+                    const left = cells[0].mapToItem(surface, cells[0].width, 4), right = cells[1].mapToItem(surface, 0, 4);
+                    const point = {x: (left.x + right.x) / 2, y: left.y};
                     for (const hovered of [false, true]) {
-                        const row = list.itemAtIndex(index);
-                        verify(row !== null, "Both ordinary and alternating rows are actual materialized production delegates");
-                        const cells = Render.cells(row);
-                        const left = cells[0].mapToItem(surface, cells[0].width, 4), right = cells[1].mapToItem(surface, 0, 4);
-                        const point = {
-                            x: (left.x + right.x) / 2,
-                            y: left.y
-                        };
-                        if (hovered)
-                            mouseMove(surface, point.x, point.y);
-                        else
-                            mouseMove(surface, surface.width - 2, surface.height - 2);
-                        const expected = (hovered ? RowStyle.reference.hover : index ? RowStyle.reference.even : RowStyle.reference.odd)[theme];
-                        function pixel() {
-                            surface.Window.window.update();
-                            return String(grabImage(surface).pixel(Math.round(point.x), Math.round(point.y))).toLowerCase();
+                        const place = hovered ? point : {x: surface.width - 2, y: surface.height - 2};
+                        mouseMove(surface, place.x, place.y, 0);
+                        const parity = index % 2, theme = data.dark ? "dark" : "light";
+                        let sample = samples.find(item => item.use === use && item.index === parity && item.hovered === hovered);
+                        if (!sample) {
+                            const expected = (hovered ? RowStyle.reference.hover : parity ? RowStyle.reference.even : RowStyle.reference.odd)[theme];
+                            function pixel() {
+                                surface.Window.window.update();
+                                return String(grabImage(surface).pixel(Math.round(point.x), Math.round(point.y))).toLowerCase();
+                            }
+                            tryVerify(() => pixel() === expected, 1500,
+                                "The actual gap pixel matches the independent alternating or hovered underlay: " + use + " " + parity + " " + hovered);
+                            sample = {use, index: parity, hovered, background: pixel(), facts: []};
+                            samples.push(sample);
                         }
-                        tryVerify(() => pixel() === expected, 1500, "The actual table underlay matches the independently frozen alternating or hovered base colour; use=" + use + " row=" + index + " hover=" + hovered);
-                        const background = pixel(), facts = [];
-                        for (const published of reference) {
-                            atoms.sites.setText(index, "typeSymbol", published.symbol);
-                            const icon = use === "table" ? findChild(atoms, "atomSite.icon." + index) : Render.descendants(findChild(parameters, "parameters.name." + index)).find(item => item.segments !== undefined);
-                            verify(icon !== null && icon !== undefined, "Each complete element inventory entry reaches the actual table colour consumer");
-                            const pieces = icon.segments;
-                            const segment = use === "table" ? pieces[0] : pieces[1];
-                            verify(segment !== undefined, "Each element has a rendered atom or parameter icon colour");
-                            facts.push({
-                                symbol: published.symbol,
-                                source: published[data.scheme],
-                                color: String(segment.color),
-                                labelColor: use === "parameter" ? String(pieces[2].color) : String(segment.color)
-                            });
-                        }
-                        samples.push({
-                            use,
-                            index,
-                            hovered,
-                            background,
-                            facts
+                        const pieces = Render.texts(line);
+                        const icon = pieces.find(piece => piece.isIcon && piece.index === (use === "table" ? 0 : 1));
+                        const text = pieces.find(piece => !piece.isIcon && piece.text === label);
+                        verify(icon && text, "The actual icon and matching text are both rendered for " + published.symbol);
+                        sample.facts.push({
+                            symbol: published.symbol, source: published[data.scheme],
+                            color: String(icon.color), labelColor: String(text.color)
                         });
                     }
-            console.log("ELEMENT_UNDERLAYS " + JSON.stringify({
-                tag: data.tag,
-                samples
-            }));
+                }
+            }
+            parameters.destroy();
+            atoms.destroy();
+            Session.closeProject();
         }
         function lightReport(source, scheme) {
             // A powder experiment in the full fixture links only its separate calculation phase.

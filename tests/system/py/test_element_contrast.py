@@ -215,9 +215,9 @@ def observations():
             for hovered in (False, True)
         }, 'The rendered underlay inventory reaches both table consumers and every row state'
         for sample in row['underlays']:
-            assert [fact['symbol'] for fact in sample['facts']] == [
-                r['symbol'] for r in reference
-            ], 'Every real underlay observes the complete published element inventory'
+            assert sorted(fact['symbol'] for fact in sample['facts']) == sorted(
+                entry['symbol'] for entry in reference
+            ), 'Every real underlay observes each published element exactly once'
     return {row['tag']: row for row in rows}
 
 
@@ -331,6 +331,8 @@ def test_elements_contrast_against_rendered_row_underlays(observations, tag, use
             actual = row[key]
             if contrast(actual, sample['background']) < 2:
                 failures.append((row['symbol'], key, actual, sample['background'], 'contrast'))
+            if use == 'table' and key == 'labelColor':
+                continue  # Ordinary atom type text uses the theme foreground.
             if not gamut_hue_chroma_preserved(row['source'], actual):
                 failures.append((row['symbol'], key, actual, 'hue/maximal sRGB chroma'))
             if (
