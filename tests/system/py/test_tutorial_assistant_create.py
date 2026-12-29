@@ -5,6 +5,7 @@ import json
 import os
 import re
 import shutil
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -56,9 +57,21 @@ def test_empty_current_session_uses_normal_create_load_and_current_save(  # noqa
     )
     environment = initial['environment']
     documents = Path(environment['documents_root'])
-    assert documents == Path(environment['temporary_documents_root']) and documents.is_dir(), (
+    expected_documents = (
+        actor.folder / 'home/Documents'
+        if sys.platform == 'darwin'
+        else Path(environment['temporary_documents_root'])
+    )
+    assert documents.is_absolute() and documents.resolve() == expected_documents.resolve(), (
         'Normal Create uses the isolated ordinary OS Documents parent without real-user writes'
     )
+    if sys.platform == 'darwin':
+        home = expected_documents.parent.resolve()
+        assert home.parent == actor.folder.resolve() and home in documents.resolve().parents, (
+            'The resolved Documents path stays beneath this actor home before Create'
+        )
+        expected_documents.mkdir(exist_ok=True)
+    assert documents.is_dir(), 'The isolated Documents parent exists before normal Create'
     project_name = 'e11_native_' + hashlib.sha256(str(tmp_path).encode()).hexdigest()[:16]
     project_title = 'Independent published-cell continuation'
     project_description = 'Native Create followed by selected CIF import and ordinary current Save'

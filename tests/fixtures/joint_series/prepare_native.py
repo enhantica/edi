@@ -12,8 +12,9 @@ from pathlib import Path
 from tests.fixtures.joint_series import subject
 
 ROOT = Path(__file__).resolve().parents[3]
-PREPARATION_TIMEOUT = 45
-COMPILE_TIMEOUT = 30
+# The cold Apple Clang build of starts.cpp exceeded 30 seconds in the system shard.
+COMPILE_TIMEOUT = 90 if sys.platform == 'darwin' else 30
+PREPARATION_TIMEOUT = COMPILE_TIMEOUT + (30 if sys.platform == 'darwin' else 15)
 
 
 def configuration(root, engine):
