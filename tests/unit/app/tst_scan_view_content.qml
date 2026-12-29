@@ -1502,8 +1502,9 @@ Rectangle {
         Component {
             id: evolutionFactory
             EvolutionChart {
-                width: 1100
-                height: 760
+                // A window grab clips the item to the actual viewport.
+                width: Math.min(1100, surface.width)
+                height: Math.min(760, surface.height)
                 shown: true
             }
         }
@@ -1546,7 +1547,8 @@ Rectangle {
             Style.Colors.theme = data.dark ? Style.Colors.DarkTheme : Style.Colors.LightTheme;
             verify(layer !== null && axes !== null && pointer !== null && marker !== null, "Each scan chart supplies a real selected-pattern indicator and plot for pixel inspection");
             Session.project.currentExperimentIndex = 0;
-            verify(waitForRendering(chart), "The initial indicator is rendered away from the next selected row");
+            verify(waitForPolish(chart) && waitForRendering(chart),
+                   "The initial indicator and chart layout are rendered before the next selection");
             const opacity = marker.opacity;
             marker.opacity = 0;
             verify(waitForRendering(chart), "The indicator pixel observer captures the actual data underlay with only the prior indicator transparent");

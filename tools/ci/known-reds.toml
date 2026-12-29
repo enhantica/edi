@@ -15632,15 +15632,6 @@ error = "tests/unit/app/tst_scan_table_widths.qml(308) () Undo and replacement m
 issue = "506"
 
 [[test]]
-nodeid = "tests/unit/app/tst_scan_view_content.qml::ScanViewContent::test_owner_indicator"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(1523) (evolution-dark) 'One rendered frame composites the indicator core and both borders over the independent underlay' returned FALSE. ()"
-issue = "506"
-
-[[test]]
 nodeid = "tests/unit/app/tst_report_completion.qml::ReportCompletion::test_every_declared_table_row_reaches_the_real_viewport"
 platforms = ["Linux"]
 owner = "slot C"
