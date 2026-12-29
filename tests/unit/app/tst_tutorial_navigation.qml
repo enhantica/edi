@@ -1020,7 +1020,7 @@ TestCase {
                 + rows.join("\n") + "\n"), "The fitted joint point has a saved row for every real bank");
         }
     }
-    function preparePlacementTutorial(id, example = "", scanned = false) {
+    function preparePlacementTutorial(id, example = "", scanned = false, fittedAgreement = false) {
         endLesson();
         const entry = scripts().find(tutorial => tutorial.id === id);
         const first = !placementHomeEntered;
@@ -1043,8 +1043,9 @@ TestCase {
         const caseId = measuredPlacement || example || linkedData || (scientific || id === "lesson-3.16" ? models[id] : "");
         if (id === "lesson-3.16")
             verify(caseId, "The independent roster declares the 3T2 placement project for lesson 3.16");
-        if (caseId) {
-            const location = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/" + caseId + "/project"));
+        if (caseId || fittedAgreement) {
+            const path = fittedAgreement ? "tests/fixtures/fit_tables/five" : "docs/user/cli/" + caseId + "/project";
+            const location = SettingsProof.copyProject(Probe.repoUrl(path));
             if (scanned)
                 seedFittedScan(location, caseId, fixture.fittedDatasets[id], fixture.fittedScanInputs[id]);
             verify(Session.openProject(location), "Semantic field placement uses the independently declared lesson project and its actual parameter identities");
@@ -1065,7 +1066,7 @@ TestCase {
         panel.open();
         OnboardingProbe.advanceClock(1000);
         tryCompare(panel, "opened", true, 2000, "The original tutorial callout reopens after loading the independent placement project");
-        placementTutorial = id;
+        placementTutorial = fittedAgreement ? "" : id;
         placementExample = example;
         placementScanned = scanned;
     }
@@ -1076,9 +1077,10 @@ TestCase {
         const step = steps[data.index];
         const example = exampleOverride || (step.target === "entry.question.ok" ? "pd-neut-cwl_lbco-hrpt" : stepExample(steps, data.index));
         const scanned = step.target.startsWith("evolution.") && data.tutorial in placementFixtures().fittedDatasets;
-        if (!placementRow() || placementTutorial !== data.tutorial || placementExample !== example ||
+        const fittedAgreement = data.tutorial === "lesson-6.3" && step.target === "fit.results.agreement";
+        if (fittedAgreement || !placementRow() || placementTutorial !== data.tutorial || placementExample !== example ||
                 placementScanned !== scanned || Session.project === null || step.target === "entry.question.ok")
-            preparePlacementTutorial(data.tutorial, example, scanned);
+            preparePlacementTutorial(data.tutorial, example, scanned, fittedAgreement);
         const shown = steps.slice(0, data.index).filter(card => (card.check || "").startsWith("shown-experiment:")).pop();
         if (shown && Session.project.currentExperiment.name !== shown.check.slice("shown-experiment:".length)) {
             // The learner has clicked this experiment's row before, and the card on it has gone on.
@@ -1239,7 +1241,8 @@ TestCase {
             }, 5000, "The real load options dialog exposes exactly one authored control: " + step.target);
             return {item: requiredTargetItems(step.target)[0], tab: ""};
         }
-        if (step.target === "fit.results.ok" || step.target === "fit.results.list") {
+        const fittedAgreement = panel.tutorial.id === "lesson-6.3" && step.target === "fit.results.agreement";
+        if (step.target === "fit.results.ok" || step.target === "fit.results.list" || fittedAgreement) {
             // Placement uses the actual dialog and the project's results model.
             // The complete replay starts each fit and checks its numerical result.
             const dialogs = Array.from(Probe.objectsNamed(app, "fit.results"));
@@ -1254,6 +1257,10 @@ TestCase {
             const item = requiredTargetItems(step.target)[0];
             if (step.target === "fit.results.list")
                 compare(item.sourceModel, Session.project.fit.results, "The isolated results table uses the live project's fit results model");
+            if (fittedAgreement) {
+                compare(item.sourceModel, Session.project.fit.results.agreement, "The agreement table uses the actual saved fit");
+                compare(item.count, 6, "The saved NCAF fit exposes the overall row and all five bank rows");
+            }
             return {item: item, tab: ""};
         }
         if (step.target.startsWith("singleCrystal.reflections.fitUse:")) {

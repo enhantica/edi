@@ -27,6 +27,7 @@ TestCase {
     }
     function init() {
         Session.closeProject();
+        OnboardingProbe.startClock();
         app = application.createObject(null);
         verify(app !== null, "Tutorial acceptance opens the production window");
         app.width = 1200;
@@ -45,8 +46,10 @@ TestCase {
         launchButton = buttons[0];
     }
     function cleanup() {
-        if (app && panel && panel.visible)
+        if (app && panel && panel.visible) {
             panel.stop();
+            settle();
+        }
         clickedSpy.target = null;
         Session.closeProject();
         if (app)
@@ -55,6 +58,11 @@ TestCase {
         panel = null;
         chooser = null;
         launchButton = null;
+        OnboardingProbe.stopClock();
+    }
+    function settle() {
+        OnboardingProbe.advanceClock(1000);
+        OnboardingProbe.incubate(app);
     }
     function control(name) {
         if (name === "tutorial")
@@ -70,20 +78,20 @@ TestCase {
     }
     function activate(item, name, localLayout = false) {
         verify(item !== null && item !== undefined, "The tutorial action exists before input: " + name);
-        tryVerify(() => item.visible && item.enabled && Ui.exposed(item), 2000, "The tutorial action is exposed and enabled before input: " + name);
+        tryVerify(() => {
+            settle();
+            return item.visible && item.enabled && Ui.exposed(item);
+        }, 2000, "The tutorial action is exposed and enabled before input: " + name);
         verify(waitForPolish(localLayout ? item : app), "The tutorial control and its required layout finish before input: " + name);
         app.update();
         const point = Ui.clickPoint(item);
         verify(point !== null, "The tutorial input point remains inside the exposed control: " + name);
-        if (item.objectName.startsWith("tutorials.row.")) {
-            mouseClick(item, point.x, point.y);
-        } else {
-            clickedSpy.target = item;
-            clickedSpy.clear();
-            verify(clickedSpy.valid, "The actual tutorial button exposes its clicked signal: " + name);
-            mouseClick(item, point.x, point.y);
-            compare(clickedSpy.count, 1, "The actual tutorial action is activated exactly once: " + name);
-        }
+        clickedSpy.target = item;
+        clickedSpy.clear();
+        verify(clickedSpy.valid, "The actual tutorial button exposes its clicked signal: " + name);
+        mouseClick(item, point.x, point.y);
+        compare(clickedSpy.count, 1, "The actual tutorial action is activated exactly once: " + name);
+        settle();
     }
     function clickControl(name) {
         activate(control(name), name);
@@ -94,15 +102,24 @@ TestCase {
             item.objectName === name && typeof item.clicked === "function" && Ui.exposed(item));
     }
 
-    function openIntroduction(id) {
+    function showTutorialButton(id) {
         const row = control("tutorials.row." + id);
         const table = control("tutorials.list");
-        for (let attempt = 0; attempt < table.count * 4 && !Ui.exposed(row); ++attempt) {
-            const direction = row.mapToItem(table, 0, 0).y < 0 ? 360 : -360;
+        function fullyVisible() {
+            const y = row.mapToItem(table, 0, 0).y;
+            return y >= -1 && y + row.height <= table.height + 1;
+        }
+        for (let attempt = 0; attempt < table.count * 4 && !fullyVisible(); ++attempt) {
+            const direction = row.mapToItem(table, 0, 0).y < -1 ? 360 : -360;
             mouseWheel(table, table.width / 2, table.height / 2, 0, direction);
+            settle();
             verify(waitForPolish(table), "The wheel input lays out the current tutorial rows");
         }
-        activate(row, "Tutorial row " + id);
+        verify(fullyVisible(), "The real list exposes the full row for " + id);
+        return control("tutorials.open." + id);
+    }
+    function openIntroduction(id) {
+        activate(showTutorialButton(id), "Tutorial row " + id);
         tryCompare(control("tutorials"), "visible", false, 2000, "The Tutorials chooser closes before the written-step controls receive input");
         tryCompare(control("tutorial"), "opened", true, 2000, "The written tutorial panel finishes opening before its steps are used");
         tryVerify(() => introButton("Start") !== undefined && introButton("Close") !== undefined,
@@ -110,8 +127,14 @@ TestCase {
     }
 
     function startTutorial(id) {
+        const original = Session.project;
         openIntroduction(id);
         activate(introButton("Start"), "Start the tutorial from its introduction");
+        tryVerify(() => {
+            settle();
+            return panel.underway && panel.shownStep === panel.firstStep && !panel.settling;
+        }, 5000, "Start reveals the first authored step of the selected tutorial");
+        verify(Session.hasProjectSetAside, "Starting the tutorial holds the user's own project apart");
         if (id !== "interface") {
             compare(Session.project, null, "Scientific tutorials wait for the learner to create a project");
             const steps = tutorialEntries().find(entry => entry.id === id).steps;
@@ -119,18 +142,31 @@ TestCase {
             verify(createStep >= 0, "A scientific tutorial begins with the user's Create project action");
             compare(app.appBarCentralTabs.currentIndex, AppState.Page.Home, "The scientific lesson begins at Home Start");
             Ui.click(test, Probe, app, "home.start");
-            tryCompare(panel, "step", createStep + 1, 2000, "The learner's Start action advances to Project creation");
+            tryVerify(() => {
+                settle();
+                return panel.shownStep === panel.firstStep + createStep && !panel.settling;
+            }, 2000, "The learner's Start action advances to Project creation");
             Ui.expandGroup(test, Probe, app, "group.getStarted");
             Ui.click(test, Probe, app, "project.create");
             const dialog = SettingsProof.creationDialog(app);
             verify(dialog !== null, "The ownership witness uses the real Create project form");
-            tryCompare(dialog, "opened", true, 2000, "The creation form opens before the learner enters its name");
+            tryVerify(() => {
+                settle();
+                return dialog.opened;
+            }, 2000, "The creation form opens before the learner enters its name");
             dialog.projectParentDirectory = String(SettingsProof.emptyDirectory());
             const field = findChild(dialog, "createProject.name");
             const name = "owned_" + id.replace(/[^\w]/g, "_");
-            verify(field !== null && SettingsProof.type(field, name), "The ownership witness supplies a real learner-entered project name");
+            verify(field !== null, "The real Create form has a project-name field");
+            mouseClick(field, field.width / 2, field.height / 2);
+            tryCompare(field, "activeFocus", true, 2000, "The real Name field receives focus before typing");
+            verify(SettingsProof.type(field, name), "The ownership witness supplies a real learner-entered project name");
             activate(dialog.standardButton(Dialog.Ok), "Create learner project");
             tryVerify(() => Session.project !== null && Session.project.name === name, 3000, "The learner's project exists before its ownership is exercised");
+        } else {
+            tryVerify(() => Session.project !== null && Session.project !== original &&
+                !Session.openingExample && !Session.project.calculating, 8000,
+                "The example finishes opening into a separate project before the ownership check");
         }
     }
     function nextStep(index, total) {
@@ -332,9 +368,9 @@ TestCase {
         startTutorial(data.first);
         clickApp("appBar.tab.home");
         tutorials();
-        const second = control("tutorials.row." + data.second);
+        const second = showTutorialButton(data.second);
         if (second.enabled)
-            activate(second, "tutorials.row." + data.second);
+            activate(second, "tutorials.open." + data.second);
         else
             keyClick(Qt.Key_Escape);
         // A disabled entry or a consent question may legitimately block reentry.

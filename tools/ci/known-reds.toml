@@ -22157,64 +22157,12 @@ error = "AssertionError tests/system/py/test_features_reference.py:86"
 issue = "500"
 
 [[test]]
-nodeid = "tests/system/py/test_tutorial_delivered_views.py::test_report_and_native_notebook_page_share_the_chart_spec_apart_from_document_typography"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-expires = 2027-01-15
-issue = "500"
-
-[[test]]
 nodeid = "tests/system/py/test_tutorial_delivered_views.py::test_report_and_native_notebook_parameter_tables_share_stripes_and_padding"
 platforms = ["Linux"]
 owner = "slot A"
 reason = "The complete report has no standalone free-parameter list, so its tables cannot match the notebook list’s column vocabulary in this fixture."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_tutorial_delivered_views.py:254"
-issue = "500"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_ncaf_fields.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-6.3-12]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-expires = 2027-01-15
-issue = "500"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_notebook_pipeline.py::test_conversion_preserves_outputs_drops_hidden_cells_and_never_executes"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_notebook_pipeline.py:113"
-issue = "500"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_notebook_pipeline.py::test_run_and_convert_tasks_are_separate_and_ci_runs_tutorials_before_publishing"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_notebook_pipeline.py:165"
-issue = "500"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_notebook_pipeline.py::test_strict_converter_refuses_unrun_or_failed_notebooks[error]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_notebook_pipeline.py:101"
-issue = "500"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_notebook_pipeline.py::test_strict_converter_refuses_unrun_or_failed_notebooks[unrun]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_notebook_pipeline.py:101"
 issue = "500"
 
 [[test]]
@@ -23972,42 +23920,6 @@ reason = "The build of the examples host runs past its ten minutes; where it doe
 issue = "509"
 expires = 2027-01-15
 setup_error = "Failed tests/integration/app/test_e04_t1_projects.py:42"
-
-[[test]]
-nodeid = "tests/unit/app/tst_onboarding_tutorials.qml::OnboardingTutorials::test_scientific_tutorial_does_not_modify_the_user_project"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-issue = "500"
-expires = 2027-01-15
-error = "tests/unit/app/tst_onboarding_tutorials.qml(73) (lesson-#.#) 'The tutorial action is exposed and enabled before input: Tutorial row lesson-#.#' returned FALSE. ()"
-
-[[test]]
-nodeid = "tests/unit/app/tst_onboarding_tutorials.qml::OnboardingTutorials::test_script_completion_offers_keep_and_discard"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-issue = "500"
-expires = 2027-01-15
-error = "tests/unit/app/tst_onboarding_tutorials.qml(122) (discard) The learner's Start action advances to Project creation"
-
-[[test]]
-nodeid = "tests/unit/app/tst_onboarding_tutorials.qml::OnboardingTutorials::test_home_reentry_cannot_replace_the_user_project"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-issue = "500"
-expires = 2027-01-15
-error = "tests/unit/app/tst_onboarding_tutorials.qml(73) (lesson-#.#-then-interface) 'The tutorial action is exposed and enabled before input: Tutorial row lesson-#.#' returned FALSE. ()"
-
-[[test]]
-nodeid = "tests/unit/app/tst_onboarding_tutorials.qml::OnboardingTutorials::test_unsaved_set_aside_project_blocks_replacement_and_quit"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
-issue = "500"
-expires = 2027-01-15
-error = "tests/unit/app/tst_onboarding_tutorials.qml(379) (replace) 'The accident reaches an unmodified tutorial over a modified user project' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_post_release_stability.qml::PostReleaseStability::test_a_series_survive_hover_and_analysis_switch"
