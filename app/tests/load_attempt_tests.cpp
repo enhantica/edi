@@ -80,6 +80,7 @@
 #include "online_sources.hpp"
 #include "file_places.hpp"
 #include "project_view_model.hpp"
+#include "report_view_model.hpp"
 #include "load_wait.hpp"
 #include "measured_data.hpp"
 #include "neutral_formats.hpp"
@@ -12989,8 +12990,14 @@ private slots:
     // A web-linked series on a machine whose cache holds nothing of it, not even its block table, is read in blocks by
     // HTTP range (ADR-0130 §5) with the table the project saved: opening and Download fetch only ranges of the file,
     // every one answered 206, never the whole file, which this host refuses, and no table from the host. The
-    // template's pattern is then in the project.
+    // template's pattern is then in the project and in an already open report.
+    void webSeriesIsReadByRange_data() {
+        QTest::addColumn<bool>("reportOpen");
+        QTest::newRow("fit-then-download") << false;
+        QTest::newRow("download-with-report-open") << true;
+    }
     void webSeriesIsReadByRange() {
+        QFETCH(bool, reportOpen);
         QTemporaryDir cache;
         QTemporaryDir root;
         QVERIFY(cache.isValid() && root.isValid());
@@ -13027,6 +13034,33 @@ private slots:
         project = session.project();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         QVERIFY(project->needsCollectionData());
+        const auto cached_whole = [&cache] {
+            QDirIterator whole(cache.path(), {QStringLiteral("series.h5")}, QDir::Files, QDirIterator::Subdirectories);
+            return whole.hasNext() ? bytes(whole.next()) : QByteArray();
+        };
+        if (reportOpen) {
+            ReportViewModel* report = project->report();
+            const auto measuredPoints = [report] {
+                std::size_t points = 0;
+                for (const auto& experiment : report->reportModel().experiments)
+                    for (const auto& curve : experiment.pattern.presentation.series)
+                        if (curve.kind == edi::SeriesKind::Measured) points += curve.points.size();
+                return points;
+            };
+            report->setActive(true);
+            QTRY_VERIFY2_WITH_TIMEOUT(report->complete(),
+                                      "The open report settles while the source is still remote", 15000);
+            QVERIFY2(measuredPoints() == 0, "The report has no measured points before the download");
+            const auto revision = project->revision();
+            project->downloadCollectionData();
+            QTRY_COMPARE_WITH_TIMEOUT(cached_whole(), bytes(series), 15000);
+            // The authored fixture has 2,000 measured points per dataset (online_links/build_nexus.py).
+            QTRY_VERIFY2_WITH_TIMEOUT(report->complete() && measuredPoints() == 2000,
+                                      "Download makes the already open report show the series template's measured grid",
+                                      30000);
+            QVERIFY2(project->revision() == revision, "The report refreshed without an edit to the project");
+            return;
+        }
         // What a fit asks for: the template, read in blocks.
         bool fetched = false;
         QString fetch_error;
@@ -13042,10 +13076,6 @@ private slots:
             QVERIFY2(request.startsWith(QStringLiteral("GET /series.h5 HTTP/1.1 bytes=")), qPrintable(request));
         const edi::BraggPdExperiment* read = edi::hdf5_series_experiment(project->project());
         QVERIFY(read && edi::holds_measured_data(*read));
-        auto cached_whole = [&cache] {
-            QDirIterator whole(cache.path(), {QStringLiteral("series.h5")}, QDir::Files, QDirIterator::Subdirectories);
-            return whole.hasNext() ? bytes(whole.next()) : QByteArray();
-        };
         QVERIFY(cached_whole().isEmpty());
 
         // Only part of the file is here, so a save that copies it in refuses and says to download it.
@@ -14373,6 +14403,132 @@ private slots:
             QCOMPARE(clicks.size(), 1);  // on the box, none on the row
             QCOMPARE(box->property("currentIndex").toInt(), 0);
         }
+    }
+
+    // The texts of the dataset a series shows are made after its calculation, off the GUI thread. The report is made
+    // from the series' template, so they leave it as it is: a save whose figures are being taken meanwhile goes on.
+    void seriesReportKeepsItsFigures_data() {
+        QTest::addColumn<bool>("opened");
+        QTest::newRow("opened") << true;
+        QTest::newRow("another dataset") << false;
+    }
+    void seriesReportKeepsItsFigures() {
+        QFETCH(bool, opened);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const std::string copy = root.filePath(QStringLiteral("series")).toStdString();
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f", copy,
+                              std::filesystem::copy_options::recursive);
+        ProjectViewModel model(edi::load_project(copy + "/project"), nullptr);
+        ReportViewModel* report = model.report();
+        report->setActive(true);
+        const auto textsMade = [&model] { return model.saved_files_.has_value() && model.structure_text_pending_.empty(); };
+        if (!opened) {
+            QTRY_VERIFY_WITH_TIMEOUT(!model.calculating() && textsMade(), 60000);
+            QVERIFY(model.viewDataset(model.currentExperimentIndex() == 0 ? 1 : 0));
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(model.calculating(), 60000);
+        // The figures are asked for as the calculation ends: the texts' answer needs the event loop, so it comes later.
+        bool asked = false;
+        connect(&model, &ProjectViewModel::calculatingChanged, report, [&] {
+            if (asked || model.calculating()) return;
+            asked = true;
+            model.saved_files_.reset();
+            report->prepareSave();
+            QImage figure(4, 4, QImage::Format_ARGB32);
+            figure.fill(Qt::white);
+            report->setFigure(QStringLiteral("pattern-0"), figure);
+        }, Qt::QueuedConnection);
+        QTRY_VERIFY_WITH_TIMEOUT(asked && textsMade(), 60000);
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit(), 60000);
+        QSignalSpy refused(report, &ReportViewModel::saveFailed);
+        QSignalSpy saved(report, &ReportViewModel::saved);
+        report->saveReport(QStringLiteral("sans-serif"));
+        QTRY_VERIFY_WITH_TIMEOUT(saved.count() + refused.count() > 0, 60000);
+        QVERIFY2(refused.isEmpty(), refused.isEmpty() ? "" : qPrintable(refused.at(0).at(0).toString()));
+
+        // A change made while the figures are taken is still refused: they show the report from before it.
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit() && !model.calculating(), 60000);
+        report->prepareSave();
+        report->setFigure(QStringLiteral("pattern-0"), QImage(4, 4, QImage::Format_ARGB32));
+        model.setTitle(QStringLiteral("Changed meanwhile"));
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit() && !model.calculating(), 60000);
+        report->saveReport(QStringLiteral("sans-serif"));
+        QTRY_COMPARE_WITH_TIMEOUT(refused.count(), 1, 60000);
+        QVERIFY(refused.at(0).at(0).toString().contains(QStringLiteral("changed while its figures were taken")));
+    }
+
+    // Results of a series changed on disk refuse the save once and are read again: the report is made again with them,
+    // though the file kept its length and only another dataset was chosen since. A PDF is written.
+    void changedSeriesResultsReachTheReport_data() {
+        QTest::addColumn<bool>("banks");
+        QTest::newRow("results.csv") << false;
+        QTest::newRow("results_experiments.csv") << true;
+    }
+    void changedSeriesResultsReachTheReport() {
+        QFETCH(bool, banks);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString place = root.filePath(QStringLiteral("series"));
+        std::filesystem::copy(EDI_SOURCE_DIR "/tests/fixtures/report_evolution/project", place.toStdString(),
+                              std::filesystem::copy_options::recursive);
+        ProjectViewModel model(edi::load_project(place.toStdString()), nullptr);
+        ReportViewModel* report = model.report();
+        report->setActive(true);
+        const auto rests = [&model] {
+            return model.readyForEdit() && !model.calculating() && model.structure_text_pending_.empty();
+        };
+        const auto figures = [report] {
+            QImage figure(4, 4, QImage::Format_ARGB32);
+            figure.fill(Qt::white);
+            report->setFigure(QStringLiteral("evolution-0"), figure);
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(model.saved_files_.has_value() && rests(), 60000);
+        report->setWritesPdf(true);
+        QTRY_VERIFY_WITH_TIMEOUT(rests(), 60000);
+        QVERIFY(report->writesHtml() && report->writesPdf());
+        QSignalSpy refused(report, &ReportViewModel::saveFailed);
+        QSignalSpy saved(report, &ReportViewModel::saved);
+        report->prepareSave();
+        figures();
+        report->saveReport(QStringLiteral("sans-serif"));
+        QVERIFY2(refused.isEmpty(), refused.isEmpty() ? "" : qPrintable(refused.at(0).at(0).toString()));
+        QCOMPARE(saved.count(), 1);
+        const QString html = place + QStringLiteral("/reports/relations.html");
+        QVERIFY(bytes(place + QStringLiteral("/reports/relations.pdf")).startsWith("%PDF"));
+        QVERIFY(bytes(html).contains("4.55925") && !bytes(html).contains("4.65925"));
+
+        const QString results = place + QStringLiteral("/analysis/results.csv");
+        if (banks) {
+            QVERIFY(write(place + QStringLiteral("/analysis/results_experiments.csv"), "point,experiment,file_path\n"));
+        } else {
+            const QByteArray before = bytes(results);
+            QByteArray after = before;
+            after.replace("4.55925", "4.65925");
+            QCOMPARE(after.size(), before.size());
+            QVERIFY(after != before && write(results, after));
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(rests(), 60000);
+        report->prepareSave();
+        figures();
+        report->saveReport(QStringLiteral("sans-serif"));
+        QCOMPARE(refused.count(), 1);
+        QVERIFY2(refused.at(0).at(0).toString().contains(QStringLiteral("changed on disk")), qPrintable(refused.at(0).at(0).toString()));
+        // The figures taken before the results were read again show the old report.
+        report->saveReport(QStringLiteral("sans-serif"));
+        QCOMPARE(refused.count(), 2);
+        QVERIFY2(refused.at(1).at(0).toString().contains(QStringLiteral("changed while its figures were taken")), qPrintable(refused.at(1).at(0).toString()));
+
+        model.saved_files_.reset();
+        QVERIFY(model.viewDataset(model.currentExperimentIndex() == 0 ? 1 : 0));
+        QTRY_VERIFY_WITH_TIMEOUT(model.saved_files_.has_value() && rests(), 60000);
+        report->prepareSave();
+        figures();
+        report->saveReport(QStringLiteral("sans-serif"));
+        QVERIFY2(refused.count() == 2, qPrintable(refused.last().at(0).toString()));
+        QCOMPARE(saved.count(), 2);
+        QCOMPARE(bytes(html).contains("4.65925"), !banks);
+        QVERIFY(bytes(place + QStringLiteral("/reports/relations.pdf")).startsWith("%PDF"));
     }
 };
 

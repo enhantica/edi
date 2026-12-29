@@ -122,22 +122,20 @@ Item {
             dialog.close();
             tryCompare(dialog, "visible", false, 2000, "The message closes");
         }
-        // A save with every figure. A project just opened may bring its report up to date once more: the app then asks to
-        // save again, once at most.
-        function saveWhole() {
-            let repeats = 0;
-            for (; repeats < 2 && saved.count === 0; ++repeats) {
+        // A save with every figure. Allow a retry only for the ordinary single-crystal project.
+        function saveWhole(attempts = 1) {
+            for (let attempt = 0; attempt < attempts && saved.count === 0; ++attempt) {
                 const failures = failed.count;
                 findChild(page, "report.save").clicked();
                 tryVerify(() => saved.count > 0 || failed.count > failures, 10000, "The save ends");
                 if (failed.count > failures) {
                     const message = String(failed.signalArguments[failures][0]);
+                    verify(attempt + 1 < attempts, "The save with every figure succeeds: " + message);
                     verify(/changed while its figures were taken/.test(message), "The save has every figure: " + message);
                     findChild(page, "report.saveError").close();
                     settle();
                 }
             }
-            console.info("REPORT_SAVE_REPEATS " + (repeats - 1));
             compare(saved.count, 1, "The save succeeds");
         }
         function test_a_figure_without_a_picture_ends_the_save_data() {
@@ -256,7 +254,7 @@ Item {
             save("pattern-0", () => false, []);
             refused(experiment);
             settle();
-            saveWhole();
+            saveWhole(2);
             compare(Session.project.report.lastSavedFigures.join(","), "pattern-0,structure-0", "The PDF has the single crystal's chart");
         }
         function click(item) {
