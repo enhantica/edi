@@ -737,6 +737,10 @@ class Session : public QObject {
         QString data;  // the save's own answer about its linked data
     };
     std::optional<OverwriteQuestion> overwrite_question_;
+    // The file another program put at the archive's place, once the user let a save replace it, and the
+    // replacement_generation_ of that answer: the save that replaces it keeps it as a Save as does.
+    std::shared_ptr<const edi::ProjectFiles> confirmed_file_;
+    quint64 confirmed_for_ = 0;
     // The untitled operation (ADR-0100): at most one, its ids counted per session.
     std::shared_ptr<UntitledOperation> current_untitled_;
     quint64 untitled_ids_ = 0;

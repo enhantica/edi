@@ -790,13 +790,15 @@ static std::shared_ptr<const ProjectFiles> write_project_archive_impl(const std:
     if (seen != nullptr) {
         archive_lock = lock_project(target.string());
         fs::create_hard_link(target, kept, error);
-        if (error && error != std::errc::file_exists) {
-            if (fs::copy_file(target, kept, error)) flush_draft(kept, archive);
-            else if (std::error_code ignored; error != std::errc::file_exists) fs::remove(kept, ignored);
+        if (const fs::path copied = fs::path(private_root) / "earlier";
+            error && error != std::errc::file_exists && fs::copy_file(target, copied, error)) {
+            flush_draft(copied, archive);
+            detail::publish_fresh_project_path(copied.string(), kept);
         }
         if (error == std::errc::no_such_file_or_directory)
             throw detail::NameTakenError(archive + " is gone after it was chosen to be replaced");
         if (error) throw IoError("cannot keep the earlier " + archive + " as " + kept + ": nothing was replaced");
+        flush_name(kept);
         if (target.string() != seen->place || !fs::is_regular_file(fs::symlink_status(requested)) ||
             stopped_save_beside(target.string(), true) ||
             read_project_files(target.string())->digests != seen->digests) {
@@ -806,9 +808,9 @@ static std::shared_ptr<const ProjectFiles> write_project_archive_impl(const std:
     }
     fs::rename(staged, target, error);
     if (error) {
-        if (seen != nullptr) fs::remove(kept, error);
+        // A network drive can report a failure after it replaced the file, so the second name stays.
         fs::remove(staged, error);
-        throw IoError("cannot write " + archive);
+        throw IoError("cannot write " + archive + (seen == nullptr ? "" : "; the earlier file is kept as " + kept));
     }
     flush_name(target);
     return written;
@@ -1248,20 +1250,24 @@ bool holds_project(const std::string& path) {
                 },
                 {});
         } else {
-            // Only the list at the end is read, and no list of more than 64 MiB.
+            // Only the list at the end is read, and miniz gets no memory for one of more than 64 MiB.
             std::ifstream in(path, std::ios::binary);
             Reader reader;
             reader.zip.m_pIO_opaque = &in;
             reader.zip.m_pRead = [](void* file, mz_uint64 at, void* to, std::size_t size) -> std::size_t {
                 auto& from = *static_cast<std::ifstream*>(file);
-                from.clear();
-                if (size > (std::size_t{64} << 20U) || !from.seekg(static_cast<std::streamoff>(at))) return 0;
-                from.read(static_cast<char*>(to), static_cast<std::streamsize>(size));
-                return static_cast<std::size_t>(from.gcount());
+                from.seekg(static_cast<std::streamoff>(at)).read(static_cast<char*>(to), static_cast<std::streamsize>(size));
+                return from ? size : 0;
+            };
+            reader.zip.m_pRealloc = [](void*, void* had, std::size_t items, std::size_t size) {
+                return items * size > (std::size_t{64} << 20U) ? nullptr : std::realloc(had, items * size);
             };
             reader.open = mz_zip_reader_init(&reader.zip, fs::file_size(path), 0) != 0;
             if (reader.open) names = zip_members(reader);
+            else if (!in || mz_zip_get_last_error(&reader.zip) == MZ_ZIP_ALLOC_FAILED) throw IoError("cannot read the list of " + path);
         }
+    } catch (const IoError&) {
+        throw;
     } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): a file that cannot be read has no names
     }
     std::erase_if(names, [](const std::string& name) { return system_member(name); });

@@ -1327,6 +1327,8 @@ void Session::answerSaveOverwrite(int request, bool overwrite) {
         return;
     }
     edi::accept_project_files(project_->project(), question.seen);
+    confirmed_file_ = question.seen && question.seen->one_file ? question.seen : nullptr;
+    confirmed_for_ = replacement_generation_;
     edi::drop_files_beside_project(project_->path().toStdString());
     saveAnswered(question.data, [this] { return save(); });
 }
@@ -1532,6 +1534,12 @@ static QString replaced_name(const QFileInfo& file) {
     QString name = stem + ending;
     for (int next = 2; QFileInfo::exists(name); ++next) name = stem + QStringLiteral(" %1").arg(next) + ending;
     return name;
+}
+
+// The replaced file goes to the trash; where it is when it cannot, to be shown once the save has ended.
+static QString trash_replaced(const QString& file) {
+    if (Session::trashFile(file)) return {};
+    return Session::tr("The replaced file could not go to the trash. It is still there as %1.").arg(QFileInfo(file).fileName());
 }
 
 bool Session::settleDestination(const QString& path) {
@@ -1756,8 +1764,7 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
                                                                  earlier.toStdString())
                         :edi::detail::write_project_archive_fresh(staged.folder.toStdString(),where.toStdString(),*staged.project,
                                                                   accessSource(true));
-            if(seen && !trashFile(earlier))
-                kept=tr("The replaced file could not go to the trash. It is still there as %1.").arg(QFileInfo(earlier).fileName());
+            if(seen)kept=trash_replaced(earlier);
             if(!copy)moveZipStageToTemporary(staged);
         } else {
             if(linkedDataMoves(staged,where)) {
@@ -1787,6 +1794,7 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
         return current();
     }
     // An archive as it was written, not as another program may have left it since.
+    confirmed_file_.reset();
     if(written)edi::accept_project_files(target->project(),written);
     else edi::remember_project_files(target->project(),where.toStdString());
     if(!adoptFresh(target.data(),staged,where,zip,current))return false;
@@ -1873,9 +1881,18 @@ void Session::noteLocalProjectSaved(const QString& path) {
 }
 
 bool Session::publishArchive(const Staged& staged, const QString& archive) {
+    QString kept;
     try {
-        edi::write_project_archive(staged.folder.toStdString(), archive.toStdString(), *staged.project);
-        edi::remember_project_files(project_->project(), archive.toStdString());
+        if (confirmed_file_ && confirmed_for_ == replacement_generation_ && QFileInfo::exists(archive)) {
+            const QString earlier = replaced_name(QFileInfo(QString::fromStdString(confirmed_file_->place)));
+            edi::accept_project_files(project_->project(), edi::detail::write_project_archive_over(
+                staged.folder.toStdString(), confirmed_file_->place, *staged.project, *confirmed_file_, earlier.toStdString()));
+            confirmed_file_.reset();
+            kept = trash_replaced(earlier);
+        } else {
+            edi::write_project_archive(staged.folder.toStdString(), archive.toStdString(), *staged.project);
+            edi::remember_project_files(project_->project(), archive.toStdString());
+        }
     } catch (const std::exception& refusal) {
         edi::remove_archive_directory(staged.root.toStdString());
         setLastError(QString::fromUtf8(refusal.what()));
@@ -1885,6 +1902,7 @@ bool Session::publishArchive(const Staged& staged, const QString& archive) {
     project_->takeStaged(staged.folder, *staged.project, staged.scan);
     releaseTemporaryFolder();
     temporary_folder_ = staged.root;
+    if (!kept.isEmpty()) emit project_->message(kept);
     return true;
 }
 

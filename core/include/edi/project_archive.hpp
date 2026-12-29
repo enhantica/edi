@@ -71,7 +71,8 @@ std::string unpack_project_archive(std::string_view bytes, const std::string& ta
 // HDF5 (ADR-0130), in any case.
 bool is_project_archive(const std::string& path);
 /// Whether the file at `path` is itself a project, as an open finds one, and nothing else: its list of members has
-/// `project.edi` at the top, or in its one top folder with no file beside that. False for a file that cannot be read.
+/// `project.edi` at the top, or in its one top folder with no file beside that. False for a file of another kind.
+/// IoError when the list of a `.zip` cannot be read or takes more than 64 MiB.
 bool holds_project(const std::string& path);
 
 // Unpack the project archive at `path` into `target` as unpack_project_archive does, under the project grammar: a
@@ -128,7 +129,8 @@ std::shared_ptr<const ProjectFiles> write_project_archive_fresh(const std::strin
 /// The archive over the file at `archive` that `seen` (read_project_files) was read from when the user confirmed it.
 /// What was written, for accept_project_files. NameTakenError, with nothing replaced, when that file changed since or is
 /// gone, a link is there, or a stopped save keeps its project beside it. The earlier file stays as `kept`, a free name
-/// beside it: a second name of the same file, or a copy where the disk has none; without it nothing is replaced.
+/// beside it: a second name of the same file, or a copy where the disk has none; without it nothing is replaced. It
+/// stays also when the replacing fails: IoError names it.
 std::shared_ptr<const ProjectFiles> write_project_archive_over(const std::string& directory, const std::string& archive,
                                                                const Project& project, const ProjectFiles& seen,
                                                                const std::string& kept);

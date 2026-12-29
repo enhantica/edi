@@ -85,7 +85,9 @@ not the project being read (measured with the app's software renderer, as on the
    file (the owner, 2026-12-29). The replaced file is never destroyed: it goes to the system's trash. Before the exchange
    it gets a second name beside it, as "run (replaced 2026-12-29 22.40).zip", or a copy of that name where the disk has no
    second names; without one nothing is replaced. Where there is no trash, on some network drives, it stays under that
-   name and edi says so. A Save into the project's own archive keeps no earlier file.
+   name and edi says so. It stays also when the exchange fails, as a network drive can report a failure after it was
+   done; the message names it. A Save into the project's own archive keeps no earlier file, except one that another
+   program put there and a person let the save replace: that one goes to the trash too.
 
    A look at the content is a help against a slip, not a promise about what is in the file: a `.zip` or `.h5` is taken when
    its list of members has `project.edi` at the top, or in its one top folder with no file beside that. Any other file,

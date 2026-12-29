@@ -165,6 +165,20 @@ bool refuse_exclusive_rename() {
 }
 #endif
 
+#if defined(__linux__) && defined(__x86_64__)
+// The kernel answers this call of this process with EIO, and does nothing.
+bool refuse_call(unsigned int call) {
+    std::array<sock_filter, 4> steps{{
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data, nr)),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, call, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EIO),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+    }};
+    const sock_fprog program{static_cast<unsigned short>(steps.size()), steps.data()};
+    return prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0 && prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &program) == 0;
+}
+#endif
+
 // The Aliases group of a copy of a delivered example in the running app, and what its tests ask of it.
 struct AliasPage {
     QTemporaryDir folder;
@@ -806,6 +820,7 @@ private slots:
             row("link", "target.zip", QStringLiteral("This name belongs to a link. Choose a new name."));
 #endif
             row("own", "source.zip", copy ? file : QString());
+            row("long list", "target.zip", QStringLiteral("This file could not be checked. Choose a new name."));
             row("own place exchanged", "source.zip", other);
             row("new", "target.zip", {});
         }
@@ -841,7 +856,7 @@ private slots:
         const QString source = places.filePath(QStringLiteral("source.zip")), target = places.filePath(name);
         const QString other = places.filePath(QStringLiteral("other"));
         edi::write_project_archive(fixture, source.toStdString());
-        if (!QStringList{"bytes", "archive", "beside", "in its folder", "counts", "folder", "link", "own", "own place exchanged", "new", "appeared"}.contains(there))
+        if (!QStringList{"bytes", "archive", "beside", "in its folder", "counts", "folder", "link", "own", "own place exchanged", "new", "appeared", "long list"}.contains(there))
             edi::write_project_archive(fixture, target.toStdString());
         const QString beside = places.filePath(QStringLiteral(".target.zip.crysta-save-1"));
         const auto archive = [&](std::vector<std::pair<std::string, std::string>> members) {
@@ -855,6 +870,11 @@ private slots:
         if (there == u"archive") QVERIFY(archive({{"run/counts.xye", "1 2 3"}, {"run/notes/project.edi", "notes"}}));
         if (there == u"beside") QVERIFY(archive({{"counts.xye", "1 2 3"}}));
         if (there == u"counts") QVERIFY(QFile::copy(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/series_two_theta.h5"), target));
+        if (there == u"long list") {  // its end record tells of a list of 65 MiB
+            QVERIFY(put(target, {}) && QFile::resize(target, 65 << 20));
+            QFile out(target);
+            QVERIFY(out.open(QIODevice::Append) && out.write(QByteArray::fromHex("504b0506000000000100010000001004000000000000")) == 22);
+        }
         if (there == u"folder") QVERIFY(QDir().mkpath(target) && put(target + "/notes.txt", "notes"));
         if (there == u"link") QVERIFY(put(other, "linked") && QFile::link(other, target));
         const QByteArray before = bytes(target);
@@ -1010,6 +1030,46 @@ private slots:
 #endif
 
     // Without a trash the replaced file stays beside the new one, a second one of the same minute too, and edi says so.
+#if defined(__linux__) && defined(__x86_64__)
+    // The earlier file keeps its second name when the exchange reports a failure, also on a disk without hard links,
+    // where a whole copy gets that name.
+    void aFailedExchangeKeepsTheEarlierFile() {
+        const std::string fixture = EDI_SOURCE_DIR "/tests/fixtures/correlations/polynomial-1";
+        for (const bool linked : {true, false}) {
+            for (const bool exchanged : {true, false}) {
+                const QTemporaryDir root;
+                const QString target = root.filePath(QStringLiteral("target.zip")), kept = root.filePath(QStringLiteral("kept.zip"));
+                const auto bytes = [](const QString& path) {
+                    QFile in(path);
+                    return in.open(QIODevice::ReadOnly) ? in.readAll() : QByteArray();
+                };
+                QFile file(target);
+                QVERIFY(file.open(QIODevice::WriteOnly) && file.write("the only copy") > 0);
+                file.close();
+                const edi::Project project = edi::load_project(fixture);
+                const auto seen = edi::read_project_files(target.toStdString());
+                const pid_t child = ::fork();
+                if (child == 0) {
+                    if (!linked && !(refuse_call(SYS_link) && refuse_call(SYS_linkat))) ::_exit(5);
+                    if (!exchanged && !refuse_call(SYS_rename)) ::_exit(5);
+                    try {
+                        edi::detail::write_project_archive_over(fixture, target.toStdString(), project, *seen, kept.toStdString());
+                    } catch (const std::exception& refusal) {
+                        ::_exit(QByteArray(refusal.what()).contains(kept.toUtf8()) ? 3 : 4);
+                    }
+                    ::_exit(0);
+                }
+                int ended = 0;
+                QVERIFY(child > 0 && ::waitpid(child, &ended, 0) == child);
+                QVERIFY(WIFEXITED(ended));
+                QCOMPARE(WEXITSTATUS(ended), exchanged ? 0 : 3);
+                QCOMPARE(bytes(kept), QByteArray("the only copy"));
+                QCOMPARE(bytes(target) == "the only copy", !exchanged);
+                QCOMPARE(QDir(root.path()).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot).size(), 2);
+            }
+        }
+    }
+#endif
     void aReplacedFileStaysWithoutATrash() {
         const QTemporaryDir root;
         QVERIFY(root.isValid());
@@ -8206,6 +8266,7 @@ private slots:
         session.answerSaveOverwrite(asked.at(1).at(0).toInt(), true);
         QTRY_COMPARE(asked.size(), 3);
         QCOMPARE(bytes(changed), later);
+        QVERIFY(QDir(trash_.path()).isEmpty());
         session.answerSaveOverwrite(asked.at(2).at(0).toInt(), true);
         QTRY_COMPARE(ended.size(), 2);
         QVERIFY2(ended.at(1).at(0).toBool(), qPrintable(session.lastError()));
@@ -8214,6 +8275,10 @@ private slots:
         QCOMPARE(edi::load_project(place.toStdString()).metadata.title, std::string("Mine"));
         QVERIFY2(session.save(), qPrintable(session.lastError()));
         QCOMPARE(asked.size(), 3);
+        // The file that was found in the archive's place is in the trash, once: edi's own is not.
+        const QStringList trashed = QDir(trash_.path()).entryList(QDir::Files);
+        QCOMPARE(trashed.size(), archive ? 1 : 0);
+        if (archive) QCOMPARE(bytes(trash_.filePath(trashed.first())), later);
     }
 
     // A file where the project's folder was, or a folder where its archive was: the save says so and ends, without a
