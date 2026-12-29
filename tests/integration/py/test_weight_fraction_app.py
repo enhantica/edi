@@ -208,8 +208,15 @@ def check_fraction_text(observed):
     )
     unavailable_display = ['', 14, False, 5]
     unavailable = [
-        '', '', '', False, 'linked_structure.weight_fraction',
-        unavailable_display, unavailable_display, unavailable_display, '',
+        '',
+        '',
+        '',
+        False,
+        'linked_structure.weight_fraction',
+        unavailable_display,
+        unavailable_display,
+        unavailable_display,
+        '',
     ]
     assert missing == disabled == unavailable, (
         'Other unavailable fractions stay empty and offer no value popup'
