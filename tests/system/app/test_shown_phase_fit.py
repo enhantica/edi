@@ -34,6 +34,11 @@ TERMINAL_EDITS = (TERMINAL_SCALE, TERMINAL_SITE)
 SOLVERS = 'testAppObjects.solverCalls()'
 CHAT = 'testAppObjects.shownFitChat()'
 FIT = values.FIT
+PROJECT_RELEASED = (
+    '!Session.project.undoBlocked && !Session.project.calculating && '
+    '!Session.project.fit.running && !Session.assistant.canCancel && '
+    '!testAppObjects.solverActive()'
+)
 
 
 app_source = values.expected_app_source
@@ -94,8 +99,10 @@ def phase_watch(mode=''):
         '    fit.clicked.connect',
         f'    const mode = {json.dumps(mode)};\n'
         f'    const terminalScale = {json.dumps(TERMINAL_SCALE)};\n'
+        f"    watch.record = () => snapshot('settled', {{"
+        f'solverCount: testAppObjects.solverCalls().length, '
+        f'projectReleased: Session.project === project && ({PROJECT_RELEASED})}});\n'
         """
-    watch.record = () => snapshot('settled', {solverCount: testAppObjects.solverCalls().length});
     const arm = () => {
         if (pressed !== fit.objectName || watch.phase) return;
         const input = testAppObjects.pendingFit();
@@ -158,11 +165,13 @@ def settled_trace(actor):
     return values.read_trace(actor)
 
 
-def finish(actor, folder):
+def finish(actor, folder, *, wait_for_release=False):
     outcome = shown.settle(actor)
     shown.await_playback(
         actor, lambda host: host.command('messages_probe')['ui']['state'] == 'idle'
     )
+    if wait_for_release:
+        shown.await_playback(actor, lambda host: native.qml(host, PROJECT_RELEASED))
     trace = settled_trace(actor)
     solvers = native.qml(actor, SOLVERS)
     chat = native.qml(actor, CHAT)
@@ -579,9 +588,8 @@ def test_finished_scale_fit_keeps_its_rows_when_stop_interrupts_scale_edits(tmp_
     with shown.shown_fit(tmp_path, project, None) as actor:
         prepare(actor, app_source, givens, banks=BANKS, mode='hold')
         reach_phase_boundary(actor, 'testAppObjects.solverHeld()')
-        scales = [path for path in givens['subset'] if path.endswith('.scale')]
         guard = f"""JSON.stringify((() => {{
-            const scales = {json.dumps(scales)};
+            const scales = {json.dumps(BEER_SCALES)};
             const watch = testAppObjects.snapshot().find(
                 o => o.objectName === 'shownFitValuesObserver');
             if (!watch?.published || !Session.assistant.canCancel) return null;
@@ -597,15 +605,13 @@ def test_finished_scale_fit_keeps_its_rows_when_stop_interrupts_scale_edits(tmp_
             const now = testAppObjects.fitValues();
             const written = pending.filter(path => now[path] === result.result[path]);
             const later = pending.filter(path => now[path] === press.values[path]);
-            if (!written.length || !later.length) return null;
-            if (written.length + later.length !== pending.length) return null;
+            if (written.length !== 1 || later.length !== 3) return null;
             const shown = watch.log.slice(undo + 1).some(e => e.fields?.some(field =>
                 written.includes(field.path) && field.number !== null &&
                 Math.abs(field.number - now[field.path]) <=
                     1e-10 * Math.max(1, Math.abs(field.number))));
             if (!shown) return null;
-            return {{written, later, solverCount: press.solverCount,
-                     callsAtStop: testAppObjects.solverCalls().length}};
+            return {{written, later, projectHeld: !!Session.project.undoBlocked}};
         }})())"""
         name = 'assistant.stopVisibleAction'
         try:
@@ -627,9 +633,7 @@ def test_finished_scale_fit_keeps_its_rows_when_stop_interrupts_scale_edits(tmp_
         shown.await_playback(
             actor, lambda host: host.command('messages_probe')['ui']['state'] == 'idle'
         )
-        shown.await_playback(
-            actor, lambda host: native.qml(host, '!testAppObjects.solverActive()')
-        )
+        shown.await_playback(actor, lambda host: native.qml(host, PROJECT_RELEASED))
         trace = settled_trace(actor)
         outcome = shown.playback_reply(actor)
         chat = native.qml(actor, CHAT)
@@ -644,9 +648,6 @@ def test_finished_scale_fit_keeps_its_rows_when_stop_interrupts_scale_edits(tmp_
             }),
             encoding='utf-8',
         )
-    assert receipt['written'] and receipt['later'] and len(delivered_fits(trace)) == 1, (
-        'The original Stop must land after a visible scale edit and before another edit or Fit'
-    )
     assert_stopped_phase_fit(trace, solvers, chat, receipt)
 
 
@@ -654,10 +655,22 @@ def assert_stopped_phase_fit(trace, solvers, chat, receipt):
     phase = phase_press(trace)
     assert phase is not None, 'The stopped request must contain the delivered phase Fit'
     heading = fit_heading(trace, phase, len(trace))
-    assert trace[phase - 1]['solverCount'] == receipt['solverCount'], (
-        'The retained rows must refer to the solver of the delivered scale Fit'
+    assert (
+        len(receipt['written']) == 1
+        and len(receipt['later']) == 3
+        and set(receipt['written']) | set(receipt['later']) == set(BEER_SCALES)
+    ), 'Stop must land after exactly one authored scale write with the other three pending'
+    assert (
+        [i for i, row in enumerate(trace) if row.get('control') == FIT] == [phase - 1]
+        and len(delivered_fits(trace)) == 1
+        and trace[phase - 1]['input']['kind'] == 'scales'
+        and trace[phase - 1]['solverCount'] == 0
+        and len(solvers) == trace[-1]['solverCount'] == 1
+    ), 'Only the one clicked scale solver may run up to project release after Stop'
+    assert receipt['projectHeld'] and trace[-1]['projectReleased'], (
+        'The stopped sequence must release the same project it held at the Stop press'
     )
-    measured = solvers[receipt['solverCount']]
+    measured = solvers[0]
     assert measured['descent'] and measured['chi_square'] is not None, (
         'The observed scale Fit must carry a measured trial chi-square'
     )
@@ -671,6 +684,17 @@ def assert_stopped_phase_fit(trace, solvers, chat, receipt):
     score = f'{measured["chi_square"]:.2f}'
     rwp = f'{100 * measured["rwp"]:.2f}'
     row = table[0]
+    assert (
+        any(
+            card['type'] == 'fitSequenceReport'
+            and card['report_tables'].startswith('Auto fit was stopped before its end.\n')
+            and table_steps([card]) == table
+            for card in chat
+        )
+        and captions[0][2].partition(' (')[2].startswith('rejected:')
+        and row[-1].startswith('rejected:')
+        and re.fullmatch(r'0 of \d+', row[1])
+    ), 'The chat and report must show a discarded scale trial in a stopped Auto fit'
     assert (
         re.findall(r'\d+\.\d+', captions[0][2].partition(' (')[0])[-1:] == [score]
         and re.findall(r'\d+\.\d+', row[2])[-1:] == [score]
@@ -777,15 +801,19 @@ def assert_refusal_row(trace, start, stop, chat, fit, ordinal, bank='joint'):
         and row[0] == title
         and 'the fit could not run' in row[-1]
     ), f'The refusal must be attached to its own scale Fit: {title}'
+    if bank == TERMINAL_BANK:
+        assert (
+            re.match(r'(?:rejected|refused|undone):', caption.rpartition(' (')[2])
+            and re.match(r'(?:rejected|refused|undone):', row[-1])
+            and (row[1] == '—' or re.fullmatch(r'0 of \d+', row[1]))
+        ), 'The visible terminal scale Fit must be refused or undone with no kept terms'
 
 
 def test_terminal_scale_refusal_undo_restores_the_actual_click(tmp_path, app_source):
     project = values.unchecked_project(tmp_path, 'sc-neut-cwl_cosio-heidi')
     with shown.shown_fit(tmp_path, project, None) as actor:
         prepare(actor, app_source, {'subset': TERMINAL_EDITS}, mode='terminal-refusal')
-        trace, solvers, chat, report = finish(actor, tmp_path)
-        actor.until(lambda row: not row['ui']['project']['calculating'])
-        trace = settled_trace(actor)
+        trace, solvers, chat, report = finish(actor, tmp_path, wait_for_release=True)
     marked = phase_press(trace)
     assert marked is not None and trace[marked]['armed'], (
         f'Reach the independent second-attempt scale Fit on {TERMINAL_BANK}'
@@ -797,10 +825,7 @@ def test_terminal_scale_refusal_undo_restores_the_actual_click(tmp_path, app_sou
         and TERMINAL_SCALE in press['input']['free']
         and solvers[press['solverCount']]['fault'] == 'refusal'
     ), 'The engine must refuse the authored independent scale Fit after its delivered click'
-    assert len([row for row in trace[marked:] if row['kind'] == 'fit' and row['pointer']]) == 1, (
-        'The refusal must be the last Fit so its Undo has no following Fit target'
-    )
-    presses = [i for i, row in enumerate(trace[:marked]) if row.get('control') == FIT]
+    presses = assert_terminal_fit_inventory(trace, solvers, chat, report)
     assert len(presses) == 3 and presses[-1] == marked - 1, (
         'The third HEiDi Fit must be the refused scale Fit after the first group result'
     )
@@ -817,11 +842,39 @@ def test_terminal_scale_refusal_undo_restores_the_actual_click(tmp_path, app_sou
         marked,
         len(trace),
         chat,
-        report['fits'][-1],
-        len(report['fits']) - 1,
+        report['fits'][2],
+        2,
         bank=TERMINAL_BANK,
     )
     assert_terminal_undo(trace, marked, press, kept)
+
+
+def assert_terminal_fit_inventory(trace, solvers, chat, report):
+    presses = [i for i, row in enumerate(trace) if row.get('control') == FIT]
+    assert (
+        len(presses) == len(solvers) == trace[-1]['solverCount'] == 3
+        and trace[-1]['projectReleased']
+        and [trace[i]['solverCount'] for i in presses] == [0, 1, 2]
+    ), 'Exactly the three clicked solvers may run through terminal project release'
+    assert_measured_fit_count(trace, solvers, chat, report)
+    headings = []
+    for ordinal, (start, stop) in enumerate(pairwise([*presses, len(trace)])):
+        clicks = [i for i in delivered_fits(trace) if start < i < stop]
+        results = [row['solverCount'] for row in trace[start:stop] if row['kind'] == 'fit-result']
+        fit = report['fits'][ordinal]
+        assert (
+            len(clicks) == 1
+            and results == [ordinal + 1]
+            and fit['stage'] == trace[start]['input']['stage']
+            and fit['iterations'] == solvers[ordinal]['iterations']
+        ), f'Terminal Fit {ordinal + 1} must own its delivered click, solver result and report row'
+        headings.append(fit_heading(trace, start, stop, bank=TERMINAL_BANK))
+    assert (
+        [row['caption'].partition(' (')[0].partition(' · χ² ')[0] for row in texts(chat)]
+        == [row[0] for row in table_steps(chat)]
+        == headings
+    ), 'The three delivered terminal-case Fits must have their own ordered chat and report titles'
+    return presses
 
 
 def assert_terminal_undo(trace, marked, press, kept):
