@@ -24,6 +24,7 @@
 #include <QTimer>
 #include <QtTest/QtTest>
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <filesystem>
@@ -1166,6 +1167,166 @@ private slots:
 
     // A shown standard fit closed while one of its stages runs: the stage is stopped and the sequence closes when it
     // ends, so the next Fit is the user's own, never the sequence's next stage; nothing is told of that stage.
+    void savingAPartialFitKeepsOnlyTheEarlierCsvPair_data() {
+        QTest::addColumn<bool>("joint");
+        QTest::addColumn<bool>("mid_fit");
+        QTest::addColumn<bool>("earlier_fit");
+        for (const bool joint : {false, true})
+            for (const bool mid_fit : {false, true})
+                for (const bool earlier_fit : {false, true})
+                    QTest::newRow(qPrintable(QStringLiteral("%1-%2-%3")
+                                      .arg(joint ? "joint" : "single", mid_fit ? "mid-fit" : "finishing",
+                                           earlier_fit ? "earlier-pair" : "no-pair")))
+                        << joint << mid_fit << earlier_fit;
+    }
+
+    void savingAPartialFitKeepsOnlyTheEarlierCsvPair() {
+        QFETCH(bool, joint);
+        QFETCH(bool, mid_fit);
+        QFETCH(bool, earlier_fit);
+        QTemporaryDir source, copies;
+        QVERIFY(source.isValid() && copies.isValid());
+        const auto example = joint ? QStringLiteral("pd-neut-tof_ferrite-austenite-beer_joint")
+                                   : QStringLiteral("pd-neut-cwl_lbco-hrpt");
+        QVERIFY(!exampleCopy(source, example).isEmpty());
+        const std::array<QString, 2> names{QStringLiteral("analysis/results.csv"),
+                                          QStringLiteral("analysis/results_experiments.csv")};
+        const auto result_pair = [&names](const QString& path) {
+            std::array<std::optional<QByteArray>, 2> files;
+            for (std::size_t i = 0; i < names.size(); ++i) {
+                QFile file(QDir(path).filePath(names[i]));
+                if (file.exists()) files[i] = file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
+            }
+            return files;
+        };
+        auto authored = edi::load_project(source.path().toStdString());
+        edi::clear_fit_result(authored);
+        authored.fitting_mode = joint ? "joint" : "single";
+        authored.minimizer_type = "crysta";
+        for (const auto& slot : edi::named_slots(authored)) slot.parameter->free = false;
+        for (const auto& bank : authored.experiments) {
+            auto& scale = bank->linked_structures.front()->scale;
+            scale.value = 1.15 * scale.value.get();
+            scale.free = true;
+        }
+        edi::save_project(authored, source.path().toStdString());
+        for (const auto& name : names) {
+            QFile old(source.filePath(name));
+            QVERIFY(!old.exists() || old.remove());
+        }
+
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(source.path())), qPrintable(session.lastError()));
+        auto& project = *session.project();
+        auto* fit = project.fit();
+        const auto ready = [&] { return project.readyForEdit() && !project.calculating() && !fit->running() && !fit->finishing(); };
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 60000);
+        const auto gate = std::make_shared<WidthCheckGate>();
+        const auto stop_poll = std::make_shared<std::atomic<int>>(0);
+        int published_iterations = 0;
+        if (mid_fit) {
+            // Install the seam before either fit. Both fits must use the same job and session.
+            edi::FitJob::Hooks hooks;
+            hooks.started = [fit](const auto& preamble) { fit->started(preamble); };
+            hooks.iterated = [&](const auto& iterate) { ++published_iterations; fit->iterated(iterate); };
+            hooks.finished = [fit](const auto& report) { fit->ended(report); };
+            hooks.finishing = [fit] { fit->startFitStep(FitViewModel::FitStep::Finishing); };
+            hooks.record_writing = [fit] { if (!std::exchange(fit->record_writing_, true)) ++fit->finishing_; };
+            hooks.record_written = [fit] { if (std::exchange(fit->record_writing_, false)) --fit->finishing_; };
+            fit->job_ = std::make_unique<edi::FitJob>(*project.assistantProject(), *project.worker_, std::move(hooks),
+                edi::FitJob::Seams{[gate, stop_poll](int poll) {
+                    if (poll == stop_poll->load()) gate->hold(edi::work::CancelToken{}, false);
+                }});
+        }
+        const auto release_on_failure = qScopeGuard([gate] { gate->release = true; });
+        QSignalSpy finished(fit, &FitViewModel::finished);
+        QSignalSpy saved(&session, &Session::localProjectSaved);
+        if (earlier_fit) {
+            fit->start();
+            QTRY_VERIFY_WITH_TIMEOUT(finished.count() == 1 && ready(), 120000);
+            const auto prior = edi::recorded_fit(project.project());
+            QVERIFY(prior.held() && prior.status != edi::FitStatus::CANCELLED && prior.status != edi::FitStatus::ERROR);
+            QVERIFY2(session.save(), qPrintable(session.lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(saved.count() == 1 && !project.saving() && ready(), 60000);
+            finished.clear();
+            saved.clear();
+        }
+        const auto before = result_pair(source.path());
+        for (const auto& file : before) {
+            QCOMPARE(file.has_value(), earlier_fit);
+            if (file) QVERIFY2(!file->isEmpty(), "The completed fit wrote both nonempty CSVs");
+        }
+
+        std::vector<ParameterItem*> scales;
+        ParameterItem* held_width = nullptr;
+        for (const auto& slot : edi::named_slots(*project.assistantProject())) {
+            if (slot.unique_name.ends_with(".scale") && slot.parameter->free.get())
+                scales.push_back(project.parameterNamed(QString::fromStdString(slot.unique_name)));
+            if (!held_width && (slot.unique_name.ends_with(".broad_gauss_w") || slot.unique_name.ends_with(".broad_gauss_sigma_0")))
+                held_width = project.parameterNamed(QString::fromStdString(slot.unique_name));
+        }
+        QCOMPARE(scales.size(), joint ? std::size_t{2} : std::size_t{1});
+        QVERIFY(held_width && held_width->value() > 0);
+        held_width->setValue(1.15 * held_width->value());
+        for (auto* scale : scales) {
+            QVERIFY(scale);
+            QTRY_VERIFY_WITH_TIMEOUT(ready(), 30000);
+            scale->setValue(1.3 * scale->value());
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 60000);
+        const auto values = [&] {
+            std::vector<double> result;
+            for (const auto* scale : scales) result.push_back(scale->value());
+            return result;
+        };
+        const auto starting_values = values();
+        published_iterations = 0;
+        if (mid_fit) {
+            // Locate a poll strictly after the first accepted step and before convergence on the same input.
+            auto copy = edi::snapshot_for_work(project.project()).project;
+            copy.path.clear();
+            copy.scan_data_root.clear();
+            int polls = 0, after_first = -1;
+            const auto iterated = [&](const edi::IterationRecord&) { if (after_first < 0) after_first = polls + 1; };
+            const auto polled = [&] { ++polls; return false; };
+            const edi::ScopedCores budget(edi::cores_budget_for_mode(joint ? "joint" : "single"));
+            const auto probe = joint ? copy.fit_joint(iterated, {}, polled) : copy.fit(iterated, {}, polled);
+            QVERIFY(probe.status != edi::FitStatus::ERROR && after_first > 0 && after_first <= polls);
+            *stop_poll = after_first;
+        } else {
+            QVERIFY2(holdWidthCheck(*fit->job_, gate, false), "The actual width check has a worker seam");
+        }
+
+        fit->start();
+        QTRY_VERIFY_WITH_TIMEOUT(gate->entered.load() || !fit->running(), 120000);
+        QVERIFY2(gate->entered && fit->running(), "The second fit reaches the requested Stop boundary");
+        if (mid_fit) QTRY_VERIFY_WITH_TIMEOUT(published_iterations > 0, 10000);
+        if (mid_fit) QVERIFY(fit->fit_step_ != FitViewModel::FitStep::Finishing);
+        else QTRY_VERIFY_WITH_TIMEOUT(fit->fit_step_ == FitViewModel::FitStep::Finishing, 10000);
+        fit->cancel();
+        gate->release = true;
+        QTRY_VERIFY_WITH_TIMEOUT(finished.count() == 1 && ready(), 120000);
+        QVERIFY(!gate->expired);
+        if (!mid_fit) QVERIFY(gate->cancelled_before_check);
+        QCOMPARE(edi::recorded_fit(project.project()).status, edi::FitStatus::CANCELLED);
+        QVERIFY2(values() != starting_values, "This Stop adopts the partial fit rather than taking nothing over");
+        QCOMPARE(result_pair(source.path()), before);
+
+        const QString copy = copies.filePath(QStringLiteral("saved"));
+        QVERIFY2(session.save(), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(saved.count() == 1 && !project.saving() && ready(), 60000);
+        const auto after_save = result_pair(source.path());
+        QVERIFY2(session.saveAs(QUrl::fromLocalFile(copy)), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(saved.count() == 2 && !project.saving() && ready(), 60000);
+        const auto after_save_as = result_pair(copy);
+        for (std::size_t i = 0; i < names.size(); ++i) {
+            QVERIFY2(after_save[i] == before[i], qPrintable(QStringLiteral("Save replaced or invented %1 for a partial fit").arg(names[i])));
+            QVERIFY2(after_save_as[i] == before[i], qPrintable(QStringLiteral("Save As replaced or invented %1 for a partial fit").arg(names[i])));
+        }
+        const auto reopened = edi::load_project(copy.toStdString());
+        QCOMPARE(edi::recorded_fit(reopened).status, edi::FitStatus::CANCELLED);
+    }
+
     void stagedSequenceClosedDuringAStageEndsWithIt() {
         QTemporaryDir copy;
         QVERIFY(!lbcoCopy(copy).isEmpty());
