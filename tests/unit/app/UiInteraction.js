@@ -550,6 +550,20 @@ function pointerAfterFrame(testCase, window, item, at = null) {
     return drawn;
 }
 
+function clickDrawn(testCase, window, item, button = Qt.LeftButton) {
+    testCase.tryVerify(() => {
+        scrollIntoView(item);
+        const point = visiblePointerPoint(window, item);
+        return point !== null && pointerCover(window, item, point) === "";
+    }, 3000, "The sidebar exposes the enabled, uncovered control: " + pointerName(item));
+    const point = pointerAfterFrame(testCase, window, item);
+    let delay = 0;
+    for (let parent = item.parent; parent; parent = parent.parent)
+        if (typeof parent.pressDelay === "number")
+            delay = Math.max(delay, parent.pressDelay + 1);
+    testCase.mouseClick(item, point.x, point.y, button, Qt.NoModifier, delay);
+}
+
 // Software-rendered CI presses at the first callback seeing the exposed target.
 // A threaded callback alone cannot identify the frame's captured item state.
 function pressFirstDrawn(testCase, window, target, reveal, name) {

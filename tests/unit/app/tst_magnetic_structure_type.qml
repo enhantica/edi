@@ -116,7 +116,7 @@ TestCase {
     }
     function openCellMenu(cell) {
         tryVerify(() => !Ui.moving(Ui.page(app)), 2000, "The Structure sidebar settles before opening the cell menu");
-        press(cell);
+        Ui.clickDrawn(test, app, cell);
         const menu = findChild(cell, cell.objectName + ".menu");
         verify(menu, "The current structure cell owns a menu: " + cell.objectName);
         tryCompare(menu, "opened", true, 2000, "The visible structure cell opens its own menu");
