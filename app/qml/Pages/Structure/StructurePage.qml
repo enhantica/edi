@@ -46,6 +46,9 @@ WorkflowPage {
         })
 
     pageName: "structure"
+    // The block the Text tab shows, and the one it asks back when an unapplied edit stays.
+    blockIndex: project ? project.currentStructureIndex : -1
+    onBlockActivated: index => project.currentStructureIndex = index
     // Its own main view: Structure, and Pattern disabled until there is one (the owner, 2026-11-14 item 5).
     pageView: Component {
         MainView {

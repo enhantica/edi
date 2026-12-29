@@ -13244,6 +13244,94 @@ private slots:
         QCOMPARE(points[1]->position.get(), from);
     }
 
+    // Another block chosen over an unapplied edit asks first. Cancel, and an Apply that is refused, come back to the
+    // block being edited: its row, its text and the edit.
+    void unappliedTextKeepsItsBlock_data() {
+        QTest::addColumn<bool>("structures");
+        QTest::addColumn<bool>("applied");
+        QTest::newRow("structure, Cancel") << true << false;
+        QTest::newRow("structure, refused Apply") << true << true;
+        QTest::newRow("experiment, Cancel") << false << false;
+        QTest::newRow("experiment, refused Apply") << false << true;
+    }
+    void unappliedTextKeepsItsBlock() {
+        QFETCH(bool, structures);
+        QFETCH(bool, applied);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY(session);
+        ProjectViewModel* project = twoBankProject(*session, root.path());
+        QVERIFY2(project, qPrintable(session->lastError()));
+        for (int made = 0; made < 2; ++made) {
+            QTRY_VERIFY2_WITH_TIMEOUT(project->readyForEdit(), qPrintable(project->editRefusal()), 30000);
+            QVERIFY2(project->createStructure(), qPrintable(project->lastError()));
+        }
+        QTRY_VERIFY2_WITH_TIMEOUT(project->readyForEdit(), qPrintable(project->editRefusal()), 30000);
+
+        const QVariantList loaders = window->property("pageLoaders").value<QJSValue>().toVariant().toList();
+        QCOMPARE(loaders.size(), 5);
+        auto* loader = qobject_cast<QQuickItem*>(loaders.at(structures ? 1 : 2).value<QObject*>());
+        QVERIFY(loader);
+        const auto inPage = [loader](const QString& wanted) -> QQuickItem* {
+            QList<QQuickItem*> items{loader};
+            while (!items.isEmpty()) {
+                QQuickItem* at = items.takeLast();
+                if (at->objectName() == wanted) return at;
+                items.append(at->childItems());
+            }
+            return nullptr;
+        };
+        QQuickItem* button = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((button = item_named(window, structures ? QStringLiteral("appBar.tab.structure")
+                                                                        : QStringLiteral("appBar.tab.experiment"))) && button->isEnabled(), 30000);
+        QVERIFY(QMetaObject::invokeMethod(button, "click"));
+        QTRY_VERIFY_WITH_TIMEOUT((button = inPage(QStringLiteral("sideBar.tab.text"))) && button->isEnabled(), 30000);
+        QVERIFY(QMetaObject::invokeMethod(button, "click"));
+        const auto row = [&] { return structures ? project->currentStructureIndex() : project->currentExperimentIndex(); };
+        const auto choose = [&](int index) {
+            if (structures) project->setCurrentStructureIndex(index);
+            else project->setCurrentExperimentIndex(index);
+        };
+        choose(1);
+        QQuickItem* editor = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((editor = inPage(QStringLiteral("text.view"))) && !editor->property("text").toString().isEmpty(), 30000);
+        QQuickItem* tab = editor;
+        while (tab && !tab->property("shownFile").isValid()) tab = tab->parentItem();
+        QVERIFY(tab);
+        const QString file = structures ? project->structureModels().at(1)->text()->file() : project->experimentModels().at(1)->text()->file();
+        QTRY_COMPARE_WITH_TIMEOUT(tab->property("shownFile").toString(), file, 30000);
+        QObject* question = nullptr;
+        for (QObject* each : tab->findChildren<QObject*>())
+            if (each->objectName() == QStringLiteral("text.discard")) question = each;
+        QVERIFY(question);
+
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 30000);
+        const QString edited = editor->property("text").toString() + QStringLiteral("\n_no_such.item 1\n");
+        editor->setProperty("text", edited);
+        QVERIFY(tab->property("dirty").toBool());
+        // Twice: the block come back to is known as the edited one again.
+        for (int again = 0; again < 2; ++again) {
+            choose(0);
+            QTRY_VERIFY_WITH_TIMEOUT(question->property("visible").toBool(), 30000);
+            QVERIFY(QMetaObject::invokeMethod(question, applied ? "applied" : "reject"));
+            QTRY_COMPARE_WITH_TIMEOUT(row(), 1, 5000);
+            QTRY_COMPARE_WITH_TIMEOUT(tab->property("shownFile").toString(), file, 5000);
+            QCOMPARE(editor->property("text").toString(), edited);
+            QVERIFY(tab->property("dirty").toBool());
+            QCOMPARE(tab->property("refusal").toString().isEmpty(), !applied);
+            QTRY_VERIFY_WITH_TIMEOUT(!question->property("visible").toBool(), 5000);
+        }
+    }
+
     // A page let go while it is still being built goes at once; a finished one only when the event loop gets to it, as
     // the click that replaced the project may have come from it.
     void unfinishedPageGoesBeforeTheNextProject() {

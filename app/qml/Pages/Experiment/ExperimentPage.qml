@@ -55,6 +55,9 @@ WorkflowPage {
     readonly property bool phaseRatiosOffered: project !== null && project.experiments.count > 1 && experiment !== null && experiment.linkedStructures !== null && experiment.linkedStructures.count > 1
 
     pageName: "experiment"
+    // The block the Text tab shows, and the one it asks back when an unapplied edit stays.
+    blockIndex: project ? project.currentExperimentIndex : -1
+    onBlockActivated: index => project.currentExperimentIndex = index
     // Its own main view: Pattern, and Stacked and Map with several datasets (the owner, 2026-11-14 item 5).
     pageView: Component {
         MainView {
