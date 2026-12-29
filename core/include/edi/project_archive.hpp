@@ -127,9 +127,11 @@ std::shared_ptr<const ProjectFiles> write_project_archive_fresh(const std::strin
                                  const std::string& source = {});
 /// The archive over the file at `archive` that `seen` (read_project_files) was read from when the user confirmed it.
 /// What was written, for accept_project_files. NameTakenError, with nothing replaced, when that file changed since or is
-/// gone, a link is there, or a stopped save keeps its project beside it.
+/// gone, a link is there, or a stopped save keeps its project beside it. The earlier file stays as `kept`, a free name
+/// beside it: a second name of the same file, or a copy where the disk has none; without it nothing is replaced.
 std::shared_ptr<const ProjectFiles> write_project_archive_over(const std::string& directory, const std::string& archive,
-                                                               const Project& project, const ProjectFiles& seen);
+                                                               const Project& project, const ProjectFiles& seen,
+                                                               const std::string& kept);
 /// Publish a child of an existing recorded temporary root atomically to a fresh
 /// final name. Refuses any final collision; owns no user destination reservation.
 void publish_fresh_project_path(const std::string& staged, const std::string& target);

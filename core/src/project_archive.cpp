@@ -705,11 +705,12 @@ void flush_name(const fs::path& target) {
 }  // namespace
 
 // `source`: the project's own folder or archive, whose permissions an archive at a new name takes (ADR-0137).
-// `seen`: the file to replace as the user confirmed it; one that differs right before the rename stays.
+// `seen`: the file to replace as the user confirmed it; one that differs right before the rename stays. It keeps the
+// name `kept`, made before that look: the file looked at is the one that stays.
 // What was written, read before anyone else can reach it, for a fresh archive and one over `seen`.
 static std::shared_ptr<const ProjectFiles> write_project_archive_impl(const std::string& directory, const std::string& archive,bool replace,
                                        const Project* project = nullptr, const std::string& source = {},
-                                       const ProjectFiles* seen = nullptr) {
+                                       const ProjectFiles* seen = nullptr, const std::string& kept = {}) {
     const fs::path folder = fs::weakly_canonical(fs::path(directory));
     const fs::path requested=fs::path(archive);
     const fs::path target=replace?fs::weakly_canonical(requested)
@@ -785,16 +786,27 @@ static std::shared_ptr<const ProjectFiles> write_project_archive_impl(const std:
         return written;
     }
     std::shared_ptr<void> archive_lock;
+    std::error_code error;
     if (seen != nullptr) {
         archive_lock = lock_project(target.string());
+        fs::create_hard_link(target, kept, error);
+        if (error && error != std::errc::file_exists) {
+            if (fs::copy_file(target, kept, error)) flush_draft(kept, archive);
+            else if (std::error_code ignored; error != std::errc::file_exists) fs::remove(kept, ignored);
+        }
+        if (error == std::errc::no_such_file_or_directory)
+            throw detail::NameTakenError(archive + " is gone after it was chosen to be replaced");
+        if (error) throw IoError("cannot keep the earlier " + archive + " as " + kept + ": nothing was replaced");
         if (target.string() != seen->place || !fs::is_regular_file(fs::symlink_status(requested)) ||
             stopped_save_beside(target.string(), true) ||
-            read_project_files(target.string())->digests != seen->digests)
+            read_project_files(target.string())->digests != seen->digests) {
+            fs::remove(kept, error);
             throw detail::NameTakenError(archive + " changed after it was chosen to be replaced");
+        }
     }
-    std::error_code error;
     fs::rename(staged, target, error);
     if (error) {
+        if (seen != nullptr) fs::remove(kept, error);
         fs::remove(staged, error);
         throw IoError("cannot write " + archive);
     }
@@ -816,8 +828,9 @@ std::shared_ptr<const ProjectFiles> detail::write_project_archive_fresh(const st
     return write_project_archive_impl(directory, archive, false, &project, source);
 }
 std::shared_ptr<const ProjectFiles> detail::write_project_archive_over(const std::string& directory, const std::string& archive,
-                                                                      const Project& project, const ProjectFiles& seen) {
-    return write_project_archive_impl(directory, archive, true, &project, {}, &seen);
+                                                                      const Project& project, const ProjectFiles& seen,
+                                                                      const std::string& kept) {
+    return write_project_archive_impl(directory, archive, true, &project, {}, &seen, kept);
 }
 
 namespace {
@@ -1212,11 +1225,8 @@ std::string files_beside_project(const std::string& folder) {
     return found == made().beside.end() ? std::string{} : first_names(found->second);
 }
 
-// The names in a .zip's list of members; none for anything else.
-static std::vector<std::string> zip_members(std::string_view zip) {
-    Reader reader;
-    if (zip.empty() || !mz_zip_reader_init_mem(&reader.zip, zip.data(), zip.size(), 0)) return {};
-    reader.open = true;
+// The names in a .zip's list of members.
+static std::vector<std::string> zip_members(Reader& reader) {
     std::vector<std::string> names;
     for (mz_uint index = 0; index < mz_zip_reader_get_num_files(&reader.zip); ++index) {
         mz_zip_archive_file_stat entry{};
@@ -1237,8 +1247,20 @@ bool holds_project(const std::string& path) {
                     throw std::invalid_argument("listed");  // the list is all that is asked for
                 },
                 {});
-        } else if (const std::optional<std::string> bytes = detail::whole_file(path)) {
-            names = zip_members(*bytes);
+        } else {
+            // Only the list at the end is read, and no list of more than 64 MiB.
+            std::ifstream in(path, std::ios::binary);
+            Reader reader;
+            reader.zip.m_pIO_opaque = &in;
+            reader.zip.m_pRead = [](void* file, mz_uint64 at, void* to, std::size_t size) -> std::size_t {
+                auto& from = *static_cast<std::ifstream*>(file);
+                from.clear();
+                if (size > (std::size_t{64} << 20U) || !from.seekg(static_cast<std::streamoff>(at))) return 0;
+                from.read(static_cast<char*>(to), static_cast<std::streamsize>(size));
+                return static_cast<std::size_t>(from.gcount());
+            };
+            reader.open = mz_zip_reader_init(&reader.zip, fs::file_size(path), 0) != 0;
+            if (reader.open) names = zip_members(reader);
         }
     } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): a file that cannot be read has no names
     }
@@ -1251,9 +1273,12 @@ bool holds_project(const std::string& path) {
 }
 
 std::string files_beside_project_in(std::string_view zip) {
+    Reader reader;
+    if (zip.empty() || !mz_zip_reader_init_mem(&reader.zip, zip.data(), zip.size(), 0)) return {};
+    reader.open = true;
     bool in_folder = false;
     std::vector<std::string> names;
-    for (std::string& name : zip_members(zip)) {
+    for (std::string& name : zip_members(reader)) {
         if (name == "project.edi") return {};
         const std::size_t cut = name.find('/');
         if (cut != std::string::npos) in_folder = in_folder || name.substr(cut) == "/project.edi";
