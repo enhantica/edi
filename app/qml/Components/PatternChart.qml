@@ -813,7 +813,7 @@ Item {
         LineSeries {
             id: calculatedBarsTop
             objectName: "chart.series.calc.bars.top"
-            color: chart.singleCrystal && controller.thinBars ? chart.structureColor : controller.calculatedColor
+            color: controller.calculatedBarColor
             width: 1
         }
     }

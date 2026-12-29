@@ -78,6 +78,7 @@
 #include "fit_view_model.hpp"
 #include "parameter_item.hpp"
 #include "parameter_table_model.hpp"
+#include "pattern_chart_controller.hpp"
 #include "online_fetch.hpp"
 #include "online_search.hpp"
 #include "online_sources.hpp"
@@ -1439,6 +1440,32 @@ private slots:
                 QTRY_VERIFY2(keys() == all && rows().at(place)->property("hidden").toBool() == hidden, qPrintable(all.at(place)));
             }
         QCOMPARE(chart->property("zoom"), zoom);
+        if (comparison) return;
+        // The calculated entry has the colour its reflections are drawn in: the structure's as thin lines.
+        const QVariant style = preferences->property("singleCrystalMeasuredStyle"), lines = preferences->property("singleCrystalThinBars");
+        const auto drawn_again = qScopeGuard([&] {
+            preferences->setProperty("singleCrystalMeasuredStyle", style);
+            preferences->setProperty("singleCrystalThinBars", lines);
+        });
+        preferences->setProperty("singleCrystalMeasuredStyle", QStringLiteral("bars"));
+        QList<QColor> colours;
+        for (const bool thin : {false, true}) {
+            preferences->setProperty("singleCrystalThinBars", thin);
+            auto* controller = window->findChild<PatternChartController*>();
+            QVERIFY(controller);
+            QTRY_COMPARE(controller->measuredStyle(), QStringLiteral("bars"));
+            QTRY_COMPARE(controller->thinBars(), thin);
+            QTest::qWait(100);
+            auto* outline = window->findChild<QObject*>(QStringLiteral("chart.series.calc.bars.top"));
+            QVERIFY(outline);
+            colours.append(outline->property("color").value<QColor>());
+            const QList<QQuickItem*> shown_rows = rows();
+            const auto calculated = std::ranges::find_if(shown_rows, [](QQuickItem* row) { return row->property("key").toString() == QLatin1String("calc"); });
+            QVERIFY2(calculated != shown_rows.end(), qPrintable(keys().join(u' ')));
+            QCOMPARE((*calculated)->property("color").value<QColor>().name(), colours.last().name());
+            QCOMPARE(QColor((*calculated)->property("labelColors").toStringList().constFirst()).name(), colours.last().name());
+        }
+        QVERIFY(colours.first() != colours.last());
     }
 
     // The single-crystal table's two actions, a title that sorts and the Fit icon that leaves a reflection out: neither works
