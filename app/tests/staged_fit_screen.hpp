@@ -80,6 +80,7 @@ inline StagedFitScreen play_staged_fit(edi::Project& live, const edi::FitSequenc
     std::map<std::string, double> scales, clicked;  // where the last fit of the scales alone ended, and what it was clicked with
     const auto scale = [](const std::string& path) { return path.find("linked_structures[") != std::string::npos && path.ends_with(".scale"); };
     bool boxes = false, from_scales = false, scales_shown = false;
+    std::string before;  // the group of the fit before this one
     int steps = 0, set = 0;
     while (!job.sequence_finished()) {
         if (++steps > 20) {
@@ -111,8 +112,10 @@ inline StagedFitScreen play_staged_fit(edi::Project& live, const edi::FitSequenc
             continue;
         }
         const std::string fit = "fit " + std::to_string(screen.fits + 1) + ", " + inputs->name + " " + inputs->kind;
-        // The fit right after it, and the one fit of everything again from the start.
-        const bool takes = inputs->kind == "first" && (from_scales || (inputs->part == 2 && inputs->name == "everything"));
+        // The fit right after it, and the first one of a second attempt: that of everything, or with ticked boxes, where the
+        // first attempt was a fit of everything ticked, that of the scales.
+        const bool takes = inputs->kind == "first" && (from_scales || (inputs->part == 2 && inputs->name == "everything") ||
+                                                       (inputs->name == "structure.scale" && before == "first_fit"));
         // The scales' own fit before a second attempt is made from the project's start.
         const bool again = inputs->kind == "scales";
         if (const auto values = job.sequence_values(); !values.empty()) {
@@ -160,6 +163,7 @@ inline StagedFitScreen play_staged_fit(edi::Project& live, const edi::FitSequenc
         } else ++screen.unseen;
         (void)job.show_sequence_stage(nullptr);
         from_scales = scales_shown = inputs->kind == "scales";
+        before = inputs->name;
         if (from_scales) {
             scales.clear();
             clicked = shown;
