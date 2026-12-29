@@ -22,8 +22,8 @@ QtObject {
     }
 
     // The font size at which `text`, as it is, fits `room`: the popup's read-only fields, which are sized to their
-    // number and shrink it only as a last resort, and a table cell's value with its uncertainty in brackets, which has no
-    // shorter form. No other table cell shrinks its font (rowValue). `metrics` has the full size.
+    // number and shrink it only as a last resort. A table cell never shrinks its font (rowValue). `metrics` has the
+    // full size.
     function fittedPixelSize(text, room, metrics) {
         const pixels = metrics.font.pixelSize;
         const width = renderedWidth(text, metrics);
@@ -87,7 +87,8 @@ QtObject {
     // stays 563); a power of ten only where the plain form does not fit. The font never shrinks: the rows wrap before
     // that (AppSizes.fieldColumns), and a table cell clips what cannot be shortened, the hover text keeping every digit.
     // `item` is the parameter the text stands for, or the number itself; a unit sign after the digits (°, %) stays. A
-    // number written with a power of ten (1.2345×10⁻⁶) loses digits in that form, down to two.
+    // number written with a power of ten (1.2345×10⁻⁶) loses digits in that form, down to two. A value with its
+    // uncertainty in brackets first loses the brackets, its own digits being those the uncertainty leaves it.
     function rowValue(item, popup, room, metrics) {
         const value = item === null ? NaN : typeof item === "number" ? item : Number(item.value);
         const sign = /( ?[%°])$/.exec(popup);
@@ -96,6 +97,9 @@ QtObject {
             const fitted = rowValue(value, digits, room - renderedWidth(sign[1], metrics), metrics);
             return fitted + sign[1];
         }
+        const bracketed = /^([^(]*)\([^)]*\)(.*)$/.exec(popup);
+        if (bracketed !== null)
+            return room <= 0 || metrics.advanceWidth(popup) <= room + 0.01 ? popup : rowValue(value, bracketed[1] + bracketed[2], room, metrics);
         const written = /^[-+]?[0-9]*\.?[0-9]+$/.test(popup);
         const exponential = /^[-+]?[0-9]*\.?[0-9]+(×10⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|[eE][-+]?[0-9]+)$/.test(popup);
         if (!isFinite(value) || value === 0 || !written && !exponential)

@@ -3730,16 +3730,59 @@ private slots:
             QCOMPARE(widths(), before);
         }
         cell("calib_d_to_tof_offset", 0)->setFocus(false);
-        // A table with too little room.
-        table->setWidth(430);
-        QTRY_VERIFY_WITH_TIMEOUT(widths() != before, 5000);
-        QTRY_VERIFY2_WITH_TIMEOUT(cut().isEmpty(), qPrintable(cut().join("; ")), 5000);
-        QCOMPARE(texts().value(0), QStringLiteral("-18000(5100)"));
-        QVERIFY(cell("broad_gauss_sigma_0", 0)->property("font").value<QFont>().pixelSize() < size);
-        // A free value without an uncertainty shows fewer digits first.
-        table->setWidth(300);
-        QTRY_VERIFY2_WITH_TIMEOUT(cut().isEmpty(), qPrintable(cut().join("; ")), 5000);
-        QVERIFY2(texts().value(6).startsWith(QStringLiteral("-377")), qPrintable(texts().value(6)));
+        // A table with too little room: each number in the first of its forms that fits, in the same font, the whole of it on
+        // hover and in the cell while it is edited. A power of ten is a form only where it is narrower: -1.8×10⁴ is not.
+        std::map<int, QStringList> forms{{0, {"-18000(5100)", "-18000"}},
+                                         {1, {"9300(1600)", "9300"}},
+                                         {2, {"-3700(1500)", "-3700"}},
+                                         {6, {"-3774.98", "-3775.0", "-3775"}}};
+        const auto wrong = [&] {
+            QStringList all;
+            for (const auto& [at, written] : forms) {
+                QQuickItem* one = cell(names.at(at % 3).toLatin1().constData(), at / 3);
+                if (one == nullptr) return QStringList{"no cell"};
+                const QFontMetricsF metrics(one->property("font").value<QFont>());
+                const double room = one->width() - one->property("leftPadding").toDouble() - one->property("rightPadding").toDouble();
+                const auto fits = std::ranges::find_if(written, [&](const QString& text) { return metrics.horizontalAdvance(text) <= room + 0.01; });
+                const QString due = fits != written.end() ? *fits : written.last();
+                const bool shorter = due != written.first();
+                if (one->property("text").toString() != due || one->property("font").value<QFont>().pixelSize() != size ||
+                    one->property("fullText").toString() != written.first() ||
+                    (shorter && !(one->property("shortened").toBool() && one->property("fullTextOnHover").toBool())))
+                    all.append(QStringLiteral("%1 for %2 in %3").arg(one->property("text").toString(), due).arg(room));
+            }
+            return all;
+        };
+        QSet<QString> met;
+        const auto narrowed = [&](std::initializer_list<int> sizes) {
+            for (const int width : sizes) {
+                const QList<double> last = widths();
+                table->setWidth(width);
+                QTRY_VERIFY_WITH_TIMEOUT(widths() != last, 5000);
+                QTRY_VERIFY2_WITH_TIMEOUT(wrong().isEmpty(), qPrintable(QStringLiteral("%1: %2").arg(width).arg(wrong().join("; "))), 5000);
+                for (const int at : {0, 2, 6}) met.insert(texts().value(at));
+            }
+        };
+        narrowed({520, 470, 430, 390, 350, 300});
+        if (QTest::currentTestFailed()) return;
+        QVERIFY2(met.contains("-18000") && met.contains("-3775"), qPrintable(QStringList(met.values()).join(", ")));
+        QQuickItem* narrow = cell("broad_gauss_sigma_0", 0);
+        narrow->forceActiveFocus();
+        QTRY_COMPARE(narrow->property("text").toString(), QStringLiteral("-18000(5100)"));
+        QCOMPARE(narrow->property("font").value<QFont>().pixelSize(), size);
+        narrow->setFocus(false);
+        QTRY_VERIFY2(wrong().isEmpty(), qPrintable(wrong().join("; ")));
+        // A small number, whose power of ten is narrower than its digits.
+        text = block->inputText();
+        text.replace(QStringLiteral("-3700(1500)"), QStringLiteral("0.00000012367(67)"));
+        QVERIFY(text.contains("0.00000012367(67)"));
+        QCOMPARE(session->project()->applyText(block->file(), block->withOutputs(text)), QString());
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 30000);
+        QTRY_COMPARE_WITH_TIMEOUT(cell("calib_d_to_tof_offset", 0)->property("fullText").toString(), QStringLiteral("0.00000012367(67)"), 20000);
+        forms[2] = {"0.00000012367(67)", "0.00000012367", "0.0000001237", "0.000000124", "0.00000012", "1.2×10⁻⁷"};
+        narrowed({350, 430, 520});
+        if (QTest::currentTestFailed()) return;
+        QVERIFY2(met.contains("1.2×10⁻⁷"), qPrintable(QStringList(met.values()).join(", ")));
     }
     // Every edit Undo cannot take back shows its question on screen, from the controls that start it: each line of the
     // Replace measured data menu, an experiment's minus button, and any other asker of the project.

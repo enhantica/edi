@@ -119,11 +119,9 @@ EaComponents.ListViewTextInput {
     // never a smaller font (NumberText.rowValue, in the refit; ADR-0017 §21); so does one a page wrote as text in a cell
     // that shows a value.
     readonly property bool fitted: !activeFocus && (numeric || showsNumber && NumberText.isNumber(shown))
-    // A parameter's value as text, as the file writes it: a number to its column. With its uncertainty in brackets it keeps
-    // both and is drawn smaller where it does not fit, as is one without that no shorter form fits (ADR-0103 T8).
+    // A parameter's value as text, as the file writes it, with its uncertainty in brackets: a number to its column.
     property bool parameterValue: false
-    readonly property bool keepsDigits: fitted && !numeric && (parameterValue || /\([0-9.]*\)$/.test(shown))
-    font.pixelSize: keepsDigits ? NumberText.fittedPixelSize(shown, room, metrics) : EaStyle.Sizes.fontPixelSize
+    font.pixelSize: EaStyle.Sizes.fontPixelSize
     // "text", "number" or "integer": what the cell accepts before anything reaches the model.
     property string accepts: "text"
     // Why the last commit was refused; empty once a commit takes or the value changes.
@@ -199,10 +197,10 @@ EaComponents.ListViewTextInput {
         onFontChanged: cell.refit()
     }
     // The base owns the ordinary popup (edi ADR-0076 point 6): a cut name whole, and a number as the file writes it,
-    // or in full, where the cell cannot be clicked into; a click into any other shows every digit.
+    // or in full, while the cell shows it shorter or cannot be clicked into.
     fullText: !numeric || (uid !== "" && !displayed) ? written : NumberText.plainFull(value)
     shortened: shown !== written || cut || overflows
-    fullTextOnHover: cut || readOnly
+    fullTextOnHover: cut || readOnly || shown !== written
     onValueChanged: ApplicationInfo.editorValueChanged(ApplicationInfo.TextCellEditor)
     // Qt emits editingFinished and then accepted for the SAME Return. Commit
     // only here: accepted keeps the base's visual feedback, and cannot acquire
