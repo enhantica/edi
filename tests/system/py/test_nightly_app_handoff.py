@@ -341,11 +341,12 @@ def test_qt_diagnostic_capture_preserves_the_child_status_and_valid_receipt(
     launches = []
 
     def launch_fixture(command, **kwargs):
-        if actor == 'single-crystal-views':
-            selector = command[-3]
-            launches.append(selector)
-            if selector.endswith(':timed-out'):
+        selector = command[-3]
+        launches.append(selector)
+        if selector.endswith(':timed-out'):
+            if actor == 'single-crystal-views':
                 raise subprocess.TimeoutExpired(command, kwargs['timeout'])
+            return launch([sys.executable, '-c', 'import time; time.sleep(10)'], **kwargs)
         return launch(
             [
                 sys.executable,
@@ -358,8 +359,18 @@ def test_qt_diagnostic_capture_preserves_the_child_status_and_valid_receipt(
 
     monkeypatch.setattr(subprocess, entry, launch_fixture)
     if actor == 'project-inventory':
-        monkeypatch.setattr(project_actor, 'project_cases_for_session', lambda _: ('fixture',))
-        result = project_actor.run_projects(object(), sys.executable, str(tmp_path))
+        cases = ('fixture:timed-out', 'fixture:completed')
+        monkeypatch.setattr(project_actor, 'project_cases_for_session', lambda _: cases)
+        start = project_actor.started
+        monkeypatch.setattr(
+            project_actor, 'started', lambda commands, envs, _limit, ended: (
+                start(commands, envs, 1, ended)
+            ),
+        )
+        with project_actor.run_projects(object(), sys.executable, str(tmp_path)) as running:
+            with pytest.raises(subprocess.TimeoutExpired):
+                project_actor.project_result(running[cases[0]])
+            result = project_actor.project_result(running[cases[1]])
     else:
         monkeypatch.setenv('EDI_APP_TEST_RUNNER', sys.executable)
         monkeypatch.delenv('EDI_SINGLE_CRYSTAL_FUNCTIONS', raising=False)

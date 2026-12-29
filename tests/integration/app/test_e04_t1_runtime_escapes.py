@@ -15,26 +15,11 @@ from tests.fixtures.e04_t1.project_actor import (
     assert_case_passed,
     is_verification,
     project_actor_case,
-    run_projects,
+    project_runner,
 )
 
 ROOT = Path(__file__).resolve().parents[3]
 APP_TESTS = ROOT / 'tests/unit/app'
-
-
-def runner():
-    override = os.environ.get('EDI_APP_TEST_RUNNER')
-    candidates = (
-        [Path(override)]
-        if override
-        else [
-            ROOT / 'build/app/app/edi_app_tests',
-            ROOT / 'build/app/edi_app_tests',
-        ]
-    )
-    binary = next((path for path in candidates if path.is_file()), None)
-    assert binary is not None, 'I3/I10: app-build must produce the Qt Quick Test runner'
-    return binary
 
 
 @pytest.fixture(scope='module')
@@ -42,7 +27,10 @@ def owner_amendment_run():
     # One real Qt host supplies all independently required boundary receipts.
     # Record its launch and GUI exercise once with the module-cost instrument.
     return subprocess.run(
-        [str(runner()), '-input', str(APP_TESTS / 'tst_e04_t1_amendments.qml'), '-o', '-,txt'],
+        [
+            str(project_runner()), '-input', str(APP_TESTS / 'tst_e04_t1_amendments.qml'),
+            '-o', '-,txt',
+        ],
         env={**os.environ, 'QT_QPA_PLATFORM': 'offscreen', 'QT_QUICK_BACKEND': 'software'},
         capture_output=True,
         text=True,
@@ -80,19 +68,6 @@ def test_owner_amendment_receipts_cover_every_original_gui_boundary(owner_amendm
     )
 
 
-@pytest.fixture(scope='module')
-def acceptance_reference():
-    # Pytest fixtures in the sibling projects module are not visible here.
-    return str(ROOT / 'tests/fixtures/e04_t1/reference')
-
-
-@pytest.fixture(scope='module')
-def existing_projects_run(acceptance_reference, request):
-    # Project receipts execute their own actors. The independent editing amendments
-    # remain required by their dedicated cases instead of every project-row consumer.
-    return run_projects(request.session, str(runner()), acceptance_reference)
-
-
 def test_existing_projects_open_and_populate_pages(existing_projects_run):
     for case in COMMON_CASES:
         assert_case_passed(existing_projects_run, case)
@@ -112,7 +87,7 @@ def test_runtime_escape_reaches_the_same_assertions(tmp_path, escape):
     shutil.copy(APP_TESTS / 'SignalContract.js', tmp_path / 'SignalContract.js')
     shutil.copy(APP_TESTS / 'escapes' / (escape + '.qml'), tmp_path / 'escapes/tst_escape.qml')
     run = subprocess.run(
-        [str(runner()), '-input', str(tmp_path / 'escapes'), '-o', '-,txt'],
+        [str(project_runner()), '-input', str(tmp_path / 'escapes'), '-o', '-,txt'],
         env={**os.environ, 'QT_QPA_PLATFORM': 'offscreen', 'QT_QUICK_BACKEND': 'software'},
         capture_output=True,
         text=True,

@@ -132,7 +132,7 @@ def test_unknown_consumers_keep_every_native_case():
 
 
 @pytest.mark.usefixtures('inventory')
-def test_shared_requests_deduplicate_without_losing_cases_or_inventory_order():
+def test_shared_requests_deduplicate_in_consumption_order():
     leaves = [
         item('test_existing_project_receipts_cover_every_registered_example', 'example', 'legacy'),
         item(
@@ -145,8 +145,8 @@ def test_shared_requests_deduplicate_without_losing_cases_or_inventory_order():
         ),
         item('unrelated', uses=False),
     ]
-    assert actor.project_cases_for_session(Record(items=leaves)) == (APP, RETAINED), (
-        'Shared fixtures execute the union of requested actors once in declared inventory order'
+    assert actor.project_cases_for_session(Record(items=leaves)) == (RETAINED, APP), (
+        'Shared fixtures start each requested actor once, in first-consumer order'
     )
 
 

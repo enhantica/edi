@@ -3,8 +3,8 @@
 import json
 import os
 import subprocess
-from contextlib import nullcontext
-from functools import cache
+import sys
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Lock
@@ -19,7 +19,7 @@ from tests.fixtures.example_catalogue.current_selection import (
 )
 from tests.fixtures.fast_chart_redraws.rendering import native_arguments
 from tests.fixtures.fast_chart_redraws.startup import split_renderer_reports
-from tests.fixtures.side_by_side import run_all
+from tests.fixtures.side_by_side import started
 from tools.data.build_collection import entries_of, export_scan
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -77,20 +77,19 @@ PROJECT_CASES = (
 )
 
 
-def project_cases_for_session(session):
-    """Leaf checks run their own actors, the shared check the common ones, any other test all.
-
-    All projects in one set-up take longer than a set-up may: each has its leaf check instead.
-    """
+def project_cases_for_item(item):
+    """Select the native receipts for one consuming test."""
+    if 'existing_projects_run' not in item.fixturenames:
+        return ()
+    if item.originalname == 'test_existing_projects_open_and_populate_pages':
+        return tuple(COMMON_CASES)
     leaves = {
         'test_each_registered_example_executes_in_the_production_host': ('example_id', 'app'),
         'test_verification_directory_executes_in_the_production_host': (
-            'example_id',
-            'verification',
+            'example_id', 'verification',
         ),
         'test_retained_fixture_directory_executes_in_the_production_host': (
-            'example_id',
-            'retained',
+            'example_id', 'retained',
         ),
         'test_existing_project_receipts_cover_every_registered_example': ('example', 'registered'),
         'test_verification_directory_receipt_retains_every_original_project': (
@@ -98,32 +97,35 @@ def project_cases_for_session(session):
             'verification',
         ),
     }
-    requested = set()
-    for item in session.items:
-        if 'existing_projects_run' not in item.fixturenames:
-            continue
-        if item.originalname == 'test_existing_projects_open_and_populate_pages':
-            requested.update(COMMON_CASES)
-            continue
-        specification = leaves.get(item.originalname)
-        if specification is None:
-            return tuple(PROJECT_CASES)
-        argument, kind = specification
-        identity = item.callspec.params[argument]
-        case = (
-            project_actor_case(identity)
-            if kind == 'registered'
-            else PREFIXES[kind] + ':' + identity
-        )
-        assert case in PROJECT_CASES, (
-            'A selected project actor must belong to the independently declared project inventory'
-        )
-        requested.add(case)
-    return (
-        tuple(case for case in PROJECT_CASES if case in requested)
-        if requested
-        else tuple(PROJECT_CASES)
+    specification = leaves.get(item.originalname)
+    if specification is None:
+        return tuple(PROJECT_CASES)
+    argument, kind = specification
+    identity = item.callspec.params[argument]
+    case = (
+        project_actor_case(identity) if kind == 'registered' else PREFIXES[kind] + ':' + identity
     )
+    assert case in PROJECT_CASES, (
+        'A selected project actor must belong to the independently declared project inventory'
+    )
+    return (case,)
+
+
+def project_cases_for_session(session):
+    """Schedule each receipt once, starting with the cases the next test needs."""
+    return tuple(dict.fromkeys(
+        case for item in session.items for case in project_cases_for_item(item)
+    )) or tuple(PROJECT_CASES)
+
+
+def project_runner():
+    override = os.environ.get('EDI_APP_TEST_RUNNER')
+    candidates = [Path(override)] if override else [
+        ROOT / 'build/app/app/edi_app_tests', ROOT / 'build/app/edi_app_tests',
+    ]
+    binary = next((path for path in candidates if path.is_file()), None)
+    assert binary is not None, 'I3/I10: app-build must produce the Qt Quick Test runner'
+    return binary
 
 
 def project_collection(destination, cases):
@@ -153,24 +155,30 @@ def project_collection(destination, cases):
     return destination
 
 
+@contextmanager
 def progress(session, cases):
     """Print each example, its seconds and how it ended, for the log of a cut job."""
     config = getattr(session, 'config', None)
     capture = config and config.pluginmanager.get_plugin('capturemanager')
     lock = Lock()
+    # Keep one live log stream while pytest starts and stops capture for each test.
+    with capture.global_and_fixture_disabled() if capture else nullcontext():
+        output = os.fdopen(os.dup(sys.stdout.fileno()), 'w', encoding='utf-8')
     # The first line starts below pytest's row of dots.
     begin = ['\n']
 
     def ended(number, seconds, how):
         name = cases[number].rsplit(':', 1)[-1]
-        # Pytest would hold the line back until the whole set-up is over.
-        with lock, capture.global_and_fixture_disabled() if capture else nullcontext():
-            print(f'{begin.pop() if begin else ""}{name} {seconds:.0f} s, {how}', flush=True)
+        with lock:
+            print(f'{begin.pop() if begin else ""}{name} {seconds:.0f} s, {how}',
+                  file=output, flush=True)
 
-    return ended
+    with output:
+        yield ended
 
 
-def _run_project_cases(binary, reference, cases, collection, ended):
+@contextmanager
+def _start_project_cases(binary, reference, cases, collection, ended):
     collection_url = collection.as_uri()
     environment = {
         **os.environ,
@@ -196,24 +204,13 @@ def _run_project_cases(binary, reference, cases, collection, ended):
         }
         for number in range(len(cases))
     ]
-    runs = run_all(commands, environments, 300, ended)
-    for case, run in zip(cases, runs, strict=True):
-        if isinstance(run, subprocess.TimeoutExpired):
-            return run
-        print(f'Project acceptance actor complete: {case}; status={run.returncode}', flush=True)
-    whole = subprocess.CompletedProcess(
-        args=[run.args for run in runs],
-        returncode=next((run.returncode for run in runs if run.returncode), 0),
-        stdout=''.join(run.stdout for run in runs),
-        stderr=''.join(run.stderr for run in runs),
-    )
-    whole.cases = dict(zip(cases, runs, strict=True))
-    return whole
+    with started(commands, environments, 300, ended) as futures:
+        yield dict(zip(cases, futures, strict=True))
 
 
 def assert_case_passed(whole, case):
     """The case ran and passed, its program ended well and it wrote no unexpected warning."""
-    run = whole.cases[case]
+    run = whole[case]
     name, _, identity = case.partition(':')
     assert f'PASS   : edi_app::E04T1ExistingProjects::{name}({identity})' in run.stdout, (
         f'{case} passes its population checks in the app: {run.stdout}{run.stderr}'
@@ -230,16 +227,22 @@ def assert_case_passed(whole, case):
     assert not diagnostics, f'Opening {case} writes no unexpected warning: {diagnostics}'
 
 
-@cache
-def _projects_result(session, binary, reference, cases):
+@contextmanager
+def run_projects(session, binary, reference):
+    """Keep the original parallel actors, and expose each result independently."""
+    cases = project_cases_for_session(session)
     binary = native_arguments([binary])[0]
     with TemporaryDirectory(prefix='edi-project-acceptance-') as scratch:
         collection = project_collection(Path(scratch), cases)
-        return _run_project_cases(binary, reference, cases, collection, progress(session, cases))
+        with progress(session, cases) as report_progress, _start_project_cases(
+            binary, reference, cases, collection, report_progress
+        ) as runs:
+            yield runs
 
 
-def run_projects(session, binary, reference):
-    result = _projects_result(session, binary, reference, project_cases_for_session(session))
+def project_result(future):
+    """Resolve just one actor, so another actor's timeout cannot fail this row."""
+    result = future.result()
     if isinstance(result, subprocess.TimeoutExpired):
         raise result
     return result
