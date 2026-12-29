@@ -454,7 +454,7 @@ private slots:
             in.close();
             for (const auto& [from, to] : changes) {
                 const std::size_t at = text.find(from);
-                if (at == std::string::npos) throw std::invalid_argument("no '" + from + "' in " + text);
+                if (at == std::string::npos) throw std::invalid_argument(std::string("no '").append(from).append("' in ").append(text));
                 text.replace(at, from.size(), to);
             }
             std::ofstream(copy + file) << text;
@@ -1473,8 +1473,8 @@ private slots:
         if (tabbed) {
             const double shift = table->property("contentX").toDouble() - table->property("originX").toDouble();
             QVERIFY(shift > 4);
-            for (double at = shift; at >= 0; at -= 4) {
-                table->setProperty("contentX", table->property("originX").toDouble() + at);
+            for (int step = 0; 4.0 * step <= shift; ++step) {
+                table->setProperty("contentX", table->property("originX").toDouble() + (shift - 4.0 * step));
                 QCOMPARE(cut(), QString());
             }
             table->setProperty("contentX", table->property("originX").toDouble());
@@ -1603,8 +1603,8 @@ private slots:
         const QList<double> kept{left(cells[0]), left(cells[1]), left(cells[2])};
         QSet<qsizetype> reached;
         const double last = table->property("rowsWidth").toDouble() - table->width();
-        for (double at = 0; at < last + 4; at += 4) {
-            table->setProperty("contentX", table->property("originX").toDouble() + std::min(at, last));
+        for (int step = 0; 4.0 * step < last + 4; ++step) {
+            table->setProperty("contentX", table->property("originX").toDouble() + std::min(4.0 * step, last));
             QTest::qWait(1);
             for (int pinned : {0, 1, 2}) QVERIFY2(std::abs(left(cells[pinned]) - kept[pinned]) < 0.5 && cells[pinned]->opacity() == 1, qPrintable(QStringLiteral("%1 at %2, kept at %3").arg(pinned).arg(left(cells[pinned])).arg(kept[pinned])));
             for (qsizetype column = 3; column < columns; ++column)
@@ -1618,7 +1618,7 @@ private slots:
     // The table and the fields made from the dictionary take a count from its type, not from how the number is written: a
     // ratio written 1 is 100 under its title's percent, beside one written 0.1432.
     void aGeneratedRatioWrittenWholeIsInPercent() {
-        const std::string text = "data_analysis\n\n_fit_result.success true\n_fit_result.iterations 17\n_fit_result.prof_wr_factor 1\n"
+        std::string text = "data_analysis\n\n_fit_result.success true\n_fit_result.iterations 17\n_fit_result.prof_wr_factor 1\n"
                                  "_fit_result.prof_r_factor 0.1432\n\nloop_\n_fit_result_bank.experiment_id\n_fit_result_bank.n_data_points\n"
                                  "_fit_result_bank.prof_r_factor\n_fit_result_bank.prof_wr_factor\n_fit_result_bank.chi_square\nfirst 1 1 0 8\nsecond 1234567 0.1432 -0 7.89\n";
         edi_app::BlockText block([&text] { return text; }, nullptr);
@@ -2798,15 +2798,16 @@ private slots:
         std::size_t clicks = 0;
         std::optional<std::size_t> refused;
         while (!run.finished()) {
-            const auto inputs = run.next_inputs();
-            QVERIFY(inputs);
-            const bool refuse = inputs->kind == "scales" && --which == 0;
+            const auto next = run.next_inputs();
+            QVERIFY(next);
+            const auto& inputs = present(next);
+            const bool refuse = inputs.kind == "scales" && --which == 0;
             edi::FitSequenceCallbacks callbacks;
             if (refuse) callbacks.on_iteration = [](const edi::IterationRecord&) { throw std::runtime_error("refused here"); };
             (void)run.run_fit(live, callbacks);
             if (refuse) {
                 refused = clicks;
-                const auto clicked = inputs->project;
+                const auto clicked = inputs.project;
                 QVERIFY(!run.trial());
                 QVERIFY(run.rejected());
                 const auto back = run.returns();
@@ -2820,9 +2821,10 @@ private slots:
         std::vector<edi::FitSequenceFit> fits;
         for (const auto& stage : run.report().stages) fits.insert(fits.end(), stage.fits.begin(), stage.fits.end());
         QCOMPARE(fits.size(), clicks);
-        QCOMPARE(fits[*refused].kind, std::string("scales"));
-        QVERIFY2(fits[*refused].reason.starts_with("engine_refusal"), fits[*refused].reason.c_str());
-        QVERIFY(!std::isfinite(fits[*refused].chi_square));
+        const auto& row = fits[present(refused)];
+        QCOMPARE(row.kind, std::string("scales"));
+        QVERIFY2(row.reason.starts_with("engine_refusal"), row.reason.c_str());
+        QVERIFY(!std::isfinite(row.chi_square));
         QCOMPARE(run.report().status, std::string("completed"));
     }
     // With every scale and the background held there is nothing to ask the phases with: the user's fit starts at once.
@@ -2856,7 +2858,7 @@ private slots:
                 if (entry.path.ends_with("broad_lorentz_y")) term = entry.parameter;
             }
             QVERIFY(term);
-            const double value = term->value.get();
+            const double value = present(term).value.get();
             term->placeholder = true;
             QObject owner;
             edi::work::Worker worker([&owner](edi::work::Delivery delivery) {
@@ -3315,7 +3317,7 @@ private slots:
             QCOMPARE(report.status, std::string("refused"));
             QCOMPARE(report.reason, std::string("internal_error: The fitted experiments do not match"));
             QVERIFY(report.project_restored && !report.result);
-            QCOMPARE(edi::project_edi_files(project), *after_edit);
+            QCOMPARE(edi::project_edi_files(project), present(after_edit));
             const auto warnings = scale_warnings(report);
             QCOMPARE(warnings.size(), std::size_t{1});
             QVERIFY(warnings.front().find("ceb6_55_360") != std::string::npos);
@@ -3355,12 +3357,14 @@ private slots:
             job.cancel();
             std::exchange(final_delivery, {})();
             QVERIFY(done && done->sequence);
-            QCOMPARE(done->status, edi::FitStatus::CANCELLED);
-            QCOMPARE(done->sequence->status, std::string("cancelled"));
-            QVERIFY(done->sequence->project_restored && !done->result && !done->sequence->result);
+            const auto& ended = present(done);
+            const auto& sequence = present(ended.sequence);
+            QCOMPARE(ended.status, edi::FitStatus::CANCELLED);
+            QCOMPARE(sequence.status, std::string("cancelled"));
+            QVERIFY(sequence.project_restored && !ended.result && !sequence.result);
             QCOMPARE(edi::project_edi_files(project), before);
-            QVERIFY(scale_warnings(*done->sequence).empty());
-            QVERIFY(done->sequence->scale_warnings.empty());
+            QVERIFY(scale_warnings(sequence).empty());
+            QVERIFY(sequence.scale_warnings.empty());
             return;
         }
 
