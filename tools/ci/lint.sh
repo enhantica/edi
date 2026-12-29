@@ -51,6 +51,11 @@ if [ "${1:-all}" != style ]; then
         status=1
         failed+=(text-colours)
     fi
+    # The next release's notes stay short. It only reports until they are; then it runs with --gate.
+    if ! python3 tools/checks/release_notes.py --self-test || ! python3 tools/checks/release_notes.py; then
+        status=1
+        failed+=(release-notes)
+    fi
     with=(python3)
     python3 -c 'import yaml' 2>/dev/null || with=(pixi run python)
     if ! "${with[@]}" tools/ci/source_publishers.py; then
