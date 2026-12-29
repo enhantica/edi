@@ -738,6 +738,7 @@ def test_returned_phase_refusal_never_shows_trial_values_or_agreement(tmp_path, 
         and fit.get('chi_square') is None
         and fit.get('rwp') is None
         and 'χ²' not in caption
+        and not any(re.search(r'\d', cell) for cell in table_steps(chat)[ordinal][2:4])
     ), (
         'A refused returned status must show neither its trial values nor its agreement. '
         f'Changed fields {sorted(published)}, report row {fit}, chat {caption}'
@@ -769,7 +770,8 @@ def assert_refusal_row(trace, start, stop, chat, fit, ordinal, bank='joint'):
     row = rows[ordinal]
     assert (
         fit['kind'] == 'scales'
-        and fit['stage'] == cards[ordinal].get('stage') == trace[start - 1]['input']['stage']
+        and fit['stage'] == trace[start - 1]['input']['stage']
+        and cards[ordinal]['status'] == 'rejected'
         and fit['reason'].startswith('engine_refusal')
         and caption.partition(' (')[0].partition(' · χ² ')[0] == title
         and 'the fit could not run' in caption
