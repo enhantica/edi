@@ -208,15 +208,6 @@ expires = 2027-01-15
 issue = "529"
 
 [[test]]
-nodeid = "tests/system/py/test_scan_collection_delivery.py::test_bundled_project_load_and_save_as_use_the_writable_copy_routes"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_scan_collection_delivery.py:317"
-issue = "529"
-
-[[test]]
 nodeid = "tests/system/py/test_atom_position_contract.py::test_random_atom_obeys_general_position_and_injected_stream[all-used-next-free]"
 platforms = ["Linux"]
 owner = "slot B"

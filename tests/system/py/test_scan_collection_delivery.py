@@ -115,13 +115,19 @@ def test_bundled_project_load_and_save_as_use_the_writable_copy_routes():
     )
     choice = item(qml, 'saveAs.choice')
     assert re.fullmatch(
-        r'\{\s*Session.setNextSaveData\(linkedData \? dataChoice : \"\"\);\s*'
-        r'ApplicationInfo.acceptProjectSaveChoice\(\);\s*\}',
+        r'\{\s*Session\.setNextSaveData\(linkedData \? dataChoice : ""\);\s*'
+        r'const request = WebFiles\.available \? tutorialPanel\.browserSaveRequest\(\) : null;\s*'
+        r'ApplicationInfo\.acceptProjectSaveChoice\(request\?\.ownsSave, '
+        r'request\?\.downloadName \?\? ""\);\s*\}',
         property_value(choice, 'onAccepted'),
     ), 'Save As wiring: the actual choice acceptance enters its native destination router'
     accepted = block(native, 'void ApplicationInfo::acceptProjectSaveChoice(')
     for route in (
-        r'projectInvoke\(frame, "Session", "downloadWebProject"\)',
+        (
+            r'projectInvoke\(frame, "Session", "downloadWebProject",\s*'
+            r'\{tutorialOwnsSave, QJSValue\(tutorialDownloadName\), '
+            r'QJSValue\(panelUsageTruth\(panelUsageContextRead\(frame, "h5"\)\)\)\}\)'
+        ),
         r'projectInvoke\(frame, "Session", "saveWebProjectAs",',
         r'zip \? "saveZip" : "saveFolder"',
         r'projectInvoke\(frame, "Session", "suggestedSaveTarget",',
@@ -132,32 +138,55 @@ def test_bundled_project_load_and_save_as_use_the_writable_copy_routes():
             route,
             'Save As wiring: acceptance must reach each declared platform destination',
         )
-    saver = block(session, 'bool Session::saveAs(')
     require(
-        saver,
-        r'beginSave\(true,',
+        block(session, 'bool Session::saveAs('),
+        r'return saveProjectAs\(directory, false, false\)',
+        'Save As wiring: the folder entry calls the native save owner with its destination',
+    )
+    for entry, forward in (
+        ('saveProjectAs', r'return saveProjectAsFresh\(target, zip, copy\)'),
+        (
+            'saveProjectAsFresh',
+            r'return saveProjectAsNow\(destination, zip, copy, notify, replace\)',
+        ),
+    ):
+        require(
+            block(session, f'bool Session::{entry}('),
+            forward,
+            'Save As wiring: the public route preserves the requested destination and format',
+        )
+    planning = block(session, 'bool Session::saveProjectAsNow(')
+    require(
+        planning,
+        r'const auto operation\s*=\s*beginSave\(true,\s*zip,',
         'Save As wiring: the public route obtains its own save operation',
     )
     require(
-        saver,
-        r'saveAsWith\(\*operation,\s*directory\)',
+        planning,
+        r'operation && saveProjectAsFreshWith\(\*operation,\s*destination,\s*zip,\s*copy,',
         'Save As wiring: the selected destination follows its planned operation',
     )
-    moving = block(session, 'bool Session::saveAsWith(')
+    moving = block(session, 'bool Session::saveProjectAsFreshWith(')
     require(
         moving,
-        r'stageCopy\(operation,\s*"saved",\s*\{\},\s*staged,',
+        r'stageCopy\(operation,\s*copy\s*\?\s*"copy"\s*:\s*"saved",[^;]+,\s*staged,',
         'Save As wiring: the selected folder stages its own planned operation',
     )
     require(
         moving,
-        r'readyToWrite\(operation,\s*staged\)\s*\|\|\s*!publishStaged\(staged\.folder,\s*folder,\s*true,\s*\{\}\)',
+        r'if\(!readyToWrite\(operation,\s*staged\)\s*\|\|\s*'
+        r'!publishStaged\(staged\.folder,\s*where,\s*replacing,[^;]+\)\)return false;',
         'Save As wiring: validation precedes publication of that same checked stage',
     )
     require(
         moving,
-        r'project_->takeStaged\(folder,\s*published,\s*staged\.scan\)',
+        r'adoptFresh\(target\.data\(\),\s*staged,\s*where,\s*zip,\s*current\)',
         'Save As wiring: the open project adopts the exact published snapshot and scan',
+    )
+    require(
+        block(session, 'bool Session::adoptFresh('),
+        r'target->takeStaged\([^;]+,\s*\*staged\.project,\s*staged\.scan\)',
+        'Save As wiring: adoption transfers the published model and its observed scan',
     )
     staged = block(session, 'bool Session::stageCopy(')
     require(
