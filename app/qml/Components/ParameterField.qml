@@ -18,6 +18,8 @@ EaElements.ParamTextField {
     id: field
 
     required property ParameterItem item
+    // False for a field its grid leaves out (ParameterGrid).
+    property bool used: true
     property string label: item ? item.shortName : ""
     // What the value means, shown while hovering when nothing is wrong with it.
     property string hint: ""
