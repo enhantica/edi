@@ -171,6 +171,10 @@ class ParameterFilterModel : public QSortFilterProxyModel {
     Q_INVOKABLE edi_app::ParameterItem* parameterAt(int row) const;
     Q_INVOKABLE int rowOf(edi_app::ParameterItem* parameter) const;
     Q_INVOKABLE bool shows(edi_app::ParameterItem* parameter) const;
+    // Whether the datablock chosen, or all of them, holds the parameter.
+    bool inDatablock(const ParameterItem* parameter) const;
+    // The parameters shown with `category` chosen and every other filter as it is now, in the table's order.
+    QList<ParameterItem*> shownUnder(const QString& category) const;
 
    signals:
     void nameFilterChanged();
@@ -188,6 +192,7 @@ class ParameterFilterModel : public QSortFilterProxyModel {
     bool filterAcceptsRow(int source_row, const QModelIndex& source_parent) const override;
 
    private:
+    bool acceptsRow(int source_row, const QModelIndex& source_parent, const QString& category) const;
     // Rebuilds the pickers' lists and counts from the current selections; one that is no longer listed returns to all.
     void refresh();
     // The rows the show-filters leave, each with whether the name and the free/fixed filters leave it too.

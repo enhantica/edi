@@ -4766,6 +4766,8 @@ struct AssistantViewModel::State {
         QJsonArray stages;                 // one row per stage, for the result
         int waits = 0;  // tries of a step while the project was still busy
         int sync_steps = 0;  // the steps played towards `target`
+        bool ticks_all = false;   // the step under way ticks a whole category at the header's menu, a few boxes too many
+        bool box_by_box = false;  // that failed on the way to `target`: only the boxes wanted are clicked
         int told = 0;        // the stages that ran, each with its step in the chat
         bool touched = false;  // the user pressed or typed something since the last step that worked
         bool edited = false;   // the project took an edit of the user's: the fit ends
@@ -4799,6 +4801,7 @@ struct AssistantViewModel::State {
         ParameterEntry scalar_entry;
         std::vector<ParameterEntry> parameter_entries;
         std::size_t parameter_at = 0;
+        std::size_t parameter_asked = 0;  // the entries after these are there for the header's menu alone
         bool parameter_applied = false, parameter_uncertain = false;
         bool parameter_group = false, fit_undo_visible = false;
         bool parameter_filter_pending = false;
@@ -5264,9 +5267,7 @@ struct AssistantViewModel::State {
         if (parameter_table(entry.route)) {
             const auto* table=project->parameters();
             if (entry.model!=table) return false;
-            for (int row=0;table && row<table->count();++row)
-                if (table->item(row,QStringLiteral("parameter"))==entry.parameter) return true;
-            return false;
+            return table && table->numberOf(entry.parameter)>0;
         }
         const auto place=widget_parameter_place(entry.parameter);
         return place.model==entry.model && place.route==entry.route;
@@ -5292,8 +5293,15 @@ struct AssistantViewModel::State {
         parameter_widget_frames.reserve(parameter_widget_frames.size()+1);
         parameter_widget_frames.push_back(run);
     }
+    // Drops the entries that only the header's menu may tick.
+    static void widget_parameter_asked_only(const std::shared_ptr<NativeWidget>& run) {
+        if(run->parameter_asked && run->parameter_asked<run->parameter_entries.size())
+            run->parameter_entries.erase(run->parameter_entries.begin()+static_cast<std::ptrdiff_t>(run->parameter_asked),run->parameter_entries.end());
+    }
     void widget_parameter_next(const std::shared_ptr<NativeWidget>& run) {
         if (!widget_owned(run) || run->parameter_entries.empty()) return;
+        // The menu ticks those together with the ones asked for, or not at all.
+        if (run->parameter_at >= run->parameter_asked && run->parameter_at < run->parameter_entries.size()) widget_parameter_asked_only(run);
         while (run->parameter_at < run->parameter_entries.size()) {
             const auto* entry=widget_parameter_entry(run);
             run->parameter=entry->parameter; run->value=entry->value; run->free=entry->free; run->go(entry->route);
@@ -5399,7 +5407,8 @@ struct AssistantViewModel::State {
             // Presentation navigation is not a project edit. Its real effects
             // may retire the current tool target, but not the official turn.
             if (item->inherits("QQuickTabButton") || name == "parameters.nameFilter" ||
-                name == "parameters.category" || name == "parameters.variability" || name == "parameters.clearFilters") return false;
+                name == "parameters.category" || name == "parameters.variability" || name == "parameters.clearFilters" ||
+                name == "parameters.clearFiltersBelow") return false;
             if (item->inherits("QQuickGroupBox")) {
                 const auto label = item->property("label").value<QQuickItem*>();
                 if (label && (label == target || label->isAncestorOf(target))) return false;
@@ -7613,6 +7622,8 @@ struct AssistantViewModel::State {
             } catch (...) {}
         };
         if(run->tool=="set_free" && widget_free_group_matches(run)) {widget_free_group(run,false);return;}
+        // Without the menu only the boxes asked for are clicked; `entry` is one of them.
+        if(run->parameter_at<run->parameter_asked)widget_parameter_asked_only(run);
         const bool free_input=run->tool=="set_free" || (run->tool=="edit_background" && run->background_step==4);
         QQuickItem* target = nullptr;
         if (run->tool == "run_fit") {
@@ -7694,22 +7705,27 @@ struct AssistantViewModel::State {
         if(!filter || filter->sourceModel()!=run->project->parameters())return false;
         const auto range=widget_free_group_range(run,filter);
         if(range.second<=run->parameter_at)return false;
+        // Each entry is looked up once, not once per row shown: a lookup goes through the whole parameter table.
+        std::map<const ParameterItem*,std::size_t> named;
+        for(std::size_t at=range.first;at<range.second;++at) {
+            const auto& expected=run->parameter_entries[at];
+            if(!widget_parameter_binding_current(expected) || expected.free!=entry->free)return false;
+            ++named[expected.parameter];
+        }
         std::size_t eligible=0;
         for(int row=0;row<filter->rowCount();++row) {
             auto* item=filter->parameterAt(row);
-            // Free touches the shown fittable set; Fixed also clears free
-            // flags whose current native eligibility has become blocked.
-            if(!item || (entry->free ? !item->isFittable() : (!item->isFittable() && !item->isFree())))continue;
-            std::size_t matches=0;
-            for(std::size_t at=range.first;at<range.second;++at) {
-                const auto& expected=run->parameter_entries[at];
-                if(!widget_parameter_binding_current(expected) || expected.free!=entry->free)return false;
-                if(expected.parameter==item)++matches;
-            }
-            if(matches!=1)return false;
+            // Free touches the shown fittable set; Fixed clears every free flag shown, also where the parameter can no
+            // longer be fitted. Both leave the rows that are already so as they are.
+            if(!item || item->isFree()==entry->free || (entry->free && !item->isFittable()))continue;
+            const auto found=named.find(item);
+            if(found==named.end() || found->second!=1)return false;
             ++eligible;
         }
-        return eligible>1 && eligible==range.second-range.first;
+        const auto begin=run->parameter_entries.begin();
+        const auto changing=std::count_if(begin+static_cast<std::ptrdiff_t>(range.first),begin+static_cast<std::ptrdiff_t>(range.second),
+            [](const auto& each){return each.parameter->isFree()!=each.free || (each.free && !each.parameter->isFittable());});
+        return eligible>1 && eligible==static_cast<std::size_t>(changing);
     }
     void widget_free_group(const std::shared_ptr<NativeWidget>& run,bool opened,
             const QPointer<QQuickItem>& originalHeader={},const QPointer<QObject>& originalMenu={},
@@ -8044,6 +8060,12 @@ struct AssistantViewModel::State {
         if(!run->receiver || run->receiver->state_.get()!=this || !widget_owned(run))return;
         control_start(run->call,control_target(run),std::move(request));
     }
+    // The button that clears the filters: with the sidebar below the main view it ends the pickers' row, and the other
+    // one is hidden with the name filter.
+    QString widget_filter_reset(const std::shared_ptr<NativeWidget>& run) const {
+        const auto* filters=widget_analysis_control(run,"parameters.filters");
+        return filters && filters->property("below").toBool()?QStringLiteral("parameters.clearFiltersBelow"):QStringLiteral("parameters.clearFilters");
+    }
     void widget_reset_parameter_filters(const std::shared_ptr<NativeWidget>& run) {
         const auto* entry=widget_parameter_entry(run);
         if (!widget_entry_current(run, entry) || !widget_input) { control_failure(run,ControlCause::Superseded); widget_refuse(run, QObject::tr("The visible action owner changed")); return; }
@@ -8052,15 +8074,16 @@ struct AssistantViewModel::State {
         QPointer<QQuickItem> table;QPointer<ParameterFilterModel> filter;
         if(!widget_parameter_filter_owner(run,"parameter_filter_admission",table,filter))return;
         // Category selection below can change its own filter. Reset only other
-        // conflicting live filters; consecutive rows retain the current category.
-        if(filter->nameFilter().isEmpty() && filter->variability()==ParameterFilterModel::All) {
+        // conflicting live filters, another datablock's too; consecutive rows retain the current category.
+        if(filter->nameFilter().isEmpty() && filter->variability()==ParameterFilterModel::All && filter->inDatablock(run->parameter)) {
             widget_filter_parameter(run);return;
         }
-        bool ambiguous=false;const QPointer<QQuickItem> target(widget_analysis_control(run,"parameters.clearFilters",&ambiguous));
+        const QString reset=widget_filter_reset(run);
+        bool ambiguous=false;const QPointer<QQuickItem> target(widget_analysis_control(run,reset,&ambiguous));
         if(!widget_entry_current(run,entry))return;
-        if(!target && !ambiguous){widget_await(run,QStringLiteral("parameters.clearFilters"));return;}
+        if(!target && !ambiguous){widget_await(run,reset);return;}
         if(!target) {
-            widget_parameter_admission_refuse(run,"parameter_filter_admission",ambiguous?"reset_ambiguous":"reset_absent",target,"parameters.clearFilters",
+            widget_parameter_admission_refuse(run,"parameter_filter_admission",ambiguous?"reset_ambiguous":"reset_absent",target,reset,
                 QObject::tr("The original current Analysis filter-reset control is unavailable; no parameter input was sent"));return;
         }
         if(!widget_reveal_parameter(run,target))return;
@@ -8069,13 +8092,19 @@ struct AssistantViewModel::State {
         request.current = [this,run,entry,table,filter,target] {
             return widget_entry_current(run,entry) && table && filter && target &&
                 widget_analysis_control(run,"parameters.list")==table && table->property("sourceModel").value<QObject*>()==filter &&
-                filter->sourceModel()==run->project->parameters() && widget_analysis_control(run,"parameters.clearFilters")==target;
+                filter->sourceModel()==run->project->parameters() && widget_analysis_control(run,widget_filter_reset(run))==target;
         };
         request.prepareCommit = [] { return true; }; request.finishCommit = [] {};
-        request.completed = [this, run, entry](bool delivered, const QString& message, ControlCause cause) noexcept {
+        request.completed = [this, run, entry, reset](bool delivered, const QString& message, ControlCause cause) noexcept {
             if (!widget_entry_owned(run, entry)) return;
-            if(run->receiver && run->receiver->state_.get()==this)control_failure(run, delivered ? ControlCause::None : cause);
             try {
+                // The window changed its layout before the click: the other button is the one shown now.
+                if (!delivered && (cause == ControlCause::Superseded || cause == ControlCause::Unavailable) &&
+                    widget_entry_current(run, entry) && widget_filter_reset(run) != reset) {
+                    widget_await(run, widget_filter_reset(run), &State::widget_reset_parameter_filters);
+                    return;
+                }
+                if(run->receiver && run->receiver->state_.get()==this)control_failure(run, delivered ? ControlCause::None : cause);
                 if (!delivered) { widget_refuse(run, message); return; }
                 shown_later(shown_settle_ms, [this, run, entry] {
                     if (!widget_entry_owned(run, entry)) return;
@@ -9971,7 +10000,8 @@ struct AssistantViewModel::State {
             run->parameter_entries.push_back(std::move(entry));
         }
     }
-    void native_start_widget(const QString& tool, const Object& args) {
+    // `asked`: how many of a batch's rows are wanted, the others being there for the header's menu alone; 0 for all.
+    void native_start_widget(const QString& tool, const Object& args, std::size_t asked = 0) {
         if (tool != "set_parameters" && tool != "set_free" && tool != "run_fit" && tool != "add_relations" && tool != "edit_background" && tool != "estimate_background")
             throw std::runtime_error("Visible mode exposes original parameter/free input sequences, complete relation append batches, defined background operations and single/joint fits; this operation has no genuine widget route");
         if (!action_window || !widget_input || native_widget || !project || !native_call)
@@ -10010,6 +10040,7 @@ struct AssistantViewModel::State {
             if(entries.isEmpty())throw std::runtime_error("The visible parameter array is invalid");
             if(batch) {
                 widget_prepare_batch(run,entries,tool);
+                run->parameter_asked=asked;
             } else {
             const auto row = entries[0].toObject(); const auto path = row.value("path").toString();
             if(!widget_parameter_bind(run->scalar_entry,path,tool))throw std::runtime_error("The actual native parameter has no current exposed GUI binding");
@@ -12073,8 +12104,10 @@ struct AssistantViewModel::State {
     }
     // The boxes to change so the live project shows exactly `free`: every one of them ticked and every other box clear, a
     // box free before the sequence included. A parameter a relation sets has no box to change. With `following`, only
-    // the boxes to clear because `target` ties their parameters, while they still can be.
-    QJsonArray visible_sequence_flags(edi::Project& target, const std::set<std::string>& free, bool following) {
+    // the boxes to clear because `target` ties their parameters, while they still can be. `clear` gets the paths of the
+    // boxes that are clear and stay so.
+    QJsonArray visible_sequence_flags(edi::Project& target, const std::set<std::string>& free, bool following,
+                                      std::set<QString>* clear = nullptr) {
         std::set<std::string> tied;
         if (following)
             for (const auto& entry : edi::parameter_entries(target))
@@ -12101,6 +12134,7 @@ struct AssistantViewModel::State {
             if (leader)
                 for (const auto* copy : edi::shared_group(live, *entry.parameter))
                     if (const auto at = path_of.find(copy); at != path_of.end()) wanted = wanted || free.count(at->second) != 0;
+            if (clear && !wanted && !entry.parameter->free.get()) clear->insert(QString::fromStdString(entry.path));
             if (entry.parameter->free.get() == wanted || (following && (wanted || !tied.count(entry.path)))) continue;
             std::string kind = entry.block_kind + '/' + entry.category + '/' + entry.name.substr(0, entry.name.find('_'));
             found.emplace_back(std::move(kind), QJsonObject{{"path", QString::fromStdString(entry.path)}, {"free", wanted}});
@@ -12110,9 +12144,50 @@ struct AssistantViewModel::State {
         for (auto& [kind, row] : found) rows.append(std::move(row));
         return rows;
     }
+    // Boxes to change, the first `asked` of them wanted so and the others only ticked because the header's menu does it.
+    struct SequenceBoxes { QJsonArray rows; std::size_t asked = 0; };
+    // Most boxes of a category are to be ticked and a few stay clear: the header's menu ticks them all, and the next pass
+    // of visible_sequence_sync, which runs before any Fit, clears the few again. It ticks the rows shown, so only those
+    // the filters leave in that category count. `rows` alone when that takes no fewer clicks or is not certain.
+    SequenceBoxes visible_sequence_tick_all(const QJsonArray& rows, const std::set<QString>& clear) const {
+        constexpr std::size_t menu_clicks = 2;
+        const SequenceBoxes asked{rows, static_cast<std::size_t>(rows.size())};
+        auto* table = widget_named("parameters.list");
+        const auto* filter = table ? qobject_cast<ParameterFilterModel*>(table->property("sourceModel").value<QObject*>()) : nullptr;
+        const auto* registry = widget_parameter_registry();
+        // A name typed or a choice of free or fixed is cleared before the first click, and the datablock with it.
+        if (!show_actions || !filter || !registry || filter->sourceModel() != project->parameters() ||
+            !filter->nameFilter().isEmpty() || filter->variability() != ParameterFilterModel::All)
+            return asked;
+        std::set<QString> wanted;
+        for (const auto& row : rows)
+            if (row.toObject().value("free").toBool()) wanted.insert(row.toObject().value("path").toString());
+        std::map<QString, std::set<const ParameterItem*>> categories;
+        for (const auto* item : registry->items())
+            if (item && wanted.count(item->path())) categories[filter->categoryFor(item)].insert(item);
+        for (const auto& [category, members] : categories) {
+            if (category.isEmpty() || members.size() <= menu_clicks) continue;
+            QJsonArray first, extra;
+            bool certain = true;
+            for (const auto* item : filter->shownUnder(category)) {
+                if (item->isFree() || !item->isFittable()) continue;
+                const bool own = members.count(item) != 0;
+                (own ? first : extra).append(QJsonObject{{"path", item->path()}, {"free", true}});
+                // Another category's row, or one that nothing would clear again.
+                if (filter->categoryFor(item) != category || (!own && !clear.count(item->path()))) { certain = false; break; }
+            }
+            const auto count = static_cast<std::size_t>(first.size());
+            if (!certain || extra.isEmpty() || count != members.size() ||
+                count <= static_cast<std::size_t>(extra.size()) + menu_clicks)
+                continue;
+            for (const auto& row : std::as_const(extra)) first.append(row);
+            return {first, count};
+        }
+        return asked;
+    }
     // Starts a visible set_free step of the playback; the project notes what it writes (staged_writes_).
-    void visible_sequence_set_free(const QJsonArray& rows) {
-        native_start_widget("set_free", {{"flags", rows}});
+    void visible_sequence_set_free(const SequenceBoxes& boxes) {
+        native_start_widget("set_free", {{"flags", boxes.rows}}, boxes.asked);
     }
     // A parameter's three written fields: 0 the value (with whether it is still to be supplied), 1 its uncertainty,
     // 2 its Free flag.
@@ -12441,6 +12516,7 @@ struct AssistantViewModel::State {
                 run->target_free = std::move(inputs->free);
             }
             run->sync_steps = 0;
+            run->box_by_box = false;
         }
         run->phase = VisibleSequence::Phase::Prepare;
         if (visible_sequence_sync(run)) return;  // a step settles in visible_sequence_step
@@ -12505,7 +12581,7 @@ struct AssistantViewModel::State {
         auto& live = *project->assistantProject();
         if (show_actions) {
             if (const auto rows = visible_sequence_flags(*run->target, run->target_free, true); !rows.isEmpty()) {
-                visible_sequence_set_free(rows);
+                visible_sequence_set_free({rows, static_cast<std::size_t>(rows.size())});
                 return true;
             }
             const auto own = visible_created(project->staged_writes_);
@@ -12531,9 +12607,19 @@ struct AssistantViewModel::State {
                 return true;
             }
         }
-        const auto rows = visible_sequence_flags(*run->target, run->target_free, false);
+        std::set<QString> clear;
+        const auto rows = visible_sequence_flags(*run->target, run->target_free, false, &clear);
         if (rows.isEmpty()) return false;
-        visible_sequence_set_free(rows);
+        const SequenceBoxes asked{rows, static_cast<std::size_t>(rows.size())};
+        const auto boxes = run->box_by_box ? asked : visible_sequence_tick_all(rows, clear);
+        run->ticks_all = boxes.asked < static_cast<std::size_t>(boxes.rows.size());
+        try {
+            visible_sequence_set_free(boxes);
+        } catch (...) {
+            if (!std::exchange(run->ticks_all, false) || native_widget) throw;
+            run->box_by_box = true;
+            visible_sequence_set_free(asked);
+        }
         return true;
     }
     // Clicks Fit for the next fit, first opening the Analysis page as a user would when it is not the one shown.
@@ -12548,10 +12634,12 @@ struct AssistantViewModel::State {
                qPrintable(outcome.value("message").toString()));
         if (native_widget && native_widget->call.record == run->record) { const auto widget = native_widget; widget_end(widget); }
         shown_step.reset();  // the next one, or the same again, has its own time
+        const bool ticked_all = std::exchange(run->ticks_all, false);
         if (!success) {
             // The user's press, dialog or unfinished text got in the way of the step and changed nothing in the project: the step
-            // is played again.
-            const bool interrupted = run->touched || run->breaks != shown_clock.changes() || shown_fit_gate() == ShownGate::Wait;
+            // is played again. So is a step that ticked a whole category, now with the boxes wanted alone.
+            const bool interrupted = run->touched || run->breaks != shown_clock.changes() || shown_fit_gate() == ShownGate::Wait || ticked_all;
+            run->box_by_box = run->box_by_box || ticked_all;
             if (interrupted && !run->edited && native_superseding == 0 && run->phase != VisibleSequence::Phase::Final &&
                 native_call && native_call->record == run->record && native_call->receipt && !native_call->receipt->retired &&
                 run->fit && !run->fit->running()) {

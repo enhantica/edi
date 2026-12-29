@@ -18,6 +18,7 @@ from tests.fixtures.e09_t75_workflow import (
     archive_step_context,
     ci_route,
     condition_text,
+    selector_archive_guard,
 )
 from tests.integration.app.test_single_crystal_views import app_result
 from tests.system.py.ci_execution_contract import (
@@ -30,7 +31,7 @@ from tests.system.py.ci_execution_contract import (
 ROOT = Path(__file__).resolve().parents[3]
 APP_CONSUMERS = {'build-linux': 'system', 'build-macos': 'test-macos'}
 APP_SHARDS = {
-    'build-linux': {'app-inputs-linux', 'test-linux', 'system', 'builders', 'cif'},
+    'build-linux': {'app-inputs-linux', 'test-linux', 'system', 'builders', 'cif', 'selector'},
     'build-macos': {'test-macos', 'system-macos', 'cif-macos'},
 }
 STATIC_SHARDS = {'build-linux': {'static-linux'}, 'build-macos': {'static-macos'}}
@@ -82,6 +83,7 @@ def build_context(platform):
         'needs.changes.outputs.fast_cli': 'false',
         'needs.changes.outputs.static_macos': '1',
         'needs.app-inputs-linux.result': 'success',
+        'needs.selector-receipt.result': 'success',
         'steps.apphost.outcome': 'success',
         'steps.observer.outcome': 'failure',
         'steps.app-artifact.outcome': 'success',
@@ -106,8 +108,16 @@ def started_shards(jobs, job, producer, context, *, result='failure'):
             reader = jobs[shard]
             if not eligible(reader, context):
                 continue
-            started.add(shard)
             preceding = archive_download_context(reader, context, app_selected=True)
+            if shard == 'selector':
+                guard = selector_archive_guard(reader, steps)
+                if eligible(guard, preceding):
+                    failed_guard = preceding | {'success()': False, 'failure()': True}
+                    assert not any(eligible(step, failed_guard) for step in steps), (
+                        'A selector job that reports a missing app must skip the archive download'
+                    )
+                    continue
+            started.add(shard)
             for step in steps:
                 assert eligible(step, preceding), (
                     f'{shard} must run its {receipt} download when a red build kept the archive'

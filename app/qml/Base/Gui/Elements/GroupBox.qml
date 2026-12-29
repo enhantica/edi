@@ -26,6 +26,20 @@ T.GroupBox {
     property real unfolded: collapsed ? 0 : 1
     // How far the title is moved down over the content, to stay in view while the content scrolls.
     property real titleOffset: 0
+    // A control that keeps its presses where this box moves over it: neither the box nor its title takes them there.
+    property Item pressedThrough: null
+    component GivesWay: QtObject {
+        required property Item over
+        required property Item under
+        function contains(point: point): bool {
+            return point.x >= 0 && point.y >= 0 && point.x < over.width && point.y < over.height && !(under !== null && under.contains(under.mapFromItem(over, point)));
+        }
+    }
+    readonly property GivesWay boxGivesWay: GivesWay {
+        over: control
+        under: control.pressedThrough
+    }
+    containmentMask: pressedThrough !== null ? boxGivesWay : null
     // The line under the box, unless something else ends it.
     property bool bottomBorder: !last
     property bool collapsible: true
@@ -102,6 +116,11 @@ T.GroupBox {
 
         checkable: false
         flat: true
+        readonly property GivesWay titleGivesWay: GivesWay {
+            over: titleArea
+            under: control.pressedThrough
+        }
+        containmentMask: control.pressedThrough !== null ? titleGivesWay : null
 
         // Group box title layout
         contentItem: Row {
@@ -188,6 +207,7 @@ T.GroupBox {
             anchors.fill: parent
             hoverEnabled: false
             cursorShape: undefined  // prevents changing the cursor
+            containmentMask: titleArea.containmentMask
             onClicked: titleArea.clicked()
             //onPressed: (mouse) => mouse.accepted = false
         }

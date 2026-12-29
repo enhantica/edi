@@ -215,6 +215,18 @@ def archive_readers(jobs, producer):
     return {receipt: set(readers) for receipt, readers in downloads.items()}
 
 
+def selector_archive_guard(reader, downloads):
+    steps = reader['steps']
+    (guard,) = [step for step in steps if step.get('name') == 'The Linux app must be there']
+    assert all(steps.index(guard) < steps.index(download) for download in downloads), (
+        'The selector must diagnose a missing app archive before trying to fetch it'
+    )
+    assert guard.get('shell') == 'bash' and not guard.get('continue-on-error'), (
+        'The selector guard must run before checkout and stop the job if it fails'
+    )
+    return guard
+
+
 def archive_download_context(reader, route, *, app_selected):
     needs = reader.get('needs', [])
     if isinstance(needs, str):

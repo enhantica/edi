@@ -142,6 +142,11 @@ std::string shared_variant(const std::vector<std::string>& variants) {
     return variants.front();
 }
 
+// An atom site's ADP type as a table names it: the file's word, but the β tensor by its sign.
+std::string adp_type_text(const std::string& type) {
+    return type == "beta" ? option_label("atom_site.adp_type", type) : type;
+}
+
 // A table's column header for item `uid`: its dictionary label, with its units in brackets.
 std::string header(std::string_view uid, std::string_view variant = {}) {
     const std::string units = units_label(uid, variant);
@@ -619,7 +624,7 @@ ReportStructure structure_of(const Structure& structure, const ValueCells& value
                                            found != multiplicity.end() ? std::to_string(found->second) + letter : letter,
                                            value_cell(site->occupancy),
                                            value_cell(site->adp_iso, site->adp_type.value()),
-                                           site->adp_type.value()});
+                                           adp_type_text(site->adp_type.value())});
             }
         } else if (listed.id == "atom_site_aniso") {
             // A tensor is labelled and rounded by its site's type (Uani, Bani or beta).
@@ -649,7 +654,7 @@ ReportStructure structure_of(const Structure& structure, const ValueCells& value
                 const std::string& type = type_of[row->id.value()];
                 std::vector<std::string> cells{row->id.value()};
                 if (mixed) {
-                    cells.push_back(type);
+                    cells.push_back(adp_type_text(type));
                 }
                 for (const Parameter* component : {&row->adp_11, &row->adp_22, &row->adp_33, &row->adp_12,
                                                    &row->adp_13, &row->adp_23}) {

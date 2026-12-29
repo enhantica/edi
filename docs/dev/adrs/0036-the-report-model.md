@@ -77,7 +77,8 @@ are notebook calls, not report sections; the owner asked for all three in edi's 
    run on over pages with its header repeated on each, and draws the figures as images of copies of the preview's
    figures in the light colours, whatever the app's theme, as a PDF is for print, grabbed at twice their size. When a
    figure cannot be drawn, or for 10 seconds no frame is drawn and no figure arrives, the save writes no file and names
-   the figure: a report without one is easily taken for the whole one. Its text
+   the figure: a report without one is easily taken for the whole one. An edit while the figures are taken refuses the
+   save; the texts made in the background after a dataset is shown only make the report again once it is over. Its text
    is printed in the light theme's ink too, and its tables' borders are finer and lighter than the HTML report's, as
    they print bolder. The PDF and the HTML report show the same groups: a group the Contents include, the reflections
    and the measured data among them, is shown in full in both, the HTML's tables every row (the owner, 2026-10-14). The
@@ -130,9 +131,11 @@ makes every one, as the PDF takes the figures. The preview keeps the model it la
 a page shown again with the report unchanged rebuilds nothing; a new model updates its records in place.
 
 **The first report is shown as it is made.** The page has its title, summary and the names of every structure and
-experiment before anything is calculated, and each structure and experiment fills in when it is ready, in the report's
-order, without waiting for the ones after it. One not made yet says so. A page that already has a report keeps it until
-the next one is whole, but for the part in view, and a save always builds a whole one.
+experiment before anything is calculated, and each structure and experiment fills in when it is ready, without waiting
+for the others. Before each one the view is looked at again: of those not made yet, the one filling most of it is made
+next, so a reader who scrolls to a late one does not wait for all before it. With none of them in view, the next in the
+report's order is made. One not made yet says so. A page that already has a report keeps it until the next one is whole,
+but for the part in view, and a save always builds a whole one.
 
 **A changed report shows the part in view first.** The report on view stays while the next one is made. The page says
 which structure or experiment it shows, by its name, when each report is begun and after every scroll; that one is made
