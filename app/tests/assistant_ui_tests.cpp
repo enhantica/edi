@@ -8576,10 +8576,19 @@ private slots:
             connect(session.project()->fit(), &edi_app::FitViewModel::runningChanged, &observer,
                     [&, fit = session.project()->fit()] { if (fit->running()) order << "fit"; });
         };
+        // The project then holds the values its fit record tells: the fit reads as current.
+        QStringList changed{"not asked"};
+        qsizetype results = 0;
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->fit()->running() && !model->calculating() && !model->fitHoldsProject(), 30000);
+            changed = model->fit()->changedSinceFit();
+            results = model->fit()->results()->rowCount();
+        };
         QList<QJsonObject> out;
         toolAnswers(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/%1/project").arg(project), storage.filePath("second"),
                     {QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", QJsonObject{{"purpose", "Fit the model with Auto fit"}}}}},
-                    true, out, watch, {}, 300000);
+                    true, out, watch, settled, 300000);
         if (QTest::currentTestFailed()) return;
         QCOMPARE(out.size(), 1);
         qInfo().noquote() << "order:" << order.join(' ');
@@ -8588,6 +8597,8 @@ private slots:
         static const QRegularExpression tries("^click fit( (undo )?click fit)+( undo)? fit$");
         QVERIFY2(tries.match(order.join(' ')).hasMatch(), qPrintable(order.join(' ')));
         QVERIFY2(order.mid(0, order.lastIndexOf("click")).contains("undo"), "A try goes back before the next one");
+        QCOMPARE(changed, QStringList());
+        QVERIFY(results > 0);
     }
 
     // An Auto fit whose Undo cannot be clicked ends there: the result stays on the project, the answer says so, and undo_fit
