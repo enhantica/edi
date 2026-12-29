@@ -8906,10 +8906,11 @@ private slots:
                     if (entry.parameter && entry.path.ends_with("broad_lorentz_y")) return entry;
                 return edi::ParameterEntry{};
             };
-            QVERIFY2(held().parameter, "The project has Lorentzian Y");
-            held().parameter->placeholder = true;
+            const auto start = held();
+            if (!start.parameter) QFAIL("The project has Lorentzian Y");
+            start.parameter->placeholder = true;
             before = state(*model->assistantProject());
-            term = QString::fromStdString(held().path);
+            term = QString::fromStdString(start.path);
             connect(session.assistant(), &edi_app::AssistantViewModel::actionPointerMoved, &observer, [&](const QPointF& point) { pointer = point; });
             connect(model->fit(), &edi_app::FitViewModel::runningChanged, &observer, [&, fit = model->fit(), assistant = session.assistant()] {
                 if (changed.isEmpty() || !fit->running()) return;
@@ -8919,7 +8920,7 @@ private slots:
             auto* sample = new QTimer(&observer);
             sample->setInterval(10);
             sample->setTimerType(Qt::PreciseTimer);
-            connect(sample, &QTimer::timeout, &observer, [&, model, held, last = held().parameter->value.get(), root = &window, assistant = session.assistant()]() mutable {
+            connect(sample, &QTimer::timeout, &observer, [&, model, held, last = start.parameter->value.get(), root = &window, assistant = session.assistant()]() mutable {
                 if (!reads.isEmpty() || !model->assistantProject()) return;
                 const auto* parameter = held().parameter;
                 if (!parameter) return;
@@ -10558,7 +10559,7 @@ private slots:
         if (unavailableTarget) {
             QVERIFY2(targetInterrupted && hiddenAtCheck.has_value() && samePopupAtCheck,
                      "The next check must reach the interrupted choice in the same open popup");
-            QVERIFY2(optionChanges || *hiddenAtCheck,
+            QVERIFY2(optionChanges || hiddenAtCheck == true,
                      "The cued item must still be hidden when the next press is checked");
             QCOMPARE(offeredAtCheck, optionChanges ? QString("replacement") : QString("three"));
             QCOMPARE(cues.size(), targetReturns ? (search ? 3 : 2) : 1);
