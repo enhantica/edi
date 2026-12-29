@@ -208,66 +208,6 @@ expires = 2027-01-15
 issue = "529"
 
 [[test]]
-nodeid = "tests/system/py/test_atom_position_contract.py::test_random_atom_obeys_general_position_and_injected_stream[all-used-next-free]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test compiles production source that dev has changed since (a renamed helper, a metadata body, a Qt include path); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_atom_position_contract.py:50"
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_atom_position_contract.py::test_random_atom_obeys_general_position_and_injected_stream[prefer-unused-rounded]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test compiles production source that dev has changed since (a renamed helper, a metadata body, a Qt include path); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_atom_position_contract.py:50"
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_atom_position_contract.py::test_random_atom_obeys_general_position_and_injected_stream[redraw-rounded-special]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test compiles production source that dev has changed since (a renamed helper, a metadata body, a Qt include path); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_atom_position_contract.py:50"
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_atom_position_contract.py::test_random_atom_obeys_general_position_and_injected_stream[redraw-special-origin]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test compiles production source that dev has changed since (a renamed helper, a metadata body, a Qt include path); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_atom_position_contract.py:50"
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_cwl_live_parameter_count.py::test_live_value_publication_preserves_parameter_population[experiment-asymmetry]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test compiles production source that dev has changed since (a renamed helper, a metadata body, a Qt include path); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_cwl_live_parameter_count.py::test_live_value_publication_preserves_parameter_population[experiment-fields]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test compiles production source that dev has changed since (a renamed helper, a metadata body, a Qt include path); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_cwl_live_parameter_count.py::test_live_value_publication_preserves_parameter_population[second-structure]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test compiles production source that dev has changed since (a renamed helper, a metadata body, a Qt include path); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-issue = "532"
-
-[[test]]
 nodeid = "tests/system/py/test_maintenance_update_macos.py::test_app_opens_the_kept_tool_after_a_stopped_swap"
 platforms = ["Linux"]
 owner = "slot B"
@@ -582,24 +522,6 @@ error = "AssertionError tests/system/py/test_c34_t28_python_freshness.py:67"
 issue = "529"
 
 [[test]]
-nodeid = "tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[structure-pd-neut-cwl_lbco_simulation]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The control tree of the test lacks fields the case records now need, so it has problems before anything is removed."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_record_escapes.py:44"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[structure-sc-neut-cwl_cosio-heidi]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The control tree of the test lacks fields the case records now need, so it has problems before anything is removed."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_case_record_escapes.py:44"
-issue = "529"
-
-[[test]]
 nodeid = "tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[tags-pd-neut-cwl_lbco_simulation]"
 platforms = ["Linux"]
 owner = "slot B"
@@ -902,41 +824,6 @@ owner = "slot B"
 reason = "Likely edi calc and Python keeping different background points; not run in the night of 24 December."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_background_estimate_series_cli.py:39"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_background_estimate_settings_cli.py::test_auto_cli_and_python_calculate_the_same_reference_points"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "edi calc and Python keep different background points after an estimate."
-expires = 2027-01-15
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_background_estimate_settings_cli.py::test_new_default_policy_and_exact_count_agree_in_cli_and_python[arpls]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "edi calc and Python keep different background points after an estimate."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_background_estimate_settings_cli.py:122"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_background_estimate_settings_cli.py::test_new_default_policy_and_exact_count_agree_in_cli_and_python[fabc]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "edi calc and Python keep different background points after an estimate."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_background_estimate_settings_cli.py:122"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_background_estimate_settings_cli.py::test_new_default_policy_and_exact_count_agree_in_cli_and_python[snip]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "edi calc and Python keep different background points after an estimate."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_background_estimate_settings_cli.py:122"
 issue = "532"
 
 [[test]]
@@ -1304,33 +1191,6 @@ owner = "slot B"
 reason = "The test's stand-in for the update controller stops before the update ends; the cause is not known."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_maintenance_update_macos.py:78"
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_pattern_physical_axes.py::test_pattern_x_values_follow_independent_relations[d-cw]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The report of the test project never builds the axes the test reads; the cause is not known."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_pattern_physical_axes.py:32"
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_pattern_physical_axes.py::test_pattern_x_values_follow_independent_relations[d-tof]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The report of the test project never builds the axes the test reads; the cause is not known."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_pattern_physical_axes.py:32"
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_pattern_physical_axes.py::test_pattern_x_values_follow_independent_relations[native-cw]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The report of the test project never builds the axes the test reads; the cause is not known."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_pattern_physical_axes.py:32"
 issue = "533"
 
 [[test]]
@@ -24637,14 +24497,6 @@ error = "AssertionError tests/system/py/test_project_output_source_boundary.py:2
 
 [[test]]
 nodeid = "tests/system/py/test_cli_progress_table.py::test_real_tty_hosts_resize_each_actual_completion_without_wrapping[native]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The terminal progress table draws one row more after a resize; dev fails the same way."
-issue = "527"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/system/py/test_cli_progress_table.py::test_real_tty_hosts_resize_each_actual_completion_without_wrapping[python]"
 platforms = ["Linux"]
 owner = "slot B"
 reason = "The terminal progress table draws one row more after a resize; dev fails the same way."
