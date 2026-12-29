@@ -337,7 +337,8 @@ TestCase {
         for (const entry of pages) {
             click("appBar.tab." + entry.page);
             const found = new Set();
-            for (const tier of ["basic", "extras"]) {
+            const tiers = entry.page === "structure" ? ["basic", "extras", "info"] : ["basic", "extras"];
+            for (const tier of tiers) {
                 let button;
                 tryVerify(() => (button = Ui.find(Ui.page(appWindow), "sideBar.tab." + tier)) !== null, 2000, "The selected page exposes its sidebar tab before the category inventory: " + entry.page + ":" + tier);
                 if (!button.enabled)
@@ -351,6 +352,9 @@ TestCase {
                     if (!rows[id])
                         continue;
                     found.add(id);
+                    // ADR-0017 gives the read-only Structure groups their own presentation.
+                    if (tier === "info")
+                        continue;
                     observed.push({
                         id: id,
                         y: group.mapToItem(Ui.page(appWindow), 0, 0).y
