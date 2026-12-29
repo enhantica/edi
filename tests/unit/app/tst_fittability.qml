@@ -254,10 +254,11 @@ TestCase {
             },
             {
                 tag: "constraint",
-                project: "sc-neut-tof_taurine-senju",
-                block: "experiment:senju_2",
-                category: "extinction",
-                field: "coefficient_11",
+                project: "tests/fixtures/fittability/projects/constrained",
+                block: "structure:phase",
+                category: "atom_site",
+                field: "adp_iso",
+                label: "Ni",
                 reason: "set by a constraint"
             },
             {
@@ -277,7 +278,7 @@ TestCase {
             group.destroy();
             group = null;
         }
-        const table = open("docs/user/cli/" + data.project + "/project");
+        const table = open(data.project.startsWith("tests/") ? data.project : "docs/user/cli/" + data.project + "/project");
         const selected = selectRow(table, data.block, data.category, data.field, data.label);
         compare(selected.row.fittable, false, "A blocked input remains listed with fitting disabled");
         verify(String(selected.row.fitReason).startsWith(data.reason), "Every actual Analysis row carries the shared reason text");
@@ -329,8 +330,8 @@ TestCase {
             {
                 tag: "cutoff",
                 project: "tests/fixtures/fittability/projects/powder",
-                category: "peak",
-                field: "cutoff_fwhm",
+                category: "peak_profile",
+                field: "cutoff_widths",
                 value: 5
             },
             {

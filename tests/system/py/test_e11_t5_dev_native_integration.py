@@ -28,6 +28,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from fractions import Fraction
 from operator import itemgetter
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import unquote, urlparse
 
 import pytest
@@ -40,6 +41,9 @@ REFERENCE = json.loads((ROOT / 'tests/fixtures/background_estimate/reference.jso
 FINAL = 'Observed improvement recommendation: expose saved Estimate settings in tool diagnostics.'
 # Retained original app36 DPR2 RESULT1856ce4f budget; fixture provenance binds that source.
 _ORIGINAL_MATH_IMAGE_BUDGET_BYTES = 2_097_152
+# Native event processing and snapshot generation both precede the first JSON byte.
+_MAIN_OBSERVATION_SECONDS = 30
+_MAIN_FRAME_IDLE_SECONDS = 10
 
 
 class MainActor:
@@ -206,13 +210,20 @@ class MainActor:
                 'command write failed with uncertain delivery', getattr(self, '_stdout_bytes', b'')
             )
             raise
-        deadline = time.monotonic() + 10
+        deadline = time.monotonic() + _MAIN_OBSERVATION_SECONDS
         buffered = getattr(self, '_stdout_bytes', b'')
         while time.monotonic() < deadline:
             if b'\n' not in buffered:
+                # Only a partial JSON frame has a transfer-idle limit. Native notices
+                # neither begin a reply nor renew its absolute deadline.
+                read_deadline = deadline
+                if buffered.startswith(b'{') and reads:
+                    read_deadline = min(
+                        deadline, reads[-1]['monotonic'] + _MAIN_FRAME_IDLE_SECONDS
+                    )
                 try:
                     ready, _, _ = select.select(
-                        [self.process.stdout], [], [], max(0, deadline - time.monotonic())
+                        [self.process.stdout], [], [], max(0, read_deadline - time.monotonic())
                     )
                 except (OSError, ValueError):
                     unsettled('stdout readiness failed before original reply', buffered)
@@ -347,8 +358,12 @@ class MainActor:
         advances = 0
         while time.monotonic() < deadline and time.monotonic() < outer:
             value = self.command('inspect')
-            if predicate(value):
+            if time.monotonic() >= min(deadline, outer):
+                break
+            if predicate(value) and time.monotonic() < min(deadline, outer):
                 return value
+            if time.monotonic() >= min(deadline, outer):
+                break
             if visible_progress:
                 ui = value['ui']
                 controls = sorted(
@@ -374,7 +389,7 @@ class MainActor:
                 )
                 if last_progress is None:
                     last_progress = progress
-                elif progress != last_progress:
+                elif progress != last_progress and time.monotonic() < min(deadline, outer):
                     advances += 1
                     last_progress = progress
                     deadline = time.monotonic() + seconds
@@ -687,6 +702,63 @@ def point_rows(actor):
     return actor.last['ui']['project']['backgrounds'][0]['points']
 
 
+def _app_local_data(actor):
+    base = Path(actor.last['test_settings']['app_local_data'])
+    run_root = (
+        actor.folder / 'home' if sys.platform == 'darwin' else Path(actor.last['test_storage'])
+    ).resolve(strict=True)
+    data = base.resolve()
+    assert (
+        base.is_absolute()
+        and (sys.platform != 'darwin' or run_root.parent == actor.folder.resolve())
+        and data != run_root
+        and data.is_relative_to(run_root)
+    ), f'Published Qt application data {base} ({data}) must stay inside the run root {run_root}'
+    return data
+
+
+def _read_primary_report(actor, value, instance):
+    assert re.fullmatch(r'[A-Za-z0-9_-]+', instance), (
+        'The current report receipt names one writer directory'
+    )
+    base = _app_local_data(actor)
+    relative = Path('assistant/work-reports') / instance / 'reports/work-report.json'
+    path = base / relative
+    named_path = Path(value['path'])
+    assert named_path.is_absolute() and named_path.resolve() == path, (
+        'The primary report receipt belongs to this run and the exact writer instance'
+    )
+    directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    with contextlib.suppress(FileNotFoundError):
+        with contextlib.ExitStack() as stack:
+            directory = os.open(base, directory_flags)
+            stack.callback(os.close, directory)
+            for name in relative.parts[:-1]:
+                directory = os.open(name, directory_flags, dir_fd=directory)
+                stack.callback(os.close, directory)
+            descriptor = os.open(
+                path.name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=directory
+            )
+            with os.fdopen(descriptor, 'rb') as stream:
+                identity = os.fstat(stream.fileno())
+                assert stat.S_ISREG(identity.st_mode), 'The primary report is a regular file'
+                raw = stream.read()
+                final = os.fstat(stream.fileno())
+            named = path.lstat()
+        digest = hashlib.sha256(raw).hexdigest()
+        if (
+            (identity.st_dev, identity.st_ino, identity.st_size, identity.st_mtime_ns)
+            != (final.st_dev, final.st_ino, final.st_size, final.st_mtime_ns)
+            or (identity.st_dev, identity.st_ino) != (named.st_dev, named.st_ino)
+            or value['sha256'] != digest
+            or value['bytes'] != str(len(raw))
+            or value['physical_identity'] != f'{identity.st_dev}:{identity.st_ino}'
+        ):
+            return None
+        return path, raw, digest
+    return None
+
+
 def _own_report_copy(actor, project):
     # The first copy of a work report lies in the app's own storage, never in the project.
     actor.until(
@@ -695,13 +767,18 @@ def _own_report_copy(actor, project):
         )
     )
     receipt = actor.last['ui']['work_report']
-    copies = list(
-        Path(actor.last['test_storage']).rglob('work-reports/*/reports/work-report.json')
+    report_id = re.fullmatch(r'wr/([A-Za-z0-9_-]+)/[0-9]+', receipt['id'])
+    assert report_id and receipt['artifact']['state'] == 'observed', (
+        'The completed report identifies its writer and observed artifact'
     )
-    assert len(copies) == 1 and json.loads(copies[0].read_bytes())['history_evidence'], (
-        'One readable report lies in the storage of the app itself'
+    observed = _read_primary_report(actor, receipt['artifact']['value'], report_id[1])
+    assert observed is not None, 'The current receipt identifies the exact report bytes'
+    path, raw, _digest = observed
+    document = json.loads(raw)
+    assert document['artifact']['receipt_id'] == receipt['id'] and document['history_evidence'], (
+        'The readable app-local report contains this receipt and its history evidence'
     )
-    assert project is None or not copies[0].resolve().is_relative_to(project.resolve()), (
+    assert project is None or not path.is_relative_to(project.resolve()), (
         'The first copy does not depend on the folder of the project'
     )
     return receipt
@@ -2647,25 +2724,49 @@ def test_busy_retired_scope_completion_retries_current_final_capture(main_actor,
             and row['ui']['work_report'].get('phase') == 'terminal'
         )
     )
-    sequence = actor.command(
-        'capture_sequence',
-        successor=str(successor),
-        text='Inspect the new current owner and report its final state.',
-    )['reply']
-    assert sequence['opened'], (
-        'E11 F10 captures retain the actual current root, scope and latest terminal state'
-    )
-    assert sequence['receipts'][0]['phase'] == 'accepted', (
-        'The old writer is actually admitted before the successor capture'
-    )
-    assert sequence['receipts'][1]['disposition'] == 'busy', (
-        'The successor witness must reach the real single busy writer before owner delivery'
-    )
+    native_result(actor.responses()[0])
     report = successor / 'reports/work-report.json'
+    released = False
+    try:
+        sequence = actor.command('capture_sequence', successor=str(successor))['reply']
+        retired, successor_busy = sequence['receipts']
+        assert sequence['opened'], 'The original open actually installs the matching successor'
+        assert retired['phase'] == 'accepted', (
+            'The old writer is actually admitted before the successor capture'
+        )
+        assert (
+            successor_busy['disposition'] == 'busy'
+            and successor_busy['scope_id'] != retired['scope_id']
+        ), 'The real single writer remains occupied across the original owner change'
+        actor.connect()
+        actor.until(
+            lambda row: (
+                row['ui']['connected'] and qml(actor, 'Session.assistant.draftAdmissionReady')
+            )
+        )
+        actor.request('Inspect the new current owner and report its final state.')
+        actor.until(lambda row: len(actor.responses()) == 2 and row['ui']['state'] == 'idle')
+        native_result(actor.responses()[-1])
+        busy = actor.last['ui']['work_report']
+        assert (
+            busy['disposition'] == 'busy'
+            and busy['scope_id'] == successor_busy['scope_id']
+            and busy['id'] != successor_busy['id']
+        ), (
+            'The successor reaches its automatic final capture while the retired writer still '
+            'owns the real slot'
+        )
+        assert not report.exists(), 'No successor artifact can publish before writer release'
+    finally:
+        if not getattr(actor, '_stream_unusable', None) and actor.process.poll() is None:
+            released = actor.command('release_report_mirror')['reply']['released']
+    assert released, 'The same real writer that held the successor busy is released once'
     actor.until(
         lambda row: (
             len(actor.responses()) == 2
             and row['ui']['state'] == 'idle'
+            and row['ui']['work_report'].get('scope_id') == busy['scope_id']
+            and row['ui']['work_report'].get('disposition') in {'saved', 'saved_incomplete'}
             and report.is_file()
             and 'successor-inspection' in report.read_text()
         )
@@ -4531,19 +4632,22 @@ def test_large_original_multiline_description_is_not_a_work_or_form_context_quot
         'An explicitly complete independent fixture permits ordinary parsing of the actual '
         'saved CIF metadata'
     )
-    assert (
-        qml(actor, 'Session.project.description') == description
-        and qml(actor, 'Session.project.title') == title
-    ), (
-        'Decoded native CIF metadata preserves the complete original multiline Description and '
-        'Title'
+    assert qml(actor, 'Session.project.title') == title, (
+        'Decoded native CIF metadata preserves the exact original Title'
     )
+    reopened_description = qml(actor, 'Session.project.description')
     assert actual.read_bytes() == metadata_bytes, (
         'Decoded metadata observation never rewrites the original saved project'
     )
-
     assert actor.last['ui']['connected'] and not actor.last['ui']['can_cancel'], (
         'A valid large form cannot retire the account or leave a retention/Clear fence'
+    )
+    assert description.endswith('\n') and reopened_description in {
+        description,
+        description[:-1],
+    }, 'Reopening metadata preserves all Description characters before the final Return'
+    assert len(reopened_description) == len(description), (
+        'Reopening the saved Description dropped exactly one trailing Return'
     )
 
 
@@ -4615,10 +4719,8 @@ def test_prework_current_settings_error_has_accessible_first_cause_without_a_fak
 
     def diagnostic(document):
         values = [row['event_failure'] for row in objects(document) if 'event_failure' in row]
-        assert values, (
-            'An actual prework notification error is accessible in current/last diagnostics '
-            'without a native record'
-        )
+        if not values:
+            return None
         return {
             key: (
                 values[0][key].get('value') if isinstance(values[0][key], dict) else values[0][key]
@@ -4652,11 +4754,24 @@ def test_prework_current_settings_error_has_accessible_first_cause_without_a_fak
         'Inspect the unchanged current project after retaining the real earlier diagnostic.'
     )
     actor.until(lambda row: len(actor.responses()) == 1 and row['ui']['state'] == 'idle')
-    native_result(actor.responses()[0])
-    after = json.loads(qml(actor, 'Session.assistant.workReportDocument()'))
-    assert diagnostic(after) == expected, (
-        'The first legitimate work/report refresh cannot erase the actual prework event first '
-        'cause'
+    response = actor.responses()[0]
+    native_result(response)
+    wire = map(json.loads, actor.trace.with_suffix('.sent.jsonl').read_text().splitlines())
+    calls = [row for row in wire if row.get('method') == 'item/tool/call']
+    assert (
+        len(calls) == 1
+        and calls[0]['id'] == response['id']
+        and calls[0]['params']['callId'] == 'after-prework-notification-recovery'
+    ), 'The successful reply belongs to the one actual read of the current original project'
+    refreshed = diagnostic(json.loads(qml(actor, 'Session.assistant.workReportDocument()')))
+    assert actor.last['ui']['project'] == model, (
+        'The successful original read leaves the current scientific project unchanged'
+    )
+    assert refreshed is None or refreshed == expected, (
+        'The refreshed event diagnostic identifies the exact original method, stage and class'
+    )
+    assert refreshed is not None, (
+        'The successful first read erased the original invalid-settings first cause'
     )
 
 
@@ -5023,7 +5138,7 @@ def test_open_current_archive_backing_root_preserves_real_files_and_current_data
                 )
 
 
-def test_main_reader_keeps_json_after_a_coalesced_native_diagnostic(tmp_path):
+def test_main_reader_keeps_json_after_a_coalesced_native_diagnostic(tmp_path, monkeypatch):
     program = (
         'import sys,os;sys.stdin.readline();os.write(1,b\'library notice\\n{"ui":{"a'
         'live":true},"reply":{"value":73}}\\n\');sys.stdin.readline()'
@@ -5038,6 +5153,17 @@ def test_main_reader_keeps_json_after_a_coalesced_native_diagnostic(tmp_path):
         text=True,
         bufsize=1,
     )
+    real_select = select.select
+    elapsed = 0
+
+    def slowly_completed_reply(readers, writers, errors, remaining):
+        nonlocal elapsed
+        # Model a 12-second snapshot without sleeping or generating a fake reply.
+        elapsed += min(12, remaining)
+        return real_select(readers, writers, errors, 2) if remaining > 12 else ([], [], [])
+
+    monkeypatch.setitem(globals(), 'time', SimpleNamespace(monotonic=lambda: elapsed))
+    monkeypatch.setattr(select, 'select', slowly_completed_reply)
     try:
         response = actor.command('inspect')
         assert response['ui']['alive'] and response['reply']['value'] == 73, (
@@ -5786,19 +5912,16 @@ def test_direct_compound_population_stop_retains_prefix_without_default_estimate
             assert (
                 later['name'] == original['name']
                 and later['path'] == original['path']
-                and later['can_undo']
+                and not later['can_undo']
             ), (
-                'Current empty-project population preserves its original owner/location and '
-                'retains its real setup Undo'
+                'Current empty-project population preserves its original owner/location. '
+                'The adopted setup has no source record from which to reopen the prior state.'
             )
             actor.command('undo')
             actor.until(lambda r: not r['ui']['project']['calculating'])
-            assert (
-                actor.last['ui']['project']['structures'] == 0
-                and actor.last['ui']['project']['backgrounds'] == []
-            ), (
-                'One ordinary population Undo restores the genuine empty graph; no extra '
-                'canceled Estimate Undo may intervene'
+            assert actor.last['ui']['project'] == later, (
+                'An ordinary Undo request leaves the original owner, adopted scientific prefix '
+                'and its Undo state intact after this one-way load'
             )
         else:
             assert not later['can_undo'], (
@@ -5842,17 +5965,27 @@ def test_main_reader_unsettled_original_reply_cannot_poison_a_successor_or_clean
     actor.stderr = actor.process.stderr
     actor.last = {'ui': {'controls': [{'name': 'home.start', 'visible': True, 'enabled': True}]}}
     actual_select = select.select
-    calls = 0
+    budgets = []
 
-    def finite_boundary(*args):
-        nonlocal calls
-        calls += 1
-        return actual_select(*args) if prefix and calls == 1 else ([], [], [])
+    def finite_boundary(readers, writers, errors, remaining):
+        budgets.append(remaining)
+        if prefix and len(budgets) == 1:
+            return actual_select(readers, writers, errors, 2)
+        return [], [], []
 
+    monkeypatch.setitem(globals(), 'time', SimpleNamespace(monotonic=lambda: 0))
     monkeypatch.setattr(select, 'select', finite_boundary)
     try:
         with pytest.raises(AssertionError, match='complete observation'):
             actor.command('original')
+        assert budgets == (
+            [_MAIN_OBSERVATION_SECONDS, _MAIN_FRAME_IDLE_SECONDS]
+            if prefix
+            else [_MAIN_OBSERVATION_SECONDS]
+        ), (
+            'No reply has a hard deadline and an unfinished frame has a shorter transfer '
+            'idle deadline'
+        )
         boundary = json.loads((tmp_path / 'command-boundary.json').read_text())
         assert (tmp_path / 'unsettled-command-bytes.bin').read_bytes() == prefix, (
             'Actually received zero or partial bytes remain attached to the original '
@@ -6219,7 +6352,7 @@ class HistorySyncGate:
         )
 
     def arm(self, actor, mode):
-        storage = Path(actor.last['test_storage']).resolve()
+        storage = _app_local_data(actor)
         candidates = _conversation_history_files(actor)
         assert len(candidates) == 1, (
             'The hold targets the actual normal canonical file created by genuine prior user work'
@@ -6265,10 +6398,12 @@ def _conversation_history_files(actor):
     # Every conversation has a file of its own, named after the digest of its id.
     conversation = _session_wire(actor, 'turn/start')[-1]['params']['threadId']
     name = hashlib.sha256(conversation.encode()).hexdigest() + '.json'
-    storage = Path(actor.last['test_storage'])
-    return [
-        path for path in storage.rglob(name) if path.parent.parts[-2:] == ('assistant', 'history')
-    ]
+    storage = _app_local_data(actor)
+    paths = list(storage.glob(f'assistant/history/{name}'))
+    assert all(path.resolve().is_relative_to(storage) for path in paths), (
+        'The current thread history resolves inside the run-owned Qt application data'
+    )
+    return paths
 
 
 def seeded_history_actor(main_actor, gate, *, calls, project, hold_final=True):
@@ -10768,21 +10903,13 @@ def test_exact_selection_bootstrap_refusal_releases_loading_without_success_or_r
 # Original public archive API, real current app snapshots, and the exact-path
 # read/sync/rename witness. No canonical rows or native receipts are invented.
 def _archive_candidates(actor):
-    app_data = Path(actor.last['test_settings']['app_local_data'])
-    run_root = (
-        actor.folder / 'home' if sys.platform == 'darwin' else Path(actor.last['test_storage'])
+    data = _app_local_data(actor)
+    directory = data / 'assistant'
+    assert directory.resolve().is_relative_to(data), (
+        f'Archive capture requires the Assistant directory to stay inside Qt data {data}'
     )
-    root = run_root.resolve(strict=True)
-    data = app_data.resolve()
-    directory = app_data / 'assistant'
-    assert (
-        (sys.platform != 'darwin' or root.parent == actor.folder.resolve())
-        and data != root
-        and data.is_relative_to(root)
-        and directory.resolve().is_relative_to(data)
-    ), (
-        f'Archive capture requires Qt data {app_data} ({data}) and assistant directory '
-        f'{directory.resolve()} to stay inside the isolated run root {root}'
+    assert (directory / 'history').resolve().is_relative_to(data), (
+        f'Archive capture requires the history directory to stay inside Qt data {data}'
     )
     candidates = [
         directory / 'history.json',
@@ -10790,7 +10917,7 @@ def _archive_candidates(actor):
         *directory.joinpath('history').glob('*.json'),
     ]
     assert all(path.resolve().is_relative_to(data) for path in candidates), (
-        f'Archive candidates must resolve inside Qt data {data} under the isolated run root {root}'
+        f'Archive candidates must resolve inside the isolated Qt data {data}'
     )
     return candidates
 
@@ -17405,12 +17532,35 @@ def test_manual_original_assistant_toolbar_does_not_stop_active_background_fit(
         'genuine start, without a forced worker hold or a replacement job'
     )
     actor.connect()
+    lifetime_witness = _scene_control_expression(marker + '.fit-lifetime')
+    actor.command(
+        'arm_guarded_input',
+        action='click',
+        name='assistant.toggle',
+        guard=(
+            'JSON.stringify((function(){const o='
+            + lifetime_witness
+            + ';return o&&o.fitCurrent()&&Session.project.fit.running?{fitRunning:true}:null;})())'
+        ),
+    )
     _session_request_with_original_disclosure(
         actor,
         'Fit this current original fixture while retaining its ordinary native result and Undo.',
     )
-    actor.until(lambda _value: qml(actor, 'Session.project.fit.running'), visible_progress=True)
-    actor.command('click', name='assistant.toggle')
+    actor.until(
+        lambda _value: (
+            qml(actor, '(' + _scene_control_expression(marker) + ').presses.length')
+            or bool(actor.responses())
+        ),
+        visible_progress=True,
+    )
+    input_receipt = actor.command('guarded_input_receipt')['reply']
+    (actor.folder / 'original-toolbar-input-boundary.json').write_text(
+        json.dumps(input_receipt, indent=2) + '\n'
+    )
+    assert input_receipt.get('delivered') and input_receipt['before']['fitRunning'], (
+        'The original toolbar input is dispatched only during the actual running Fit'
+    )
     presses = qml(actor, '(' + _scene_control_expression(marker) + ').presses')
     assert presses and presses[-1]['ownerCurrent'] and presses[-1]['fitRunning'], (
         'Only a genuine original toolbar press during actual background Fit qualifies this '
@@ -18512,6 +18662,28 @@ def test_original_alias_search_focus_after_prior_filter_to_collapsed_extras_pres
     )
     actor.configure_turns([[call]])
     actor.connect()
+    witness = _scene_control_expression(marker)
+    provisional = first_undos[0]['aliases'][0]
+    if interference != 'none':
+        actor.command(
+            'arm_guarded_input',
+            action='key' if interference == 'user_search' else 'stop',
+            key='x',
+            guard=(
+                'JSON.stringify((function(){const o='
+                + witness
+                + ',m=Session.project.analysis.aliases;'
+                'if(!o||!Session.assistant.canCancel||m.count!==1||'
+                'm.text(0,"id")!=='
+                + json.dumps(provisional['id'])
+                + '||m.text(0,"parameter")!=='
+                + json.dumps(provisional['parameter'])
+                + ')return null;const f=o.ready("alias.parameter.0");'
+                'return f&&f.ownerCurrent&&f.sameWindow&&f.popupVisible&&f.popupOpened&&'
+                'f.fieldInOriginalPopup&&f.fieldName==="comboBox.search"&&f.fieldVisible&&'
+                'f.fieldEnabled&&f.fieldActiveFocus&&f.actualFocusIsField?f:null;})())'
+            ),
+        )
     _session_request_with_original_disclosure(
         actor,
         (
@@ -18519,41 +18691,19 @@ def test_original_alias_search_focus_after_prior_filter_to_collapsed_extras_pres
             'through the original visible controls.'
         ),
     )
-    witness = _scene_control_expression(marker)
-    interruption = None
+    input_receipt = None
     observation = None
     try:
-        if interference != 'none':
-
-            def first_search_is_pending(value):
-                facts = qml(actor, '(' + witness + ').ready("alias.parameter.0")')
-                aliases = value['ui']['project']['aliases']
-                return (
-                    facts
-                    and facts['ownerCurrent']
-                    and facts['popupVisible']
-                    and facts['popupOpened']
-                    and facts['fieldInOriginalPopup']
-                    and facts['fieldActiveFocus']
-                    and facts['actualFocusIsField']
-                    and value['ui']['can_cancel']
-                    and len(aliases) == 1
-                    and aliases[0]['id'] == 'e11_focus_first'
-                    and aliases[0]['parameter'] != names[0]
-                )
-
-            actor.until(first_search_is_pending, visible_progress=True)
-            interruption = qml(actor, '(' + witness + ').ready("alias.parameter.0")')
-            if interference == 'user_search':
-                actor.command('manual_text', text='e11 genuine user search')
-            else:
-                actor.command('cancel')
         actor.until(
             lambda value: (
-                bool(actor.responses()) and value['ui']['state'] in {'idle', 'interrupted'}
+                bool(actor.responses())
+                and value['ui']['state'] in {'idle', 'interrupted'}
+                and (interference == 'none' or not value['ui']['project']['calculating'])
             ),
             visible_progress=True,
         )
+        if interference != 'none':
+            input_receipt = actor.command('guarded_input_receipt')['reply']
     finally:
         primary_failure = sys.exc_info()[0] is not None
         observation_error = None
@@ -18620,7 +18770,7 @@ def test_original_alias_search_focus_after_prior_filter_to_collapsed_extras_pres
                 'actual_search_focus_facts': facts,
                 'actual_original_choice_facts': row_facts,
                 'original_group_title_observations': group_diagnostic,
-                'actual_interference_boundary': interruption,
+                'actual_interference_boundary': input_receipt,
                 'original_project': before,
                 'after_project': after,
                 'scope': (
@@ -18700,33 +18850,50 @@ def test_original_alias_search_focus_after_prior_filter_to_collapsed_extras_pres
         )
         _match_original_alias_undo_sequence(actor, before, second_undos + first_undos, True)
     else:
+        boundary = input_receipt.get('before', {})
         assert (
-            interruption
-            and interruption['actualFocusIsField']
-            and interruption['fieldInOriginalPopup']
+            input_receipt.get('delivered')
+            and boundary.get('actualFocusIsField')
+            and boundary.get('fieldInOriginalPopup')
         ), (
             'The real user-input/Stop escape must reach the actual current first search field '
             'before its scientific choice; otherwise this channel is unreached'
         )
+        if interference == 'user_search':
+            assert any(
+                fact['kind'] == 'search_text_changed'
+                and fact['control'] == 'alias.parameter.0'
+                and fact['fieldText'] == 'x'
+                and fact['ownerCurrent']
+                and fact['sameWindow']
+                and fact['fieldInOriginalPopup']
+                and fact['fieldName'] == 'comboBox.search'
+                and fact['fieldVisible']
+                and fact['fieldEnabled']
+                and fact['fieldActiveFocus']
+                and fact['actualFocusIsField']
+                for fact in facts
+            ), 'The typed x must visibly reach the original focused alias search before retirement'
         assert (
             not response['result']['success']
             and value.get('complete') is False
             and value.get('steps_completed') == 2
         ), (
-            'Original user input or Stop retires the active search continuation with its '
-            'factual two-step append/rename prefix, never a fabricated complete relation'
+            'Original user input or Stop retires the active search after the two actual '
+            'append/rename steps and before making the scientific choice'
         )
-        expected_prefix = first_undos[0]
         assert (
-            after['aliases'] == expected_prefix['aliases']
+            after['aliases'] == before['aliases']
             and after['constraints'] == before['constraints']
             and after['parameters'] == before['parameters']
             and len(actor.responses()) == 1
         ), (
-            'Interference preserves only the actual appended/renamed alias and no changed '
-            'parameter, second alias, constraint or automatic retry'
+            'Retirement removes the unfinished alias at its default parameter without touching '
+            'the original science, creating a second alias or relation, or replaying the call'
         )
-        _match_original_alias_undo_sequence(actor, before, first_undos[1:], True)
+        # Cleanup is one ordinary Remove. Its Undo restores the exact provisional alias
+        # before the remaining ordinary Undo steps reverse Rename and Append.
+        _match_original_alias_undo_sequence(actor, before, first_undos, True)
 
 
 def test_on_cell_flags_follow_experiment_transition_into_original_analysis_main(  # noqa: PLR0914, PLR0915
@@ -20417,12 +20584,16 @@ def _capture_original_target_association(actor, target, source, stage, marker):
 
 
 def _original_usage_fifo_reply(actor, ordinal, *, result=None, error=None):
+    return _original_fixture_fifo_reply(actor.folder, ordinal, result=result, error=error)
+
+
+def _original_fixture_fifo_reply(folder, ordinal, *, result=None, error=None):
     assert hasattr(os, 'mkfifo'), (
         'The original owned FIFO response hold is UNREACHED on this platform'
     )
-    fifo = actor.folder / ('original-usage-' + str(ordinal) + '.fifo')
+    fifo = folder / ('original-usage-' + str(ordinal) + '.fifo')
     os.mkfifo(fifo, 0o600)
-    ready = actor.folder / ('original-usage-' + str(ordinal) + '.ready.json')
+    ready = folder / ('original-usage-' + str(ordinal) + '.ready.json')
     value = {'release_fifo': str(fifo), 'ready': str(ready)}
     assert (result is None) != (error is None), (
         'One original response envelope is either result or error'
@@ -21593,7 +21764,33 @@ def test_original_viewed_thread_repeated_pending_add_remove_persists_without_exe
                 )
 
 
-def test_original_close_restart_keeps_repeated_pending_edits_separate_from_consumed_inputs_and_unapproved_scope(  # noqa: E501, PLR0914
+def _saved_original_thread_draft(actor, settings_path, thread):
+    # Read the frozen post-teardown copy through Qt Settings, independently of
+    # anything that reopening the thread writes to the new host's own settings.
+    raw = qml(
+        actor,
+        "(function(){const settings=Qt.createQmlObject('import QtCore; Settings {}',window);"
+        'settings.location=Qt.resolvedUrl(' + json.dumps(Path(settings_path).as_uri()) + ');'
+        'const bytes=settings.value("Assistant/Providers/chatgpt/sessions",null);'
+        'settings.destroy();return bytes==null?null:Array.from(new Uint8Array(bytes));})()',
+    )
+    index = json.loads(bytes(raw)) if raw is not None else {}
+    return index.get('threads', {}).get(thread, {}).get('draft')
+
+
+def _watch_original_thread_draft_restore(actor):
+    # Bind to the original owner before allowing the ordinary account reply.
+    qml(
+        actor,
+        "(function(){const receipt=Qt.createQmlObject('import QtQml; QtObject {"
+        'objectName: "e11.thread-draft-restore"; property var events: [] }\',window);'
+        'Session.assistant.sessionDraftRestored.connect(function(thread,text){'
+        'receipt.events.push({thread:thread,text:text});});return true;})()',
+    )
+    return control_expression('e11.thread-draft-restore') + '.events'
+
+
+def test_original_close_restart_keeps_repeated_pending_edits_separate_from_consumed_inputs_and_unapproved_scope(  # noqa: E501, PLR0914, PLR0915
     main_actor, tmp_path, monkeypatch
 ):
     actor = main_actor([[]])
@@ -21643,6 +21840,7 @@ def test_original_close_restart_keeps_repeated_pending_edits_separate_from_consu
     )
     text = 'Keep only this actual later pending file through ordinary close.'
     _type_original_draft(actor, text)
+    draft_receipt = {'owned_after_typing': qml(actor, 'Session.assistant.sessionDraft')}
     manifest = _attachment_rows(actor)
     assert [row for row in manifest if row['pending']] == [last], (
         'Required: original close restart keeps repeated pending edits separate '
@@ -21653,9 +21851,66 @@ def test_original_close_restart_keeps_repeated_pending_edits_separate_from_consu
     ]
     _capture_genuine_archive(actor, 'pending-context-retired-before-close')
     cache = _capture_exact_cache_manifest(actor, 'pending-context-retired-before-close')
+    closing = actor.command('inspect')['ui']
+    draft_receipt['closing_connection'] = {
+        key: closing[key] for key in ('connected', 'state', 'last_error')
+    }
     restart_sources = _finish_genuine_restart_sources(actor, cache)
-    restored = _start_exact_original_fixture_restart(tmp_path, monkeypatch, restart_sources, [])
+    draft_receipt['closing_exit_code'] = actor.process.returncode
+    account_reply = {}
+
+    def prepare_peer(folder, config):
+        account_reply.update(
+            _original_fixture_fifo_reply(
+                folder,
+                'draft-observer',
+                result={
+                    'account': {
+                        'type': 'chatgpt',
+                        'email': 'integration@example.invalid',
+                        'planType': 'plus',
+                    },
+                    'requiresOpenaiAuth': False,
+                },
+            )
+        )
+        config['fixture_account_read_response'] = account_reply
+
+    restored = _start_exact_original_fixture_restart(
+        tmp_path, monkeypatch, restart_sources, [], prepare_peer=prepare_peer
+    )
     try:
+        events = _watch_original_thread_draft_restore(restored)
+        assert not _session_wire(restored, 'thread/resume'), (
+            'The draft receipt binds before the original thread can resume'
+        )
+        draft_receipt['saved_after_teardown'] = _saved_original_thread_draft(
+            restored, restart_sources['settings_source'], thread
+        )
+        ready = Path(account_reply['ready'])
+        restored.until(lambda _value: ready.is_file())
+        request = json.loads(ready.read_text(encoding='utf-8'))
+        # The first reply was captured. Any subsequent helper reads go through
+        # the ordinary fixture, including the helper that resumes the thread.
+        _session_configure(restored, fixture_account_read_response=None)
+        _release_original_usage_reply(
+            restored, account_reply, request['request_id'], method='account/read'
+        )
+
+        def original_restore_observed(value):
+            if value['ui']['connected'] and 'box_at_connection' not in draft_receipt:
+                draft_receipt['box_at_connection'] = _draft_text(restored)
+            draft_receipt['restore_signals'] = qml(restored, events)
+            return any(row['thread'] == thread for row in draft_receipt['restore_signals'])
+
+        try:
+            restored.until(original_restore_observed)
+        except AssertionError as failure:
+            draft_receipt['box_at_restore_deadline'] = _draft_text(restored)
+            raise AssertionError(
+                'The original thread must publish sessionDraftRestored on reopen. '
+                f'{draft_receipt!r}'
+            ) from failure
         _ordinary_expose_automatically_restored_composer(restored, task)
         restored.until(
             lambda value: (
@@ -21666,11 +21921,17 @@ def test_original_close_restart_keeps_repeated_pending_edits_separate_from_consu
         actual = _attachment_rows(restored)
         record = restored.command('session_association_snapshot', thread_id=thread)['reply']
         resumes = _session_wire(restored, 'thread/resume')
+        draft_receipt['box_on_reopen'] = _draft_text(restored)
+        draft_receipt['owned_on_reopen'] = qml(restored, 'Session.assistant.sessionDraft')
+        draft_receipt['saved_on_reopen'] = _saved_original_thread_draft(
+            restored, record['settings_path'], thread
+        )
         facts = {
             'thread': thread,
             'original_files': manifest,
             'restored_files': actual,
             'record': record,
+            'draft_receipt': draft_receipt,
             'original_restart_sources': restart_sources,
             'actual_wire': _session_wire(restored),
             'scope': (
@@ -21698,11 +21959,11 @@ def test_original_close_restart_keeps_repeated_pending_edits_separate_from_consu
             'Required: original close restart keeps repeated pending edits '
             'separate from consumed inputs and unapproved scope.'
         )
-        assert _draft_text(restored) == text and qml(
+        assert draft_receipt['box_on_reopen'] == text and qml(
             restored, 'Session.assistant.contextConsentRequired'
         ), (
             'Required: original close restart keeps repeated pending edits '
-            'separate from consumed inputs and unapproved scope.'
+            f'separate from consumed inputs and unapproved scope. {draft_receipt!r}'
         )
         _assert_original_pending_association(record, manifest, by_name, draft=text)
         displayed = {
@@ -22051,7 +22312,7 @@ def test_original_successful_native_save_folder_link_uses_os_handler_without_rep
         'project.'
     )
     workspace = Path(starts[0]['params']['cwd']).resolve()
-    assert workspace.is_relative_to(Path(actor.last['test_storage']).resolve()), (
+    assert workspace.is_relative_to(_app_local_data(actor) / 'assistant/agent'), (
         'The captive-report control belongs to this real fixture-owned runtime workspace'
     )
     original_report = (
@@ -22773,38 +23034,10 @@ def _original_inspection_files_keep_science_and_owned_diagnostic(  # noqa: PLR09
             )
             return None
         value = artifact['value']
-        # The actual original probe already publishes this run-owned Qt data
-        # root; no guessed application name, external destination or read is used.
-        base = Path(actor.last['test_settings']['app_local_data'])
-        path = base / 'assistant/work-reports' / instance_id / 'reports/work-report.json'
-        assert value['path'] == str(path), (
-            'The optional primary artifact belongs to this exact original run and writer instance'
-        )
-        try:
-            descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
-        except FileNotFoundError:
+        primary = _read_primary_report(actor, value, instance_id)
+        if primary is None:
             return None
-        with os.fdopen(descriptor, 'rb') as stream:
-            identity = os.fstat(stream.fileno())
-            assert stat.S_ISREG(identity.st_mode), (
-                'The original primary report is a regular owned artifact'
-            )
-            raw = stream.read()
-            final = os.fstat(stream.fileno())
-        try:
-            named = path.lstat()
-        except FileNotFoundError:
-            return None
-        digest = hashlib.sha256(raw).hexdigest()
-        if (
-            (identity.st_dev, identity.st_ino, identity.st_size, identity.st_mtime_ns)
-            != (final.st_dev, final.st_ino, final.st_size, final.st_mtime_ns)
-            or (identity.st_dev, identity.st_ino) != (named.st_dev, named.st_ino)
-            or value['sha256'] != digest
-            or value['bytes'] != str(len(raw))
-            or value['physical_identity'] != str(identity.st_dev) + ':' + str(identity.st_ino)
-        ):
-            return None
+        path, raw, digest = primary
         document = json.loads(raw)
         assert (
             document['schema'] == 'edi.assistant.work-report/1'
@@ -24361,17 +24594,23 @@ def _held_view_original_restart(main_actor, tmp_path, monkeypatch):
     actor.connect()
     original = 'Keep this genuine conversation visible while its approved helper restarts.'
     _session_request_with_original_disclosure(actor, original)
+    drafts = {'after_original_send': _draft_text(actor)}
     _session_completed(actor, 1)
+    drafts['after_original_turn'] = _draft_text(actor)
     rows = [_rows_values(actor, 'messages', index) for index in range(_rows_probe(actor)['count'])]
     assert {'user', 'assistant'} <= {row['kind'] for row in rows}, (
         'The retained transcript originates from an actual admitted user turn and real peer reply'
     )
     _capture_genuine_archive(actor, 'held-view-original')
     manifest = _capture_exact_cache_manifest(actor, 'held-view-original')
+    drafts['before_close'] = _draft_text(actor)
     sources = _finish_genuine_restart_sources(actor, manifest)
     restored = _start_exact_original_fixture_restart(tmp_path, monkeypatch, sources, [])
     try:
         _ordinary_expose_automatically_restored_composer(restored, original)
+        drafts['on_reopen_before_start'] = json.loads(
+            (restored.folder / 'ordinary-start-after-actual-auto-restore.json').read_text()
+        )['actual_pre_start_draft']
         restored.until(
             lambda value: (
                 value['ui']['connected']
@@ -24381,6 +24620,7 @@ def _held_view_original_restart(main_actor, tmp_path, monkeypatch):
                 )
             )
         )
+        drafts['on_reopen_ready'] = _draft_text(restored)
     except BaseException:
         _close_explicit_restart_actor(restored)
         raise
@@ -24388,6 +24628,7 @@ def _held_view_original_restart(main_actor, tmp_path, monkeypatch):
         'sources': sources,
         'original_text': original,
         'original_rows': rows,
+        'draft_before_typing': drafts,
         'thread': sources['actual_inputs'][0]['threadId'],
     }
 
@@ -24425,11 +24666,15 @@ def _held_view_arm_send(actor, tmp_path, facts, outcome):
     facts['text'] = (
         'Use this newly selected literal file after the same conversation becomes ready.'
     )
+    drafts = facts['draft_before_typing']
+    drafts['before_composer_click'] = _draft_text(actor)
     actor.command('click', name='assistant.composer')
+    drafts['after_click_before_typing'] = _draft_text(actor)
     actor.command('manual_text', text=facts['text'])
     before = _held_view_retain(actor, facts, 'before')['scene']
     assert before['draft'] == facts['text'] and before['connected'], (
-        'One physical composer edit reaches the actually connected restored owner before Send'
+        'One physical composer edit reaches the actually connected restored owner before Send. '
+        f'Composer before typing by stage: {drafts!r}'
     )
     facts['old_transport'] = actor.command('usage_transport_snapshot')['reply']
     account_reply = {

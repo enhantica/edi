@@ -9,6 +9,7 @@
 #include "run_log.hpp"
 
 #include <QPointer>
+#include <QSet>
 #include <QMetaObject>
 
 #include <algorithm>
@@ -185,10 +186,22 @@ void AliasListModel::sync() {
     for (const edi::NamedParameter& named : edi::named_parameters(project_)) {
         if (view.shown(named.parameter)) names.append(QString::fromStdString(named.unique_name));
     }
-    if (names != parameter_names_) {
-        parameter_names_ = names;
-        emit parameterNamesChanged();
+    QStringList listed = names;
+    QSet<QString> seen(names.begin(), names.end());
+    for (const Row& row : std::as_const(rows)) {
+        const QString name = row.values.at(1).toString();
+        if (!seen.contains(name)) {
+            seen.insert(name);
+            listed.append(name);
+        }
     }
+    // Both are set before either is told, so a reader of the two never sees one without the other.
+    const bool offered = names != parameter_names_;
+    const bool other = listed != listed_names_;
+    parameter_names_ = names;
+    listed_names_ = listed;
+    if (offered) emit parameterNamesChanged();
+    if (other) emit listedNamesChanged();
 }
 
 bool AliasListModel::setText(int row, const QString& role, const QString& value) {

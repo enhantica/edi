@@ -990,6 +990,36 @@ TestCase {
         const measured = opened.length > 0 && /^(background\.intensity|singleCrystal|report\.pattern\.\d+$|linkedStructure\.structureId\.[1-9]|instrument\.calib_d_to_tof_\w+$)/.test(steps[index].target);
         return opened.length > 1 || shown || measured ? opened[opened.length - 1].slice("example:".length) : "";
     }
+    function placementFixtures() {
+        return JSON.parse(SettingsProof.text(Qt.resolvedUrl("../../fixtures/tutorial_cases"), "app-tutorials.json"));
+    }
+    function seedFittedScan(location, caseId, resultKey, inputs) {
+        if (inputs) {
+            // These lessons link whole collections. Placement needs only the committed files for one real point.
+            const source = Probe.repoUrl("docs/user/cli/" + caseId + "/scan");
+            for (const member of inputs.members) {
+                const text = SettingsProof.text(source, member);
+                verify(text.length > 0 && SettingsProof.write(location, inputs.directory + "/" + member, text),
+                    "The local placement scan retains the actual measured file " + member);
+            }
+            const original = SettingsProof.text(location, inputs.document);
+            const local = original.replace(/^_data_source\.(collection_id|digest|bytes|file_count) .+\n/gm, "");
+            verify(local !== original && SettingsProof.write(location, inputs.document, local),
+                "The isolated scan reads the local files of its fitted point without fetching the full collection");
+        }
+        const keyColumn = inputs?.banks ? "point" : "file_path";
+        verify(SettingsProof.write(location, "analysis/results.csv",
+            keyColumn + ",fit_result.reduced_chi_square,fit_result.success,fit_result.iterations\n" + resultKey + ",4.8,True,4\n"),
+            "The isolated scan has a saved result keyed to its actual dataset");
+        if (inputs?.banks) {
+            compare(inputs.banks.length, inputs.members.length, "The fitted point has one measured file per bank");
+            const rows = inputs.banks.map((bank, index) =>
+                [resultKey, bank, inputs.directory + "/" + inputs.members[index], "", "", "nan", 0].join(","));
+            verify(SettingsProof.write(location, "analysis/results_experiments.csv",
+                "point,experiment,file_path,file_size,file_modified,fit_result.chi_square,fit_result.n_data_points\n"
+                + rows.join("\n") + "\n"), "The fitted joint point has a saved row for every real bank");
+        }
+    }
     function preparePlacementTutorial(id, example = "", scanned = false) {
         endLesson();
         const entry = scripts().find(tutorial => tutorial.id === id);
@@ -1006,7 +1036,7 @@ TestCase {
             const selected = /:([^:]+)-(\d+)$/.exec(value);
             return selected && selected[1] === id && entry.steps[Number(selected[2]) - 1].page === "analysis";
         });
-        const fixture = JSON.parse(OnboardingProbe.sourceText("tests/fixtures/tutorial_cases/app-tutorials.json")), models = fixture.placementCases;
+        const fixture = placementFixtures(), models = fixture.placementCases;
         const measuredPlacement = id === "lesson-3.2" ? "pd-neut-cwl_lbco-hrpt"
             : id === "lesson-4.1" ? "sc-neut-cwl_tb2ti2o7-heidi" : "";
         const linkedData = id === "lesson-3.12" ? models[id] : "";
@@ -1015,10 +1045,8 @@ TestCase {
             verify(caseId, "The independent roster declares the 3T2 placement project for lesson 3.16");
         if (caseId) {
             const location = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/" + caseId + "/project"));
-            // The learner has fitted the scan before a step on its evolution: one fitted dataset stands for that fit.
             if (scanned)
-                verify(SettingsProof.write(location, "analysis/results.csv", "file_path,fit_result.reduced_chi_square,fit_result.success,fit_result.iterations\n"
-                    + fixture.fittedDatasets[id] + ",4.8,True,4\n"), "The scan has the result of a fit");
+                seedFittedScan(location, caseId, fixture.fittedDatasets[id], fixture.fittedScanInputs[id]);
             verify(Session.openProject(location), "Semantic field placement uses the independently declared lesson project and its actual parameter identities");
             finishPages();
             if (id === "lesson-4.1")
@@ -1047,8 +1075,7 @@ TestCase {
         const steps = scripts().find(entry => entry.id === data.tutorial).steps;
         const step = steps[data.index];
         const example = exampleOverride || (step.target === "entry.question.ok" ? "pd-neut-cwl_lbco-hrpt" : stepExample(steps, data.index));
-        // Only a scan whose files are in the repository can be shown fitted.
-        const scanned = step.target.startsWith("evolution.") && data.tutorial in JSON.parse(OnboardingProbe.sourceText("tests/fixtures/tutorial_cases/app-tutorials.json")).fittedDatasets;
+        const scanned = step.target.startsWith("evolution.") && data.tutorial in placementFixtures().fittedDatasets;
         if (!placementRow() || placementTutorial !== data.tutorial || placementExample !== example ||
                 placementScanned !== scanned || Session.project === null || step.target === "entry.question.ok")
             preparePlacementTutorial(data.tutorial, example, scanned);
@@ -1096,6 +1123,16 @@ TestCase {
             OnboardingProbe.incubate(app);
             return app.appBarCentralTabs.currentIndex === pageIndex;
         }, 2000, "The isolated census starts with the authored workflow page selected");
+        if (scanned) {
+            tryVerify(() => Session.project.evolution.fitted, 5000,
+                "The isolated Evolution card has the scan result from its earlier fit");
+            let tab = null;
+            tryVerify(() => (tab = Ui.find(Ui.windowRoot(app), "mainArea.tab.evolution", true)) !== null,
+                2000, "The scan offers its actual Evolution tab on Analysis");
+            if (!tab.checked)
+                press(tab, "The isolated card starts after the learner opens Evolution");
+            tryCompare(tab, "checked", true, 2000, "The isolated card shows the actual Evolution view");
+        }
         if (selectStep) {
             settleCard();
             settleTour();
@@ -1263,6 +1300,16 @@ TestCase {
             }
             return still >= 5;
         }, 2000, "The script page finishes entering the viewport before target discovery");
+        if (step.target === "assistant.toggle") {
+            const item = Ui.find(app.appBar, step.target);
+            verify(item !== null, "The real app bar contains the Assistant button named by the lesson");
+            return {item, tab: ""};
+        }
+        if (step.target === "evolution.view") {
+            const matches = requiredTargetItems(step.target);
+            compare(matches.length, 1, "The fitted scan exposes exactly one real Evolution chart");
+            return {item: matches[0], tab: ""};
+        }
         const page = Ui.page(app);
         const outside = /^(appBar|workflow|mainArea|statusBar|home)\./.test(step.target);
         if (outside) {
@@ -3229,6 +3276,7 @@ TestCase {
         selectAuthoredStep(data.index);
         panel.show();
         settleTour();
+        settleCard();
         const look = () => {
             // The card looks for its control four times a second of the app's clock.
             OnboardingProbe.advanceClock(250);
@@ -3238,6 +3286,9 @@ TestCase {
         // Its first looks may still find it a better place.
         look();
         look();
+        verify(!panel.targetMissing && panel.placedTarget?.objectName === data.target &&
+            panel.placedTargetRect.width > 0 && panel.placedTargetRect.height > 0,
+            "The card points to the laid-out background position before its moves are counted");
         // It can jump there and back within one look, so its moves are counted.
         const moves = [];
         const note = () => {

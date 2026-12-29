@@ -342,7 +342,7 @@
       "samples": [
         "NiO [C_c2/c]"
       ],
-      "origin": "D20 @ ILL, simulated",
+      "origin": "simulated",
       "detail": "Nickel oxide · Antiferromagnetic order",
       "values": {
         "sampleForm": [
@@ -385,7 +385,7 @@
       },
       "searchAliases": [
         "pd-neut-cwl_nio-d20_synthetic",
-        "NiO [C_c2/c] · D20 @ ILL, simulated",
+        "NiO [C_c2/c] · simulated",
         "Nickel oxide · Antiferromagnetic order"
       ],
       "sources": [

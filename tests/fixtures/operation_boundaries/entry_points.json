@@ -139,6 +139,11 @@
           "proof": null,
           "overloads": 1
         },
+        "displayNumber": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
         "statisticText": {
           "domain": "read-only query",
           "proof": null,
@@ -701,6 +706,11 @@
           "overloads": 1
         },
         "parameterNamed": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "parametersNamed": {
           "domain": "read-only query",
           "proof": null,
           "overloads": 1

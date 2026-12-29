@@ -239482,19 +239482,24 @@ UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusa
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_analysis_fault_is_refused_by_name[max-iterations]
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_analysis_fault_is_refused_by_name[moments-near-zero]
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_analysis_fault_is_refused_by_name[older-stop-rule]
-UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_analysis_fault_is_refused_by_name[result-bank-name]
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_analysis_fault_is_refused_by_name[result-bank-points]
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_analysis_fault_is_refused_by_name[result-count]
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_analysis_fault_is_refused_by_name[result-flag]
-UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_analysis_fault_is_refused_by_name[result-phase-name]
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_analysis_fault_is_refused_by_name[result-phase-twice]
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_analysis_fault_is_refused_by_name[scan-flag]
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_analysis_fault_is_refused_by_name[scan-without-folder]
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_analysis_fault_is_refused_by_name[shift-tolerance]
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_analysis_fault_is_refused_by_name[two-stop-rule-items]
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_analysis_fault_is_said_before_a_project_record_fault
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_loader_refusals.py::test_authored_relation_with_a_mistyped_name_is_refused[alias]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_loader_refusals.py::test_authored_relation_with_a_mistyped_name_is_refused[constraint]
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_constraint_without_an_id_is_refused_with_its_code[no-alias]
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_constraint_without_an_id_is_refused_with_its_code[one-alias-twice]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_loader_refusals.py::test_finished_fit_opens_without_a_row_for_a_removed_name[fitted-parameter]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_loader_refusals.py::test_finished_fit_opens_without_a_row_for_a_removed_name[result-bank-name]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_loader_refusals.py::test_finished_fit_opens_without_a_row_for_a_removed_name[result-phase-name]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_loader_refusals.py::test_finished_fit_opens_without_a_row_for_a_removed_name[start-parameter]
+UNMEASURED:awaiting-candidate-run	tests/integration/py/test_loader_refusals.py::test_finished_fit_opens_without_a_row_for_a_removed_name[start-uncertainty]
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_linked_file_that_changed_is_left_out_with_a_warning
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_missing_experiments_are_said_after_an_analysis_fault
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_project_record_fault_is_refused_by_name[newer-version]
@@ -247254,6 +247259,18 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_series_edit_history.py::test
 4.510	tests/system/app/test_series_edit_history.py::test_save_as_copies_every_joint_series_member[folder]
 2.810	tests/system/app/test_series_edit_history.py::test_save_as_missing_joint_series_member_leaves_no_partial_copy
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_assistant_create_draft.py::test_shown_create_leaves_previous_project_draft_behind
+UNMEASURED:awaiting-uncontended-app-measurement	tests/system/app/test_shown_fit_free_boxes.py::test_discarded_shown_fit_restores_every_box
+UNMEASURED:awaiting-uncontended-app-measurement	tests/system/app/test_shown_fit_free_boxes.py::test_fixing_background_uses_the_header_only_if_every_free_box_must_clear[fixed-all]
+UNMEASURED:awaiting-uncontended-app-measurement	tests/system/app/test_shown_fit_free_boxes.py::test_fixing_background_uses_the_header_only_if_every_free_box_must_clear[keep-one-free]
+UNMEASURED:awaiting-uncontended-app-measurement	tests/system/app/test_shown_fit_free_boxes.py::test_freeing_background_uses_the_header_only_if_it_saves_clicks[few-free]
+UNMEASURED:awaiting-uncontended-app-measurement	tests/system/app/test_shown_fit_free_boxes.py::test_freeing_background_uses_the_header_only_if_it_saves_clicks[free-all]
+UNMEASURED:awaiting-uncontended-app-measurement	tests/system/app/test_shown_fit_free_boxes.py::test_joint_fit_keeps_the_hidden_bank_fixed_with_a_datablock_filter
+UNMEASURED:awaiting-uncontended-app-measurement	tests/system/app/test_shown_fit_free_boxes.py::test_stop_after_free_all_restores_every_box_before_fit
+442.412	tests/system/app/test_shown_fit_held_values.py::test_held_retry_reaches_fit_without_repeating_shown_steps[Co2SiO4-2K-ticked]
+230.058	tests/system/app/test_shown_fit_held_values.py::test_held_retry_reaches_fit_without_repeating_shown_steps[LBCO-HRPT-mixed-site]
+278.204	tests/system/app/test_shown_fit_held_values.py::test_held_retry_reaches_fit_without_repeating_shown_steps[Tb2Ti2O7-HEiDi-ticked]
+551.346	tests/system/app/test_shown_fit_held_values.py::test_shown_auto_fit_changes_values_only_through_visible_steps[Co2SiO4]
+328.886	tests/system/app/test_shown_fit_held_values.py::test_shown_auto_fit_changes_values_only_through_visible_steps[LBCO-HRPT]
 UNMEASURED:awaiting-source-qualified-build	tests/system/app/test_shown_fit_history.py::test_discarded_shown_fit_leaves_history_and_redo_intact[refusal-clean]
 UNMEASURED:awaiting-source-qualified-build	tests/system/app/test_shown_fit_history.py::test_discarded_shown_fit_leaves_history_and_redo_intact[refusal-modified]
 UNMEASURED:awaiting-source-qualified-build	tests/system/app/test_shown_fit_history.py::test_discarded_shown_fit_leaves_history_and_redo_intact[stop-after-undo-clean]
@@ -247268,6 +247285,21 @@ UNMEASURED:awaiting-source-qualified-build	tests/system/app/test_shown_fit_histo
 UNMEASURED:awaiting-source-qualified-build	tests/system/app/test_shown_fit_history.py::test_kept_shown_fit_is_one_reversible_edit[long-clean]
 UNMEASURED:awaiting-source-qualified-build	tests/system/app/test_shown_fit_history.py::test_kept_shown_fit_is_one_reversible_edit[long-modified]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_shown_fit_title_save.py::test_save_takes_the_typed_title_and_none_of_the_shown_fit
+UNMEASURED:failed-in-this-run	tests/system/app/test_shown_phase_fit.py::test_finished_scale_fit_keeps_its_rows_when_stop_interrupts_scale_edits
+34.374	tests/system/app/test_shown_phase_fit.py::test_held_scales_and_background_leave_the_selected_phase_project_fit_available
+225.189	tests/system/app/test_shown_phase_fit.py::test_joint_phase_fit_has_one_click_text_and_report_row_per_solver_attempt
+52.434	tests/system/app/test_shown_phase_fit.py::test_one_enabled_phase_needs_no_phase_screen[magnetic-only]
+48.288	tests/system/app/test_shown_phase_fit.py::test_one_enabled_phase_needs_no_phase_screen[nuclear-only]
+208.802	tests/system/app/test_shown_phase_fit.py::test_phase_fit_failure_keeps_its_own_chat_report_and_undo[error]
+180.579	tests/system/app/test_shown_phase_fit.py::test_phase_fit_failure_keeps_its_own_chat_report_and_undo[refusal]
+68.416	tests/system/app/test_shown_phase_fit.py::test_phase_interruption_cannot_publish_or_move_its_result[close-published]
+85.728	tests/system/app/test_shown_phase_fit.py::test_phase_interruption_cannot_publish_or_move_its_result[close-worker]
+92.174	tests/system/app/test_shown_phase_fit.py::test_phase_interruption_cannot_publish_or_move_its_result[open-published]
+97.183	tests/system/app/test_shown_phase_fit.py::test_phase_interruption_cannot_publish_or_move_its_result[open-worker]
+71.783	tests/system/app/test_shown_phase_fit.py::test_phase_interruption_cannot_publish_or_move_its_result[stop-published]
+64.913	tests/system/app/test_shown_phase_fit.py::test_phase_interruption_cannot_publish_or_move_its_result[stop-worker]
+UNMEASURED:failed-in-this-run	tests/system/app/test_shown_phase_fit.py::test_returned_phase_refusal_never_shows_trial_values_or_agreement
+UNMEASURED:failed-in-this-run	tests/system/app/test_shown_phase_fit.py::test_terminal_scale_refusal_undo_restores_the_actual_click
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_press_hits.py::test_shown_press[context-cover]
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_press_hits.py::test_shown_press[context-decoration]
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_press_hits.py::test_shown_press[navigate-cover]
@@ -247350,6 +247382,11 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_visible_staged_fit.py::test_
 UNMEASURED:failed-in-this-run	tests/system/app/test_visible_staged_fit.py::test_saved_fit_card_still_opens_the_report_page_after_reopen
 UNMEASURED:failed-in-this-run	tests/system/app/test_visible_staged_fit.py::test_sequence_tie_is_added_with_constraints_visible[magnetic_scale]
 0.000	tests/system/app/test_visible_staged_fit.py::test_sequence_tie_is_added_with_constraints_visible[mixed_site]
+UNMEASURED:awaiting-app-replay	tests/system/app/test_visible_staged_fit.py::test_shown_joint_auto_fit_reveals_parameters_in_another_datablock[datablock]
+UNMEASURED:awaiting-app-replay	tests/system/app/test_visible_staged_fit.py::test_shown_joint_auto_fit_reveals_parameters_in_another_datablock[narrow-datablock]
+UNMEASURED:awaiting-app-replay	tests/system/app/test_visible_staged_fit.py::test_shown_joint_auto_fit_reveals_parameters_in_another_datablock[narrow-with-search]
+UNMEASURED:awaiting-serial-app-measurement	tests/system/app/test_visible_staged_fit.py::test_shown_joint_auto_fit_reveals_parameters_in_another_datablock[resize-at-eraser-cue]
+UNMEASURED:awaiting-app-replay	tests/system/app/test_visible_staged_fit.py::test_shown_joint_auto_fit_reveals_parameters_in_another_datablock[with-search]
 0.006	tests/system/app/test_visible_staged_fit.py::test_stop_during_final_calculation_cannot_publish_the_sequence
 UNMEASURED:failed-in-this-run	tests/system/app/test_visible_staged_fit.py::test_stop_with_a_pressed_fit_records_the_cancelled_attempt
 UNMEASURED:failed-in-this-run	tests/system/app/test_visible_staged_fit.py::test_stopping_after_user_value_edit_only_rolls_back_the_assistant_free_tick
@@ -352682,6 +352719,14 @@ UNMEASURED:awaiting-ci	tests/test_calc_and_fit_records.py::test_the_start_of_a_f
 0.030	tests/test_calibration_writes.py::test_sharing_a_value_another_experiment_refuses_is_refused
 0.090	tests/test_calibration_writes.py::test_sharing_a_zero_first_wavelength_changes_nothing
 UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_a_dry_run_reports_the_fit_and_changes_no_file
+UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_a_kept_run_says_which_correlations_it_left_out[native]
+UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_a_kept_run_says_which_correlations_it_left_out[python]
+UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_a_save_says_when_it_leaves_out_the_correlations[mesur\xe9 0.xy-False-native]
+UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_a_save_says_when_it_leaves_out_the_correlations[mesur\xe9 0.xy-False-python]
+UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_a_save_says_when_it_leaves_out_the_correlations[mesur\xe9 0.xy-True-native]
+UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_a_save_says_when_it_leaves_out_the_correlations[mesur\xe9 0.xy-True-python]
+UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_a_save_says_when_it_leaves_out_the_correlations[p0.xy-False-native]
+UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_a_save_says_when_it_leaves_out_the_correlations[p0.xy-False-python]
 UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_a_scan_fails_only_when_none_of_its_files_was_fitted[0-native]
 UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_a_scan_fails_only_when_none_of_its_files_was_fitted[0-python]
 UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_a_scan_fails_only_when_none_of_its_files_was_fitted[1-native]
@@ -352752,6 +352797,7 @@ UNMEASURED:awaiting-candidate-run	tests/test_collection_index_reader.py::test_re
 UNMEASURED:not-completed-in-this-run	tests/test_crystallite_shape_tau_saved_free.py::test_a_freed_size_tau_stays_free_after_a_reopen[cylinder]
 UNMEASURED:not-completed-in-this-run	tests/test_crystallite_shape_tau_saved_free.py::test_a_freed_size_tau_stays_free_after_a_reopen[ellipsoid]
 UNMEASURED:not-completed-in-this-run	tests/test_crystallite_shape_tau_saved_free.py::test_a_freed_size_tau_stays_free_after_a_reopen[prism]
+UNMEASURED:awaiting-candidate-run	tests/test_danmax_start_dataset.py::test_a_start_dataset_is_one_of_the_scans_own_points
 UNMEASURED:awaiting-candidate-run	tests/test_estimate_width_in_other_locale.py::test_a_decimal_width_of_the_background_estimate_is_read
 0.020	tests/test_experiment_cif_blocks.py::test_the_blocks_around_the_measurement_are_passed_over
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_a_new_experiment_saves_with_a_loaded_instrument

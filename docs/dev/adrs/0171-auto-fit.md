@@ -21,7 +21,7 @@ squares, χ²ᵣ is χ² / (N − P).
 1. **Auto fit decides what the data can decide. What needs knowledge of the material, its physics or chemistry,
    stays with the user** (the owner). One function serves app, Python and assistant, by the
    experiment's diagram, then the last.
-2. With Free boxes ticked exactly those are fitted, no effect is tried. First all at once, then once more from the
+2. With Free boxes ticked exactly those are fitted, no effect is tried. First all at once, then again from the
    start: the ticked scales alone, then all, with at most twice the iterations. The lower end is kept. Ends over 1 %
    apart are named. When both fail, the terms go in groups; a failed group is asked again at the end.
 3. All banks and datasets are fitted together, independent ones judged alone.
@@ -30,13 +30,15 @@ squares, χ²ᵣ is χ² / (N − P).
    once alone. A special reflection's shift is no offset: rule 12.
 5. Wavelength, DIFC, DIFA, polarisation and the Kα ratio are fitted only when ticked. Without an instrument file rise
    and decay are fitted, and kept when better.
-6. A background the project has is the user's; more than one point for ten data points, or a point without data, is
+6. An existing background is the user's; more than one point for ten data points, or a point without data, is
    held. A missing one is estimated, and fitted unless boxes are ticked.
 7. A phase's cell is fitted once its scale is above 3 s.u. One whose scale goes below zero is held at 0 with its
-   cell and atoms, named, and asked again at the end.
+   cell and atoms, named, and asked again at the end. Of several phases, a fit of the scales and background first
+   tells which the data show; the groups begin from its scales. Shown, it has its own click and Undo.
 8. Ties: atoms on one site share one isotropic B. S/L and D/L are one value; two different ones stay, or with both
    ticked S/L is fitted. A magnetic-only phase has scale_mag = scale_nuc (V_nuc / V_mag)², from the phase of its parent
-   space group. User ties stay. With only the magnetic tie left, the run completes without a fit.
+   space group. User ties stay. With only the magnetic tie left, the run completes without a fit. A magnetic scale
+   neither tied nor fitted is named: the moments depend on it.
 9. **Tried effects.** Each stays only if it passes its test, with the s.u. of Bérar and Lelann.
    - extinction, single crystal: F = (χ²_without / χ²_with − 1) × reflections / terms is at least 4, the value above
      3 s.u. Reported as "extinction or another loss at the strongest reflections";
@@ -71,14 +73,14 @@ squares, χ²ᵣ is χ² / (N − P).
 ```mermaid
 flowchart TD
   S([Powder, neutrons, constant wavelength]) --> Z[Start: background estimated,<br/>widths from the instrument file or a measured peak]
-  Z --> T{Boxes ticked<br/>by the user?}
+  Z --> T{Boxes ticked?}
   T -- "yes: exactly those" --> A
   T -- no --> Q{Is there a structure?}
   Q -- yes --> I1[Intensities from the structure.<br/>Scale calculated] --> P1
   Q -- no --> I2[Intensities free: Pawley] --> P1
   subgraph P["1 Profile"]
     P1{Instrument file<br/>loaded?}
-    P1 -- yes --> P2[Cell, 2θ zero, background.<br/>The instrument stays] --> P5[Size and strain<br/>of the sample]
+    P1 -- yes --> P2[Cell, 2θ zero, background.<br/>The instrument stays] --> P5[Size and strain]
     P1 -- no --> P3[Cell, 2θ zero, background,<br/>U, V, W] --> P4[Lorentzian X, Y or mixing,<br/>asymmetry]
   end
   P5 --> N{Structure in<br/>the project?}
@@ -86,9 +88,9 @@ flowchart TD
   N -- no --> X([Result: profile only])
   N -- yes --> R1
   subgraph R["2 Structure, profile fixed"]
-    R1[Scale of each phase, background] --> R2[Coordinates, all atoms.<br/>If that fails: in halves,<br/>strongest scatterers first] --> R3[If already on:<br/>preferred orientation] --> R4[Displacements B, all atoms.<br/>If that fails: in halves,<br/>strongest scatterers first]
+    R1[Scale of each phase, background] --> R2[Coordinates, all atoms.<br/>On failure in halves,<br/>strongest scatterers first] --> R3[If already on:<br/>preferred orientation] --> R4[Displacements B, all atoms.<br/>If not, in halves,<br/>strongest scatterers first]
     R4 --> M{Magnetic?}
-    M -- yes --> R5[Moments, all together]
+    M -- yes --> R5[All moments]
   end
   M -- no --> A
   R5 --> A
@@ -100,14 +102,14 @@ flowchart TD
 ```mermaid
 flowchart TD
   S([Powder, X-rays]) --> Z[Start: background estimated,<br/>widths from the instrument file or a measured peak.<br/>Fixed: wavelengths, Kα₂ ratio, polarisation]
-  Z --> T{Boxes ticked<br/>by the user?}
+  Z --> T{Boxes ticked?}
   T -- "yes: exactly those" --> A
   T -- no --> Q{Is there a structure?}
   Q -- yes --> I1[Intensities from the structure.<br/>Scale calculated] --> P1
   Q -- no --> I2[Intensities free: Pawley] --> P1
   subgraph P["1 Profile"]
     P1{Instrument file<br/>loaded?}
-    P1 -- yes --> P2[Cell, 2θ zero, background.<br/>The instrument stays] --> P5[Size and strain<br/>of the sample]
+    P1 -- yes --> P2[Cell, 2θ zero, background.<br/>The instrument stays] --> P5[Size and strain]
     P1 -- "no, Kα₁ and Kα₂" --> P3[Cell, 2θ zero, background,<br/>U, V, W] --> P4[Lorentzian X, Y or mixing,<br/>asymmetry]
     P1 -- "no, one wavelength" --> P3b[Cell, 2θ zero, background,<br/>Lorentzian X, Y] --> P4b[W, mixing, asymmetry.<br/>U and V if the project has them]
   end
@@ -117,7 +119,7 @@ flowchart TD
   N -- no --> X([Result: profile only])
   N -- yes --> R1
   subgraph R["2 Structure, profile fixed"]
-    R1[Scale of each phase, background] --> R2[Coordinates, all atoms.<br/>If that fails: in halves,<br/>heavy atoms first] --> R3[If already on: surface roughness,<br/>preferred orientation] --> R4[Displacements B, all atoms.<br/>If that fails: in halves,<br/>heavy atoms first]
+    R1[Scale of each phase, background] --> R2[Coordinates, all atoms.<br/>On failure in halves,<br/>heavy atoms first] --> R3[If already on: surface roughness,<br/>preferred orientation] --> R4[Displacements B, all atoms.<br/>If not, in halves,<br/>heavy atoms first]
   end
   R4 --> A
   A[["3 Everything together, then the end of every run"]]
@@ -128,14 +130,14 @@ flowchart TD
 ```mermaid
 flowchart TD
   S([Powder, neutrons, time of flight.<br/>All banks together]) --> Z[Start: background estimated.<br/>Fixed: DIFC, DIFA. Without an instrument file<br/>the result says that they are unchecked]
-  Z --> T{Boxes ticked<br/>by the user?}
+  Z --> T{Boxes ticked?}
   T -- "yes: exactly those" --> A
   T -- no --> Q{Is there a structure?}
   Q -- yes --> I1[Intensities from the structure.<br/>Scale calculated] --> P1
   Q -- no --> I2[Intensities free: Pawley] --> P1
   subgraph P["1 Profile"]
     P1{Instrument file<br/>loaded?}
-    P1 -- yes --> P6[Cell, time offset of each bank,<br/>background. The instrument stays] --> P2[Size and strain<br/>of the sample]
+    P1 -- yes --> P6[Cell, time offset of each bank,<br/>background. The instrument stays] --> P2[Size and strain]
     P1 -- no --> P3[Cell, time offset of each bank,<br/>background, Gaussian width σ₁] --> P4[Widths σ₀, σ₂,<br/>Lorentzian γ] --> P5[Rise and decay of all banks,<br/>kept if the fit becomes better]
   end
   P2 --> N{Structure in<br/>the project?}
@@ -143,9 +145,9 @@ flowchart TD
   N -- no --> X([Result: profile only])
   N -- yes --> R1
   subgraph R["2 Structure, profile fixed"]
-    R1[Scale of each bank and phase, background] --> R2[Coordinates, all atoms.<br/>If that fails: in halves,<br/>strongest scatterers first] --> R3[If already on: absorption with the scale fixed,<br/>extinction] --> R4[Displacements B, all atoms.<br/>If that fails: in halves,<br/>strongest scatterers first]
+    R1[Scale of each bank and phase, background] --> R2[Coordinates, all atoms.<br/>On failure in halves,<br/>strongest scatterers first] --> R3[If already on: absorption with the scale fixed,<br/>extinction] --> R4[Displacements B, all atoms.<br/>If not, in halves,<br/>strongest scatterers first]
     R4 --> M{Magnetic?}
-    M -- yes --> R5[Moments, all together]
+    M -- yes --> R5[All moments]
   end
   M -- no --> A
   R5 --> A
@@ -156,14 +158,14 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-  S([Single crystal,<br/>constant wavelength or time of flight]) --> T{Boxes ticked<br/>by the user?}
+  S([Single crystal,<br/>constant wavelength or time of flight]) --> T{Boxes ticked?}
   T -- "yes: exactly those" --> A
   T -- no --> R1
   subgraph R["2 Structure"]
-    R1[Scale] --> R2[Coordinates, all atoms.<br/>If that fails: in halves,<br/>strongest scatterers first] --> O{Extinction<br/>already on?}
+    R1[Scale] --> R2[Coordinates, all atoms.<br/>On failure in halves,<br/>strongest scatterers first] --> O{Extinction<br/>already on?}
     O -- yes --> R3[Extinction.<br/>A tensor is fitted or held as a whole] --> R4
-    O -- no --> R4[Displacements, all atoms,<br/>as the project has them.<br/>If that fails: in halves,<br/>hydrogen last] --> M{Magnetic?}
-    M -- yes --> R5[Moments, all together]
+    O -- no --> R4[Displacements, all atoms,<br/>as the project has them.<br/>On failure in halves,<br/>hydrogen last] --> M{Magnetic?}
+    M -- yes --> R5[All moments]
   end
   M -- no --> A
   R5 --> A
@@ -176,7 +178,7 @@ flowchart TD
 flowchart TD
   A([Everything together:<br/>profile and structure.<br/>With ticked boxes twice:<br/>all at once, and scales first, then all.<br/>The lower end stays]) --> F{Converged,<br/>χ² not higher?}
   F -- no --> G[Back to the last good state,<br/>with ticked boxes to the start.<br/>Give the groups back one by one,<br/>halve a group that fails] --> B
-  F -- yes --> B{Boxes ticked<br/>by the user?}
+  F -- yes --> B{Boxes ticked?}
   B -- yes --> C
   B -- no --> O["Try what is off, singly:<br/>extinction (single crystal),<br/>roughness (X-rays, B #lt; 0),<br/>absorption (time of flight).<br/>All good groups stay free"]
   O --> U{"Its own test passed?<br/>Extinction: F ≥ 4, > 3 s.u.<br/>Roughness: cures B #lt; 0<br/>TOF absorption: > 3 s.u.,<br/>at least 0.03 Å⁻¹"}

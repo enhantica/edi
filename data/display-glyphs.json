@@ -81,6 +81,7 @@
     "app/tutorials/lessons/5.4.json",
     "app/tutorials/lessons/6.1.json",
     "core/src/adapter.cpp",
+    "core/src/fit_notes.cpp",
     "core/src/fit_sequence.cpp",
     "core/src/fullprof_import.cpp",
     "core/src/jana_export.cpp",
@@ -99,6 +100,7 @@
     "app/src/project_view_model.cpp",
     "app/src/session.cpp",
     "core/src/adapter.cpp",
+    "core/src/fit_notes.cpp",
     "core/src/fit_sequence.cpp",
     "core/src/fullprof_import.cpp",
     "core/src/jana_export.cpp",
@@ -321,6 +323,7 @@
     "core/src/adapter.cpp",
     "core/src/assistant.cpp",
     "core/src/data_load.cpp",
+    "core/src/fit_notes.cpp",
     "core/src/fullprof_irf.cpp",
     "core/src/nexus_read.cpp"
    ],
@@ -337,6 +340,7 @@
     "core/src/adapter.cpp",
     "core/src/assistant.cpp",
     "core/src/data_load.cpp",
+    "core/src/fit_notes.cpp",
     "core/src/fullprof_irf.cpp",
     "core/src/nexus_read.cpp"
    ],
@@ -3604,7 +3608,6 @@
    "missing_in": [],
    "sites": [
     "app/qml/Base/Gui/Elements/DialogButtonBox.qml",
-    "app/qml/Components/TextTab.qml",
     "app/qml/Components/WebAddressDialog.qml",
     "app/qml/Pages/Experiment/ExperimentTypeDialog.qml",
     "app/src/app_info.cpp"
@@ -5652,6 +5655,7 @@
    ],
    "missing_in": [],
    "sites": [
+    "app/qml/Components/TextTab.qml",
     "app/qml/Main.qml",
     "app/qml/Pages/Experiment/ExperimentsGroup.qml"
    ]

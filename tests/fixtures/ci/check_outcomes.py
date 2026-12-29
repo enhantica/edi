@@ -2,8 +2,10 @@
 """How each test program's result becomes one outcome, and how a run's lists are read."""
 
 import json
+import os
 import subprocess
 import sys
+import time
 from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
@@ -18,6 +20,7 @@ import known_reds  # noqa: E402
 import outcomes  # noqa: E402
 import qt_tier  # noqa: E402
 import run_report  # noqa: E402
+import scan_save_outcomes  # noqa: E402
 
 pytest_plugins = ['pytester']
 
@@ -82,6 +85,42 @@ def test_one_failed_data_row_fails_its_function():
             known_reds.row_matches(listed, {'id': nodeid, 'outcome': outcome, 'message': message})
             == expected
         ), 'The stored Qt outcome leaves any additional failure unlisted'
+
+
+def test_native_scan_save_known_red_needs_both_suites_and_the_exact_failure():
+    failure = (
+        'FAIL!  : ScanSaveTests::heldScale() Wrong scale (0.25)\n'
+        '   Loc: [/checkout/app/tests/scan_save_tests.cpp(42)]\n'
+    )
+    complete = (
+        failure + 'Totals: 99 passed, 1 failed, 0 skipped, 0 blacklisted, 20ms\n'
+        '********* Finished testing of ScanSaveTests *********\n'
+        'Totals: 7 passed, 0 failed, 0 skipped, 0 blacklisted, 2ms\n'
+        '********* Finished testing of SetAsideFolderTests *********\n'
+    )
+    node = 'app/tests/scan_save_tests.cpp::ScanSaveTests::heldScale'
+    entry = known_reds.KnownRed(
+        'edi',
+        'wrong scale',
+        date(2027, 1, 15),
+        ('Linux',),
+        error='app/tests/scan_save_tests.cpp(42) Wrong scale',
+        message_contains='(0.25)',
+    )
+    assert scan_save_outcomes.listed_failures(complete, 1, {node: entry}, 'Linux') == [
+        (node, entry)
+    ]
+    for changed in (
+        complete.replace('(42)', '(43)'),
+        complete.replace('(0.25)', '(0.5)'),
+        complete.replace('heldScale()', 'heldScale(other)'),
+        complete.replace('Finished testing of SetAsideFolderTests', 'Stopped the other suite'),
+        failure + complete,
+        complete.replace('7 passed, 0 failed', '6 passed, 1 failed'),
+    ):
+        assert not scan_save_outcomes.listed_failures(changed, 1, {node: entry}, 'Linux')
+    assert not scan_save_outcomes.listed_failures(complete, 1, {node: entry}, 'macOS')
+    assert not scan_save_outcomes.listed_failures(complete, -6, {node: entry}, 'Linux')
 
 
 def test_a_report_without_its_last_line_is_not_complete():
@@ -756,21 +795,78 @@ def test_a_crash_costs_only_the_function_it_came_in(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize(
     ('platform', 'limits'),
-    [('Linux', [15, 15, 6, 10, 2]), ('macOS', [45, 45, 6, 10, 2])],
+    [('Linux', [15, 15, 6, 10, 10, 10, 2]), ('macOS', [45, 45, 6, 45, 45, 10, 2])],
 )
 def test_a_named_setup_has_its_own_limit_and_the_others_keep_theirs(monkeypatch, platform, limits):
     long = 'tests/integration/app/test_e04_t1_runtime_escapes.py'
     projects = 'tests/integration/app/test_e04_t1_projects.py'
     chart = 'tests/integration/app/test_shared_pattern_chart.py'
+    scan = 'tests/system/py/test_scan_app_execution.py'
+    accidents = 'tests/system/py/test_scan_accident_paths.py'
     other = 'tests/integration/app/test_other.py'
     monkeypatch.delenv('EDI_SETUP_MINUTES', raising=False)
     monkeypatch.setenv('EDI_OUTCOME_PLATFORM', platform)
     monkeypatch.setattr(outcomes, 'SHORT_SETUP', {chart, 'listed.py'})
     found = [
         outcomes.setup_minutes(f'{path}::test_a')
-        for path in (long, projects, chart, other, 'listed.py')
+        for path in (long, projects, chart, scan, accidents, other, 'listed.py')
     ]
     assert found == limits, 'Only the named set-ups may differ from the common limits'
     assert all(
         (ROOT / path).is_file() for path in outcomes.LONG_SETUP | outcomes.LONG_SETUP_MACOS
     ), 'Every named set-up must belong to a test file that exists'
+
+
+def test_a_missing_input_fails_the_tests_that_need_it_and_no_other(tmp_path):
+    (tmp_path / 'test_needs.py').write_text(
+        'import pathlib, pytest\n'
+        "BUNDLE = pathlib.Path('build/onboarding-capture')\n"
+        'def test_reads():\n    (BUNDLE / "manifest.json").read_text()\n'
+        'def test_skips():\n    pytest.skip(f"no {BUNDLE}")\n'
+        'def test_other_skip():\n    pytest.skip("not on this platform")\n'
+        'def test_other():\n    pass\n',
+        encoding='utf-8',
+    )
+    environment = os.environ | {
+        'EDI_NOT_PREPARED': ' build/onboarding-capture',
+        'EDI_OUTCOMES': str(tmp_path / 'out'),
+        'EDI_OUTCOME_PART': 'app 1/1',
+        'PYTHONPATH': str(ROOT),
+        'PYTEST_ADDOPTS': '-p tools.ci.outcomes',
+    }
+    subprocess.run(
+        [sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider', 'test_needs.py'],
+        cwd=tmp_path,
+        env=environment,
+        check=False,
+    )
+    rows = outcomes.read(tmp_path / 'out/app-1-1.jsonl')['outcomes']
+    found = {row['id'].rpartition('::')[2]: row for row in rows}
+    assert {name: row['outcome'] for name, row in found.items()} == {
+        'test_reads': 'failed',
+        'test_skips': 'failed',
+        'test_other_skip': 'skipped',
+        'test_other': 'passed',
+    }, 'Only the tests that need the missing input may fail, and none may skip for it'
+    told = 'not prepared: the step that makes build/onboarding-capture failed'
+    assert all(told in found[name]['message'] for name in ('test_reads', 'test_skips'))
+
+
+@pytest.mark.parametrize(('left', 'status'), [(None, 0), (16, 0), (14, 1), (-1, 1)])
+def test_a_step_after_the_uploads_needs_enough_time(monkeypatch, capsys, left, status):
+    monkeypatch.delenv('EDI_JOB_DEADLINE', raising=False)
+    if left is not None:
+        monkeypatch.setenv('EDI_JOB_DEADLINE', str(int(time.time()) + left * 60))
+    assert outcomes.main(['left', '15']) == status
+    assert ('not run' in capsys.readouterr().out) == bool(status)
+
+
+@pytest.mark.parametrize(('first', 'status'), [('false', 1), ('true', 0)])
+def test_a_red_command_does_not_hold_back_the_next(tmp_path, first, status):
+    done = subprocess.run(
+        ['bash', str(ROOT / 'tools/ci/run-each.sh'), first, 'echo ran > later'],
+        cwd=tmp_path,
+        check=False,
+    )
+    assert done.returncode == status
+    assert (tmp_path / 'later').is_file()

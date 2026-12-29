@@ -17,7 +17,13 @@ QJsonObject saveArrival(const QString& source, const QStringList& spec) {
     QTemporaryDir temp;
     const auto home = temp.filePath("home");
     need(QDir().mkpath(home), "The project has a folder around it");
-    const auto folder = copy(source, home + "/project");
+    // Exercise the Mac's two spellings of a temporary directory on Linux too.
+    const auto alias = temp.filePath("alias");
+    std::filesystem::create_directory_symlink(home.toStdString(), alias.toStdString());
+    const auto folder = copy(source, alias + "/project");
+    const auto live = QFileInfo(folder).canonicalFilePath();
+    need(!live.isEmpty() && live != folder,
+         "The fixture and Save can name the same folder differently");
     const QDir project(folder);
     arrivalWrite(project.filePath("notes.txt"), "the user's first notes\n");
     arrivalWrite(project.filePath(".hidden-notes"), "the user's hidden notes\n");
@@ -57,9 +63,15 @@ QJsonObject saveArrival(const QString& source, const QStringList& spec) {
 
     bool arrived = false;
     QMap<QString, QByteArray> then;
-    beforeSaveMove = [&](const QString& from, const QString&) {
-        if (arrived || QFileInfo(from).absoluteFilePath() != QFileInfo(folder).absoluteFilePath()) return;
-        arrived = true;
+    beforeSaveMove = [&](const QString& from, const QString& to) {
+        const QFileInfo previous(to);
+        if (arrived || previous.fileName() != "previous" || QFileInfo(from).canonicalFilePath() != live)
+            return;
+        // The real swap moves the earlier project aside only after the stage is complete.
+        QFile record(previous.dir().filePath("staged/project.edi"));
+        need(!previous.exists() && record.open(QIODevice::ReadOnly) &&
+                 record.readAll().contains(first.toUtf8()),
+             "The edited staged project exists before Save moves the original folder aside");
         if (kind == "sync-time") {
             for (const QString path : {"notes.txt", "papers/plan.txt"}) {
                 QFile file(project.filePath(path));
@@ -76,6 +88,7 @@ QJsonObject saveArrival(const QString& source, const QStringList& spec) {
             arrivalWrite(project.filePath(name), text);
         }
         then = image(folder, true);
+        arrived = true;
     };
     const auto clear = qScopeGuard([] { beforeSaveMove = nullptr; });
     const auto around = arrivalNeighbours(home);

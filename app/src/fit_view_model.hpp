@@ -323,25 +323,35 @@ class FitViewModel : public QObject {
     // Why the begun sequence was refused before any stage, or empty.
     QString stagedRefusal() const {
         const auto* report = job_ ? job_->sequence_report() : nullptr;
-        return report && report->status == "refused" ? QString::fromStdString(report->reason) : QString();
+        if (!report || report->status != "refused") return {};
+        QString said = QString::fromStdString(report->reason);
+        for (const auto& warning : report->scale_warnings) said += QLatin1Char('\n') + QString::fromStdString(warning);
+        return said;
     }
     // Nothing of it is left to run, its closing fits included; and it ended stopped, which adopts nothing.
     bool stagedSequenceFinished() const noexcept { return job_ && job_->sequence_finished(); }
     bool stagedSequenceCancelled() const noexcept { return job_ && job_->sequence_cancelled(); }
     // What its next fit starts from: the boxes, relations and values to show before the press.
     std::optional<edi::FitSequenceInputs> stagedInputs() const { return job_ ? job_->sequence_inputs() : std::nullopt; }
+    std::optional<edi::FitSequenceStageOutcome> stagedOpenRow() const { return job_ ? job_->sequence_open_row() : std::nullopt; }
+    // The report of a sequence given up between two of its fits, with every fit that ended; null when none did.
+    std::shared_ptr<edi::FitSequenceReport> stagedLeftReport() const { return job_ ? job_->sequence_left_report() : nullptr; }
     const edi::Project* stagedAccepted() const { return job_ ? job_->sequence_accepted() : nullptr; }
     const std::set<std::string>* stagedFree() const { return job_ ? job_->sequence_free() : nullptr; }
     // Asked before a staged fit's result, or the sequence's, is taken: while true it is kept and asked for again.
     void holdStagedResults(std::function<bool()> waits) { staged_waits_ = std::move(waits); }
     bool offerStagedUndo();
+    // Whether the last fit's result was rejected; a second try also goes back from one that was kept.
+    bool stagedRejected() const;
     bool showStagedBackground();
-    bool showStagedInputs();
+    // The values to set before the next fit (FitJob::sequence_values).
+    std::vector<std::pair<std::string, double>> stagedValues() const;
     // Starts the next fit without a press, for a caller that shows nothing.
     bool startStagedFit(std::uint64_t attempt);
     // Closes the open staged sequence; nothing it fitted is adopted. A stage still running is stopped, and the
-    // sequence closes when it ends, so the next Fit is never one of its stages. False with no sequence open.
-    bool abandonStagedSequence();
+    // sequence closes when it ends, so the next Fit is never one of its stages. With `leave` what is shown stays on the
+    // project. False with no sequence open.
+    bool abandonStagedSequence(bool leave = false);
     // `flags` and `relations` are what the caller wrote on the live project to show the stages (FitJob::rebase_sequence).
     void finishStagedSequence(std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt,
                               std::vector<std::pair<std::string, bool>> flags, bool relations);

@@ -1,5 +1,6 @@
 // Tests-owned real edi.app owner host. Services never replace the VM/controller/editor.
 #include "fixture_services.hpp"
+#include "project_folder_lock.hpp"
 #include "session.hpp"
 #include "../../../unit/app/e11_t5_a2a_phase_adapter.hpp"
 #include "assistant_view_model.hpp"
@@ -28,6 +29,7 @@
 #include "assistant_outgoing.hpp"
 #include <algorithm>
 #include <functional>
+#include <atomic>
 #include <cmath>
 #include <limits>
 #include "codex_agent.hpp"
@@ -35,8 +37,11 @@
 #include <chrono>
 #include <cstdio>
 #include <type_traits>
+#include <optional>
+#include <utility>
 #include "engine_setup.hpp"
 #include "edi/io.hpp"
+#include "edi/version.hpp"
 #include "edi/worker.hpp"
 #include "example_list_model.hpp"
 #include <condition_variable>
@@ -45,6 +50,12 @@
 #include "edi/background_estimate.hpp"
 #include "edi/parameter_walk.hpp"
 #include "../../../../core/src/assistant_skills.hpp"
+#if defined(__linux__)
+#pragma push_macro("slots")
+#undef slots
+#include "../../../../core/src/fit_policy.hpp"
+#pragma pop_macro("slots")
+#endif
 #include <new>
 #include <QDesktopServices>
 #include <QInputMethodEvent>
@@ -458,13 +469,262 @@ std::vector<QObject*> objects(QObject* root) {
     };
     visit(root);return result;
 }
+QVariantMap native_fit_values(edi::Project& project) {
+    QVariantMap result;
+    for (const auto& entry : edi::parameter_entries(project))
+        result.insert(QString::fromStdString(entry.path), double(entry.parameter->value));
+    for (const auto& entry : edi::model_descriptors(project))
+        result.insert(QString::fromStdString(entry.path), entry.value);
+    return result;
+}
+
+#if defined(__linux__)
+#define EDI_SOLVER_SINGLE "_ZN3edi7Project3fitERKSt8functionIFvRKNS_15IterationRecordEEERKS1_IFvRKNS_11FitPreambleEEERKS1_IFbvEE"
+#define EDI_SOLVER_JOINT "_ZN3edi7Project9fit_jointERKSt8functionIFvRKNS_15IterationRecordEEERKS1_IFvRKNS_11FitPreambleEEERKS1_IFbvEE"
+#define EDI_SOLVER_INDEPENDENT "_ZN3edi6detail29fit_experiments_independentlyERNS_7ProjectERKSt8functionIFvRKNS_15IterationRecordEEERKS3_IFvRKNS_11FitPreambleEEERKS3_IFbvEESt8optionalImENS0_19IndependentProgressE"
+
+namespace {
+std::atomic<bool> trace_solver{false};
+std::atomic<int> active_solvers{0};
+std::mutex solver_mutex;
+QVariantList solver_calls;
+enum class SolverControl { None, Refuse, Error, ReturnedRefusal, Hold };
+SolverControl next_solver = SolverControl::None;
+bool solver_held = false;
+thread_local bool observing_solver = false;
+std::condition_variable solver_release;
+using SolverEntry = edi::FitResultBase(edi::Project*, const edi::IterationCallback&,
+                                       const edi::PreambleCallback&, const edi::CancelCallback&);
+using IndependentSolverEntry = edi::FitResultBase(edi::Project&, const edi::IterationCallback&,
+    const edi::PreambleCallback&, const edi::CancelCallback&, std::optional<std::size_t>, edi::detail::IndependentProgress);
+}
+
+extern "C" SolverEntry real_single asm("__real_" EDI_SOLVER_SINGLE);
+extern "C" SolverEntry real_joint asm("__real_" EDI_SOLVER_JOINT);
+extern "C" SolverEntry observe_single asm("__wrap_" EDI_SOLVER_SINGLE);
+extern "C" SolverEntry observe_joint asm("__wrap_" EDI_SOLVER_JOINT);
+extern "C" IndependentSolverEntry real_independent asm("__real_" EDI_SOLVER_INDEPENDENT);
+extern "C" IndependentSolverEntry observe_independent asm("__wrap_" EDI_SOLVER_INDEPENDENT);
+
+namespace {
+// The adapter's own preamble runs after provider preparation, before descent.
+template<class Solver>
+edi::FitResultBase observe_solver(Solver&& solve, edi::Project* project,
+                                  const edi::IterationCallback& iteration,
+                                  const edi::PreambleCallback& preamble,
+                                  const edi::CancelCallback& cancel) {
+    if (!trace_solver.load() || observing_solver) return solve(project, iteration, preamble, cancel);
+    observing_solver = true;
+    ++active_solvers;
+    const auto leaving = qScopeGuard([] { --active_solvers; observing_solver = false; });
+    SolverControl control;
+    {
+        std::unique_lock lock(solver_mutex);
+        control = std::exchange(next_solver, SolverControl::None);
+        if (control == SolverControl::Hold) {
+            solver_held = true;
+            if (!solver_release.wait_for(lock, std::chrono::seconds(30), [] { return !solver_held; })) {
+                solver_held = false;
+                throw std::runtime_error("test did not release the phase solver");
+            }
+        }
+        if (control == SolverControl::Refuse || control == SolverControl::Error) {
+            const auto fault = control == SolverControl::Refuse ? QStringLiteral("refusal") : QStringLiteral("error");
+            solver_calls.append(QVariantMap{
+                {QStringLiteral("values"), native_fit_values(*project)},
+                {QStringLiteral("provider"), QVariantMap{}},
+                {QStringLiteral("result"), native_fit_values(*project)},
+                {QStringLiteral("iterations"), 0},
+                {QStringLiteral("fault"), fault},
+                {QStringLiteral("descent"), false}});
+            if (control == SolverControl::Refuse) throw std::runtime_error("test phase solver refusal");
+            edi::FitResultBase error;
+            error.status = edi::FitStatus::ERROR;
+            error.stopping_rule = "test_phase_solver_error";
+            return error;
+        }
+    }
+    QVariantMap entry;
+    auto outcome = solve(project, iteration, [&](const edi::FitPreamble& start) {
+        entry = native_fit_values(*project);
+        if (preamble) preamble(start);
+    }, cancel);
+    QVariantMap provider;
+    for (const auto& [path, value] : outcome.start)
+        provider.insert(QString::fromStdString(path), value);
+    QStringList datasets;
+    for (const auto& bank : outcome.banks) datasets.append(QString::fromStdString(bank.name));
+    if (datasets.isEmpty() && !outcome.where.empty()) datasets.append(QString::fromStdString(outcome.where));
+    const auto number = [](double value) { return std::isfinite(value) ? QVariant(value) : QVariant(); };
+    QVariantMap observation{
+        {QStringLiteral("chi_square"), number(outcome.reduced_chi_square)},
+        {QStringLiteral("rwp"), number(outcome.rwp)},
+        {QStringLiteral("values"), entry}, {QStringLiteral("provider"), provider},
+        {QStringLiteral("result"), native_fit_values(*project)},
+        {QStringLiteral("datasets"), datasets},
+        {QStringLiteral("iterations"), outcome.iterations},
+        {QStringLiteral("descent"), !entry.isEmpty() && outcome.status != edi::FitStatus::CANCELLED}};
+    if (control == SolverControl::ReturnedRefusal) {
+        observation.insert(QStringLiteral("fault"), QStringLiteral("returned-refusal"));
+        observation.insert(QStringLiteral("wss"), number(project->fit_result.objective_value.value_or(
+            std::numeric_limits<double>::quiet_NaN())));
+        outcome.status = edi::FitStatus::ERROR;
+    }
+    std::lock_guard lock(solver_mutex);
+    solver_calls.append(observation);
+    return outcome;
+}
+}
+extern "C" edi::FitResultBase observe_single(edi::Project* project, const edi::IterationCallback& iteration,
+                                            const edi::PreambleCallback& preamble, const edi::CancelCallback& cancel) {
+    return observe_solver(real_single, project, iteration, preamble, cancel);
+}
+extern "C" edi::FitResultBase observe_joint(edi::Project* project, const edi::IterationCallback& iteration,
+                                           const edi::PreambleCallback& preamble, const edi::CancelCallback& cancel) {
+    return observe_solver(real_joint, project, iteration, preamble, cancel);
+}
+extern "C" edi::FitResultBase observe_independent(edi::Project& project, const edi::IterationCallback& iteration,
+    const edi::PreambleCallback& preamble, const edi::CancelCallback& cancel, std::optional<std::size_t> only,
+    edi::detail::IndependentProgress progress) {
+    if (progress != edi::detail::IndependentProgress::Pooled)
+        return real_independent(project, iteration, preamble, cancel, only, progress);
+    return observe_solver([only, progress](edi::Project* input, const auto& iter, const auto& start, const auto& stop) {
+        return real_independent(*input, iter, start, stop, only, progress);
+    }, &project, iteration, preamble, cancel);
+}
+#endif
+
+QRectF exposed_rect(QQuickItem* item);
+
 // Tests-only readonly view of the FIRST native QObject/visual traversal above.
 // No app registry, state setter, retention cache or JavaScript equality set.
 class ReadOnlyAppObjects final:public QObject {
     Q_OBJECT
     const QPointer<QQuickWindow> window_;
+    const QPointer<edi_app::Session> session_;
+
 public:
-    explicit ReadOnlyAppObjects(QQuickWindow* window,QObject* parent):QObject(parent),window_(window) {}
+    explicit ReadOnlyAppObjects(QQuickWindow* window, edi_app::Session* session, QObject* parent)
+        : QObject(parent), window_(window), session_(session) {}
+
+    Q_INVOKABLE QString buildRevision() const {
+        return QString::fromLatin1(edi::build_commit());
+    }
+
+    Q_INVOKABLE bool itemCenterExposed(QQuickItem* item) const {
+        return item && window_ && item->window() == window_ && item->isEnabled() &&
+               exposed_rect(item).contains(item->boundingRect().center());
+    }
+
+    Q_INVOKABLE QVariantMap fitValues() const {
+        auto* model = session_ ? session_->project() : nullptr;
+        if (!model || !model->assistantProject()) return {};
+        auto& project = *model->assistantProject();
+        return native_fit_values(project);
+    }
+
+    Q_INVOKABLE QStringList fitParameterPaths() const {
+        auto* model = session_ ? session_->project() : nullptr;
+        if (!model || !model->assistantProject()) return {};
+        QStringList paths;
+        for (const auto& entry : edi::parameter_entries(*model->assistantProject()))
+            if (entry.parameter) paths.append(QString::fromStdString(entry.path));
+        return paths;
+    }
+
+    Q_INVOKABLE QVariantMap pendingFit() const {
+        auto* model = session_ ? session_->project() : nullptr;
+        if (!model) return {};
+        const auto inputs = model->fit()->stagedInputs();
+        if (!inputs || !inputs->project) return {};
+        QStringList free, held;
+        for (const auto& path : inputs->held) held.append(QString::fromStdString(path));
+        for (const auto& path : inputs->free)
+            free.append(QString::fromStdString(path));
+        return {{QStringLiteral("values"), native_fit_values(*inputs->project)},
+                {QStringLiteral("free"), free}, {QStringLiteral("held"), held},
+                {QStringLiteral("stage"), QString::fromStdString(inputs->name)},
+                {QStringLiteral("kind"), QString::fromStdString(inputs->kind)},
+                {QStringLiteral("part"), inputs->part}};
+    }
+
+    Q_INVOKABLE bool beginSolverTrace() const {
+#if defined(__linux__)
+        std::lock_guard lock(solver_mutex);
+        solver_calls.clear();
+        next_solver = SolverControl::None;
+        trace_solver.store(true);
+        return true;
+#else
+        return false;
+#endif
+    }
+
+    Q_INVOKABLE QVariantList solverCalls() const {
+#if defined(__linux__)
+        std::lock_guard lock(solver_mutex);
+        return solver_calls;
+#else
+        return {};
+#endif
+    }
+
+    Q_INVOKABLE bool nextSolverControl(const QString& mode) const {
+#if defined(__linux__)
+        std::lock_guard lock(solver_mutex);
+        if (!trace_solver.load() || next_solver != SolverControl::None || solver_held) return false;
+        if (mode == "refusal") next_solver = SolverControl::Refuse;
+        else if (mode == "error") next_solver = SolverControl::Error;
+        else if (mode == "returned-refusal") next_solver = SolverControl::ReturnedRefusal;
+        else if (mode == "hold") next_solver = SolverControl::Hold;
+        else return false;
+        return true;
+#else
+        Q_UNUSED(mode);
+        return false;
+#endif
+    }
+
+    Q_INVOKABLE bool solverHeld() const {
+#if defined(__linux__)
+        std::lock_guard lock(solver_mutex);
+        return solver_held;
+#else
+        return false;
+#endif
+    }
+
+    Q_INVOKABLE bool solverActive() const {
+#if defined(__linux__)
+        return active_solvers.load() != 0;
+#else
+        return false;
+#endif
+    }
+
+    Q_INVOKABLE void releaseSolver() const {
+#if defined(__linux__)
+        std::lock_guard lock(solver_mutex);
+        solver_held = false;
+        solver_release.notify_all();
+#endif
+    }
+
+    Q_INVOKABLE QVariantList shownFitChat() const {
+        auto* assistant = session_ ? session_->assistant() : nullptr;
+        QVariantList rows;
+        if (assistant == nullptr) return rows;
+        auto* model = assistant->messages();
+        for (int i = 0; i < model->rowCount(); ++i) {
+            if (model->text(i, "kind") == "user") rows.clear();
+            const auto payload = model->get(i, "payload").toJsonObject();
+            const auto type = payload.value("type").toString();
+            if (type == "fitSequenceStage" || type == "fitSequenceReport")
+                rows.append(payload.toVariantMap());
+        }
+        return rows;
+    }
+
     Q_INVOKABLE QVariantList snapshot() const {
         QVariantList result;
         if(!window_)return result;
@@ -893,7 +1153,8 @@ int main(int argc,char** argv) {
     if(engine->rootObjects().isEmpty()) return 96;
     QPointer<QQuickWindow> window=qobject_cast<QQuickWindow*>(engine->rootObjects().front());
     if(!window) return 95;
-    engine->rootContext()->setContextProperty("testAppObjects",new ReadOnlyAppObjects(window,engine.get()));
+    auto* testAppObjects = new ReadOnlyAppObjects(window, observed, engine.get());
+    engine->rootContext()->setContextProperty("testAppObjects", testAppObjects);
     QQmlExpression initial_owner(qmlContext(window),window,"Session.assistant");
     auto* actual_main_assistant=initial_owner.evaluate().value<QObject*>();
     if(initial_owner.hasError() || singleton!=observed || actual_main_assistant!=observed->assistant()
@@ -1084,7 +1345,7 @@ int main(int argc,char** argv) {
         QTest::mouseClick(recipient, Qt::LeftButton, Qt::NoModifier, point);
         dispatch_trace->snapshot("click_after_dispatch", original_target, original_window, point);
     };
-    auto click=[&](QObject* object,const std::function<bool()>& original_owner={}) {
+    auto click=[&](QObject* object,const std::function<bool()>& original_owner={},bool settle=true) {
         const auto owner_current=capture_input_owner();
         auto* item=qobject_cast<QQuickItem*>(object);
         const QString original_name=item?item->objectName():QString();
@@ -1092,7 +1353,8 @@ int main(int argc,char** argv) {
         if(!input_reachable(item)) throw std::runtime_error("requested real UI control is not reachable");
         const auto center=item->mapToScene(QPointF(item->width()/2,item->height()/2)).toPoint();
         if(item->objectName()!=original_name || (original_owner && !original_owner()) || !owner_current())throw std::runtime_error("original input owner retired before physical click; no input was sent");
-        dispatch_click(item, window, center);drain();
+        dispatch_click(item, window, center);
+        if (settle) drain();
     };
     auto activate_item_link=[&](QObject* object)->bool {
         auto* item=qobject_cast<QQuickItem*>(object);
@@ -1405,6 +1667,37 @@ int main(int argc,char** argv) {
             session_fault_facts["public_close_write_channel_invoked"]=true;
         }
     };
+    // Arm before the ordinary request. Sample the qualifying state and dispatch once
+    // in the same GUI callback, without a snapshot or client round trip between them.
+    std::unique_lock<std::recursive_timed_mutex> report_mirror_hold;
+    QTimer guarded_input_timer;
+    guarded_input_timer.setInterval(10);
+    Object guarded_input;
+    Object guarded_input_receipt;
+    QObject::connect(&guarded_input_timer, &QTimer::timeout, &guarded_input_timer, [&] {
+        try {
+            if (!observed || !window) throw std::runtime_error("original input owner retired");
+            QQmlExpression guard(qmlContext(window), window, guarded_input["guard"].toString());
+            const auto value = guard.evaluate();
+            if (guard.hasError()) throw std::runtime_error(guard.error().toString().toStdString());
+            if (value.toString() == "null") return;
+            const auto before = decode(value.toString().toUtf8()).toObject();
+            if (before.isEmpty()) throw std::runtime_error("guard must return an original boundary or null");
+            guarded_input_timer.stop();
+            const auto action = guarded_input["action"].toString();
+            if (action == "click") click(find_control(guarded_input["name"].toString()), {}, false);
+            else if (action == "key") {
+                auto* focus = window->activeFocusItem();
+                if (!focus || focus->objectName() != before["fieldName"].toString())
+                    throw std::runtime_error("original search field is no longer the real input recipient");
+                QTest::keyClick(window, guarded_input["key"].toString().at(0).toLatin1());
+            } else observed->assistant()->cancel();
+            guarded_input_receipt = {{"delivered", true}, {"before", before}};
+        } catch (const std::exception& error) {
+            guarded_input_timer.stop();
+            guarded_input_receipt = {{"delivered", false}, {"error", QString::fromUtf8(error.what())}};
+        }
+    });
     const auto execute_command=[&](const QByteArray& line) {
         ++qml_warning_command;qml_warning_phase="command";qml_warning_operation="decode";
         const auto qml_warning_boundary=qScopeGuard([&] {qml_warning_phase="between_commands";qml_warning_operation.clear();});
@@ -1808,6 +2101,20 @@ int main(int argc,char** argv) {
                 else if(key=="tab")QTest::keyClick(window,Qt::Key_Tab);
                 else if(key=="down")QTest::keyClick(window,Qt::Key_Down);
                 else throw std::invalid_argument("unsupported finite manual key");
+            } else if(op=="arm_guarded_input") {
+                const auto action = input["action"].toString();
+                const auto key = input["key"].toString();
+                const bool printable_key = key.size()==1 && key.at(0).unicode()>=0x20 && key.at(0).unicode()<=0x7e;
+                if (guarded_input_timer.isActive() || input["guard"].toString().isEmpty() ||
+                    ((action != "click" || input["name"].toString().isEmpty()) &&
+                     (action != "key" || !printable_key) && action != "stop"))
+                    throw std::invalid_argument("one guarded click, single search key, or Stop is required");
+                guarded_input = input;
+                guarded_input_receipt = {{"delivered", false}};
+                guarded_input_timer.start();
+            } else if(op=="guarded_input_receipt") {
+                if (!input["keep_armed"].toBool()) guarded_input_timer.stop();
+                result = guarded_input_receipt;
             } else if(op=="manual_text") {
                 for(const QChar character:input["text"].toString()) {
                     QKeyEvent press(QEvent::KeyPress,0,Qt::NoModifier,QString(character));
@@ -1981,17 +2288,20 @@ int main(int argc,char** argv) {
                 const auto receipt=observed->project()->estimateBackgroundOutcome();
                 result={{"applied",receipt.applied},{"published",receipt.published},{"message",receipt.message}};
             } else if(op=="capture_sequence") {
+                if (report_mirror_hold.owns_lock() || !input["successor"].isString())
+                    throw std::invalid_argument("one real report writer and its successor folder are required");
+                // The real save/mirror mutex keeps the old background writer from
+                // completing while the successor reaches its own terminal capture.
+                report_mirror_hold = std::unique_lock(edi_app::project_folder_mutex());
                 Array receipts;
                 receipts.push_back(QJsonObject::fromVariantMap(observed->assistant()->captureWorkReport()));
-                if(input["move"].isString())
-                    result["moved"]=observed->saveProjectAs(QUrl::fromLocalFile(input["move"].toString()),false,false);
-                if(input["successor"].isString()) {
-                    result["opened"]=observed->openProject(QUrl::fromLocalFile(input["successor"].toString()));
-                    observed->assistant()->signIn();
-                    observed->assistant()->send(input["text"].toString());
-                }
+                result["opened"]=observed->openProject(QUrl::fromLocalFile(input["successor"].toString()));
+                observed->assistant()->signIn();
                 receipts.push_back(QJsonObject::fromVariantMap(observed->assistant()->captureWorkReport()));
                 result["receipts"]=receipts;
+            } else if(op=="release_report_mirror") {
+                result["released"] = report_mirror_hold.owns_lock();
+                report_mirror_hold = {};
             }
             else if(op=="show_actions") observed->assistant()->setShowActions(input["enabled"].toBool());
             else if(op=="selected_begin") result={{"token",observed->assistant()->beginFileSelection()}};
@@ -3017,7 +3327,7 @@ int main(int argc,char** argv) {
                 drain();
                 result={{"image_requests",urls.image_requests},{"url_activations",urls.activated.size()},{"link_hit",reached_link}};
                 text.reset();drain(100);urls.image_requests=0;urls.activated=Array{};
-            } else if(op=="destroy") {engine.reset();singleton=nullptr;}
+            } else if(op=="destroy") {report_mirror_hold={};engine.reset();singleton=nullptr;}
             else result=fixture.dispatch(input);
             if (dispatch_trace) dispatch_trace->watch(observed ? observed->assistant() : nullptr);
             drain();
@@ -3074,6 +3384,7 @@ int main(int argc,char** argv) {
     input_ready.setEnabled(false);
     (void)::fcntl(STDIN_FILENO,F_SETFL,original_flags);
     qml_warning_phase="teardown";qml_warning_operation.clear();
+    report_mirror_hold = {};
     engine.reset();
     record_qml_warning(Object{{"event","capture_finished"},{"events",qml_warning_count},{"failed",qml_warning_log_failed}});
     return qml_warning_log_failed && result==0 ? EXIT_FAILURE : result;

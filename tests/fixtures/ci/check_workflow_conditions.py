@@ -1,5 +1,8 @@
 """Public checks for workflow predecessor outputs and trusted runner routing."""
 
+import json
+import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -16,6 +19,7 @@ from tests.fixtures.e09_t75_workflow import (
     ci_route,
     condition_text,
     load_workflow,
+    selector_archive_guard,
 )
 from tools.ci import run_report
 
@@ -150,6 +154,7 @@ READER_PLANS = {
     ('build-linux', 'app_archive', 'system'): {},
     ('build-linux', 'app_archive', 'builders'): {},
     ('build-linux', 'app_archive', 'cif'): {'needs.changes.outputs.cif': 'true'},
+    ('build-linux', 'app_archive', 'selector'): {},
     ('build-linux', 'moc_archive', 'static-linux'): {},
     ('build-macos', 'app_archive', 'test-macos'): {},
     ('build-macos', 'app_archive', 'system-macos'): {'needs.changes.outputs.macos_only': 'true'},
@@ -175,7 +180,11 @@ def test_a_red_build_starts_the_jobs_whose_archive_it_kept(build, archive, job):
 
     def starts(result, upload, **context):
         bound = {**route, 'bindings': route['bindings'] | {kept: upload}}
-        return active(reader, event, states={build: result}, **bound, **context)
+        states = {build: result}
+        if job == 'selector':
+            receipt_runs = active(CI['selector-receipt'], event, **bound, **context)
+            states['selector-receipt'] = 'success' if receipt_runs else 'skipped'
+        return active(reader, event, states=states, **bound, **context)
 
     assert starts('success', 'success')
     assert starts('failure', 'success'), 'Another red step of the build does not hold the job back'
@@ -216,11 +225,35 @@ def test_a_red_build_starts_the_jobs_whose_archive_it_kept(build, archive, job):
             )
 
     assert not starts('failure', 'success', cancelled=True)
-    for upload in ('failure', 'skipped', ''):
-        assert not starts('failure', upload), 'Without the archive the job does not start'
+    if job == 'selector':
+        check_selector_missing_archive(reader, downloads, starts, kept, full)
+    else:
+        for upload in ('failure', 'skipped', ''):
+            assert not starts('failure', upload), 'Without the archive the job does not start'
     route['bindings']['needs.changes.outputs.mode'] = 'content'
     if not job.startswith('test-'):
         assert not starts('failure', 'success'), 'The archive selects no job of another route'
+
+
+def check_selector_missing_archive(reader, downloads, starts, kept, full):
+    guard = selector_archive_guard(reader, downloads)
+    assert not archive_expression(condition_text(guard), full), (
+        'A kept archive bypasses the selector diagnostic'
+    )
+    diagnostic = subprocess.run(
+        ['bash', '-c', guard['run']], capture_output=True, text=True, timeout=5, check=False
+    )
+    assert diagnostic.returncode == 1 and (
+        '::error::The Linux build job stored no app in this run' in diagnostic.stdout
+    ), 'The real guard step fails with a specific missing-archive diagnostic'
+    for upload in ('failure', 'skipped', ''):
+        assert starts('failure', upload), 'The selector starts to report the missing archive'
+        context = full | {kept: upload}
+        assert archive_expression(condition_text(guard), context)
+        failed_guard = context | {'success()': False, 'failure()': True}
+        assert all(
+            not archive_expression(condition_text(step), failed_guard) for step in downloads
+        ), 'The selector cannot fetch an archive after the guard fails'
 
 
 @pytest.mark.parametrize('build', ['build-linux', 'build-macos'])
@@ -411,3 +444,190 @@ def test_platform_report_verdict_tracks_the_plan(
     assert run_report.main() == expected, (
         'A platform report requires planned stages and reports any failed or cancelled stage'
     )
+
+
+REPORT_WITH_JOBS = """
+import json, os, runpy, sys
+sys.path.insert(0, 'tools/ci')
+if sys.argv[1].endswith('run_report.py'):
+    import run_report
+    run_report.jobs = lambda *_: json.loads(os.environ['FOUND_JOBS'])
+    sys.argv = sys.argv[1:]
+    sys.exit(run_report.main())
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name='__main__')
+"""
+
+
+ASSISTANT_PARTS = {
+    'assistant_ui': "Check the assistant's interface",
+    'assistant_ui_slow': 'Check the slow shown Auto fit cases',
+    'assistant_ui_sequence': 'Check the shown Auto fit sequence cases',
+}
+
+
+@pytest.mark.parametrize('unit', ASSISTANT_PARTS)
+@pytest.mark.parametrize(
+    ('conclusion', 'expected'), [('success', 0), ('cancelled', 1), ('skipped', 1), (None, 1)]
+)
+def test_the_linux_night_report_requires_each_assistant_part(tmp_path, unit, conclusion, expected):
+    root = WORKFLOWS.parents[1]
+
+    def planned(*arguments: str) -> list[str]:
+        done = subprocess.run(
+            [sys.executable, 'tools/ci/ci_shard.py', *arguments],
+            cwd=root,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        return json.loads(done.stdout)
+
+    parts = planned('unit-matrix', 'Linux', 'night', unit)
+    assert len(parts) == 1, 'Each group has one part'
+    others = [
+        planned('unit-matrix', 'Linux', 'night', other)
+        for other in ASSISTANT_PARTS
+        if other != unit
+    ]
+    assert parts not in others, 'and shares it with no other group'
+    name = ASSISTANT_PARTS[unit]
+    steps = [] if conclusion is None else [{'name': name, 'conclusion': conclusion}]
+    result = 'success' if conclusion == 'success' else 'cancelled'
+    jobs = [{'name': f'test · Linux · {parts[0]}', 'conclusion': result, 'steps': steps}]
+    script = tmp_path / 'report.py'
+    script.write_text(REPORT_WITH_JOBS, encoding='utf-8')
+    shim = tmp_path / 'python3'
+    shim.write_text(
+        '#!/bin/sh\n'
+        f'case "$1" in *run_report.py) exec "{sys.executable}" "{script}" "$@" ;; esac\n'
+        f'exec "{sys.executable}" "$@"\n',
+        encoding='utf-8',
+    )
+    shim.chmod(0o755)
+    step = next(s for s in CI['report-linux']['steps'] if s.get('name') == name)
+    env = os.environ | {
+        'PATH': f'{tmp_path}{os.pathsep}{os.environ["PATH"]}',
+        'FOUND_JOBS': json.dumps(jobs),
+        'APP_PLATFORM': 'Linux',
+        'GITHUB_REPOSITORY': 'enhantica/edi',
+        'GITHUB_RUN_ID': '1',
+        'GITHUB_TOKEN': 'fixture-token',
+        'GITHUB_STEP_SUMMARY': str(tmp_path / 'summary.md'),
+    }
+    done = subprocess.run(
+        ['bash', '-e', '-o', 'pipefail', '-c', step['run']],
+        cwd=root,
+        env=env,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    print(done.stdout, done.stderr)
+    assert done.returncode == expected, 'A group that was cut or did not run is red'
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='the script runs on Linux and macOS')
+def test_the_assistant_groups_run_every_function_once(tmp_path):
+    root = WORKFLOWS.parents[1]
+    declared = re.findall(
+        r'^    void (\w+)\(\) \{',
+        (root / 'app/tests/assistant_ui_tests.cpp').read_text(encoding='utf-8'),
+        re.MULTILINE,
+    )
+    names = [name for name in dict.fromkeys(declared) if not name.endswith('_data')]
+    listing = tmp_path / 'functions'
+    listing.write_text(''.join(f'{name}()\n' for name in names), encoding='utf-8')
+    runner = tmp_path / 'runner'
+    runner.write_text(
+        f'#!/bin/sh\n[ "$1" = -functions ] && exec cat "{listing}"\nprintf "%s\\n" "$@"\n',
+        encoding='utf-8',
+    )
+    runner.chmod(0o755)
+
+    def ran(mode: str) -> list[str]:
+        done = subprocess.run(
+            ['bash', 'tools/ci/app-test-assistant-ui.sh', str(runner)],
+            cwd=root,
+            env=os.environ | {'EDI_ASSISTANT_UI_CASES': mode},
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        return done.stdout.splitlines()
+
+    groups = [ran(mode) for mode in ('ordinary', 'shown', 'sequence')]
+    assert all(groups)
+    together = [line for group in groups for line in group]
+    assert sorted(together) == sorted(ran('all'))
+    assert len(together) == len(set(together))
+    assert {line.split(':')[0] for line in together} - {'--companion-suites'} == set(names)
+
+
+@pytest.mark.parametrize(
+    ('cadence', 'fault', 'expected'),
+    [
+        ('push', '', 0),
+        ('push', 'part missing', 1),
+        ('push', 'part failed', 1),
+        ('push', 'step skipped', 1),
+        ('push', 'step absent', 1),
+        ('push', 'step on another part', 1),
+        ('platform', '', 0),
+        ('platform', 'part missing', 1),
+        ('platform', 'part failed', 1),
+    ],
+)
+def test_the_macos_report_requires_every_planned_part(tmp_path, cadence, fault, expected):
+    root = WORKFLOWS.parents[1]
+    planned = subprocess.run(
+        [sys.executable, 'tools/ci/ci_shard.py', 'matrix', 'macOS', cadence],
+        cwd=root,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    parts = json.loads(planned)
+    interface = "Check the assistant's interface"
+    ran_on = parts[0] if fault == 'step on another part' else parts[-1]
+    jobs = [{'name': f'{stage} · macOS', 'conclusion': 'success'} for stage in ('native', 'build')]
+    for part in parts[:-1] if fault == 'part missing' else parts:
+        ran = cadence == 'push' and part == ran_on and fault != 'step skipped'
+        step = {'name': interface, 'conclusion': 'success' if ran else 'skipped'}
+        steps = [] if fault == 'step absent' else [step]
+        jobs.append({'name': f'test · macOS · {part}', 'conclusion': 'success', 'steps': steps})
+    if fault == 'part failed':
+        jobs[-2]['conclusion'] = 'failure'
+    script = tmp_path / 'report.py'
+    script.write_text(REPORT_WITH_JOBS, encoding='utf-8')
+    shim = tmp_path / 'python3'
+    shim.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{script}" "$@"\n', encoding='utf-8')
+    shim.chmod(0o755)
+    step = next(
+        s
+        for s in CI['report-macos']['steps']
+        if s.get('name') == "Every job's and step's result on this platform"
+    )
+    env = os.environ | {
+        'PATH': f'{tmp_path}{os.pathsep}{os.environ["PATH"]}',
+        'FOUND_JOBS': json.dumps(jobs),
+        'APP_PLATFORM': 'macOS',
+        'MODE': 'full',
+        'CI_CADENCE': 'night',
+        'MACOS_CADENCE': cadence,
+        'MACOS_TEST_SHARDS': planned,
+        'GITHUB_REPOSITORY': 'enhantica/edi',
+        'GITHUB_RUN_ID': '1',
+        'GITHUB_TOKEN': 'fixture-token',
+        'GITHUB_STEP_SUMMARY': str(tmp_path / 'summary.md'),
+    }
+    done = subprocess.run(
+        ['bash', '-e', '-o', 'pipefail', '-c', step['run']],
+        cwd=root,
+        env=env,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    print(done.stdout, done.stderr)
+    assert done.returncode == expected, 'The report requires the planned parts and their steps'

@@ -91,6 +91,10 @@ Popup {
     // The request number of the newest Save files, whose reply alone says the files were saved.
     property int savingRequest: 0
     property url savingFolder
+    // The run, step and project that save was asked for in, and why it did not finish, the card's reason until it is
+    // asked for again.
+    property var savingFor: null
+    property string saveFailure: ""
     // The fits and background estimates made before the step showed: a step asking for one waits for one more.
     property int fitsAtStep: 0
     property int resultsAtStep: 0
@@ -114,6 +118,8 @@ Popup {
     property bool fitAsked: false
     // Why that fit was refused, the card's reason until a fit can run.
     property string fitRefusal: ""
+    // Why the files this step loads did not arrive, the card's reason until Next asks for them again.
+    property string filesFailure: ""
     // Along the callout's edge facing the control, where the pointer points from.
     property point arrowAnchor: Qt.point(0, 0)
     readonly property real pointerAt: panel.side === "above" || panel.side === "below" ? panel.arrowAnchor.x - panel.x : panel.arrowAnchor.y - panel.y
@@ -574,6 +580,8 @@ Popup {
             };
             waiting.request = Session.stageTutorialFiles(!savingProject, panel.inputFiles());
             panel.afterStaging = waiting;
+            panel.filesFailure = "";
+            panel.saveFailure = "";
             return;
         }
         const project = Session.project;
@@ -1794,7 +1802,14 @@ Popup {
     }
     // Saves the tutorial's files where the user chose, or downloads them in the browser.
     function saveFiles(folder) {
+        if (panel.saveFailure !== "" || panel.filesFailure !== "")
+            panel.clearWait();
         panel.savingFolder = folder;
+        panel.savingFor = {
+            run: panel.run,
+            step: panel.step,
+            project: Session.project
+        };
         panel.savingRequest = Session.saveTutorialFiles(folder, panel.inputFiles());
     }
     // The callout's outline, `w` by `h` with rounded corners, with the pointer on the side facing the control, as an
@@ -2178,20 +2193,37 @@ Popup {
     function clearWait() {
         panel.endFitAsk();
         panel.fitRefusal = "";
+        panel.filesFailure = "";
+        panel.saveFailure = "";
         panel.waitStep = -1;
         panel.waitText = "";
+    }
+
+    // Whether the card that asked for files is still the one shown, in the same project.
+    function asksStill(asked: var): bool {
+        return panel.opened && asked.run === panel.run && asked.step === panel.step && asked.project === Session.project;
+    }
+    function showWait() {
+        panel.waitStep = panel.step;
+        panel.updateWait();
+        panel.place();
     }
 
     function updateWait() {
         if (panel.waitStep !== panel.step || !panel.current)
             return;
+        // Also where the step itself asks for nothing more: the user asked for the files.
+        if (panel.saveFailure !== "") {
+            panel.waitText = panel.saveFailure;
+            return;
+        }
         const clause = panel.checkClauses(panel.current.check).find(part => !panel.holds(part));
         if (!clause) {
             panel.clearWait();
             return;
         }
         const hint = panel.waitReason(clause);
-        panel.waitText = panel.fitRefusal !== "" ? qsTr("The fit did not run. %1").arg(panel.fitRefusal) : panel.repeatsInstruction(clause, hint) ? "" : hint;
+        panel.waitText = panel.fitRefusal !== "" ? qsTr("The fit did not run. %1").arg(panel.fitRefusal) : panel.filesFailure !== "" ? panel.filesFailure : panel.repeatsInstruction(clause, hint) ? "" : hint;
     }
 
     function waitReason(check) {
@@ -2269,7 +2301,7 @@ Popup {
             return qsTr("Choose %1 in the highlighted list first.").arg(panel.optionLabel(subject, value));
         case "field":
             if (target === "text.apply")
-                return qsTr("Click the check mark above the Text editor to apply your edit.");
+                return qsTr("Click the save button above the Text editor to apply your edit.");
             if (target === "appBar.button.undo")
                 return qsTr("Click Undo in the app bar first.");
             if (subject === "onlineLoad.field.id")
@@ -3913,18 +3945,32 @@ Popup {
             }
         }
         function onTutorialFilesFailed(request, message) {
-            if (panel.afterStaging !== null && panel.afterStaging.request === request)
+            const waiting = panel.afterStaging;
+            if (waiting !== null && waiting.request === request) {
                 panel.afterStaging = null;
-            if (request === panel.savingRequest)
+                if (panel.asksStill(waiting)) {
+                    panel.filesFailure = message;
+                    panel.showWait();
+                }
+            }
+            if (request === panel.savingRequest) {
                 panel.savingRequest = 0;
+                if (panel.asksStill(panel.savingFor)) {
+                    panel.saveFailure = message;
+                    panel.showWait();
+                }
+            }
             RunLog.note(`tutorial files not available: ${message}`);
         }
         // The online sources changed while files were on their way: what waited asks for them again.
         function onTutorialFilesOutdated() {
             const waiting = panel.afterStaging;
             panel.afterStaging = null;
-            if (panel.savingRequest !== 0)
+            if (panel.savingRequest !== 0) {
+                const asked = panel.savingFor;
                 panel.saveFiles(panel.savingFolder);
+                panel.savingFor = asked;
+            }
             if (waiting !== null && panel.opened && waiting.run === panel.run && waiting.step === panel.step && waiting.project === Session.project)
                 panel.perform(waiting.check);
         }

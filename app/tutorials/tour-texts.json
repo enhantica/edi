@@ -73,7 +73,7 @@
   },
   "project|text.apply": {
     "title": "Apply the text",
-    "text": "After editing the text, click the check mark to apply it to the project. The box beside it chooses what the tab shows: Editable, the parts you can edit, or Everything, with the measured data and results read-only."
+    "text": "After editing the text, click the button with the save icon to apply it to the project, without saving it to disk. The box beside it chooses what the tab shows: Editable, the parts you can edit, or Everything, with the measured data and results read-only."
   },
   "structure|appBar.tab.structure": {
     "title": "Open Structure",
@@ -405,11 +405,11 @@
   },
   "structure|sideBar.tab.text#edit": {
     "title": "Text tab",
-    "text": "Text: this page's part of the project as text. Edit it and apply it with the check mark. Empty brackets after a number, as in 3.88(), mark a value the fit refines."
+    "text": "Text: this page's part of the project as text. Edit it and apply it with the save button beside Show. Empty brackets after a number, as in 3.88(), mark a value the fit refines."
   },
   "tabs|sideBar.tab.text": {
     "title": "Text tab",
-    "text": "Text: this page's part of the project as text. Edit it and apply it with the check mark."
+    "text": "Text: this page's part of the project as text. Edit it and apply it with the save button beside Show."
   },
   "analysis|statusBar": {
     "title": "Status bar",

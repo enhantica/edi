@@ -15,7 +15,7 @@ import pytest
 from tests.conftest import _build_native_observer, crysta_reference_source  # noqa: PLC2701
 from tests.fixtures.scan_app.accident_inputs import project
 from tests.fixtures.scan_app.harness import (
-    Harness,
+    GivenHost,
     csv_text,
     files,
     measured_hash,
@@ -27,10 +27,10 @@ from tests.fixtures.scan_app.harness import (
 
 
 @pytest.fixture(scope='module')
-def accidents(tmp_path_factory):
+def accidents(tmp_path_factory, scan_app_receipt):
     root = tmp_path_factory.mktemp('scan-accidents')
     library, preload = _build_native_observer(root)
-    return root, Harness(root, library, preload)
+    return root, GivenHost(root, scan_app_receipt, library, preload)
 
 
 @pytest.mark.parametrize(

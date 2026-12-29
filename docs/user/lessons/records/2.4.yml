@@ -107,7 +107,7 @@ steps:
     grep ''^Y2 Y '' y2o3/structures/y2o3.edi'
   callouts:
   - title: Read a site's displacement type
-    text: 'In **Atomic displacement**, the **Type** of **Y2** reads **beta**. The displacement describes how far an atom vibrates
+    text: 'In **Atomic displacement**, the **Type** of **Y2** reads **β**. The displacement describes how far an atom vibrates
       about its site. Y2 is anisotropic: it vibrates by different amounts along different directions, so its displacement
       is a tensor of β components, not one isotropic value.'
     page: structure
@@ -213,7 +213,7 @@ steps:
     PY
   callouts:
   - title: Compare with an isotropic site
-    text: Y2 is **beta**, so **Iso/eq** is empty. Set Y2's **Type** to **Biso** to compare it with La in LBCO (0.5 Å²).
+    text: Y2 is **β**, so **Iso/eq** is empty. Set Y2's **Type** to **Biso** to compare it with La in LBCO (0.5 Å²).
     page: structure
     target: atomSiteAdp.type.1
     tab: basic
@@ -223,8 +223,8 @@ steps:
     page: structure
     target: atomSiteAdp.iso.1
     tab: basic
-  - title: Restore the beta tensor
-    text: Click **Undo** in the app bar to restore Y2's **beta** type, tensor and free parameters before fitting.
+  - title: Restore the β tensor
+    text: Click **Undo** in the app bar to restore Y2's **β** type, tensor and free parameters before fitting.
     page: structure
     target: appBar.button.undo
     tab: basic
@@ -237,8 +237,8 @@ steps:
     page: structure
     target: atomSiteAdp.type.1
     tab: basic
-  explain: 'La is isotropic: its **Biso** value is 0.5 Å². Y2 in **beta** has a tensor and no **Iso/eq** value in the app.
-    Changing Y2 to **Biso** converts the tensor to one scalar, about 0.4998 Å². Restore the original beta tensor before fitting.
+  explain: 'La is isotropic: its **Biso** value is 0.5 Å². Y2 in **β** has a tensor and no **Iso/eq** value in the app.
+    Changing Y2 to **Biso** converts the tensor to one scalar, about 0.4998 Å². Restore the original β tensor before fitting.
     Python and the terminal use a separate in-memory project for this comparison.'
 - id: step-06
   action: Run the prepared Y₂O₃ fit.

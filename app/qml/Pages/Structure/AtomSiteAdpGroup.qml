@@ -141,6 +141,8 @@ Column {
                     horizontalAlignment: Text.AlignLeft
                     objectName: `atomSiteAdp.type.${row.index}`
                     indexed: true
+                    // The file's word for the β tensor is beta; the list draws the sign.
+                    nameOf: type => type === "beta" ? Session.optionLabel("atom_site.adp_type", type) : type
                     inTable: true
                     anchors.verticalCenter: parent.verticalCenter
                     model: group.adps ? group.adps.types : []

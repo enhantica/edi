@@ -885,8 +885,10 @@ void AssistantWidgetInput::advance() noexcept {
         const bool searchStep=step_==Step::SearchPress || step_==Step::SearchRelease;
         const auto geometryTarget=rowStep?choice_row_:searchStep?search_editor_:request?request->target:QPointer<QQuickItem>{};
         if (!valid || !request || !request->target || (rowStep && !choiceRowOwned()) || !geometryTarget || !visibleCenter(*geometryTarget, center_, request->kind == Kind::Scroll, request->visualOnlyDisabledTarget || (request->arm && !armed_))) {
-            // An open list still being laid out makes its rows anew: nothing is pressed yet, so it is looked at again.
-            if (self && serial_ == id && request_ == request && valid && (step_ == Step::ChoicePress || step_ == Step::SearchPress) &&
+            // An open list still being laid out makes its rows anew or moves them out of view, which also ends `valid`:
+            // nothing is pressed yet, so it is looked at again while the request itself holds.
+            if (self && serial_ == id && request_ == request && (step_ == Step::ChoicePress || step_ == Step::SearchPress) &&
+                request->current && request->current() && self && serial_ == id && request_ == request &&
                 choicePopupOwned() && waitToSettle()) {
                 step_ = rowStep ? Step::ChoiceReveal : Step::SearchReveal;
                 return;

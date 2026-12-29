@@ -79,7 +79,7 @@ Item {
             return editor;
         }
         function applyButton() {
-            const buttons = Render.descendants(tab).filter(item => typeof item.clicked === "function" && (item.objectName === "text.apply" || item.text === "✓" || /^check(?:-circle)?$/.test(item.fontIcon ?? "")));
+            const buttons = Render.descendants(tab).filter(item => typeof item.clicked === "function" && item.objectName === "text.apply");
             compare(buttons.length, 1, "The Text tab offers exactly one apply action");
             return buttons[0];
         }
@@ -121,9 +121,9 @@ Item {
                    "Both Text controls stay at the top left");
             fuzzyCompare(apply.width, apply.height, 1, "The Text apply button is square");
             fuzzyCompare(apply.height, show.height, 1, "The Text apply button matches the Editable selector's height");
-            verify(/^ed:(?:apply|confirm|check)(?:-.*)?$/.test(apply.fontIcon),
-                   "The Text action displays an apply glyph");
-            compare(apply.toolTip, "Apply the text to the project", "The apply control explains its action");
+            compare(apply.fontIcon, "ed:save", "The Text action uses the application bar Save icon");
+            verify(apply.highlighted, "The enabled Text action uses the Save highlight");
+            compare(apply.toolTip, "Apply the text to the project. The project is not saved to disk", "The apply control explains its action");
             click(apply);
             tryCompare(block.cell.lengthA, "value", 5.4317, 1000, "A valid text edit reaches the real model");
             compare(apply.enabled, false, "Successful apply adopts the editor as the new project text");
@@ -261,7 +261,7 @@ Item {
             let root = tab.Window.window.contentItem;
             while (root.parent)
                 root = root.parent;
-            const applyHint = () => Render.texts(root).some(item => item.text === "Apply the text to the project");
+            const applyHint = () => Render.texts(root).some(item => item.text === "Apply the text to the project. The project is not saved to disk");
             mouseMove(root, 1, 1);
             tryVerify(() => !applyHint(), 1500, "The Apply tooltip is hidden before hovering Apply");
             mouseMove(apply, apply.width / 2, apply.height / 2);

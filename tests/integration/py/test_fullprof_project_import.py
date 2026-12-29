@@ -1,5 +1,6 @@
 """The ordinary project loader imports measured FullProf projects into the native model."""
 
+import math
 from pathlib import Path
 from shutil import copyfile
 
@@ -145,6 +146,12 @@ def test_fullprof_refinement_codeword_keeps_the_signed_shift(tmp_path):
         'FullProf codewords retain their signed parameter relation without rewriting source files.'
     )
     zero_start, point_start = zero.value, point.value
+    for actual, authored in ((zero_start, -0.14357), (point_start, 210.0598)):
+        assert actual in {
+            math.nextafter(authored, -math.inf),
+            authored,
+            math.nextafter(authored, math.inf),
+        }, 'The imported relation reproduces each written start within one floating-point step'
     if zero.free:
         zero.value += 0.01
     else:

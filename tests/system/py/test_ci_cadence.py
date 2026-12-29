@@ -6,7 +6,9 @@ import ast
 import copy
 import hashlib
 import json
+import os
 import re
+import subprocess
 import tomllib
 from collections import Counter
 from functools import cache
@@ -35,6 +37,7 @@ from tests.fixtures.ci_cadence.linux_changes import (
     TWO_THREADS,
 )
 from tests.fixtures.e09_t75_workflow import active, ci_route, expression_value
+from tests.fixtures.native_process import environment_bash
 from tests.integration.py.ci_runner_contract import self_hosted_runners
 from tests.system.py.ci_execution_contract import (
     contexts,
@@ -1177,14 +1180,250 @@ def test_the_linux_step_comparison_notices_each_unnamed_change(damage):
     assert all(title in error for error in errors), 'It names the damaged step and no other'
 
 
+SLOW_ASSISTANT_UI = {
+    'fitSequenceGoesOnPastFcjFromZero': '510000',
+    'aTermHeldAtTheEndGivesTheSameRowsAsTheCommandLine': '420000',
+    'assistantSequenceAdoptsAnAutoBackground': '390000',
+}
+ASSISTANT_UI_SCRIPT = 'tools/ci/app-test-assistant-ui.sh'
+
+
+def assistant_ui_calls(tmp_path, source, functions, *, mode=None, failure=''):
+    wrapper = tmp_path / 'wrapper.sh'
+    wrapper.write_text(source)
+    runner = tmp_path / 'assistant-ui'
+    runner.write_text(
+        '#!/bin/bash\n'
+        'if [[ $1 == -functions ]]; then\n'
+        + ''.join(f"  printf '%s\\n' '{name}()'\n" for name in functions)
+        + '  exit 0\nfi\n'
+        '{ printf \'%s\\t%s\' "$QT_QPA_PLATFORM" "$QTEST_FUNCTION_TIMEOUT";'
+        ' printf \'\\t%s\' "$@"; printf \'\\n\'; } >> "$CALLS"\n'
+        'if [[ -n $FAILURE && " $* " == *" $FAILURE "* ]]; then exit 23; fi\n',
+        newline='\n',
+    )
+    runner.chmod(0o755)
+    calls = tmp_path / 'calls'
+    calls.unlink(missing_ok=True)
+    env = {**os.environ, 'CALLS': str(calls), 'FAILURE': failure}
+    for key in ('EDI_ASSISTANT_UI_CASES', 'QT_QPA_PLATFORM', 'QTEST_FUNCTION_TIMEOUT'):
+        env.pop(key, None)
+    if mode is not None:
+        env['EDI_ASSISTANT_UI_CASES'] = mode
+    run = subprocess.run(
+        [environment_bash(), wrapper.as_posix(), runner.as_posix()],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=5,
+        check=False,
+    )
+    observed = calls.read_text().splitlines() if calls.exists() else []
+    return run.returncode, [tuple(line.split('\t')) for line in observed]
+
+
+def nightly_assistant_ui_modes(wrapper):
+    permitted = re.search(r'^case "\$mode" in\n\s+([a-z0-9_|-]+)\) ;;', wrapper, re.MULTILINE)
+    assert permitted, 'The assistant UI wrapper must declare its permissible modes'
+    modes = set(permitted[1].split('|'))
+    assert {'all', 'ordinary', 'shown'} <= modes, 'The assistant UI wrapper must retain its modes'
+    workflow = document(ROOT / '.github/workflows/ci.yml')
+    titles = {
+        step['name']
+        for step in workflow['jobs']['test-linux']['steps']
+        if 'EDI_ASSISTANT_UI_CASES' in step.get('env', {})
+    }
+    scheduled = Counter(
+        (step['env'].get('EDI_ASSISTANT_UI_CASES'), step['command'])
+        for shard in linux_steps(workflow, 'schedule', titles=titles).values()
+        for step in shard.values()
+    )
+    script = (
+        f'pixi run -e app --skip-deps bash {ASSISTANT_UI_SCRIPT} '
+        'build/app/app/edi_assistant_ui_tests'
+    )
+    task = 'pixi run -e app --skip-deps app-test-assistant-ui'
+    groups = sorted(modes - {'all'})
+    assert scheduled == Counter(
+        (mode, task if mode == 'ordinary' else script) for mode in groups
+    ), 'The Linux schedule must run each complementary assistant UI group once'
+    return groups
+
+
+def assert_assistant_ui_companions(source):
+    main = source.split('int main(', 1)[1]
+    dispatch = re.findall(
+        r'^        if \(argc == 2 && QByteArray\(argv\[1\]\) == "--companion-suites"\) \{\n'
+        r'(.*?)^        \}',
+        main,
+        re.MULTILINE | re.DOTALL,
+    )
+    expected = (
+        'char* programOnly[]{argv[0], nullptr}; '
+        'return connection_services_tests(1, programOnly) '
+        '+ copilot_follow_up_tests(1, programOnly);'
+    )
+    assert [' '.join(body.split()) for body in dispatch] == [expected], (
+        'Both companion suites must run unfiltered and contribute their failure counts'
+    )
+    for function, suite in (
+        ('connection_services_tests', 'ConnectionServicesTests'),
+        ('copilot_follow_up_tests', 'CopilotFollowUpTests'),
+    ):
+        implementation = (ROOT / f'app/tests/{function}.cpp').read_text()
+        entry = re.search(
+            rf'^int {function}\(int argc, char\*\* argv\) \{{\n(.*?)^\}}',
+            implementation,
+            re.MULTILINE | re.DOTALL,
+        )
+        assert entry and ' '.join(entry[1].split()) == (
+            f'{suite} tests; return QTest::qExec(&tests, argc, argv);'
+        ), f'The companion entry point must run its Qt suite and return its result: {function}'
+
+
+def assistant_ui_functions(source):
+    for name in SLOW_ASSISTANT_UI:
+        data = re.search(
+            rf'^    void {name}_data\(\) \{{\n(.*?)^    \}}', source, re.MULTILINE | re.DOTALL
+        )
+        assert data and [line.strip() for line in data[1].splitlines()] == [
+            'QTest::addColumn<bool>("shown");',
+            'QTest::newRow("Show actions off") << false;',
+            'QTest::newRow("Show actions on") << true;',
+        ], f'Each selected slow function must have just the two shown-action rows: {name}'
+    slots = source.split('class AssistantUiTests', 1)[1].split('private slots:', 1)[1]
+    return [
+        name
+        for name in re.findall(
+            r'^    void (\w+)\(\)\s*\{', slots.rsplit('\n};', 1)[0], re.MULTILINE
+        )
+        if not name.endswith('_data')
+        and name not in {'init', 'cleanup', 'initTestCase', 'cleanupTestCase'}
+    ]
+
+
+def assistant_ui_selections(calls):
+    return Counter(
+        (platform, timeout, selection)
+        for platform, timeout, *arguments in calls
+        for selection in arguments
+    )
+
+
+def check_nightly_assistant_ui(tmp_path):
+    wrapper = (ROOT / ASSISTANT_UI_SCRIPT).read_text()
+    source = (ROOT / 'app/tests/assistant_ui_tests.cpp').read_text()
+    assert_assistant_ui_companions(source)
+    without_copilot = source.replace(' + copilot_follow_up_tests(1, programOnly)', '', 1)
+    with pytest.raises(AssertionError, match='Both companion suites must run'):
+        assert_assistant_ui_companions(without_copilot)
+    functions = assistant_ui_functions(source)
+    expected = Counter(
+        ('offscreen', '', name) for name in functions if name not in SLOW_ASSISTANT_UI
+    )
+    expected['offscreen', '', '--companion-suites'] = 1
+    for name, timeout in SLOW_ASSISTANT_UI.items():
+        expected['offscreen', '', f'{name}:Show actions off'] = 1
+        expected['offscreen', timeout, f'{name}:Show actions on'] = 1
+
+    grouped = Counter()
+    for mode in [*nightly_assistant_ui_modes(wrapper), None]:
+        code, calls = assistant_ui_calls(tmp_path, wrapper, functions, mode=mode)
+        assert code == 0 and calls, f'Assistant UI mode {mode} must run its selected tests'
+        if mode is None:
+            assert assistant_ui_selections(calls) == expected, (
+                'The default mode must run every function and companion suite with its watchdog'
+            )
+        else:
+            grouped.update(assistant_ui_selections(calls))
+        for _, _, first, *_ in calls:
+            failed, attempted = assistant_ui_calls(
+                tmp_path, wrapper, functions, mode=mode, failure=first
+            )
+            assert failed != 0 and attempted == calls, (
+                f'A Qt failure must keep mode {mode} red and let later rows run: {first}'
+            )
+    assert grouped == expected, (
+        'The scheduled groups must run exactly the default selection with no duplicate case'
+    )
+
+    omitted = 'testPreferencesSpinBoxSteps'
+    damaged = wrapper.replace(
+        '*) ordinary+=("$name") ;;',
+        f'*) [[ $name == {omitted} ]] || ordinary+=("$name") ;;',
+        1,
+    )
+    code, calls = assistant_ui_calls(tmp_path, damaged, functions)
+    assert (
+        damaged != wrapper
+        and code == 0
+        and expected - assistant_ui_selections(calls) == {('offscreen', '', omitted): 1}
+    ), 'The default selection guard must detect exactly the planted missing function'
+
+
+def check_assistant_ui_run_each(tmp_path):
+    for native, providers in ((0, 0), (139, 0), (0, 23), (139, 23)):
+        run = subprocess.run(
+            [
+                environment_bash(),
+                str(ROOT / 'tools/ci/run-each.sh'),
+                f'echo native-ui; exit {native}',
+                f'echo provider-pytest; exit {providers}',
+            ],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        assert run.stdout.splitlines() == ['native-ui', 'provider-pytest'], (
+            'The native failure must leave the following provider pytest runnable'
+        )
+        assert (run.returncode != 0) == bool(native or providers), (
+            'Either native or provider failure must keep the assistant UI task red'
+        )
+
+
 @pytest.mark.parametrize('event', ['pull_request', 'push', 'schedule', 'workflow_dispatch'])
-def test_linux_task_closure_cannot_reduce_the_frozen_execution(event):
-    assert not linux_closure_errors(
-        SHIPPED, (ROOT / 'pixi.toml').read_text(), lambda path: (ROOT / path).read_text(), event
-    ), (
+def test_linux_task_closure_cannot_reduce_the_frozen_execution(event, tmp_path):
+    manifest = (ROOT / 'pixi.toml').read_text()
+
+    def read_source(path):
+        return (ROOT / path).read_text()
+
+    assert not linux_closure_errors(SHIPPED, manifest, read_source, event), (
         'accepted Linux task dependencies and previously protected source '
         'closures remain executable on every declared event'
     )
+    if event == 'schedule':
+        check_nightly_assistant_ui(tmp_path)
+        check_assistant_ui_run_each(tmp_path)
+        unrelated = re.sub(
+            r'^label-registry-check = .*$',
+            'label-registry-check = "true"',
+            manifest,
+            flags=re.MULTILINE,
+        )
+        missing_ui = manifest.replace(
+            ' tests/system/app/test_claude_account_journey.py --noconftest', ' --noconftest', 1
+        )
+        old_lifetime = manifest.replace(
+            ' tests/fixtures/app_start/check_garbage_collection.py --noconftest',
+            ' --noconftest',
+            1,
+        )
+        for task, damaged in (
+            ('label-registry-check', unrelated),
+            ('app-test-assistant-ui', missing_ui),
+            ('app-test-assistant-lifetime', old_lifetime),
+        ):
+            errors = linux_closure_errors(SHIPPED, damaged, read_source, event)
+            assert (
+                damaged != manifest
+                and errors
+                and all(error.endswith(':' + task) for error in errors)
+            ), f'The cadence guard must reject a removed test or unrelated task change: {task}'
 
 
 @pytest.mark.parametrize('event', ['pull_request', 'push'])
@@ -1242,7 +1481,7 @@ def test_linux_non_suite_guard_refuses_each_same_named_execution_escape(event, d
 @pytest.mark.parametrize('event', ['pull_request', 'push'])
 @pytest.mark.parametrize('damage', ['task-no-op', 'task-dependency', 'source-no-op'])
 def test_linux_source_guard_reaches_task_and_script_replacement(event, damage):
-    manifest = SHIPPED['files']['pixi.toml']
+    manifest = (ROOT / 'pixi.toml').read_text()
     sources = dict(SHIPPED['execution_sources'])
     assert not linux_closure_errors(SHIPPED, manifest, sources.__getitem__, event), (
         'task/source controls begin at the accepted executable closure'

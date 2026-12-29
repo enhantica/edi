@@ -29,6 +29,8 @@ T.ComboBox {
     property int elide: Text.ElideMiddle
     // Whether the options are names whose index is drawn below the line (FactorText); the model keeps them plain.
     property bool indexed: false
+    // The name an indexed option is drawn with, where that is not the option itself.
+    property var nameOf: option => option
 
     property var contentItemLabel: contentItemLabel
 
@@ -139,7 +141,7 @@ T.ComboBox {
 
         /////height: 20
 
-        text: control.indexed ? FactorText.rich(control.displayText) : (control.editable ? control.editText : control.displayText).split('$TEXT_COLOR').join(EaStyle.Colors.themeForegroundMinor).split('$ICON_COLOR').join(EaStyle.Colors.isDarkPalette ? Qt.darker(EaStyle.Colors.themeForegroundMinor, 1.2) : Qt.lighter(EaStyle.Colors.themeForegroundMinor, 1.2)).split('$ICONS_FAMILY').join(EaStyle.Fonts.iconsFamily)
+        text: control.indexed ? FactorText.rich(control.nameOf(control.displayText)) : (control.editable ? control.editText : control.displayText).split('$TEXT_COLOR').join(EaStyle.Colors.themeForegroundMinor).split('$ICON_COLOR').join(EaStyle.Colors.isDarkPalette ? Qt.darker(EaStyle.Colors.themeForegroundMinor, 1.2) : Qt.lighter(EaStyle.Colors.themeForegroundMinor, 1.2)).split('$ICONS_FAMILY').join(EaStyle.Fonts.iconsFamily)
 
         enabled: control.editable
         ///autoScroll: control.editable

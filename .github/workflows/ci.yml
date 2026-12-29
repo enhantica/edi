@@ -207,7 +207,7 @@ jobs:
         run: |
           for platform in Linux macOS Windows WebAssembly; do
             cadence=$CADENCE
-            if [ "$platform" = macOS ] && [ "$MACOS_CADENCE" = platform ]; then cadence=platform; fi
+            if [ "$platform" = macOS ]; then cadence=$MACOS_CADENCE; fi
             echo "$platform=$(python3 tools/ci/ci_shard.py matrix "$platform" "$cadence")" >> "$GITHUB_OUTPUT"
             static=$(python3 tools/ci/ci_shard.py static "$platform")
             if [ "$platform" = macOS ] && [ "$MACOS_CADENCE" != pr ]; then static=0; fi
@@ -697,7 +697,8 @@ jobs:
           pixi run -e app --skip-deps app-build-recovery
 
   test-linux:
-    timeout-minutes: 30
+    # In a full run each part of the assistant's interface tests needs about an hour; the others still stop as before 30.
+    timeout-minutes: ${{ needs.changes.outputs.test_cadence == 'night' && 80 || 30 }}
     name: test · Linux · ${{ matrix.shard }}
     if: ${{ !cancelled() && (needs.build-linux.result == 'success' || needs.build-linux.outputs.app_archive == 'success') && (needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_core == 'true' || needs.changes.outputs.fast_cli == 'true') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-source
@@ -769,9 +770,20 @@ jobs:
           path: build/edi-app-artifact
       # Some app-group checks inspect the configured Qt and GUI source paths.
       - name: Configure the app group before restoring its executables
-        id: app-group-configure
+        id: app-configure
         if: ${{ !cancelled() && steps.app-artifact.outcome == 'success' && steps.shard.outputs.app_tiers == 'true' }}
         run: pixi run -e app --skip-deps app-configure
+      # As in the parts that have no app group, the executables need no configured tree.
+      - name: Go on without the configured tree if that failed
+        id: app-group-configure
+        if: ${{ !cancelled() && steps.app-artifact.outcome == 'success' && steps.shard.outputs.app_tiers == 'true' }}
+        env:
+          PREPARED: ${{ steps.app-configure.outcome }}
+        run: |
+          if [ "$PREPARED" != success ]; then
+            rm -rf build/app
+            echo "EDI_NOT_PREPARED=${EDI_NOT_PREPARED:-} build/app/CMakeCache.txt" >> "$GITHUB_ENV"
+          fi
       - name: Verify the restored app executable set
         id: apphost
         if: ${{ !cancelled() && steps.app-artifact.outcome == 'success' && (steps.shard.outputs.app_tiers != 'true' || steps.app-group-configure.outcome == 'success') }}
@@ -789,6 +801,7 @@ jobs:
         run: pixi run --skip-deps voice-models --test
       # The tests need only the build, so each runs even when the step before it failed.
       - name: C++ unit tests
+        timeout-minutes: ${{ runner.os == 'macOS' && 30 || 360 }}
         if: ${{ (needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_core == 'true') && steps.shard.outputs.cpp_unit == 'true' && (!cancelled() && steps.build.outcome == 'success') }}
         run: pixi run --skip-deps cpp-test
       - name: Standalone and Python fit output agree
@@ -834,6 +847,7 @@ jobs:
         timeout-minutes: 30
         run: pixi run --skip-deps tsan-worker
       - name: Execute the CLI projects through python -m edi fit
+        timeout-minutes: ${{ runner.os == 'macOS' && 30 || 360 }}
         if: ${{ (needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_cli == 'true') && steps.shard.outputs.cli_projects == 'true' && (!cancelled() && steps.build.outcome == 'success' && inputs.core_only != true) }}
         run: pixi run --skip-deps cli-projects
       - name: Run all CLI lessons and their declared result checks
@@ -847,6 +861,7 @@ jobs:
       # The checks and test tiers below need the app build, not each other: each runs and reports even when an
       # earlier one failed (owner, 2026-11-15).
       - name: Check assistant edits, controls and runtime lifetime
+        timeout-minutes: ${{ runner.os == 'macOS' && 30 || 360 }}
         if: ${{ steps.shard.outputs.assistant == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success')) }}
         env:
           EDI_CI_APP_TRANSFER: '1'
@@ -859,17 +874,26 @@ jobs:
           pixi run -e app --skip-deps app-test-load-attempts || status=1
           pixi run -e app --skip-deps app-test-online-search || status=1
           exit $status
-      # The assistant's interface tests take most of the assistant's time, so they are a unit of their own.
+      # The assistant's interface tests take most of the assistant's time, so they are a unit of their own. They end well
+      # before the job does. In a Linux full run they are three units, each in its own part.
       - name: Check the assistant's interface
+        timeout-minutes: ${{ runner.os == 'macOS' && 205 || 70 }}
         if: ${{ steps.shard.outputs.assistant_ui == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success')) }}
         env:
           EDI_CI_APP_TRANSFER: '1'
           EDI_ASSISTANT_UI_CASES: ${{ env.APP_PLATFORM == 'Linux' && env.CI_CADENCE == 'night' && 'ordinary' || 'all' }}
         run: pixi run -e app --skip-deps app-test-assistant-ui
       - name: Check the slow shown Auto fit cases
+        timeout-minutes: 70
         if: ${{ steps.shard.outputs.assistant_ui_slow == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success')) }}
         env:
           EDI_ASSISTANT_UI_CASES: shown
+        run: pixi run -e app --skip-deps bash tools/ci/app-test-assistant-ui.sh build/app/app/edi_assistant_ui_tests
+      - name: Check the shown Auto fit sequence cases
+        timeout-minutes: 70
+        if: ${{ steps.shard.outputs.assistant_ui_sequence == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success')) }}
+        env:
+          EDI_ASSISTANT_UI_CASES: sequence
         run: pixi run -e app --skip-deps bash tools/ci/app-test-assistant-ui.sh build/app/app/edi_assistant_ui_tests
       # The integration tests whose wiring vectors run on the real app skip in the core job, which has no app. They
       # run here, on every run, on the test runner just built from this commit; without it they fail.
@@ -885,8 +909,10 @@ jobs:
         env:
           EDI_CI_APP_TRANSFER: '1'
         run: |
-          pixi run -e app --skip-deps app-test-audio-capture
-          pixi run -e app --skip-deps app-test-voice
+          status=0
+          pixi run -e app --skip-deps app-test-audio-capture || status=1
+          pixi run -e app --skip-deps app-test-voice || status=1
+          exit $status
       - name: Voice input journey in the app (tests/system/app/test_assistant_voice_input.py)
         id: voicejourney
         if: ${{ steps.shard.outputs.voice == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success')) }}
@@ -939,13 +965,26 @@ jobs:
           name: edi-app-inputs-Linux-onboarding-${{ env.APP_INPUTS_ATTEMPT }}
           path: build/onboarding-capture
       - name: Prepare the onboarding test prerequisites
-        id: onboarding
+        timeout-minutes: ${{ runner.os == 'macOS' && 30 || 360 }}
+        id: onboarding-capture
         if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') && steps.apphost.outcome == 'success' && (env.APP_PLATFORM != 'Linux' || steps.onboarding-fetch.outcome == 'success'))) }}
         run: |
           if [ "$APP_PLATFORM" = Linux ]; then
             test -n "$(ls -A build/onboarding-capture)"
           else
             pixi run -e app --skip-deps onboarding-capture
+          fi
+      # A capture that crashed stays red, and the app group runs all the same: a test that needs the capture fails as
+      # not prepared (tools/ci/not_prepared.py).
+      - name: Go on without the onboarding capture if it failed
+        id: onboarding
+        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') && steps.apphost.outcome == 'success')) }}
+        env:
+          PREPARED: ${{ steps.onboarding-capture.outcome }}
+        run: |
+          if [ "$PREPARED" != success ]; then
+            rm -rf build/onboarding-capture
+            echo "EDI_NOT_PREPARED=${EDI_NOT_PREPARED:-} build/onboarding-capture" >> "$GITHUB_ENV"
           fi
       # The Linux app contract reads the traces app inputs · Linux · watchdog made once for the whole run.
       - name: Fetch the Linux app contract traces
@@ -1402,6 +1441,13 @@ jobs:
         run: |
           parts=$(python3 tools/ci/ci_shard.py unit-matrix "$APP_PLATFORM" night assistant_ui_slow)
           python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Check the slow shown Auto fit cases' --test-shards "$parts"
+      - name: Check the shown Auto fit sequence cases
+        if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && env.APP_PLATFORM == 'Linux' && needs.changes.outputs.test_cadence == 'night' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          parts=$(python3 tools/ci/ci_shard.py unit-matrix "$APP_PLATFORM" night assistant_ui_sequence)
+          python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Check the shown Auto fit sequence cases' --test-shards "$parts"
       - name: The app group's Python tests (tests/integration/app)
         timeout-minutes: 147
         if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && (env.APP_PLATFORM == 'macOS' || env.APP_PLATFORM == 'Linux' && needs.changes.outputs.test_cadence == 'night') }}
@@ -1418,11 +1464,20 @@ jobs:
           MODE: ${{ needs.changes.outputs.mode }}
           CI_CADENCE: ${{ needs.changes.outputs.test_cadence }}
           LINUX_TEST_SHARDS: ${{ needs.changes.outputs.shards_linux }}
+          MACOS_CADENCE: ${{ needs.changes.outputs.macos_cadence }}
+          MACOS_TEST_SHARDS: ${{ needs.changes.outputs.shards_macos }}
         run: |
           set --
           if [ "$APP_PLATFORM" = Linux ] && [ "$CI_CADENCE" = night ]; then
             set -- --test-shards "$LINUX_TEST_SHARDS" --require-step "The app's Qt Quick Test tier" \
               --require-step 'The UI test against the one committed image set'
+          elif [ "$APP_PLATFORM" = macOS ]; then
+            set -- --test-shards "$MACOS_TEST_SHARDS"
+            # The macOS full run gives the assistant's interface tests a part of their own.
+            if [ "$MACOS_CADENCE" = push ]; then
+              parts=$(python3 tools/ci/ci_shard.py unit-matrix macOS push assistant_ui)
+              set -- "$@" --require-step-on "Check the assistant's interface" "$parts"
+            fi
           fi
           python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --mode "$MODE" "$@"
 
@@ -1589,7 +1644,7 @@ jobs:
   test-macos:
     name: test · macOS · ${{ matrix.shard }}
     if: ${{ !cancelled() && (needs.build-macos.result == 'success' || needs.build-macos.outputs.app_archive == 'success') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
-    timeout-minutes: 90  # no green run yet; at 30 every part was cut inside the project tests' shared set-up
+    timeout-minutes: 240  # no green run yet; at 90 every part was cut, and the longest needs about 175
     environment: crysta-source
     needs: [changes, build-macos]
     env:
@@ -1604,7 +1659,7 @@ jobs:
       # Only the macOS platform files in the nightly and the candidate (tests/test-groups.json, ADR-0147).
       EDI_CORE_GROUP: ${{ needs.changes.outputs.macos_cadence == 'platform' && 'macos-platform' || '' }}
       EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
-      JOB_MINUTES: 90
+      JOB_MINUTES: 240
     strategy:
       fail-fast: false
       matrix:
@@ -1759,7 +1814,13 @@ jobs:
         run: pixi run core-build
       # The restored build carries no fetched sources; the locked dependency check configures again from them.
       - name: Fetch the pinned HDF5, zlib and HighFive sources
+        id: deps-sources
+        timeout-minutes: 10  # it takes seconds; a slow server must not use up the tests' time
+        continue-on-error: true  # a step after the tests is red in its place, so the tests run
         run: pixi run --skip-deps python tools/ci/fetch_deps_sources.py
+      - name: Go on without the pinned sources if they were not fetched
+        if: ${{ !cancelled() && steps.deps-sources.outcome == 'failure' }}
+        run: echo "EDI_NOT_PREPARED=${EDI_NOT_PREPARED:-} build/ci/_deps" >> "$GITHUB_ENV"
       - *machine-after
       - name: Fetch this run's app executable set
         id: app-artifact
@@ -1817,16 +1878,17 @@ jobs:
           sudo swapon "$dir/edi-swap"
           free -m
       - name: Tests (declared group, system part)
-        timeout-minutes: ${{ env.SYSTEM_TIER == 'system' && runner.os == 'macOS' && 25 || env.SYSTEM_TIER == 'builders' && 115 || 85 }}
+        timeout-minutes: ${{ (env.SYSTEM_TIER == 'builders' || env.SYSTEM_TIER == 'system' && runner.os == 'macOS') && 115 || 85 }}
         run: pixi run system-tests-part ${{ matrix.part }} "$SYSTEM_PARTS" "$SYSTEM_TIER"
         env:
           # Name every test over a second, so a slow one shows in the log.
           PYTEST_ADDOPTS: --durations=0 --durations-min=1
           EDI_RUN_NIGHTLY_ONLY: ${{ needs.changes.outputs.test_cadence == 'night' }}
-      - name: Seeded series (slow cadence)
-        if: ${{ !cancelled() && matrix.part == 1 && env.SYSTEM_TIER != 'cif' && needs.changes.outputs.test_cadence == 'night' }}
-        # Once a night: the app builders' first part shares these steps.
-        run: if [ "$SYSTEM_TIER" = system ]; then pixi run slow-seeded-series; fi
+      - name: The pinned sources were fetched
+        if: ${{ !cancelled() && steps.deps-sources.outcome == 'failure' }}
+        run: |
+          echo 'The pinned HDF5, zlib and HighFive sources were not fetched; see that step.'
+          exit 1
       - name: Keep the nightly project-opening frame report
         if: ${{ !cancelled() && env.SYSTEM_TIER == 'system' && inputs.scheduled == true }}
         uses: ./.github/actions/store
@@ -1851,6 +1913,12 @@ jobs:
           artifact: outcomes-${{ env.APP_PLATFORM }}-${{ env.SYSTEM_TIER }}-${{ matrix.part }}-${{ github.run_attempt }}
           path: build/outcomes/*.jsonl
           if-no-files-found: ignore
+      # After the uploads, so that the part's results are kept if the job ends here.
+      - name: Seeded series (slow cadence)
+        if: ${{ !cancelled() && matrix.part == 1 && env.SYSTEM_TIER != 'cif' && needs.changes.outputs.test_cadence == 'night' }}
+        timeout-minutes: 15  # it takes about four
+        # Once a night: the app builders' first part shares these steps.
+        run: if [ "$SYSTEM_TIER" = system ]; then pixi run slow-seeded-series; fi
 
   # The thread selector's checks run an instrumented copy of the app: each backend's copy is built once here, and the
   # selector job runs every file that needs one (ci-shards.json `selector`), so no test part builds an app of its own.
@@ -1865,7 +1933,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        backend: [browser]
+        # The thread selector's browser app, and the one that watches a scan's patterns on the screen.
+        backend: [browser, screen]
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -1879,10 +1948,8 @@ jobs:
         with:
           environments: default app
       - id: wasm-cache
-        if: ${{ matrix.backend == 'browser' }}
         uses: ./.github/actions/wasm-cache
       - name: Install the WebAssembly toolchain
-        if: ${{ matrix.backend == 'browser' }}
         shell: bash
         run: pixi run -e app wasm-toolchain
       - uses: ./.github/actions/crysta-sdk
@@ -1896,10 +1963,31 @@ jobs:
         run: pixi run core-build
       - *browser-swap
       - name: Build the instrumented app and its receipt
-        run: >-
-          pixi run -e app python -m tests.fixtures.thread_selector.build --root "$GITHUB_WORKSPACE"
-          --output "$RUNNER_TEMP/selector-${{ matrix.backend }}" --sdk build/crysta-prefix
-          --engine-source build/crysta-src --backend ${{ matrix.backend }} --receipt-only
+        run: |
+          if [ "${{ matrix.backend }}" = browser ]; then
+            pixi run -e app python -m tests.fixtures.thread_selector.build --root "$GITHUB_WORKSPACE" \
+              --output "$RUNNER_TEMP/selector-browser" --sdk build/crysta-prefix \
+              --engine-source build/crysta-src --backend browser --receipt-only
+            exit
+          fi
+          pixi run -e app python -m tests.fixtures.scan_screen.build --root "$GITHUB_WORKSPACE" \
+            --output "$RUNNER_TEMP/screen-browser" --sdk build/crysta-prefix \
+            --engine-source build/crysta-src --backend browser
+          # As the thread selector's: the receipt names and seals the served files alone, not the build folder.
+          pixi run -e app python - "$RUNNER_TEMP/screen-browser" <<'END'
+          import json
+          import sys
+          from pathlib import Path
+          from tests.fixtures.app_environment.closure import seal_bundle, validate_bundle
+          from tests.fixtures.thread_selector.build import served_site
+          output = Path(sys.argv[1]).resolve()
+          path = output / 'receipt.json'
+          receipt = json.loads(path.read_text())
+          validate_bundle(receipt)
+          receipt['executable'] = str(served_site(output))
+          seal_bundle(receipt)
+          path.write_text(json.dumps(receipt, indent=2) + '\n')
+          END
       - *machine-after
       # The receipt names the executable by its absolute path, which the selector job's download restores. A browser
       # receipt seals every file of the served folder, so the whole folder goes. The build folder and the engine copy
@@ -1912,6 +2000,16 @@ jobs:
           path: |
             ${{ runner.temp }}/selector-browser/receipt.json
             ${{ runner.temp }}/selector-browser/site
+          include-hidden-files: 'true'
+          retention-days: 3
+      - name: Keep the screen receipt and its served folder
+        if: ${{ matrix.backend == 'screen' }}
+        uses: ./.github/actions/store
+        with:
+          artifact: screen-browser-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/screen-browser/receipt.json
+            ${{ runner.temp }}/screen-browser/site
           include-hidden-files: 'true'
           retention-days: 3
 
@@ -1973,6 +2071,7 @@ jobs:
     environment: crysta-source
     needs: [changes, crysta-sdk, build-linux, selector-receipt]
     env:
+      APP_ATTEMPT: ${{ needs.build-linux.outputs.app_attempt }}
       APP_PLATFORM: Linux
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
       EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
@@ -1984,12 +2083,19 @@ jobs:
     runs-on: *linux
     steps:
       - *machine
+      - name: The Linux app must be there
+        if: ${{ needs.build-linux.outputs.app_archive != 'success' }}
+        shell: bash
+        run: |
+          echo "::error::The Linux build job stored no app in this run, so the selector checks cannot run."
+          exit 1
       # The runner's temporary folder is known only inside the job, so the receipts' paths are set here.
       - name: Name the selector receipts
         shell: bash
         run: |
           echo "EDI_THREAD_SELECTOR_DESKTOP_RECEIPT=$GITHUB_WORKSPACE/build/tutorial-transactions/selector-desktop/receipt.json" >> "$GITHUB_ENV"
           echo "EDI_THREAD_SELECTOR_BROWSER_RECEIPT=$RUNNER_TEMP/selector-browser/receipt.json" >> "$GITHUB_ENV"
+          echo "EDI_SCAN_SCREEN_BROWSER_RECEIPT=$RUNNER_TEMP/screen-browser/receipt.json" >> "$GITHUB_ENV"
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
@@ -2010,6 +2116,14 @@ jobs:
       - *crysta-source
       - name: Build the native code
         run: pixi run core-build
+      - name: Fetch this run's app executable set
+        uses: actions/download-artifact@v4
+        with: *same-run-app-archive
+      - name: Verify the restored app executable set
+        run: *verify-same-run-app
+      # The receipts are made without a chosen GUI library and refuse one; the restored app brings its sources along.
+      - name: Leave out the restored GUI library sources
+        run: rm -rf build/app/_deps
       - name: Fetch the desktop receipt
         env:
           GH_TOKEN: ${{ github.token }}
@@ -2023,6 +2137,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         # A producer that passed keeps its earlier attempt when failed jobs run again.
         run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$(python3 tools/ci/run_artifact.py selector-browser- 'selector receipt · Linux · browser')" --dir ${{ runner.temp }}/selector-browser
+      - name: Fetch the browser screen receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$(python3 tools/ci/run_artifact.py screen-browser- 'selector receipt · Linux · screen')" --dir ${{ runner.temp }}/screen-browser
       - name: The selector checks
         timeout-minutes: 25
         run: pixi run selector-tests
@@ -2039,11 +2157,12 @@ jobs:
   # The system tier on macOS, in the weekly macOS full run only: the candidate and the nightly run it on Linux, and a
   # release needs this run's outcomes for every system test (ADR-0147).
   system-macos:
-    timeout-minutes: 30  # no green run yet since the tests were split into 30-minute parts
+    timeout-minutes: 120  # no green run yet; at 30 most parts were cut, and the longest needs about 77
     name: system · macOS · ${{ matrix.part }}/24
     if: ${{ !cancelled() && needs.build-macos.outputs.app_archive == 'success' && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only == 'true' && github.repository == 'enhantica/edi' && github.event_name == 'workflow_dispatch' }}
     environment: crysta-source
-    needs: [changes, build-macos]
+    # After the app's tests, which would otherwise wait among 60 parts for one of the few machines.
+    needs: [changes, build-macos, test-macos]
     env:
       APP_ATTEMPT: ${{ needs.build-macos.outputs.app_attempt }}
       APP_PLATFORM: macOS
@@ -2051,7 +2170,7 @@ jobs:
       SYSTEM_PARTS: 24
       SYSTEM_TIER: system
       EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
-      JOB_MINUTES: 30
+      JOB_MINUTES: 120
     strategy:
       fail-fast: false
       matrix:
@@ -2064,11 +2183,12 @@ jobs:
 
   # CIF cases run on Linux for release candidates and on macOS in its weekly full run (ADR-0147).
   cif-macos:
-    timeout-minutes: 90  # runs in the macOS full run only, which has not passed yet
+    timeout-minutes: 120  # no green run yet; the tests may take 85, and the set-up and the uploads need the rest
     name: CIF · macOS · ${{ matrix.part }}/36
     if: ${{ !cancelled() && needs.build-macos.outputs.app_archive == 'success' && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only == 'true' && github.repository == 'enhantica/edi' && github.event_name == 'workflow_dispatch' }}
     environment: crysta-source
-    needs: [changes, build-macos]
+    # After the app's tests, which would otherwise wait among 60 parts for one of the few machines.
+    needs: [changes, build-macos, test-macos]
     env:
       APP_ATTEMPT: ${{ needs.build-macos.outputs.app_attempt }}
       APP_PLATFORM: macOS
@@ -2076,7 +2196,7 @@ jobs:
       SYSTEM_PARTS: 36
       SYSTEM_TIER: cif
       EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
-      JOB_MINUTES: 90
+      JOB_MINUTES: 120
     strategy:
       fail-fast: false
       matrix:

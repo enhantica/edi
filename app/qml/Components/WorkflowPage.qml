@@ -282,12 +282,6 @@ EaComponents.ContentPage {
         value: page.current && textLoader.SwipeView.isCurrentItem
         when: textLoader.item !== null && page.textItem !== null && page.textEnabled
     }
-    Binding {
-        target: textLoader.item
-        property: "blockIndex"
-        value: page.blockIndex
-        when: textLoader.item !== null && page.textItem !== null && page.textEnabled
-    }
     // The run log's line for a sidebar tab chosen on the shown page.
     Connections {
         target: textTabButton.TabBar.tabBar
@@ -304,9 +298,6 @@ EaComponents.ContentPage {
         }
         function onStayRequested() {
             ApplicationInfo.workflowStayRequested();
-        }
-        function onBlockRequested(index) {
-            page.blockActivated(index);
         }
     }
 

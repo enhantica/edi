@@ -1025,8 +1025,15 @@ void leave_last_fit_out(FitSequenceStageOutcome& row) {
     last.stopping_rule.clear();
 }
 
+// The sentences on magnetic scales belong to the end the report tells of: another end takes them back.
+void drop_scale_warnings(FitSequenceReport& report) {
+    std::erase_if(report.hints, [&](const auto& hint) { return contains(report.scale_warnings, hint); });
+    report.scale_warnings.clear();
+}
+
 // Takes the fitted result out of a report whose project was put back; the stages keep their rows.
 void clear_result(FitSequenceReport& report) {
+    drop_scale_warnings(report);
     report.result.reset();
     report.parameters.clear();
     report.moments.clear();
@@ -2842,7 +2849,14 @@ struct FitSequenceRun::State : KeptResult {
                                                fitted_project.fit_result.prof_wr_expected, {}};
         if (fitted.result.banks.size() > 1) last_trial->banks = bank_rows(fitted.result, fitted_project);
     }
+    void note_began(Project& from) {
+        began = {{}, independent_free(from)};
+        for (const auto& entry : parameter_entries(from))
+            if (entry.parameter && entry.parameter->dependence == Dependence::Independent) began.first.emplace(entry.path, entry.parameter->value);
+    }
     bool continues = false;  // the fit waited for goes on from where the last one ended
+    std::shared_ptr<const Project> returns;  // the result of the fit before that one, where it goes on from that one
+    std::pair<std::map<std::string, double>, std::set<std::string>> began;  // what the last fit's solver began from
     // What the stage under way adds, for its shown name: settled at its first click and the same for every later one. Of
     // each click of a fit of everything, what it frees when that is not everything its name says.
     void note_added(const Project& candidate) {
@@ -2935,7 +2949,11 @@ struct FitSequenceRun::State : KeptResult {
     std::set<std::string> not_found;  // the phases the first attempt ended without
     // What the question gave: the phases the data do not show and the scales. Every attempt asks it at the project's own start.
     std::optional<std::pair<std::set<std::string>, std::map<std::string, double>>> phases_told;
-    void ask_phases(Project& candidate, FitSequenceStageOutcome& row);
+    Part<bool> ask_phases(Project& candidate, FitSequenceStageOutcome& row);
+    // Fits the scales alone, to begin a fit from them. A shown run waits for its own press, and shows the end. The row gets
+    // this fit whatever comes of it; the result is why its scales are of no use, empty when they are.
+    Part<std::string> fit_scales(Project& scales, FitSequenceStageOutcome& row, std::string reason);
+    std::shared_ptr<const Project> scales_from;  // where that fit began: an Undo goes back there
     static bool seen(const std::string& phase, const Project& fitted, const std::set<std::string>& free, double sizes = kSeen);
     bool waits(const std::string& path);
     // The phase that tells whether `phase` is seen: the one its scale follows, else itself.
@@ -2966,6 +2984,7 @@ struct FitSequenceRun::State : KeptResult {
         std::string phase{};         // it stays only when this phase is seen then
         bool whole = false;          // it is no group: with terms held it is accepted all the same, not reduced
         Project* begins = nullptr;            // it starts at this project instead of the last kept state
+        std::set<std::string> scales{};       // these of that project are fitted alone first
         const TriedEffect* effect = nullptr;  // it tries this one, which has to pass its own test
     };
     struct GroupFit {
@@ -3063,6 +3082,8 @@ struct FitSequenceRun::State : KeptResult {
     std::map<std::string, double> physical_cost;  // what these holds add to the sum of squares, of each dataset and, under "", of all
     double chi_square_impossible = std::numeric_limits<double>::quiet_NaN();  // the reduced chi-square before the first of them
     // Ties what shares one value in this fit: a mixed site's displacements, the two apertures, a magnetic phase's scale.
+    // Tells each magnetic-only phase whose scale is neither tied nor among `fitted`: its moments depend on that value.
+    void warn_of_held_scales(Project& project, const std::set<std::string>& fitted);
     bool relation_alone();
     std::string tie_group(Project& candidate, const std::set<std::string>& free, std::vector<std::string>& ties, FitSequenceStageOutcome& outcome,
                           std::vector<std::string>& untied);
@@ -3731,12 +3752,14 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         report.status = status;
         report.reason = reason;
         report.project_restored = true;
+        drop_scale_warnings(report);
         report.relations_added.clear();
         // Why nothing was kept, and the last trial's agreement, whenever a stage ran; a Stop reports neither.
         if (status != "cancelled" && !report.stages.empty()) {
             list_held();
             if (!any_accepted) report.trial = last_trial;
         }
+        if (status != "cancelled" && origin) warn_of_held_scales(*origin, {});
         return report;
     };
     accepted = std::make_unique<Project>(project);
@@ -4054,11 +4077,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                 for (const auto& entry : parameter_entries(*accepted))
                     if (entry.path == row.path)
                         report.hints.push_back("The pattern of " + entry.block_name + " does not show the phase " + entry.row_label + ": its scale is held at 0.");
-        for (const auto& row : report.held)
-            if (row.rule == "undetermined" && row.path.ends_with(".scale"))
-                for (const auto& entry : parameter_entries(*accepted))
-                    if (entry.path == row.path && phase_scale(entry) && std::ranges::any_of(accepted->structures, [&](const auto& item) { return item->name.value() == entry.row_label && magnetic_only(*item); }))
-                        report.hints.push_back("The scale of the magnetic phase " + entry.row_label + " is held at its value in the project: its moments depend on it.");
+        warn_of_held_scales(*accepted, accepted_free);
         for (const auto& phase : unseen)
             if (!absent(*accepted, phase))
                 report.hints.push_back("The data hardly show the phase " + phase + ": of it only the scale is fitted.");
@@ -4233,9 +4252,56 @@ bool FitSequenceRun::State::seen(const std::string& phase, const Project& fitted
     return false;
 }
 
-void FitSequenceRun::State::ask_phases(Project& candidate, FitSequenceStageOutcome& row) {
+Part<std::string> FitSequenceRun::State::fit_scales(Project& scales, FitSequenceStageOutcome& row, std::string reason) {
+    if (options.shown) {
+        returns = std::exchange(scales_from, nullptr);
+        co_await press(scales, row.name, "scales");
+        returns = nullptr;
+        scales_from = std::make_shared<const Project>(scales);
+        note_began(scales);
+    } else if (under_way) {
+        // Without a press it runs inside the fit that follows: the report has it before that one all the same.
+        auto& subsets = under_way->subsets;
+        const auto before = subsets.size();
+        note_added(scales);
+        if (before > 0 && subsets.size() > before) std::rotate(subsets.begin(), subsets.end() - 1, subsets.end());
+    }
+    FitSequenceCallbacks silent;
+    silent.should_cancel = callbacks->should_cancel;
+    if (options.shown) silent.on_iteration = callbacks->on_iteration;
+    ++run_fits;
+    std::string failure;
+    try {
+        const auto fitted = fit_once(scales, silent, mode, kPhaseIterations);
+        const auto& result = fitted.result;
+        count_iterations(result);
+        // The question is a part of its group. The scales before a second attempt are not: that has a limit of its own.
+        if (reason == "phase_scales") note_fit(result, mode, "first", row);
+        else row.fits.push_back({.kind = "first", .chi_square = result.reduced_chi_square, .rwp = result.rwp, .iterations = result.iterations,
+                                 .stopping_rule = result.stopping_rule});
+        if (result.status == FitStatus::CANCELLED || cancelled()) failure = "cancelled";
+        else if (result.status == FitStatus::ERROR) failure = "engine_refusal";
+        else if (!std::isfinite(fitted.wss)) failure = "non_finite_objective";
+        if (!failure.empty()) {  // its numbers are of no use, and none is shown
+            row.fits.back().chi_square = std::numeric_limits<double>::quiet_NaN();
+            row.fits.back().rwp.reset();
+        }
+    } catch (const std::exception& error) {
+        failure = std::string("engine_refusal: ") + error.what();
+        row.fits.push_back({.kind = "first"});
+    }
+    if (!failure.empty()) row.fits.back().kind = "scales";
+    row.fits.back().reason = failure.empty() ? std::move(reason) : failure;
+    if (options.shown) {
+        trial = failure.empty() ? std::make_shared<const Project>(scales) : nullptr;
+        trial_kept = false;
+    }
+    co_return std::move(failure);
+}
+
+Part<bool> FitSequenceRun::State::ask_phases(Project& candidate, FitSequenceStageOutcome& row) {
     phases_asked = true;
-    if (!structure_intensities || accepted->structures.size() < 2) return;
+    if (!structure_intensities || accepted->structures.size() < 2) co_return false;
     const auto begin = [&] {
         unseen = phases_told->first;
         // Far from the end this question can be wrong of a phase that the groups did not find: it waits here too, unless that
@@ -4247,7 +4313,10 @@ void FitSequenceRun::State::ask_phases(Project& candidate, FitSequenceStageOutco
         for (auto& entry : parameter_entries(candidate))
             if (const auto at = phases_told->second.find(entry.path); at != phases_told->second.end()) entry.parameter->value = at->second;
     };
-    if (phases_told) return begin();
+    if (phases_told) {
+        begin();
+        co_return true;
+    }
     std::set<std::string> free, phases;
     for (const auto& stage : plan.stages)
         for (const auto& path : stage.paths)
@@ -4269,14 +4338,10 @@ void FitSequenceRun::State::ask_phases(Project& candidate, FitSequenceStageOutco
                         if (const auto* nuclear = nuclear_phase_of(scales, *experiment, *structure)) follows[own->row_label] = nuclear->name.value();
         }
         set_free(scales, free);
+        // All of them held, tied or outside the scope: there is nothing to ask with.
+        if (independent_free(scales).empty()) co_return false;
         scales.minimizer_chi_square_tolerance = kCoarse;
-        FitSequenceCallbacks silent;
-        silent.should_cancel = callbacks->should_cancel;
-        ++run_fits;
-        const auto fitted = fit_once(scales, silent, mode, kPhaseIterations);
-        count_iterations(fitted.result);
-        note_fit(fitted.result, mode, "first", row);
-        row.fits.back().reason = "phase_scales";
+        if (!(co_await fit_scales(scales, row, "phase_scales")).empty()) co_return true;
         // A phase whose scale the user keeps is not asked, nor one of magnetic peaks alone: before its moments are fitted its
         // scale says nothing.
         for (const auto& entry : parameter_entries(scales))
@@ -4294,6 +4359,7 @@ void FitSequenceRun::State::ask_phases(Project& candidate, FitSequenceStageOutco
         begin();
     } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): a fit that cannot run says nothing of the phases
     }
+    co_return true;
 }
 
 // The phase whose scale `path` is, where its experiment has another phase with a scale above zero; else empty.
@@ -4339,6 +4405,17 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
     auto& failure = done.failure;
     failure = free.empty() ? "nothing_to_fit" : cancelled() ? "cancelled" : "";
     Project& start = ask.begins ? *ask.begins : ask.from_start ? *origin : *accepted;
+    if (!ask.scales.empty() && failure.empty()) {
+        outcome.tried = ask.paths;
+        set_free(start, ask.scales);
+        if (!independent_free(start).empty()) {
+            // Without its scales the attempt is over: the first one stays.
+            failure = co_await fit_scales(start, outcome, "scales_first");
+            if (ask.iterations) *ask.iterations = std::max(*ask.iterations - outcome.fits.back().iterations, kLeastIterations);
+            if (failure.empty() && run_fits >= kRunFits) failure = "too_many_fits";
+        }
+        outcome.tried.clear();
+    }
     // A value that follows another one since an earlier group is fitted through that one: it is not a term this group tries.
     std::vector<std::string> followers;
     for (const auto& entry : parameter_entries(start))
@@ -4372,10 +4449,11 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
         std::vector<std::string> held;
         std::string rule, held_for;
         StageFit fitted;
+        std::shared_ptr<const Project> shown;  // its result as it ended
     };
     std::optional<Before> before;
-    bool back = false;   // the next fit goes back to that one
     bool taken = false;  // that one is the result: judged again and not repeated
+    std::shared_ptr<const Project> passed;  // that one's result, once the last fit made here is behind
     bool earlier_kept = false;
     bool part_waits = false;  // of what was asked, the terms of a phase that is not seen are left for the end
     std::set<std::string> told;  // the terms that stay free because holding them costs too much
@@ -4445,6 +4523,30 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
             if (accepted_free.contains(asked.first)) kept.push_back(asked.first);
         if (!kept.empty()) note_held(*accepted, *accepted_result, accepted_wss, kept);
     }
+    const auto note_waiting = [&] {
+        for (const auto& stage : plan.stages)
+            for (const auto& path : stage.paths)
+                if (waits(path)) {
+                    hold_rule[path] = "phase_not_seen";
+                    if (zero_offset_path(path)) offset_rules[path] = {"phase_not_seen", {}};
+                }
+    };
+    const auto leave_waiting = [&](const char* kind) {
+        // The terms of a phase that is not seen wait for the end. The row of what the user ticked names them.
+        if (std::vector<std::string> later; kind == std::string_view("first") && ask.name != "weak_terms") {
+            std::ranges::copy_if(free, std::back_inserter(later), [this](const std::string& path) { return waits(path); });
+            if (!later.empty() && ask.name == "first_fit") {
+                for (const auto& path : hold(later, "phase_not_seen")) places.erase(path);
+                held_for = "phase_not_seen:" + joined_names(later);
+                part_waits = true;
+            } else if (!later.empty()) {
+                for (const auto& path : later) free.erase(path);
+                std::erase_if(outcome.tried, [&](const std::string& path) { return !free.contains(path); });
+            }
+            if (!later.empty()) set_free(*candidate, free);
+            made.emplace(std::pair(free, ask.profile_alone), values_of(*candidate));
+        }
+    };
     // A fit that fails only a check on parameters it names runs again without them, on from where it ended.
     for (const char* kind = "first"; failure.empty(); kind = "retry") {
         auto last = std::move(candidate);
@@ -4484,32 +4586,27 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
             if (failure.empty()) ++run_fits;
         }
         if (failure.empty() && !taken) {
-            continues = goes_on && !back;
+            // Shown, the click is of the fit as it runs: what has to be known before it is asked first.
+            if (options.shown) {
+                if (!phases_asked) {
+                    co_await ask_phases(*candidate, outcome);
+                    note_waiting();
+                }
+                leave_waiting(kind);
+            }
+            continues = goes_on && !passed;
+            returns = goes_on ? std::exchange(passed, nullptr) : std::exchange(scales_from, nullptr);
             co_await press(*candidate, outcome.name, kind);
             continues = false;
+            returns = passed = nullptr;
+            began = {};
             try {
-                if (!phases_asked) {
-                    ask_phases(*candidate, outcome);
-                    for (const auto& stage : plan.stages)
-                        for (const auto& path : stage.paths)
-                            if (waits(path)) {
-                                hold_rule[path] = "phase_not_seen";
-                                if (zero_offset_path(path)) offset_rules[path] = {"phase_not_seen", {}};
-                            }
-                }
-                // The terms of a phase that is not seen wait for the end. The row of what the user ticked names them.
-                if (std::vector<std::string> later; kind == std::string_view("first") && ask.name != "weak_terms") {
-                    std::ranges::copy_if(free, std::back_inserter(later), [this](const std::string& path) { return waits(path); });
-                    if (!later.empty() && ask.name == "first_fit") {
-                        for (const auto& path : hold(later, "phase_not_seen")) places.erase(path);
-                        held_for = "phase_not_seen:" + joined_names(later);
-                        part_waits = true;
-                    } else if (!later.empty()) {
-                        for (const auto& path : later) free.erase(path);
-                        std::erase_if(outcome.tried, [&](const std::string& path) { return !free.contains(path); });
+                if (!options.shown) {
+                    if (!phases_asked) {
+                        co_await ask_phases(*candidate, outcome);
+                        note_waiting();
                     }
-                    if (!later.empty()) set_free(*candidate, free);
-                    made.emplace(std::pair(free, ask.profile_alone), values_of(*candidate));
+                    leave_waiting(kind);
                 }
                 if (!start_record && !cancelled()) {
                     // The run's starting record is taken from the project as it was given.
@@ -4528,6 +4625,7 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
                     const int left = ask.iterations.value_or(std::numeric_limits<int>::max()) - outcome.iterations;
                     auto each_most = mode == "independent" ? bank_limits(*origin, outcome, bank_names) : std::map<std::string, int>();
                     for (auto& [bank, limit] : each_most) limit = std::min(limit, left);
+                    if (options.shown) note_began(*candidate);
                     fitted = fit_once(*candidate, pooled(), mode, std::min(iterations_left(*origin, outcome), left), each_most);
                     candidate->minimizer_chi_square_tolerance = declared;
                     auto calculated = touching.empty() ? CalculationResult{} : stage_computed(*candidate, {});
@@ -4633,11 +4731,11 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
             places = was->places;
             held_for = was->held_for;
             const auto refused = std::exchange(failure, {});
-            back = true;
+            passed = was->shown;
             const auto least = with_tensors(least_determined(*was->candidate, was->held));
             if (least.size() < was->held.size()) {
                 const auto fit = was->fitted;
-                before = Before{std::move(was->candidate), free, places, {}, was->rule, held_for, fit};
+                before = Before{std::move(was->candidate), free, places, {}, was->rule, held_for, fit, was->shown};
                 before->held = hold(least, was->rule);
                 note_held(*before->candidate, fit.result, fit.wss, before->held);
                 held_for += (held_for.empty() ? "" : "; ") + with_pairs("undetermined:" + joined_names(before->held), partner);
@@ -4651,7 +4749,7 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
             if (std::ranges::all_of(least, other)) {
                 own.insert(least.begin(), least.end());
                 const auto fit = was->fitted;
-                before = Before{std::move(was->candidate), free, places, {}, was->rule, held_for, fit};
+                before = Before{std::move(was->candidate), free, places, {}, was->rule, held_for, fit, was->shown};
                 before->held = hold(least, was->rule);
                 note_held(*before->candidate, fit.result, fit.wss, before->held);
                 held_for += (held_for.empty() ? "" : "; ") + with_pairs("undetermined:" + joined_names(before->held), partner);
@@ -4705,7 +4803,6 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
             }
         }
         if (held.empty() || held.size() >= free.size() || !ask.holds || cancelled()) break;
-        back = false;
         auto rule = hold_rule_of(failure);
         // Of datasets fitted one by one each has its own fit.
         const auto fit_of = [this](const std::string& path) {
@@ -4752,7 +4849,7 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
         // against the last kept fit.
         Project* named_by = before ? before->candidate.get() : candidate.get();
         if (std::isfinite(fitted.wss) && rule != "negative" && rule != "physical_check:adp_tensor" && phase.empty() && limits.size() < held.size() && !ask.physical) {
-            before = Before{std::move(candidate), free, places, held, rule, held_for, fitted};
+            before = Before{std::move(candidate), free, places, held, rule, held_for, fitted, passed ? passed : trial};
             named_by = before->candidate.get();
         }
         const bool names = rule == "negative" || rule == "undetermined";
@@ -5709,7 +5806,6 @@ Part<bool> FitSequenceRun::State::second_of_each(const std::vector<std::string>&
             Project from(*accepted);
             for (auto& entry : parameter_entries(from))
                 if (entry.parameter && contains(terms, entry.path)) entry.parameter->value = starts.at(entry.path);
-            bool ready = true;
             // The same limit as for one fit of everything, on this dataset's own iterations.
             std::optional<int> most;
             if (std::ranges::any_of(terms, [&](const auto& path) { return accepted_free.contains(path); })) {
@@ -5717,18 +5813,7 @@ Part<bool> FitSequenceRun::State::second_of_each(const std::vector<std::string>&
                 for (const auto& row : report.stages)
                     if (const auto at = row.bank_iterations.find(bank); at != row.bank_iterations.end()) *most += 2 * at->second;
             }
-            try {
-                set_free(from, own);
-                FitSequenceCallbacks silent;
-                silent.should_cancel = callbacks->should_cancel;
-                ++run_fits;
-                const auto alone = fit_once(from, silent, mode, kPhaseIterations).result;
-                count_iterations(alone);
-                if (most) *most = std::max(*most - alone.iterations, kLeastIterations);
-            } catch (const std::exception&) {
-                ready = false;  // the first attempt stays
-            }
-            if (ready && (co_await fit_group({.name = "first_fit", .part = 2, .paths = terms, .with = accepted_free, .below = most ? static_cast<const KeptResult*>(this) : nullptr, .iterations = most, .whole = true, .begins = &from})).failure == "too_many_iterations")
+            if ((co_await fit_group({.name = "first_fit", .part = 2, .paths = terms, .with = accepted_free, .below = most ? static_cast<const KeptResult*>(this) : nullptr, .iterations = most, .whole = true, .begins = &from, .scales = own})).failure == "too_many_iterations")
                 attempt_stopped = true;
         }
         whole = whole && std::ranges::any_of(terms, [&](const auto& path) { return accepted_free.contains(path); });
@@ -5850,6 +5935,34 @@ bool FitSequenceRun::State::relation_alone() {
     report.relations_added = std::move(ties);
     accepted = std::move(related);
     return true;
+}
+
+void FitSequenceRun::State::warn_of_held_scales(Project& project, const std::set<std::string>& fitted) {
+    const auto entries = parameter_entries(project);
+    const auto experiments = fitted_experiments(project);
+    for (const auto& phase : project.structures) {
+        const std::string name(phase->name.value());
+        if (!magnetic_only(*phase) || std::ranges::none_of(entries, [&](const auto& entry) {
+                return entry.block_name == name && (entry.path.find(".atom_site_moment[") != std::string::npos || entry.path.find(".iso_magneticmode[") != std::string::npos);
+            })) continue;
+        std::vector<std::string> held;
+        std::size_t scales = 0;
+        for (const auto& entry : entries) {
+            // A link without a name takes the only structure; X-rays do not see moments.
+            const auto bank = std::ranges::find_if(experiments, [&](const auto* experiment) { return experiment->name.value() == entry.block_name; });
+            if (!phase_scale(entry) || bank == experiments.end() || xray_bank(**bank) || !detail::takes_structure(project, **bank, name) ||
+                (entry.row_label != name && !(entry.row_label.empty() && project.structures.size() == 1))) continue;
+            ++scales;
+            // A scale the run set to 0 has its own sentence.
+            const bool gone = entry.parameter->value.get() == 0 && starts.at(entry.path) != 0;
+            if (!gone && !fitted.contains(entry.path) && entry.parameter->dependence == Dependence::Independent) held.push_back(entry.block_name);
+        }
+        if (held.empty()) continue;
+        std::string places;
+        for (std::size_t i = 0; scales > 1 && i < held.size(); ++i) places += (i == 0 ? " in " : i + 1 == held.size() ? " and " : ", ") + held[i];
+        report.scale_warnings.push_back("The scale of the magnetic phase " + name + places + " is held at its value in the project: its moments depend on it.");
+        report.hints.push_back(report.scale_warnings.back());
+    }
 }
 
 Part<bool> FitSequenceRun::State::run_planned(std::size_t index) {
@@ -5975,6 +6088,7 @@ void FitSequenceRun::State::go_on() {
     // The caller's counters show the fit that runs now.
     if (const auto counts = std::exchange(shown_counts, std::nullopt); counts && callbacks->on_counts) callbacks->on_counts(*counts);
     trial.reset();
+    scales_from.reset();  // of the click before this one
     trial_kept = false;
     const auto resume = waiting->resume;
     waiting.reset();
@@ -6031,6 +6145,7 @@ FitSequenceReport FitSequenceRun::stopped_report() const {
     return out;
 }
 const Project& FitSequenceRun::accepted() const { return *state_->accepted; }
+const std::pair<std::map<std::string, double>, std::set<std::string>>& FitSequenceRun::began() const { return state_->began; }
 const std::set<std::string>& FitSequenceRun::accepted_free() const { return state_->accepted_free; }
 
 void FitSequenceRun::begin() {
@@ -6061,6 +6176,17 @@ std::optional<FitSequenceInputs> FitSequenceRun::next_inputs() const {
     return inputs;
 }
 
+std::optional<FitSequenceStageOutcome> FitSequenceRun::open_row() const {
+    if (!state_->waiting || !state_->under_way || state_->under_way->fits.empty()) return std::nullopt;
+    auto row = *state_->under_way;
+    const auto& last = row.fits.back();
+    row.status = "rejected";
+    row.reason = last.reason;
+    row.chi_square_after = last.chi_square;
+    row.rwp = last.rwp;
+    return row;
+}
+
 std::string FitSequenceRun::next_name() const { return state_->waiting ? state_->waiting->name : std::string(); }
 
 std::shared_ptr<const Project> FitSequenceRun::trial() const { return state_->trial; }
@@ -6069,6 +6195,8 @@ bool FitSequenceRun::intermediate() const {
     return state_->trial && !state_->trial_kept && state_->waiting &&
            state_->continues;
 }
+
+std::shared_ptr<const Project> FitSequenceRun::returns() const { return state_->waiting ? state_->returns : state_->scales_from; }
 
 bool FitSequenceRun::rejected() const { return !state_->trial_kept && !intermediate(); }
 

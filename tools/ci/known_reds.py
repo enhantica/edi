@@ -14,7 +14,7 @@ from pathlib import Path
 
 LIST = Path(__file__).with_name('known-reds.toml')
 LONGEST = timedelta(days=30)
-NODE = re.compile(r'(?:tests|docs)/[^:\r\n]+::[^\r\n]+')
+NODE = re.compile(r'(?:(?:tests|docs)/[^:\r\n]+|app/tests/scan_save_tests\.cpp)::[^\r\n]+')
 # A browser check of tools/ci/browser-checks.json, recorded as browser::<check> (outcomes.py run).
 BROWSER_CHECKS = Path(__file__).with_name('browser-checks.json')
 ISSUE = re.compile(r'https?://|\b[A-Z]+\d*-T\d+\b|#\d+|\bI-\d+\b', re.IGNORECASE)
@@ -176,7 +176,7 @@ def read(path: Path = LIST, *, today: date | None = None) -> dict[str, KnownRed]
 
 
 def node(nodeid: str) -> bool:
-    """A pytest node id under tests/ or docs/, or browser::<check> for a known browser check."""
+    """A test node id or browser::<check> for a known browser check."""
     check = nodeid.removeprefix('browser::')
     if check != nodeid:
         return check in json.loads(BROWSER_CHECKS.read_text(encoding='utf-8'))

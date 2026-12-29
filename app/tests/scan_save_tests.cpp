@@ -47,6 +47,7 @@
 #include <QRegularExpression>
 #include <QScopeGuard>
 #include <QSettings>
+#include "staged_fit_screen.hpp"
 #include "scan_layer.hpp"
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -62,6 +63,7 @@
 #include "assistant_data.hpp"
 #include "edi/assistant.hpp"
 #include "edi/assistant_limits.hpp"
+#include "edi/categories.hpp"
 #include "edi/display.hpp"
 #include "edi/duration_text.hpp"
 #include "edi/history.hpp"
@@ -76,6 +78,8 @@
 #include "edi/scan_demand.hpp"
 #include "edi/project_archive.hpp"
 #include "edi/report.hpp"
+#include "edi/report_html.hpp"
+#include "edi/report_model.hpp"
 #include "pattern_chart_controller.hpp"
 #include "pattern_export_view_model.hpp"
 #include "analysis_view_model.hpp"
@@ -155,9 +159,308 @@ bool refuse_exclusive_rename() {
 }
 #endif
 
+// The Aliases group of a copy of a delivered example in the running app, and what its tests ask of it.
+struct AliasPage {
+    QTemporaryDir folder;
+    QQmlApplicationEngine engine;
+    QQuickWindow* window = nullptr;
+    edi_app::Session* session = nullptr;
+    QQuickItem* shown(const QString& name) const {
+        QQuickItem* found = nullptr;
+        const std::function<void(QQuickItem*)> walk = [&](QQuickItem* parent) {
+            for (QQuickItem* child : parent->childItems()) {
+                const QPointF at = child->mapToScene(QPointF());
+                if (child->isVisible() && at.x() >= 0 && at.x() < window->width() && child->objectName() == name) found = child;
+                walk(child);
+            }
+        };
+        walk(window->contentItem());
+        return found;
+    }
+    void click(QQuickItem* item) const {
+        QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
+    }
+    // Up to the closed group: its page is open.
+    void open(const char* example) {
+        const QString project = folder.filePath("project");
+        std::filesystem::copy(std::filesystem::path(EDI_SOURCE_DIR "/docs/user/cli") / example / "project",
+                              std::filesystem::path(project.toStdString()), std::filesystem::copy_options::recursive);
+        edi_app::configure_engine(engine);
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        window->resize(1300, 850);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(project)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 30000);
+        QQuickItem* item = nullptr;
+        for (const char* tab : {"appBar.tab.analysis", "sideBar.tab.extras"}) {
+            QTRY_VERIFY_WITH_TIMEOUT(take(item, shown(tab)) && item->isEnabled(), 20000);
+            click(item);
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(take(item, shown("group.alias")), 20000);
+    }
+    QQuickItem* box(int row) const { return shown(QStringLiteral("alias.parameter.%1").arg(row)); }
+    edi_app::ParameterItem* parameter(int row) const { return box(row)->property("item").value<edi_app::ParameterItem*>(); }
+    static QObject* popup(QQuickItem* box) { return box->property("popup").value<QObject*>(); }
+    // The entries an open list has made, by their place in it.
+    static std::map<int, QQuickItem*> entries(QQuickItem* box) {
+        std::map<int, QQuickItem*> made;
+        auto* list = popup(box)->property("contentItem").value<QQuickItem*>();
+        const auto rows = list->property("contentItem").value<QQuickItem*>()->childItems();
+        for (QQuickItem* row : rows)
+            if (row->property("name").isValid() && row->isVisible() && row->height() > 0) made[row->property("index").toInt()] = row;
+        return made;
+    }
+};
+
 class ScanSaveTests : public QObject {
     Q_OBJECT
 private slots:
+    // What a finished fit saved about parameters that are gone stops no change and no opening: the results are outdated,
+    // Undo brings them back, and a file changed by hand opens with one message. A relation that names one stays refused,
+    // in words that say what to do.
+    void aFitRecordOfGoneParametersStopsNothing() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const std::string folder = root.path().toStdString() + "/fitted";
+        const auto names_reflection = [](const std::string& name) { return name.find("special_reflection") != std::string::npos; };
+        {
+            edi::Project project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project",
+                                                     edi::WarningSink([](const std::string&) {}));
+            edi::FitResultRecord& result = project.fit_result;
+            result.result_kind = "deterministic";
+            result.success = true;
+            result.scope = "joint";
+            result.exit_reason = "done";
+            result.covariance_available = true;
+            result.reduced_chi_square = 2.0;
+            std::vector<edi::FittedParameter> rows;
+            for (const edi::NamedSlot& slot : edi::named_slots(project)) {
+                edi::Parameter& parameter = *slot.parameter;
+                if (!parameter.free.get()) continue;
+                parameter.uncertainty = edi::Uncertainty::known(std::max(1e-6, std::abs(parameter.value.get()) * 0.01));
+                parameter.start_value = parameter.value.get();
+                parameter.start_uncertainty = edi::Uncertainty::none();
+                rows.push_back(edi::fitted_parameter(slot.unique_name, parameter.value.get(), parameter.uncertainty.get()));
+            }
+            QVERIFY(std::ranges::any_of(rows, [&](const auto& row) { return names_reflection(row.unique_name.value()); }));
+            result.set_members(rows);
+            edi::save_project(project, folder);
+        }
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(QString::fromStdString(folder))), qPrintable(session->lastError()));
+        auto* project = session->project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 30000);
+        QCOMPARE(project->fit()->changedSinceFit(), QStringList());
+        for (int k = 0; project->currentExperiment()->name() != "wish_2_9"; ++k) {
+            QVERIFY(k < 4);
+            project->setCurrentExperimentIndex(k);
+            QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 30000);
+        }
+        const auto applied = [](edi_app::ProjectViewModel* to, edi_app::BlockText* block, const QRegularExpression& gone) {
+            QString text = block->inputText();
+            text.remove(gone);
+            return to->applyText(block->file(), block->withOutputs(text));
+        };
+        const QRegularExpression loop(QStringLiteral(R"(loop_\n(?:_special_reflection\.\S+\n)+(?:[^\n]+\n)*\n?)"));
+        QVERIFY(project->currentExperiment()->text()->inputText().contains(loop));
+
+        const QString refusal = applied(project, project->currentExperiment()->text(), loop);
+        // The file holds all three banks, so the loops of all three went.
+        QVERIFY2(refusal.contains("the aliases 'fp65_0' (wish_4_7.special_reflection.3.broad_gauss_sigma_0), 'fp65_1'") &&
+                 refusal.contains("delete the constraints 'fp65_1', 'fp66_1', 'fp67_1', 'fp222_1' and then delete these aliases"),
+                 qPrintable(refusal));
+
+        // Without those relations only the fit's rows name what goes.
+        QCOMPARE(applied(project, project->analysis()->text(), QRegularExpression(QStringLiteral(R"((?m)^fp(65|66|67|222)_[01] [^\n]*\n)"))), QString());
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 30000);
+        QCOMPARE(applied(project, project->currentExperiment()->text(), loop), QString());
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 30000);
+        const QStringList lost{QStringLiteral("a part the fit used was removed")};
+        QCOMPARE(project->fit()->changedSinceFit(), lost);
+        // Another text applied keeps the mark, though no saved row names the reflections any more.
+        QCOMPARE(applied(project, project->metadataText(), QRegularExpression(QStringLiteral("Ho₂(?=BaCuO₅ )"))), QString());
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 30000);
+        QCOMPARE(project->fit()->changedSinceFit(), lost);
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 30000);
+        QCOMPARE(project->fit()->changedSinceFit(), lost);
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 30000);
+        QCOMPARE(project->fit()->changedSinceFit(), QStringList());
+
+        // The same change made in the saved files.
+        const auto by_hand = [&](const char* name, const QRegularExpression& gone) {
+            QFile held(QString::fromStdString(folder) + "/" + name);
+            QVERIFY(held.open(QIODevice::ReadOnly));
+            QString text = QString::fromUtf8(held.readAll());
+            held.close();
+            QVERIFY(text.contains(gone));
+            text.remove(gone);
+            QVERIFY(held.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            held.write(text.toUtf8());
+        };
+        by_hand("experiments/wish.edi", loop);
+        by_hand("analysis/analysis.edi", QRegularExpression(QStringLiteral(R"((?m)^fp(65|66|67|222)_[01] [^\n]*\n)")));
+        std::vector<std::string> said;
+        const edi::Project opened = edi::load_project(folder, edi::WarningSink([&](const std::string& message) { said.push_back(message); }));
+        QCOMPARE(std::ranges::count_if(said, [](const std::string& message) { return message.starts_with("The last fit's results name what the project no longer has"); }), 1);
+        QVERIFY(!edi::changed_since_fit_names(opened).empty());
+    }
+
+    // Whichever row of a result names what is gone, a fitted parameter, a phase or a dataset, the result is outdated for
+    // every reader, and a row is checked before it is left out.
+    void aFitResultWithoutOneOfItsPartsIsOutdated() {
+        QTemporaryDir root;
+        const std::string folder = root.path().toStdString() + "/fitted";
+        const auto quiet = edi::WarningSink([](const std::string&) {});
+        const auto contains = [](const std::vector<std::string>& all, const std::string& part) {
+            return std::ranges::any_of(all, [&part](const std::string& one) { return one.find(part) != std::string::npos; });
+        };
+        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project", quiet);
+        for (const edi::NamedSlot& slot : edi::named_slots(project))
+            slot.parameter->free = slot.unique_name.ends_with(".background.3.intensity");
+        (void)project.fit();
+        QCOMPARE(project.fit_result.members.size(), std::size_t(1));
+        QCOMPARE(edi::changed_since_fit_names(project), std::vector<std::string>());
+        edi::save_project(project, folder);
+        QCOMPARE(edi::changed_since_fit_names(edi::load_project(folder, quiet)), std::vector<std::string>());
+        const std::vector<std::string> none, lost{"a part the fit used was removed"};
+        // In the project: the only fitted point removed, then the title changed as text. No row and no correlation names the
+        // point after that, and each Undo and Redo brings what stood there.
+        {
+            edi::Project open = edi::load_project(folder, quiet);
+            edi::History history;
+            const auto step = [&](const std::function<void()>& change) {
+                const edi::Capture before = edi::capture(open, edi::Footprint::loaded());
+                change();
+                edi::History::Step made;
+                made.changes = edi::changed_slots(before, edi::capture(open, edi::Footprint::loaded()));
+                made.folder = edi::link_folder(open);
+                history.commit(std::move(made));
+            };
+            const auto undo = [&] {
+                const edi::History::Step& last = *history.next_undo();
+                edi::restore_slots(open, last.changes, edi::Side::Before, last.folder);
+                history.undone(last.id);
+                return edi::changed_since_fit_names(open);
+            };
+            const auto redo = [&] {
+                const edi::History::Step& next = *history.next_redo();
+                edi::restore_slots(open, next.changes, edi::Side::After, next.folder);
+                history.redone(next.id);
+                return edi::changed_since_fit_names(open);
+            };
+            step([&] {
+                auto& points = open.experiments[0]->background;
+                for (std::size_t i = points.size(); i-- > 0;)
+                    if (points[i]->id.value() == "3") points.erase_at(i);
+            });
+            QCOMPARE(edi::changed_since_fit_names(open), lost);
+            step([&] {
+                std::string text;
+                for (const auto& [name, held] : edi::project_edi_files(open))
+                    if (name == "project.edi") text = held;
+                const std::size_t title = text.find(open.metadata.title);
+                QVERIFY(title != std::string::npos);
+                text.insert(title, "New ");
+                edi::Edit::replace_project(open, edi::project_with_file_text(open, "project.edi", text, quiet)).apply_result();
+            });
+            QVERIFY(open.metadata.title.find("New ") == 0);
+            QVERIFY(open.fit_result.members.empty() && open.fit_result.correlations.empty());
+            QCOMPARE(edi::changed_since_fit_names(open), lost);
+            QVERIFY(edi::report_html(edi::build_report(open, {})).find("a part the fit used was removed") != std::string::npos);
+            QCOMPARE(undo(), lost);
+            QCOMPARE(undo(), none);
+            QCOMPARE(redo(), lost);
+            QCOMPARE(redo(), lost);
+            // The next fit ends the mark.
+            for (const edi::NamedSlot& slot : edi::named_slots(open)) slot.parameter->free = slot.unique_name.ends_with(".background.4.intensity");
+            (void)open.fit();
+            QCOMPARE(edi::changed_since_fit_names(open), none);
+        }
+        // In the analysis file: each text replaced once by the other.
+        using Changes = std::vector<std::pair<std::string, std::string>>;
+        const auto edited = [&](const Changes& changes) {
+            const std::string file = "/analysis/analysis.edi";
+            const std::string copy = root.path().toStdString() + "/edited";
+            std::filesystem::remove_all(copy);
+            std::filesystem::copy(folder, copy, std::filesystem::copy_options::recursive);
+            std::ifstream in(copy + file);
+            std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+            in.close();
+            for (const auto& [from, to] : changes) {
+                const std::size_t at = text.find(from);
+                if (at == std::string::npos) throw std::invalid_argument("no '" + from + "' in " + text);
+                text.replace(at, from.size(), to);
+            }
+            std::ofstream(copy + file) << text;
+            return copy;
+        };
+        const auto named = [&](const Changes& changes) {
+            std::vector<std::string> said;
+            const edi::Project opened = edi::load_project(edited(changes),
+                                                          edi::WarningSink([&said](const std::string& message) { said.push_back(message); }));
+            if (!contains(said, "The last fit's results name what the project no longer has")) return std::vector<std::string>();
+            return edi::changed_since_fit_names(opened);
+        };
+        const auto refused = [&](const Changes& changes) {
+            try {
+                (void)edi::load_project(edited(changes), quiet);
+            } catch (const std::exception& error) {
+                return std::string(error.what());
+            }
+            return std::string("opened");
+        };
+        QCOMPARE(named({{"\nhrpt lbco ", "\nhrpt other "}}), lost);
+        QCOMPARE(named({{"\nhrpt ", "\nd20 "}}), lost);
+        const std::string start = "_fit_start_state.uncertainty\n";
+        QVERIFY(refused({{start + "hrpt.background.3 ", start + "hrpt.background.3x "}}).find("'hrpt.background.3x' names no _fit_parameter row") != std::string::npos);
+        const std::pair<std::string, std::string> gone{"\nhrpt.background.3.intensity ", "\nhrpt.background.99.intensity "};
+        QCOMPARE(named({gone}), lost);
+        // A start value of nothing is a typing error, also beside a parameter that is gone, and so is a row left of a start
+        // value whose own loop was deleted.
+        const std::string starts = "_fit_parameter.start_tied\n";
+        QVERIFY(refused({gone, {starts + "hrpt.background.3 ", starts + "hrpt.background.5x "}}).find("_fit_parameter row 'hrpt.background.5x' names no parameter") != std::string::npos);
+        std::ifstream in(folder + "/analysis/analysis.edi");
+        const std::string saved{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        const std::size_t loop = saved.find("loop_\n_fit_parameter.id\n");
+        QVERIFY(loop != std::string::npos);
+        QVERIFY(refused({{saved.substr(loop, saved.find("\n\n", loop) - loop), ""}}).find("'hrpt.background.3' names no _fit_parameter row") != std::string::npos);
+        // An atom's start row has another spelling than its parameter: the atom deleted in the saved file, the project opens.
+        {
+            edi::Project atoms = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project", quiet);
+            for (const edi::NamedSlot& slot : edi::named_slots(atoms))
+                slot.parameter->free = slot.unique_name == "lbco.atom_site.Co.adp_iso" || slot.unique_name.ends_with(".background.3.intensity");
+            (void)atoms.fit();
+            QCOMPARE(atoms.fit_result.members.size(), std::size_t(2));
+            const std::string other = root.path().toStdString() + "/atoms";
+            edi::save_project(atoms, other);
+            QCOMPARE(edi::changed_since_fit_names(edi::load_project(other, quiet)), none);
+            const std::string file = other + "/structures/lbco.edi";
+            std::ifstream held(file);
+            std::string kept;
+            for (std::string line; std::getline(held, line);)
+                if (!line.starts_with("Co ")) kept += line + "\n";
+            held.close();
+            std::ofstream(file) << kept;
+            QCOMPARE(edi::changed_since_fit_names(edi::load_project(other, quiet)), lost);
+        }
+        // A row of what is gone is no excuse for a cell that is no number.
+        for (const auto& [from, to] : {std::pair{"\nhrpt lbco ", "\nhrpt other x"}, std::pair{"\nhrpt ", "\nd20 x"},
+                                       std::pair{"\nhrpt.background.3.intensity ", "\nhrpt.background.99.intensity x"},
+                                       std::pair{"_fit_parameter.start_tied\nhrpt.background.3 ", "_fit_parameter.start_tied\nhrpt.background.3 x"}})
+            QVERIFY2(refused({{from, to}}) != "opened", to);
+    }
+
     void tiedCellLengthsKeepWrittenParentPrecision() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
@@ -897,6 +1200,10 @@ private slots:
             QTest::addRow("field, %s", level) << "ParameterField { hint: \"Help\"; " + item << level << false;
             QTest::addRow("text cell, %s", level)
                 << QByteArray("TextCell { readOnly: true; numberCell: true; value: \"-12.34567\"; ToolTip.text: \"Help\"; property string full: \"-12.34567\";") << level << true;
+            QTest::addRow("editable text cell, %s", level)
+                << QByteArray("TextCell { numberCell: true; parameterValue: true; value: \"-18000(5100)\"; ToolTip.text: \"Help\"; property string full: \"-18000(5100)\";") << level << false;
+            QTest::addRow("factor in percent, %s", level)
+                << QByteArray("TextCell { readOnly: true; displayed: true; uid: \"fit_result_phase.bragg_r_factor\"; accepts: \"number\"; value: 0.1432; ToolTip.text: \"Help\"; property string full: \"14.32\";") << level << true;
         }
     }
     void narrowNumbersShowTheirValueOnHover() {
@@ -946,6 +1253,74 @@ private slots:
         hover();
         QTRY_COMPARE(tips(true), help ? QStringList{readOnlyValue ? full + "\nHelp" : QStringLiteral("Help")} : QStringList());
     }
+    // A ratio its table shows in percent keeps the percent in every shorter form and in the text the hover shows.
+    void aFactorInPercentStaysInPercentWhereItIsNarrow() {
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick; import edi.app; TextCell { readOnly: true; displayed: true; accepts: \"number\";"
+                          "uid: \"fit_result_phase.bragg_r_factor\"; value: 0.1432; width: 200; height: 24 }", QUrl());
+        const std::unique_ptr<QObject> made(component.create());
+        QVERIFY2(made, qPrintable(component.errorString()));
+        auto* cell = qobject_cast<QQuickItem*>(made.get());
+        QVERIFY(cell);
+        const QFontMetricsF metrics(cell->property("font").value<QFont>());
+        const double padding = cell->property("leftPadding").toDouble() + cell->property("rightPadding").toDouble();
+        for (const char* shown : {"14.32", "14.3", "14"}) {
+            cell->setWidth(padding + metrics.horizontalAdvance(QString::fromLatin1(shown)) + 0.5);
+            QTRY_COMPARE(cell->property("text").toString(), QString::fromLatin1(shown));
+            QCOMPARE(cell->property("fullText").toString(), QStringLiteral("14.32"));
+        }
+        cell->setWidth(padding + 1);
+        QTRY_COMPARE(cell->property("text").toString(), QStringLiteral("14"));
+        cell->setProperty("value", 0.143217);
+        QTRY_COMPARE(cell->property("fullText").toString(), QStringLiteral("14.3217"));
+        cell->setProperty("value", 1);
+        for (const char* shown : {"100.00", "100"}) {
+            cell->setWidth(padding + metrics.horizontalAdvance(QString::fromLatin1(shown)) + 0.5);
+            QTRY_COMPARE(cell->property("text").toString(), QString::fromLatin1(shown));
+        }
+    }
+    // The table and the fields made from the dictionary take a count from its type, not from how the number is written: a
+    // ratio written 1 is 100 under its title's percent, beside one written 0.1432.
+    void aGeneratedRatioWrittenWholeIsInPercent() {
+        const std::string text = "data_analysis\n\n_fit_result.success true\n_fit_result.iterations 17\n_fit_result.prof_wr_factor 1\n"
+                                 "_fit_result.prof_r_factor 0.1432\n\nloop_\n_fit_result_bank.experiment_id\n_fit_result_bank.n_data_points\n"
+                                 "_fit_result_bank.prof_r_factor\n_fit_result_bank.chi_square\nfirst 1 1 8\nsecond 1234567 0.1432 7.89\n";
+        edi_app::BlockText block([&text] { return text; }, nullptr);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick; import QtQuick.Controls; import edi.app; ApplicationWindow { id: top; required property BlockText block;"
+                          "width: 900; height: 700; visible: true; Column { width: 600;"
+                          "GeneratedGroup { source: top.block; categoryId: \"fit_result\" }"
+                          "GeneratedGroup { source: top.block; categoryId: \"fit_result_bank\" } } }", QUrl());
+        const std::unique_ptr<QObject> made(component.createWithInitialProperties({{"block", QVariant::fromValue(&block)}}));
+        QVERIFY2(made, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(made.get());
+        QVERIFY(window);
+        const auto shown = [window](const QString& name, const char* property) {
+            QString found = QStringLiteral("not there");
+            std::function<void(QQuickItem*)> walk = [&](QQuickItem* parent) {
+                for (QQuickItem* child : parent->childItems()) {
+                    if (child->isVisible() && child->objectName() == name) found = child->property(property).toString();
+                    walk(child);
+                }
+            };
+            walk(window->contentItem());
+            return found;
+        };
+        const auto cell = [&shown](const char* name, int row) { return shown(QStringLiteral("generated.fit_result_bank.%1.%2").arg(QLatin1String(name)).arg(row), "text"); };
+        QTRY_COMPARE_WITH_TIMEOUT(cell("prof_r_factor", 0), QStringLiteral("100.00"), 20000);  // the item's two decimals
+        QTRY_COMPARE(cell("prof_r_factor", 1), QStringLiteral("14.32"));
+        QCOMPARE(shown(QStringLiteral("generated.fit_result_bank.prof_r_factor.0"), "fullText"), QStringLiteral("100"));
+        QCOMPARE(cell("n_data_points", 0), QStringLiteral("1"));
+        QCOMPARE(shown(QStringLiteral("generated.fit_result_bank.n_data_points.1"), "value"), QStringLiteral("1234567"));
+        QCOMPARE(cell("chi_square", 0).toDouble(), 8.0);
+        QCOMPARE(shown(QStringLiteral("generated.fit_result.prof_wr_factor"), "fieldValue"), QStringLiteral("100.00"));
+        QCOMPARE(shown(QStringLiteral("generated.fit_result.prof_r_factor"), "fieldValue"), QStringLiteral("14.32"));
+        QCOMPARE(shown(QStringLiteral("generated.fit_result.iterations"), "fieldValue"), QStringLiteral("17"));
+    }
     // The owner's digits table (2026-12-10 23:41), each row a case: the popup's text, then what a field row shows where
     // the field is wide, fits four digits, and fits two. Each width is the expected text's own at the field's font, so
     // the row shows the most digits that width holds; the font itself is checked after a fit below.
@@ -986,6 +1361,45 @@ private slots:
                                               Q_ARG(QVariant, popup), Q_ARG(QVariant, expected)));
             QCOMPARE(shown.toString(), expected);
         }
+    }
+    // Only digits in brackets directly behind a number are its uncertainty; any other text with brackets stays whole in a
+    // column too narrow for it.
+    void textWithBracketsStaysWhole_data() {
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<QString>("narrow");
+        QTest::addColumn<bool>("number");
+        QTest::newRow("title with a unit") << "field (T)" << "field (T)" << false;
+        QTest::newRow("angle with a unit") << "beta (deg)" << "beta (deg)" << false;
+        QTest::newRow("site") << "Fe (1)" << "Fe (1)" << false;
+        QTest::newRow("space group") << "P2(1)/c" << "P2(1)/c" << false;
+        QTest::newRow("file name") << "scan(2).xye" << "scan(2).xye" << false;
+        QTest::newRow("number and a count") << "12 (3)" << "12 (3)" << false;
+        QTest::newRow("uncertainty") << "5.43(12)" << "5.4" << true;
+        QTest::newRow("uncertainty with a point") << "105.4(1.2)" << "105" << true;
+        QTest::newRow("small value") << "-0.00010(2000)" << "-0.00010" << true;
+        QTest::newRow("power of ten") << QStringLiteral("1.2(3)×10⁻⁵") << QStringLiteral("1.2×10⁻⁵") << true;
+    }
+    void textWithBracketsStaysWhole() {
+        QFETCH(QString, text);
+        QFETCH(QString, narrow);
+        QFETCH(bool, number);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick; import EasyApplication.Gui.Style as EaStyle; import edi.app; QtObject {"
+                          "property FontMetrics metrics: FontMetrics { font.family: EaStyle.Fonts.fontFamily; "
+                          "font.pixelSize: EaStyle.Sizes.fontPixelSize }"
+                          "function narrow(text, shown) { return NumberText.rowValue(NumberText.numberOf(text), text, "
+                          "NumberText.renderedWidth(shown, metrics) - (shown === text ? 5 : -0.5), metrics) }"
+                          "function number(text) { return NumberText.isNumber(text) && !isNaN(NumberText.numberOf(text)) } }", QUrl());
+        const std::unique_ptr<QObject> made(component.create());
+        QVERIFY2(made, qPrintable(component.errorString()));
+        QVariant shown;
+        QVERIFY(QMetaObject::invokeMethod(made.get(), "narrow", Q_RETURN_ARG(QVariant, shown), Q_ARG(QVariant, text),
+                                          Q_ARG(QVariant, narrow)));
+        QCOMPARE(shown.toString(), narrow);
+        QVERIFY(QMetaObject::invokeMethod(made.get(), "number", Q_RETURN_ARG(QVariant, shown), Q_ARG(QVariant, text)));
+        QCOMPARE(shown.toBool(), number);
     }
     // After a fit a field row keeps its font, and the popup's editor shows the value as the .edi writes it, rounded by
     // its s.u.; opening and leaving it writes nothing, so the stored value keeps every digit (the owner, 2026-12-10).
@@ -1902,6 +2316,238 @@ private slots:
         QVERIFY(job.abandon_sequence());
     }
 
+    void shownAutoFitChangesNoValueSilently_data() {
+        QTest::addColumn<bool>("ticked");
+        QTest::addColumn<bool>("sets");
+        QTest::addColumn<bool>("undoes");
+        QTest::addColumn<QStringList>("known");  // what differs today, no more and no less
+        QTest::addColumn<QStringList>("given");  // which fit gets the scales of which fit of the scales, and whose
+        const QStringList none;
+        const QString yap = "experiment.linked_structures[Al2O3].scale experiment.linked_structures[YAlO3].scale";
+        const QString one = "experiments[expt_n2].linked_structures[austenite].scale", two = "experiments[expt_n2].linked_structures[ferrite].scale";
+        const QString three = "experiments[expt_s2].linked_structures[austenite].scale", four = "experiments[expt_s2].linked_structures[ferrite].scale";
+        const QString beer = QStringList{one, two, three, four}.join(' '), austenite = one + ' ' + three;
+        const QString heidi = "experiments[heidi_2k5].linked_structures[cosio_2k5].scale experiments[heidi_300k].linked_structures[cosio_300k].scale "
+                              "experiments[heidi_55k].linked_structures[cosio_55k].scale";
+        QTest::newRow("sc-neut-cwl_cosio-heidi") << false << true << true << none << QStringList{"fit 1 to fit 2, structure.scale: " + heidi};
+        QTest::newRow("pd-neut-cwl_lbco-hrpt") << false << true << false << none << none;
+        QTest::newRow("pd-neut-cwl_cosio-d20_2k") << false << true << true << none << none;
+        QTest::newRow("pd-neut-cwl_y2o3-spodi") << false << true << true << none << none;
+        QTest::newRow("pd-neut-tof_si-sepd") << false << true << true << none << none;
+        QTest::newRow("pd-neut-cwl_pbso4_beba-asymmetry") << true << true << true << none << none;
+        QTest::newRow("pd-neut-cwl_yap-spodi_3k") << true << true << true << none << QStringList{"fit 1 to fit 2, first_fit: " + yap, "fit 1 to fit 3, structure.scale: " + yap};
+        QTest::newRow("pd-neut-tof_ferrite-austenite-beer") << false << true << true << none << QStringList{"fit 1 to fit 2, profile.cell: " + beer, "fit 1 to fit 17, everything: " + beer};
+        // The user keeps the scale of one phase.
+        QTest::newRow("pd-neut-tof_ferrite-austenite-beer, ferrite held") << true << true << true << none
+            << QStringList{"fit 1 to fit 2, first_fit: " + austenite, "fit 1 to fit 3, structure.scale: " + austenite};
+        // A chosen Lorentzian width that starts positive and that the second try holds at zero.
+        QTest::newRow("pd-neut-cwl_lamn-3t2") << true << true << true << none << none;
+    }
+    // Between two fits of a shown Auto fit a value changes only by the Undo or by a step that sets it, and the solver begins
+    // from what was shown at the click.
+    void shownAutoFitChangesNoValueSilently() {
+        QFETCH(bool, ticked);
+        QFETCH(bool, sets);
+        QFETCH(bool, undoes);
+        QFETCH(QStringList, known);
+        QFETCH(QStringList, given);
+        QTemporaryDir project_dir;
+        QVERIFY(project_dir.isValid());
+        const auto name = QString::fromUtf8(QTest::currentDataTag()).section(QStringLiteral(", "), 0, 0).toStdString();
+        auto live = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/" + name + "/project");
+        live.path = project_dir.path().toStdString();
+        live.metadata.path = live.path;
+        if (!ticked)
+            for (const auto& slot : edi::named_slots(live)) slot.parameter->free = false;
+        if (std::string(QTest::currentDataTag()).ends_with("ferrite held"))
+            for (const auto& entry : edi::parameter_entries(live))
+                if (entry.parameter && entry.path.ends_with("linked_structures[ferrite].scale")) entry.parameter->free = false;
+        edi::Parameter* width = nullptr;
+        if (QTest::currentDataTag() == std::string("pd-neut-cwl_lamn-3t2")) {
+            for (const auto& entry : edi::parameter_entries(live))
+                if (entry.parameter && entry.path == "experiment.instrument_profile.broad_lorentz_y") width = entry.parameter;
+            QVERIFY(width);
+            width->value = 0.05;
+            width->free = true;
+        }
+        // The app has the pattern, and with it an automatic background, before any fit.
+        auto pattern = edi::snapshot_for_work(live);
+        edi::publish(live, edi::calculate(pattern, edi::work::CancelToken{}));
+        auto quiet = live;
+        const auto told = edi::run_fit_sequence(quiet, {});
+        const auto screen = edi_test::play_staged_fit(live, {});
+        QCOMPARE(screen.report.status, std::string("completed"));
+        // Shown or not, the same end. Of ticked boxes the shown run fits its way back to the first attempt, close to the same.
+        QVERIFY(std::abs(screen.report.reduced_chi_square - told.reduced_chi_square) <= (ticked ? 1e-6 * told.reduced_chi_square : 0.0));
+        for (std::size_t i = 0; !ticked && i < std::max(told.stages.size(), screen.report.stages.size()); ++i) {
+            const auto& one = told.stages.at(i);
+            const auto& other = screen.report.stages.at(i);
+            QCOMPARE(other.name, one.name);
+            QCOMPARE(other.fits.size(), one.fits.size());
+            for (std::size_t j = 0; j < one.fits.size(); ++j) QVERIFY(other.fits[j].chi_square == one.fits[j].chi_square);
+        }
+        QStringList differs;
+        for (const auto& line : screen.unexplained) {
+            QString row = QString::fromStdString(line);
+            differs << row.remove(QRegularExpression("( [-+.e0-9]+)? -> \\S+$"));
+        }
+        QCOMPARE(differs, known);
+        QStringList took;
+        for (const auto& line : screen.took) took << QString::fromStdString(line);
+        QCOMPARE(took, given);
+        QCOMPARE(screen.unseen, 0);
+        QCOMPARE(!screen.set.empty(), sets);
+        QCOMPARE(screen.undos > 0, undoes);
+        if (!width) return;
+        QCOMPARE(screen.report.held.size(), std::size_t(1));
+        QCOMPARE(screen.report.held.front().path, std::string("experiment.instrument_profile.broad_lorentz_y"));
+        QCOMPARE(screen.report.held.front().value, 0.0);
+    }
+
+    // The checks above fail where the scales do not reach their fit, reach another one, or the last Undo is missing. And a fit of
+    // the scales that is the last fit and is refused: its Undo goes to its click, and the values the run keeps are set after it.
+    void playbackSeesItsFaults_data() {
+        QTest::addColumn<int>("kind");
+        QTest::addColumn<int>("refuse");
+        QTest::addColumn<QStringList>("given");  // to which fits the scales go, in the first and second attempt
+        QTest::addColumn<QString>("says");
+        using Fault = edi_test::StagedFitFault;
+        const QString yap = "pd-neut-cwl_yap-spodi_3k", heidi = "sc-neut-cwl_cosio-heidi";
+        const QStringList all{"fit 1 to fit 2", "fit 8 to fit 9", "fit 10 to fit 11", "fit 12 to fit 13"};
+        QTest::addRow("%s, not set", qPrintable(yap)) << int(Fault::Lost) << 0 << QStringList{} << "fit 2, first_fit first: experiment.linked_structures[Al2O3].scale";
+        QTest::addRow("%s, set for a later fit", qPrintable(yap)) << int(Fault::Elsewhere) << 0 << QStringList{"fit 1 to fit 4"} << "fit 2, first_fit first: experiment.linked_structures[Al2O3].scale";
+        QTest::addRow("%s, no last Undo", qPrintable(heidi)) << int(Fault::NoLastUndo) << 0 << all << "the last undo: missing";
+        QTest::addRow("%s, the last refused", qPrintable(heidi)) << int(Fault::None) << 12 << all.first(3) << QString();
+    }
+    void playbackSeesItsFaults() {
+        QFETCH(int, kind);
+        QFETCH(int, refuse);
+        QFETCH(QStringList, given);
+        QFETCH(QString, says);
+        const auto name = QString::fromUtf8(QTest::currentDataTag()).section(QStringLiteral(", "), 0, 0).toStdString();
+        auto live = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/" + name + "/project");
+        auto pattern = edi::snapshot_for_work(live);
+        edi::publish(live, edi::calculate(pattern, edi::work::CancelToken{}));
+        const auto screen = edi_test::play_staged_fit(live, {}, {static_cast<edi_test::StagedFitFault::Kind>(kind), refuse});
+        QCOMPARE(screen.report.status, std::string("completed"));
+        QStringList took;
+        for (const auto& line : screen.took) took << QString::fromStdString(line.substr(0, line.find(',')));
+        QCOMPARE(took, given);
+        if (says.isEmpty()) {
+            QVERIFY2(screen.unexplained.empty(), screen.unexplained.empty() ? "" : screen.unexplained.front().c_str());
+            QCOMPARE(screen.fits, refuse);
+        } else QVERIFY(std::ranges::any_of(screen.unexplained, [&](const auto& line) { return line.starts_with(says.toStdString()); }));
+    }
+
+    // Every click has its row in the report, the fit of the scales that the engine refuses included. Its result is no result:
+    // nothing is shown of it and the next fit begins where it was clicked.
+    void refusedScaleFitHasItsRow_data() {
+        QTest::addColumn<int>("which");  // of its fits of the scales
+        QTest::newRow("pd-neut-cwl_yap-spodi_3k") << 1;
+        // The scales alone before a dataset's second attempt, and before the last one's, after which no fit follows.
+        QTest::newRow("sc-neut-cwl_cosio-heidi") << 2;
+        QTest::newRow("sc-neut-cwl_cosio-heidi, the last fit") << 4;
+    }
+    void refusedScaleFitHasItsRow() {
+        QFETCH(int, which);
+        const auto name = QString::fromUtf8(QTest::currentDataTag()).section(QStringLiteral(", "), 0, 0).toStdString();
+        auto live = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/" + name + "/project");
+        edi::FitSequenceOptions options;
+        options.shown = true;
+        edi::FitSequenceRun run(live, options);
+        run.begin();
+        std::size_t clicks = 0;
+        std::optional<std::size_t> refused;
+        while (!run.finished()) {
+            const auto inputs = run.next_inputs();
+            QVERIFY(inputs);
+            const bool refuse = inputs->kind == "scales" && --which == 0;
+            edi::FitSequenceCallbacks callbacks;
+            if (refuse) callbacks.on_iteration = [](const edi::IterationRecord&) { throw std::runtime_error("refused here"); };
+            (void)run.run_fit(live, callbacks);
+            if (refuse) {
+                refused = clicks;
+                const auto clicked = inputs->project;
+                QVERIFY(!run.trial());
+                QVERIFY(run.rejected());
+                const auto back = run.returns();
+                QVERIFY2(back, "The Undo goes to the project it was clicked with");
+                QCOMPARE(edi_test::independent_values(const_cast<edi::Project&>(*back)), edi_test::independent_values(*clicked));
+                QCOMPARE(run.finished(), std::string(QTest::currentDataTag()).ends_with("the last fit"));
+            }
+            ++clicks;
+        }
+        QVERIFY2(refused, "The run has such a fit");
+        std::vector<edi::FitSequenceFit> fits;
+        for (const auto& stage : run.report().stages) fits.insert(fits.end(), stage.fits.begin(), stage.fits.end());
+        QCOMPARE(fits.size(), clicks);
+        QCOMPARE(fits[*refused].kind, std::string("scales"));
+        QVERIFY2(fits[*refused].reason.starts_with("engine_refusal"), fits[*refused].reason.c_str());
+        QVERIFY(!std::isfinite(fits[*refused].chi_square));
+        QCOMPARE(run.report().status, std::string("completed"));
+    }
+    // With every scale and the background held there is nothing to ask the phases with: the user's fit starts at once.
+    void heldScalesAskNothing() {
+        auto live = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_yap-spodi_3k/project");
+        for (const auto& entry : edi::parameter_entries(live))
+            if (entry.parameter) entry.parameter->free = entry.path == "structures[YAlO3].cell.length_a";
+        const auto screen = edi_test::play_staged_fit(live, {});
+        QCOMPARE(screen.report.status, std::string("completed"));
+        QVERIFY(screen.unexplained.empty());
+        QCOMPARE(screen.unseen, 0);
+        QVERIFY(screen.fits > 0);
+        for (const auto& stage : screen.report.stages)
+            for (const auto& fit : stage.fits) QVERIFY(fit.reason != "phase_scales" && fit.kind != "scales");
+        QCOMPARE(screen.report.parameters.size(), std::size_t(1));
+        QCOMPARE(screen.report.parameters.front().path, std::string("structures[YAlO3].cell.length_a"));
+    }
+
+    // The "not set" mark that setting a value takes away comes back with the value, however the sequence ends.
+    void shownStartComesBackWithItsMark() {
+        for (const bool finishing : {false, true}) {
+            QTemporaryDir project_dir;
+            QVERIFY(project_dir.isValid());
+            auto live = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+            live.path = project_dir.path().toStdString();
+            live.metadata.path = live.path;
+            edi::Parameter* term = nullptr;
+            for (const auto& entry : edi::parameter_entries(live)) {
+                if (!entry.parameter) continue;
+                entry.parameter->free = entry.path.ends_with(".scale");
+                if (entry.path.ends_with("broad_lorentz_y")) term = entry.parameter;
+            }
+            QVERIFY(term);
+            const double value = term->value.get();
+            term->placeholder = true;
+            QObject owner;
+            edi::work::Worker worker([&owner](edi::work::Delivery delivery) {
+                QMetaObject::invokeMethod(&owner, std::move(delivery), Qt::QueuedConnection);
+            });
+            std::optional<edi::FitReport> done;
+            edi::FitJob::Hooks hooks;
+            hooks.finished = [&done](const edi::FitReport& report) { done = report; };
+            edi::FitJob job(live, worker, hooks);
+            QVERIFY(job.begin_sequence({}));
+            QVERIFY(job.rebase_sequence({}, false));
+            bool ended = false;
+            QVERIFY(job.start_sequence_fit([&](const std::vector<edi::FitSequenceStageOutcome>&) { ended = true; }));
+            QTRY_VERIFY_WITH_TIMEOUT(ended, 120000);
+            QVERIFY2(job.show_sequence_stage(), "The fit's values are shown");
+            const auto owned = job.sequence_owned();
+            edi::Edit::values({{term, value + 0.25}}, &live)();
+            job.sequence_wrote(owned);
+            QVERIFY(!term->placeholder && term->value.get() == value + 0.25);
+            if (finishing) {
+                QVERIFY(job.finish_sequence());
+                job.cancel();
+                QTRY_VERIFY_WITH_TIMEOUT(done.has_value(), 120000);
+                QCOMPARE(present(done).status, edi::FitStatus::CANCELLED);
+            } else QVERIFY(job.abandon_sequence());
+            QCOMPARE(term->value.get(), value);
+            QVERIFY(term->placeholder);
+        }
+    }
+
     // A project without a background gets the one the standard fit estimates before its first shown fit, as rows of its
     // own, so each fit's values can be shown on it; without a result they leave again, all but an edited background.
     void shownBackgroundLeavesWithTheSequence() {
@@ -2196,6 +2842,256 @@ private slots:
         QCOMPARE(nuclear->value.get(), held);
         QVERIFY2(std::abs(magnetic->value.get() - follows) < 1e-12 * std::abs(follows), qPrintable(QString::number(magnetic->value.get())));
         QVERIFY(magnetic->dependence == edi::Dependence::Constrained && !magnetic->free.get());
+    }
+
+    void autofitReportsWhatTheMagneticMomentsDependOn_data() {
+        QTest::addColumn<QString>("choice");
+        for (const char* row : {"unticked", "held", "nuclear-alias", "ambiguous-parent", "shared-phase", "shared-held-in-both",
+                                "disabled-bank", "xray-bank", "unnamed-link", "tied", "user-constant", "fitted", "nuclear-only",
+                                "adoption-refused", "late-stop"})
+            QTest::newRow(row) << QString::fromLatin1(row);
+    }
+    void autofitReportsWhatTheMagneticMomentsDependOn() {
+        QFETCH(QString, choice);
+        const bool shared_held = choice == "shared-held-in-both";
+        const bool fit_other = choice == "shared-phase";
+        const bool ignored_bank = choice == "disabled-bank" || choice == "xray-bank";
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_ceb6-d20/project");
+        project.path = directory.path().toStdString();
+        project.metadata.path = project.path;
+        project.fitting_mode = "single";
+        project.minimizer_type = "crysta";
+        auto& d20 = project.experiment();
+        QVERIFY(d20.linked_structures.size() == 2 && project.structures.size() == 2);
+        QCOMPARE(std::string(d20.linked_structures[0]->structure_id.value()), std::string("ceb6"));
+        QCOMPARE(std::string(d20.linked_structures[1]->structure_id.value()), std::string("ceb6_55_360"));
+        auto nuclear = project.structures.front();
+        auto magnetic = project.structures.back();
+        QCOMPARE(std::string(nuclear->name.value()), std::string("ceb6"));
+        QCOMPARE(std::string(magnetic->name.value()), std::string("ceb6_55_360"));
+        nuclear->scattering_lengths_fm = std::map<std::string, double>{{"Ce", 4.84}, {"B", 6.65}};
+        d20.linked_structures[0]->enabled = true;
+        auto& nuclear_scale = d20.linked_structures[0]->scale;
+        const auto magnetic_link = d20.linked_structures[1];
+        auto& magnetic_scale = magnetic_link->scale;
+        constexpr double nuclear_truth = 6.0;
+        const double ratio = edi::detail::cell_volume(*nuclear) / edi::detail::cell_volume(*magnetic);
+        const double factor = ratio * ratio;
+        nuclear_scale.value = nuclear_truth;
+        if (choice == "tied") magnetic_scale.value = nuclear_truth * factor;
+        const double entered_magnetic_scale = magnetic_scale.value.get();
+        if (choice == "ambiguous-parent") {
+            auto alternative = std::make_shared<edi::Structure>(*nuclear);
+            alternative->name = "another_ceb6";
+            project.structures.push_back(alternative);
+            auto link = std::make_shared<edi::LinkedStructure>(*d20.linked_structures[0]);
+            link->structure_id = "another_ceb6";
+            link->scale.value = 0.6;
+            d20.linked_structures.push_back(link);
+        } else if (choice == "nuclear-only") {
+            d20.linked_structures.erase_at(1);
+            project.structures.erase_at(1);
+        } else if (choice == "unnamed-link") {
+            d20.linked_structures.erase_at(0);
+            project.structures.erase_at(0);
+            magnetic_link->structure_id = "";
+            QVERIFY(magnetic_link->structure_id.value().empty());
+        }
+        std::shared_ptr<edi::BraggPdExperiment> other;
+        if (fit_other || shared_held || ignored_bank) {
+            other = std::make_shared<edi::BraggPdExperiment>(d20);
+            other->name = "other_bank";
+            if (choice == "disabled-bank") other->linked_structures[1]->enabled = false;
+            if (choice == "xray-bank") other->experiment_type.radiation_probe = edi::RadiationProbeEnum::XRAY;
+            project.experiments.push_back(other);
+            project.fitting_mode = "joint";
+        }
+
+        // A closed pattern fixes the reference for the ordinary Fit and the sequence. Small scatter gives the
+        // selected background and scale directions a finite covariance without making them hard to resolve.
+        project.calculate();
+        for (const auto& bank : project.experiments) {
+            auto& data = present(bank->data);
+            auto measured = data.intensity_meas.get();
+            const auto& calculated = data.intensity_calc.values();
+            QCOMPARE(measured.size(), calculated.size());
+            for (std::size_t i = 0; i < measured.size(); ++i)
+                if (std::isfinite(calculated[i])) measured[i] = calculated[i] + 0.015 * (static_cast<int>(i % 7) - 3);
+            data.intensity_meas = measured;
+        }
+        auto& background = d20.background[7]->intensity;
+        background.value = background.value.get() + 0.4;
+        if (choice == "nuclear-alias" || choice == "tied") nuclear_scale.value = 0.87 * nuclear_truth;
+        if (choice == "tied") magnetic_scale.value = nuclear_scale.value.get() * factor;
+        if (choice == "fitted") magnetic_scale.value = 0.8 * entered_magnetic_scale;
+        if (fit_other) other->linked_structures[1]->scale.value = 0.8 * entered_magnetic_scale;
+
+        std::map<const edi::Parameter*, std::string> paths;
+        for (const auto& entry : edi::parameter_entries(project))
+            if (entry.parameter) {
+                entry.parameter->free = false;
+                paths.emplace(entry.parameter, entry.path);
+            }
+        using edi::assistant::detail::prepare_relation_append;
+        if (choice == "nuclear-alias" || choice == "fitted" || fit_other) {
+            auto& aliased = fit_other ? other->linked_structures[0]->scale : nuclear_scale;
+            prepare_relation_append(project, {{"nuclear_scale", paths.at(&aliased)}}, {})();
+        }
+        if (choice == "user-constant") {
+            prepare_relation_append(project, {{"user_scale", paths.at(&magnetic_scale)}},
+                                    {{"fixed_magnetic_scale", "user_scale = " + edi::detail::relation_number(entered_magnetic_scale), true}})();
+            edi::complete_relations(project);
+            QCOMPARE(magnetic_scale.dependence, edi::Dependence::Constrained);
+        }
+        edi::FitSequenceOptions options;
+        options.subset = {paths.at(&background)};
+        if (choice == "nuclear-alias" || choice == "tied") options.subset.push_back(paths.at(&nuclear_scale));
+        if (choice == "held" || choice == "tied" || choice == "fitted") options.subset.push_back(paths.at(&magnetic_scale));
+        if (choice == "held") options.fixed = {paths.at(&magnetic_scale)};
+        if (fit_other) options.subset.push_back(paths.at(&other->linked_structures[1]->scale));
+        for (const auto& entry : edi::parameter_entries(project))
+            if (entry.parameter)
+                entry.parameter->free = std::ranges::find(options.subset, entry.path) != options.subset.end() &&
+                                        std::ranges::find(options.fixed, entry.path) == options.fixed.end();
+
+        const auto scale_warnings = [](const edi::FitSequenceReport& report) {
+            std::vector<std::string> warnings;
+            std::ranges::copy_if(report.hints, std::back_inserter(warnings),
+                                 [](const auto& note) { return note.find("moments depend on") != std::string::npos; });
+            return warnings;
+        };
+        if (choice == "adoption-refused") {
+            // A live edit after a fit was kept makes the final image fail validation, after its report was assembled.
+            std::optional<decltype(edi::project_edi_files(project))> after_edit;
+            edi::FitSequenceCallbacks callbacks;
+            callbacks.on_stage = [&](const edi::FitSequenceStageOutcome& stage) {
+                if (after_edit || (stage.status != "accepted" && stage.status != "reduced")) return;
+                d20.name = "renamed_after_fit";
+                after_edit = edi::project_edi_files(project);
+            };
+            const auto report = edi::run_fit_sequence(project, options, callbacks);
+            QVERIFY(after_edit.has_value());
+            QCOMPARE(report.status, std::string("refused"));
+            QCOMPARE(report.reason, std::string("internal_error: The fitted experiments do not match"));
+            QVERIFY(report.project_restored && !report.result);
+            QCOMPARE(edi::project_edi_files(project), *after_edit);
+            const auto warnings = scale_warnings(report);
+            QCOMPARE(warnings.size(), std::size_t{1});
+            QVERIFY(warnings.front().find("ceb6_55_360") != std::string::npos);
+            QCOMPARE(report.scale_warnings, warnings);
+            return;
+        }
+        if (choice == "late-stop") {
+            auto reference = project;
+            const auto completed = edi::run_fit_sequence(reference, options);
+            QCOMPARE(completed.status, std::string("completed"));
+            QVERIFY(completed.result);
+            QCOMPARE(scale_warnings(completed).size(), std::size_t{1});
+
+            const auto before = edi::project_edi_files(project);
+            QObject owner;
+            std::atomic<bool> worker_ended = false, delivery_held = false;
+            edi::work::Delivery final_delivery;
+            edi::work::Seams seams;
+            seams.trace = [&](const edi::work::Event& event) {
+                if (event.kind == edi::work::EventKind::Finished) worker_ended = true;
+            };
+            edi::work::Worker worker([&](edi::work::Delivery delivery) {
+                if (worker_ended.exchange(false)) {
+                    final_delivery = std::move(delivery);
+                    delivery_held = true;
+                } else {
+                    QMetaObject::invokeMethod(&owner, std::move(delivery), Qt::QueuedConnection);
+                }
+            }, seams);
+            std::optional<edi::FitReport> done;
+            edi::FitJob::Hooks hooks;
+            hooks.finished = [&](const edi::FitReport& report) { done = report; };
+            edi::FitJob job(project, worker, std::move(hooks));
+            QVERIFY(job.start_sequence(options));
+            QTRY_VERIFY_WITH_TIMEOUT(delivery_held.load(), 15000);
+            QVERIFY(job.running() && !done.has_value());
+            job.cancel();
+            std::exchange(final_delivery, {})();
+            QVERIFY(done && done->sequence);
+            QCOMPARE(done->status, edi::FitStatus::CANCELLED);
+            QCOMPARE(done->sequence->status, std::string("cancelled"));
+            QVERIFY(done->sequence->project_restored && !done->result && !done->sequence->result);
+            QCOMPARE(edi::project_edi_files(project), before);
+            QVERIFY(scale_warnings(*done->sequence).empty());
+            QVERIFY(done->sequence->scale_warnings.empty());
+            return;
+        }
+
+        // Plain Fit has no sequence warnings. Give it the same free directions and the same physical tie (only
+        // in the tie control), then compare the start figures and the adopted model and relation declarations.
+        auto reference = project;
+        const std::string leader_id = "scale_d20_ceb6";
+        const std::string follower_id = "scale_d20_ceb6_55_360";
+        if (choice == "tied") {
+            const auto expression = follower_id + " = " + leader_id + " * " + edi::detail::relation_number(factor);
+            prepare_relation_append(reference, {{leader_id, paths.at(&nuclear_scale)}, {follower_id, paths.at(&magnetic_scale)}},
+                                    {{follower_id, expression, true}})();
+            edi::complete_relations(reference);
+            reference.experiment().linked_structures[1]->scale.free = false;
+        }
+        const auto ordinary = other ? reference.fit_joint() : reference.fit();
+        QCOMPARE(ordinary.status, edi::FitStatus::DONE);
+        const auto report = edi::run_fit_sequence(project, options);
+        QVERIFY2(report.status == "completed" && report.result && !report.project_restored, (report.status + ": " + report.reason).c_str());
+        QCOMPARE(report.n_points, ordinary.n_points_fitted);
+        QCOMPARE(report.n_free, static_cast<std::size_t>(reference.fit_result.n_free_parameters));
+        const auto same_value = [](double actual, double expected) {
+            if (!std::isfinite(actual) || !std::isfinite(expected))
+                return actual == expected || (std::isnan(actual) && std::isnan(expected));
+            return std::abs(actual - expected) <= 1e-8 * std::max(1.0, std::abs(expected));
+        };
+        QVERIFY2(std::isfinite(report.reduced_chi_square_start) &&
+                 same_value(report.reduced_chi_square_start, ordinary.pre_fit.reduced_chi_square),
+                 "Adding the magnetic warning must preserve the opening chi-square");
+        QCOMPARE(report.parameters.size(), ordinary.start.size());
+        for (const auto& row : report.parameters) {
+            QVERIFY(ordinary.start.contains(row.path) && ordinary.values.contains(row.path));
+            QVERIFY2(same_value(row.start, ordinary.start.at(row.path)), row.path.c_str());
+            QVERIFY2(same_value(row.value, ordinary.values.at(row.path)), row.path.c_str());
+        }
+        std::map<std::string, double> expected_values;
+        for (const auto& entry : edi::parameter_entries(reference))
+            if (entry.parameter) expected_values.emplace(entry.path, entry.parameter->value.get());
+        for (const auto& entry : edi::parameter_entries(project))
+            if (entry.parameter) QVERIFY2(same_value(entry.parameter->value.get(), expected_values.at(entry.path)), entry.path.c_str());
+        QCOMPARE(project.aliases.size(), reference.aliases.size());
+        for (std::size_t i = 0; i < project.aliases.size(); ++i) {
+            QCOMPARE(project.aliases[i]->id.value(), reference.aliases[i]->id.value());
+            QCOMPARE(project.aliases[i]->parameter_unique_name.value(), reference.aliases[i]->parameter_unique_name.value());
+        }
+        QCOMPARE(project.constraints.size(), reference.constraints.size());
+        QCOMPARE(report.relations.size(), reference.constraints.size());
+        for (std::size_t i = 0; i < reference.constraints.size(); ++i) {
+            const auto& wanted = *reference.constraints[i];
+            QCOMPARE(project.constraints[i]->id.value(), wanted.id.value());
+            QCOMPARE(project.constraints[i]->expression.value(), wanted.expression.value());
+            QCOMPARE(project.constraints[i]->enabled.get(), wanted.enabled.get());
+            QCOMPARE(report.relations[i].id, std::string(wanted.id.value()));
+            QCOMPARE(report.relations[i].expression, std::string(wanted.expression.value()));
+            QCOMPARE(report.relations[i].enabled, wanted.enabled.get());
+        }
+        QCOMPARE(report.relations_added.size(), choice == "tied" ? std::size_t{1} : std::size_t{0});
+        const auto warnings = scale_warnings(report);
+        QCOMPARE(report.scale_warnings, warnings);
+        const bool held = choice != "tied" && choice != "fitted" && choice != "nuclear-only" && choice != "user-constant";
+        QCOMPARE(warnings.size(), held ? std::size_t{1} : std::size_t{0});
+        if (held) {
+            QCOMPARE(magnetic_scale.value.get(), entered_magnetic_scale);
+            const auto& warning = warnings.front();
+            QVERIFY(warning.find("ceb6_55_360") != std::string::npos);
+            if (other) {
+                QCOMPARE(warning.find("d20") != std::string::npos, !ignored_bank);
+                QCOMPARE(warning.find("other_bank") != std::string::npos, shared_held);
+            }
+        }
     }
 
     // A fit undone for a parameter a physical check names runs again with it held, and the report keeps it held. Every
@@ -3610,6 +4506,180 @@ private slots:
         QVERIFY(reflections->property("readOnly").toBool());
         QVERIFY(barFades(reflections));
     }
+    // A table the app makes reserves each parameter's column for a full value with its uncertainty, by its kind: the values
+    // of a fit and an edit move no column and none is cut. Where the room is too little a value is drawn smaller, whole.
+    void generatedTableReservesValuesWithUncertainty() {
+        QTemporaryDir folder;
+        const QString project = folder.filePath("project");
+        std::filesystem::copy(std::filesystem::path(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project"),
+                              std::filesystem::path(project.toStdString()), std::filesystem::copy_options::recursive);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        window->resize(1300, 850);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        const auto shown = [window](const QString& name) -> QQuickItem* {
+            QQuickItem* found = nullptr;
+            std::function<void(QQuickItem*)> walk = [&](QQuickItem* parent) {
+                for (QQuickItem* child : parent->childItems()) {
+                    const QPointF at = child->mapToScene(QPointF());
+                    if (child->isVisible() && at.x() >= 0 && at.x() < window->width() && child->objectName() == name) found = child;
+                    walk(child);
+                }
+            };
+            walk(window->contentItem());
+            return found;
+        };
+        const auto click = [window](QQuickItem* item) {
+            QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
+        };
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(project)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 30000);
+        QQuickItem* item = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(take(item, shown("appBar.tab.experiment")) && item->isEnabled(), 20000);
+        click(item);
+        QTRY_VERIFY_WITH_TIMEOUT(shown("group.experiments"), 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(take(item, shown("sideBar.tab.extras")) && item->isEnabled(), 20000);
+        click(item);
+        QTRY_VERIFY_WITH_TIMEOUT(take(item, shown("group.special_reflection")), 20000);
+        QVERIFY(item->setProperty("collapsed", false));
+        QQuickItem* table = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(take(table, shown("generated.special_reflection.list")) && table->property("count").toInt() == 4 &&
+                                 table->property("drawn").toBool(), 20000);
+        const auto cell = [&](const char* name, int row) { return shown(QStringLiteral("generated.special_reflection.%1.%2").arg(QLatin1String(name)).arg(row)); };
+        const QStringList names{"broad_gauss_sigma_0", "broad_lorentz_gamma_0", "calib_d_to_tof_offset"};
+        const auto texts = [&] {
+            QStringList all;
+            for (int row = 0; row < 4; ++row)
+                for (const QString& name : names)
+                    if (QQuickItem* one = cell(name.toLatin1().constData(), row)) all.append(one->property("shown").toString());
+            return all;
+        };
+        const auto widths = [&] {
+            QList<double> all;
+            for (const QVariant& width : table->property("columnWidths").value<QJSValue>().toVariant().toList()) all.append(width.toDouble());
+            return all;
+        };
+        const auto cut = [&] {
+            QStringList all;
+            for (int row = 0; row < 4; ++row)
+                for (const QString& name : names) {
+                    QQuickItem* one = cell(name.toLatin1().constData(), row);
+                    if (one == nullptr) continue;
+                    const double room = one->width() - one->property("leftPadding").toDouble() - one->property("rightPadding").toDouble();
+                    if (one->property("cut").toBool() || one->property("contentWidth").toDouble() > room + 0.6)
+                        all.append(QStringLiteral("%1 %2: %3 in %4").arg(name).arg(row).arg(one->property("text").toString()).arg(room));
+                }
+            return all;
+        };
+        // A free value shows its number alone, bold and green, and stays free when another is typed.
+        QQuickItem* free = cell("broad_gauss_sigma_0", 0);
+        QCOMPARE(texts().value(0), QStringLiteral("-11201"));
+        QCOMPARE(texts().value(6), QStringLiteral("-3774.98"));
+        QVERIFY(free->property("font").value<QFont>().bold());
+        QVERIFY(!cell("index_h", 0)->property("font").value<QFont>().bold());
+        QVERIFY(free->property("color").value<QColor>() != cell("index_h", 0)->property("color").value<QColor>());
+        QCOMPARE(free->property("horizontalAlignment").toInt(), int(Qt::AlignRight));
+        free->forceActiveFocus(Qt::MouseFocusReason);
+        QVERIFY(QMetaObject::invokeMethod(free, "selectAll"));
+        for (const char key : {'-', '1', '1', '2', '0', '0'}) QTest::keyClick(window, key);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY_WITH_TIMEOUT(session->project() && session->project()->currentExperiment() &&
+                                 session->project()->currentExperiment()->text()->inputText().contains("-11200() 546.053()"), 20000);
+        QTRY_COMPARE_WITH_TIMEOUT(texts().value(0), QStringLiteral("-11200"), 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(session->project()->readyForEdit(), 30000);
+        const QList<double> before = widths();
+        const auto kinds = table->property("columnKinds").toList();
+        QCOMPARE(kinds.mid(5), (QVariantList{"bracketed", "bracketed", "bracketed"}));
+        // The same width for one kind, but for the last column, which may hold the table's spare.
+        QCOMPARE(before.at(5), before.at(6));
+        QVERIFY2(cut().isEmpty(), qPrintable(cut().join("; ")));
+        // The values of the owner's fit.
+        auto* block = session->project()->currentExperiment()->text();
+        QString text = block->inputText();
+        text.replace(QStringLiteral("-11200() 546.053() 406.912()"), QStringLiteral("-18000(5100) 9300(1600) -3700(1500)"));
+        QVERIFY(text.contains("-18000(5100)"));
+        QCOMPARE(session->project()->applyText(block->file(), block->withOutputs(text)), QString());
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 30000);
+        QTRY_COMPARE_WITH_TIMEOUT(texts().value(0), QStringLiteral("-18000(5100)"), 20000);
+        QCOMPARE(texts().value(1), QStringLiteral("9300(1600)"));
+        QCOMPARE(texts().value(2), QStringLiteral("-3700(1500)"));
+        QTRY_VERIFY2(cut().isEmpty(), qPrintable(cut().join("; ")));
+        QCOMPARE(widths(), before);
+        const int size = cell("broad_gauss_sigma_0", 0)->property("font").value<QFont>().pixelSize();
+        // Edited, each is bold with a caret after it.
+        for (const QString& name : names) {
+            QQuickItem* one = cell(name.toLatin1().constData(), 0);
+            QVERIFY(one);
+            // A new row's cells take their column's side with the table's next measure.
+            QTRY_COMPARE(one->property("horizontalAlignment").toInt(), int(Qt::AlignRight));
+            one->forceActiveFocus();
+            QTRY_VERIFY(one->hasActiveFocus());
+            QTest::qWait(50);
+            QTRY_VERIFY2(cut().isEmpty(), qPrintable(cut().join("; ")));
+            QCOMPARE(widths(), before);
+        }
+        cell("calib_d_to_tof_offset", 0)->setFocus(false);
+        // A table with too little room: each number in the first of its forms that fits, in the same font, the whole of it
+        // in the cell while it is edited and none on hover, as a click shows it. A power of ten is a form only where it is narrower: -1.8×10⁴ is not.
+        std::map<int, QStringList> forms{{0, {"-18000(5100)", "-18000"}},
+                                         {1, {"9300(1600)", "9300"}},
+                                         {2, {"-3700(1500)", "-3700"}},
+                                         {6, {"-3774.98", "-3775.0", "-3775"}}};
+        const auto wrong = [&] {
+            QStringList all;
+            for (const auto& [at, written] : forms) {
+                QQuickItem* one = cell(names.at(at % 3).toLatin1().constData(), at / 3);
+                if (one == nullptr) return QStringList{"no cell"};
+                const QFontMetricsF metrics(one->property("font").value<QFont>());
+                const double room = one->width() - one->property("leftPadding").toDouble() - one->property("rightPadding").toDouble();
+                const auto fits = std::ranges::find_if(written, [&](const QString& form) { return metrics.horizontalAdvance(form) <= room + 0.01; });
+                const QString due = fits != written.end() ? *fits : written.last();
+                const bool shorter = due != written.first();
+                if (one->property("text").toString() != due || one->property("font").value<QFont>().pixelSize() != size ||
+                    one->property("fullText").toString() != written.first() ||
+                    (shorter && !one->property("shortened").toBool()) || one->property("fullTextOnHover").toBool())
+                    all.append(QStringLiteral("%1 for %2 in %3").arg(one->property("text").toString(), due).arg(room));
+            }
+            return all;
+        };
+        QSet<QString> met;
+        const auto narrowed = [&](std::initializer_list<int> sizes) {
+            for (const int width : sizes) {
+                const QList<double> last = widths();
+                table->setWidth(width);
+                QTRY_VERIFY_WITH_TIMEOUT(widths() != last, 5000);
+                QTRY_VERIFY2_WITH_TIMEOUT(wrong().isEmpty(), qPrintable(QStringLiteral("%1: %2").arg(width).arg(wrong().join("; "))), 5000);
+                for (const int at : {0, 2, 6}) met.insert(texts().value(at));
+            }
+        };
+        narrowed({520, 470, 430, 390, 350, 300});
+        if (QTest::currentTestFailed()) return;
+        QVERIFY2(met.contains("-18000") && met.contains("-3775"), qPrintable(QStringList(met.values()).join(", ")));
+        QQuickItem* narrow = cell("broad_gauss_sigma_0", 0);
+        narrow->forceActiveFocus();
+        QTRY_COMPARE(narrow->property("text").toString(), QStringLiteral("-18000(5100)"));
+        QCOMPARE(narrow->property("font").value<QFont>().pixelSize(), size);
+        narrow->setFocus(false);
+        QTRY_VERIFY2(wrong().isEmpty(), qPrintable(wrong().join("; ")));
+        // A small number, whose power of ten is narrower than its digits.
+        text = block->inputText();
+        text.replace(QStringLiteral("-3700(1500)"), QStringLiteral("0.00000012367(67)"));
+        QVERIFY(text.contains("0.00000012367(67)"));
+        QCOMPARE(session->project()->applyText(block->file(), block->withOutputs(text)), QString());
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 30000);
+        QTRY_COMPARE_WITH_TIMEOUT(cell("calib_d_to_tof_offset", 0)->property("fullText").toString(), QStringLiteral("0.00000012367(67)"), 20000);
+        forms[2] = {"0.00000012367(67)", "0.00000012367", "0.0000001237", "0.000000124", "0.00000012", "1.2×10⁻⁷"};
+        narrowed({350, 430, 520});
+        if (QTest::currentTestFailed()) return;
+        QVERIFY2(met.contains("1.2×10⁻⁷"), qPrintable(QStringList(met.values()).join(", ")));
+    }
     // Every edit Undo cannot take back shows its question on screen, from the controls that start it: each line of the
     // Replace measured data menu, an experiment's minus button, and any other asker of the project.
     // No answer changes nothing; Yes goes on to the chooser the line opens.
@@ -3665,6 +4735,7 @@ private slots:
         for (QObject* child : group->findChildren<QObject*>())
             if (child->property("families").isValid() && child->property("intent").isValid()) files = child;
         QVERIFY(files);
+        const auto no_experiment = QVariant::fromValue<edi_app::ExperimentViewModel*>(nullptr);
 
         // The menu's lines, as the experiment's data cell opens it to replace its one dataset.
         const auto openMenu = [&]() -> QObject* {
@@ -3701,7 +4772,7 @@ private slots:
         for (const QString& name : std::as_const(lines)) {
             // Declined first: the data stay and no chooser opens.
             for (const bool yes : {false, true}) {
-                QVERIFY(files->setProperty("experiment", QVariant::fromValue<QObject*>(nullptr)));
+                QVERIFY(files->setProperty("experiment", no_experiment));
                 QVERIFY2(openMenu(), qPrintable(name));
                 QQuickItem* line = nullptr;
                 QTRY_VERIFY2(take(line, shown(name)), qPrintable(name));
@@ -3737,9 +4808,9 @@ private slots:
                         QVERIFY2(!folder(), qPrintable(name));
                     }
                 } else {
-                    QTRY_COMPARE(files->property("experiment").value<QObject*>() != nullptr, yes);
+                    QTRY_COMPARE(files->property("experiment").value<edi_app::ExperimentViewModel*>() != nullptr, yes);
                     if (yes) QVERIFY(QMetaObject::invokeMethod(files, "reject"));
-                    QVERIFY(files->setProperty("experiment", QVariant::fromValue<QObject*>(nullptr)));
+                    QVERIFY(files->setProperty("experiment", no_experiment));
                 }
                 QCOMPARE(measured(), before);
             }
@@ -5960,6 +7031,39 @@ private slots:
         QVERIFY(project->carriedBytesDiffer(receipt, stage, {}, true).contains(QStringLiteral("run.h5 changed")));
     }
 
+    // A file the save wrote is known by either spelling of its accented name where the file system takes both for one
+    // file, as macOS does. Elsewhere they are two files, and the one the save did not write is refused.
+    void aWrittenFileIsKnownByItsAccentedName() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString source = root.filePath(QStringLiteral("run.h5"));
+        QVERIFY(QFile::copy(QStringLiteral(EDI_SOURCE_DIR "/app/tests/fixtures/series_3_patterns.h5"), source));
+        edi_app::Session session(nullptr);
+        QCOMPARE(openWithSeries(session, source, false), QString());
+        const QString saved = root.filePath(QStringLiteral("saved"));
+        QVERIFY2(session.saveAs(QUrl::fromLocalFile(saved)), qPrintable(session.lastError()));
+        auto* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        const QString receipt = project->linkedInputsKey(true);
+        const QString stage = root.filePath(QStringLiteral("stage"));
+        QCOMPARE(project->copyFolderAs(saved, stage), QString());
+        const QString name = QStringLiteral("scans/new/s\u00e9ries 1.h5");
+        QVERIFY(QDir(stage).mkpath(QStringLiteral("scans/new")) && QFile::copy(source, stage + u'/' + name));
+        const QString refusal = QStringLiteral("was not in the project when the save was planned");
+        QVERIFY(project->carriedBytesDiffer(receipt, stage, {}, true).contains(refusal));
+        QCOMPARE(project->carriedBytesDiffer(receipt, stage, {name}, true), QString());
+        const QString resolved = name.normalized(QString::NormalizationForm_D);
+        QVERIFY(resolved != name);
+#if defined(__APPLE__)
+        QCOMPARE(project->carriedBytesDiffer(receipt, stage, {resolved}, true), QString());
+#else
+        QVERIFY(project->carriedBytesDiffer(receipt, stage, {resolved}, true).contains(refusal));
+        QVERIFY(QFile::copy(source, stage + u'/' + resolved));
+        QVERIFY(project->carriedBytesDiffer(receipt, stage, {resolved}, true).contains(refusal));
+        QCOMPARE(project->carriedBytesDiffer(receipt, stage, {name, resolved}, true), QString());
+#endif
+    }
+
     // Rewrites one byte of `path` with the same size and puts its modification time back: only the change time moves.
     static bool rewriteKeepingTime(const QString& path) {
         QFile file(path);
@@ -7474,6 +8578,321 @@ private slots:
         log("after the second fit");
         QCOMPARE(fit->outcome(), QStringLiteral("success"));
         QCOMPARE(shownB, shownA);
+    }
+    // The Text tab applies its text by a button of the application bar's Save icon, as high as Show beside it.
+    void textTabButtonIsTheSaveIcon() {
+        QTemporaryDir folder;
+        const QString project = folder.filePath("project");
+        std::filesystem::copy(std::filesystem::path(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project"),
+                              std::filesystem::path(project.toStdString()), std::filesystem::copy_options::recursive);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        window->resize(1300, 850);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        const auto shown = [window](const QString& name) -> QQuickItem* {
+            QQuickItem* found = nullptr;
+            std::function<void(QQuickItem*)> walk = [&](QQuickItem* parent) {
+                for (QQuickItem* child : parent->childItems()) {
+                    const QPointF at = child->mapToScene(QPointF());
+                    if (child->isVisible() && at.x() >= 0 && at.x() < window->width() && child->objectName() == name) found = child;
+                    walk(child);
+                }
+            };
+            walk(window->contentItem());
+            return found;
+        };
+        const auto click = [window](QQuickItem* item) {
+            QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
+        };
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(project)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 30000);
+        QQuickItem* item = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(take(item, shown("appBar.tab.structure")) && item->isEnabled(), 20000);
+        click(item);
+        QTRY_VERIFY_WITH_TIMEOUT(take(item, shown("sideBar.tab.text")) && item->isEnabled(), 20000);
+        click(item);
+        QQuickItem* apply = nullptr;
+        QQuickItem* show = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(take(apply, shown("text.apply")) && take(show, shown("text.show")) && show->height() > 0, 20000);
+        // Square, and exactly as high as the selector it stands beside, on its line.
+        QCOMPARE(apply->height(), show->height());
+        QCOMPARE(apply->width(), apply->height());
+        QCOMPARE(apply->mapToScene(QPointF()).y(), show->mapToScene(QPointF()).y());
+        QCOMPARE(apply->property("fontIcon").toString(), QStringLiteral("ed:save"));
+        QVERIFY(apply->property("toolTip").toString().contains(QStringLiteral("not saved to disk")));
+        QVERIFY(!apply->isEnabled());
+        // The icon's colour tells the two states apart, as Save's does.
+        QQuickItem* icon = nullptr;
+        for (QQuickItem* child : apply->childItems())
+            if (child->property("resolvedIcon").isValid()) icon = child;
+        QVERIFY(icon);
+        const QColor unchanged = icon->property("color").value<QColor>();
+        QQuickItem* view = shown("text.view");
+        QVERIFY(view);
+        view->forceActiveFocus(Qt::MouseFocusReason);
+        QTest::keyClick(window, Qt::Key_Space);
+        QTRY_VERIFY(apply->isEnabled());
+        QTRY_VERIFY(icon->property("color").value<QColor>() != unchanged);
+    }
+
+    // The relation of an import is written in its shortest form, and gives every parameter its value and its factor.
+    void importedRelationsAreShort() {
+        struct Case { double follower, leader, factor; const char* text; };
+        const std::vector<Case> cases{
+            {1.2171, 1.2171, 1., "a_1 = a_0"},
+            {-0.3, 0.3, -1., "a_1 = -a_0"},
+            {0.6, 0.3, 2., "a_1 = 2 * a_0"},
+            {0.3, 0.1, 3., "a_1 = 3 * a_0"},  // 3 * 0.1 is not 0.3 in the last digit of a double
+            {0.95, 0.05, -1., "a_1 = 1 - a_0"},
+            {0.58, 0.24, 2., "a_1 = 2 * a_0 + 0.1"},
+            {0.1, 0.25, 1., "a_1 = a_0 - 0.15"},
+            {0.5, 0.1, 1. / 3., "a_1 = 0.5 + 0.3333333333333333 * (a_0 - 0.1)"},
+            {0.25, 0., 0.5, "a_1 = 0.5 * a_0 + 0.25"},
+            {0.1418400433, 0.14184, 1., "a_1 = a_0 + 4.33e-08"},
+            {0., 0., 1., "a_1 = a_0"},
+        };
+        for (const Case& one : cases) {
+            edi::Project project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project",
+                                                     edi::WarningSink([](const std::string&) {}));
+            project.aliases.clear();
+            project.constraints.clear();
+            edi::Parameter* leader = nullptr;
+            edi::Parameter* follower = nullptr;
+            for (const edi::NamedSlot& slot : edi::named_slots(project)) {
+                if (slot.unique_name.ends_with(".background.1.intensity")) leader = slot.parameter;
+                if (slot.unique_name.ends_with(".background.2.intensity")) follower = slot.parameter;
+            }
+            QVERIFY(leader != nullptr && follower != nullptr);
+            leader->value = one.leader;
+            follower->value = one.follower;
+            edi::detail::add_shared_shift_relations(project, {{"a", {{leader, 1., "a"}, {follower, one.factor, "b"}}}},
+                                                    [](const std::string& path) { throw std::invalid_argument(path); });
+            QCOMPARE(project.constraints.size(), std::size_t(1));
+            QCOMPARE(QString::fromStdString(project.constraints[0]->expression.value()), QString::fromLatin1(one.text));
+            QVERIFY(edi::apply_relations(project));
+            QVERIFY(std::abs(follower->value.get() - one.follower) <= std::nextafter(std::abs(one.follower), 1e9) - std::abs(one.follower));
+            leader->value = one.leader + 0.125;
+            QVERIFY(edi::apply_relations(project));
+            QVERIFY(std::abs(follower->value.get() - one.follower - one.factor * 0.125) <= 1e-15);
+        }
+        QCOMPARE(edi::detail::relation_number(100000.), std::string("100000"));
+        QCOMPARE(edi::detail::relation_number(-3774.98), std::string("-3774.98"));
+        QCOMPARE(edi::detail::relation_number(1.5e-9), std::string("1.5e-09"));
+    }
+    // A short form stands only where its text gives the start within one unit in the last place, and it reads back the same.
+    void importedRelationsKeepTheStartToTheLastPlace() {
+        const auto stepped = [](double value, int steps) {
+            for (; steps != 0; steps += steps > 0 ? -1 : 1) value = std::nextafter(value, steps > 0 ? 1e300 : -1e300);
+            return value;
+        };
+        struct Case { double follower, first, first_factor, second, second_factor; const char* text; };
+        const std::vector<Case> cases{
+            {stepped(1.5, 1), -1.5, -1., 0., 0., "a_0 = -a_1"},
+            {stepped(1.5, -1), -1.5, -1., 0., 0., "a_0 = -a_1"},
+            {stepped(1.5, 2), -1.5, -1., 0., 0., "a_0 = 4e-16 - a_1"},
+            {stepped(1.5, -2), -1.5, -1., 0., 0., "a_0 = -a_1 - 4e-16"},
+            {stepped(1.5, 5), -1.5, -1., 0., 0., "a_0 = 1e-15 - a_1"},
+            {100., 1000.3, 1., 900.3, -1., "a_0 = a_1 - a_2"},
+            {0.1, 1000.3, 1., 1000.2, -1., nullptr},   // the terms nearly cancel: their sum is far from 0.1 in its last place
+            {0.1, 1000.2, -1., 1000.3, 1., nullptr},
+            {2.5e-7, 3123.7, -1. / 3., 1041.2333333333333, 1., nullptr},
+        };
+        for (const Case& one : cases) {
+            edi::Project project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project",
+                                                     edi::WarningSink([](const std::string&) {}));
+            project.aliases.clear();
+            project.constraints.clear();
+            const auto of = [](edi::Project& in, const char* row) {
+                for (const edi::NamedSlot& slot : edi::named_slots(in))
+                    if (slot.unique_name.ends_with(std::string(".background.") + row + ".intensity")) return slot.parameter;
+                throw std::invalid_argument("the example has no such background point");
+            };
+            edi::Parameter* follower = of(project, "1");
+            edi::Parameter* first = of(project, "2");
+            edi::Parameter* second = of(project, "3");
+            follower->value = one.follower;
+            first->value = one.first;
+            second->value = one.second;
+            std::vector<edi::detail::FollowedShift> shifts{{first, one.first_factor, "a_1", "b"}};
+            if (one.second_factor != 0.) shifts.push_back({second, one.second_factor, "a_2", "c"});
+            edi::detail::add_followed_shifts(project, follower, "a_0", "a", shifts,
+                                             [](const std::string& path) { throw std::invalid_argument(path); });
+            const std::string text = project.constraints[0]->expression.value();
+            if (one.text != nullptr) QCOMPARE(text, std::string(one.text));
+            const auto keeps_start = [&](const edi::Parameter& now) {
+                return now.value.get() >= stepped(one.follower, -1) && now.value.get() <= stepped(one.follower, 1);
+            };
+            QVERIFY(edi::apply_relations(project));
+            QVERIFY2(keeps_start(*follower), text.c_str());
+            // Saved and opened, the text and what it gives are the same.
+            QTemporaryDir folder;
+            edi::save_project(project, folder.path().toStdString() + "/saved");
+            edi::Project opened = edi::load_project(folder.path().toStdString() + "/saved", edi::WarningSink([](const std::string&) {}));
+            QCOMPARE(opened.constraints[0]->expression.value(), text);
+            of(opened, "2")->value = one.first;
+            of(opened, "3")->value = one.second;
+            QVERIFY(edi::apply_relations(opened));
+            QVERIFY2(keeps_start(*of(opened, "1")), text.c_str());
+            // Each leader alone moves the follower by its own factor, as far as numbers of this size tell.
+            const double near = 1e-15 * (std::abs(one.first) + std::abs(one.second) + 1.);
+            first->value = one.first + 0.125;
+            QVERIFY(edi::apply_relations(project));
+            QVERIFY2(std::abs(follower->value.get() - one.follower - one.first_factor * 0.125) <= near, text.c_str());
+            first->value = one.first;
+            second->value = one.second + 0.125;
+            QVERIFY(edi::apply_relations(project));
+            QVERIFY2(std::abs(follower->value.get() - one.follower - one.second_factor * 0.125) <= near, text.c_str());
+        }
+    }
+
+    // The aliases' lists share the one set of parameters and texts the group makes, in one pass over the project: no row
+    // goes through the project, when it is made, scrolled or used, so a long project's rows cost what a short one's do.
+    void aliasRowsShareTheirOptions() {
+        AliasPage page;
+        page.open("pd-neut-tof_ho2bacuo5-wish");
+        if (QTest::currentTestFailed()) return;
+        edi_app::ProjectViewModel* project = page.session->project();
+        const int before = project->name_lookups_for_test;
+        QVERIFY(page.shown("group.alias")->setProperty("collapsed", false));
+        QTRY_VERIFY_WITH_TIMEOUT(page.box(0) && page.box(1), 20000);
+        QTRY_COMPARE(page.shown("aliases.list")->property("count").toInt(), 28);
+        QCoreApplication::processEvents();
+        QCOMPARE(project->name_lookups_for_test - before, 1);
+        // Row 2 follows row 1 by a constraint: the list does not offer it, and its box names it all the same.
+        const QStringList names = project->analysis()->aliases()->parameterNames();
+        const QString leader = QStringLiteral("Ho2BaCuO5.atom_site.O3_1.adp_iso"), follower = QStringLiteral("Ho2BaCuO5.atom_site.O3_2.adp_iso");
+        QVERIFY(names.contains(leader) && !names.contains(follower));
+        QCOMPARE(project->analysis()->aliases()->listedNames().size(), names.size() + 16);  // the example's 16 constraints
+        for (const auto& [row, name] : {std::pair{0, leader}, std::pair{1, follower}}) {
+            QCOMPARE(page.box(row)->property("displayText").toString(), name);
+            QVERIFY(page.parameter(row));
+            QCOMPARE(page.parameter(row)->fullName(), name);
+            QCOMPARE(page.box(row)->property("currentIndex").toInt(), row == 0 ? int(names.indexOf(leader)) : -1);
+        }
+        // Every row, by scrolling down and up.
+        QQuickItem* moved = page.shown("aliases.list");
+        while (moved && !(moved->property("contentHeight").toDouble() > moved->height() + 30)) moved = moved->parentItem();
+        QVERIFY(moved);
+        std::set<int> seen;
+        const double most = moved->property("contentHeight").toDouble() - moved->height();
+        for (int step = 0; step <= 40; ++step) {
+            QVERIFY(moved->setProperty("contentY", most * (step <= 20 ? step : 40 - step) / 20));
+            QTest::qWait(5);
+            for (int row = 0; row < 28; ++row)
+                if (page.box(row) && page.parameter(row)) seen.insert(row);
+        }
+        QCOMPARE(int(seen.size()), 28);
+        QCOMPARE(project->name_lookups_for_test - before, 1);
+        // The open list is as wide as its longest entry, which is not cut; closed again, the box keeps nothing of it.
+        QTRY_VERIFY(page.box(1));
+        QQuickItem* box = page.box(1);
+        QVERIFY(box->property("searchField").value<QObject*>() == nullptr);
+        const double closed = box->property("optionWidth").toDouble();
+        QVERIFY(QMetaObject::invokeMethod(page.popup(box), "open"));
+        QTRY_VERIFY(page.popup(box)->property("opened").toBool());
+        QTRY_VERIFY(box->property("searchField").value<QQuickItem*>() && box->property("searchField").value<QQuickItem*>()->hasActiveFocus());
+        QVERIFY(box->property("optionWidth").toDouble() > closed);
+        const QString longest = QStringLiteral("wish_4_7.special_reflection.3.broad_gauss_sigma_0");
+        QVERIFY(names.contains(longest));
+        auto* list = page.popup(box)->property("contentItem").value<QQuickItem*>();
+        QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtIndex", Q_ARG(int, int(names.indexOf(longest))), Q_ARG(int, 1)));
+        QQuickItem* entry = nullptr;
+        QTRY_VERIFY(take(entry, page.entries(box)[int(names.indexOf(longest))]));
+        QCOMPARE(entry->property("name").toString(), longest);
+        QVERIFY(entry->property("text").toString().endsWith(" · " + longest));
+        QQuickItem* line = entry->property("contentItem").value<QQuickItem*>()->childItems().constFirst();
+        QVERIFY(line->property("fullWidth").toDouble() > 300);
+        QVERIFY2(line->property("fullWidth").toDouble() <= line->property("maximumWidth").toDouble(),
+                 qPrintable(QStringLiteral("%1 in %2").arg(line->property("fullWidth").toDouble()).arg(line->property("maximumWidth").toDouble())));
+        QVERIFY(QMetaObject::invokeMethod(page.popup(box), "close"));
+        QTRY_VERIFY(!page.popup(box)->property("visible").toBool());
+        QTRY_COMPARE(box->property("optionWidth").toDouble(), closed);
+        QCOMPARE(box->property("filter").toString(), QString());
+        QCOMPARE(project->name_lookups_for_test - before, 1);
+    }
+    // A choice in the list is the entry clicked, and parameters replaced by others of the same names, as by estimating
+    // the background again, are followed by the closed box, the search and an open list.
+    void aliasListFollowsReplacedParameters() {
+        AliasPage page;
+        page.open("pd-neut-cwl_lbco-hrpt");
+        if (QTest::currentTestFailed()) return;
+        edi_app::ProjectViewModel* project = page.session->project();
+        edi_app::AliasListModel* aliases = project->analysis()->aliases();
+        QVERIFY(project->estimateBackground());
+        QCOMPARE(aliases->append(), QString());
+        QVERIFY(page.shown("group.alias")->setProperty("collapsed", false));
+        QTRY_VERIFY_WITH_TIMEOUT(page.box(0) && page.box(2), 20000);
+        const auto parameter = [aliases](int row) { return aliases->get(row, QStringLiteral("parameter")).toString(); };
+        const QString point = QStringLiteral("hrpt.background.3.intensity"), oxygen = QStringLiteral("lbco.atom_site.O.adp_iso");
+        // Opens the row's list with `typed` in its search; the entries left, by name.
+        const auto search = [&page](int row, const QString& typed) {
+            QQuickItem* box = page.box(row);
+            QTest::mouseMove(page.window, QPoint(2, 2));  // an entry under the pointer takes the keyboard from the field
+            if (!page.popup(box)->property("opened").toBool()) QMetaObject::invokeMethod(page.popup(box), "open");
+            if (!QTest::qWaitFor([&] {
+                    auto* field = box->property("searchField").value<QQuickItem*>();
+                    return page.popup(box)->property("opened").toBool() && field && field->hasActiveFocus();
+                }))
+                return std::map<QString, QQuickItem*>();
+            for (const QChar& key : typed) QTest::keyClick(page.window, key.toLatin1());
+            QTest::qWait(100);
+            std::map<QString, QQuickItem*> left;
+            for (const auto& [index, entry] : page.entries(box)) left[entry->property("name").toString()] = entry;
+            return left;
+        };
+        for (const QString& chosen : {oxygen, point}) {
+            const auto left = search(2, chosen);
+            QVERIFY2(left.size() == 1 && left.contains(chosen), qPrintable(QStringLiteral("%1 entries for %2").arg(left.size()).arg(chosen)));
+            page.click(left.at(chosen));
+            QTRY_COMPARE(parameter(2), chosen);
+            QTRY_VERIFY(!page.popup(page.box(2))->property("visible").toBool());
+            QCOMPARE(page.box(2)->property("displayText").toString(), chosen);
+            QCOMPARE(page.parameter(2)->fullName(), chosen);
+        }
+        QCOMPARE(parameter(0), QStringLiteral("lbco.atom_site.La.adp_iso"));
+        QCOMPARE(parameter(1), QStringLiteral("lbco.atom_site.Ba.adp_iso"));
+        // Estimated again while the list is closed, then while it is open.
+        // A closed box has the width of its own text: the list's measuring ends with the list.
+        const auto own = [&page] {
+            const QFont font = page.box(2)->property("font").value<QFont>();
+            return std::ceil(QFontMetricsF(font).horizontalAdvance(page.box(2)->property("displayText").toString())) + font.pixelSize() * 3;
+        };
+        QTRY_COMPARE(page.box(2)->property("optionWidth").toDouble(), own());
+        for (const bool open : {false, true}) {
+            const QStringList names = aliases->parameterNames();
+            const QPointer<edi_app::ParameterItem> old = page.parameter(2);
+            QVERIFY(old);
+            if (open) QCOMPARE(search(2, point).size(), std::size_t(1));
+            const int before = project->name_lookups_for_test;
+            QVERIFY(project->estimateBackground());
+            QTRY_VERIFY(old.isNull());
+            QCOMPARE(aliases->parameterNames(), names);
+            QVERIFY2(project->name_lookups_for_test - before <= 1, qPrintable(QString::number(project->name_lookups_for_test - before)));
+            if (!open) {
+                QTest::qWait(50);
+                QCOMPARE(page.box(2)->property("optionWidth").toDouble(), own());
+            }
+            edi_app::ParameterItem* present = project->parameterNamed(point);
+            QVERIFY(present);
+            QTRY_VERIFY(page.box(2));
+            QCOMPARE(page.box(2)->property("displayText").toString(), point);
+            QCOMPARE(page.parameter(2), present);
+            QCOMPARE(page.box(2)->property("currentIndex").toInt(), int(names.indexOf(point)));
+            const auto left = search(2, open ? QString() : point);
+            QVERIFY(left.contains(point));
+            if (!open) QCOMPARE(left.size(), std::size_t(1));
+            QCOMPARE(left.at(point)->property("item").value<edi_app::ParameterItem*>(), present);
+            QVERIFY2(left.at(point)->property("text").toString().endsWith(" · " + point), qPrintable(left.at(point)->property("text").toString()));
+            QVERIFY(QMetaObject::invokeMethod(page.popup(page.box(2)), "close"));
+            QTRY_VERIFY(!page.popup(page.box(2))->property("visible").toBool());
+        }
     }
 };
 int set_aside_folder_tests(int argc, char** argv);  // set_aside_folder_tests.cpp

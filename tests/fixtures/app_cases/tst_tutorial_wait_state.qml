@@ -263,6 +263,73 @@ TestCase {
         compare(panel.stagedFolder, "file:///current");
     }
 
+    function test_the_card_says_why_its_file_did_not_arrive() {
+        const reason = "lemans.irf could not be fetched: Host not found";
+        beginLesson("instrument-file:lemans.irf");
+        const label = findChild(window, "tutorial.waiting");
+        const earlier = stagingRequest(201);
+        panel.afterStaging = stagingRequest(202);
+        Session.tutorialFilesFailed(earlier.request, reason);
+        verify(!label.visible, "an earlier request's failure is not this step's");
+        Session.tutorialFilesFailed(202, reason);
+        compare(panel.waitText, reason);
+        verify(label.visible);
+        // The card follows the page four times a second and keeps the reason.
+        wait(600);
+        compare(panel.waitText, reason);
+
+        panel.perform(panel.current.check);
+        verify(panel.afterStaging !== null, "Next asks again");
+        panel.updateWait();
+        verify(panel.waitText !== reason);
+        Session.tutorialFilesFailed(panel.afterStaging.request, reason);
+        compare(panel.waitText, reason);
+        panel.back();
+        panel.forward();
+        verify(!panel.waiting);
+    }
+
+    // The link Save tutorial files, and Next in the browser, save the files themselves (saveFiles). The folder cannot be
+    // made, so nothing is written.
+    function test_the_card_says_why_its_files_were_not_saved_data() {
+        return [
+            {
+                tag: "a card that asks for them",
+                check: "files-saved"
+            },
+            {
+                tag: "a card that asks for nothing",
+                check: ""
+            }
+        ];
+    }
+    function test_the_card_says_why_its_files_were_not_saved(data) {
+        const reason = "lemans.irf could not be fetched: Host not found", folder = "file:///proc/no-such-folder";
+        beginLesson(data.check);
+        const label = findChild(window, "tutorial.waiting");
+        panel.saveFiles(folder);
+        Session.tutorialFilesFailed(panel.savingRequest, reason);
+        compare(panel.waitText, reason);
+        verify(label.visible);
+        wait(600);
+        compare(panel.waitText, reason, "the card keeps it");
+
+        panel.saveFiles(folder);
+        verify(!label.visible, "a new try clears it");
+        const request = panel.savingRequest;
+        panel.back();
+        Session.tutorialFilesFailed(request, reason);
+        verify(!panel.waiting, "it is not said on another card");
+
+        panel.forward();
+        panel.saveFiles(folder);
+        Session.tutorialFilesFailed(panel.savingRequest, reason);
+        verify(label.visible);
+        panel.saveFiles(folder);
+        Session.tutorialFilesSaved(panel.savingRequest);
+        verify(panel.filesSaved && !label.visible);
+    }
+
     function test_wait_explains_the_next_unsatisfied_check_and_clears_on_back() {
         const marker = chooserMarker.createObject(window.contentItem);
         beginLesson("menu-closed:test.tutorialChooser;files-saved");
@@ -287,7 +354,7 @@ TestCase {
                 tag: "apply-text",
                 target: "text.apply",
                 check: "field:project.title=My project",
-                hint: "Click the check mark above the Text editor to apply your edit."
+                hint: "Click the save button above the Text editor to apply your edit."
             },
             {
                 tag: "undo-title",

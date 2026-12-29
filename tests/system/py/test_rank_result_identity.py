@@ -381,8 +381,8 @@ def test_ranked_scan_renders_comparison_and_undetermined_pair(tmp_path):
     results = document(project.display.fit.results())
     # At p0 all four points of the first segment are at one angle: a and b share one direction.
     assert (
-        'a intensity (experiment), b intensity (experiment): the data cannot separate them: '
-        'at least one of them must be fixed'
+        'background point at 20°, background point at 40°. '
+        'The data cannot separate them, so at least one of them must be fixed.'
     ) in results.get_text(' ', strip=True), (
         'The fitted project names the pair in its rank legend beside the Comparison view'
     )

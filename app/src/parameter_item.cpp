@@ -306,7 +306,7 @@ namespace {
 struct FitSays {
     std::set<std::string> varied;
     std::unordered_map<const edi::Parameter*, edi::SuMarks> marks;
-    std::vector<std::string> ranked;  // those its rank names, as its results list them
+    edi::UndeterminedNames undetermined;  // those without an uncertainty, as its results list them
 };
 const FitSays& fit_says(const edi::Project& project) {
     struct Cache {
@@ -316,6 +316,7 @@ const FitSays& fit_says(const edi::Project& project) {
         std::vector<edi::FittedParameter> members;
         std::vector<std::string> shown;
         std::vector<std::string> rank;
+        decltype(edi::FitResultRecord::rank_without_data) without;
         std::set<const edi::Parameter*> free;  // where the result does not say what its fit varied
         bool listed = false;
         std::uint64_t values = 0;
@@ -335,9 +336,14 @@ const FitSays& fit_says(const edi::Project& project) {
         }
     };
     for (const auto& structure : project.structures) take(*structure);
-    for (const auto& experiment : project.experiments) take(*experiment);
+    for (const auto& experiment : project.experiments) {
+        take(*experiment);
+        // The names of its background points.
+        const auto add = [&values](double value) { values = (values ^ std::bit_cast<std::uint64_t>(value)) * 1099511628211ULL; };
+        for (const auto& point : experiment->background) add(point->position.get());
+    }
     if (cache.project != &project || cache.rows != first || cache.count != rows.size() || cache.listed != listed ||
-        cache.members != members || cache.shown != project.fit_result.shown_fitted_names || cache.rank != project.fit_result.rank_undetermined || cache.free != free ||
+        cache.members != members || cache.shown != project.fit_result.shown_fitted_names || cache.rank != project.fit_result.rank_undetermined || cache.without != project.fit_result.rank_without_data || cache.free != free ||
         cache.values != values) {
         cache.project = &project;
         cache.rows = first;
@@ -345,11 +351,12 @@ const FitSays& fit_says(const edi::Project& project) {
         cache.members = std::move(members);
         cache.shown = project.fit_result.shown_fitted_names;
         cache.rank = project.fit_result.rank_undetermined;
+        cache.without = project.fit_result.rank_without_data;
         cache.free = std::move(free);
         cache.listed = listed;
         cache.values = values;
         cache.says = {edi::marked_now(const_cast<edi::Project&>(project)), edi::su_marks(project),
-                      edi::undetermined_names(project, [](const edi::Parameter& one) { return parameter_short_name(one).toStdString(); }).ranked};
+                      edi::undetermined_names(project, [](const edi::Parameter& one) { return parameter_short_name(one).toStdString(); })};
     }
     return cache.says;
 }
@@ -390,15 +397,15 @@ void ParameterItem::refreshStart() {
     if (suUndefined()) {
         QString note = QString::fromUtf8(edi::kUndefinedSuNote.data(), static_cast<qsizetype>(edi::kUndefinedSuNote.size()));
         // The advice only where the fit's rank shows the data cannot tell it apart.
+        QString advice;
         const edi::Project* project = editor_.currentProject();
         if (parameter_->dependence != edi::Dependence::Independent) {
             note += tr(": it follows from a parameter whose s.u. is undetermined.");
         } else if (project != nullptr && edi::su_rank_undetermined(project->fit_result, full_name_.toStdString())) {
-            const std::vector<std::string>& names = fit_says(*project).ranked;
-            note += names.size() > 1 ? tr(". It is one of %1 parameters: %2.").arg(QString::number(names.size()), QString::fromStdString(edi::rank_text(names, project->fit_result.rank_deficiency)))
-                                     : QStringLiteral(": ") + QString::fromStdString(edi::rank_advice(1, {})) + QLatin1Char('.');
+            advice = QString::fromStdString(edi::rank_note_of(fit_says(*project).undetermined, *parameter_, project->fit_result.rank_deficiency));
         }
         reasons << note;
+        if (!advice.isEmpty()) reasons << tr("Not determined: %1").arg(advice);
     }
     const QString reason = reasons.join(QLatin1Char('\n'));
     if (start != start_text_ || change != change_text_ || direction != change_direction_ || reason != su_reason_) {

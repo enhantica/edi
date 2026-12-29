@@ -4904,7 +4904,7 @@ void parameterTextRefit(const PanelUsageFrame& f, bool textCell, bool digits) {
     const auto numberText = panelUsageContextRead(f, "NumberText");
     if (numeric && !focused) shown = panelUsageMemberCall(f, numberText, "compact", {shown});
     if (digits && !focused) {
-        QJSValue number = textCell ? (numeric ? panelUsageContextRead(f, "value") : panelUsageMemberCall(f, numberText, "numberOf", {shown}))
+        QJSValue number = textCell ? (numeric ? panelUsageContextRead(f, "displayNumber") : panelUsageMemberCall(f, numberText, "numberOf", {shown}))
                                    : panelUsageContextRead(f, "item");
         // Only a cell that shows a value: a name that reads as a number (2104226) stays as it is written.
         const bool fits = !textCell || numeric ||
@@ -5622,9 +5622,9 @@ QJSValue textIndexDelete(const PanelUsageFrame& f, const QJSValue& source, const
 QJSValue remainingProcedureCallback(const PanelUsageFrame& f, uint operation,
     const std::function<QJSValue(uint)>& captured, const std::function<QJSValue(uint)>& arg) {
     if (operation == 60) {
-        if (!panelUsageTruth(captured(2))) return QJSValue(QString{});
+        if (!panelUsageTruth(captured(1))) return QJSValue(QString{});
         const auto tab = panelUsageContextRead(f, "tab");
-        return panelUsageMemberCall(f, tab, "applyTo", {captured(2), captured(3)});
+        return panelUsageMemberCall(f, tab, "applyTo", {captured(1), captured(2)});
     }
     if (operation == 61) {
         // The edit dropped: its refusal leaves Messages with it.
@@ -5639,7 +5639,10 @@ QJSValue remainingProcedureCallback(const PanelUsageFrame& f, uint operation,
             const auto kept = assistantContextField(f, "tab", "keptRefusals");
             textIndexWrite(f, kept, captured(0), refusal);
         }
-        return projectInvoke(f, "tab", "blockRequested", {captured(1)});
+        // The block the kept text belongs to is chosen again.
+        if (auto* project = qobject_cast<edi_app::ProjectViewModel*>(assistantContextField(f, "Session", "project").toQObject()))
+            project->showBlockOf(qobject_cast<edi_app::BlockText*>(captured(1).toQObject()));
+        return {};
     }
     if (operation == 63) {
         const auto tab = panelUsageContextRead(f, "tab");
@@ -5691,8 +5694,6 @@ void ApplicationInfo::textTabShowBlock() const {
     const auto source = assistantContextField(f, "tab", "source");
     const auto file = panelUsageTruth(source) ? assistantContextField(f, "tab", "source") : QJSValue();
     assistantMemberWrite(f, tab, "shownFile", panelUsageTruth(source) ? panelUsageRead(f, file, "file") : QJSValue(QString{}));
-    tab = panelUsageContextRead(f, "tab");
-    assistantMemberWrite(f, tab, "shownBlockIndex", assistantContextField(f, "tab", "blockIndex"));
     tab = panelUsageContextRead(f, "tab");
     const auto refusals = assistantContextField(f, "tab", "keptRefusals");
     auto shown = assistantContextField(f, "tab", "shownFile");
@@ -5768,13 +5769,12 @@ void ApplicationInfo::textTabSourceChanged() const {
     }
     if (leaving) {
         const auto file = assistantContextField(f, "tab", "shownFile");
-        const auto index = assistantContextField(f, "tab", "shownBlockIndex");
         const auto left = assistantContextField(f, "tab", "shownSource");
         const auto kept = assistantContextField(f, "textEdit", "text");
         const auto edits = assistantContextField(f, "tab", "keptEdits");
         textIndexWrite(f, edits, file, kept);
         const auto tab = panelUsageContextRead(f, "tab");
-        const QJSValueList captures{file, index, left, kept};
+        const QJSValueList captures{file, left, kept};
         const auto apply = panelUsageClosure(f, 60, captures);
         const auto leave = panelUsageClosure(f, 61, captures);
         const auto drop = panelUsageClosure(f, 61, captures);
@@ -5787,8 +5787,6 @@ void ApplicationInfo::textTabChanged(int cause) const {
     const auto f = panelUsageEngine(this);
     if (cause == 0) {
         if (!panelUsageTruth(assistantContextField(f, "tab", "dirty"))) projectInvoke(f, "tab", "showBlock");
-    } else if (cause == 1) {
-        if (!panelUsageTruth(assistantContextField(f, "tab", "edited"))) projectWrite(f, "tab", "shownBlockIndex", assistantContextField(f, "tab", "blockIndex"));
     } else if (cause == 2) {
         if (!panelUsageTruth(assistantContextField(f, "tab", "shown")) && panelUsageTruth(assistantContextField(f, "tab", "dirty"))) {
             const auto tab = panelUsageContextRead(f, "tab");
@@ -7256,7 +7254,8 @@ QJSValue ApplicationInfo::tableCellKind(const QJSValue& cell) const {
     if (tableHas(f, cell, "tags")) return QJSValue(QStringLiteral("text"));
     if (tableHas(f, cell, "checked") && tableHas(f, cell, "horizontalAlignment")) return QJSValue(QStringLiteral("check"));
     if (tableNumberLabel(f, cell) || tableHas(f, cell, "columnAlignment") || tableHas(f, cell, "item") || tableHas(f, cell, "parameter")
-        || (tableHas(f, cell, "numeric") && panelUsageTruth(panelUsageRead(f, cell, "numeric")))) return QJSValue(QStringLiteral("number"));
+        || (tableHas(f, cell, "numeric") && panelUsageTruth(panelUsageRead(f, cell, "numeric")))
+        || (tableHas(f, cell, "parameterValue") && panelUsageTruth(panelUsageRead(f, cell, "parameterValue")))) return QJSValue(QStringLiteral("number"));
     return QJSValue(QStringLiteral("text"));
 }
 void ApplicationInfo::tableAlignCell(const QJSValue& cell, const QJSValue& kind, bool fresh) const {
@@ -7292,7 +7291,8 @@ QString tableNativeKind(const QObject* cell) {
     if (tableNativeHas(cell, "tags")) return QStringLiteral("text");
     if (tableNativeHas(cell, "checked") && tableNativeHas(cell, "horizontalAlignment")) return QStringLiteral("check");
     if (tableNativeNumberLabel(cell) || tableNativeHas(cell, "columnAlignment") || tableNativeHas(cell, "item")
-        || tableNativeHas(cell, "parameter") || (tableNativeHas(cell, "numeric") && cell->property("numeric").toBool()))
+        || tableNativeHas(cell, "parameter") || (tableNativeHas(cell, "numeric") && cell->property("numeric").toBool())
+        || (tableNativeHas(cell, "parameterValue") && cell->property("parameterValue").toBool()))
         return QStringLiteral("number");
     return QStringLiteral("text");
 }
@@ -7383,7 +7383,7 @@ std::vector<bool> tableNumberColumns(const std::vector<double>& columns, double 
         numberColumns[index] = (columns[index] == -1 || columns[index] > iconWidth) &&
                                (typeOf(index) == QLatin1String("number") || typeOf(index) == QLatin1String("value") ||
                                 typeOf(index) == QLatin1String("uncertainty") || typeOf(index) == QLatin1String("displacement") ||
-                                typeOf(index) == QLatin1String("change"));
+                                typeOf(index) == QLatin1String("change") || typeOf(index) == QLatin1String("bracketed"));
     return numberColumns;
 }
 // A table whose parameter columns are reserved by kind narrows them together: one floor per kind, the widest of its
@@ -7399,7 +7399,7 @@ void tableKindFloors(const PanelUsageFrame& f, const std::vector<double>& column
         for (std::size_t index = 1; index < columns.size(); ++index) {
             const QString kind = typeOf(index);
             if (!numberColumns[index] || (kind != QLatin1String("value") && kind != QLatin1String("uncertainty") && kind != QLatin1String("change") &&
-                                          kind != QLatin1String("displacement") && kind != QLatin1String("number")))
+                                          kind != QLatin1String("displacement") && kind != QLatin1String("number") && kind != QLatin1String("bracketed")))
                 continue;
             kindFloor[kind] = std::max({kindFloor.value(kind), leastNumber, index < headings.size() ? std::ceil(headings[index]) : 0.0});
         }
@@ -7894,7 +7894,7 @@ void ApplicationInfo::tableCombineWidths() const {
         if (index < kindCount) {
             const QString kind = textIndex(f, kinds, column).toString();
             if (heading.toNumber() > 0 && (kind == QLatin1String("number") || kind == QLatin1String("value") || kind == QLatin1String("uncertainty") ||
-                                           kind == QLatin1String("change") || kind == QLatin1String("displacement")))
+                                           kind == QLatin1String("change") || kind == QLatin1String("displacement") || kind == QLatin1String("bracketed")))
                 heading = QJSValue(std::ceil(heading.toNumber()));
         }
         headings.append(heading.toNumber());
@@ -7917,7 +7917,7 @@ void ApplicationInfo::tableCombineWidths() const {
             const QString kind = textIndex(f, kinds, QJSValue(index)).toString();
             const bool unit = kind == QLatin1String("unit");
             if (kind != QLatin1String("value") && kind != QLatin1String("uncertainty") && kind != QLatin1String("change") &&
-                kind != QLatin1String("displacement") && kind != QLatin1String("number") && !unit)
+                kind != QLatin1String("displacement") && kind != QLatin1String("number") && kind != QLatin1String("bracketed") && !unit)
                 continue;
             // A plain number (a data point, a region's start) reserves a sign, five digits and two decimals; a unit its
             // widest, left-aligned with a full margin on both sides.
@@ -7991,9 +7991,12 @@ QString tableTypeSample(const QString& type) {
     // An s.u. has two significant digits (0.00017, 0.046); a smaller one switches to scientific notation (ADR-0051).
     if (type == QLatin1String("uncertainty")) return QStringLiteral("0.0000");
     // A fitted parameter's value: a sign and up to seven digits after a leading zero (-0.0745749, 10.2503); a longer
-    // one switches notation (ADR-0051). The column is as wide as the widest of these, so no value is drawn smaller to
+    // one switches notation (ADR-0051). The column is as wide as the widest of these, so no value is shortened to
     // fit (the owner, 2026-12-12).
     if (type == QLatin1String("value")) return QStringLiteral("-0.0000000");
+    // A value with its uncertainty behind it, as the project file writes a fitted parameter: a value as above and two
+    // digits, which holds a large one with its rounded zeros too (-18000(5100)).
+    if (type == QLatin1String("bracketed")) return QStringLiteral("-0.0000000(00)");
     // A unit, the longest written being the time-of-flight μs/Å².
     if (type == QLatin1String("unit")) return QStringLiteral("\u03bcs/\u00c5\u00b2");
     // A displacement parameter: six characters, the widest it shows (a U of 0.0045, a B of 1.012; the owner, 2026-11-23);
@@ -8015,7 +8018,7 @@ bool tableMeasurable(const PanelUsageFrame& f) {
 bool tableKindReserved(const QJSValue& kind) {
     static const QSet<QString> kReserved{QStringLiteral("index"), QStringLiteral("control"), QStringLiteral("mark"), QStringLiteral("number"),
                                          QStringLiteral("value"), QStringLiteral("uncertainty"), QStringLiteral("change"),
-                                         QStringLiteral("displacement"), QStringLiteral("unit")};
+                                         QStringLiteral("displacement"), QStringLiteral("bracketed"), QStringLiteral("unit")};
     return kind.isNumber() || (kind.isString() && kReserved.contains(kind.toString()));
 }
 // The widest text of one role of the table's model, in the plain font, or as an input draws it while edited: bold, with

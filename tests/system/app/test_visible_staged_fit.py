@@ -110,6 +110,36 @@ RELATIONS_SNAPSHOT = f"""(() => {{
     return relations();
 }})()"""
 
+FREE_CLICK_WATCH = r"""
+    function watchFreeClicks(assistant, hit, record) {
+        let point = null;
+        let disconnect = () => {};
+        assistant.actionPointerMoved.connect(p => { point = p; });
+        assistant.actionPointerHidden.connect(() => { point = null; });
+        assistant.actionPointerPressed.connect(() => {
+            disconnect();
+            disconnect = () => {};
+            const box = testAppObjects.snapshot().find(o =>
+                /^parameters\.free\.\d+$/.test(o.objectName) && o.visible && o.enabled
+                && hit(o, point));
+            if (!box) return;
+            let row = box.parent;
+            while (row && !/^parameters\.row\.\d+$/.test(row.objectName)) row = row.parent;
+            if (!row || !row.parameter) return;
+            const path = row.path;
+            const control = box.objectName;
+            const before = box.checked && row.parameter.free;
+            const clicked = () => {
+                disconnect();
+                if (row.path === path && box.objectName === control)
+                    record({path, control, before, after: box.checked || row.parameter.free});
+            };
+            box.clicked.connect(clicked);
+            disconnect = () => { if (box) box.clicked.disconnect(clicked); };
+        });
+    }
+"""
+
 WATCH_SCRIPT = """
 (function (scenario, paths) {
     const project = Session.project;
@@ -123,6 +153,7 @@ WATCH_SCRIPT = """
     const table = project.parameters;
     const pattern = project.currentExperiment.pattern;
     WATCH_MODEL_READBACK
+    WATCH_FREE_CLICKS
 
     function sampledPattern(withAxis) {
         const curve = [];
@@ -152,7 +183,7 @@ WATCH_SCRIPT = """
         const values = {};
         const independent = selection(true, values);
         return {curve: samples.curve, axis: samples.axis, independent, values,
-                relations: relations()};
+                free: selection(false), relations: relations()};
     }
 
     const twoStages = scenario === 'twoStages';
@@ -160,7 +191,8 @@ WATCH_SCRIPT = """
     const correlated = scenario === 'correlated';
     const starts = scenario === 'starts';
     const retry = scenario === 'retry';
-    const observePresses = twoStages || starts || retry || scenario === 'presses';
+    const hiddenBank = scenario === 'hiddenBank';
+    const observePresses = twoStages || starts || retry || hiddenBank || scenario === 'presses';
     if (scenario === 'curve') {
         watch.snapshot = () => sampledPattern(false);
         return true;
@@ -198,9 +230,37 @@ WATCH_SCRIPT = """
         return point !== null && point.x >= 0 && point.x < control.width
             && point.y >= 0 && point.y < control.height;
     }
+    if (mixed) {
+        watch.log.freeClicks = [];
+        watchFreeClicks(Session.assistant, inside, event =>
+            watch.log.freeClicks.push(Object.assign({afterFits: watch.log.clicks.length}, event)));
+    }
     if (observePresses) {
         Session.assistant.actionPointerMoved.connect(point => { position = point; });
         Session.assistant.actionPointerPressed.connect(() => { pressed = position; });
+    }
+    if (hiddenBank) {
+        const list = named('parameters.list');
+        const filter = list.sourceModel;
+        const erasers = ['parameters.clearFilters', 'parameters.clearFiltersBelow'].map(named);
+        watch.snapshot = () => {
+            const listed = new Set(Array.from({length: list.count}, (_, i) =>
+                filter.text(i, 'path')));
+            return {datablock: filter.datablockFilter, name: filter.nameFilter,
+                    category: filter.categoryFilter, variability: filter.variability,
+                    erasers: erasers.filter(item => item.visible).map(item => item.objectName),
+                    paths: paths.filter(path => listed.has(path))};
+        };
+        watch.log.filterResets = [];
+        for (const clear of erasers) {
+            clear.clicked.connect(() => {
+                const reset = {control: clear.objectName,
+                               pointer: clear.visible && inside(clear, pressed),
+                               beforeFits: watch.log.clicks.length};
+                watch.log.filterResets.push(reset);
+                Qt.callLater(() => { reset.after = watch.snapshot(); });
+            });
+        }
     }
     if (retry) {
         const undo = named('appBar.button.undo');
@@ -292,7 +352,7 @@ WATCH_SCRIPT = """
         if (progress)
             click.stageLabel = progress.visible ? progress.text : '';
         if (observePresses) {
-            click.visible = button.visible && status.visible;
+            click.visible = button.visible && (hiddenBank || status.visible);
             click.pointer = inside(button, pressed);
             pressed = null;
         }
@@ -311,7 +371,7 @@ WATCH_SCRIPT = """
             click.free = selection(false, click.values || null, paths);
         } else if (mixed) {
             click.values = {};
-            click.free = selection(false, click.values, paths);
+            click.free = selection(false, click.values);
             click.visible = button.visible;
             click.relations = relations();
         } else if (correlated) {
@@ -365,6 +425,7 @@ WATCH_SCRIPT = """
 
 def watch_script(scenario, paths=(), *, interruption=''):
     script = WATCH_SCRIPT.replace('WATCH_MODEL_READBACK', MODEL_READBACK)
+    script = script.replace('WATCH_FREE_CLICKS', FREE_CLICK_WATCH)
     return script.replace('WATCH_INTERRUPTION', interruption) + (
         f'({json.dumps(scenario)}, {json.dumps(paths)})'
     )
@@ -876,6 +937,147 @@ def test_one_app_undo_restores_the_original_numbers_and_free_flags(two_stage_pla
     )
 
 
+def select_good_datablock(actor):
+    picker = 'parameters.datablock'
+    actor.until(lambda row: native._unique_input_control(row, 'appBar.tab.analysis', fully=True))
+    actor.command('click', name='appBar.tab.analysis')
+    actor.until(lambda row: native._unique_input_control(row, picker, fully=True))
+    picker_item = native.control_expression(picker, exposed=True)
+    choice = native.qml(
+        actor, f'{picker_item}.model.findIndex(row => row.key === "experiment:good")'
+    )
+    assert choice is not None and choice > 0, (
+        'The Datablock picker must offer the first bank apart from All datablocks'
+    )
+    assert native.qml(actor, f'(() => {{ {picker_item}.activated({choice}); return true; }})()'), (
+        'Select the authored bank through the Datablock picker activation'
+    )
+
+
+RESIZE_AT_ERASER_CUE = """
+    const wideEraser = named('parameters.clearFilters');
+    Session.assistant.actionPointerMoved.connect(point => {
+        if (watch.log.eraserResize || !wideEraser.visible || !wideEraser.enabled
+                || !inside(wideEraser, point))
+            return;
+        const {datablock, erasers, paths} = watch.snapshot();
+        watch.log.eraserResize = {
+            datablock, erasers, paths, resets: watch.log.filterResets.length,
+        };
+        window.width = 560;
+    });
+"""
+
+
+@pytest.mark.parametrize(
+    ('search', 'layout'),
+    [
+        pytest.param('', 'wide', id='datablock'),
+        pytest.param('calib_twotheta_offset', 'wide', id='with-search'),
+        pytest.param('', 'narrow', id='narrow-datablock'),
+        pytest.param('calib_twotheta_offset', 'narrow', id='narrow-with-search'),
+        pytest.param('', 'resize', id='resize-at-eraser-cue'),
+    ],
+)
+def test_shown_joint_auto_fit_reveals_parameters_in_another_datablock(tmp_path, search, layout):
+    good_offset = 'experiments[good].instrument.calib_twotheta_offset'
+    other_offset = 'experiments[troubled].instrument.calib_twotheta_offset'
+    selected = [
+        good_offset,
+        other_offset,
+        'structures[fe].atom_sites[Fe].adp_iso',
+    ]
+    project = tmp_path / 'joint-convergent'
+    write_files(project, cell_fit.project_files(project.name))
+
+    with shown_fit(tmp_path, project, selected) as actor:
+        select_good_datablock(actor)
+        assert native.qml(
+            actor,
+            watch_script(
+                'hiddenBank',
+                selected,
+                interruption=RESIZE_AT_ERASER_CUE if layout == 'resize' else '',
+            ),
+        ), 'Observe the actual filter and Fit controls without changing the table selection'
+        if search:
+            name_field = native.control_expression('parameters.nameFilter', exposed=True)
+            assert native.qml(
+                actor,
+                f'(() => {{ const field = {name_field}; field.text = {json.dumps(search)}; '
+                'field.textEdited(); return true; })()',
+            ), 'Enter the starting name filter through the visible search field'
+            actor.until(lambda _row: native.qml(actor, FINAL_SNAPSHOT)['name'] == search)
+        if layout == 'narrow':
+            # The search box is only offered beside the chart. Retain its live filter on resize.
+            actor.command('resize', width=560)
+        initial = {
+            'datablock': 'experiment:good',
+            'name': search,
+            'category': '',
+            'variability': 0,
+            'erasers': [
+                'parameters.clearFiltersBelow' if layout == 'narrow' else 'parameters.clearFilters'
+            ],
+            'paths': [good_offset],
+        }
+        actor.until(lambda _row: native.qml(actor, FINAL_SNAPSHOT) == initial)
+        before = actor.last['ui']['project']
+        before_state = state(before)
+        assert all(not before_state[path][1] for path in selected), (
+            'The requested Free boxes must start unchecked, including the hidden offset'
+        )
+
+        submit(actor)
+        outcome = settle(actor)
+        report = fit_report(outcome)
+        assert outcome.get('adopted') and report['status'] == 'completed', (
+            f'Shown Auto fit must adopt the joint result with a selected Datablock. Got {outcome}'
+        )
+        await_playback(actor, lambda host: host.command('messages_probe')['ui']['state'] == 'idle')
+        trace = native.qml(actor, LOG)
+        if layout == 'resize':
+            assert trace.get('eraserResize') == {
+                'datablock': 'experiment:good',
+                'erasers': ['parameters.clearFilters'],
+                'paths': [good_offset],
+                'resets': 0,
+            }, 'The wide eraser cue must resize the window with the original filter still set'
+        eraser = 'parameters.clearFilters' if layout == 'wide' else 'parameters.clearFiltersBelow'
+        assert trace['filterResets'] == [
+            {
+                'control': eraser,
+                'pointer': True,
+                'beforeFits': 0,
+                'after': initial
+                | {'datablock': '', 'name': '', 'erasers': [eraser], 'paths': selected},
+            }
+        ], 'One shown Clear all filters click must reveal the requested rows before fitting'
+        assert report['fitting_mode'] == 'joint' and [fit['stage'] for fit in report['fits']] == [
+            'first_fit'
+        ], 'The measured two-bank fixture needs one joint Fit'
+        assert trace['clicks'] == [{'visible': True, 'pointer': True, 'free': selected}], (
+            'The shown Fit must use exactly the requested Free boxes across both banks'
+        )
+        assert sorted(row['path'] for row in report['parameters']) == selected, (
+            'The kept result must include both offsets and the requested atomic displacement'
+        )
+
+        fitted = actor.until(lambda row: not row['ui']['project']['calculating'])['ui']['project']
+        fitted_state = state(fitted)
+        assert all(fitted_state[path][1] for path in selected), (
+            'The adopted joint fit must leave each of the requested boxes checked'
+        )
+        assert fitted_state[other_offset][0] != before_state[other_offset][0], (
+            'The adopted fit must change the offset of the bank hidden at the start'
+        )
+        actor.command('click', name='appBar.button.undo')
+        undone = actor.until(lambda row: not row['ui']['project']['calculating'])['ui']['project']
+        assert state(undone) == before_state and undone['can_undo'] == before['can_undo'], (
+            'One toolbar Undo must restore all values and Free flags without leaving fit edits'
+        )
+
+
 def observe_hand_back(tmp_path):
     project = tmp_path / 'project'
     shutil.copytree(ROOT / 'tests/fixtures/fit_quality/uncertainty', project)
@@ -1374,6 +1576,30 @@ def visible_selection_after_undo(gap, undo):
     )
 
 
+def visible_held_selection(gap, clicks, after_fits, held):
+    edits = [event for event in gap if SELECTION_CONTROL.match(control_name(event))]
+    delivered = [event for event in clicks if event['afterFits'] == after_fits]
+    return (
+        not any(control_name(event) == UNDO_CONTROL for event in gap)
+        and len(edits) == 2
+        and control_name(edits[0]) == control_name(edits[1])
+        and control_name(edits[0]).startswith('parameters.free.')
+        and visible_pair(edits)
+        and len(delivered) == 1
+        and delivered[0]['control'] == control_name(edits[0])
+        and held_box_click(delivered[0], held)
+    )
+
+
+def held_box_click(event, held):
+    return (
+        event['path'] == held
+        and re.fullmatch(r'parameters\.free\.\d+', event['control']) is not None
+        and event['before'] is True
+        and event['after'] is False
+    )
+
+
 def check_mixed_site_playback(report, live, trace, clicks):
     assert any('Ba' in tie and 'La' in tie for tie in report['relations_added']), (
         'The LBCO fit adds the mixed-site Ba and La displacement relation'
@@ -1570,19 +1796,27 @@ def test_refits_the_rejected_profile_stage_with_lorentz_y_held(mixed_site_playba
     assert (
         y in clicks[0]['free'] and clicks[1]['visible'] and set(clicks[1]['free']) == {x, LA_ADP}
     ), 'The visible retry keeps X and the independent displacement free with Y held'
-    assert live[live.index('click') + 1 : live.index('attempt', live.index('click') + 1)] == [
-        'undo_attempt',
-        'undo_click',
-    ], 'The pointer clicks the real Undo button before the first retry'
+    assert not live[live.index('click') + 1 : live.index('attempt', live.index('click') + 1)], (
+        'The first retry continues its visible trial without a toolbar Undo'
+    )
     ui = trace['ui']
     fit_events = [i for i, event in enumerate(ui) if control_name(event) == FIT_CONTROL]
     assert len(fit_events) >= 4 and visible_pair([ui[i] for i in fit_events[2:4]]), (
         'The held retry has one delivered attempt and completion on the visible Fit control'
     )
     gap = ui[fit_events[1] + 1 : fit_events[2]]
-    undo = [event for event in gap if control_name(event) == UNDO_CONTROL]
-    assert visible_selection_after_undo(gap, undo), (
-        'The rejected width trial visibly undoes and reselects before the retry'
+    assert visible_held_selection(gap, trace['freeClicks'], 1, y), (
+        'The first retry visibly fixes only the held Free box without undoing the trial'
+    )
+    trial = trace['results'].get('1')
+    assert trial and trial['values'][y] < 0 and trial['free'] == clicks[0]['free'], (
+        'The published trial shows negative Lorentz-Y and its original Free boxes'
+    )
+    assert clicks[1]['values'] == (trial['values'] | {y: 0}), (
+        'The retry keeps every shown trial value and sets only the held Lorentz-Y to zero'
+    )
+    assert clicks[1]['relations'] == trial['relations'] == clicks[0]['relations'], (
+        'The retry keeps the original aliases and constraints from the trial'
     )
     labels = check_stage_labels(trace, fits)
     title, note = labels[1]
@@ -1607,14 +1841,9 @@ def check_closing_rollbacks(live, trace, late, fit_count):
     fit_events = [i for i, event in enumerate(ui) if control_name(event) == FIT_CONTROL]
     assert len(fit_events) == 2 * fit_count, 'The work report records each actual Fit'
     gap = ui[fit_events[-3] + 1 : fit_events[-2]]
-    edits = [event for event in gap if SELECTION_CONTROL.match(control_name(event))]
-    assert (
-        not any(control_name(event) == UNDO_CONTROL for event in gap)
-        and len(edits) == 2
-        and control_name(edits[0]) == control_name(edits[1])
-        and control_name(edits[0]).startswith('parameters.free.')
-        and visible_pair(edits)
-    ), 'The closing trial continues with one delivered Free-box change and no intervening Undo'
+    assert visible_held_selection(gap, trace['freeClicks'], fit_count - 1, PROFILE[1]), (
+        'The closing trial continues with one delivered Free-box change and no intervening Undo'
+    )
     tail = ui[fit_events[-1] + 1 :]
     undo = [event for event in tail if control_name(event) == UNDO_CONTROL]
     assert visible_pair(undo, enabled_at_start=False) and not any(
