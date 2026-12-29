@@ -7364,7 +7364,7 @@ void tighten_numbers(std::vector<double>& widths, const std::vector<bool>& numbe
         used = 0;
         for (std::size_t index = 0; index < widths.size(); ++index) {
             if (numbers[index] && widths[index] > floors[index])
-                widths[index] = std::max(floors[index], std::floor(widths[index] - (widths[index] - floors[index]) * share));
+                widths[index] = std::floor(widths[index] - (widths[index] - floors[index]) * share);
             used += std::max(0.0, widths[index]);
         }
     }
@@ -7433,7 +7433,11 @@ void tableNarrowInSteps(const PanelUsageFrame& f, std::vector<double>& widths, c
         std::vector<double> floors(least);
         for (std::size_t index = 0; index < floors.size(); ++index)
             floors[index] = displacements[index] ? displacement : std::max(least[index], number);
+        const std::vector<double> before(widths);
         tighten_numbers(widths, numbers, room, floors, filler);
+        // Whole pixels never take a column below the width of its step.
+        for (std::size_t index = 0; index < widths.size(); ++index)
+            if (numbers[index]) widths[index] = std::max(widths[index], std::min(before[index], floors[index]));
     }
 }
 // The spacings between the columns that take width: a column held at almost nothing (0.001) has its cells hidden,
