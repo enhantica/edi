@@ -1251,8 +1251,38 @@ def nightly_assistant_ui_modes(wrapper):
     return groups
 
 
-def assistant_ui_functions():
-    source = (ROOT / 'app/tests/assistant_ui_tests.cpp').read_text()
+def assert_assistant_ui_companions(source):
+    main = source.split('int main(', 1)[1]
+    dispatch = re.findall(
+        r'^        if \(argc == 2 && QByteArray\(argv\[1\]\) == "--companion-suites"\) \{\n'
+        r'(.*?)^        \}',
+        main,
+        re.MULTILINE | re.DOTALL,
+    )
+    expected = (
+        'char* programOnly[]{argv[0], nullptr}; '
+        'return connection_services_tests(1, programOnly) '
+        '+ copilot_follow_up_tests(1, programOnly);'
+    )
+    assert [' '.join(body.split()) for body in dispatch] == [expected], (
+        'Both companion suites must run unfiltered and contribute their failure counts'
+    )
+    for function, suite in (
+        ('connection_services_tests', 'ConnectionServicesTests'),
+        ('copilot_follow_up_tests', 'CopilotFollowUpTests'),
+    ):
+        implementation = (ROOT / f'app/tests/{function}.cpp').read_text()
+        entry = re.search(
+            rf'^int {function}\(int argc, char\*\* argv\) \{{\n(.*?)^\}}',
+            implementation,
+            re.MULTILINE | re.DOTALL,
+        )
+        assert entry and ' '.join(entry[1].split()) == (
+            f'{suite} tests; return QTest::qExec(&tests, argc, argv);'
+        ), f'The companion entry point must run its Qt suite and return its result: {function}'
+
+
+def assistant_ui_functions(source):
     for name in SLOW_ASSISTANT_UI:
         data = re.search(
             rf'^    void {name}_data\(\) \{{\n(.*?)^    \}}', source, re.MULTILINE | re.DOTALL
@@ -1283,7 +1313,12 @@ def assistant_ui_selections(calls):
 
 def check_nightly_assistant_ui(tmp_path):
     wrapper = (ROOT / ASSISTANT_UI_SCRIPT).read_text()
-    functions = assistant_ui_functions()
+    source = (ROOT / 'app/tests/assistant_ui_tests.cpp').read_text()
+    assert_assistant_ui_companions(source)
+    without_copilot = source.replace(' + copilot_follow_up_tests(1, programOnly)', '', 1)
+    with pytest.raises(AssertionError, match='Both companion suites must run'):
+        assert_assistant_ui_companions(without_copilot)
+    functions = assistant_ui_functions(source)
     expected = Counter(
         ('offscreen', '', name) for name in functions if name not in SLOW_ASSISTANT_UI
     )
@@ -1313,7 +1348,7 @@ def check_nightly_assistant_ui(tmp_path):
         'The scheduled groups must run exactly the default selection with no duplicate case'
     )
 
-    omitted = 'fitReportCardShowsTheStandardFitTable'
+    omitted = 'testPreferencesSpinBoxSteps'
     damaged = wrapper.replace(
         '*) ordinary+=("$name") ;;',
         f'*) [[ $name == {omitted} ]] || ordinary+=("$name") ;;',
@@ -1373,9 +1408,15 @@ def test_linux_task_closure_cannot_reduce_the_frozen_execution(event, tmp_path):
         missing_ui = manifest.replace(
             ' tests/system/app/test_claude_account_journey.py --noconftest', ' --noconftest', 1
         )
+        old_lifetime = manifest.replace(
+            ' tests/fixtures/app_start/check_garbage_collection.py --noconftest',
+            ' --noconftest',
+            1,
+        )
         for task, damaged in (
             ('label-registry-check', unrelated),
             ('app-test-assistant-ui', missing_ui),
+            ('app-test-assistant-lifetime', old_lifetime),
         ):
             errors = linux_closure_errors(SHIPPED, damaged, read_source, event)
             assert (
@@ -1440,7 +1481,7 @@ def test_linux_non_suite_guard_refuses_each_same_named_execution_escape(event, d
 @pytest.mark.parametrize('event', ['pull_request', 'push'])
 @pytest.mark.parametrize('damage', ['task-no-op', 'task-dependency', 'source-no-op'])
 def test_linux_source_guard_reaches_task_and_script_replacement(event, damage):
-    manifest = SHIPPED['files']['pixi.toml']
+    manifest = (ROOT / 'pixi.toml').read_text()
     sources = dict(SHIPPED['execution_sources'])
     assert not linux_closure_errors(SHIPPED, manifest, sources.__getitem__, event), (
         'task/source controls begin at the accepted executable closure'

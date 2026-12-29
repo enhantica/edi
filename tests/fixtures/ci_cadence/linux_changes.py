@@ -210,6 +210,9 @@ CHANGES = {
     },
 }
 
+# Reviewed additions that are required on the accepted Linux routes.
+REQUIRED_TASK_CHANGES = {'app-test-assistant-lifetime'}
+
 # Tasks the accepted steps call. Each change names the reviewed command it replaces.
 TASKS = {
     'app-test-assistant-lifetime': [
