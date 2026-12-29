@@ -23,6 +23,7 @@ TestCase {
 
     ProjectTextProof { id: proof }
     TextMetrics { id: inkMetrics }
+    SignalSpy { id: frames; target: appWindow; signalName: "frameSwapped" }
     Component {
         id: signedZeroCell
         TextCell {
@@ -67,7 +68,7 @@ TestCase {
     }
 
     function inspectRows(table, context, viewport = null) {
-        let numbers = 0, zeros = 0, zeroCuts = 0, otherCuts = 0, scientific = 0;
+        let numbers = 0, zeros = 0, zeroCuts = 0, otherCuts = 0, scientific = 0, cellCuts = 0;
         const faults = [];
         const numericColumns = [];
         for (let column = 1; column < table.columnKinds.length; ++column)
@@ -95,6 +96,8 @@ TestCase {
                 const room = cell.width - cell.leftPadding - cell.rightPadding;
                 if (inkMetrics.advanceWidth > room + 0.5 && !ink.length)
                     ink.push(where + ": " + cell.text + " exceeds the room between the cell margins");
+                if (ink.some(problem => !problem.endsWith("against a viewport")))
+                    ++cellCuts;
                 if (!roundedAsShown(value, cell.text))
                     faults.push(where + ": model " + cell.token + ", rendered " + cell.text);
                 if (cell.text.includes("×10"))
@@ -116,9 +119,16 @@ TestCase {
         }
         console.info("CALCULATED-CELLS", context, "rows", table.count, "numbers", numbers,
                      "zeros", zeros, "zero cuts", zeroCuts, "other cuts", otherCuts,
-                     "scientific", scientific, "faults", faults.length);
+                     "scientific", scientific, "faults", faults.length, "inside-cell cuts", cellCuts);
         verify(numbers > 0 && zeros > 0, "The measurement reaches calculated values and real zeros at " + context);
         return faults;
+    }
+
+    function observeFrame(context) {
+        verify(waitForPolish(appWindow.contentItem), context + ": pending layout has been polished");
+        const before = frames.count;
+        appWindow.update();
+        tryVerify(() => frames.count > before, 10000, context + ": the window rendered a requested frame");
     }
 
     function leftInTable(cell, table) {
@@ -206,7 +216,7 @@ TestCase {
         const reached = new Set();
         for (const fraction of [0, 0.25, 0.5, 0.75, 1]) {
             scrollBarTo(bar, table, fraction, context);
-            verify(waitForRendering(appWindow.contentItem), context + ": the scrolled columns have rendered");
+            observeFrame(context + ", after dragging the scrollbar");
             checkColumnGeometry(headings, cells, table.columnKinds, table, context, faults);
             const pinEdge = leftInTable(cells[1], table) + cells[1].width;
             for (let index = 0; index < pinned.length; ++index) {
@@ -335,9 +345,8 @@ TestCase {
             tryCompare(AppSizes, "appWidth", width, 4000, "The actual layout reads the requested width");
             tryVerify(() => !Ui.moving(Ui.page(appWindow)) && !table.moving,
                       4000, "The generated table settles before rendered numbers are read");
-            verify(waitForPolish(appWindow.contentItem) && waitForRendering(appWindow.contentItem),
-                   "The width is observed after a production frame");
             const context = data.project + " at " + width + " px" + (returningWide ? " after widening" : "");
+            observeFrame(context);
             if (!returningWide)
                 faults = faults.concat(inspectRows(table, context, width === 360 ? table : null));
             const scrolled = inspectScroll(table, width, context, faults);
