@@ -838,10 +838,11 @@ the editor revision, and acknowledgement never clears an active composition.
 Independent steering acknowledgements keep their
 own original row IDs rather than matching an arbitrary new equal-text row.
 
-After a lost connection the message box still belongs to its conversation: text in
-it is saved there when edi closes or the box goes to another conversation, account
-or project. After a crash the draft is the one last saved, so a sent message can
-be offered again and text typed since is lost.
+After a lost connection the message box still belongs to its conversation: any
+text in it is saved to that conversation's existing record when edi closes or the
+box has gone to another conversation, account or project, after a draft another
+edi saved there meanwhile. After a crash the draft is the one last saved, so a
+sent message can be offered again and text typed since is lost.
 
 A user row owns bounded plain descriptor snapshots in its ordinary history
 payload: actual selected ID, filename, byte length, readability and format. It
