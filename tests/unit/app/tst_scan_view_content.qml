@@ -462,7 +462,26 @@ Rectangle {
             const hit = item.mapToItem(root, point.x, point.y);
             return hit.x >= 0 && hit.x < root.width && hit.y >= 0 && hit.y < root.height ? point : null;
         }
-        function clickOverflowDirection(control, point, morePopup, toolbar) {
+        function outsideMoveDuringPress(events) {
+            const buttons = events.filter(event => event.type === "MouseButtonPress" ||
+                                                   event.type === "MouseButtonRelease" ||
+                                                   event.type === "MouseButtonDblClick");
+            if (buttons.length !== 2)
+                return null;
+            const [press, release] = buttons;
+            if (press.type !== "MouseButtonPress" || release.type !== "MouseButtonRelease" ||
+                    press.button !== Qt.LeftButton || release.button !== Qt.LeftButton ||
+                    press.targetPressed || release.targetPressed || !press.insideTarget || !release.insideTarget ||
+                    press.points[0].x !== release.points[0].x || press.points[0].y !== release.points[0].y)
+                return null;
+            const between = events.slice(events.indexOf(press) + 1, events.indexOf(release));
+            if (!between.every(event => event.type === "MouseMove"))
+                return null;
+            // mouseClick only sends the press and release. An outside move
+            // recorded while the selector still held the press is extra input.
+            return between.find(event => event.targetPressed && !event.insideTarget) || null;
+        }
+        function clickScanSelector(control, point, morePopup, toolbar) {
             const popup = control.popup, window = control.Window.window;
             const root = window.contentItem;
             function rect(item) {
@@ -478,33 +497,53 @@ Rectangle {
                     visible: control.visible,
                     windowActive: window.active,
                     applicationActive: Qt.application.state === Qt.ApplicationActive,
-                    moreRect: rect(morePopup.contentItem),
-                    moreOpened: morePopup.opened,
-                    moreVisible: morePopup.visible,
-                    moreMoving: Ui.moving(morePopup.contentItem),
-                    directionVisible: popup.visible
+                    moreRect: morePopup ? rect(morePopup.contentItem) : null,
+                    moreOpened: morePopup ? morePopup.opened : null,
+                    moreVisible: morePopup ? morePopup.visible : null,
+                    moreMoving: morePopup ? Ui.moving(morePopup.contentItem) : null,
+                    selectorVisible: popup.visible
                 };
             }
             const pressed = [], watches = [];
-            const items = [...Render.descendants(toolbar), ...Render.descendants(morePopup.contentItem)];
+            const items = [...Render.descendants(toolbar), ...Render.descendants(morePopup?.contentItem)];
             for (const item of items) {
                 if (!item.visible || typeof item.pressed !== "boolean" || typeof item.pressedChanged !== "function")
                     continue;
                 const record = () => {
                     if (item.pressed)
-                        pressed.push({name: item.objectName, type: String(item), direction: item === control});
+                        pressed.push({name: item.objectName, type: String(item), selector: item === control});
                 };
                 item.pressedChanged.connect(record);
                 watches.push([item, record]);
             }
-            const before = state();
+            let showed = false;
+            const showing = () => { showed = true; };
+            popup.aboutToShow.connect(showing);
+            function clickOnce() {
+                showed = false;
+                pressed.length = 0;
+                const before = state();
+                const events = Array.from(SettingsProof.selectorPointerEvents(control,
+                    () => mouseClick(control, point.x, point.y)));
+                return {before, after: state(), pressed: pressed.slice(), events, showed};
+            }
             try {
-                mouseClick(control, point.x, point.y);
-                const receipt = {before, after: state(), pressed};
+                const receipt = {first: clickOnce()};
+                const first = receipt.first;
+                const foreign = outsideMoveDuringPress(first.events);
+                if (foreign && first.pressed.some(item => item.selector) && !first.showed && !popup.visible &&
+                        (!morePopup || morePopup.opened) && first.before.windowActive && first.after.windowActive &&
+                        control.contains(point) && scanHit(control)) {
+                    receipt.foreignMove = foreign;
+                    receipt.retry = clickOnce();
+                    console.info("Retried the scan selector once after a foreign pointer move: " +
+                                 control.objectName + " " + JSON.stringify(receipt));
+                }
                 tryCompare(popup, "opened", true, 2000,
                            "Real input opens the requested scan selector: " + control.objectName +
                            "; press receipt " + JSON.stringify(receipt));
             } finally {
+                popup.aboutToShow.disconnect(showing);
                 for (const [item, record] of watches)
                     if (item)
                         item.pressedChanged.disconnect(record);
@@ -535,12 +574,7 @@ Rectangle {
             tryVerify(() => (point = scanHit(control)) !== null, 2000,
                       "The scan selector finishes its transition in the active input viewport: " + control.objectName);
             const popup = control.popup;
-            if (morePopup && control.objectName.endsWith(".direction.overflow"))
-                clickOverflowDirection(control, point, morePopup, original.parent);
-            else {
-                mouseClick(control, point.x, point.y);
-                tryCompare(popup, "opened", true, 2000, "Real input opens the requested scan selector: " + control.objectName);
-            }
+            clickScanSelector(control, point, morePopup, original.parent);
             const list = popup.contentItem;
             list.positionViewAtIndex(index, ListView.Contain);
             let option;
