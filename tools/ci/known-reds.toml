@@ -19463,18 +19463,20 @@ issue = "508"
 nodeid = "tests/system/py/test_structure_description_workflow.py::test_structure_description_through_real_controls[legacy_saved_project_regression_pin_retains_bytes]"
 platforms = ["Linux"]
 owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+reason = "App Save changes the missing Authors marker from a bare dot to a quoted dot. The legacy experiment also migrates to schema 6."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_structure_description_workflow.py:44"
+message_contains = "Legacy save/reload preserves every member byte outside its two clock values; added []; removed []; changed [experiments/d20.edi, project.edi]"
 issue = "508"
 
 [[test]]
 nodeid = "tests/system/py/test_structure_description_workflow.py::test_structure_description_through_real_controls[magnetic_structure_bytes_survive_save_and_reload]"
 platforms = ["Linux"]
 owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+reason = "A re-added cobalt moment first saves a missing symmetry form. Reopen derives Mx,My,Mz and the next Save writes it."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_structure_description_workflow.py:44"
+message_contains = "The complete saved magnetic structure is byte-identical after reload and save; first difference at line 64: \"Co1_1 0 0 0 . 0 0 0\" became \"Co1_1 0 0 0 Mx,My,Mz 0 0 0\""
 issue = "508"
 
 [[test]]
@@ -19565,6 +19567,54 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
 error = "tests/unit/app/tst_e04_t10.qml(94) () ' I# buttons follow the reference order inside the view's top band' returned FALSE. ()"
+issue = "508"
+
+[[test]]
+nodeid = "tests/unit/app/tst_e04_t10_drawn.qml::E04T10StructureDrawn::test_animated_view_endpoint"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Needs 3D. The scheduled QuickTest tier uses Qt Quick Software."
+expires = 2027-01-15
+issue = "508"
+
+[[test]]
+nodeid = "tests/unit/app/tst_e04_t10_drawn.qml::E04T10StructureDrawn::test_animated_view_retarget"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Needs 3D. The scheduled QuickTest tier uses Qt Quick Software."
+expires = 2027-01-15
+issue = "508"
+
+[[test]]
+nodeid = "tests/unit/app/tst_e04_t10_drawn.qml::E04T10StructureDrawn::test_instance_readback_and_drag_retains_buffers"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Needs 3D. The scheduled QuickTest tier uses Qt Quick Software."
+expires = 2027-01-15
+issue = "508"
+
+[[test]]
+nodeid = "tests/unit/app/tst_e04_t10_drawn.qml::E04T10StructureDrawn::test_real_edit_to_synchronised_sphere_frame"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Needs 3D. The scheduled QuickTest tier uses Qt Quick Software."
+expires = 2027-01-15
+issue = "508"
+
+[[test]]
+nodeid = "tests/unit/app/tst_e04_t10_drawn.qml::E04T10StructureDrawn::test_shared_site_hover_uses_hit_surface"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Needs 3D. The scheduled QuickTest tier uses Qt Quick Software."
+expires = 2027-01-15
+issue = "508"
+
+[[test]]
+nodeid = "tests/unit/app/tst_e04_t10_drawn.qml::E04T10StructureDrawn::test_update_frame_measurement"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Needs 3D. The scheduled QuickTest tier uses Qt Quick Software."
+expires = 2027-01-15
 issue = "508"
 
 [[test]]
@@ -23552,19 +23602,23 @@ error = "tests/unit/app/tst_c34_t26_equal_gui_writes.qml(86) (parameter editor c
 nodeid = "tests/unit/app/tst_structure_description.qml::StructureDescription::test_magnetic_structure_bytes_survive_save_and_reload"
 platforms = ["Linux"]
 owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+reason = "A re-added cobalt moment first saves a missing symmetry form. Reopen derives Mx,My,Mz and the next Save writes it."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_structure_description.qml(89) () Moments remains present for a structure without magnetic sites"
+error = "tests/unit/app/tst_structure_description.qml(257) () 'The complete saved magnetic structure is byte-identical after reload and save"
+message_contains = "The complete saved magnetic structure is byte-identical after reload and save; first difference at line 64: \"Co1_1 0 0 0 . 0 0 0\" became \"Co1_1 0 0 0 Mx,My,Mz 0 0 0\""
+single_failure = true
 
 [[test]]
 nodeid = "tests/unit/app/tst_structure_description.qml::LegacyStructurePersistence::test_legacy_saved_project_regression_pin_retains_bytes"
 platforms = ["Linux"]
 owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+reason = "App Save changes the missing Authors marker from a bare dot to a quoted dot. The legacy experiment also migrates to schema 6."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_structure_description.qml(272) () 'Legacy save/reload preserves every member byte outside its two clock values"
+error = "tests/unit/app/tst_structure_description.qml(292) () 'Legacy save/reload preserves every member byte outside its two clock values"
+message_contains = "Legacy save/reload preserves every member byte outside its two clock values; added []; removed []; changed [experiments/d20.edi, project.edi]"
+single_failure = true
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_back_never_replays_an_already_satisfied_action"
