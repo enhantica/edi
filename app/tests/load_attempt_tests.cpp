@@ -14190,7 +14190,7 @@ private slots:
         QTest::addColumn<QString>("way");
         for (const int page : {0, 1})
             for (const char* const way : {"folder", "archive", "example", "untitled"})
-                QTest::addRow("%s: %s", page == 0 ? "Project" : "Structure", way) << page << QString::fromLatin1(way);
+                QTest::addRow("%s: %s", page == 0 ? "project page" : "structure page", way) << page << QString::fromLatin1(way);
     }
     void firstProjectOpensWhileHomeBuilds() {
         QFETCH(const int, page);
@@ -14269,7 +14269,7 @@ private slots:
         QTest::addColumn<int>("page");
         QTest::addColumn<int>("slices");
         for (const int page : {0, 1})
-            for (const int slices : {1, 2, 5, 12}) QTest::addRow("%s: %d", page == 0 ? "Project" : "Structure", slices) << page << slices;
+            for (const int slices : {1, 2, 5, 12}) QTest::addRow("%s: %d", page == 0 ? "project page" : "structure page", slices) << page << slices;
     }
     void quitWhileHomeBuilds() {
         QFETCH(const int, page);
