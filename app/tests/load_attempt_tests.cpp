@@ -817,7 +817,7 @@ private slots:
     // The bundled Y2O3 project with small, tied displacements: on Y2's threefold axis 22 and 33 follow 11, and 13 and 23
     // follow 12, each with its mark.
     static QString smallDisplacements(const QTemporaryDir& root, const QString& tied) {
-        const QString folder = root.filePath(QStringLiteral("project"));
+        QString folder = root.filePath(QStringLiteral("project"));
         std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project", folder.toStdString(),
                               std::filesystem::copy_options::recursive);
         QFile file(folder + QStringLiteral("/structures/y2o3.edi"));
@@ -869,7 +869,8 @@ private slots:
                 QList<double> roundings{wide(text + unit)};
                 for (int kept = least; kept < decimals; ++kept) roundings.append(wide(QString::fromStdString(std::format("{:.{}f}", value, kept)) + unit));
                 const qreal narrowest = *std::min_element(roundings.cbegin(), roundings.cend());
-                for (qreal room = std::ceil(narrowest * 2) / 2; room <= roundings.constFirst() + 1; room += 0.5) {
+                for (int half = int(std::ceil(narrowest * 2)); half * 0.5 <= roundings.constFirst() + 1; ++half) {
+                    const qreal room = half * 0.5;
                     QVariant shown;
                     QMetaObject::invokeMethod(owner.data(), "shown", Q_RETURN_ARG(QVariant, shown), Q_ARG(QVariant, value), Q_ARG(QVariant, text + unit), Q_ARG(QVariant, room));
                     QVERIFY2(wide(shown.toString()) <= room + 0.02, qPrintable(QStringLiteral("%1 in %2 px: %3").arg(text + unit).arg(room).arg(shown.toString())));
@@ -929,7 +930,7 @@ private slots:
         auto* window = qobject_cast<QQuickWindow*>(holder.data());
         QVERIFY(window && session->project()->property("currentStructureIndex").toInt() == 0);
         QQuickItem* cell = nullptr;
-        QTRY_VERIFY((cell = item_named(window, QStringLiteral("atomSite.fractX.0"))) != nullptr);
+        QTRY_VERIFY([&] { cell = item_named(window, QStringLiteral("atomSite.fractX.0")); return cell != nullptr; }());
         cell->property("item").value<ParameterItem*>()->setValue(-9e-109);
         for (const char* name : {"kept", "atomSites.list"}) {
             session->project()->setProperty("currentStructureIndex", 0);
@@ -1015,7 +1016,7 @@ private slots:
         const qreal whole = table->width() + window->property("sideBar").toReal();
         // The table of the smallest window is narrower than 340.
         QList<qreal> widths{whole};
-        for (qreal width = whole - 1; width >= 320; width -= 3) widths.append(width);
+        for (int step = 0; whole - 1 - 3 * step >= 320; ++step) widths.append(whole - 1 - 3 * step);
         widths.append(whole);
         int mostGave = 0;
         QSet<QString> zeros;
@@ -1095,7 +1096,7 @@ private slots:
         QVERIFY(!bar()->isVisible());
         const qreal height = table->height();
         const auto cellEnd = [&](QQuickItem* one) { return one->mapToItem(table, QPointF(one->width(), 0)).x(); };
-        for (qreal width = 700; !table->property("scrollsSideways").toBool() && width > 200; width -= 4) {
+        for (int width = 700; !table->property("scrollsSideways").toBool() && width > 200; width -= 4) {
             table->setWidth(width);
             QTest::qWait(20);
         }
@@ -1221,7 +1222,7 @@ private slots:
         auto* window = qobject_cast<QQuickWindow*>(holder.data());
         QVERIFY(window && QTest::qWaitForWindowExposed(window));
         QQuickItem* table = nullptr;
-        QTRY_VERIFY((table = item_named(window, list)) != nullptr && table->property("count").toInt() == 3);
+        QTRY_VERIFY([&] { table = item_named(window, list); return table != nullptr && table->property("count").toInt() == 3; }());
         table->setWidth(260);
         QTRY_VERIFY_WITH_TIMEOUT(table->property("scrollsSideways").toBool(), 20000);
         QTest::qWait(1500);
@@ -1249,7 +1250,7 @@ private slots:
         };
         QSet<qsizetype> pressed, covered;
         const double end = table->property("contentWidth").toReal() - table->width();
-        for (double at = 0; at < end; at += 5) {
+        for (int at = 0; at < end; at += 5) {
             table->setProperty("contentX", at);
             QTest::qWait(10);
             const QList<QQuickItem*> all = cells();
@@ -1351,7 +1352,8 @@ private slots:
         auto* window = qobject_cast<QQuickWindow*>(holder.data());
         QVERIFY(window);
         QQuickItem *table = nullptr, *cell = nullptr;
-        QTRY_VERIFY((table = item_named(window, QStringLiteral("table"))) != nullptr && (cell = item_named(window, QStringLiteral("covered.0"))) != nullptr);
+        QTRY_VERIFY([&] { table = item_named(window, QStringLiteral("table")); cell = item_named(window, QStringLiteral("covered.0")); return table != nullptr && cell != nullptr; }());
+        QVERIFY(table && cell);
         QTRY_VERIFY(table->property("scrollsSideways").toBool() && cell->x() > 0);
         for (const bool allowed : {false, true}) {
             window->setProperty("allowed", allowed);
@@ -1403,7 +1405,7 @@ private slots:
         auto* window = qobject_cast<QQuickWindow*>(holder.data());
         QVERIFY(window && QTest::qWaitForWindowExposed(window));
         QQuickItem *table = nullptr, *icon = nullptr;
-        QTRY_VERIFY((icon = item_named(window, QStringLiteral("singleCrystal.reflections.fitUse.1"))) != nullptr);
+        QTRY_VERIFY([&] { icon = item_named(window, QStringLiteral("singleCrystal.reflections.fitUse.1")); return icon != nullptr; }());
         for (table = icon; table != nullptr && !table->property("scrollsSideways").isValid();) table = table->parentItem();
         QVERIFY(table);
         table->setWidth(300);
@@ -1672,7 +1674,7 @@ private slots:
         auto* window = qobject_cast<QQuickWindow*>(holder.data());
         QVERIFY(window);
         QQuickItem* table = nullptr;
-        QTRY_VERIFY((table = item_named(window, list)) != nullptr && table->property("drawn").toBool());
+        QTRY_VERIFY([&] { table = item_named(window, list); return table != nullptr && table->property("drawn").toBool(); }());
         QTest::qWait(500);
         const QVariantList kinds = table->property("columnKinds").toList();
         const qsizetype column = kinds.indexOf(QVariant(QStringLiteral("code")));
@@ -1808,7 +1810,7 @@ private slots:
         QQuickItem* table = nullptr;
         for (const double side : {649.0, 420.0, 360.0}) {
             QMetaObject::invokeMethod(window, "side", Q_ARG(QVariant, side));
-            QTRY_VERIFY((table = item_named(window, list)) != nullptr && table->property("drawn").toBool() && table->property("count").toInt() > 0);
+            QTRY_VERIFY([&] { table = item_named(window, list); return table != nullptr && table->property("drawn").toBool() && table->property("count").toInt() > 0; }());
             QTest::qWait(1300);
             QVERIFY(table->property("spansWidth").toBool());
             QVERIFY2(table->width() <= side, qPrintable(QStringLiteral("%1 in %2").arg(table->width()).arg(side)));
@@ -1843,7 +1845,7 @@ private slots:
         auto* window = qobject_cast<QQuickWindow*>(holder.get());
         QVERIFY(window && QTest::qWaitForWindowExposed(window));
         QQuickItem* table = nullptr;
-        QTRY_VERIFY((table = item_named(window, QStringLiteral("magnetic.sites.list"))) != nullptr && table->property("drawn").toBool());
+        QTRY_VERIFY([&] { table = item_named(window, QStringLiteral("magnetic.sites.list")); return table != nullptr && table->property("drawn").toBool(); }());
         for (int room = 320; !table->property("scrollsSideways").toBool() && room > 160; room -= 20) {
             window->setProperty("room", room);
             QTest::qWait(150);
@@ -1912,7 +1914,7 @@ private slots:
         auto* window = qobject_cast<QQuickWindow*>(holder.data());
         QVERIFY(window);
         QQuickItem* table = nullptr;
-        QTRY_VERIFY((table = item_named(window, list)) != nullptr && table->property("count").toInt() == 1200);
+        QTRY_VERIFY([&] { table = item_named(window, list); return table != nullptr && table->property("count").toInt() == 1200; }());
         table->setWidth(260);
         QTRY_VERIFY_WITH_TIMEOUT(table->property("scrollsSideways").toBool(), 20000);
         QTest::qWait(1500);
@@ -2025,7 +2027,7 @@ private slots:
         QVERIFY(preferences);
         preferences->setProperty("autoCollapse", false);
         QQuickItem* tab = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT((tab = item_named(window, QStringLiteral("appBar.tab.report"))) != nullptr && tab->isEnabled(), 60000);
+        QTRY_VERIFY_WITH_TIMEOUT([&] { tab = item_named(window, QStringLiteral("appBar.tab.report")); return tab != nullptr && tab->isEnabled(); }(), 60000);
         tab = item_named(window, QStringLiteral("appBar.tab.structure"));
         QVERIFY(tab);
         QTest::mouseClick(window, Qt::LeftButton, {}, tab->mapToScene(QPointF(tab->width() / 2, tab->height() / 2)).toPoint());
@@ -2040,7 +2042,7 @@ private slots:
             return item_named(window, QStringLiteral("atomSiteAdps.list"));
         };
         QQuickItem* table = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT((table = opened()) != nullptr, 20000);
+        QTRY_VERIFY_WITH_TIMEOUT([&] { table = opened(); return table != nullptr; }(), 20000);
         QTRY_VERIFY_WITH_TIMEOUT(table->isVisible() && table->property("drawn").toBool() && table->property("scrollsSideways").toBool(), 20000);
         const auto widths = [&] { return table->property("columnWidths").value<QJSValue>().toVariant().toList(); };
         QTest::qWait(1500);
@@ -2142,7 +2144,7 @@ private slots:
         for (const char* const page : {"structure", "analysis"}) {
             window->resize(1300, 1500);
             QQuickItem* tab = nullptr;
-            QTRY_VERIFY_WITH_TIMEOUT((tab = named(QStringLiteral("appBar.tab.%1").arg(QLatin1String(page)))) != nullptr && tab->isEnabled(), 60000);
+            QTRY_VERIFY_WITH_TIMEOUT([&] { tab = named(QStringLiteral("appBar.tab.%1").arg(QLatin1String(page))); return tab != nullptr && tab->isEnabled(); }(), 60000);
             QTest::mouseClick(window, Qt::LeftButton, {}, tab->mapToScene(QPointF(tab->width() / 2, tab->height() / 2)).toPoint());
             const bool structure = QByteArray(page) == "structure";
             preferences->setProperty("sideBarWidthMode", QByteArray(page) == "analysis" ? "full" : "auto");
@@ -2235,7 +2237,8 @@ private slots:
         for (const QString& text : texts)
             for (const QString& brief : {QString(), QStringLiteral("x")})
                 for (const QString& icon : {QStringLiteral("mountain"), QString()})
-                    for (qreal size = 10; size <= 16; size += 0.75) {
+                    for (int step = 0; step <= 8; ++step) {
+                        const qreal size = 10 + 0.75 * step;
                         // A header's cells have no padding before their table is laid out.
                         const qreal padding = int(size * 4) % 2 == 0 ? 0 : 2.15;
                         label->setProperty("leftPadding", padding);
@@ -2316,7 +2319,7 @@ private slots:
         QVERIFY2(owner, qPrintable(component.errorString()));
         auto* window = qobject_cast<QQuickWindow*>(owner.data());
         QQuickItem* table = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT((table = item_named(window, name)) != nullptr, 20000);
+        QTRY_VERIFY_WITH_TIMEOUT([&] { table = item_named(window, name); return table != nullptr; }(), 20000);
         QTRY_VERIFY_WITH_TIMEOUT(table->property("drawn").toBool() && !table->property("measureRunning").toBool(), 30000);
         QTest::qWait(500);
         auto* header = table->property("headerItem").value<QQuickItem*>();
@@ -5990,7 +5993,7 @@ private slots:
         if (name == "ok") QVERIFY(QMetaObject::invokeMethod(window->property("dialog").value<QObject*>(), "open"));
         if (name == "row") QVERIFY(QMetaObject::invokeMethod(window->property("menu").value<QObject*>(), "open"));
         QQuickItem* item = nullptr;
-        QTRY_VERIFY((item = item_named(window, "framed." + name)) != nullptr);
+        QTRY_VERIFY([&] { item = item_named(window, "framed." + name); return item != nullptr; }());
         if (border.contains("left")) item->setX(0);
         if (border.contains("top")) item->setY(0);
         if (border.contains("right")) item->setX(window->width() - item->width());
@@ -7163,7 +7166,7 @@ private slots:
 #if defined(__APPLE__)
         const QString name = dialog;
 #else
-        const QString name = held;
+        const QString& name = held;
 #endif
         const QString project = root.filePath(QStringLiteral("project"));
         QCOMPARE(danmaxProject(project, root.filePath(name + QStringLiteral(".h5")), copy), QString());
@@ -7339,7 +7342,7 @@ private slots:
         const std::filesystem::path other = root.filePath(QStringLiteral("other.h5")).toStdString();
         std::filesystem::copy_file(EDI_SOURCE_DIR "/tests/fixtures/online_links/danmax-dataxrd1d.h5", other);
         const std::string digest = edi::online::file_sha256(other.string());
-        const auto read = [&](const std::string& point, auto... proof) {
+        const auto read = [&](const std::string& point, const auto&... proof) {
             try {
                 const edi::PdDataBase data = edi::read_scan_dataset(other.string(), point, edi::BeamModeEnum::CONSTANT_WAVELENGTH,
                                                                     edi::InstrumentPreset{}, proof...);
@@ -7490,7 +7493,8 @@ private slots:
                 int point = 0;
                 for (const auto& file : std::filesystem::directory_iterator(wish)) {
                     if (point == 2 || !file.path().filename().string().ends_with(bank)) continue;
-                    const std::string to = place.string() + "/data/" + name + std::to_string(++point) + bank;
+                    std::string to = place.string();
+                    to.append("/data/").append(name).append(std::to_string(++point)).append(bank);
                     QVERIFY(QFile::copy(QString::fromStdString(file.path().string()), QString::fromStdString(to)));
                 }
                 QCOMPARE(point, 2);
@@ -16170,10 +16174,10 @@ private slots:
             return nullptr;
         };
         QQuickItem* button = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT((button = item_named(window, structures ? QStringLiteral("appBar.tab.structure")
-                                                                        : QStringLiteral("appBar.tab.experiment"))) && button->isEnabled(), 30000);
+        QTRY_VERIFY_WITH_TIMEOUT([&] { button = item_named(window, structures ? QStringLiteral("appBar.tab.structure")
+                                                                        : QStringLiteral("appBar.tab.experiment")); return button != nullptr && button->isEnabled(); }(), 30000);
         QVERIFY(QMetaObject::invokeMethod(button, "click"));
-        QTRY_VERIFY_WITH_TIMEOUT((button = inPage(QStringLiteral("sideBar.tab.text"))) && button->isEnabled(), 30000);
+        QTRY_VERIFY_WITH_TIMEOUT([&] { button = inPage(QStringLiteral("sideBar.tab.text")); return button != nullptr && button->isEnabled(); }(), 30000);
         QVERIFY(QMetaObject::invokeMethod(button, "click"));
         if (series) {  // not at the first point, so that going back to it shows
             project->setCurrentExperimentIndex(2);
@@ -16189,7 +16193,7 @@ private slots:
         };
         choose(1);
         QQuickItem* editor = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT((editor = inPage(QStringLiteral("text.view"))) && !editor->property("text").toString().isEmpty(), 30000);
+        QTRY_VERIFY_WITH_TIMEOUT([&] { editor = inPage(QStringLiteral("text.view")); return editor != nullptr && !editor->property("text").toString().isEmpty(); }(), 30000);
         QQuickItem* tab = editor;
         while (tab && !tab->property("shownFile").isValid()) tab = tab->parentItem();
         QVERIFY(tab);
