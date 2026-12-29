@@ -38,6 +38,8 @@ T.AbstractButton {
     implicitHeight: EaStyle.Sizes.tableRowHeight
     height: parent ? parent.height : EaStyle.Sizes.tableRowHeight
 
+    // Drawn under the pointer only, so not a box of its own.
+    readonly property bool backgroundAtRest: false
     background: Rectangle {
         visible: cell.hovered
         anchors.fill: parent
