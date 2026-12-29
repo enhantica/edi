@@ -61,7 +61,8 @@ LONG_SETUP = {
     'tests/integration/app/test_shared_pattern_chart.py': 6,
 }
 # On macOS alone, whose test parts have 240 minutes; the Linux parts have 30, so a limit this long
-# would never act there. Measured on 26 December 2026: 25.5 to 26.1 minutes on the three macOS parts.
+# would never act there. Measured on 26 December 2026: 25.5 to 26.1 minutes on the three macOS
+# parts.
 LONG_SETUP_MACOS = {
     'tests/integration/app/test_e04_t1_projects.py': 45,
     'tests/integration/app/test_e04_t1_runtime_escapes.py': 45,
