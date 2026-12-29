@@ -198,10 +198,10 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/crysta-ccache
-          key: ccache2-crysta-sdk-${{ matrix.platform }}-${{ steps.compiler-inputs.outputs.lock }}-${{ needs.resolve.outputs.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ccache3-crysta-sdk-${{ matrix.platform }}-${{ steps.compiler-inputs.outputs.lock }}-${{ needs.resolve.outputs.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ccache2-crysta-sdk-${{ matrix.platform }}-${{ steps.compiler-inputs.outputs.lock }}-
-            ccache2-crysta-sdk-${{ matrix.platform }}-
+            ccache3-crysta-sdk-${{ matrix.platform }}-${{ steps.compiler-inputs.outputs.lock }}-
+            ccache3-crysta-sdk-${{ matrix.platform }}-
       - name: Set up pixi for crysta
         uses: ./.github/actions/setup-pixi
         with:
@@ -269,7 +269,7 @@ jobs:
           ccache: pixi run --manifest-path "$RUNNER_TEMP/crysta/pixi.toml" -e cpp-ci --skip-deps python
           drop-unused: ${{ job.status == 'success' }}
           path: ${{ runner.temp }}/crysta-ccache
-          key: ccache2-crysta-sdk-${{ matrix.platform }}-${{ steps.compiler-inputs.outputs.lock }}-${{ needs.resolve.outputs.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ccache3-crysta-sdk-${{ matrix.platform }}-${{ steps.compiler-inputs.outputs.lock }}-${{ needs.resolve.outputs.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Require the complete SDK archive
         env:
           SHA: ${{ needs.resolve.outputs.sha }}
