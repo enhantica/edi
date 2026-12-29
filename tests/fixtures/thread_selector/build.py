@@ -177,8 +177,7 @@ def observed_sources(root, output, sdk, engine_source, escape=None):
     compiled_sdk = sdk_inputs(sdk, engine_source)
     output.mkdir(parents=True, exist_ok=True)
     fixture_hashes = fixture_files(HERE)
-    manifest = json.loads((sdk / 'share/crysta-sdk/manifest.json').read_text())
-    engine_sha = manifest['source_sha']
+    engine_sha = compiled_sdk['identity']
     app_sha = subprocess.check_output(['git', '-C', root, 'rev-parse', 'HEAD'], text=True).strip()
     app_source = output / 'source'
     archive(root, app_sha, app_source)
@@ -227,7 +226,7 @@ def observed_sources(root, output, sdk, engine_source, escape=None):
         'source_sha': app_sha,
         'engine_sha': engine_sha,
         'engine_sources': listing_digest(before_engine),
-        'sdk_manifest': manifest,
+        'sdk_manifest': compiled_sdk['manifest'],
         'fixture': fixture_hashes,
     }
 
