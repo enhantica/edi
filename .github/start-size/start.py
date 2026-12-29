@@ -86,6 +86,55 @@ def start(app, plugins, out, act, pictures=None):
     return lines, code
 
 
+def ended(code):
+    return f'{code} ({code & 0xFFFFFFFF:#x})' if isinstance(code, int) else code
+
+
+def alone(app, out):
+    """Windows: start the app without the probe, close its window as its close button does, and print how it ended."""
+    import ctypes  # noqa: PLC0415
+    from ctypes import wintypes  # noqa: PLC0415
+
+    user = ctypes.WinDLL('user32', use_last_error=True)
+    kind = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    user.EnumWindows.argtypes = [kind, wintypes.LPARAM]
+    user.IsWindowVisible.argtypes = [wintypes.HWND]
+    user.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+    user.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    user.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    env = {key: value for key, value in os.environ.items() if not key.startswith(('QT_', 'EDI_'))}
+    with out.open('w') as said:
+        process = subprocess.Popen([app], env=env, stdout=said, stderr=subprocess.STDOUT)
+        found, until = [], time.time() + 40
+
+        def look(window, _):
+            owner, at = wintypes.DWORD(), wintypes.RECT()
+            user.GetWindowThreadProcessId(window, ctypes.byref(owner))
+            if owner.value == process.pid and user.IsWindowVisible(window):
+                user.GetWindowRect(window, ctypes.byref(at))
+                if at.right - at.left > 600 and at.bottom - at.top > 400:
+                    found.append((window, at.right - at.left, at.bottom - at.top))
+            return True
+
+        while not found and time.time() < until and process.poll() is None:
+            time.sleep(0.5)
+            user.EnumWindows(kind(look), 0)
+        time.sleep(5)
+        if not found or process.poll() is not None:
+            how = 'no window was found' if process.poll() is None else 'it ended by itself'
+        else:
+            window, *sides = found[0]
+            user.PostMessageW(window, 0x0010, 0, 0)  # WM_CLOSE
+            how = f'its window, {size(sides)} with its frame, was closed'
+        try:
+            code = process.wait(30)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            code = f'stopped after 30 s ({process.wait()})'
+    failed = out.read_text(errors='replace').count('CreateWindowEx failed')
+    print(f'{how}; the app ended with {ended(code)}, {failed} failed window creations', flush=True)
+
+
 def size(values):
     return 'x'.join(f'{value:g}' for value in values[-2:]) if values else '-'
 
@@ -175,7 +224,14 @@ def stood(lines, act):
         'soon',
         'full',
     }:  # the size asked for: macOS holds the full screen size for a while before the state
-        asked = [line['window'] for line in sizes if line['window'][2:] == [1000, 700]]
+        # Windows makes the window a few pixels larger than Qt was asked for.
+        asked = [
+            line['window']
+            for line in sizes
+            if line['visibility'] == 2
+            and 0 <= line['window'][2] - 1000 <= 10
+            and 0 <= line['window'][3] - 700 <= 10
+        ]
         return asked[-1] if asked else None
     good = [
         line
@@ -185,10 +241,28 @@ def stood(lines, act):
     return good[-1]['window'] if good else None
 
 
+def fits(window, lines):
+    """Whether the first screen's free area has room for a window of this size."""
+    room = next(line['available'] for line in lines if line['what'] == 'screen')
+    return window[2] <= room[2] and window[3] <= room[3]
+
+
+def ordinary(before, lines):
+    """An ordinary window comes back as it was closed, or not larger if the screen has no room for it."""
+    old, now = (
+        next((line['window'] for line in reversed(run) if line['what'] == 'closing'), None)
+        for run in (before, lines)
+    )
+    if old is None or now is None:
+        return 'NOT GOOD: a size is missing'
+    same = old == now if fits(old, before) else old[2] >= now[2] and old[3] >= now[3]
+    return 'good' if same else f'NOT GOOD: closed as {old}, came back as {now}'
+
+
 def verdict(act, before, lines, gave_up):
     """What is wrong with a start after a close with an enlarged window; the system's own word counts, not only Qt's."""
     if act not in ENLARGED:
-        return ''
+        return ordinary(before, lines) if act else ''
     seen = [line for line in measured(lines) if 'window' in line]
     pictures = [line for line in seen if line['what'] == 'frame']
     if not pictures:
@@ -218,9 +292,12 @@ def verdict(act, before, lines, gave_up):
                 if wrong
                 else 'good; no size to go back to is known'
             )
+        if old is not None and not fits(old, before):  # the app makes it as large as the free area
+            room = next(line['available'] for line in before if line['what'] == 'screen')
+            old = [*old[:2], min(old[2], room[2]), min(old[3], room[3])]
         if old is None or now is None or old[2:] != now[2:]:
             wrong.append(f'goes back to {size(now)}, not {size(old)}')
-        elif old != now:
+        elif old != now and fits(old, before):
             wrong.append(f'goes back to the place {now[:2]}, not {old[:2]}')
     return 'NOT GOOD: ' + '; '.join(wrong) if wrong else 'good'
 
@@ -266,6 +343,10 @@ def main():
     rounds = int(sys.argv[4]) if len(sys.argv) > 4 else 2
     output.mkdir(parents=True, exist_ok=True)
     kept, table, unread, before = settings_file(), [], 0, []
+    if os.name == 'nt':
+        for round_ in (1, 2):
+            print(f'== without the probe, start {round_}: ', end='')
+            alone(app, output / f'alone-{round_}.txt')
     for number, (name, act) in enumerate(CASES.items(), 1):
         for round_ in range(1, rounds + 1):
             if act is None or round_ == 1:
@@ -281,7 +362,7 @@ def main():
             lines, code = start(
                 app, plugins, output / f'{number}-{round_}.jsonl', act_after, pictures
             )
-            print(f'\n== {name}, start {round_}, ended with {code}', flush=True)
+            print(f'\n== {name}, start {round_}, ended with {ended(code)}', flush=True)
             shown = next((line['t'] for line in lines if line['what'] == 'show event'), 0)
             for line in lines:
                 if line['t'] <= shown + SHOWN_MS or line['what'] == 'closing':
@@ -289,6 +370,9 @@ def main():
             table.append(
                 f'{summary(f"{name} {round_}", lines)}  {verdict(act, before, lines, round_ == rounds)}'.rstrip()
             )
+            before = (
+                before if act in ENLARGED else lines
+            )  # an ordinary window is held against the start before
             unread += not any(line['what'] == 'frame' for line in lines)
     print(
         '\nsizes at the first picture and at the last; times in ms, "settled" from the first picture,\n'

@@ -1,4 +1,4 @@
-# Starts the app of the newest finished installer run on branch start-size (without one, the published 26.20) on each system with differently kept window sizes and prints, for the first two seconds, how
+# Starts the app of the newest finished installer run on one of the repairs' branches (without one, the published 26.20) on each system with differently kept window sizes and prints, for the first two seconds, how
 # large the window is and how large its content is drawn (edi #850). Nothing of edi is built: a small Qt plugin watches the
 # released app from inside. Runs on a push to its own branch.
 name: Start size
@@ -61,7 +61,7 @@ jobs:
         run: |
           mkdir -p build/released && cd build/released
           run=$(gh run list -R "$GITHUB_REPOSITORY" -w installers.yml -L 40 --json databaseId,status,headSha,headBranch \
-            --jq '[.[]|select(.status=="completed" and (.headBranch|IN("start-size","start-size-joined")))][0]|select(.)|"\(.databaseId) \(.headSha)"')
+            --jq '[.[]|select(.status=="completed" and (.headBranch|IN("start-size","start-size-joined","windows-close-and-size")))][0]|select(.)|"\(.databaseId) \(.headSha)"')
           read -r run commit <<< "$run" || true
           if [ -n "$run" ]; then
             echo "the app of installer run $run at $commit"
