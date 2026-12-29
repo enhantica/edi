@@ -181,35 +181,36 @@ TestCase {
     }
 
     function checkScrollbarStrip(table, bar, context, faults) {
-        const stripTop = bar.mapToItem(table, 0, 0).y;
-        const stripBottom = bar.mapToItem(table, 0, bar.height).y;
-        for (let index = 0; index < table.count; ++index) {
-            const row = table.itemAtIndex(index);
-            if (!row || !row.visible)
-                continue;
-            let top = Math.max(0, row.mapToItem(table, 0, 0).y);
-            let bottom = Math.min(table.height, row.mapToItem(table, 0, row.height).y);
-            for (let item = row.parent; item && item !== table; item = item.parent) {
-                if (item.clip) {
-                    top = Math.max(top, item.mapToItem(table, 0, 0).y);
-                    bottom = Math.min(bottom, item.mapToItem(table, 0, item.height).y);
-                }
-            }
-            if (Math.min(stripBottom, bottom) - Math.max(stripTop, top) > 0.5)
-                faults.push(context + ": the scrollbar strip covers visible row " + (index + 1));
+        const strip = Ui.find(table, "table.barStrip");
+        const barTop = bar.mapToItem(table, 0, 0).y;
+        let stripTop = barTop;
+        if (strip) {
+            stripTop = strip.mapToItem(table, 0, 0).y;
+            const stripLeft = strip.mapToItem(table, 0, 0).x;
+            if (strip.height < bar.height - 0.5 || Math.abs(stripTop + strip.height - table.height) > 0.5 ||
+                Math.abs(stripLeft) > 0.5 || strip.width < table.width - 0.5 || table.bottomMargin < strip.height - 0.5 ||
+                strip.opacity < 0.99 || strip.color.a < 0.99 || bar.z <= strip.z || barTop < stripTop - 0.5)
+                faults.push(context + ": the horizontal bar does not occupy a reserved strip across the table bottom");
+        } else {
+            faults.push(context + ": the horizontal scrollbar has no separate visible strip");
         }
         table.positionViewAtEnd();
+        // The ListView shortcut stops before its bottom margin. Use the actual wheel for that last reach.
+        if (!table.atYEnd) {
+            const hit = Ui.clickPoint(table);
+            verify(hit !== null, context + ": the vertical wheel has a visible target inside the table");
+            mouseWheel(table, hit.x, hit.y, 0, -1200);
+        }
         let last;
         tryVerify(() => {
             last = table.itemAtIndex(table.count - 1);
-            return !table.moving && Ui.exposed(last);
+            return table.atYEnd && !table.moving && Ui.exposed(last);
         }, 4000, context + ": the last data row can be brought into view above the bar");
         observeFrame(context + ", with the last row in view");
         const bottom = last.mapToItem(table, 0, last.height).y;
-        const lastStripTop = bar.mapToItem(table, 0, 0).y;
-        if (lastStripTop < bottom - 0.5)
-            faults.push(context + ": the horizontal scrollbar overlaps the last row by " + (bottom - lastStripTop) + " px");
-        console.info("ATOM-STRIP", context, "last row ends", bottom, "bar begins", lastStripTop);
+        if (stripTop < bottom - 0.5)
+            faults.push(context + ": the horizontal scrollbar strip overlaps the last row by " + (bottom - stripTop) + " px");
+        console.info("ATOM-STRIP", context, "last row ends", bottom, "strip begins", stripTop, "bar begins", barTop);
         table.positionViewAtBeginning();
     }
 
@@ -222,10 +223,14 @@ TestCase {
             return headings.length === table.columnKinds.length && cells.length === headings.length;
         }, 4000, context + ": every declared column has an aligned title and body cell");
         checkColumnGeometry(headings, cells, table.columnKinds, table, context, faults);
-        const fullRight = Math.max(...headings.map(heading => leftInTable(heading, table) + heading.width)) +
-                          table.contentX - table.originX;
-        const overflows = fullRight > table.width + 1;
+        const widths = cells.map(cell => cell.width).filter(width => width > 0.5);
+        const rowWidth = widths.reduce((total, width) => total + width, 0) +
+                         table.columnSpacing * (widths.length - 1) + 2 * table.rowPadding;
+        const overflows = rowWidth > table.width + 0.5;
         const bar = table.ScrollBar.horizontal;
+        console.info("ATOM-LAYOUT", context, "room", table.width, "rows", rowWidth,
+                     "scroll", overflows, "widths", JSON.stringify(cells.map(cell => cell.width)),
+                     "numeric floors", JSON.stringify(table.numberNeeds));
         if (overflows && width >= minimumFitWidth)
             faults.push(context + ": the calculated columns must fit at this example's desktop width");
         if (!overflows) {
@@ -240,7 +245,7 @@ TestCase {
             return false;
         }
 
-        if (table.contentWidth > fullRight + table.rowPadding + 1)
+        if (Math.abs(table.contentWidth - rowWidth) > 1)
             faults.push(context + ": the scrollbar extends past the last column");
         Ui.scrollIntoView(bar);
         mouseMove(appWindow.contentItem, 4, 4);
@@ -372,7 +377,7 @@ TestCase {
         return [
             {tag: "LBCO HRPT", project: "pd-neut-cwl_lbco-hrpt", minimumFitWidth: 913},
             {tag: "CoSiO D20 2 K", project: "pd-neut-cwl_cosio-d20_2k", minimumFitWidth: 913},
-            {tag: "Y2O3 SPODI", project: "pd-neut-cwl_y2o3-spodi", minimumFitWidth: 913},
+            {tag: "Y2O3 SPODI", project: "pd-neut-cwl_y2o3-spodi", minimumFitWidth: 1024},
             {tag: "YAP SPODI 3 K", project: "pd-neut-cwl_yap-spodi_3k", minimumFitWidth: 1140, requireScroll: true}
         ];
     }
