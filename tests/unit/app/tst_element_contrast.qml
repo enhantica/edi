@@ -4,6 +4,7 @@ import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import EdiStructureReference 1.0
+import ReportAcceptance 1.0
 import EasyApplication.Gui.Style as Style
 import "RenderedTable.js" as Render
 import "../../fixtures/current_row_style/reference.js" as RowStyle
@@ -154,9 +155,43 @@ Rectangle {
                 samples
             }));
         }
+        function lightReport(source, scheme) {
+            // A powder experiment in the full fixture links only its separate calculation phase.
+            // Use the very same element structure in a structure-only report, where it is visible.
+            const location = SettingsProof.emptyDirectory();
+            for (const file of ["project.edi", "structures/elements.edi"])
+                verify(SettingsProof.write(location, file, SettingsProof.text(source, file)),
+                    "The structure-only report fixture retains the authored " + file);
+            verify(Session.openProject(location), "The structure-only report project opens through the real loader");
+            Session.project.structureViewOptions.colorScheme = scheme;
+            const model = Session.project.report;
+            model.active = true; // This stand-alone figure has no ReportPage binding.
+            const figure = createTemporaryObject(viewFactory, surface, {report: model, reportStructure: "elements"});
+            verify(figure !== null, "The report witness uses the same production structure figure as preview and print");
+            figure.colors.light = true;
+            tryVerify(() => figure.current && figure.atomCount === 118, 10000,
+                "The real report model publishes every element in its light figure");
+            const legend = findChild(figure, "structure.view.legend");
+            verify(legend !== null, "The structure-only report has its real light figure legend");
+            let entries = [];
+            tryVerify(() => {
+                entries = Render.descendants(legend).filter(item => item.objectName === "chart.legend.entry");
+                return entries.length === 118;
+            }, 3000, "The report figure produces a real legend entry for every element");
+            const observation = {
+                colours: entries.map(entry => ({symbol: entry.label, color: String(entry.segments[0].color)})),
+                background: String(figure.color),
+                legendFill: String(legend.color)
+            };
+            figure.destroy();
+            Session.closeProject();
+            return observation;
+        }
         function test_observe(data) {
             Style.Colors.theme = data.dark ? Style.Colors.DarkTheme : Style.Colors.LightTheme;
-            verify(Session.openProject(Qt.resolvedUrl("../../fixtures/element_contrast/project")), "The complete independent element input opens through the real project reader: " + Session.lastError);
+            const source = Qt.resolvedUrl("../../fixtures/element_contrast/project");
+            const report = lightReport(source, data.scheme);
+            verify(Session.openProject(source), "The complete independent element input opens through the real project reader: " + Session.lastError);
             Session.project.structureViewOptions.colorScheme = data.scheme;
             const table = createTemporaryObject(tableFactory, surface, {
                 structure: Session.project.currentStructure
@@ -190,47 +225,36 @@ Rectangle {
                 };
             });
             compare(spheres.length, 118, "The 3D observer reads every actual instance colour before shading");
-            const report = createTemporaryObject(viewFactory, surface, {
-                report: Session.project.report,
-                reportStructure: "elements"
-            });
-            verify(report !== null, "The report witness uses the same production structure figure as preview and print");
-            report.colors.light = true;
-            tryVerify(() => report.current && report.atomCount === 118, 10000, "The real report model publishes every element in its light figure");
-            const reportLegend = findChild(report, "structure.view.legend");
-            let reportEntries = [];
-            tryVerify(() => {
-                reportEntries = Render.descendants(reportLegend).filter(item => item.objectName === "chart.legend.entry");
-                return reportEntries.length === 118;
-            }, 3000, "The report figure produces a real legend entry for every element");
             const liveColours = entries.map(entry => ({
                         symbol: entry.label,
                         color: String(entry.segments[0].color)
                     }));
-            const printColours = reportEntries.map(entry => ({
-                        symbol: entry.label,
-                        color: String(entry.segments[0].color)
-                    }));
             view.shown = false;
-            report.shown = false;
+            const siteRows = new Map(Probe.rows(table.sites).map((site, index) => [site.typeSymbol, index]));
+            compare(siteRows.size, 118, "The original atom table has exactly one authored site per element");
             const facts = [];
             for (let i = 0; i < reference.length; ++i) {
                 const row = reference[i];
-                table.sites.setText(0, "typeSymbol", row.symbol);
-                const icon = findChild(table, "atomSite.icon.0");
-                verify(icon !== null && icon.segments.length >= 2, "Every published element reaches its real table icon and label: " + row.symbol);
+                const index = siteRows.get(row.symbol);
+                verify(index !== undefined, "The atom table has an independently authored row for " + row.symbol);
+                list.positionViewAtIndex(index, ListView.Contain);
+                let icon = null;
+                tryVerify(() => {
+                    icon = findChild(table, "atomSite.icon." + index);
+                    return icon !== null && icon.segments.length >= 2 && icon.segments[1].text === row.symbol;
+                }, 1000, "The actual table delegate observes the requested element identity " + row.symbol);
                 const entry = liveColours.find(item => item.symbol === row.symbol);
-                const printEntry = printColours.find(item => item.symbol === row.symbol);
+                const printEntry = report.colours.find(item => item.symbol === row.symbol);
                 verify(entry !== undefined && printEntry !== undefined, "Live and report legends both retain the independent element identity: " + row.symbol);
                 const position = [3 + 6 * (i % 5), 3 + 6 * (Math.floor(i / 5) % 5), 3 + 6 * Math.floor(i / 25)];
                 const sphere = spheres.find(point => Math.abs(point.x - position[0]) < 1e-5 && Math.abs(point.y - position[1]) < 1e-5 && Math.abs(point.z - position[2]) < 1e-5);
                 verify(sphere !== undefined, "The independent P1 Cartesian position identifies each real sphere: " + row.symbol);
-                compare(icon.segments[1].text, row.symbol, "The reused production table delegate observes the requested element identity");
                 const parameter = ParameterNames.segments({
                     elementSymbol: row.symbol,
                     phaseIndex: -1,
                     blockKind: "structure",
                     blockIndex: 0,
+                    category: "atom_site",
                     categoryIcon: "atom",
                     rowLabel: row.symbol,
                     name: "fract_x",
@@ -249,8 +273,8 @@ Rectangle {
                     background: String(surface.color),
                     viewBackground: String(view.color),
                     legendFill: String(legend.color),
-                    reportBackground: String(report.color),
-                    reportLegendFill: String(reportLegend.color)
+                    reportBackground: report.background,
+                    reportLegendFill: report.legendFill
                 });
             }
             const selector = findChild(view, "structure.toolbar.colors");
