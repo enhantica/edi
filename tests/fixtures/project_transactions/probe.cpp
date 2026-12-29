@@ -2045,16 +2045,16 @@ bool save_report_settings(const Project& p, const std::string& path) {
 }
 }  // namespace edi
 edi::PdDataBase transaction_real_read_scan_dataset(const std::string&, const std::string&,
-                                                 edi::BeamModeEnum, const edi::InstrumentPreset&)
+                                                 edi::BeamModeEnum, const edi::InstrumentPreset&, const std::string&)
     TRANSACTION_SYMBOL(transaction_real_read_scan_dataset);
 edi::DataFileRead transaction_real_read_data_file(const edi::DataKind&, const std::string&, const std::string&)
     TRANSACTION_SYMBOL(transaction_real_read_data_file);
 #undef TRANSACTION_SYMBOL
 namespace edi {
 PdDataBase read_scan_dataset(const std::string& dir, const std::string& file, BeamModeEnum mode,
-                            const InstrumentPreset& known) {
+                            const InstrumentPreset& known, const std::string& series_digest) {
     holdObservedRead();
-    return transaction_real_read_scan_dataset(dir, file, mode, known);
+    return transaction_real_read_scan_dataset(dir, file, mode, known, series_digest);
 }
 DataFileRead read_data_file(const DataKind& kind, const std::string& reader, const std::string& source) {
     holdObservedRead();
