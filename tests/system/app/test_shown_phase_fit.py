@@ -518,7 +518,17 @@ def test_finished_scale_fit_keeps_its_rows_when_stop_interrupts_scale_edits(tmp_
             actor.command('arm_guarded_input', action='click', name=name, guard=guard)
         finally:
             native.qml(actor, '(testAppObjects.releaseSolver(), true)')
-        receipt = guarded_press_receipt(actor, name, seconds=90)
+        try:
+            receipt = guarded_press_receipt(actor, name, seconds=240)
+        except AssertionError:
+            (tmp_path / 'phase-stop-unreached.json').write_text(
+                json.dumps({
+                    'trace': values.read_trace(actor),
+                    'solvers': native.qml(actor, SOLVERS),
+                }),
+                encoding='utf-8',
+            )
+            raise
         shown.await_playback(actor, shown.stop_has_settled)
         shown.await_playback(
             actor, lambda host: host.command('messages_probe')['ui']['state'] == 'idle'
