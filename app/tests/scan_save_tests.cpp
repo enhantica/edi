@@ -4485,6 +4485,7 @@ private slots:
         for (QObject* child : group->findChildren<QObject*>())
             if (child->property("families").isValid() && child->property("intent").isValid()) files = child;
         QVERIFY(files);
+        const auto no_experiment = QVariant::fromValue<edi_app::ExperimentViewModel*>(nullptr);
 
         // The menu's lines, as the experiment's data cell opens it to replace its one dataset.
         const auto openMenu = [&]() -> QObject* {
@@ -4521,7 +4522,7 @@ private slots:
         for (const QString& name : std::as_const(lines)) {
             // Declined first: the data stay and no chooser opens.
             for (const bool yes : {false, true}) {
-                QVERIFY(files->setProperty("experiment", QVariant::fromValue<QObject*>(nullptr)));
+                QVERIFY(files->setProperty("experiment", no_experiment));
                 QVERIFY2(openMenu(), qPrintable(name));
                 QQuickItem* line = nullptr;
                 QTRY_VERIFY2(take(line, shown(name)), qPrintable(name));
@@ -4557,9 +4558,9 @@ private slots:
                         QVERIFY2(!folder(), qPrintable(name));
                     }
                 } else {
-                    QTRY_COMPARE(files->property("experiment").value<QObject*>() != nullptr, yes);
+                    QTRY_COMPARE(files->property("experiment").value<edi_app::ExperimentViewModel*>() != nullptr, yes);
                     if (yes) QVERIFY(QMetaObject::invokeMethod(files, "reject"));
-                    QVERIFY(files->setProperty("experiment", QVariant::fromValue<QObject*>(nullptr)));
+                    QVERIFY(files->setProperty("experiment", no_experiment));
                 }
                 QCOMPARE(measured(), before);
             }

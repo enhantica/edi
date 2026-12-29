@@ -20,6 +20,7 @@ import known_reds  # noqa: E402
 import outcomes  # noqa: E402
 import qt_tier  # noqa: E402
 import run_report  # noqa: E402
+import scan_save_outcomes  # noqa: E402
 
 pytest_plugins = ['pytester']
 
@@ -84,6 +85,42 @@ def test_one_failed_data_row_fails_its_function():
             known_reds.row_matches(listed, {'id': nodeid, 'outcome': outcome, 'message': message})
             == expected
         ), 'The stored Qt outcome leaves any additional failure unlisted'
+
+
+def test_native_scan_save_known_red_needs_both_suites_and_the_exact_failure():
+    failure = (
+        'FAIL!  : ScanSaveTests::heldScale() Wrong scale (0.25)\n'
+        '   Loc: [/checkout/app/tests/scan_save_tests.cpp(42)]\n'
+    )
+    complete = (
+        failure + 'Totals: 99 passed, 1 failed, 0 skipped, 0 blacklisted, 20ms\n'
+        '********* Finished testing of ScanSaveTests *********\n'
+        'Totals: 7 passed, 0 failed, 0 skipped, 0 blacklisted, 2ms\n'
+        '********* Finished testing of SetAsideFolderTests *********\n'
+    )
+    node = 'app/tests/scan_save_tests.cpp::ScanSaveTests::heldScale'
+    entry = known_reds.KnownRed(
+        'edi',
+        'wrong scale',
+        date(2027, 1, 15),
+        ('Linux',),
+        error='app/tests/scan_save_tests.cpp(42) Wrong scale',
+        message_contains='(0.25)',
+    )
+    assert scan_save_outcomes.listed_failures(complete, 1, {node: entry}, 'Linux') == [
+        (node, entry)
+    ]
+    for changed in (
+        complete.replace('(42)', '(43)'),
+        complete.replace('(0.25)', '(0.5)'),
+        complete.replace('heldScale()', 'heldScale(other)'),
+        complete.replace('Finished testing of SetAsideFolderTests', 'Stopped the other suite'),
+        failure + complete,
+        complete.replace('7 passed, 0 failed', '6 passed, 1 failed'),
+    ):
+        assert not scan_save_outcomes.listed_failures(changed, 1, {node: entry}, 'Linux')
+    assert not scan_save_outcomes.listed_failures(complete, 1, {node: entry}, 'macOS')
+    assert not scan_save_outcomes.listed_failures(complete, -6, {node: entry}, 'Linux')
 
 
 def test_a_report_without_its_last_line_is_not_complete():
