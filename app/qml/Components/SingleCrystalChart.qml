@@ -423,7 +423,8 @@ Item {
         colors: chart.colors
         x: view.x + view.plotArea.x + chart.em
         y: view.y + view.plotArea.y + chart.em
-        visible: !chart.reportMode && buttons.legendShown && chart.models.length > 0
+        // On an axis the chart above draws its own.
+        visible: !chart.reportMode && !chart.onAxis && buttons.legendShown && chart.models.length > 0
         entries: legendRows
         toggles: !chart.reportMode
         onToggled: key => chart.toggleRow(key)
