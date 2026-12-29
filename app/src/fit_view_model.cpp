@@ -597,6 +597,7 @@ FitViewModel::FitViewModel(edi::Project& project, edi::work::Worker& worker, Pro
     frame_timer_.setSingleShot(true);
     frame_timer_.setInterval(16);
     connect(&frame_timer_, &QTimer::timeout, this, &FitViewModel::showFrame);
+    connect(&owner_, &ProjectViewModel::readingDataChanged, this, &FitViewModel::syncCutRow);
     follow_timer_.setSingleShot(true);
     connect(&follow_timer_, &QTimer::timeout, this, &FitViewModel::followLatest);
     clock_timer_.setInterval(1000);
@@ -714,7 +715,7 @@ void FitViewModel::showScan(const ScanSummary& summary, bool scan_last) {
         setProgress(QString(), QString(), scan_.outcome.isEmpty() ? QString() : outcome_word(scan_.outcome),
                     scan_.outcome);
         setElapsed(scan_.seconds >= 0.0 ? duration(scan_.seconds) : QString());
-        results_->setScan(jointView(scan_), action_ == QLatin1String("continue"));
+        results_->setScan(jointView(scan_), offersContinue());
         return;
     }
     // A parametric fit is one fit: its last iteration and joint χ² stay, with its one outcome.
@@ -724,7 +725,7 @@ void FitViewModel::showScan(const ScanSummary& summary, bool scan_last) {
         setProgress(QString(), chi_range(scan_), outcome_word(scan_.outcome), scan_.outcome);
     }
     setElapsed(scan_.seconds >= 0.0 ? duration(scan_.seconds) : QString());
-    results_->setScan(jointView(scan_), action_ == QLatin1String("continue"));
+    results_->setScan(jointView(scan_), offersContinue());
 }
 
 void FitViewModel::showScanRefused(const QString& error, const QString& run_outcome, double seconds) {
@@ -736,7 +737,7 @@ void FitViewModel::showScanRefused(const QString& error, const QString& run_outc
     emit scanSummaryChanged();
     setProgress(QString(), QString(), outcome_word(scan_.outcome), scan_.outcome);
     setElapsed(seconds >= 0.0 ? duration(seconds) : QString());
-    results_->setScan(jointView(scan_), action_ == QLatin1String("continue"));
+    results_->setScan(jointView(scan_), offersContinue());
     if (!scan_index_refused_) {
         scan_index_refused_ = true;
         emit refused(error);
@@ -2867,8 +2868,15 @@ void FitViewModel::syncAction() {
                                                          : QStringLiteral("fit");
     if (action == action_) return;
     action_ = action;
-    if (scan_last_ && scan_.cut_row) results_->sayCutRow(action == QLatin1String("continue"));
+    syncCutRow();
     emit actionChanged();
+}
+
+// The button reads Stop while a data load runs (StatusBar.qml), whatever the fit's own action is.
+bool FitViewModel::offersContinue() const { return action_ == QLatin1String("continue") && owner_.readingData().isEmpty(); }
+
+void FitViewModel::syncCutRow() {
+    if (scan_last_ && scan_.cut_row) results_->sayCutRow(offersContinue());
 }
 
 bool FitViewModel::replacesResults() const {

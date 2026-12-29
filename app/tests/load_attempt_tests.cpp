@@ -6292,6 +6292,15 @@ private slots:
             project.undo();
             QTRY_COMPARE_WITH_TIMEOUT(project.fit()->action(), QStringLiteral("continue"), 20000);
             QCOMPARE(project.fit()->results()->notes().size(), 1);
+            // A data load turns the button to Stop, over the old scan too; ended, both are back.
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+            QVERIFY(project.loadDatasets(project.experimentModels().constFirst(), {fixture(QStringLiteral("bad.xye"))}, false, false) > 0);
+            project.showLoadWork();
+            QVERIFY(!project.readingData().isEmpty());
+            QVERIFY(project.fit()->results()->notes().isEmpty());
+            project.cancelDataLoad();
+            QVERIFY(project.readingData().isEmpty());
+            QCOMPARE(project.fit()->results()->notes().size(), 1);
         });
         if (QTest::currentTestFailed()) return;
         // The last of them is continued: two rows stay as they are, and the file has its third again.

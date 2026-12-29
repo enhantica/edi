@@ -892,6 +892,8 @@ class FitViewModel : public QObject {
     void setScanRefused(bool refused);
     void setContinuable(bool continuable);
     void syncAction();
+    bool offersContinue() const;
+    void syncCutRow();
     // Continue fitting and Reset fits from the scan's fitted count and the mode.
     void syncScanState();
     void setScanCounts(const ScanSummary& counts, const QString& file);
