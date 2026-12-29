@@ -82,11 +82,18 @@ not the project being read (measured with the app's software renderer, as on the
    copy is the project as it stands, written there, its values and location unchanged.
 
    *Save project as* and *Save a copy* replace a `.zip` or `.h5` file in the desktop app only when a person confirmed that
-   file and it is itself an edi project (the owner, 2026-12-29). edi knows a project by its content, as an open does: a
-   list of members with `project.edi` at the top or in its one top folder, with no file beside that. Every other file is
-   kept: "This file is not an edi project. Choose a new name." So measured data, notes and other archives are never
-   replaced, whoever reads them. A project that the open one links its data from is kept too, also when *Create* would
-   replace its folder.
+   file (the owner, 2026-12-29). The replaced file is never destroyed: it goes to the system's trash. Before the exchange
+   it gets a second name beside it, as "run (replaced 2026-12-29 22.40).zip", or a copy of that name where the disk has no
+   second names; without one nothing is replaced. Where there is no trash, on some network drives, it stays under that
+   name and edi says so. It stays also when the exchange fails, as a network drive can report a failure after it was
+   done; the message names it. A Save into the project's own archive keeps no earlier file, except one that another
+   program put there and a person let the save replace: that one goes to the trash too.
+
+   A look at the content is a help against a slip, not a promise about what is in the file: a `.zip` or `.h5` is taken when
+   its list of members has `project.edi` at the top, or in its one top folder with no file beside that. Any other file,
+   raw measured data for example, is refused: "This file is not an edi project. Choose a new name." The project's own
+   place is looked at the same way. A project that the open one links its data from is refused too, also when *Create*
+   would replace its folder.
 
    The system's dialog asks. When edi adds the ending to the name typed there and that names a file, edi asks itself, with
    *Create*'s question. edi remembers the file as it is when the system's dialog answers, before its own question, and

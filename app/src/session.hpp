@@ -5,6 +5,7 @@
 #include <QVariantMap>
 #include <QPair>
 #include <QByteArray>
+#include <QFile>
 #include <QJSValue>
 #include <QList>
 #include <QObject>
@@ -354,6 +355,8 @@ class Session : public QObject {
     Q_INVOKABLE void answerSaveOverwrite(int request, bool overwrite);
     /// Save as's Measured data row (edi ADR-0088 point 5): the next save copies linked data into the project ("copy") or
     /// keeps it linked ("linked"), answering its question in advance; anything else clears it. Used by that save only.
+    // How a replaced file goes to the system's trash; a test puts its own here.
+    static inline std::function<bool(const QString&)> trashFile = [](const QString& file) { return QFile::moveToTrash(file); };
     Q_INVOKABLE void setNextSaveData(const QString& choice);
     /// Export a FullProf copy under the selected parent directory and keep the EDI project open.
     Q_INVOKABLE bool exportFullProf(const QUrl& parentDirectory, bool fixed);
@@ -734,6 +737,10 @@ class Session : public QObject {
         QString data;  // the save's own answer about its linked data
     };
     std::optional<OverwriteQuestion> overwrite_question_;
+    // The file another program put at the archive's place, once the user let a save replace it, and the
+    // replacement_generation_ of that answer: the save that replaces it keeps it as a Save as does.
+    std::shared_ptr<const edi::ProjectFiles> confirmed_file_;
+    quint64 confirmed_for_ = 0;
     // The untitled operation (ADR-0100): at most one, its ids counted per session.
     std::shared_ptr<UntitledOperation> current_untitled_;
     quint64 untitled_ids_ = 0;
@@ -941,7 +948,8 @@ class Session : public QObject {
     // `seen` receives the place's files as they are now. Throws when they cannot be read.
     QString foreignFiles(std::shared_ptr<const edi::ProjectFiles>* seen = nullptr) const;
     // Stops a save that would: the user is asked, the assistant and the browser get the refusal. Whether it stopped.
-    bool askAboutForeignFiles();
+    // `operation`: the save under way, whose answer about linked data stays when it goes on.
+    bool askAboutForeignFiles(const SaveOperation* operation = nullptr);
     // The browser's place holds the staged snapshot: the project takes it and works in its folder, unless it was
     // edited since `revision` or a fit started. `Taken` when it did, `Refused` when it did not (the stage is the
     // caller's to remove), `Lost` when the session or its project went away while it took it (the stage is no longer
