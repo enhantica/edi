@@ -7407,6 +7407,7 @@ void tableKindFloors(const PanelUsageFrame& f, const std::vector<double>& column
     if (panelUsageTruth(panelUsageContextRead(f, "kindFloors"))) {
         const auto headings = tableNumbers(panelUsageContextRead(f, "kindHeadings"));
         QHash<QString, double> kindFloor;
+        const bool scrolls = panelUsageTruth(panelUsageContextRead(f, "narrowsFirst"));
         for (std::size_t index = 1; index < columns.size(); ++index) {
             const QString kind = typeOf(index);
             if (!numberColumns[index] || (kind != QLatin1String("value") && kind != QLatin1String("uncertainty") && kind != QLatin1String("change") &&
@@ -7414,8 +7415,9 @@ void tableKindFloors(const PanelUsageFrame& f, const std::vector<double>& column
                 continue;
             kindFloor[kind] = std::max({kindFloor.value(kind), leastNumber, index < headings.size() ? std::ceil(headings[index]) : 0.0});
             // A small displacement, in the bold of a free value, stays whole in its shortest form: a sign, a digit and its
-            // power of ten. The ink of a raised 4 passes the text's own width by a pixel.
-            if (kind == QLatin1String("displacement"))
+            // power of ten. The ink of a raised 4 passes the text's own width by a pixel. So does any parameter's value in
+            // a table that scrolls sideways once its columns are that narrow (Atom sites).
+            if (kind == QLatin1String("displacement") || (kind == QLatin1String("value") && scrolls))
                 kindFloor[kind] = std::max(kindFloor[kind], std::ceil(projectInvoke(f, "boldMetrics", "advanceWidth", {QJSValue(QStringLiteral("-0×10⁻⁰"))}).toNumber()) + 1 +
                                                                 2 * assistantContextField(f, "AppSizes", "tableCellMargin").toNumber());
         }
@@ -7468,7 +7470,7 @@ QJSValue tableFixedWidths(const PanelUsageFrame& f, const QJSValue& columnsValue
     }
     if (room < used) {
         // A table that scrolls sideways keeps every column whole instead (Measured data, ADR-0103).
-        // Atomic displacement narrows them first, down to the shortest whole number.
+        // Atom sites and Atomic displacement narrow them first, down to the shortest whole number.
         if (panelUsageTruth(panelUsageContextRead(f, "scrollsInSidebar")) && !panelUsageTruth(panelUsageContextRead(f, "narrowsFirst"))) return columnsValue;
         std::vector<double> tight(columns.cbegin(), columns.cend());
         tighten_numbers(tight, numberColumns, room, numberFloors);

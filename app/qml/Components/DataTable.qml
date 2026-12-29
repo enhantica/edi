@@ -166,7 +166,7 @@ EaComponents.ListView {
     // column): its row numbers stay at the left edge, over their row's own background, while it scrolls (the owner,
     // 2026-11-30, item (i)).
     property bool scrollsInSidebar: false
-    // Such a table narrows its number columns to their floors before it scrolls (Atomic displacement).
+    // Such a table narrows its number columns to their floors before it scrolls (Atom sites, Atomic displacement).
     property bool narrowsFirst: false
     // How many columns stay so, the row number first: a reflections table keeps its Miller indices beside it.
     property int pinnedColumns: 1

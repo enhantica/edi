@@ -989,8 +989,6 @@ private slots:
                     marked = gave = cells = 0;
                     for (QQuickItem* cell : items([](QQuickItem* item) { return item->property("markGivesWay").isValid() && item->property("item").value<ParameterItem*>() != nullptr; })) {
                         ++cells;
-                        // The atom table has no room for a negative coordinate in the smallest windows.
-                        if (width < 440 && cell->objectName().startsWith(QStringLiteral("atomSite."))) continue;
                         if (const QString fault = cellFault(cell, marked, gave); !fault.isEmpty()) found.append(fault);
                     }
                     return found;
