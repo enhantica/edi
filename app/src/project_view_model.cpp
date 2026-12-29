@@ -3700,13 +3700,19 @@ bool ProjectViewModel::locateDataFile(ExperimentViewModel* experiment, const QUr
         located->data_path = declared_folder(project_->path, path).toStdString();
         located->data_file = QFileInfo(path).fileName().toStdString();
         // The located file is the one the user confirms: a link that records its file's SHA-256 records this one's.
-        if (located->collection_id.empty() && !located->data_digest.empty())
-            located->data_digest = edi::online::file_sha256(path.toStdString());
+        bool same = false;
+        if (!located->data_digest.empty()) {
+            const std::string digest = edi::online::file_sha256(path.toStdString());
+            same = digest == QString::fromStdString(located->data_digest).toLower().toStdString();
+            if (located->collection_id.empty()) located->data_digest = digest;
+        }
         std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held;
         held.reserve(next.experiments.size());
         for (std::size_t i = 0; i < next.experiments.size(); ++i) held.push_back(i == at ? located : next.experiments[i]);
         next.experiments.assign(std::move(held));
         next.adopt_experiments();
+        // The points of a file not proven to be the same have its own name: the start dataset is chosen anew there.
+        if (!same) edi::start_series_at_new_file(next);
         edi::clear_fit_result(next);  // a file located anew can hold other data, as a folder can
     } catch (const std::exception& problem) {
         return refuse(tr("%1 could not be read: %2").arg(path, QString::fromUtf8(problem.what())));
@@ -10596,7 +10602,8 @@ void ProjectViewModel::readDataset(DatasetView& view, const edi::ScanDatasets& d
     // A series read in blocks is read through this project's own registration.
     const edi::nexus::ServingScope pin(serving.first, serving.second);
     if (!datasets.joint()) {
-        view.data = edi::read_scan_dataset(datasets.directory, datasets.files.at(at), modes.at(0), known);
+        view.data = edi::read_scan_dataset(datasets.directory, datasets.files.at(at), modes.at(0), known,
+                                           datasets.series_digest);
         return;
     }
     const std::vector<std::string>& files = datasets.point_files.at(at);
