@@ -518,6 +518,8 @@ TestCase {
         verifyOutline(button.background, true);
         verify(["below", "left"].includes(panel.side), "The Preferences card points below or left according to the loaded sidebar");
         compare(panel.coverageProblem(), "", "The painted arrow reaches the focused frame without obscuring Preferences");
+        verify(panel.inspectedArrowClamp.startsWith("appBar.button.preferences " + panel.side + " "),
+               "The visible Preferences arrow is clamped along its actual card edge");
         const arrow = panel.paintedArrow();
         verify(arrow?.tip);
         fuzzyCompare(Math.hypot(arrow.tip.x - (arrow.base0.x + arrow.base1.x) / 2,
