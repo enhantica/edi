@@ -731,6 +731,7 @@ class Session : public QObject {
     struct OverwriteQuestion {
         int request = 0;
         std::shared_ptr<const edi::ProjectFiles> seen;
+        QString data;  // the save's own answer about its linked data
     };
     std::optional<OverwriteQuestion> overwrite_question_;
     // The untitled operation (ADR-0100): at most one, its ids counted per session.
@@ -759,6 +760,7 @@ class Session : public QObject {
     // `adopted` false: the project changed after its snapshot was published, so nothing that waited for it runs.
     void untitledSaved(const std::shared_ptr<UntitledOperation>& op, bool adopted = true);
     QString next_save_data_;  // setNextSaveData's answer for the next save, then cleared
+    bool saveAnswered(const QString& choice, const std::function<bool()>& save);  // `save` with `choice` for it alone
     std::optional<SaveAsRequest> save_as_;
     int save_as_requests_ = 0;
     int save_questions_ = 0;

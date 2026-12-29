@@ -787,7 +787,8 @@ static std::shared_ptr<const ProjectFiles> write_project_archive_impl(const std:
     std::shared_ptr<void> archive_lock;
     if (seen != nullptr) {
         archive_lock = lock_project(target.string());
-        if (!fs::is_regular_file(fs::symlink_status(requested)) || stopped_save_beside(target.string()) ||
+        if (target.string() != seen->place || !fs::is_regular_file(fs::symlink_status(requested)) ||
+            stopped_save_beside(target.string(), true) ||
             read_project_files(target.string())->digests != seen->digests)
             throw detail::NameTakenError(archive + " changed after it was chosen to be replaced");
     }
@@ -1211,16 +1212,48 @@ std::string files_beside_project(const std::string& folder) {
     return found == made().beside.end() ? std::string{} : first_names(found->second);
 }
 
-std::string files_beside_project_in(std::string_view zip) {
+// The names in a .zip's list of members; none for anything else.
+static std::vector<std::string> zip_members(std::string_view zip) {
     Reader reader;
     if (zip.empty() || !mz_zip_reader_init_mem(&reader.zip, zip.data(), zip.size(), 0)) return {};
     reader.open = true;
-    bool in_folder = false;
     std::vector<std::string> names;
     for (mz_uint index = 0; index < mz_zip_reader_get_num_files(&reader.zip); ++index) {
         mz_zip_archive_file_stat entry{};
         if (!mz_zip_reader_file_stat(&reader.zip, index, &entry)) return {};
-        std::string name = entry.m_filename;
+        names.emplace_back(entry.m_filename);
+    }
+    return names;
+}
+
+bool holds_project(const std::string& path) {
+    std::vector<std::string> names;
+    try {
+        if (h5_name(path)) {
+            nexus::read_project_h5(
+                path,
+                [&names](const std::vector<nexus::ProjectH5Member>& members) {
+                    for (const nexus::ProjectH5Member& member : members) names.push_back(member.name);
+                    throw std::invalid_argument("listed");  // the list is all that is asked for
+                },
+                {});
+        } else if (const std::optional<std::string> bytes = detail::whole_file(path)) {
+            names = zip_members(*bytes);
+        }
+    } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): a file that cannot be read has no names
+    }
+    std::erase_if(names, [](const std::string& name) { return system_member(name); });
+    if (names.empty()) return false;
+    if (std::ranges::find(names, "project.edi") != names.end()) return true;
+    const std::string folder = names.front().substr(0, names.front().find('/')) + '/';
+    return std::ranges::find(names, folder + "project.edi") != names.end() &&
+           std::ranges::all_of(names, [&folder](const std::string& name) { return name.starts_with(folder); });
+}
+
+std::string files_beside_project_in(std::string_view zip) {
+    bool in_folder = false;
+    std::vector<std::string> names;
+    for (std::string& name : zip_members(zip)) {
         if (name == "project.edi") return {};
         const std::size_t cut = name.find('/');
         if (cut != std::string::npos) in_folder = in_folder || name.substr(cut) == "/project.edi";

@@ -23,7 +23,7 @@ struct SaveAsRequest {
     bool own = false;  // `place` is the project's own
     // The archive at `place` when the dialog answered, the only one that may be replaced; null for a name nothing had.
     std::shared_ptr<const edi::ProjectFiles> seen;
-    QString refusal;  // why that archive could not be read
+    QString refusal;  // why that file is not replaced
 };
 
 }  // namespace edi_app

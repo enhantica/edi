@@ -82,18 +82,23 @@ not the project being read (measured with the app's software renderer, as on the
    copy is the project as it stands, written there, its values and location unchanged.
 
    *Save project as* and *Save a copy* replace a `.zip` or `.h5` file in the desktop app only when a person confirmed that
-   file (the owner, 2026-12-29). The system's dialog asks. When edi adds the ending to the name typed there and that names
-   a file, edi asks itself, with *Create*'s question. The new archive is written whole beside the file and takes its name
-   in one step, as a Save does; a failure or a stop keeps the earlier file. edi remembers the file as it is when the
-   system's dialog answers, before its own question, and replaces only that one: a file that changed since, is gone, became
-   a link or has a stopped save beside it is kept and the save refused, and a name that was free then must still be free. That check and the rename are two steps, as in a Save, so a change between them is not seen.
-   A project open in another edi has no lasting lock: that edi asks at its next Save. One *Save project as* is asked at a
-   time: the next one, a Cancel or another project ends it, and a late answer to its dialogs does nothing.
+   file and it is itself an edi project (the owner, 2026-12-29). edi knows a project by its content, as an open does: a
+   list of members with `project.edi` at the top or in its one top folder, with no file beside that. Every other file is
+   kept: "This file is not an edi project. Choose a new name." So measured data, notes and other archives are never
+   replaced, whoever reads them. A project that the open one links its data from is kept too, also when *Create* would
+   replace its folder.
 
-   A save never replaces measured data the project reads: a linked file, a file or the folder of a series, or the HDF5 file
-   that holds them, also when the name reaches it through a link or in another spelling. The new project would name its own file as its data, and
-   the measurement would be gone. This holds for a copy and for *Create* with Replace. Choosing the project's own place is
-   a *Save*, with its question about files changed elsewhere; a copy there is refused.
+   The system's dialog asks. When edi adds the ending to the name typed there and that names a file, edi asks itself, with
+   *Create*'s question. edi remembers the file as it is when the system's dialog answers, before its own question, and
+   replaces only that one: a file that changed since, is gone, became a link, lies in another folder now or may have a
+   stopped save beside it is kept and the save refused, and a name that was free then must still be free. A change between
+   the person's click in the system's dialog and its answer is not seen, nor is one between the last check and the
+   rename. The new archive is written whole beside the file and takes its name in one step, as a Save does; a failure or
+   a stop keeps the earlier file.
+
+   A project open in another edi has no lasting lock: that edi asks at its next Save. One *Save project as* is asked at a
+   time: the next one, a Cancel or another project ends it, and a late answer to its dialogs does nothing. Choosing the
+   project's own place is a *Save*, with its question about files changed elsewhere; a copy there is refused.
 
    Everything else needs a name that does not exist yet (2026-12-17), and so does every save without the system's
    dialog: Save report, a tutorial or the assistant. A folder, an empty one too, a link and a file with another ending are

@@ -2905,30 +2905,15 @@ bool ProjectViewModel::readsDataAt(const QString& place) const {
     const edi::Project& project = scan_template_ ? *scan_template_ : *project_;
     const std::string& base = project.scan_data_root.empty() ? project.path : project.scan_data_root;
     std::vector<std::string> inputs{project.linked_series_file};
-    for (const auto& experiment : project.experiments) {
-        if (!experiment->collection_id.empty()) inputs.push_back(collection_cache_file(*experiment).toStdString());
-        else if (!experiment->data_path.empty()) inputs.push_back(edi::linked_data_file(base, experiment->data_path));
-    }
-    std::vector<std::string> members;
-    if (project.sequential_fit.declared()) {
-        inputs.push_back((fs::path(base) / project.sequential_fit.data_dir).string());
-        try {
-            members = edi::scan_source_files(scan_session_ != nullptr ? scan_session_->datasets() : edi::scan_datasets(project));
-        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): a scan that cannot be listed reads no file
-        }
-    }
-    const fs::path target(place.toStdString());
-    const auto same = [&target](const std::string& input) {
-        std::error_code error;
-        return fs::equivalent(input, target, error) && !error;
-    };
+    if (project.sequential_fit.declared()) inputs.push_back((fs::path(base) / project.sequential_fit.data_dir).string());
+    for (const auto& experiment : project.experiments)
+        if (!experiment->data_path.empty()) inputs.push_back(edi::linked_data_file(base, experiment->data_path));
     std::error_code error;
-    const fs::path real = fs::weakly_canonical(target, error);
-    return std::ranges::any_of(members, same) || std::ranges::any_of(inputs, [&](const std::string& input) {
-        if (input.empty()) return false;
+    const fs::path target = fs::weakly_canonical(fs::path(place.toStdString()), error);
+    return !target.empty() && std::ranges::any_of(inputs, [&target](const std::string& input) {
         std::error_code failed;
         const fs::path file = fs::weakly_canonical(fs::path(input), failed);
-        return same(input) || (!failed && !real.empty() && std::ranges::mismatch(real, file).in1 == real.end());
+        return !input.empty() && (fs::equivalent(file, target, failed) || std::ranges::mismatch(target, file).in1 == target.end());
     });
 }
 

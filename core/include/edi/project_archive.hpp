@@ -70,6 +70,9 @@ std::string unpack_project_archive(std::string_view bytes, const std::string& ta
 // Whether `path` names a project archive: a regular file whose name ends in `.zip`, or `.h5` for a project saved as
 // HDF5 (ADR-0130), in any case.
 bool is_project_archive(const std::string& path);
+/// Whether the file at `path` is itself a project, as an open finds one, and nothing else: its list of members has
+/// `project.edi` at the top, or in its one top folder with no file beside that. False for a file that cannot be read.
+bool holds_project(const std::string& path);
 
 // Unpack the project archive at `path` into `target` as unpack_project_archive does, under the project grammar: a
 // `.zip`'s members, or the files an HDF5 project holds in `/entry/edi_project`. Throws IoError.
