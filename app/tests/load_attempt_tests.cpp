@@ -992,7 +992,8 @@ private slots:
         QTest::qWait(3500);
         QVERIFY(bar()->isVisible());
         QCOMPARE(bar()->property("contentItem").value<QQuickItem*>()->opacity(), 1.0);
-        // The bar has its own strip: the table is that much higher, and held, when it is at its widest, the bar still starts below the rows.
+        // The bar has its own strip: the table is that much higher, and the bar, at its widest while it is held, still
+        // starts below the rows.
         const qreal strip = table->property("barRoom").toReal();
         QVERIFY(strip > 0);
         QCOMPARE(table->height(), height + strip);
@@ -1016,7 +1017,8 @@ private slots:
             }
             return hidden;
         };
-        QVERIFY2(notShown() > 0, qPrintable(QString::fromStdString(std::format("{}", notShown()))));
+        table->setWidth(table->width() - 60);
+        QTRY_VERIFY2(notShown() > 0, qPrintable(QString::fromStdString(std::format("{}", notShown()))));
         table->setProperty("contentX", table->property("contentWidth").toReal() - table->width());
         QTRY_COMPARE(notShown(), 0);
         QCOMPARE(cell(QStringLiteral("ani23"), 0)->opacity(), 1.0);
