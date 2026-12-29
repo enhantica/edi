@@ -103,8 +103,8 @@ loop_
 _iso_magneticmode_ID
 _iso_magneticmode_label
 _iso_magneticmode_value
-1 Pm-3m[1/4,1/4,0]m[1/4,1/4,0]~2(a,0)[Ce:a:mag]m1(a) -0.56569()
-2 Pm-3m[1/4,1/4,1/2]m[1/4,1/4,1/2]~2(0,a)[Ce:a:mag]m1(a) -0.56569()
+1 Pm-3m[1/4,1/4,0]mSM3(a,0)[Ce:a:mag]m1(a) -0.56569()
+2 Pm-3m[1/4,1/4,1/2]mS3(0,a)[Ce:a:mag]m1(a) -0.56569()
 
 loop_
 _iso_magneticmodenorm_ID
