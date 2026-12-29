@@ -55,6 +55,7 @@ struct ScanSummary {
     // A parametric fit (ADR-0116): one fit of every pattern, shown with its one outcome, its iterations and its
     // joint χ², never as files converged or failed.
     bool parametric = false;
+    bool cut_row = false;           // the last run ended while it wrote a file's result, so that file has none
     QString iterations;
     QString joint_chi;
     int files = 0;

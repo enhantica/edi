@@ -352,6 +352,78 @@ class ScanRefreshTests : public QObject {
         QCOMPARE(index.fitted, std::size_t(6));
     }
 
+    // A run that ended while it wrote leaves a cut last row in either results file of a series, or in its notes: what is
+    // complete is read, and the fit goes on with the point that row was for.
+    void cutLastRowsOfASeriesAreFittedAgain() {
+        const QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        const std::string copy = folder.filePath(QStringLiteral("project")).toStdString();
+        std::filesystem::copy(kSeries, copy, std::filesystem::copy_options::recursive);
+        const auto analysis = std::filesystem::path(copy) / "analysis";
+        const auto read = [&](const char* name) {
+            std::ifstream input(analysis / name, std::ios::binary);
+            return std::string(std::istreambuf_iterator<char>(input), {});
+        };
+        const auto write = [&](const char* name, const std::string& text) {
+            std::ofstream(analysis / name, std::ios::binary) << text;
+        };
+        const auto index = [&] {
+            const auto project = edi::load_project(copy, edi::ProjectLoadMode::Construction);
+            return edi::index_scan_results(project, edi::scan_datasets(project));
+        };
+        const auto fit = [&] {
+            auto project = edi::load_project(copy, edi::ProjectLoadMode::Construction);
+            project.minimizer_max_iterations = 2;
+            std::size_t kept = 0;
+            project.fit_sequential({}, {}, [&](const edi::ScanPreamble& start) { kept = start.completed_rows.size(); });
+            return kept;
+        };
+        fit();
+        const std::string points = read("results.csv"), banks = read("results_experiments.csv");
+        const std::size_t all = index().fitted;
+        QVERIFY(all > 2);
+        const std::string before = points.substr(0, points.rfind('\n', points.size() - 2) + 1);
+
+        write("results.csv", points.substr(0, points.size() - 3));
+        QVERIFY2(index().error.empty(), index().error.c_str());
+        QVERIFY(index().cut_row && index().fitted == all - 1);
+        QCOMPARE(fit(), all - 1);
+        QVERIFY(read("results.csv").starts_with(before));
+        QCOMPARE(index().fitted, all);
+        QVERIFY(!index().cut_row);
+
+        // The point's own row comes last, so the point of a cut experiment row has none.
+        write("results.csv", before);
+        write("results_experiments.csv", banks.substr(0, banks.size() - 3));
+        QVERIFY2(index().error.empty(), index().error.c_str());
+        QCOMPARE(index().fitted, all - 1);
+        QCOMPARE(fit(), all - 1);
+        QCOMPARE(index().fitted, all);
+
+        // A point with its own row has every experiment row, whole.
+        write("results.csv", points);
+        write("results_experiments.csv", banks.substr(0, banks.rfind('\n', banks.size() - 2) + 1));
+        QVERIFY(QString::fromStdString(index().error).contains(QStringLiteral("is fitted but has rows for")));
+        write("results_experiments.csv", banks.substr(0, banks.size() - 3));
+        QVERIFY(QString::fromStdString(index().error).contains(QStringLiteral("no dataset still to be fitted")));
+
+        for (const char* name : {"results.csv", "results_experiments.csv"}) {
+            write("results.csv", points);
+            write("results_experiments.csv", banks);
+            const std::string first = read(name).substr(read(name).find('\n') + 1, 30);
+            write(name, read(name) + first);
+            QVERIFY2(QString::fromStdString(index().error).contains(QStringLiteral("no dataset still to be fitted")), name);
+        }
+
+        write("results.csv", points);
+        write("results_experiments.csv", banks);
+        write("scan-notes.csv", "file_path,negative_points,skipped_dataset,refusal\nexperiments/sc");
+        QVERIFY2(index().error.empty(), index().error.c_str());
+        QCOMPARE(index().fitted, all);
+        write("scan-notes.csv", "file_path,negative_points,skipped_dataset,refusal\na,1\nb,1,False,\n");
+        QVERIFY(!index().error.empty());
+    }
+
     // A file padded from before the time-of-flight offset: the padding has no d, and its range must not move onto the
     // first measured point, on any axis made from d.
     void paddingWithoutADSpacingHidesNoMeasuredPoint() {

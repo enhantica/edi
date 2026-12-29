@@ -488,7 +488,11 @@ QString outcome_word(const QString& key) {
 }  // namespace
 
 void FitResultListModel::setScan(const ScanSummary& summary) {
-    setWords({}, {}, {});
+    QList<FitNoteRow> notes;
+    // With no file done the fit is started, not continued.
+    if (summary.cut_row && summary.processed() > 0)
+        notes.append({tr("Last pattern"), tr("its result was cut off when the app ended; Continue fits it again."), false});
+    setWords(std::move(notes), {}, {});
     agreement_->clear();  // a scan's agreement factors are in the Evolution tab
     if (summary.processed() == 0 && summary.outcome.isEmpty()) {
         clear();

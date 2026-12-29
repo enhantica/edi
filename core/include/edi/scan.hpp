@@ -159,8 +159,8 @@ inline constexpr double kScanChartLimit = 1e300;
 /// `fit_result.reduced_chi_square`, `fit_result.success`, `fit_result.iterations`, one column per extract rule's
 /// target in rule order, then each parameter's value and `.uncertainty`, and optional fit-condition columns, every name once. Every complete row must
 /// have the header's width, name a file of the scan once, and carry finite numbers (uncertainties not negative). A
-/// last line without its line break is a row still being written and is left out. Anything else refuses the whole
-/// file: `error` says why and no row is kept.
+/// last row cut short, without its line break or with too few cells, is left out: a run is still writing it, or ended
+/// while it did (`cut_row`). Anything else refuses the whole file: `error` says why and no row is kept.
 struct ScanResultIndex {
     struct Row {
         std::int64_t offset = -1;  ///< where the row starts in the file; -1: the dataset has no row
@@ -188,6 +188,7 @@ struct ScanResultIndex {
     /// The folder the rows on disk name when it is not the scan's: no row is kept then, and `error` is empty.
     std::string other_folder;
     bool other_folder_unproven = false;  ///< the system could not follow the path, so it may be the scan's after all
+    bool cut_row = false;       ///< the last run ended while it wrote a row: that dataset has none and is fitted again
     std::vector<std::string> header;
     /// The columns, resolved by name: the file, χ², success and iteration count; each extract rule's (its target's
     /// column, else its id's; -1 when the file has none); the parameters' value/uncertainty pairs.
@@ -210,8 +211,8 @@ struct ScanResultIndex {
     std::size_t skipped = 0;    ///< datasets skipped: no intensity above zero, or the fit could not start
     std::int64_t notes_end = 0; ///< the offset after the last complete notes line read (0: none read)
 };
-/// A results file that is there must read whole; `writing`: a run is appending to it, so a last line still being
-/// written is left out rather than refused.
+/// A results file that is there must read whole, but for a cut last row; `writing`: a run is appending to it, so its
+/// header may be incomplete too.
 ScanResultIndex index_scan_results(const Project& project, const ScanDatasets& datasets, bool writing = false);
 /// As above, with the datasets' places a caller already holds (`scan_places`), so they are not built again.
 ScanResultIndex index_scan_results(const Project& project, const ScanDatasets& datasets,

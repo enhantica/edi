@@ -6221,6 +6221,95 @@ private slots:
         QVERIFY(fit->continuable());
     }
 
+    // The app ended while it wrote the last result: the finished ones are shown, the results window says that one is
+    // missing, and Continue fits only that file. Any other damage is still refused.
+    void aCutLastResultIsFittedAgain() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString place = copiedScan(root);
+        const QString results = place + QStringLiteral("/analysis/results.csv");
+        const auto bytes = [](const QString& path) {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const auto opened = [&](const auto& then) {
+            Session session(nullptr);
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+            ProjectViewModel* project = session.project();
+            const auto settled = [project] {
+                return !project->fit()->running() && !project->calculating() && project->readyForEdit();
+            };
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+            then(*project, settled);
+        };
+        opened([](ProjectViewModel& project, const auto& settled) {
+            if (project.fit()->canReset()) project.fit()->reset();
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+            project.fit()->start();
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 240000);
+        });
+        if (QTest::currentTestFailed()) return;
+        const QByteArray whole = bytes(results);
+        QCOMPARE(whole.count('\n'), 4);
+        const qsizetype last = whole.lastIndexOf('\n', whole.size() - 2) + 1;
+        const qsizetype number = whole.indexOf('.', whole.indexOf(',', last));
+
+        const std::vector<std::pair<const char*, QByteArray>> cuts{
+            {"in the file name", whole.left(last + 12)},
+            {"in a number", whole.left(number + 3)},
+            {"in the last cell", whole.left(whole.size() - 3)},
+            {"before the line end", whole.left(whole.size() - 1)},
+            {"a line end after a few cells", whole.left(number + 3) + '\n'},
+        };
+        for (const auto& [where, cut] : cuts) {
+            QVERIFY(write(results, cut));
+            opened([where = where](ProjectViewModel& project, const auto&) {
+                const edi::ScanResultIndex& index = project.scanSession()->index();
+                QVERIFY2(index.error.empty(), index.error.c_str());
+                QVERIFY2(index.cut_row && index.fitted == 2, where);
+                QVERIFY2(project.fit()->continuable(), where);
+                const QList<FitNoteRow> notes = project.fit()->results()->notes();
+                QCOMPARE(notes.size(), 1);
+                QVERIFY2(notes.first().text.contains(QStringLiteral("cut off")), qPrintable(notes.first().text));
+            });
+            if (QTest::currentTestFailed()) return;
+        }
+        // The last of them is continued: two rows stay as they are, and the file has its third again.
+        opened([&](ProjectViewModel& project, const auto& settled) {
+            QSignalSpy refused(project.fit(), &FitViewModel::refused), asked(&project, &ProjectViewModel::oneWayAsked);
+            project.fit()->start();
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 240000);
+            QVERIFY2(refused.isEmpty(), qPrintable(refused.isEmpty() ? QString() : refused.first().first().toString()));
+            QCOMPARE(asked.count(), 0);
+            QVERIFY(bytes(results).startsWith(whole.left(last)));
+            QCOMPARE(bytes(results).count('\n'), 4);
+            QVERIFY(!project.scanSession()->index().cut_row);
+            QCOMPARE(project.scanSession()->index().fitted, std::size_t{3});
+            QVERIFY(project.fit()->results()->notes().isEmpty());
+        });
+        if (QTest::currentTestFailed()) return;
+
+        const qsizetype middle = whole.lastIndexOf('\n', last - 2) + 1;
+        QByteArray no_number = whole;
+        no_number[number + 1] = 'x';
+        const std::vector<std::pair<const char*, QByteArray>> damaged{
+            {"a short row before the last", whole.left(middle + 20) + '\n' + whole.mid(last)},
+            {"no number in a whole last row", no_number},
+            {"a cell too many", whole.left(whole.size() - 1) + ",1"},
+            {"a cut row of a finished file", whole + whole.mid(last, number - last)},
+            {"a cut row of a file of no scan", whole.left(last) + "experiments/d20_scan/other.dat,1"},
+        };
+        for (const auto& [what, text] : damaged) {
+            QVERIFY(write(results, text));
+            opened([what = what](ProjectViewModel& project, const auto&) {
+                QVERIFY2(!project.scanSession()->index().error.empty(), what);
+                QVERIFY2(!project.fit()->continuable(), what);
+            });
+            if (QTest::currentTestFailed()) return;
+            QCOMPARE(bytes(results), text);
+        }
+    }
+
     // Whatever a run left is asked about before a fit replaces it, a run that finished no dataset included, and so is a
     // fit that begins every dataset again because a start of a fitted one was edited.
     void partialScanResultsAskFirst_data() {

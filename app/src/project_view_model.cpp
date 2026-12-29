@@ -11795,6 +11795,7 @@ void ProjectViewModel::showScanResults() {
 ScanSummary ProjectViewModel::scanSummary(const QString& run_outcome, double seconds) const {
     ScanSummary summary;
     summary.files = static_cast<int>(scan_session_->datasets().files.size());
+    summary.cut_row = scan_session_->index().cut_row;
     summary.seconds = seconds;
     // The worst file's outcome: Not physical, then Refused, then Max iterations, then No step, then Not converged (no
     // reason recorded), else Success.
