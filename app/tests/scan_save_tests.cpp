@@ -4455,29 +4455,60 @@ private slots:
         }
         QVERIFY(zeros > 0);
         // In a narrower window every number of the table is still whole: the cells of its number columns, by the kinds
-        // the table declares, each text as it is drawn. The named cells must be among them, with the text given.
+        // the table declares, each text as it is drawn and its value rounded to the digits shown, whatever their number.
+        // Uiso is a displacement, columns of one kind are equally wide, and each title ends where its numbers do. The
+        // named cells must be among them.
+        const auto roundingOf = [](QString text, double value) {
+            const qsizetype power = text.indexOf(QStringLiteral("×10"));
+            QString raised;
+            for (const QChar digit : power < 0 ? QString() : text.mid(power + 3)) raised += QStringLiteral("-0123456789").at(QStringLiteral("⁻⁰¹²³⁴⁵⁶⁷⁸⁹").indexOf(digit));
+            if (power >= 0) text.truncate(power);
+            const qsizetype decimals = text.contains('.') ? text.size() - text.indexOf('.') - 1 : 0;
+            bool number = false;
+            const double drawn = text.toDouble(&number) * std::pow(10, raised.toInt());
+            return number && std::abs(drawn - value) <= 0.5001 * std::pow(10, raised.toInt() - int(decimals));
+        };
         const auto wholeNumbers = [&](const QStringList& named, QString* problem) {
             QQuickItem* table = shown("generated.expanded_atom_site.list");
             if (table == nullptr || table->width() > 500) return *problem = "the table is not there or not narrow yet", false;
             const QVariantList kinds = table->property("columnKinds").toList();
-            QHash<QString, QString> texts;
+            QSet<QString> met;
             QStringList cut;
+            QHash<QString, double> widths;
+            const std::function<QList<QQuickItem*>(QQuickItem*, qsizetype)> holding = [&](QQuickItem* item, qsizetype count) {
+                auto children = item->childItems();
+                if (children.size() >= count) return children;
+                for (QQuickItem* child : std::as_const(children))
+                    if (const auto found = holding(child, count); !found.isEmpty()) return found;
+                return QList<QQuickItem*>();
+            };
+            auto* header = table->property("headerItem").value<QQuickItem*>();
+            const auto titles = header == nullptr ? QList<QQuickItem*>() : holding(header, kinds.size());
+            if (titles.isEmpty()) return *problem = "no titles", false;
             for (QQuickItem* first : all([](QQuickItem* item) { return item->objectName().startsWith("generated.expanded_atom_site.id."); })) {
                 const auto cells = first->parentItem()->childItems();
                 for (qsizetype column = 1; column < cells.size() && column < kinds.size(); ++column) {
                     QQuickItem* cell = cells[column];
                     if (kinds[column].toString() != "number" && kinds[column].toString() != "displacement") continue;
-                    const QString text = cell->property("text").toString();
-                    texts.insert(cell->objectName(), text);
+                    const QString text = cell->property("text").toString(), kind = kinds[column].toString();
+                    met.insert(cell->objectName().section('.', 2));
+                    if (cell->objectName().contains(".u_iso.") != (kind == "displacement")) cut.append(cell->objectName() + " is a " + kind);
+                    if (std::abs(widths.value(kind, cell->width()) - cell->width()) > 0.5) cut.append(QStringLiteral("%1 is %2 wide").arg(cell->objectName()).arg(cell->width()));
+                    widths.insert(kind, cell->width());
+                    const double end = cell->mapToScene({cell->width() - cell->property("rightPadding").toDouble(), 0}).x();
+                    const double titleEnd = titles[column]->mapToScene({titles[column]->width() - titles[column]->property("rightPadding").toDouble(), 0}).x();
+                    if (std::abs(end - titleEnd) > 1 || titles[column]->property("horizontalAlignment").toInt() != Qt::AlignRight || cell->property("horizontalAlignment").toInt() != Qt::AlignRight)
+                        cut.append(QStringLiteral("%1 ends at %2, its title at %3").arg(cell->objectName()).arg(end).arg(titleEnd));
+                    static const QRegularExpression digit("[1-9]");
+                    if (!roundingOf(text, cell->property("displayNumber").toDouble()) || cell->property("written").toString().contains(digit) != text.section(QStringLiteral("×10"), 0, 0).contains(digit))
+                        cut.append(QStringLiteral("%1 shows %2 for %3").arg(cell->objectName(), text, cell->property("written").toString()));
                     const double room = cell->width() - cell->property("leftPadding").toDouble() - cell->property("rightPadding").toDouble();
                     const double width = QFontMetricsF(cell->property("font").value<QFont>()).horizontalAdvance(text);
                     if (std::max(width, cell->property("contentWidth").toDouble()) > room + 0.5) cut.append(cell->objectName() + ": " + text);
                 }
             }
-            for (const QString& want : named) {
-                const QString name = "generated.expanded_atom_site." + want.section('=', 0, 0);
-                if (texts.value(name) != want.section('=', 1)) cut.append(want + " shows " + texts.value(name, "nothing"));
-            }
+            for (const QString& want : named)
+                if (!met.contains(want)) cut.append(want + " is not there");
             *problem = cut.join(", ");
             return cut.isEmpty();
         };
@@ -4485,7 +4516,7 @@ private slots:
         const QSize wide = window->size();
         const double before = atoms->width();
         window->resize(1024, wide.height());
-        QTRY_VERIFY2_WITH_TIMEOUT(wholeNumbers({"fract_x.0=0.00", "cartn_z.0=0.00", "u_iso.0=0.006"}, &problem), qPrintable(problem), 20000);
+        QTRY_VERIFY2_WITH_TIMEOUT(wholeNumbers({"fract_x.0", "cartn_z.0", "u_iso.0"}, &problem), qPrintable(problem), 20000);
         window->resize(wide);
         QTRY_VERIFY_WITH_TIMEOUT(atoms->width() >= before, 20000);
 
@@ -4549,7 +4580,7 @@ private slots:
         window->resize(1024, wide.height());
         openInfo("appBar.tab.structure", "group.structures");
         expand("group.expanded_atom_site");
-        QTRY_VERIFY2_WITH_TIMEOUT(wholeNumbers({"fract_z.7=0.003"}, &problem), qPrintable(problem), 20000);
+        QTRY_VERIFY2_WITH_TIMEOUT(wholeNumbers({"fract_z.7"}, &problem), qPrintable(problem), 20000);
     }
     // A table the app makes reserves each parameter's column for a full value with its uncertainty, by its kind: the values
     // of a fit and an edit move no column and none is cut. Where the room is too little a value is drawn smaller, whole.
