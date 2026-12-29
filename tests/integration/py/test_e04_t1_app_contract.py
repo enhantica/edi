@@ -1198,8 +1198,8 @@ def display_cases():
 
 def assert_nio_catalogue_input(nio, case):
     directory = ROOT / 'docs/user/cli' / case / 'project'
-    assert nio['samples'] == ['NiO [C_c2/c]'] and nio['origin'] == 'D20 @ ILL, simulated', (
-        'The Type IV witness uses the MAGNDATA 1.6 group and names its simulated D20 origin'
+    assert nio['samples'] == ['NiO [C_c2/c]'] and nio['origin'] == 'simulated', (
+        'The Type IV witness uses the MAGNDATA 1.6 group and labels its pattern as simulated'
     )
     inputs = {
         directory / 'project.edi',

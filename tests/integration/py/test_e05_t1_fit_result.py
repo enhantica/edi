@@ -111,7 +111,7 @@ def test_cli_fixture_inventory():
     registry = yaml.safe_load((cli / 'projects.yml').read_text())['projects']
     synthetic = 'pd-neut-cwl_nio-d20_synthetic'
     [synthetic_row] = [row for row in registry if row['id'] == synthetic]
-    assert synthetic_row['title'] == 'NiO on D20, simulated pattern', (
+    assert synthetic_row['title'] == 'NiO, simulated pattern', (
         'The Type IV witness uses a simulated pattern with counting noise'
     )
     sources = {row['id']: committed_project_source(cli / row['id']) for row in registry}

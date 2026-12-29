@@ -354,7 +354,7 @@ TestCase {
                 tag: "apply-text",
                 target: "text.apply",
                 check: "field:project.title=My project",
-                hint: "Click the check mark above the Text editor to apply your edit."
+                hint: "Click the save button above the Text editor to apply your edit."
             },
             {
                 tag: "undo-title",

@@ -65,25 +65,37 @@ function calculatedPixels(image, box, points, colour, initial, background) {
     }
     return {pixels:pixels, offCurve:extra, worst:worst, separatedInitial:separated};
 }
-function fillPixels(image, box, lower, upper, colour, opacity, background) {
+function fillPixels(on, off, box, lower, upper, colour, opacity, background) {
     const alpha = colour.a * opacity;
     const base = rgb(background), ink = rgb(colour);
     const blended = ink.map((value, i) => alpha * value + (1 - alpha) * base[i]);
     let candidates = 0, hits = 0;
-    // Interior samples cannot be satisfied by an outline or a baseline. The
-    // explicit colour separation prevents an empty background being accepted.
     if (alpha <= 0 || close(blended, base, 12)) return {candidates:0, hits:0};
+    const margin = box.ratio;
+    const edges = indexCurve(lower, box, margin);
+    const outline = indexCurve(upper, box, margin);
+    function pixel(image, x, y) { return [image.red(x, y), image.green(x, y), image.blue(x, y)]; }
+    const sampled = new Set();
     for (let i = 0; i < Math.min(lower.length, upper.length); ++i) {
         const a = project(lower[i], box), b = project(upper[i], box);
-        if (Math.abs(a.x - b.x) > box.ratio || Math.abs(a.y - b.y) < 12 * box.ratio) continue;
-        for (const fraction of [0.3, 0.5, 0.7]) {
-            const x = Math.round(a.x), y = Math.round(a.y + fraction * (b.y - a.y));
-            if (x <= box.x + 4 * box.ratio || x >= box.x + box.width - 4 * box.ratio || y <= box.y + 4 * box.ratio || y >= box.y + box.height - 4 * box.ratio) continue;
+        const x = Math.floor(a.x);
+        if (Math.floor(b.x) !== x || x <= box.x + margin || x >= box.x + box.width - margin) continue;
+        const start = Math.ceil(Math.max(box.y, Math.min(a.y, b.y)) + margin);
+        const stop = Math.min(box.y + box.height, Math.max(a.y, b.y)) - margin;
+        for (let y = start; y < stop; ++y) {
+            const point = {x: x + 0.5, y: y + 0.5};
+            if (nearest(point, edges) <= margin || nearest(point, outline) <= margin) continue;
+            const key = y * on.width + x;
+            if (sampled.has(key)) continue;
+            sampled.add(key);
+            // Choose samples using the unfilled capture alone. Leave a ring
+            // of clear pixels so an antialiased line cannot supply a hit.
+            if (![-1, 0, 1].every(dy => [-1, 0, 1].every(dx => close(pixel(off, x + dx, y + dy), base, 1)))) continue;
             ++candidates;
-            if (close([image.red(x, y), image.green(x, y), image.blue(x, y)], blended, 4)) ++hits;
+            if (close(pixel(on, x, y), blended, 4)) ++hits;
         }
     }
     return {candidates:candidates, hits:hits};
 }
 function currentVisible(result) { return result.pixels >= 40 && result.offCurve === 0; }
-function fillVisible(result) { return result.candidates >= 20 && result.hits >= 10; }
+function fillVisible(result) { return result.candidates >= 20 && result.hits >= 10 && result.hits >= 0.8 * result.candidates; }

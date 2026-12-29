@@ -8317,6 +8317,8 @@ private slots:
         QTest::keyClick(window, Qt::Key_Space);
         QTRY_VERIFY(apply->isEnabled());
         QTRY_VERIFY(icon->property("color").value<QColor>() != unchanged);
+    }
+
     // The relation of an import is written in its shortest form, and gives every parameter its value and its factor.
     void importedRelationsAreShort() {
         struct Case { double follower, leader, factor; const char* text; };
@@ -8424,6 +8426,9 @@ private slots:
             second->value = one.second + 0.125;
             QVERIFY(edi::apply_relations(project));
             QVERIFY2(std::abs(follower->value.get() - one.follower - one.second_factor * 0.125) <= near, text.c_str());
+        }
+    }
+
     // The aliases' lists share the one set of parameters and texts the group makes, in one pass over the project: no row
     // goes through the project, when it is made, scrolled or used, so a long project's rows cost what a short one's do.
     void aliasRowsShareTheirOptions() {
