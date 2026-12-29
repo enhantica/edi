@@ -15704,15 +15704,6 @@ error = "tests/unit/app/tst_report_settings.qml(588) (experiment) 'Each chart ke
 issue = "507"
 
 [[test]]
-nodeid = "tests/unit/app/tst_report_settings.qml::ReportSettings::test_desktop_preferences_exposes_the_store_path_and_reset_actions"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_settings.qml(756) () 'The store controls are reached through preferences.tab.develop"
-issue = "507"
-
-[[test]]
 nodeid = "tests/unit/app/tst_report_settings.qml::ReportSettings::test_each_workflow_page_exposes_a_settings_tab"
 platforms = ["Linux"]
 owner = "slot C"
