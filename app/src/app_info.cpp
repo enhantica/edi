@@ -4901,7 +4901,7 @@ void parameterTextRefit(const PanelUsageFrame& f, bool textCell, bool digits) {
     // table cell too narrow for its number shows fewer digits, then two digits times a power of ten, never a smaller
     // font (NumberText.rowValue; ADR-0017 §21); a field row's value is already the row's text.
     QJSValue shown = panelUsageContextRead(f, textCell ? "written" : "valueText");
-    const bool focused = panelUsageTruth(panelUsageContextRead(f, "activeFocus"));
+    const bool focused = panelUsageTruth(panelUsageContextRead(f, textCell ? "typing" : "activeFocus"));
     const bool numeric = textCell && panelUsageTruth(panelUsageContextRead(f, "numeric"));
     const auto numberText = panelUsageContextRead(f, "NumberText");
     if (numeric && !focused) shown = panelUsageMemberCall(f, numberText, "compact", {shown});
