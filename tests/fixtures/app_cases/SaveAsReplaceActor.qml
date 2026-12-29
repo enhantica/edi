@@ -1,0 +1,257 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import QtQuick
+import QtQuick.Controls
+import QtTest
+import Qt.labs.folderlistmodel
+import edi.app
+import EdiAcceptance 1.0
+import ReportAcceptance 1.0
+import "../../unit/app/RenderedTable.js" as Render
+
+TestCase {
+    id: test
+    name: "SaveAsReplace"
+    when: windowShown
+    property var app
+    property url root
+    property url destination
+    property url source
+    property string description: "The complete incoming project, not the displaced one"
+    Component { id: application; Main { visible: true; width: 1100; height: 740 } }
+    SignalSpy { id: outsideQuestion; target: Session; signalName: "saveOverwriteNeeded" }
+    SignalSpy { id: refused; target: Session; signalName: "refused" }
+    SignalSpy { id: finished; target: AppState; signalName: "saveAsFinished" }
+    FolderListModel {
+        id: destinationEntries
+        showHidden: true
+        showDirs: true
+        showFiles: true
+    }
+
+    function init() {
+        root = String(destination) === "" ? SettingsProof.emptyDirectory() : destination;
+        source = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/correlations/polynomial-1"));
+        app = createTemporaryObject(application, null);
+        verify(app && Session.openProject(source), "The save starts from a real independently authored project");
+        outsideQuestion.clear();
+        refused.clear();
+        finished.clear();
+    }
+    function cleanup() {
+        Session.closeProject();
+        if (app) {
+            app.close();
+            app.destroy();
+        }
+        app = null;
+    }
+    function location(name) {
+        return Session.projectDirectoryUrl(SettingsProof.localPath(root) + "/" + name);
+    }
+    function bytes(name) {
+        const observed = SettingsProof.fileObservation(root, name);
+        verify(!observed.error && observed.exists && observed.base64.length > 0,
+               "The physical archive is independently readable: " + name);
+        return observed.base64;
+    }
+    function prepare(suffix, own) {
+        const name = "occupied." + suffix;
+        const old = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/loop_parameter_ids/line-segment"));
+        verify(Session.openProject(old), "The existing archive has an independently different project");
+        verify(Session.saveProjectAs(location(name), true, true), "The existing file is a complete archive of the requested kind");
+        verify(Session.openProject(own ? location(name) : source), "The save owns the requested source project");
+        Session.project.description = description;
+        tryVerify(() => Session.project.readyForEdit() && Session.project.modified, 5000,
+                  "A real unsaved project edit is ready before Save As");
+        return name;
+    }
+    function press(item, message) {
+        verify(item && item.visible && item.enabled && item.width > 0 && item.height > 0, message);
+        mouseClick(item, item.width / 2, item.height / 2);
+    }
+    function button(container, label) {
+        return Render.descendants(container).find(item =>
+            item.visible && typeof item.clicked === "function" &&
+            typeof item.text === "string" && label.test(item.text.replace(/&/g, "")));
+    }
+    function choose(suffix, name) {
+        // Use the ordinary menu action and the chooser's own filename and Save controls.
+        if (suffix === "h5")
+            AppState.saveAsNexusRequested(false);
+        else
+            AppState.saveAsFormatRequested(true, false);
+        let picker;
+        tryVerify(() => {
+            const dialogs = SettingsProof.projectFileDialogs(app, false);
+            picker = dialogs.length === 1 ? dialogs[0] : null;
+            return picker !== null;
+        }, 5000, "One actual file chooser belongs to the archive Save As");
+        picker.currentFolder = root;
+        const field = findChild(app, "fileNameTextField");
+        press(field, "The file chooser exposes a clickable filename field");
+        tryCompare(field, "activeFocus", true, 2000, "The filename field receives focus from a real press");
+        verify(SettingsProof.type(field, name), "The filename field receives the exact typed destination");
+        compare(field.text, name, "The chooser receives the unmodified entered name");
+        const popup = findChild(app, "FileDialog");
+        verify(popup !== null, "The actual file chooser has a rendered popup");
+        press(button(popup, /^Save$/), "The real file chooser enables Save for the entered name");
+        return picker;
+    }
+    function decision() {
+        return Probe.objectsWithProperty(app, "title").find(item =>
+            item.visible && typeof item.accept === "function" && typeof item.reject === "function" &&
+            item.objectName !== "save.overwrite" && /replace|overwrite/i.test(item.title));
+    }
+    function newNameQuestion() {
+        tryVerify(() => decision() || finished.count > 0 || Session.lastError !== "", 3000,
+                  "Save As either shows the replacement question or supplies a definite outcome");
+        const confirm = decision();
+        verify(confirm, "An existing archive asks before any write. Actual outcome: " + Session.lastError);
+        return confirm;
+    }
+    function allLeft(name) {
+        destinationEntries.folder = "";
+        destinationEntries.folder = root;
+        tryCompare(destinationEntries, "status", FolderListModel.Ready, 3000,
+                   "The independent directory listing finishes reading the destination");
+        compare(Array.from({length: destinationEntries.count}, (_, i) =>
+                    destinationEntries.get(i, "fileName")), [name],
+                "The archive is the only entry left beside the save, including hidden directories");
+    }
+    function verifyReopens(name, ownedOriginal) {
+        const expected = SettingsProof.projectFolderBytes(ownedOriginal);
+        const members = Object.keys(expected).filter(key => key !== "project.edi");
+        verify(members.some(key => key.startsWith("analysis/")) &&
+               members.some(key => key.startsWith("structures/")) &&
+               members.some(key => key.startsWith("experiments/")),
+               "The independent incoming project supplies analysis, structure and experiment records");
+        Session.closeProject();
+        verify(Session.openProject(location(name)), "The normal loader reopens the replaced archive");
+        compare(Session.project.description, description, "The reopened metadata contains the incoming edit");
+        const reopened = SettingsProof.projectFolderBytes(Session.projectDirectoryUrl(Session.project.path));
+        compare(Object.keys(reopened).sort(), ["project.edi", ...members].sort(),
+                "The new archive contains exactly the incoming project members");
+        for (const key of members)
+            compare(reopened[key], expected[key], "The complete saved record is retained: " + key);
+    }
+    function test_existing_archive_data() {
+        const rows = [];
+        for (const suffix of ["zip", "h5"])
+            for (const mode of ["replace", "decline", "changed"])
+                rows.push({tag: suffix + "-" + mode, suffix, mode});
+        return rows;
+    }
+    function test_existing_archive(data) {
+        const name = prepare(data.suffix, false);
+        const old = bytes(name), sourceBefore = SettingsProof.projectFolderBytes(source);
+        // Compare with a separately saved complete copy of the input project. The
+        // old archive is authored from a different fixture and cannot satisfy it.
+        const reference = SettingsProof.emptyDirectory();
+        const expected = Session.projectDirectoryUrl(SettingsProof.localPath(reference) + "/incoming");
+        verify(Session.saveProjectAs(expected, false, true), "A fresh folder copy records the complete incoming project");
+        const picker = choose(data.suffix, data.mode === "decline" ? "occupied" : name);
+        const confirm = newNameQuestion();
+        compare(bytes(name), old, "The file is untouched before the one replacement answer");
+        if (data.mode === "decline") {
+            press(button(confirm, /^(No|Cancel)$/i), "The replacement question offers a negative answer");
+            tryVerify(() => !decision(), 3000, "No closes the replacement question");
+            if (picker.visible)
+                picker.close();
+            compare(bytes(name), old, "No after suffix completion leaves the old archive byte for byte");
+            compare(refused.count, 0, "No cancels the replacement without a second question or error");
+            allLeft(name);
+            return;
+        }
+
+        let changed = false;
+        const project = Session.project;
+        const otherWriter = () => {
+            if (project.saving && !changed)
+                changed = SettingsProof.write(root, name, "Another program replaced the destination after the answer");
+        };
+        if (data.mode === "changed")
+            project.savingChanged.connect(otherWriter);
+        try {
+            press(button(confirm, /^(Yes|Replace|Overwrite)$/i), "The replacement question offers an affirmative answer");
+            tryVerify(() => !picker.visible && !decision() && !Session.saveGoesOn(),
+                      5000, "The answered Save As reaches a settled outcome");
+        } finally {
+            if (data.mode === "changed")
+                project.savingChanged.disconnect(otherWriter);
+        }
+        compare(SettingsProof.projectFolderBytes(source), sourceBefore,
+                "Save As never writes into the incoming project's previous location");
+        allLeft(name);
+        if (data.mode === "changed") {
+            verify(changed, "The outside writer reached the save hold after confirmation");
+            compare(SettingsProof.fileObservation(root, name).text,
+                    "Another program replaced the destination after the answer",
+                    "An approval for an earlier file cannot overwrite the new destination bytes");
+            compare(finished.count, 1, "The changed destination has one settled Save As outcome");
+            compare(finished.signalArguments[0][0], false, "The changed destination is refused");
+            verify(Session.lastError !== "" && project.modified,
+                   "The app explains the refusal and the edit remains unsaved");
+            return;
+        }
+        compare(Session.lastError, "", "A confirmed existing regular archive saves without a refusal");
+        compare(finished.count, 1, "The single confirmation leads to exactly one Save As outcome");
+        compare(finished.signalArguments[0][0], true, "The save reports the verified publication as successful");
+        verify(bytes(name) !== old, "A confirmed save actually changes the file at the chosen path");
+        verifyReopens(name, expected);
+    }
+    function test_tutorial_cannot_replace_data() {
+        return [{tag: "zip", suffix: "zip"}, {tag: "h5", suffix: "h5"}];
+    }
+    function test_tutorial_cannot_replace(data) {
+        const name = prepare(data.suffix, false);
+        const old = bytes(name);
+        const tutorial = findChild(app, "tutorialPanel");
+        verify(tutorial !== null, "The live window exposes its actual Tutorial action owner");
+        tutorial.projectSaveFolder = String(root);
+        tutorial.perform("saved-as:" + name);
+        verify(/already exists/i.test(Session.lastError), "A scripted save reports the occupied file");
+        verify(!decision() && Session.project.modified, "A tutorial cannot imply a human replacement answer");
+        compare(bytes(name), old, "A tutorial's unconfirmed save preserves the existing archive");
+        allLeft(name);
+    }
+
+    function test_own_archive_data() {
+        const rows = [];
+        for (const suffix of ["zip", "h5"])
+            for (const external of [false, true])
+                rows.push({tag: suffix + (external ? "-outside-edit" : "-unchanged"), suffix, external});
+        return rows;
+    }
+    function test_own_archive(data) {
+        const name = prepare(data.suffix, true);
+        if (data.external)
+            verify(SettingsProof.write(root, name, "Outside bytes of the same location"),
+                   "A separate writer changes the archive after it was opened");
+        const before = bytes(name);
+        choose(data.suffix, name);
+        tryVerify(() => decision() || outsideQuestion.count || refused.count ||
+                  finished.count > 0 || Session.lastError !== "" ||
+                  SettingsProof.fileObservation(root, name).base64 !== before, 4000,
+                  "The Save As of the current place reaches its actual Save outcome");
+        // Some native pickers ask before returning the pathname. That answer must
+        // never stand in for Save's check of the archive the project opened.
+        if (decision())
+            press(button(decision(), /^(Yes|Replace|Overwrite)$/i), "Approve the native chooser's same-name question");
+        if (data.external) {
+            tryCompare(outsideQuestion, "count", 1, 3000, "Save As at the current place checks for outside changes as Save does");
+            compare(bytes(name), before, "The outside edit remains while Save asks for its own answer");
+            Session.answerSaveOverwrite(outsideQuestion.signalArguments[0][0], false);
+            tryVerify(() => !Session.saveGoesOn(), 3000, "Cancelling the outside-change question settles the save");
+            compare(bytes(name), before, "The negative outside-change answer preserves the archive byte for byte");
+            verify(Session.project.modified, "The unsaved edit survives declining the outside-change question");
+        } else {
+            tryVerify(() => SettingsProof.fileObservation(root, name).base64 !== before && !Session.saveGoesOn(),
+                      4000, "Saving at the current unchanged archive writes the pending edit");
+            compare(outsideQuestion.count, 0, "An unchanged own archive does not raise an outside-change question");
+            Session.closeProject();
+            verify(Session.openProject(location(name)), "The current archive reopens after Save");
+            compare(Session.project.description, description, "The ordinary Save writes this edit into the current archive");
+        }
+        allLeft(name);
+    }
+}

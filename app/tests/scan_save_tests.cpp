@@ -573,8 +573,9 @@ private slots:
         QCOMPARE(tokens(session->project()->structureAt(0)->text()->text()), expected);
     }
 
-    // Save project as and Save a copy (ADR-0052) write to a new name only. What exists stays byte for byte as it was, and
-    // the project stays where it is.
+    // These are direct Session calls, with no picker and no confirmation. The
+    // interactive archive replacement rule does not authorize these callers
+    // to change an existing file, folder, symlink or stopped save.
     void saveAsNeverReplaces_data() {
         QTest::addColumn<QString>("there");
         QTest::addColumn<QString>("format");
