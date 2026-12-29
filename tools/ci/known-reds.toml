@@ -2050,69 +2050,6 @@ error = "AssertionError tests/system/py/test_pixi_launcher_selection.py:78"
 issue = "532"
 
 [[test]]
-nodeid = "tests/system/py/test_project_page_readiness.py::test_opening_progress_counts_actual_pages_in_the_status_bar[cold-example]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The status bar does not show the page count while pages build, or the first frame comes later than its limit."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_page_readiness.py:171"
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_project_page_readiness.py::test_opening_progress_counts_actual_pages_in_the_status_bar[cold-folder]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The status bar does not show the page count while pages build, or the first frame comes later than its limit."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_page_readiness.py:171"
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_project_page_readiness.py::test_opening_progress_counts_actual_pages_in_the_status_bar[cold-project.edi]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The status bar does not show the page count while pages build, or the first frame comes later than its limit."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_page_readiness.py:171"
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_project_page_readiness.py::test_opening_progress_counts_actual_pages_in_the_status_bar[cold-zip]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The status bar does not show the page count while pages build, or the first frame comes later than its limit."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_page_readiness.py:171"
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_project_page_readiness.py::test_opening_progress_counts_actual_pages_in_the_status_bar[warm-example]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The status bar does not show the page count while pages build, or the first frame comes later than its limit."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_page_readiness.py:171"
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_project_page_readiness.py::test_opening_progress_counts_actual_pages_in_the_status_bar[warm-folder]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The status bar does not show the page count while pages build, or the first frame comes later than its limit."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_page_readiness.py:171"
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_project_page_readiness.py::test_opening_progress_counts_actual_pages_in_the_status_bar[warm-project.edi]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The status bar does not show the page count while pages build, or the first frame comes later than its limit."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_page_readiness.py:171"
-issue = "533"
-
-[[test]]
 nodeid = "tests/system/py/test_rendering_setup.py::test_detected_rendering_setup_in_the_app[test_default_uses_detected_renderer]"
 platforms = ["Linux"]
 owner = "slot B"
@@ -23195,15 +23132,6 @@ owner = "slot B"
 reason = "The status bar does not show the page count while pages build, or the first frame comes later than its limit."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_project_page_readiness.py:122"
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_project_page_readiness.py::test_opening_progress_counts_actual_pages_in_the_status_bar[warm-zip]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The status bar does not show the page count while pages build, or the first frame comes later than its limit."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_page_readiness.py:171"
 issue = "533"
 
 [[test]]

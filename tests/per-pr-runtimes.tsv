@@ -344788,14 +344788,14 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_project_page_readiness.py::te
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_page_readiness.py::test_disabled_tabs_have_only_the_preparing_tooltip[warm-folder]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_page_readiness.py::test_disabled_tabs_have_only_the_preparing_tooltip[warm-project.edi]
 UNMEASURED:failed-in-this-run	tests/system/py/test_project_page_readiness.py::test_disabled_tabs_have_only_the_preparing_tooltip[warm-zip]
-UNMEASURED:failed-in-this-run	tests/system/py/test_project_page_readiness.py::test_opening_progress_counts_actual_pages_in_the_status_bar[cold-example]
-UNMEASURED:failed-in-this-run	tests/system/py/test_project_page_readiness.py::test_opening_progress_counts_actual_pages_in_the_status_bar[cold-folder]
-UNMEASURED:failed-in-this-run	tests/system/py/test_project_page_readiness.py::test_opening_progress_counts_actual_pages_in_the_status_bar[cold-project.edi]
-UNMEASURED:failed-in-this-run	tests/system/py/test_project_page_readiness.py::test_opening_progress_counts_actual_pages_in_the_status_bar[cold-zip]
-UNMEASURED:failed-in-this-run	tests/system/py/test_project_page_readiness.py::test_opening_progress_counts_actual_pages_in_the_status_bar[warm-example]
-UNMEASURED:failed-in-this-run	tests/system/py/test_project_page_readiness.py::test_opening_progress_counts_actual_pages_in_the_status_bar[warm-folder]
-UNMEASURED:failed-in-this-run	tests/system/py/test_project_page_readiness.py::test_opening_progress_counts_actual_pages_in_the_status_bar[warm-project.edi]
-UNMEASURED:failed-in-this-run	tests/system/py/test_project_page_readiness.py::test_opening_progress_counts_actual_pages_in_the_status_bar[warm-zip]
+0.000	tests/system/py/test_project_page_readiness.py::test_opening_progress_counts_actual_pages_in_the_status_bar[cold-example]
+0.000	tests/system/py/test_project_page_readiness.py::test_opening_progress_counts_actual_pages_in_the_status_bar[cold-folder]
+0.000	tests/system/py/test_project_page_readiness.py::test_opening_progress_counts_actual_pages_in_the_status_bar[cold-project.edi]
+0.000	tests/system/py/test_project_page_readiness.py::test_opening_progress_counts_actual_pages_in_the_status_bar[cold-zip]
+0.000	tests/system/py/test_project_page_readiness.py::test_opening_progress_counts_actual_pages_in_the_status_bar[warm-example]
+0.000	tests/system/py/test_project_page_readiness.py::test_opening_progress_counts_actual_pages_in_the_status_bar[warm-folder]
+0.000	tests/system/py/test_project_page_readiness.py::test_opening_progress_counts_actual_pages_in_the_status_bar[warm-project.edi]
+0.000	tests/system/py/test_project_page_readiness.py::test_opening_progress_counts_actual_pages_in_the_status_bar[warm-zip]
 0.000	tests/system/py/test_project_page_readiness.py::test_pages_build_in_workflow_order_without_a_placeholder[cold-example]
 0.000	tests/system/py/test_project_page_readiness.py::test_pages_build_in_workflow_order_without_a_placeholder[cold-folder]
 0.000	tests/system/py/test_project_page_readiness.py::test_pages_build_in_workflow_order_without_a_placeholder[cold-project.edi]
@@ -357152,7 +357152,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 5.586	tests/system/py/test_project_archive_app.py
 # module-cost: 5.190	tests/system/py/test_project_creation_overwrite.py
 # module-cost: 21.952	tests/system/py/test_project_dialog_lifecycle.py
-# module-cost: 64.280	tests/system/py/test_project_page_readiness.py
+# module-cost: 80.953	tests/system/py/test_project_page_readiness.py
 # module-cost: 138.678	tests/system/py/test_project_tooltip_style.py
 # module-cost: 18.185	tests/system/py/test_project_transactions.py
 # module-cost: 2.564	tests/system/py/test_public_save_boundary.py

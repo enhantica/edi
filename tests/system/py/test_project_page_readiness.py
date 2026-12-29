@@ -180,7 +180,9 @@ def test_opening_progress_counts_actual_pages_in_the_status_bar(opening_receipts
             'Opening uses exactly one actual fit-style progress bar in the status bar'
         )
         bar = snap['bars'][0]
-        assert bar['indeterminate'] or abs(bar['fraction'] - count / 5) < 1e-9, (
+        # ADR-0052 reserves the first third for the Example download.
+        expected = (1 + 2 * count / 5) / 3 if route == 'example' else count / 5
+        assert bar['indeterminate'] or abs(bar['fraction'] - expected) < 1e-9, (
             'An estimated opening bar counts actual pages; an unknown estimate stays indeterminate'
         )
     assert counts == sorted(counts) and len(set(counts)) > 1, (
