@@ -1565,27 +1565,35 @@ private slots:
             auto* list = experiment->property(options).value<OptionListModel*>();
             // A single crystal shows the extinction alone.
             if (project.startsWith("sc-") && chosen != QLatin1String("extinctionType")) continue;
+            const QVariant before = experiment->property(chosen);
             for (int row = 0; list != nullptr && row < list->property("count").toInt(); ++row) {
                 if (!list->isEnabled(list->tokenAt(row))) continue;
                 const QString token = list->tokenAt(row);
                 QTRY_VERIFY_WITH_TIMEOUT(session->project()->readyForEdit() && !session->project()->calculating(), 60000);
                 experiment->setProperty(chosen, token);
-                QTRY_VERIFY2_WITH_TIMEOUT(experiment->property(chosen).toString() == token && session->project()->readyForEdit(), qPrintable(QStringLiteral("%1 stays %2, not %3").arg(chosen, experiment->property(chosen).toString(), token)), 60000);
+                // A model the data cannot have is refused with a reason; no other may stay unselected.
+                QTRY_VERIFY2_WITH_TIMEOUT(session->project()->readyForEdit() && (experiment->property(chosen).toString() == token || !experiment->property("lastError").toString().isEmpty()), qPrintable(QStringLiteral("%1 %2").arg(chosen, token)), 10000);
+                if (experiment->property(chosen).toString() != token) continue;
                 QTest::qWait(60);
                 if (const QString model = QLatin1String(chosen); token != "none") {
                     const QString part = model == "strainModel" ? QStringLiteral(".strain.") : model == "sizeModel" ? QStringLiteral(".size.") : model == "surfaceRoughnessType" ? "surface_roughness." + token
                         : model == "absorptionType" ? QStringLiteral("absorption.") : model == "extinctionType" ? QStringLiteral("extinction.") : QStringLiteral("instrument_profile.");
                     QVERIFY2(std::ranges::any_of(fields(), [&](const QQuickItem* field) { return field->objectName().contains(part); }), qPrintable(QStringLiteral("%1 %2 shows no field %3").arg(model, token, part)));
-                    tried.insert(model);
                 }
+                tried.insert(QStringLiteral("%1 %2").arg(chosen, token));
                 check(QStringLiteral("%1 %2").arg(chosen, list->tokenAt(row)));
                 if (QTest::currentTestFailed()) return;
             }
+            // One model may exclude another (a cylinder's absorption and a rough surface).
+            QTRY_VERIFY_WITH_TIMEOUT(session->project()->readyForEdit() && !session->project()->calculating(), 60000);
+            experiment->setProperty(chosen, before);
         }
         QVERIFY(units.size() > 1);
-        QVERIFY(tried.contains("peakType") || project.startsWith("sc-"));
-        if (project.startsWith("pd-xray")) QVERIFY(tried.contains("surfaceRoughnessType"));
-        if (project.startsWith("sc-")) QVERIFY(tried.contains("extinctionType"));
+        const QStringList wanted = stephens ? QStringList{"strainModel isotropic", "strainModel stephens", "sizeModel isotropic", "absorptionType cylinder-hewat"}
+            : project.contains("lamn-pol-str") ? QStringList{"strainModel stephens", "sizeModel uniaxial", "sizeModel ellipsoid", "sizeModel harmonic"}
+            : project.startsWith("pd-xray") ? QStringList{"surfaceRoughnessType suortti", "surfaceRoughnessType pitschke"}
+            : project.startsWith("sc-") ? QStringList{"extinctionType becker-coppens-type-1"} : QStringList{"strainModel stephens", "sizeModel isotropic"};
+        for (const QString& one : wanted) QVERIFY2(tried.contains(one), qPrintable(one + QStringLiteral(" not among ") + QStringList(tried.values()).join(", ")));
     }
 
 
@@ -1708,7 +1716,7 @@ private slots:
             for (qsizetype at = 0; at < all.size(); ++at) {
                 if (!all.at(at)->isVisible()) continue;
                 all += all.at(at)->childItems();
-                if (all.at(at)->property("highlighted").isValid() && all.at(at)->property("text").isValid()) found.append(all.at(at));
+                if (all.at(at)->property("highlighted").isValid() && all.at(at)->property("text").isValid() && all.at(at)->property("index").isValid()) found.append(all.at(at));
             }
             return found;
         };
