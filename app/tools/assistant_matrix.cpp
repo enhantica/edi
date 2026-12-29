@@ -37,6 +37,7 @@
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QSet>
 #include <QSurfaceFormat>
 #include <QTemporaryDir>
@@ -58,6 +59,7 @@
 #include "project_view_model.hpp"
 #include "row_table_model.hpp"
 #include "run_log.hpp"
+#include "scan_downloader.hpp"
 #include "session.hpp"
 #include "edi/assistant.hpp"
 #include "edi/version.hpp"
@@ -455,6 +457,7 @@ int run(int argc, char** argv) {
     RunLog::install(&run_log);
     run_log.start(run_log_header());
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &run_log, &RunLog::finish);
+    const auto settled = qScopeGuard([] { ScanDownloader::settle(); });  // last, as in the app
     QQmlApplicationEngine engine;
     configure_engine(engine);
     engine.loadFromModule("edi.app", "Main");

@@ -47,6 +47,7 @@ class ScanDownloader : public QObject {
     std::shared_ptr<edi::ScanDemand> demand() const;
 
     // The program ends, no downloader is left: stops what they still copy into the cache and returns once it stopped.
+    // One read or write the system does not answer (a lost network drive) still holds it up.
     static void settle();
 
     // One scan's downloads, shared with its threads: a fetch may wait for the GUI thread, so they are not joined when
