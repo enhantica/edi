@@ -1,6 +1,7 @@
 """Batch organization and copy defaults use independent synthetic file inputs."""
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -129,15 +130,29 @@ def test_include_data_on_save_follows_copy_defaults(dataset_save_host, tmp_path,
 
 @pytest.mark.parametrize('size', [100 * 1024 * 1024 - 1, 100 * 1024 * 1024, 100 * 1024 * 1024 + 1])
 def test_large_save_warning_boundary_and_choices(dataset_save_host, tmp_path, size):
-    record = inputs(dataset_save_host, tmp_path / 'external-data', 2)
+    external = tmp_path / 'external-data'
+    record = inputs(dataset_save_host, external, 2)
     record['warning'] = True
     (dataset_save_host.mailbox / 'datasets.json').write_text(json.dumps(record))
     dataset_save_host.check('save_policy')
     receipt = json.loads((dataset_save_host.mailbox / 'save-plan.json').read_text())
-    # The warning counts generated and carried bytes as well as the linked measurements.
-    assert 0 < receipt['bytes'] < size, 'The fixture can reach the limit with one carried file'
-    with (Path(receipt['path']) / 'padding.bin').open('xb') as padding:
-        padding.truncate(size - receipt['bytes'])
-    receipt['target'] = size
+    project = Path(receipt['path'])
+    linked = shutil.copytree(project, tmp_path / 'original-linked')
+    dataset_save_host.check('save_warning_reference')
+    reference_files = [path for path in project.rglob('*') if path.is_file()]
+    assert (project / 'project.edi').is_file(), 'The real Save wrote the unpadded project'
+    for source in external.iterdir():
+        copies = [path for path in reference_files if path.name == source.name]
+        assert len(copies) == 1 and copies[0].read_bytes() == source.read_bytes(), (
+            'The reference save carries each independently authored measurement exactly once'
+        )
+    baseline = sum(file.stat().st_size for file in reference_files)
+    assert 0 < baseline < size, 'The fixture can reach the limit with one carried file'
+    project.rename(tmp_path / 'included-reference')
+    # Restore the original linked files at the same path for the boundary Save.
+    linked.rename(project)
+    with (project / 'padding.bin').open('xb') as padding:
+        padding.truncate(size - baseline)
+    receipt.update(target=size, files=len(reference_files) + 1)
     (dataset_save_host.mailbox / 'save-plan.json').write_text(json.dumps(receipt))
     dataset_save_host.check('save_warning')

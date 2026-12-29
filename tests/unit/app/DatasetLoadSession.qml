@@ -290,15 +290,25 @@ ExperimentWorkflowSession {
         const plan = project.saveDataPlan(false, true, false);
         compare(plan.mode, "all", "The warning witness explicitly includes the linked data");
         compare(plan.linkedBytes, datasetInputs.bytes, "The plan counts the independently sized linked files");
-        verify(SettingsProof.write(mailbox, "save-plan.json", JSON.stringify({path: project.path, bytes: plan.bytes, files: plan.files})),
-               "The host reports its base size before the Python fixture adds one carried file");
+        verify(SettingsProof.write(mailbox, "save-plan.json", JSON.stringify({path: project.path})),
+               "The host identifies the original linked project");
+    }
+
+    function check_save_warning_reference() {
+        verify(Session.save(), "The unpadded reference uses the same ordinary Save as the warning");
+        Session.closeProject();
+        verify(Session.project === null, "The reference project is closed before restoring its linked inputs");
     }
 
     function check_save_warning() {
         const receipt = JSON.parse(SettingsProof.fileObservation(mailbox, "save-plan.json").text);
+        verify(Session.openProject("file://" + receipt.path), "The boundary Save reopens the original linked project");
+        settle();
         const plan = Session.project.saveDataPlan(false, true, false);
+        compare(plan.mode, "all", "The saved preference still includes the original linked data");
+        compare(plan.linkedBytes, datasetInputs.bytes, "The boundary Save still has the original independent links");
         compare(plan.bytes, receipt.target, "The authored carried file puts the complete save at the exact test size");
-        compare(plan.files, receipt.files + 1, "The plan counts the additional carried file exactly once");
+        compare(plan.files, receipt.files, "The plan counts the additional carried file exactly once");
         const warns = receipt.target > 100 * 1024 * 1024;
         const saved = Session.save();
         settle();
@@ -307,7 +317,7 @@ ExperimentWorkflowSession {
         compare(saved, !warns, "An ordinary save publishes immediately below the limit and waits for an answer above");
         if (!warns) return;
         compare(dialog.bytes, receipt.target, "The warning quotes the independently targeted output size");
-        compare(dialog.files, receipt.files + 1, "The warning includes the added carried file");
+        compare(dialog.files, receipt.files, "The warning includes the added carried file");
         verify(Ui.text(dialog.contentItem).includes("Keep the data linked instead?"), "The warning asks which linked data to keep");
         const actions = ["linked", "copy", "cancel"].map(name => findChild(dialog, "save.dataChoice." + name));
         verify(actions.every(item => item && Ui.exposed(item) && item.enabled), "The large-save warning provides all three usable decisions");
