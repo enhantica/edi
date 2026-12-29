@@ -107,7 +107,10 @@ Item {
             compare(title.font.bold, false, "Example titles use regular weight on desktop and WebAssembly");
             compare(title.font.weight, Font.Normal, "Example titles request the regular physical face");
             verify(!/bold/i.test(title.font.styleName), "Example titles cannot retain a Bold style-name override");
-            compare(fonts.failures(title.text, title.font.family, title.font.weight, title.font.styleName, 400).join("\n"), "", "Actual example-title glyph runs use the bundled regular physical face on every platform");
+            const differences = fonts.failures(title.text, title.font.family, title.font.weight,
+                                               title.font.italic, title.font.styleName,
+                                               "PT_Sans/EdiSans-Regular.ttf");
+            compare(differences.join("\n"), "", "Actual example-title glyph runs use the bundled regular physical face on every platform");
         }
         function test_diagnostics_show_has_the_control_height_and_full_frame() {
             const dialog = createTemporaryObject(preferencesFactory, surface);

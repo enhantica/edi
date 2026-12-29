@@ -15668,15 +15668,6 @@ error = "tests/unit/app/tst_report_completion.qml(141) (structure) 'The actual R
 issue = "507"
 
 [[test]]
-nodeid = "tests/unit/app/tst_report_data_options.qml::ReportDataOptions::test_optional_groups_and_data_defaults"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_data_options.qml(89) (explicit-empty) Uncaught exception: Cannot call method 'find' of undefined"
-issue = "507"
-
-[[test]]
 nodeid = "tests/unit/app/tst_report_effective_template.qml::ReportEffectiveTemplate::test_one_effective_template_matrix_survives_all_report_surfaces"
 platforms = ["Linux"]
 owner = "slot C"
@@ -20644,24 +20635,6 @@ reason = "Native view checks disagree with the rendered controls, geometry, pale
 issue = "508"
 expires = 2027-01-15
 error = "tests/unit/app/tst_experiment_datasets.qml(69) () 'The production workflow exposes experiments.resolution.#' returned FALSE. ()"
-
-[[test]]
-nodeid = "tests/unit/app/tst_report_owner_looks.qml::ReportOwnerLooks::test_example_titles_use_a_regular_face"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-issue = "507"
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_owner_looks.qml(110) () Uncaught exception: Insufficient arguments"
-
-[[test]]
-nodeid = "tests/unit/app/tst_report_owner_looks.qml::ReportOwnerLooks::test_diagnostics_show_has_the_control_height_and_full_frame"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-issue = "507"
-expires = 2027-01-15
-error = "tests/unit/app/tst_report_owner_looks.qml(118) () 'Develop remains a real Preferences tab' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_reset_and_required.qml::ResetAndRequired::test_required_rule_click"
