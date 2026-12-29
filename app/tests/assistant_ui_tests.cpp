@@ -11404,7 +11404,8 @@ private slots:
         QObject observer;
         QStringList before;
         const auto count = [&](edi_app::FitViewModel* fit) {
-            connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&fits, fit] { fits += fit->running(); });
+            // The end of a stopped Auto fit runs too, but fits nothing.
+            connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&fits, fit] { fits += fit->running() && !fit->stagedSequenceFinished(); });
         };
         // The scales now, or none before the Undo.
         const auto scales = [&](edi::Project& project) {
