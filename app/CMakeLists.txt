@@ -231,6 +231,7 @@ qt_add_qml_module(edi_app_module
         qml/Components/LikesBar.qml
         qml/Components/AttentionEntrance.qml
         qml/Components/RecoveryDialog.qml
+        qml/Components/ReplaceProjectDialog.qml
         qml/Components/SurveyBar.qml
         qml/Components/BarButton.qml
         qml/Components/AppPreferencesDialog.qml

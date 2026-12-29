@@ -1598,16 +1598,18 @@ void Session::leaveTemporaryOrigin() {
 }
 
 // Same original staged native save/adopt owner; only fresh publication differs.
-bool Session::saveProjectAsFresh(const QUrl& destination,bool zip,bool copy,bool notify,bool replace) {
-    return follow([&] { return saveProjectAsNow(destination, zip, copy, notify, replace); });
+bool Session::saveProjectAsFresh(const QUrl& destination,bool zip,bool copy,bool notify,bool replace,
+                                 const std::shared_ptr<const edi::ProjectFiles>& over) {
+    return follow([&] { return saveProjectAsNow(destination, zip, copy, notify, replace, over); });
 }
 
-bool Session::saveProjectAsNow(const QUrl& destination,bool zip,bool copy,bool notify,bool replace) {
-    if (untitled_ && !copy) return saveUntitledAs(destination, zip);
-    const auto operation=beginSave(true,zip,[this,destination,zip,copy,notify,replace](const SaveOperation& answered) {
-        follow([&] { return saveProjectAsFreshWith(answered,destination,zip,copy,notify,nullptr,replace); });},
-        [this,destination,zip,copy,notify,replace]{return saveProjectAsFresh(destination,zip,copy,notify,replace);});
-    return operation && saveProjectAsFreshWith(*operation,destination,zip,copy,notify,nullptr,replace);
+bool Session::saveProjectAsNow(const QUrl& destination,bool zip,bool copy,bool notify,bool replace,
+                               const std::shared_ptr<const edi::ProjectFiles>& over) {
+    if (untitled_ && !copy) return saveUntitledAs(destination, zip, over);
+    const auto operation=beginSave(true,zip,[this,destination,zip,copy,notify,replace,over](const SaveOperation& answered) {
+        follow([&] { return saveProjectAsFreshWith(answered,destination,zip,copy,notify,nullptr,replace,over); });},
+        [this,destination,zip,copy,notify,replace,over]{return saveProjectAsFresh(destination,zip,copy,notify,replace,over);});
+    return operation && saveProjectAsFreshWith(*operation,destination,zip,copy,notify,nullptr,replace,over);
 }
 
 bool Session::linkedDataMoves(const Staged& staged, const QString& where) {
@@ -1653,7 +1655,8 @@ bool Session::adoptFresh(ProjectViewModel* target, const Staged& staged, const Q
 }
 
 bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& destination,bool zip,bool copy,
-                                     bool notify,const std::shared_ptr<UntitledOperation>& untitled,bool replace) {
+                                     bool notify,const std::shared_ptr<UntitledOperation>& untitled,bool replace,
+                                     const std::shared_ptr<const edi::ProjectFiles>& over) {
     if(!owns(operation))return false;
     // Changed since the plan, as while its question was open, a copy is planned again too (edi ADR-0069).
     if(!planned(operation))return queueReplan(operation),false;
@@ -1672,7 +1675,7 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
     const bool replacing=(untitled && untitled->destination.replace) || (replace && !zip && !copy);
     if(replacing) {
         if(!settleDestination(requested.absoluteFilePath()))return false;
-    } else if(const auto taken=taken_place(requested.absoluteFilePath());!taken.isEmpty()) {
+    } else if(const auto taken=over?QString():taken_place(requested.absoluteFilePath());!taken.isEmpty()) {
         setLastError(taken);return false;
     }
     if(const auto refusal=target->criticalEditRefusal(false,false,true);!refusal.isEmpty()){setLastError(refusal);return false;}
@@ -1712,8 +1715,9 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
     try {
         if(zip) {
             if(!readyToWrite(operation,staged))return false;
-            edi::detail::write_project_archive_fresh(staged.folder.toStdString(),where.toStdString(),*staged.project,
-                                                     accessSource(true));
+            if(over)edi::detail::write_project_archive_over(staged.folder.toStdString(),where.toStdString(),*staged.project,*over);
+            else edi::detail::write_project_archive_fresh(staged.folder.toStdString(),where.toStdString(),*staged.project,
+                                                          accessSource(true));
             if(!copy)moveZipStageToTemporary(staged);
         } else {
             if(linkedDataMoves(staged,where)) {
@@ -1728,7 +1732,7 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
             if(staged.scan.listing)staged.scan.listing->relocate(staged.project,staged.folder,where);
         }
     }catch(const edi::detail::NameTakenError&) {
-        if(current())setLastError(name_taken(where));
+        if(current())setLastError(over?tr("%1 changed after you chose to replace it; nothing was replaced.").arg(where):name_taken(where));
         return false;
     }catch(const std::exception& refusal) {if(current())setLastError(QString::fromUtf8(refusal.what()));return false;}
     if(!current())return false; // The file commit is real; never decorate a successor.
@@ -1751,10 +1755,24 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
     return current();
 }
 
-// Save project as and Save a copy write to a new name only (ADR-0052).
+// Save project as and Save a copy write to a new name, unless a person confirmed the file there (ADR-0052).
 bool Session::saveProjectAs(const QUrl& target, bool zip, bool copy) {
     if (rowAsksFirst()) return false;
     return saveProjectAsFresh(target, zip, copy);
+}
+
+bool Session::saveProjectAsChosen(const QUrl& target, bool zip, bool copy) {
+    const QFileInfo place(QDir::cleanPath(target.toLocalFile()));
+    const bool link = place.isSymLink() || place.isJunction();
+    const bool own = !link && project_ && !untitled_ && !needsSaveAs() && place.exists() &&
+                     place.canonicalFilePath() == QFileInfo(projectLocation()).canonicalFilePath();
+    if (own && !copy) return save();
+    if (rowAsksFirst()) return false;
+    std::shared_ptr<const edi::ProjectFiles> over;
+    const QString ending = place.suffix().toLower();
+    if (zip && !own && !link && place.isFile() && (ending == QLatin1String("zip") || ending == QLatin1String("h5")))
+        over = edi::read_project_files(place.absoluteFilePath().toStdString());
+    return saveProjectAsFresh(target, zip, copy, true, false, over);
 }
 
 void Session::noteLocalProjectSaved(const QString& path) {
@@ -2585,7 +2603,8 @@ bool Session::acceptUntitled(quint64 id, const QString& name, const QString& des
     return acceptUntitledAt(id, {name, description, title, authors, location, webFolder}, replace, false);
 }
 
-bool Session::acceptUntitledAt(quint64 id, const UntitledOperation::Form& form, bool replace, bool zip) {
+bool Session::acceptUntitledAt(quint64 id, const UntitledOperation::Form& form, bool replace, bool zip,
+                               const std::shared_ptr<const edi::ProjectFiles>& over) {
     const auto op = current_untitled_;
     if (!resumeUntitled(op, id) || op->state() != UntitledOperation::State::Asking) return false;
     op->form = form;
@@ -2628,7 +2647,7 @@ bool Session::acceptUntitledAt(quint64 id, const UntitledOperation::Form& form, 
                 file != op->destination.file)
                 return refuse(tr("%1 changed after you chose to replace it; nothing was replaced.").arg(path));
         } else {
-            const QString taken = taken_place(path);
+            const QString taken = over ? QString() : taken_place(path);
             if (!taken.isEmpty() && (!replace || zip || !existing.exists())) return refuse(taken);
             if (!taken.isEmpty() && (!existing.isDir() || existing.isSymLink() ||
                           !QFileInfo::exists(path + QStringLiteral("/project.edi"))))
@@ -2637,6 +2656,7 @@ bool Session::acceptUntitledAt(quint64 id, const UntitledOperation::Form& form, 
             op->destination = {};  // fresh, and it stays fresh across the question and any replan
             op->destination.path = path;
             op->destination.zip = zip;
+            op->destination.over = over;
         }
     }
     untitledSave(op);
@@ -2645,7 +2665,7 @@ bool Session::acceptUntitledAt(quint64 id, const UntitledOperation::Form& form, 
            op->state() != State::Superseded;
 }
 
-bool Session::saveUntitledAs(const QUrl& target, bool zip) {
+bool Session::saveUntitledAs(const QUrl& target, bool zip, const std::shared_ptr<const edi::ProjectFiles>& over) {
     if (project_ == nullptr) return false;
     if (!target.isLocalFile() || target.toLocalFile().isEmpty()) {
         setLastError(tr("A fresh project destination must be a local file or folder."));
@@ -2662,7 +2682,7 @@ bool Session::saveUntitledAs(const QUrl& target, bool zip) {
     const UntitledOperation::Form form{project_->name(), project_->description(), project_->title(),
                                        project_->authors(),
                                        QFileInfo(QDir::cleanPath(target.toLocalFile())).absoluteFilePath(), {}};
-    const bool accepted = acceptUntitledAt(id, form, false, zip);
+    const bool accepted = acceptUntitledAt(id, form, false, zip, over);
     if (!receiver) return false;
     if (!op->settled()) {  // it goes on, and what waits for this Save as hears of its end
         save_continues_ = true;
@@ -2734,7 +2754,8 @@ void Session::untitledWrite(const std::weak_ptr<UntitledOperation>& weak, quint6
     named.snapshot = copy;
     if (op->destination.stage.isEmpty()) {
         const bool saved = saveProjectAsFreshWith(named, QUrl::fromLocalFile(op->destination.path),
-                                                  op->destination.zip, false, false, op);
+                                                  op->destination.zip, false, false, op, false,
+                                                  op->destination.over);
         if (!receiver || op->settled()) return;
         if (!resumeUntitled(op, id)) return;
         if (saved) return untitledSaved(op);

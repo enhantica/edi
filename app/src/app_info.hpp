@@ -444,7 +444,8 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE void startUntitledOnProjectPage(const QJSValue& page) const;
     Q_INVOKABLE void saveCurrentProject() const;
     Q_INVOKABLE void saveCurrentProjectAs(const QJSValue& intent) const;
-    Q_INVOKABLE QJSValue finishProjectSaveAs(const QJSValue& target, const QJSValue& zip, const QJSValue& copy) const;
+    Q_INVOKABLE QJSValue finishProjectSaveAs(const QJSValue& target, const QJSValue& zip, const QJSValue& copy,
+                                            bool chosen = false) const;
     Q_INVOKABLE void cancelProjectSaveAs() const;
     Q_INVOKABLE void projectWindowClosing(const QJSValue& close) const;
     Q_INVOKABLE void projectChangesQuestion(const QJSValue& action, const QJSValue& abandoned, bool setAside = false,

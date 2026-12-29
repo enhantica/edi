@@ -828,8 +828,9 @@ EaComponents.ApplicationWindow {
     function saveProjectAs(intent = "") {
         ApplicationInfo.saveCurrentProjectAs(intent);
     }
-    function finishAssistantSaveAs(target, zip, copy) {
-        return ApplicationInfo.finishProjectSaveAs(target, zip, copy);
+    // `chosen`: a person named the place in the system's dialog.
+    function finishAssistantSaveAs(target, zip, copy, chosen = false) {
+        return ApplicationInfo.finishProjectSaveAs(target, zip, copy, chosen);
     }
     function cancelAssistantSaveAs() {
         ApplicationInfo.cancelProjectSaveAs();
@@ -1370,7 +1371,7 @@ EaComponents.ApplicationWindow {
         }
         title: saveAsChoice.copy ? qsTr("Save a copy of the project as a folder") : qsTr("Save the project as a folder")
         fileMode: FileDialog.SaveFile
-        // An existing name is refused by edi (ADR-0052).
+        // An existing folder is refused by edi, except the project's own, which is a Save (ADR-0052).
         options: FileDialog.DontConfirmOverwrite
         acceptLabel: qsTr("Save")
         onAccepted: {
@@ -1383,6 +1384,7 @@ EaComponents.ApplicationWindow {
 
     FileDialog {
         id: saveZip
+        objectName: "project.saveZipChooser"
         // The project it was opened over (ApplicationInfo.openProjectSavePicker): an answer after another one replaced it
         // is ignored, that Save As having ended at the handoff.
         property real ownerGeneration: -1
@@ -1402,8 +1404,9 @@ EaComponents.ApplicationWindow {
         }
         title: saveAsChoice.copy ? qsTr("Save a copy of the project as one file") : qsTr("Save the project as one file")
         fileMode: FileDialog.SaveFile
-        options: FileDialog.DontConfirmOverwrite
-        defaultSuffix: saveAsChoice.h5 ? "h5" : "zip"
+        // The system asks before a file is replaced. No defaultSuffix: some systems add it after asking, so the ending
+        // is added in ApplicationInfo.acceptProjectSavePicker, which asks about the file it then names (ADR-0052).
+        readonly property string ending: selectedNameFilter.extensions[0] ?? (saveAsChoice.h5 ? "h5" : "zip")
         nameFilters: saveAsChoice.h5 ? [qsTr("NeXus projects (*.h5)"), qsTr("Zip archives (*.zip)")] : [qsTr("Zip archives (*.zip)"), qsTr("NeXus projects (*.h5)")]
         acceptLabel: qsTr("Save")
         onAccepted: {
@@ -1411,6 +1414,22 @@ EaComponents.ApplicationWindow {
                 return;
             DialogFolders.remember("saveProject", selectedFile);
             ApplicationInfo.acceptProjectSavePicker(true);
+        }
+    }
+    ReplaceProjectDialog {
+        id: saveReplace
+        objectName: "saveAs.replace"
+        property url selectedFile
+        property real ownerGeneration: -1
+        onAccepted: {
+            if (ApplicationInfo.takeProjectSavePicker())
+                ApplicationInfo.acceptProjectSavePicker(true);
+        }
+        onRejected: {
+            if (!ApplicationInfo.takeProjectSavePicker())
+                return;
+            Session.setNextSaveData("");
+            window.cancelAssistantSaveAs();
         }
     }
 

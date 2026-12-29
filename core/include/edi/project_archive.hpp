@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "edi/io.hpp"
+#include "edi/project_files.hpp"
 #include "edi/safe_names.hpp"
 
 // A project's `.zip` archive (edi ADR-0052): one archive of the whole project folder, its members
@@ -119,6 +120,10 @@ void write_project_archive_fresh(const std::string& directory, const std::string
 /// readable and writable by its owner and run by nobody, and its group as a new folder does (set_new_folder_access).
 void write_project_archive_fresh(const std::string& directory, const std::string& archive, const Project& project,
                                  const std::string& source = {});
+/// The archive over the file at `archive` that `seen` (read_project_files) was read from when the user confirmed it.
+/// NameTakenError, that file as it is, when it changed since or a link is there.
+void write_project_archive_over(const std::string& directory, const std::string& archive, const Project& project,
+                                const ProjectFiles& seen);
 /// Publish a child of an existing recorded temporary root atomically to a fresh
 /// final name. Refuses any final collision; owns no user destination reservation.
 void publish_fresh_project_path(const std::string& staged, const std::string& target);

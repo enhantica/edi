@@ -3679,11 +3679,11 @@ void ApplicationInfo::saveCurrentProjectAs(const QJSValue& intent) const {
     panelUsageContextWrite(frame, "assistantSaveIntent", intent);
     projectInvoke(frame, "saveAsChoice", "open");
 }
-QJSValue ApplicationInfo::finishProjectSaveAs(const QJSValue& target, const QJSValue& zip, const QJSValue& copy) const {
+QJSValue ApplicationInfo::finishProjectSaveAs(const QJSValue& target, const QJSValue& zip, const QJSValue& copy, bool chosen) const {
     const auto frame = panelUsageEngine(this);
     const auto intent = panelUsageContextRead(frame, "assistantSaveIntent");
     panelUsageContextWrite(frame, "assistantSaveIntent", QJSValue(QString{}));
-    return intent.strictlyEquals(QJSValue(QString{})) ? projectInvoke(frame, "Session", "saveProjectAs", {target, zip, copy})
+    return intent.strictlyEquals(QJSValue(QString{})) ? projectInvoke(frame, "Session", chosen ? "saveProjectAsChosen" : "saveProjectAs", {target, zip, copy})
         : projectInvoke(frame, "Session", "completeAssistantSaveAs", {intent, target, zip, copy});
 }
 void ApplicationInfo::cancelProjectSaveAs() const {
@@ -4013,13 +4013,13 @@ void ApplicationInfo::retireProjectAsks() const {
     }
     // A Save As under way ends without a save. A native picker cannot be closed: its later answer is ignored.
     bool saving = panelUsageTruth(assistantContextField(f, "saveAsChoice", "visible"));
-    for (const char* picker : {"saveFolder", "saveZip"}) {
+    for (const char* picker : {"saveFolder", "saveZip", "saveReplace"}) {
         if (!panelUsageTruth(assistantContextField(f, picker, "visible"))) continue;
         projectWrite(f, picker, "ownerGeneration", QJSValue(-2));
         saving = true;
     }
     if (saving) {
-        projectInvoke(f, "AppState", "retirePopup", {panelUsageContextRead(f, "saveAsChoice")});
+        for (const char* popup : {"saveAsChoice", "saveReplace"}) projectInvoke(f, "AppState", "retirePopup", {panelUsageContextRead(f, popup)});
         projectInvoke(f, "Session", "setNextSaveData", {QJSValue(QString{})});
         projectInvoke(f, "window", "cancelAssistantSaveAs");
     }
@@ -4029,9 +4029,24 @@ void ApplicationInfo::retireProjectAsks() const {
 }
 void ApplicationInfo::acceptProjectSavePicker(bool zip) const {
     const auto frame = panelUsageEngine(this);
-    const auto selected = panelUsageContextRead(frame, "selectedFile");
+    auto selected = panelUsageContextRead(frame, "selectedFile");
+    // The system asked about the name as it returns it. The ending a name lacks is added here, and where that names a
+    // file, edi asks about it (ADR-0052).
+    const QFileInfo named(selected.toVariant().toUrl().toLocalFile());
+    if (zip && named.suffix().isEmpty()) {
+        const QFileInfo file(named.filePath() + QLatin1Char('.') + panelUsageContextRead(frame, "ending").toString());
+        selected = frame->toScriptValue(QUrl::fromLocalFile(file.filePath()));
+        if (file.isFile()) {
+            projectWrite(frame, "saveReplace", "projectName", QJSValue(file.fileName()));
+            projectWrite(frame, "saveReplace", "folder", QJSValue(QDir::toNativeSeparators(file.absolutePath())));
+            projectWrite(frame, "saveReplace", "selectedFile", selected);
+            projectWrite(frame, "saveReplace", "ownerGeneration", ownerGeneration(frame));
+            projectInvoke(frame, "saveReplace", "open");
+            return;
+        }
+    }
     const auto copy = assistantContextField(frame, "saveAsChoice", "copy");
-    const bool saved = panelUsageTruth(projectInvoke(frame, "window", "finishAssistantSaveAs", {selected, QJSValue(zip), copy}));
+    const bool saved = panelUsageTruth(projectInvoke(frame, "window", "finishAssistantSaveAs", {selected, QJSValue(zip), copy, QJSValue(true)}));
     // One that goes on says so when it ends (projectDeferredSaveSettled).
     if (!saved && panelUsageTruth(projectInvoke(frame, "Session", "saveGoesOn"))) return;
     if (!saved && !projectFieldIs(frame, "Session", "lastError", QJSValue(QString{})))

@@ -705,8 +705,10 @@ void flush_name(const fs::path& target) {
 }  // namespace
 
 // `source`: the project's own folder or archive, whose permissions an archive at a new name takes (ADR-0137).
+// `seen`: the file to replace as the user confirmed it; one that differs right before the rename stays.
 static void write_project_archive_impl(const std::string& directory, const std::string& archive,bool replace,
-                                       const Project* project = nullptr, const std::string& source = {}) {
+                                       const Project* project = nullptr, const std::string& source = {},
+                                       const ProjectFiles* seen = nullptr) {
     const fs::path folder = fs::weakly_canonical(fs::path(directory));
     const fs::path requested=fs::path(archive);
     const fs::path target=replace?fs::weakly_canonical(requested)
@@ -775,6 +777,12 @@ static void write_project_archive_impl(const std::string& directory, const std::
         flush_name(target);
         return;
     }
+    std::shared_ptr<void> archive_lock;
+    if (seen != nullptr) {
+        archive_lock = lock_project(target.string());
+        if (fs::is_symlink(requested) || !changed_files(*seen, *read_project_files(target.string())).empty())
+            throw detail::NameTakenError(archive + " changed after it was chosen to be replaced");
+    }
     std::error_code error;
     fs::rename(staged, target, error);
     if (error) {
@@ -796,6 +804,10 @@ void write_project_archive(const std::string& directory, const std::string& arch
 void detail::write_project_archive_fresh(const std::string& directory, const std::string& archive,
                                          const Project& project, const std::string& source) {
     write_project_archive_impl(directory, archive, false, &project, source);
+}
+void detail::write_project_archive_over(const std::string& directory, const std::string& archive,
+                                        const Project& project, const ProjectFiles& seen) {
+    write_project_archive_impl(directory, archive, true, &project, {}, &seen);
 }
 
 namespace {

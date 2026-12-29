@@ -378,6 +378,9 @@ class Session : public QObject {
     // there as it stands and stays where it is: a copy. `target` is a name
     // nothing has yet (ADR-0052). False, with `lastError` saying why, when it cannot be written.
     Q_INVOKABLE bool saveProjectAs(const QUrl& target, bool zip, bool copy);
+    // The same for a place a person chose in the system's dialog and, where a file is there, confirmed replacing: a
+    // .zip or .h5 file is replaced, and the project's own place is a Save.
+    Q_INVOKABLE bool saveProjectAsChosen(const QUrl& target, bool zip, bool copy);
     // A project opened from or saved as a .zip keeps its reports inside it: after Save report wrote them into the folder
     // the project works in, the archive is rewritten from that folder (the owner, 2026-10-27). Nothing to do for a
     // folder project. An empty string, else why the archive could not be written.
@@ -606,7 +609,8 @@ class Session : public QObject {
     void leaveTemporaryOrigin();
     // `replace`: Create over a project folder the user chose to replace; it is swapped for the new one only once that
     // is staged whole (publishStaged), so a refused save leaves it as it was.
-    bool saveProjectAsFresh(const QUrl& target,bool zip,bool copy,bool notify = true,bool replace = false);
+    bool saveProjectAsFresh(const QUrl& target,bool zip,bool copy,bool notify = true,bool replace = false,
+                            const std::shared_ptr<const edi::ProjectFiles>& over = {});
 
     const AssistantWorkReportOptions work_report_options_;
     void initializeSession();
@@ -731,10 +735,11 @@ class Session : public QObject {
     // operation, settled saved, for the same project and replacement. What waited for it runs only then.
     bool untitledSaveCurrent(quint64 id) const;
     // Desktop: names and saves `id` at `location`, as a folder or a .zip (`zip`, never over an existing file).
-    bool acceptUntitledAt(quint64 id, const UntitledOperation::Form& form, bool replace, bool zip);
+    bool acceptUntitledAt(quint64 id, const UntitledOperation::Form& form, bool replace, bool zip,
+                          const std::shared_ptr<const edi::ProjectFiles>& over = {});
     // A Save as of untitled work: the project is named and saved by an untitled operation of its own, never by the
     // generic Save as handoff.
-    bool saveUntitledAs(const QUrl& target, bool zip);
+    bool saveUntitledAs(const QUrl& target, bool zip, const std::shared_ptr<const edi::ProjectFiles>& over);
     void settleUntitled(const std::shared_ptr<UntitledOperation>& op, UntitledOperation::State state);
     // The open operation gives way (a newer request, the project replaced or the session gone).
     void supersedeUntitled();
@@ -786,7 +791,8 @@ class Session : public QObject {
     bool replanning_ = false;
     bool saveNow();
     bool rowAsksFirst();
-    bool saveProjectAsNow(const QUrl& destination, bool zip, bool copy, bool notify, bool replace);
+    bool saveProjectAsNow(const QUrl& destination, bool zip, bool copy, bool notify, bool replace,
+                          const std::shared_ptr<const edi::ProjectFiles>& over);
     bool saveWith(const SaveOperation& operation);
     // Save into the folder the project already works in, the one save that replaces a folder's files.
     bool saveOwnFolder(const SaveOperation& operation, const QUrl& directory);
@@ -799,7 +805,8 @@ class Session : public QObject {
     // `untitled`: an untitled operation's write (ADR-0100), which may replace the folder it approved and leaves naming
     // the project to the operation.
     bool saveProjectAsFreshWith(const SaveOperation& operation, const QUrl& target, bool zip, bool copy, bool notify,
-                                const std::shared_ptr<UntitledOperation>& untitled = nullptr, bool replace = false);
+                                const std::shared_ptr<UntitledOperation>& untitled = nullptr, bool replace = false,
+                                const std::shared_ptr<const edi::ProjectFiles>& over = {});
     void downloadWebProjectWith(const SaveOperation& operation, const QJSValue& tutorialOwnsSave,
                                 const QString& tutorialDownloadName, bool h5);
     void noteWebProjectSaved(const QString& name, const QString& fingerprint, quint64 generation, const QJSValue& tutorialOwnsSave);

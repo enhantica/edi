@@ -9,6 +9,10 @@
 #include <memory>
 #include <optional>
 
+namespace edi {
+struct ProjectFiles;
+}
+
 namespace edi_app {
 
 class ProjectViewModel;
@@ -39,7 +43,8 @@ class UntitledOperation {
         QString stage;  // browser
         QString path;   // desktop
         bool replace = false;
-        bool zip = false;  // desktop: a .zip at `path` (a Save as of untitled work), never a Replace
+        bool zip = false;  // desktop: a .zip at `path` (a Save as of untitled work)
+        std::shared_ptr<const edi::ProjectFiles> over;  // the archive at `path` the user confirmed replacing
         FileIdentity folder, file;
     };
 

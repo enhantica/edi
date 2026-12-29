@@ -81,17 +81,24 @@ not the project being read (measured with the app's software renderer, as on the
    the archive as its location: it works in a folder of its own and every later Save rewrites the archive from it. A
    copy is the project as it stands, written there, its values and location unchanged.
 
-   *Save project as* and *Save a copy* never replace anything in the desktop app (2026-12-17). They write to a name that
-   does not exist yet, whoever asks: the menu, a question about unsaved changes, untitled work, Save report, a tutorial
-   or the assistant. Anything that exists there is refused, an empty folder, a link and the project's own place
-   included: "This folder already exists. Choose a new name." Nothing in it is opened, repaired or removed. A name
+   *Save project as* and *Save a copy* replace a `.zip` or `.h5` file in the desktop app only when a person confirmed that
+   file (the owner, 2026-12-29). The system's dialog asks. When edi adds the ending to the name typed there and that names
+   a file, edi asks itself, with *Create*'s question. The new archive is written whole beside the file and takes its name
+   in one step, as a Save does; a failure or a stop keeps the earlier file. A file that changed since the answer is kept
+   and the save refused. That check and the rename are two steps, as in a Save, so a change between them is not seen.
+   A project open in another edi has no lasting lock: that edi asks at its next Save. Choosing the project's own place is
+   a *Save*, with its question about files changed elsewhere; a copy there is refused.
+
+   Everything else needs a name that does not exist yet (2026-12-17), and so does every save without the system's
+   dialog: Save report, a tutorial or the assistant. A folder, an empty one too, a link and a file with another ending are
+   refused: "This folder already exists. Choose a new name." Nothing in it is opened, repaired or removed. A name
    beside which a stopped save keeps its project is refused too: opening that project, from Recent for example, gets it
    back, and the save only looks (the command line's `--output` the same). The reason:
    the system's question before a save does not say that a whole folder goes, and measured data or notes in it would
    be lost. The last check and the write are one step, a rename that refuses an existing name. Where the file system
    has no such rename (NFS, some network drives), an archive gets the name as a second link, which refuses any existing
    name, and a new folder is refused in plain words that suggest a .zip or .h5 file there or a folder on this computer:
-   no other way to add a folder there is sure not to replace one another program made at that moment. Only *Save* updates files, at the project's own place. *Create* keeps its own Replace question
+   no other way to add a folder there is sure not to replace one another program made at that moment. *Create* keeps its own Replace question
    (owner, 2026-11-04). The web app's places still follow their own rule; it changes separately.
 
    `edi export <project> -o <file>.zip` and `Project.export_zip(path)` write the project's folder as last saved, as one archive; a project
