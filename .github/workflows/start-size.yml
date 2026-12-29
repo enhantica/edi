@@ -5,14 +5,14 @@ name: Start size
 
 on:
   push:
-    branches: [scratch/start-size]
+    branches: [scratch/windows-close]
 
 permissions:
   contents: read
   actions: read
 
 concurrency:
-  group: start-size
+  group: windows-close
   cancel-in-progress: true
 
 env:
@@ -26,8 +26,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: macos-15, system: macos-arm64, parts: EasyDiffraction.app, app: EasyDiffraction.app/Contents/MacOS/EasyDiffraction }
-          - { runner: macos-26, system: macos-arm64, parts: EasyDiffraction.app, app: EasyDiffraction.app/Contents/MacOS/EasyDiffraction }
           - { runner: windows-2022, system: windows-x86_64, parts: bin lib share, app: bin/EasyDiffraction.exe }
           - { runner: windows-2022, system: windows-x86_64, parts: bin lib share, app: bin/EasyDiffraction.exe, published: true }
     if: github.repository == 'enhantica/edi'
@@ -104,7 +102,7 @@ jobs:
         if: runner.os == 'macOS'
         run: codesign --force --deep --sign - build/released/EasyDiffraction.app
       - name: Start it with each kept size
-        if: ${{ !cancelled() }}
+        if: false
         env:
           PYTHONUTF8: '1'
           APP: ${{ matrix.app }}
