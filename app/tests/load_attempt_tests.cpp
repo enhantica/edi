@@ -703,6 +703,32 @@ private slots:
         QCOMPARE(project->takeRefusedFile({}), QString());
     }
 
+    // Removing an atom an alias names leaves relations that cannot hold: the edit says so in one popup (a refusal
+    // carrying no file), and the moment table, read from a binding, shows undetermined s.u. instead of ending the app.
+    void brokenRelationsArePoppedUpNotFatal() {
+        Session session(nullptr);
+        QVERIFY(session.openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/magnetic_stall/frame"))));
+        ProjectViewModel* project = session.project();
+        QVERIFY(project && !project->structureModels().isEmpty());
+        StructureViewModel* structure = project->structureModels().constFirst();
+        QStringList refusals, files;
+        QObject::connect(project, &ProjectViewModel::refused, project, [&](const QString& message) {
+            refusals.append(message);
+            files.append(project->takeRefusedFile(message));
+        });
+        structure->atomSites()->remove(1);  // Co2, named by alias biso_Co2
+        QCOMPARE(refusals.size(), 1);
+        QVERIFY2(refusals.constFirst().contains(QStringLiteral("no longer hold")), qPrintable(refusals.constFirst()));
+        QVERIFY2(refusals.constFirst().contains(QStringLiteral("Co2")), qPrintable(refusals.constFirst()));
+        QCOMPARE(files, QStringList{QString()});
+        const QList<double> components = structure->atomSiteMoments()->components(0, QStringLiteral("crystal"));
+        QVERIFY(components.size() >= 6);
+        QVERIFY(std::isnan(components.at(3)));
+        // Another structural edit with the same problem says nothing new.
+        structure->atomSites()->remove(structure->atomSites()->rowCount() - 1);
+        QCOMPARE(refusals.size(), 1);
+    }
+
     // A table comes to rest. A header label no one gives a width, as in a table folded away before its first layout, is as
     // wide as its text: it keeps the long form, which it once lost to a rounded width, then its icon, and so on without end.
     void headerLabelsComeToRest() {
@@ -906,31 +932,6 @@ private slots:
             QTest::qWait(1000);
             QVERIFY2(changes.isEmpty(), qPrintable(QStringLiteral("%1: %2").arg(folded ? QStringLiteral("folded") : QStringLiteral("unfolded"), changes.keys().join(QStringLiteral(", ")))));
         }
-    }
-    // Removing an atom an alias names leaves relations that cannot hold: the edit says so in one popup (a refusal
-    // carrying no file), and the moment table, read from a binding, shows undetermined s.u. instead of ending the app.
-    void brokenRelationsArePoppedUpNotFatal() {
-        Session session(nullptr);
-        QVERIFY(session.openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/magnetic_stall/frame"))));
-        ProjectViewModel* project = session.project();
-        QVERIFY(project && !project->structureModels().isEmpty());
-        StructureViewModel* structure = project->structureModels().constFirst();
-        QStringList refusals, files;
-        QObject::connect(project, &ProjectViewModel::refused, project, [&](const QString& message) {
-            refusals.append(message);
-            files.append(project->takeRefusedFile(message));
-        });
-        structure->atomSites()->remove(1);  // Co2, named by alias biso_Co2
-        QCOMPARE(refusals.size(), 1);
-        QVERIFY2(refusals.constFirst().contains(QStringLiteral("no longer hold")), qPrintable(refusals.constFirst()));
-        QVERIFY2(refusals.constFirst().contains(QStringLiteral("Co2")), qPrintable(refusals.constFirst()));
-        QCOMPARE(files, QStringList{QString()});
-        const QList<double> components = structure->atomSiteMoments()->components(0, QStringLiteral("crystal"));
-        QVERIFY(components.size() >= 6);
-        QVERIFY(std::isnan(components.at(3)));
-        // Another structural edit with the same problem says nothing new.
-        structure->atomSites()->remove(structure->atomSites()->rowCount() - 1);
-        QCOMPARE(refusals.size(), 1);
     }
 
     // A load started while another load's refusal is announced keeps its own file, and the first refusal, asked
