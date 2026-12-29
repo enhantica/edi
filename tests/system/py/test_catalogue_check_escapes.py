@@ -11,11 +11,13 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests.fixtures.example_catalogue.current_selection import current_app_ids
 from tests.integration.py.test_example_catalogue import SELECTED, page_cases, selected
 
 ROOT = Path(__file__).resolve().parents[3]
 CHECKER = 'tools/checks/example_catalogue.py'
 SPECIMEN = 'pd-neut-cwl_lbco-hrpt'
+LOAD_SPECIMEN = 'pd-neut-cwl_lamn-3t2'
 
 
 def replace(path, text):
@@ -84,7 +86,7 @@ def test_check_refuses_each_broken_catalogue_form(tmp_path, damage):  # noqa: PL
     root = clone(tmp_path)
     baseline = check(root)
     assert baseline.returncode == 0, 'The intact catalogue must pass before each damage control'
-    case = SPECIMEN
+    case = LOAD_SPECIMEN if damage in {'wrong-load', 'notebook-disagrees'} else SPECIMEN
     tutorial = root / f'docs/user/tutorials/{case}.py'
     notebook = tutorial.with_suffix('.ipynb')
     case_dir = root / 'docs/user/cli' / case
@@ -95,19 +97,9 @@ def test_check_refuses_each_broken_catalogue_form(tmp_path, damage):  # noqa: PL
     elif damage == 'missing-notebook':
         notebook.unlink()
     elif damage == 'wrong-load':
-        replace(
-            tutorial,
-            tutorial.read_text().replace(
-                f'../cli/{case}/project', f'../cli/{SELECTED[0]}/project'
-            ),
-        )
+        replace_download(tutorial, case)
     elif damage == 'notebook-disagrees':
-        replace(
-            notebook,
-            notebook.read_text().replace(
-                f'../cli/{case}/project', f'../cli/{SELECTED[0]}/project'
-            ),
-        )
+        replace_download(notebook, case)
     elif damage == 'double-load':
         replace(
             tutorial,
@@ -151,6 +143,13 @@ def test_check_refuses_each_broken_catalogue_form(tmp_path, damage):  # noqa: PL
     result = check(root)
     assert result.returncode != 0, 'Every damaged form must be refused by the executable check'
     assert 'Traceback' not in result.stderr, 'Invalid catalogue input must produce a diagnostic'
+
+
+def replace_download(path, case):
+    text = path.read_text()
+    original = f"edi.download_data('{case}',"
+    assert text.count(original) == 1, 'The control targets the one executable download source'
+    replace(path, text.replace(original, f"edi.download_data('{SPECIMEN}',"))
 
 
 def read_selection(root):
@@ -274,7 +273,8 @@ def test_actual_cmake_configuration_emits_the_owner_selected_index(tmp_path):
         timeout=20,
     )
     assert result.returncode == 0, 'The actual example bundle configuration must succeed'
-    assert (tmp_path / 'build/app/examples/index.txt').read_text().splitlines() == SELECTED, (
+    index = (tmp_path / 'build/app/examples/index.txt').read_text().splitlines()
+    assert index == current_app_ids(), (
         'The built app index must preserve the owner selection and order'
     )
 
@@ -303,7 +303,7 @@ def test_actual_cmake_configuration_emits_the_owner_selected_index(tmp_path):
 def test_check_requires_an_executable_load_in_both_tutorial_forms(tmp_path, damage):
     root = clone(tmp_path)
     assert check(root).returncode == 0, 'The actual catalogue must pass before inert-load damage'
-    case = SPECIMEN
+    case = LOAD_SPECIMEN
     tutorial = root / f'docs/user/tutorials/{case}.py'
     notebook = tutorial.with_suffix('.ipynb')
     line = next(
