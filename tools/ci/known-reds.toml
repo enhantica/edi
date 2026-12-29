@@ -19787,42 +19787,6 @@ error = "tests/unit/app/tst_magnetic_structure_type.qml(896) () 'The rendered ap
 issue = "508"
 
 [[test]]
-nodeid = "tests/unit/app/tst_measured_data_controls.qml::MeasuredDataControls::test_analysis_transition"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_measured_data_controls.qml(177) () The free-column header is hidden without measured data and restored afterwards"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_measured_data_controls.qml::MeasuredDataControls::test_calculation_constraints_remain_available"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_measured_data_controls.qml(274) () 'A nontrivial independent cell-edge constraint is applied through the real project editor' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_measured_data_controls.qml::MeasuredDataControls::test_experiment_and_correlations_transition"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_measured_data_controls.qml(134) (dark) The peak cutoff group remains available with and without measured data"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_measured_data_controls.qml::MeasuredDataControls::test_project_wide_correlations_keep_data_from_other_experiments"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_measured_data_controls.qml(134) () The peak cutoff group remains available with and without measured data"
-issue = "508"
-
-[[test]]
 nodeid = "tests/unit/app/tst_message_geometry.qml::MessageGeometry::test_wrapping_and_repeated_empty_transitions_settle"
 platforms = ["Linux"]
 owner = "slot D"
@@ -19883,42 +19847,6 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
 error = "tests/unit/app/tst_onboarding_payload.qml(136) () 'Unticking diagnostics removes app, system and log from the actual preview' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_palette_contrast.qml::PublishedPaletteContrast::test_approved_palette_assignment"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_palette_contrast.qml(149) (colourBlindSafe-dark) The unified figure API retains every recorded categorical position and its Oklab overflow shades"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_palette_contrast.qml::PublishedPaletteContrast::test_natural_is_the_reversible_default"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_palette_contrast.qml(203) () The owner-selected Earth default resets reversibly for the shared figure choice"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_palette_contrast.qml::PublishedPaletteContrast::test_preferences_lists_all_five_named_schemes"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_palette_contrast.qml(120) () Each independent figure palette preference lists all five approved palettes in owner order"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_palette_contrast.qml::PublishedPaletteContrast::test_report_preview_html_and_pdf_use_light_palettes"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_palette_contrast.qml(246) (colourBlindSafe) 'The native report gate reads actual GraphsView seriesList consumers after lazy figure loading"
 issue = "508"
 
 [[test]]
