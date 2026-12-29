@@ -6082,11 +6082,14 @@ private slots:
         QTest::addColumn<QString>("tab");
         QTest::addColumn<QString>("target");
         QTest::addColumn<bool>("whole");
-        const QString powder = QStringLiteral("pd-neut-cwl_lbco-hrpt"), scan = QStringLiteral("pd-neut-cwl_cosio-d20_scan-3f");
+        const QString powder = QStringLiteral("pd-neut-cwl_lbco-hrpt"), scan = QStringLiteral("pd-neut-cwl_cosio-d20_scan-3f"), crystal = QStringLiteral("sc-neut-cwl_tb2ti2o7-heidi");
         QTest::newRow("Structure") << powder << "structure" << "structure" << "structure.view.plot" << true;
         QTest::newRow("Pattern") << powder << "analysis" << "pattern" << "chart.view.main" << true;
-        QTest::newRow("Meas vs calc") << powder << "analysis" << "measCalc" << "measCalc.chart" << true;
-        QTest::newRow("Correlations") << powder << "analysis" << "correlations" << "correlations.grid" << true;
+        QTest::newRow("Meas vs calc") << powder << "analysis" << "measCalc" << "measCalc.points" << true;
+        QTest::newRow("Meas vs calc of a crystal") << crystal << "analysis" << "measCalc" << "singleCrystal.points" << true;
+        QTest::newRow("Text") << powder << "structure" << "text" << "text.view" << true;
+        QTest::newRow("the report") << powder << "report" << "report" << "report.preview" << true;
+        QTest::newRow("the correlation matrix") << powder << "analysis" << "correlations" << "correlations.grid" << true;
         QTest::newRow("Stacked") << scan << "analysis" << "stacked" << "scanView.stacked" << true;
         QTest::newRow("Map") << scan << "analysis" << "map" << "scanView.map" << true;
         QTest::newRow("Evolution") << scan << "analysis" << "evolution" << "evolution.view" << true;
@@ -6140,17 +6143,20 @@ private slots:
             QTRY_VERIFY_WITH_TIMEOUT(!running.isEmpty(), 20000);
             QTRY_VERIFY_WITH_TIMEOUT(!fit->property("running").toBool() && !session->project()->calculating(), 90000);
         }
-        press("mainArea.tab." + tab);
-        QTRY_VERIFY_WITH_TIMEOUT(on_screen(target), 60000);
+        const bool text = tab == "text", report = tab == "report";
+        const QString tab_name = text ? "sideBar.tab.text" : report ? "mainArea.report.tab.report" : "mainArea.tab." + tab;
+        press(tab_name);
+        // The text itself can be wider than its view.
+        QTRY_VERIFY_WITH_TIMEOUT(on_screen(text ? QStringLiteral("text.show") : target), 60000);
         auto* panel = item_named(window, QStringLiteral("tutorialPanel"));
         QObject* step = panel;
         if (step == nullptr) step = window->findChild<QObject*>(QStringLiteral("tutorialPanel"));
         QVERIFY(step);
-        const QVariantMap card{{"title", "Here"}, {"text", "This view."}, {"page", page}, {"mainTab", "mainArea.tab." + tab}, {"target", target}};
+        const QVariantMap card{{"title", "Here"}, {"text", "This view."}, {"page", page}, {text ? "tab" : "mainTab", text ? tab : tab_name}, {"target", target}};
         QVERIFY(QMetaObject::invokeMethod(step, "start", Q_ARG(QVariant, QVariantMap({{"id", "views"}, {"title", "Views"}, {"steps", QVariantList{card}}}))));
         const auto outline = [&] { return step->property("outlineBox").value<QQuickItem*>(); };
-        // The matrix is drawn only where its cells have room, not in the smallest window.
-        for (const QSize size : {QSize(1440, 900), QSize(360, tab == "correlations" ? 900 : 640)}) {
+        // The matrix and the plot of the points are drawn only where they have room, not in the smallest window.
+        for (const QSize size : {QSize(1440, 900), QSize(360, tab == "correlations" || tab == "measCalc" ? 900 : 640)}) {
             window->resize(size.expandedTo(window->minimumSize()));
             QTest::qWait(1500);
             const QByteArray where = QByteArray::number(window->width()) + "x" + QByteArray::number(window->height());
@@ -6165,8 +6171,11 @@ private slots:
                 if (all.first()->isVisible() && all.first()->property("cornerButtons").isValid() && left >= 0 && left < window->width()) view = all.first();
                 else all += all.first()->childItems();
             }
+            // The Text tab is in the sidebar, and the report's page has no main view.
+            if (text || report) view = on_screen("workflow." + page + (text ? ".sidebarHost" : ".mainContent"));
             QVERIFY(view);
-            const QRectF main = rect_of(view), tabs = rect_of(on_screen("mainArea.tab." + tab));
+            QVERIFY(on_screen(tab_name));
+            const QRectF main = rect_of(view), tabs = rect_of(on_screen(tab_name));
             if (whole) {
                 QCOMPARE(frame.left(), main.left());
                 QCOMPARE(frame.right(), main.right());
@@ -6186,6 +6195,25 @@ private slots:
             QVariant problem;
             QVERIFY(QMetaObject::invokeMethod(step, "coverageProblem", Q_RETURN_ARG(QVariant, problem)));
             QVERIFY2(problem.toString().isEmpty(), qPrintable(where + ": " + problem.toString()));
+        }
+        if (!report) return;
+        // A chart in the report is a part of it, though it stands for its view on its own page.
+        bool made = false;
+        QVERIFY(QMetaObject::invokeMethod(on_screen(target), "showFigure", Q_RETURN_ARG(bool, made), Q_ARG(QString, "report.pattern.0")));
+        QVERIFY(made);
+        const auto figure = [&]() -> QQuickItem* {
+            for (QList<QQuickItem*> all{on_screen(target)}; !all.isEmpty(); all.removeFirst()) {
+                if (all.first()->objectName() == "chart.view.main") return all.first();
+                all += all.first()->childItems();
+            }
+            return nullptr;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(figure(), 20000);
+        for (const auto& [item, stands] : {std::pair(figure(), false), std::pair(on_screen(target), true)}) {
+            QVERIFY(item->property("standsForView").toBool());
+            QVariant answer;
+            QVERIFY(QMetaObject::invokeMethod(step, "standsForAll", Q_RETURN_ARG(QVariant, answer), Q_ARG(QVariant, QVariant::fromValue(item))));
+            QCOMPARE(answer.toBool(), stands);
         }
     }
 

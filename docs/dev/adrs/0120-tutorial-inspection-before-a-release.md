@@ -42,8 +42,9 @@ same class kept coming back in lessons not yet looked at.
    Correlations, Stacked, Map, Evolution) frames everything from the tabs down to the status bar, with the selector, the toolbar and the buttons
    at the bottom left (the owner, 2026-12-29): the view fills that area, so all four sides of the line lie just inside its edges
    and cover neither tabs, sidebar nor status bar. The item that stands for its whole view says so (`standsForView`) and
-   the main view gives the area (`MainView.pane`); a step on one part of a view keeps the frame around that part, held by the
-   same area. Where its line would cross the buttons at the bottom left it ends above them, or starts at their right
+   the main view gives the area (`MainView.pane`). The Text tab and the report fill their pane the same way and are framed
+   as their own area; a figure inside the report is a part. A step on one part of a view keeps the frame around that part,
+   held by the same area. Where its line would cross the buttons at the bottom left it ends above them, or starts at their right
    where that would take more than a third of its height. One function gives the frame for every element (`TutorialPanel.frameAround`), and
    the arrow and the card's distance start from the frame. It follows rows and dialogs as they move during layout and
    leaves content readable. The walk also checks that the

@@ -34,8 +34,6 @@ Item {
     readonly property bool imageCropsToolbar: true
 
     objectName: "measCalc.chart"
-    // A tutorial step on it is about the whole view (MainView.standsForAll).
-    readonly property bool standsForView: true
 
     property ExperimentViewModel experiment: null
     property FigureColors colors: FigureColors {}
@@ -277,6 +275,8 @@ Item {
             id: layer
 
             objectName: "measCalc.points"
+            // A tutorial step on it is about the whole view (TutorialPanel.standsForAll).
+            readonly property bool standsForView: true
             anchors.fill: parent
             color: AppColors.experiment(0, chart.colors.isDarkPalette)
             fillColor: Qt.alpha(color, 0.3)

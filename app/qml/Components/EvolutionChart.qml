@@ -294,7 +294,7 @@ Item {
         id: view
 
         objectName: "evolution.view"
-        // A tutorial step on it is about the whole view (MainView.standsForAll).
+        // A tutorial step on it is about the whole view (TutorialPanel.standsForAll).
         readonly property bool standsForView: true
         visible: chart.fitted
         y: chart.fromReport ? reportTitle.y + Math.ceil(reportTitle.height) + Math.round(chart.em * 0.5) : evolutionToolbar.y + evolutionToolbar.height + chart.sideMargin
