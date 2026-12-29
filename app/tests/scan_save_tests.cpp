@@ -2844,6 +2844,172 @@ private slots:
         QVERIFY(magnetic->dependence == edi::Dependence::Constrained && !magnetic->free.get());
     }
 
+    void autofitReportsWhatTheMagneticMomentsDependOn_data() {
+        QTest::addColumn<QString>("choice");
+        for (const char* row : {"unticked", "held", "nuclear-alias", "ambiguous-parent", "shared-phase", "shared-held-in-both",
+                                "tied", "fitted", "nuclear-only"})
+            QTest::newRow(row) << QString::fromLatin1(row);
+    }
+    void autofitReportsWhatTheMagneticMomentsDependOn() {
+        QFETCH(QString, choice);
+        const bool shared_held = choice == "shared-held-in-both";
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_ceb6-d20/project");
+        project.path = directory.path().toStdString();
+        project.metadata.path = project.path;
+        project.fitting_mode = "single";
+        project.minimizer_type = "crysta";
+        auto& d20 = project.experiment();
+        QVERIFY(d20.linked_structures.size() == 2 && project.structures.size() == 2);
+        QCOMPARE(std::string(d20.linked_structures[0]->structure_id.value()), std::string("ceb6"));
+        QCOMPARE(std::string(d20.linked_structures[1]->structure_id.value()), std::string("ceb6_55_360"));
+        auto nuclear = project.structures.front();
+        auto magnetic = project.structures.back();
+        QCOMPARE(std::string(nuclear->name.value()), std::string("ceb6"));
+        QCOMPARE(std::string(magnetic->name.value()), std::string("ceb6_55_360"));
+        nuclear->scattering_lengths_fm = std::map<std::string, double>{{"Ce", 4.84}, {"B", 6.65}};
+        d20.linked_structures[0]->enabled = true;
+        auto& nuclear_scale = d20.linked_structures[0]->scale;
+        const auto magnetic_link = d20.linked_structures[1];
+        auto& magnetic_scale = magnetic_link->scale;
+        constexpr double nuclear_truth = 6.0;
+        const double ratio = edi::detail::cell_volume(*nuclear) / edi::detail::cell_volume(*magnetic);
+        const double factor = ratio * ratio;
+        nuclear_scale.value = nuclear_truth;
+        if (choice == "tied") magnetic_scale.value = nuclear_truth * factor;
+        const double entered_magnetic_scale = magnetic_scale.value.get();
+        if (choice == "ambiguous-parent") {
+            auto alternative = std::make_shared<edi::Structure>(*nuclear);
+            alternative->name = "another_ceb6";
+            project.structures.push_back(alternative);
+            auto link = std::make_shared<edi::LinkedStructure>(*d20.linked_structures[0]);
+            link->structure_id = "another_ceb6";
+            link->scale.value = 0.6;
+            d20.linked_structures.push_back(link);
+        } else if (choice == "nuclear-only") {
+            d20.linked_structures.erase_at(1);
+            project.structures.erase_at(1);
+        }
+        std::shared_ptr<edi::BraggPdExperiment> other;
+        if (choice == "shared-phase" || shared_held) {
+            other = std::make_shared<edi::BraggPdExperiment>(d20);
+            other->name = "other_bank";
+            project.experiments.push_back(other);
+            project.fitting_mode = "joint";
+        }
+
+        // A closed pattern fixes the reference for the ordinary Fit and the sequence. Small scatter gives the
+        // selected background and scale directions a finite covariance without making them hard to resolve.
+        project.calculate();
+        for (const auto& bank : project.experiments) {
+            auto& data = present(bank->data);
+            auto measured = data.intensity_meas.get();
+            const auto& calculated = data.intensity_calc.values();
+            QCOMPARE(measured.size(), calculated.size());
+            for (std::size_t i = 0; i < measured.size(); ++i)
+                if (std::isfinite(calculated[i])) measured[i] = calculated[i] + 0.015 * (static_cast<int>(i % 7) - 3);
+            data.intensity_meas = measured;
+        }
+        auto& background = d20.background[7]->intensity;
+        background.value = background.value.get() + 0.4;
+        if (choice == "nuclear-alias" || choice == "tied") nuclear_scale.value = 0.87 * nuclear_truth;
+        if (choice == "tied") magnetic_scale.value = nuclear_scale.value.get() * factor;
+        if (choice == "fitted") magnetic_scale.value = 0.8 * entered_magnetic_scale;
+        if (other && !shared_held) other->linked_structures[1]->scale.value = 0.8 * entered_magnetic_scale;
+
+        std::map<const edi::Parameter*, std::string> paths;
+        for (const auto& entry : edi::parameter_entries(project))
+            if (entry.parameter) {
+                entry.parameter->free = false;
+                paths.emplace(entry.parameter, entry.path);
+            }
+        using edi::assistant::detail::prepare_relation_append;
+        if (choice == "nuclear-alias" || choice == "fitted" || other) {
+            auto& aliased = other ? other->linked_structures[0]->scale : nuclear_scale;
+            prepare_relation_append(project, {{"nuclear_scale", paths.at(&aliased)}}, {})();
+        }
+        edi::FitSequenceOptions options;
+        options.subset = {paths.at(&background)};
+        if (choice == "nuclear-alias" || choice == "tied") options.subset.push_back(paths.at(&nuclear_scale));
+        if (choice == "held" || choice == "tied" || choice == "fitted") options.subset.push_back(paths.at(&magnetic_scale));
+        if (choice == "held") options.fixed = {paths.at(&magnetic_scale)};
+        if (other && !shared_held) options.subset.push_back(paths.at(&other->linked_structures[1]->scale));
+        for (const auto& entry : edi::parameter_entries(project))
+            if (entry.parameter)
+                entry.parameter->free = std::ranges::find(options.subset, entry.path) != options.subset.end() &&
+                                        std::ranges::find(options.fixed, entry.path) == options.fixed.end();
+
+        // Plain Fit has no sequence warnings. Give it the same free directions and the same physical tie (only
+        // in the tie control), then compare the start figures and the adopted model and relation declarations.
+        auto reference = project;
+        const std::string leader_id = "scale_d20_ceb6";
+        const std::string follower_id = "scale_d20_ceb6_55_360";
+        if (choice == "tied") {
+            const auto expression = follower_id + " = " + leader_id + " * " + edi::detail::relation_number(factor);
+            prepare_relation_append(reference, {{leader_id, paths.at(&nuclear_scale)}, {follower_id, paths.at(&magnetic_scale)}},
+                                    {{follower_id, expression, true}})();
+            edi::complete_relations(reference);
+            reference.experiment().linked_structures[1]->scale.free = false;
+        }
+        const auto ordinary = other ? reference.fit_joint() : reference.fit();
+        QCOMPARE(ordinary.status, edi::FitStatus::DONE);
+        const auto report = edi::run_fit_sequence(project, options);
+        QVERIFY2(report.status == "completed" && report.result && !report.project_restored, (report.status + ": " + report.reason).c_str());
+        QCOMPARE(report.n_points, ordinary.n_points_fitted);
+        QCOMPARE(report.n_free, static_cast<std::size_t>(reference.fit_result.n_free_parameters));
+        const auto same_value = [](double actual, double expected) {
+            if (!std::isfinite(actual) || !std::isfinite(expected))
+                return actual == expected || (std::isnan(actual) && std::isnan(expected));
+            return std::abs(actual - expected) <= 1e-8 * std::max(1.0, std::abs(expected));
+        };
+        QVERIFY2(std::isfinite(report.reduced_chi_square_start) &&
+                 same_value(report.reduced_chi_square_start, ordinary.pre_fit.reduced_chi_square),
+                 "Adding the magnetic warning must preserve the opening chi-square");
+        QCOMPARE(report.parameters.size(), ordinary.start.size());
+        for (const auto& row : report.parameters) {
+            QVERIFY(ordinary.start.contains(row.path) && ordinary.values.contains(row.path));
+            QVERIFY2(same_value(row.start, ordinary.start.at(row.path)), row.path.c_str());
+            QVERIFY2(same_value(row.value, ordinary.values.at(row.path)), row.path.c_str());
+        }
+        std::map<std::string, double> expected_values;
+        for (const auto& entry : edi::parameter_entries(reference))
+            if (entry.parameter) expected_values.emplace(entry.path, entry.parameter->value.get());
+        for (const auto& entry : edi::parameter_entries(project))
+            if (entry.parameter) QVERIFY2(same_value(entry.parameter->value.get(), expected_values.at(entry.path)), entry.path.c_str());
+        QCOMPARE(project.aliases.size(), reference.aliases.size());
+        for (std::size_t i = 0; i < project.aliases.size(); ++i) {
+            QCOMPARE(project.aliases[i]->id.value(), reference.aliases[i]->id.value());
+            QCOMPARE(project.aliases[i]->parameter_unique_name.value(), reference.aliases[i]->parameter_unique_name.value());
+        }
+        QCOMPARE(project.constraints.size(), reference.constraints.size());
+        QCOMPARE(report.relations.size(), reference.constraints.size());
+        for (std::size_t i = 0; i < reference.constraints.size(); ++i) {
+            const auto& wanted = *reference.constraints[i];
+            QCOMPARE(project.constraints[i]->id.value(), wanted.id.value());
+            QCOMPARE(project.constraints[i]->expression.value(), wanted.expression.value());
+            QCOMPARE(project.constraints[i]->enabled.get(), wanted.enabled.get());
+            QCOMPARE(report.relations[i].id, std::string(wanted.id.value()));
+            QCOMPARE(report.relations[i].expression, std::string(wanted.expression.value()));
+            QCOMPARE(report.relations[i].enabled, wanted.enabled.get());
+        }
+        QCOMPARE(report.relations_added.size(), choice == "tied" ? std::size_t{1} : std::size_t{0});
+        std::vector<std::string> warnings;
+        std::ranges::copy_if(report.hints, std::back_inserter(warnings),
+                             [](const auto& note) { return note.find("moments depend on") != std::string::npos; });
+        const bool held = choice != "tied" && choice != "fitted" && choice != "nuclear-only";
+        QCOMPARE(warnings.size(), held ? std::size_t{1} : std::size_t{0});
+        if (held) {
+            QCOMPARE(magnetic_scale.value.get(), entered_magnetic_scale);
+            const auto& warning = warnings.front();
+            QVERIFY(warning.find("ceb6_55_360") != std::string::npos);
+            if (other) {
+                QVERIFY(warning.find("d20") != std::string::npos);
+                QCOMPARE(warning.find("other_bank") != std::string::npos, shared_held);
+            }
+        }
+    }
+
     // A fit undone for a parameter a physical check names runs again with it held, and the report keeps it held. Every
     // report has its R factors.
     void rejectedWidthTermIsHeldAndFittedAgain_data() {
