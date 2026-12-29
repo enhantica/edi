@@ -4578,6 +4578,15 @@ QString Session::display(const QString& uid, double value, const QString& varian
     return from_bridge([&] { return edi::shown_text(uid.toStdString(), value, variant.toStdString()); });
 }
 
+double Session::displayNumber(const QString& uid, double value) const {
+    try {
+        return edi::shown_number(uid.toStdString(), value);
+    } catch (const std::exception& error) {
+        qCWarning(lcCrysta, "dictionary: %s", error.what());
+        return value;
+    }
+}
+
 namespace {
 
 // A value with an s.u., rounded by it under `rule`, as a fitted value shows (edi::fitted_text); empty for a bad item.

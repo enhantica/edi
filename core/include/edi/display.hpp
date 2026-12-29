@@ -128,6 +128,8 @@ std::string display_text(std::string_view uid, double value, std::string_view va
 /// The same value as a display shows it, by the app's one rule for numbers: a decimal when 0.001 <= |x| < 1000, else
 /// three significant digits in the shorter form ("4680", "8.40×10⁻⁶"; "4.68e3", "8.40e-6" without `display`).
 std::string shown_text(std::string_view uid, double value, std::string_view variant = {}, bool display = true);
+// The number that text writes: the value, or a hundred times it where the item is shown in percent (0.1432 as 14.32).
+double shown_number(std::string_view uid, double value, std::string_view variant = {});
 /// A stored value as an editor starts from it: the fewest digits, 15 to 17, that read back the same number.
 std::string edit_text(double value);
 /// What every surface shows for an agreement factor the data leave undefined, as over no merged group (ADR-0095).

@@ -750,6 +750,9 @@ void seed_positional_start_companions(Project& project, const std::vector<TiedSt
 // so every serialized number the adapter parses (the start_tied payload) crosses the SAME
 // boundary as every other number in the format; throws the loader's structured errors.
 double parse_edi_double(const std::string& text, const std::string& where);
+/// A parameter's value as a file writes it: `5.1` is fixed, `5.1(2)` free with its uncertainty, `5.1()` free without one.
+/// Any other text is refused, naming `where`.
+Parameter parse_edi_parameter(const std::string& text, const std::string& where);
 
 // Review-8 F4: the ruled absorption family contract at the MUTATION boundary — the one
 // spelling shared with the loader. "none" clears the coefficient body (a typed family's

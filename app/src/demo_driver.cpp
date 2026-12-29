@@ -9710,7 +9710,7 @@ void DemoDriver::check_layout(const QString& frame) {
                         const QString kind = kinds[c].toString();
                         if (kind == QLatin1String("index")) index = widths[c].toDouble() > 0.5;
                         if (kind != QLatin1String("value") && kind != QLatin1String("uncertainty") && kind != QLatin1String("change") &&
-                            kind != QLatin1String("displacement") && kind != QLatin1String("number"))
+                            kind != QLatin1String("displacement") && kind != QLatin1String("number") && kind != QLatin1String("bracketed"))
                             continue;
                         // The filler holds the table's spare after its content (T4), so it is not compared with its peers
                         // here (below, against its kind, where it has peers); drawn at no width it is missing all the same,
@@ -9902,6 +9902,7 @@ void DemoDriver::check_layout(const QString& frame) {
                     if (kind == QLatin1String("uncertainty")) return parameterTable ? QStringLiteral("0.00000") : QStringLiteral("0.0000");
                     if (kind == QLatin1String("change")) return parameterTable ? QStringLiteral("100.0% \u2191") : QStringLiteral("999.9%\u2191");
                     if (kind == QLatin1String("displacement")) return QStringLiteral("0.0000");
+                    if (kind == QLatin1String("bracketed")) return QStringLiteral("-0.0000000(00)");
                     if (kind == QLatin1String("number")) return parameterTable ? QStringLiteral("-inf") : kindsNow.isEmpty() ? QStringLiteral("-0.0000000") : QStringLiteral("-00000.00");
                     return QString();
                 };

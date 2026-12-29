@@ -8315,6 +8315,8 @@ Project load_assistant_project(const std::string& directory) {
 }
 } // namespace detail
 
+Parameter parse_edi_parameter(const std::string& text, const std::string& where) { return parse_parameter(text, where); }
+
 double parse_edi_double(const std::string& text, const std::string& where) {
     // Review-10 F2: the ONE numeric boundary, exported for the adapter's start_tied parsing —
     // finite, full-token, classic-locale (the loader's own to_double), so the new column can

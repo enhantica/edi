@@ -1199,6 +1199,10 @@ private slots:
             QTest::addRow("field, %s", level) << "ParameterField { hint: \"Help\"; " + item << level << false;
             QTest::addRow("text cell, %s", level)
                 << QByteArray("TextCell { readOnly: true; numberCell: true; value: \"-12.34567\"; ToolTip.text: \"Help\"; property string full: \"-12.34567\";") << level << true;
+            QTest::addRow("editable text cell, %s", level)
+                << QByteArray("TextCell { numberCell: true; parameterValue: true; value: \"-18000(5100)\"; ToolTip.text: \"Help\"; property string full: \"-18000(5100)\";") << level << false;
+            QTest::addRow("factor in percent, %s", level)
+                << QByteArray("TextCell { readOnly: true; displayed: true; uid: \"fit_result_phase.bragg_r_factor\"; accepts: \"number\"; value: 0.1432; ToolTip.text: \"Help\"; property string full: \"14.32\";") << level << true;
         }
     }
     void narrowNumbersShowTheirValueOnHover() {
@@ -1247,6 +1251,74 @@ private slots:
         cell->setWidth(padding + content * 0.6);
         hover();
         QTRY_COMPARE(tips(true), help ? QStringList{readOnlyValue ? full + "\nHelp" : QStringLiteral("Help")} : QStringList());
+    }
+    // A ratio its table shows in percent keeps the percent in every shorter form and in the text the hover shows.
+    void aFactorInPercentStaysInPercentWhereItIsNarrow() {
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick; import edi.app; TextCell { readOnly: true; displayed: true; accepts: \"number\";"
+                          "uid: \"fit_result_phase.bragg_r_factor\"; value: 0.1432; width: 200; height: 24 }", QUrl());
+        const std::unique_ptr<QObject> made(component.create());
+        QVERIFY2(made, qPrintable(component.errorString()));
+        auto* cell = qobject_cast<QQuickItem*>(made.get());
+        QVERIFY(cell);
+        const QFontMetricsF metrics(cell->property("font").value<QFont>());
+        const double padding = cell->property("leftPadding").toDouble() + cell->property("rightPadding").toDouble();
+        for (const char* shown : {"14.32", "14.3", "14"}) {
+            cell->setWidth(padding + metrics.horizontalAdvance(QString::fromLatin1(shown)) + 0.5);
+            QTRY_COMPARE(cell->property("text").toString(), QString::fromLatin1(shown));
+            QCOMPARE(cell->property("fullText").toString(), QStringLiteral("14.32"));
+        }
+        cell->setWidth(padding + 1);
+        QTRY_COMPARE(cell->property("text").toString(), QStringLiteral("14"));
+        cell->setProperty("value", 0.143217);
+        QTRY_COMPARE(cell->property("fullText").toString(), QStringLiteral("14.3217"));
+        cell->setProperty("value", 1);
+        for (const char* shown : {"100.00", "100"}) {
+            cell->setWidth(padding + metrics.horizontalAdvance(QString::fromLatin1(shown)) + 0.5);
+            QTRY_COMPARE(cell->property("text").toString(), QString::fromLatin1(shown));
+        }
+    }
+    // The table and the fields made from the dictionary take a count from its type, not from how the number is written: a
+    // ratio written 1 is 100 under its title's percent, beside one written 0.1432.
+    void aGeneratedRatioWrittenWholeIsInPercent() {
+        const std::string text = "data_analysis\n\n_fit_result.success true\n_fit_result.iterations 17\n_fit_result.prof_wr_factor 1\n"
+                                 "_fit_result.prof_r_factor 0.1432\n\nloop_\n_fit_result_bank.experiment_id\n_fit_result_bank.n_data_points\n"
+                                 "_fit_result_bank.prof_r_factor\n_fit_result_bank.chi_square\nfirst 1 1 8\nsecond 1234567 0.1432 7.89\n";
+        edi_app::BlockText block([&text] { return text; }, nullptr);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick; import QtQuick.Controls; import edi.app; ApplicationWindow { id: top; required property BlockText block;"
+                          "width: 900; height: 700; visible: true; Column { width: 600;"
+                          "GeneratedGroup { source: top.block; categoryId: \"fit_result\" }"
+                          "GeneratedGroup { source: top.block; categoryId: \"fit_result_bank\" } } }", QUrl());
+        const std::unique_ptr<QObject> made(component.createWithInitialProperties({{"block", QVariant::fromValue(&block)}}));
+        QVERIFY2(made, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(made.get());
+        QVERIFY(window);
+        const auto shown = [window](const QString& name, const char* property) {
+            QString found = QStringLiteral("not there");
+            std::function<void(QQuickItem*)> walk = [&](QQuickItem* parent) {
+                for (QQuickItem* child : parent->childItems()) {
+                    if (child->isVisible() && child->objectName() == name) found = child->property(property).toString();
+                    walk(child);
+                }
+            };
+            walk(window->contentItem());
+            return found;
+        };
+        const auto cell = [&shown](const char* name, int row) { return shown(QStringLiteral("generated.fit_result_bank.%1.%2").arg(QLatin1String(name)).arg(row), "text"); };
+        QTRY_COMPARE_WITH_TIMEOUT(cell("prof_r_factor", 0), QStringLiteral("100.00"), 20000);  // the item's two decimals
+        QTRY_COMPARE(cell("prof_r_factor", 1), QStringLiteral("14.32"));
+        QCOMPARE(shown(QStringLiteral("generated.fit_result_bank.prof_r_factor.0"), "fullText"), QStringLiteral("100"));
+        QCOMPARE(cell("n_data_points", 0), QStringLiteral("1"));
+        QCOMPARE(shown(QStringLiteral("generated.fit_result_bank.n_data_points.1"), "value"), QStringLiteral("1234567"));
+        QCOMPARE(cell("chi_square", 0).toDouble(), 8.0);
+        QCOMPARE(shown(QStringLiteral("generated.fit_result.prof_wr_factor"), "fieldValue"), QStringLiteral("100.00"));
+        QCOMPARE(shown(QStringLiteral("generated.fit_result.prof_r_factor"), "fieldValue"), QStringLiteral("14.32"));
+        QCOMPARE(shown(QStringLiteral("generated.fit_result.iterations"), "fieldValue"), QStringLiteral("17"));
     }
     // The owner's digits table (2026-12-10 23:41), each row a case: the popup's text, then what a field row shows where
     // the field is wide, fits four digits, and fits two. Each width is the expected text's own at the field's font, so
@@ -3911,6 +3983,180 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(take(reflections, shown("reflections.list")) && reflections->property("count").toInt() > 0, 20000);
         QVERIFY(reflections->property("readOnly").toBool());
         QVERIFY(barFades(reflections));
+    }
+    // A table the app makes reserves each parameter's column for a full value with its uncertainty, by its kind: the values
+    // of a fit and an edit move no column and none is cut. Where the room is too little a value is drawn smaller, whole.
+    void generatedTableReservesValuesWithUncertainty() {
+        QTemporaryDir folder;
+        const QString project = folder.filePath("project");
+        std::filesystem::copy(std::filesystem::path(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project"),
+                              std::filesystem::path(project.toStdString()), std::filesystem::copy_options::recursive);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        window->resize(1300, 850);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        const auto shown = [window](const QString& name) -> QQuickItem* {
+            QQuickItem* found = nullptr;
+            std::function<void(QQuickItem*)> walk = [&](QQuickItem* parent) {
+                for (QQuickItem* child : parent->childItems()) {
+                    const QPointF at = child->mapToScene(QPointF());
+                    if (child->isVisible() && at.x() >= 0 && at.x() < window->width() && child->objectName() == name) found = child;
+                    walk(child);
+                }
+            };
+            walk(window->contentItem());
+            return found;
+        };
+        const auto click = [window](QQuickItem* item) {
+            QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
+        };
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(project)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 30000);
+        QQuickItem* item = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(take(item, shown("appBar.tab.experiment")) && item->isEnabled(), 20000);
+        click(item);
+        QTRY_VERIFY_WITH_TIMEOUT(shown("group.experiments"), 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(take(item, shown("sideBar.tab.extras")) && item->isEnabled(), 20000);
+        click(item);
+        QTRY_VERIFY_WITH_TIMEOUT(take(item, shown("group.special_reflection")), 20000);
+        QVERIFY(item->setProperty("collapsed", false));
+        QQuickItem* table = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(take(table, shown("generated.special_reflection.list")) && table->property("count").toInt() == 4 &&
+                                 table->property("drawn").toBool(), 20000);
+        const auto cell = [&](const char* name, int row) { return shown(QStringLiteral("generated.special_reflection.%1.%2").arg(QLatin1String(name)).arg(row)); };
+        const QStringList names{"broad_gauss_sigma_0", "broad_lorentz_gamma_0", "calib_d_to_tof_offset"};
+        const auto texts = [&] {
+            QStringList all;
+            for (int row = 0; row < 4; ++row)
+                for (const QString& name : names)
+                    if (QQuickItem* one = cell(name.toLatin1().constData(), row)) all.append(one->property("shown").toString());
+            return all;
+        };
+        const auto widths = [&] {
+            QList<double> all;
+            for (const QVariant& width : table->property("columnWidths").value<QJSValue>().toVariant().toList()) all.append(width.toDouble());
+            return all;
+        };
+        const auto cut = [&] {
+            QStringList all;
+            for (int row = 0; row < 4; ++row)
+                for (const QString& name : names) {
+                    QQuickItem* one = cell(name.toLatin1().constData(), row);
+                    if (one == nullptr) continue;
+                    const double room = one->width() - one->property("leftPadding").toDouble() - one->property("rightPadding").toDouble();
+                    if (one->property("cut").toBool() || one->property("contentWidth").toDouble() > room + 0.6)
+                        all.append(QStringLiteral("%1 %2: %3 in %4").arg(name).arg(row).arg(one->property("text").toString()).arg(room));
+                }
+            return all;
+        };
+        // A free value shows its number alone, bold and green, and stays free when another is typed.
+        QQuickItem* free = cell("broad_gauss_sigma_0", 0);
+        QCOMPARE(texts().value(0), QStringLiteral("-11201"));
+        QCOMPARE(texts().value(6), QStringLiteral("-3774.98"));
+        QVERIFY(free->property("font").value<QFont>().bold());
+        QVERIFY(!cell("index_h", 0)->property("font").value<QFont>().bold());
+        QVERIFY(free->property("color").value<QColor>() != cell("index_h", 0)->property("color").value<QColor>());
+        QCOMPARE(free->property("horizontalAlignment").toInt(), int(Qt::AlignRight));
+        free->forceActiveFocus(Qt::MouseFocusReason);
+        QVERIFY(QMetaObject::invokeMethod(free, "selectAll"));
+        for (const char key : {'-', '1', '1', '2', '0', '0'}) QTest::keyClick(window, key);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY_WITH_TIMEOUT(session->project() && session->project()->currentExperiment() &&
+                                 session->project()->currentExperiment()->text()->inputText().contains("-11200() 546.053()"), 20000);
+        QTRY_COMPARE_WITH_TIMEOUT(texts().value(0), QStringLiteral("-11200"), 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(session->project()->readyForEdit(), 30000);
+        const QList<double> before = widths();
+        const auto kinds = table->property("columnKinds").toList();
+        QCOMPARE(kinds.mid(5), (QVariantList{"bracketed", "bracketed", "bracketed"}));
+        // The same width for one kind, but for the last column, which may hold the table's spare.
+        QCOMPARE(before.at(5), before.at(6));
+        QVERIFY2(cut().isEmpty(), qPrintable(cut().join("; ")));
+        // The values of the owner's fit.
+        auto* block = session->project()->currentExperiment()->text();
+        QString text = block->inputText();
+        text.replace(QStringLiteral("-11200() 546.053() 406.912()"), QStringLiteral("-18000(5100) 9300(1600) -3700(1500)"));
+        QVERIFY(text.contains("-18000(5100)"));
+        QCOMPARE(session->project()->applyText(block->file(), block->withOutputs(text)), QString());
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 30000);
+        QTRY_COMPARE_WITH_TIMEOUT(texts().value(0), QStringLiteral("-18000(5100)"), 20000);
+        QCOMPARE(texts().value(1), QStringLiteral("9300(1600)"));
+        QCOMPARE(texts().value(2), QStringLiteral("-3700(1500)"));
+        QTRY_VERIFY2(cut().isEmpty(), qPrintable(cut().join("; ")));
+        QCOMPARE(widths(), before);
+        const int size = cell("broad_gauss_sigma_0", 0)->property("font").value<QFont>().pixelSize();
+        // Edited, each is bold with a caret after it.
+        for (const QString& name : names) {
+            QQuickItem* one = cell(name.toLatin1().constData(), 0);
+            QVERIFY(one);
+            // A new row's cells take their column's side with the table's next measure.
+            QTRY_COMPARE(one->property("horizontalAlignment").toInt(), int(Qt::AlignRight));
+            one->forceActiveFocus();
+            QTRY_VERIFY(one->hasActiveFocus());
+            QTest::qWait(50);
+            QTRY_VERIFY2(cut().isEmpty(), qPrintable(cut().join("; ")));
+            QCOMPARE(widths(), before);
+        }
+        cell("calib_d_to_tof_offset", 0)->setFocus(false);
+        // A table with too little room: each number in the first of its forms that fits, in the same font, the whole of it
+        // in the cell while it is edited and none on hover, as a click shows it. A power of ten is a form only where it is narrower: -1.8×10⁴ is not.
+        std::map<int, QStringList> forms{{0, {"-18000(5100)", "-18000"}},
+                                         {1, {"9300(1600)", "9300"}},
+                                         {2, {"-3700(1500)", "-3700"}},
+                                         {6, {"-3774.98", "-3775.0", "-3775"}}};
+        const auto wrong = [&] {
+            QStringList all;
+            for (const auto& [at, written] : forms) {
+                QQuickItem* one = cell(names.at(at % 3).toLatin1().constData(), at / 3);
+                if (one == nullptr) return QStringList{"no cell"};
+                const QFontMetricsF metrics(one->property("font").value<QFont>());
+                const double room = one->width() - one->property("leftPadding").toDouble() - one->property("rightPadding").toDouble();
+                const auto fits = std::ranges::find_if(written, [&](const QString& text) { return metrics.horizontalAdvance(text) <= room + 0.01; });
+                const QString due = fits != written.end() ? *fits : written.last();
+                const bool shorter = due != written.first();
+                if (one->property("text").toString() != due || one->property("font").value<QFont>().pixelSize() != size ||
+                    one->property("fullText").toString() != written.first() ||
+                    (shorter && !one->property("shortened").toBool()) || one->property("fullTextOnHover").toBool())
+                    all.append(QStringLiteral("%1 for %2 in %3").arg(one->property("text").toString(), due).arg(room));
+            }
+            return all;
+        };
+        QSet<QString> met;
+        const auto narrowed = [&](std::initializer_list<int> sizes) {
+            for (const int width : sizes) {
+                const QList<double> last = widths();
+                table->setWidth(width);
+                QTRY_VERIFY_WITH_TIMEOUT(widths() != last, 5000);
+                QTRY_VERIFY2_WITH_TIMEOUT(wrong().isEmpty(), qPrintable(QStringLiteral("%1: %2").arg(width).arg(wrong().join("; "))), 5000);
+                for (const int at : {0, 2, 6}) met.insert(texts().value(at));
+            }
+        };
+        narrowed({520, 470, 430, 390, 350, 300});
+        if (QTest::currentTestFailed()) return;
+        QVERIFY2(met.contains("-18000") && met.contains("-3775"), qPrintable(QStringList(met.values()).join(", ")));
+        QQuickItem* narrow = cell("broad_gauss_sigma_0", 0);
+        narrow->forceActiveFocus();
+        QTRY_COMPARE(narrow->property("text").toString(), QStringLiteral("-18000(5100)"));
+        QCOMPARE(narrow->property("font").value<QFont>().pixelSize(), size);
+        narrow->setFocus(false);
+        QTRY_VERIFY2(wrong().isEmpty(), qPrintable(wrong().join("; ")));
+        // A small number, whose power of ten is narrower than its digits.
+        text = block->inputText();
+        text.replace(QStringLiteral("-3700(1500)"), QStringLiteral("0.00000012367(67)"));
+        QVERIFY(text.contains("0.00000012367(67)"));
+        QCOMPARE(session->project()->applyText(block->file(), block->withOutputs(text)), QString());
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 30000);
+        QTRY_COMPARE_WITH_TIMEOUT(cell("calib_d_to_tof_offset", 0)->property("fullText").toString(), QStringLiteral("0.00000012367(67)"), 20000);
+        forms[2] = {"0.00000012367(67)", "0.00000012367", "0.0000001237", "0.000000124", "0.00000012", "1.2×10⁻⁷"};
+        narrowed({350, 430, 520});
+        if (QTest::currentTestFailed()) return;
+        QVERIFY2(met.contains("1.2×10⁻⁷"), qPrintable(QStringList(met.values()).join(", ")));
     }
     // Every edit Undo cannot take back shows its question on screen, from the controls that start it: each line of the
     // Replace measured data menu, an experiment's minus button, and any other asker of the project.

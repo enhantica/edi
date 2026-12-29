@@ -8,6 +8,7 @@
 #include <cctype>
 #include <charconv>
 #include <cmath>
+#include <cstdlib>
 #include <limits>
 #include <locale>
 #include <sstream>
@@ -615,7 +616,13 @@ std::string edit_text(double value) {
 std::string shown_text(std::string_view uid, double value, std::string_view variant, bool display) {
     const crysta::DisplayFormat format = format_of(item(uid), variant);
     const std::string text = crysta::format_display(value, format);
-    return table_number(format.kind == crysta::DisplayFormat::Kind::Percent ? 100.0 * value : value, text, display);
+    return table_number(shown_number(uid, value, variant), text, display);
+}
+
+double shown_number(std::string_view uid, double value, std::string_view variant) {
+    if (format_of(item(uid), variant).kind != crysta::DisplayFormat::Kind::Percent) return value;
+    // To the digits a ratio is known to: 100 times 0.143217 is 14.321700000000002.
+    return std::strtod(crysta::format_display(100.0 * value, {crysta::DisplayFormat::Kind::Significant, std::numeric_limits<double>::digits10}).c_str(), nullptr);
 }
 
 std::vector<std::string> reflection_hover_lines(int h, int k, int l, double meas, double su, double calc, bool squared,

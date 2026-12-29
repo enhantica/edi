@@ -32,7 +32,7 @@ QtObject {
 
     // Whether `text` is a number as a cell shows it, with an s.u. in brackets, a power of ten or a degree or percent sign.
     function isNumber(text) {
-        return /^[-−+]?[0-9]*\.?[0-9]+(\([0-9.]+\))?(×10⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|[eE][-+]?[0-9]+)?( ?[%°])?$/.test(text);
+        return /^[-−+]?[0-9]*\.?[0-9]+(\([0-9.]*\))?(×10⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|[eE][-+]?[0-9]+)?( ?[%°])?$/.test(text);
     }
 
     // Whether `value` is written in scientific notation.
@@ -87,7 +87,8 @@ QtObject {
     // stays 563); a power of ten only where the plain form does not fit. The font never shrinks: the rows wrap before
     // that (AppSizes.fieldColumns), and a table cell clips what cannot be shortened, the hover text keeping every digit.
     // `item` is the parameter the text stands for, or the number itself; a unit sign after the digits (°, %) stays. A
-    // number written with a power of ten (1.2345×10⁻⁶) loses digits in that form, down to two.
+    // number written with a power of ten (1.2345×10⁻⁶) loses digits in that form, down to two. A value with its
+    // uncertainty in brackets first loses the brackets, its own digits being those the uncertainty leaves it.
     function rowValue(item, popup, room, metrics) {
         const value = item === null ? NaN : typeof item === "number" ? item : Number(item.value);
         const sign = /( ?[%°])$/.exec(popup);
@@ -96,6 +97,9 @@ QtObject {
             const fitted = rowValue(value, digits, room - renderedWidth(sign[1], metrics), metrics);
             return fitted + sign[1];
         }
+        const bracketed = /^([^(]*)\([^)]*\)(.*)$/.exec(popup);
+        if (bracketed !== null)
+            return room <= 0 || metrics.advanceWidth(popup) <= room + 0.01 ? popup : rowValue(value, bracketed[1] + bracketed[2], room, metrics);
         const written = /^[-+]?[0-9]*\.?[0-9]+$/.test(popup);
         const exponential = /^[-+]?[0-9]*\.?[0-9]+(×10⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|[eE][-+]?[0-9]+)$/.test(popup);
         if (!isFinite(value) || value === 0 || !written && !exponential)
