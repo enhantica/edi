@@ -21877,11 +21877,11 @@ def _lose_draft_runtime_permanently(actor):
         pytest.param('sent', 'offline-quit', id='sent-disconnected-quit'),
         pytest.param('unsent', 'offline-quit', id='unsent-disconnected-quit'),
         pytest.param('unacknowledged', 'quit', id='unacknowledged-quit'),
-        pytest.param('unacknowledged', 'kill', id='unacknowledged-killed-observation'),
+        pytest.param('unacknowledged', 'kill', id='unacknowledged-killed'),
     ],
 )
-def test_original_draft_restart_preserves_only_unsent_input(  # noqa: PLR0915
-    main_actor, tmp_path, monkeypatch, record_property, draft_kind, end
+def test_original_draft_restart_preserves_only_unsent_input(
+    main_actor, tmp_path, monkeypatch, draft_kind, end
 ):
     actor = main_actor([[]])
     _session_configure(
@@ -21925,15 +21925,6 @@ def test_original_draft_restart_preserves_only_unsent_input(  # noqa: PLR0915
             'The ordinary close request closes the original Main window before Session teardown'
         )
     sources = _finish_genuine_restart_sources(actor, manifest, kill=end == 'kill')
-
-    if draft_kind == 'unacknowledged' and end == 'kill':
-        restored = _start_exact_original_fixture_restart(tmp_path, monkeypatch, sources, [])
-        try:
-            stored = _saved_original_thread_draft(restored, sources['settings_source'], thread)
-            record_property('unacknowledged_killed_saved_draft', repr(stored))
-        finally:
-            _close_explicit_restart_actor(restored)
-        return
 
     with _observed_original_draft_restart(tmp_path, monkeypatch, sources) as (restored, events):
         stored = _saved_original_thread_draft(restored, sources['settings_source'], thread)
