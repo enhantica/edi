@@ -48,6 +48,7 @@
 #include "edi/report_model.hpp"
 #include "edi/selectors.hpp"
 #include "edi/structure_scene.hpp"
+#include "edi/threading.hpp"
 #include "engine_setup.hpp"
 #include "neutral_formats.hpp"
 #include "experiment_models.hpp"
@@ -576,8 +577,11 @@ private slots:
         QTest::newRow("stop-single") << false << QStringLiteral("stop");
         QTest::newRow("stop-joint") << true << QStringLiteral("stop");
         QTest::newRow("stop-one-bank") << false << QStringLiteral("stop-bank");
+        QTest::newRow("stop-one-bank-outdated") << false << QStringLiteral("stop-bank-outdated");
+        QTest::newRow("stop-one-bank-without-record") << false << QStringLiteral("stop-bank-without-record");
         QTest::newRow("stop-one-bank-twice") << false << QStringLiteral("stop-bank-twice");
         QTest::newRow("stop-one-bank-and-close") << false << QStringLiteral("stop-bank-close");
+        QTest::newRow("stop-second-independent") << false << QStringLiteral("stop-independent");
         QTest::newRow("stop-auto") << false << QStringLiteral("auto");
         QTest::newRow("close") << false << QStringLiteral("close");
         QTest::newRow("finish-single") << false << QStringLiteral("finish");
@@ -590,13 +594,18 @@ private slots:
         const bool automatic = action == QLatin1String("auto");
         const bool closing = action == QLatin1String("close");
         const bool stopping = action == QLatin1String("stop");
-        const bool bank_stop = action.startsWith(QLatin1String("stop-bank"));
+        const bool independent = action == QLatin1String("stop-independent");
+        const bool bank_stop = action.startsWith(QLatin1String("stop-bank")) || independent;
+        const bool without_record = action == QLatin1String("stop-bank-without-record");
         const bool stop_then_close = action == QLatin1String("stop-bank-close");
+        const bool outdated = bank_stop && action != QLatin1String("stop-bank") && !without_record;
+        const bool check_restored_results = automatic || (bank_stop && !stop_then_close);
         const bool several_banks = joint || bank_stop;
         QTemporaryDir source, output;
         QVERIFY(source.isValid() && output.isValid());
-        const QString example = several_banks ? QStringLiteral("pd-neut-tof_ferrite-austenite-beer_joint")
-                                              : QStringLiteral("pd-neut-cwl_lbco-hrpt");
+        const QString example = independent ? QStringLiteral("pd-xray-cwl_ceo2-round-robin")
+                                : several_banks ? QStringLiteral("pd-neut-tof_ferrite-austenite-beer_joint")
+                                                : QStringLiteral("pd-neut-cwl_lbco-hrpt");
         QVERIFY(!exampleCopy(source, example).isEmpty());
         const auto scales = [](const edi::Project& model) {
             std::vector<double> values;
@@ -606,21 +615,28 @@ private slots:
         auto authored = edi::load_project(source.path().toStdString());
         QCOMPARE(authored.experiments.size(), several_banks ? std::size_t{2} : std::size_t{1});
         authored.minimizer_type = "crysta";
+        if (independent) {
+            // The standard is shipped as Le Bail. Both banks here need their own fittable Rietveld scale.
+            for (const auto& structure : authored.structures) edi::select_calc_method(authored, *structure, "rietveld");
+            authored.fitting_mode = "joint";
+        }
         for (auto& slot : edi::named_slots(authored)) slot.parameter->free = false;
         for (const auto& bank : authored.experiments) {
             auto& scale = bank->linked_structures[0]->scale;
             scale.value = 1.2 * scale.value.get();
             scale.free = true;
         }
-        if (automatic || closing || bank_stop) {
+        if (automatic || closing || (bank_stop && !without_record)) {
             const auto prior = bank_stop ? authored.fit_joint() : authored.fit();
             QVERIFY2(prior.status != edi::FitStatus::ERROR && edi::recorded_fit(authored).held(),
                      "The fixture starts with a real older fit to preserve");
         }
         if (bank_stop) {
-            authored.fitting_mode = "single";
-            auto& target_scale = authored.experiments[1]->linked_structures[0]->scale;
-            target_scale.value = 1.2 * target_scale.value.get();
+            authored.fitting_mode = independent ? "independent" : "single";
+            if (outdated) {
+                auto& target_scale = authored.experiments[independent ? 0 : 1]->linked_structures[0]->scale;
+                target_scale.value = 1.2 * target_scale.value.get();
+            }
         }
         if (automatic) authored.experiment().linked_structures[0]->scale.free = false;
         edi::save_project(authored, source.path().toStdString());
@@ -644,7 +660,7 @@ private slots:
             return !model.calculating() && model.readyForEdit() && !model.fit()->running();
         };
         QTRY_VERIFY_WITH_TIMEOUT(ready(project), 60000);
-        QCOMPARE(project.analysis()->fittingMode(), joint ? QStringLiteral("joint") : QStringLiteral("single"));
+        QCOMPARE(project.analysis()->fittingMode(), QString::fromStdString(authored.fitting_mode));
         const auto item = [view](const char* name) { return view->findChild<QQuickItem*>(QString::fromLatin1(name)); };
         const auto clickable = [view](QQuickItem* control) {
             return control && control->isVisible() && control->isEnabled() && control->width() > 0 && control->height() > 0 &&
@@ -664,10 +680,85 @@ private slots:
             QTRY_VERIFY_WITH_TIMEOUT(ready(project) && !project.saving() && !project.modified(), 60000);
             QVERIFY2(project.canUndo() && project.newestStep() != 0,
                      "A saved edit gives the stopped fit an undo position to preserve");
-            project.setCurrentExperimentIndex(1);
-            QCOMPARE(project.currentExperimentIndex(), 1);
-            QCOMPARE(project.project().single_fit_experiment, project.project().experiments[1]->name.value());
+            if (!independent) {
+                project.setCurrentExperimentIndex(1);
+                QCOMPARE(project.currentExperimentIndex(), 1);
+                QCOMPARE(project.project().single_fit_experiment, project.project().experiments[1]->name.value());
+            }
         }
+
+        auto* outcome = item("statusBar.fit.outcome");
+        auto* results_dialog = view->findChild<QObject*>(QStringLiteral("statusBar.fitResults"));
+        const auto results_table_is_shown = [results_dialog](qsizetype count) {
+            const auto* content = results_dialog->property("contentItem").value<QQuickItem*>();
+            const auto* table = content ? content->findChild<QQuickItem*>(QStringLiteral("fit.results.list")) : nullptr;
+            return table && table->isVisible() && table->property("count").toInt() == count;
+        };
+        const auto snapshot_rows = [](const RowTableModel& model) {
+            QList<QVariantList> rows;
+            auto roles = model.roleNames().keys();
+            std::ranges::sort(roles);
+            for (int row = 0; row < model.count(); ++row) {
+                QVariantList cells;
+                for (const int role : roles) cells.append(model.data(model.index(row, 0), role));
+                rows.append(std::move(cells));
+            }
+            return rows;
+        };
+        bool outcome_was_visible = false;
+        QString outcome_before, meaning_before;
+        QList<QVariantList> result_rows_before, agreement_rows_before;
+        bool outdated_before = false;
+        if (check_restored_results) {
+            QVERIFY(outcome && results_dialog);
+            outcome_was_visible = outcome->isVisible();
+            QCOMPARE(outcome_was_visible, !without_record);
+            outcome_before = outcome->property("valueText").toString();
+            meaning_before = outcome->property("meaning").toString();
+            if (outcome_was_visible) {
+                QCOMPARE(outcome_before == QStringLiteral("Outdated"), outdated);
+                QVERIFY(clickable(outcome) && outcome->property("clickable").toBool());
+                click(outcome);
+                QTRY_VERIFY_WITH_TIMEOUT(results_dialog->property("opened").toBool(), 10000);
+                auto* shown = results_dialog->property("results").value<FitResultListModel*>();
+                QVERIFY2(shown && shown->count() > 0, "The earlier result opens with rows before pressing Fit");
+                result_rows_before = snapshot_rows(*shown);
+                agreement_rows_before = snapshot_rows(*shown->agreement());
+                QTRY_VERIFY_WITH_TIMEOUT(results_table_is_shown(result_rows_before.size()), 10000);
+                outdated_before = results_dialog->property("outdated").toBool();
+                QCOMPARE(outdated_before, outdated);
+                QVERIFY(QMetaObject::invokeMethod(results_dialog, "close"));
+                QTRY_VERIFY_WITH_TIMEOUT(!results_dialog->property("visible").toBool(), 10000);
+            } else {
+                QCOMPARE(fit->results()->count(), 0);
+            }
+        }
+        const auto check_result_view = [&] {
+            QVERIFY2(!results_dialog->property("visible").toBool(), "Stop opens no new Fit Results dialog");
+            QCOMPARE(outcome->isVisible(), outcome_was_visible);
+            if (!outcome_was_visible) {
+                QVERIFY(fit->outcome().isEmpty());
+                QVERIFY(!outcome->property("clickable").toBool());
+                QCOMPARE(fit->results()->count(), 0);
+                QCOMPARE(fit->results()->agreement()->count(), 0);
+                return;
+            }
+            QCOMPARE(outcome->property("valueText").toString(), outcome_before);
+            QCOMPARE(outcome->property("meaning").toString(), meaning_before);
+            QVERIFY2(!outcome->property("meaning").toString().startsWith(QStringLiteral("Stop fitting was pressed")),
+                     "The status bar must not say it kept the stopped fit");
+            QVERIFY2(clickable(outcome) && outcome->property("clickable").toBool(), "The previous outcome still opens Fit Results");
+            click(outcome);
+            QTRY_VERIFY_WITH_TIMEOUT(results_dialog->property("opened").toBool(), 10000);
+            auto* shown = results_dialog->property("results").value<FitResultListModel*>();
+            QVERIFY(shown);
+            QCOMPARE(snapshot_rows(*shown), result_rows_before);
+            QCOMPARE(snapshot_rows(*shown->agreement()), agreement_rows_before);
+            QTRY_VERIFY_WITH_TIMEOUT(results_table_is_shown(result_rows_before.size()), 10000);
+            QCOMPARE(results_dialog->property("outdated").toBool(), outdated_before);
+            QVERIFY(QMetaObject::invokeMethod(results_dialog, "close"));
+            QTRY_VERIFY_WITH_TIMEOUT(!results_dialog->property("visible").toBool(), 10000);
+        };
 
         const auto start_values = scales(project.project());
         const auto start_files = edi::project_edi_files(project.project());
@@ -688,8 +779,9 @@ private slots:
         };
         const auto saved_results = bank_stop ? result_files() : QList<QByteArray>{};
         if (bank_stop)
-            QVERIFY2(std::ranges::all_of(saved_results, [](const QByteArray& file) { return !file.isEmpty(); }),
-                     "The fixture holds both saved result files from the earlier joint fit");
+            QVERIFY2(std::ranges::all_of(saved_results, [without_record](const QByteArray& file) {
+                return file.isEmpty() == without_record;
+            }), "The fixture has both saved results files when it has an earlier fit");
         auto expected = project.project();
         if (!automatic && !closing && !bank_stop) {
             // ADR-0020 §9: the app and direct fit adopt the same computation. A late Stop keeps its last iterate.
@@ -704,7 +796,49 @@ private slots:
         }
         const auto expected_record = edi::recorded_fit(expected);
         const auto gate = std::make_shared<WidthCheckGate>();
-        QVERIFY2(holdWidthCheck(*fit->job_, gate, closing), "FitJob needs a worker seam around the actual width check");
+        int first_iterations = 0, expected_first_iterations = 0;
+        bool another_bank_iterated = false;
+        std::set<std::string> first_bank_paths;
+        std::optional<edi::FitStatus> independent_status;
+        if (independent) {
+            // ADR-0081 §2: nothing is published until all independent fits finish. Measure the first bank's solver
+            // checkpoints separately to hold the second bank at its first checkpoint, through the real owner worker.
+            auto first = edi::snapshot_for_work(project.project()).project;
+            first.fitting_mode = "single";
+            first.single_fit_experiment = first.experiments[0]->name.value();
+            first.path.clear();
+            first.scan_data_root.clear();
+            int first_polls = 0;
+            const edi::ScopedCores budget(edi::cores_budget_for_mode("independent"));
+            const auto first_end = first.fit([&](const edi::IterationRecord& record) {
+                ++expected_first_iterations;
+                for (const auto& [path, value] : record.values) first_bank_paths.insert(path);
+            }, {}, [&] {
+                ++first_polls;
+                return false;
+            });
+            QVERIFY2(first_end.status != edi::FitStatus::ERROR && first_end.status != edi::FitStatus::CANCELLED &&
+                         first_polls > 0 && expected_first_iterations > 0 && !first_bank_paths.empty(),
+                     "The first bank finishes and supplies a checkpoint boundary for the second fit");
+            edi::FitJob::Hooks hooks;
+            hooks.started = [fit](const auto& preamble) { fit->started(preamble); };
+            hooks.iterated = [&](const edi::IterationRecord& record) {
+                ++first_iterations;
+                for (const auto& [path, value] : record.values)
+                    another_bank_iterated = another_bank_iterated || !first_bank_paths.contains(path);
+                fit->iterated(record);
+            };
+            hooks.finished = [&](const edi::FitReport& report) {
+                independent_status = report.status;
+                fit->ended(report);
+            };
+            fit->job_ = std::make_unique<edi::FitJob>(*project.assistantProject(), *project.worker_, std::move(hooks),
+                                                    edi::FitJob::Seams{[gate, first_polls](int poll) {
+                if (poll == first_polls + 1) gate->hold(edi::work::CancelToken{}, false);
+            }});
+        } else {
+            QVERIFY2(holdWidthCheck(*fit->job_, gate, closing), "FitJob needs a worker seam around the actual width check");
+        }
         const auto release_on_failure = qScopeGuard([gate] { gate->release = true; });
         QSignalSpy finished(fit, &FitViewModel::finished);
         QSignalSpy showed_results(fit, &FitViewModel::automaticResultsRequested);
@@ -735,8 +869,9 @@ private slots:
             for (std::size_t i = 0; i < project.project().experiments.size(); ++i) {
                 const auto& bank = *project.project().experiments[i];
                 const auto& scale = bank.linked_structures[0]->scale;
-                QVERIFY2(scale.start_value.get() && scale.uncertainty.get().is_known(),
-                         "Every bank starts with a fitted scale, a known uncertainty and a fit start");
+                if (!without_record)
+                    QVERIFY2(scale.start_value.get() && scale.uncertainty.get().is_known(),
+                             "Every bank's earlier result has a known scale uncertainty and fit start");
                 const auto* model = project.experimentModels().at(static_cast<qsizetype>(i));
                 plotted.push_back(model->patternSource());
                 calculated.push_back(edi::capture_pattern(project.project(), i));
@@ -747,8 +882,9 @@ private slots:
                              !plotted.back().phases.empty() && reflection_rows.back() > 0 &&
                              reflection_f2.back() && !reflection_f2.back()->empty(),
                          "Every bank already has a plotted calculated curve and reflections before Fit");
-                QVERIFY2(bank_records.back().held() && bank_records.back().prof_wr_factor,
-                         "The earlier joint fit has a recorded share for every bank");
+                if (!without_record)
+                    QVERIFY2(bank_records.back().held() && bank_records.back().prof_wr_factor,
+                             "The earlier joint fit has a recorded share for every bank");
             }
         }
         auto* button = item("statusBar.fit.button");
@@ -760,11 +896,15 @@ private slots:
             click(button);
         }
         QTRY_VERIFY_WITH_TIMEOUT(gate->entered.load() || !fit->running(), 120000);
-        QVERIFY2(gate->entered && fit->running(), "The solver has returned and the actual width check is still held");
-        QTRY_VERIFY_WITH_TIMEOUT(([&] {
-            const auto* progress = item("statusBar.fit.progress");
-            return progress && progress->isVisible() && progress->property("displayText").toString().contains(QStringLiteral("Finishing"));
-        }()), 10000);
+        QVERIFY2(gate->entered && fit->running(), "The worker reaches its held checkpoint before publication");
+        if (independent) {
+            QTRY_COMPARE_WITH_TIMEOUT(first_iterations, expected_first_iterations, 10000);
+        } else {
+            QTRY_VERIFY_WITH_TIMEOUT(([&] {
+                const auto* progress = item("statusBar.fit.progress");
+                return progress && progress->isVisible() && progress->property("displayText").toString().contains(QStringLiteral("Finishing"));
+            }()), 10000);
+        }
         QCOMPARE(finished.count(), 0);
         QCOMPARE(scales(project.project()), start_values);
         QCOMPARE(analysis_bytes(source.path()), before);
@@ -824,7 +964,17 @@ private slots:
             if (!stop_then_close) {
                 gate->release = true;
                 QTRY_VERIFY_WITH_TIMEOUT(ready(project), 120000);
-                QVERIFY2(!gate->expired && gate->cancelled_before_check, "Stop reached the held worker before it resumed");
+                QVERIFY2(!gate->expired, "The test releases the held worker without its deadlock guard");
+                if (independent) {
+                    QCOMPARE(first_iterations, expected_first_iterations);
+                    QVERIFY2(!another_bank_iterated, "Stop prevents any accepted iteration of the second bank");
+                    QCOMPARE(independent_status, std::optional(edi::FitStatus::CANCELLED));
+                } else {
+                    QVERIFY2(gate->cancelled_before_check, "Stop reached the held worker before it resumed");
+                }
+                QCOMPARE(finished.count(), 0);
+                QCOMPARE(showed_results.count(), 0);
+                check_result_view();
             }
             const auto* error = view->findChild<QObject*>(QStringLiteral("fit.error"));
             const auto* refusal = view->findChild<QObject*>(QStringLiteral("refusal.dialog"));
@@ -884,14 +1034,14 @@ private slots:
             QTRY_VERIFY_WITH_TIMEOUT(ready(*session->project()), 60000);
             const auto& reopened_project = session->project()->project();
             const auto reopened = edi::recorded_fit(reopened_project);
-            QVERIFY2(prior.held() && reopened.held(), "The saved fit is still recorded after reopening");
+            QCOMPARE(reopened.held(), prior.held());
             QCOMPARE(reopened.status, prior.status);
             QCOMPARE(reopened.iterations, prior.iterations);
             QCOMPARE(reopened.reduced_chi_square, prior.reduced_chi_square);
             QCOMPARE(scales(reopened_project), start_values);
             for (std::size_t i = 0; i < bank_records.size(); ++i) {
                 const auto share = edi::recorded_share(reopened_project, i);
-                QVERIFY2(share.held(), "The reopened project still has the earlier fit's share of each bank");
+                QCOMPARE(share.held(), bank_records[i].held());
                 QCOMPARE(share.n_data_points, bank_records[i].n_data_points);
                 QCOMPARE(share.prof_wr_factor, bank_records[i].prof_wr_factor);
                 if (stop_then_close) {
@@ -911,9 +1061,7 @@ private slots:
         }
         if (automatic) {
             // ADR-0171 §16: Stop gives the project back unchanged, without publishing a new fit result.
-            const auto* results_dialog = view->findChild<QObject*>(QStringLiteral("statusBar.fitResults"));
-            QVERIFY2(results_dialog && !results_dialog->property("visible").toBool(),
-                     "A stopped Auto fit presents no finished result");
+            check_result_view();
             QCOMPARE(button->property("valueText").toString(), QStringLiteral("Fit"));
             QVERIFY2(clickable(button) && button->property("clickable").toBool(), "Fit can be pressed again after Auto fit stops");
             auto* auto_dialog = view->findChild<QObject*>(QStringLiteral("statusBar.fit.autoDialog"));
@@ -926,6 +1074,8 @@ private slots:
             QTRY_VERIFY_WITH_TIMEOUT(item("statusBar.fit.outcome") && item("statusBar.fit.outcome")->isVisible(), 10000);
             if (stopping) {
                 QCOMPARE(item("statusBar.fit.outcome")->property("valueText").toString(), QStringLiteral("Stopped"));
+                QCOMPARE(item("statusBar.fit.outcome")->property("meaning").toString(),
+                         QStringLiteral("Stop fitting was pressed; the result is kept"));
             } else {
                 QCOMPARE(gate->checks.load(), 1);
                 QCOMPARE(item("statusBar.fit.outcome")->property("outcome").toString(), fit->outcome());
