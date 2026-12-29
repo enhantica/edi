@@ -6374,7 +6374,7 @@ private slots:
             QVERIFY(state);
             QCOMPARE(state->property("meaning").toString(),
                      noted ? QStringLiteral("The fit refused this file (analysis/scan-notes.csv says why); the scan went on")
-                           : QStringLiteral("The fit refused this file, but why was not recorded; the scan went on"));
+                           : QStringLiteral("The fit refused a point and its reason was not recorded"));
         }
         // Only the first result, cut: nothing is finished, so the fit is started and no note names Continue.
         QVERIFY(write(results, whole.left(whole.indexOf('\n') + 40)));
