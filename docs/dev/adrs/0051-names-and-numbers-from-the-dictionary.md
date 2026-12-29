@@ -55,7 +55,7 @@ value as the file and the Text tab spell it (2026-10-24).
       [ADR-0037](0037-exact-fractions-and-constrained-values-on-screen.md), except that a constrained value without an
       s.u. takes its own item's format (amending its §2).
    3. A number with no dictionary item (a duration, a chart tick) keeps the app's own rule,
-      and a value too wide for its cell is drawn smaller (owner, 2026-12-10).
+      and a value too wide for its cell shows fewer digits, never a smaller font ([ADR-0017](0017-app-gui-design.md) §21).
    4. The report's Data table keeps one number of decimals for every row of an intensity column, chosen from the
       largest measured value, with no exponent (owner, 2026-10-13); its axis column, like the reflections table, takes
       its item's fixed format.

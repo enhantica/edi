@@ -4904,7 +4904,7 @@ void parameterTextRefit(const PanelUsageFrame& f, bool textCell, bool digits) {
     const auto numberText = panelUsageContextRead(f, "NumberText");
     if (numeric && !focused) shown = panelUsageMemberCall(f, numberText, "compact", {shown});
     if (digits && !focused) {
-        QJSValue number = textCell ? (numeric ? panelUsageContextRead(f, "value") : panelUsageMemberCall(f, numberText, "numberOf", {shown}))
+        QJSValue number = textCell ? (numeric ? panelUsageContextRead(f, "displayNumber") : panelUsageMemberCall(f, numberText, "numberOf", {shown}))
                                    : panelUsageContextRead(f, "item");
         // Only a cell that shows a value: a name that reads as a number (2104226) stays as it is written.
         const bool fits = !textCell || numeric ||
@@ -7993,7 +7993,7 @@ QString tableTypeSample(const QString& type) {
     // An s.u. has two significant digits (0.00017, 0.046); a smaller one switches to scientific notation (ADR-0051).
     if (type == QLatin1String("uncertainty")) return QStringLiteral("0.0000");
     // A fitted parameter's value: a sign and up to seven digits after a leading zero (-0.0745749, 10.2503); a longer
-    // one switches notation (ADR-0051). The column is as wide as the widest of these, so no value is drawn smaller to
+    // one switches notation (ADR-0051). The column is as wide as the widest of these, so no value is shortened to
     // fit (the owner, 2026-12-12).
     if (type == QLatin1String("value")) return QStringLiteral("-0.0000000");
     // A value with its uncertainty behind it, as the project file writes a fitted parameter: a value as above and two

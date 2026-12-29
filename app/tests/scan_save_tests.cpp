@@ -897,6 +897,8 @@ private slots:
             QTest::addRow("field, %s", level) << "ParameterField { hint: \"Help\"; " + item << level << false;
             QTest::addRow("text cell, %s", level)
                 << QByteArray("TextCell { readOnly: true; numberCell: true; value: \"-12.34567\"; ToolTip.text: \"Help\"; property string full: \"-12.34567\";") << level << true;
+            QTest::addRow("factor in percent, %s", level)
+                << QByteArray("TextCell { readOnly: true; displayed: true; uid: \"fit_result_phase.bragg_r_factor\"; accepts: \"number\"; value: 0.1432; ToolTip.text: \"Help\"; property string full: \"14.32\";") << level << true;
         }
     }
     void narrowNumbersShowTheirValueOnHover() {
@@ -945,6 +947,29 @@ private slots:
         cell->setWidth(padding + content * 0.6);
         hover();
         QTRY_COMPARE(tips(true), help ? QStringList{readOnlyValue ? full + "\nHelp" : QStringLiteral("Help")} : QStringList());
+    }
+    // A ratio its table shows in percent keeps the percent in every shorter form and in the text the hover shows.
+    void aFactorInPercentStaysInPercentWhereItIsNarrow() {
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick; import edi.app; TextCell { readOnly: true; displayed: true; accepts: \"number\";"
+                          "uid: \"fit_result_phase.bragg_r_factor\"; value: 0.1432; width: 200; height: 24 }", QUrl());
+        const std::unique_ptr<QObject> made(component.create());
+        QVERIFY2(made, qPrintable(component.errorString()));
+        auto* cell = qobject_cast<QQuickItem*>(made.get());
+        QVERIFY(cell);
+        const QFontMetricsF metrics(cell->property("font").value<QFont>());
+        const double padding = cell->property("leftPadding").toDouble() + cell->property("rightPadding").toDouble();
+        for (const char* shown : {"14.32", "14.3", "14"}) {
+            cell->setWidth(padding + metrics.horizontalAdvance(QString::fromLatin1(shown)) + 0.5);
+            QTRY_COMPARE(cell->property("text").toString(), QString::fromLatin1(shown));
+            QCOMPARE(cell->property("fullText").toString(), QStringLiteral("14.32"));
+        }
+        cell->setWidth(padding + 1);
+        QTRY_COMPARE(cell->property("text").toString(), QStringLiteral("14"));
+        cell->setProperty("value", 0.143217);
+        QTRY_COMPARE(cell->property("fullText").toString(), QStringLiteral("14.3217"));
     }
     // The owner's digits table (2026-12-10 23:41), each row a case: the popup's text, then what a field row shows where
     // the field is wide, fits four digits, and fits two. Each width is the expected text's own at the field's font, so
