@@ -1580,69 +1580,6 @@ expires = 2027-01-15
 issue = "531"
 
 [[test]]
-nodeid = "tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-3.15]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Not run in the night of 24 December; the cause is not known."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_visible_tutorial_actions.py:249"
-issue = "531"
-
-[[test]]
-nodeid = "tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-3.17]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Not run in the night of 24 December; the cause is not known."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_visible_tutorial_actions.py:245"
-issue = "531"
-
-[[test]]
-nodeid = "tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-3.1]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Not run in the night of 24 December; the cause is not known."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_visible_tutorial_actions.py:249"
-issue = "531"
-
-[[test]]
-nodeid = "tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-3.2]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Not run in the night of 24 December; the cause is not known."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_visible_tutorial_actions.py:249"
-issue = "531"
-
-[[test]]
-nodeid = "tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-3.4]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Not run in the night of 24 December; the cause is not known."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_visible_tutorial_actions.py:249"
-issue = "531"
-
-[[test]]
-nodeid = "tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-4.1]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Not run in the night of 24 December; the cause is not known."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_visible_tutorial_actions.py:249"
-issue = "531"
-
-[[test]]
-nodeid = "tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-5.3]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Not run in the night of 24 December; the cause is not known."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_visible_tutorial_actions.py:249"
-issue = "531"
-
-[[test]]
 nodeid = "tests/system/slow/wish_mode_fullprof.py::test_wish_fit_by_amplitude_matches_fullprof_standard_uncertainties"
 platforms = ["Linux"]
 owner = "slot B"
