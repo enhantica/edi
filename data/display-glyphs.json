@@ -656,6 +656,7 @@
    "font": "Edi Sans",
    "sites": [
     "app/qml/Globals/NumberText.qml",
+    "app/qml/Style/AppSizes.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
     "app/src/project_view_model.cpp",
@@ -1872,6 +1873,7 @@
    "sites": [
     "app/qml/Components/AtomTypeDialog.qml",
     "app/qml/Globals/NumberText.qml",
+    "app/qml/Style/AppSizes.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp"
    ],

@@ -1551,9 +1551,15 @@ A name, an ID, a label or a file name that reads as a number (2104226, 1e5) is t
 as wide as it, and cut in its middle only where the row has no room.
 
 A number that does not fit its cell is never drawn in a smaller font (the owner, 2026-12-16, replacing the smaller
-font of 2026-12-10): the cell shows fewer significant digits, never fewer than two and never a digit before the
-decimal point dropped, then two digits times a power of ten where the plain form still does not fit, and clips what
-cannot be shortened (`NumberText.rowValue`, the field rows' rule since 2026-12-10, now every table cell's). A value
+font of 2026-12-10): the cell shows fewer significant digits down to two, never a digit before the
+decimal point dropped, then two digits times a power of ten where the plain form still does not fit, then one digit
+where two would be cut; a zero loses decimals, at last down to 0, and a percent sign its space (`NumberText.rowValue`, the field rows' rule since
+2026-12-10, now every table cell's). Where not even that has room beside the value's mark, the mark gives way and the
+number stays whole, in the mark's colour; hovering still says what ties the value (the owner, 2026-12-29,
+`NumberText.besideMark`). No cell draws a cut number: the columns of Atom sites and Atomic displacement never get
+narrower than their shortest form, and the table scrolls sideways instead (the owner, 2026-12-29,
+[ADR-0103](0103-adaptive-layout-by-window-width.md), T5). A small number its uncertainty leaves only zeros of (-0.0000)
+stays as written: any other digit would be one its rule did not give. A value
 with its uncertainty in brackets, as a table made from the dictionary shows a parameter, first loses the brackets. A cell
 that can be clicked into shows every digit and the uncertainty on a click, and its hover text is the help alone;
 hovering a number that cannot shows every digit it holds, written plainly, by the tooltip setting

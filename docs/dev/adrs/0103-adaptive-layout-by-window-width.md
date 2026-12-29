@@ -108,10 +108,20 @@ built from it was accepted on 2026-11-21.
    - **T5** A column's width comes from its kind and parameter type, the full typical value reserved, never from the
      values shown; a name, ID or file column from its text, the widest of the model role it declares
      (`DataTable.columnTexts`), read from the model, never from made rows (edi ADR-0105). Columns of one
-     kind are equal to the pixel (ADP 11 = 22 = 33 = 12 = 13 = 23).
+     kind are equal to the pixel (ADP 11 = 22 = 33 = 12 = 13 = 23). The typical value counts with its sign, its power of
+     ten and the mark after it, in the bold of a free value: a displacement's is -0.00026 or -9.0×10⁻⁵. Its columns
+     narrow no further than the shortest whole form, -9×10⁻¹¹ without the mark, and Change holds −2×10¹⁰%.
+     In a table that narrows and then scrolls sideways (Atom sites, Atomic displacement) that limit comes from its own
+     numbers: the widest of their shortest whole forms (`DataTable.columnNumbers`) or of the titles, one for a kind, whose
+     columns stay equal. Kinds with room to spare give it first, and the table scrolls only when the limits together pass
+     the panel. The limits are held: another model sets them afresh, and after that a kind only gains, when a number no
+     longer fits it, and only at rest, a second after the last change with no field in use, no slider held, no calculation
+     and no fit running. Of more than 200 rows the first and last 100 and those in view are read, the latter again a
+     second after a scroll: a row further down asks for its room when it is seen. The numbers of a read-only table are
+     measured without the bold, which only a free value has.
      The work to find the widths never grows with the rows (the owner, 2026-12-10: a scan of 44 000 patterns froze the
      window after its load):
-     - a number, unit, mark or control column reads no row;
+     - a number, unit, mark or control column reads no row, but for the limits above;
      - a name, ID or file column reads a bounded number of texts, at most 200 in a model of more than 1000 rows;
      - the widths are found at most once per whole change (a load, a replacement, an undo, a project opened), never once
        per row, so a model publishes neighbouring rows together;
@@ -120,7 +130,8 @@ built from it was accepted on 2026-11-21.
        rows in any other QML file. Its exceptions are `DatasetsGroup.qml`, which shares its room by its own rule, and a
        few files whose lists are short, each with the number of places it may keep.
    - **T6** Column positions and widths do not change (± 0 px) across an edit, a type change (Biso to Uani), a fit, a
-     load of the same project, a page switch and back, and every frame of a fast scroll. One exception: a table shown
+     load of the same project, a page switch and back, and every frame of a fast scroll. A column at its limit whose new
+     number has no whole form that fits gains the width it lacks once all is at rest (T5). Another exception: a table shown
      before all its rows were measured (after 400 ms) widens a text column once when a later row needs more, as a text
      is cut only where the row has no room left (the owner, 2026-12-27).
      A table comes to rest after each change of its width or data: no header chooses its form again from the width that
@@ -141,7 +152,7 @@ built from it was accepted on 2026-11-21.
      nothing around it opens, closes or resizes.
    - **T8** Numbers show at most six significant digits, never in a smaller font. Where a column is short of the room its
      kind reserves (T5), a value in brackets first shows without its s.u., then a number shows fewer digits, then two
-     digits times a power of ten, in a table as in a row of fields; a click shows all, or hovering where
+     digits times a power of ten, then one digit, in a table as in a row of fields; a click shows all, or hovering where
      there is none to click
      ([ADR-0017](0017-app-gui-design.md) §21).
    - **T9** Headers show their whole text, start with a capital letter and align as their content (numbers right, text
@@ -149,18 +160,25 @@ built from it was accepted on 2026-11-21.
    - **T10** Text a user gave elides in its middle only when its column is at its minimum, keeping at least 10
      characters, the whole text in a tooltip.
    - **T11** The row-number column shows at every width.
-   - **T12** The vertical scroll bar shows exactly when the content is taller than the view.
+   - **T12** The vertical scroll bar shows exactly when the content is taller than the view, and the sideways one exactly
+     when the columns are wider than it, at rest too: nothing else says that there are more columns to the right.
+     That bar has a strip of its own, 12 px below the rows, by which the table is higher.
 
    Only the Analysis parameter table (Change, Max, Min, Start, then the unit) and the results of Load online (decision
    2) drop columns, whole ones by their priority; every other table keeps its columns, each number column as wide as its widest value at the table's font
-   size, so a number is shortened only if it must (the owner, 2026-12-12). A table never scrolls sideways, with three
+   size, so a number is shortened only if it must (the owner, 2026-12-12). A table never scrolls sideways, with five
    exceptions: Measured data, where every linked structure adds a column, scrolls sideways once its columns at their
    titles' widths pass the panel, its row numbers kept in view (the owner, 2026-11-30, a measured-data display fix);
    and the single-crystal Reflections table the same way, whose ten columns otherwise cut its last three at a 1280
    pixel window (rule 1 below outranks the fit); and the powder Reflections table on Info, whose size and strain
-   columns pass the panel at the default sidebar width (the owner, 2026-12-12). Both Reflections
+   columns pass the panel at the default sidebar width (the owner, 2026-12-12); and Atomic displacement, once its seven
+   number columns are at the shortest whole form of their own numbers and still pass the panel: its
+   row number and atom stay in view; and Atom sites the same way. The columns of one kind stay equal there and the table
+   scrolls (the owner, 2026-12-29, over unequal columns that would all show); a mark gives way and a number stays whole
+   (the owner, 2026-12-29). Both Reflections
    tables keep the Miller indices in view beside the row numbers. A column even partly under the kept ones is
-   not shown and takes no input.
+   not shown and takes no input; one the right edge cuts is not shown either, as a piece of a number reads as another, and
+   comes into view when it takes the focus.
    This replaces ADR-0029's content fitting: its shared header and cell widths and alignments stay.
 
    **When rules conflict** the higher wins: (1) nothing the app wrote is cut, numbers, headers and fixed labels;
@@ -168,7 +186,7 @@ built from it was accepted on 2026-11-21.
    (4) where the spare goes; (5) breathing room.
 
    **Never:** a number or header cut or ending in "…"; N1 a fixed label cut; N2 text under a combo arrow or another control;
-   N3 two sibling controls overlapping; N4 a sideways scroll bar in the sidebar (but the three tables above); N5 a vertical
+   N3 two sibling controls overlapping; N4 a sideways scroll bar in the sidebar (but the five tables above); N5 a vertical
    scroll bar with nothing to scroll; N6 a sidebar or column width change after a project is shown; N7 a table growing row by
    row; N8 a cell drawn at another column's x; N9 a unit in bold; N10 a header repeating its group's title.
 

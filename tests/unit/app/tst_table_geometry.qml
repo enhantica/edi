@@ -305,15 +305,21 @@ Item {
             let widestPosition = 0;
             for (const name of names)
                 widestPosition = Math.max(widestPosition, advance(name, positionFont));
-            const typeInk = Render.texts(type.parent);
-            const label = typeInk.find(item => item.text === Probe.rows(group.sites)[0].typeSymbol);
-            const glyphs = typeInk.filter(item => item !== label);
-            verify(glyphs.length === 1 && label, "The Type cell displays one atom glyph and its current symbol");
-            const glyph = glyphs[0];
+            const iconLine = Ui.find(type.parent, "atomSite.icon.0");
+            const arrowLabel = Ui.find(type.parent, "atomSite.typeArrow.0");
+            verify(iconLine !== null && arrowLabel !== null && arrowLabel.visible,
+                   "The atom type button keeps its element line and selector arrow");
+            const typeInk = Render.texts(iconLine);
+            const label = typeInk.find(item => item.text === "Si");
+            const glyph = typeInk.find(item => item !== label);
+            verify(glyph && label, "The Type button displays an atom glyph and its current symbol");
             const labelStart = label.mapToItem(type.parent, 0, 0).x;
             const glyphEnd = glyph.mapToItem(type.parent, advance(glyph.text, glyph.font), 0).x;
             verify(labelStart >= glyphEnd - 0.6, "The current type is spaced clear of its atom glyph");
-            const typeWidth = Math.max(naturalInk(head[2]), labelStart + advance(label.text, label.font));
+            const arrowStart = arrowLabel.mapToItem(type.parent, 0, 0).x;
+            verify(arrowStart >= labelStart + advance(label.text, label.font) - 0.6,
+                   "The atom type symbol stays clear of the selector arrow");
+            const typeWidth = Math.max(naturalInk(head[2]), arrowStart + advance(arrowLabel.text, arrowLabel.font));
             const typeCeiling = Math.max(typeWidth, EaStyle.Sizes.fontPixelSize * 4.5) + EaStyle.Sizes.tableColumnSpacing * 6;
 
             verify(wyckoff.indicator !== null && wyckoff.indicator.visible, "The Wyckoff selector retains its declared arrow");
@@ -413,7 +419,7 @@ Item {
                 if (data.elasticColumn >= 0
                         && Math.abs(second.body[data.elasticColumn].width - first.body[data.elasticColumn].width
                                     - (second.width - first.width)) >= 0.6)
-                    errors.push("name column does not receive spare width");
+                    errors.push("declared elastic column does not receive spare width");
             }
             return errors;
         }
@@ -503,6 +509,16 @@ Item {
             settleGeometry(table);
             verify(!table.columnFitLife.queued && !table.refitting, "The ordinary callback returns to truthful settled geometry under the same bound");
         }
+        function geometryCells(root, kind) {
+            const cells = Render.cells(root);
+            if (cells.length === 0)
+                return cells;
+            if (kind === "atoms" || kind === "background")
+                return Array.from(cells[0].parent.children);
+            if (kind === "reflections")
+                return cells.filter(cell => cell.visible);
+            return cells;
+        }
         function test_actual_column_geometry_data() {
             const kinds = [
                 {
@@ -532,27 +548,29 @@ Item {
                 },
                 {
                     tag: "background",
-                    kinds: ["numbering", "text", "number", "number", "icon"],
+                    kinds: ["numbering", "text", "number", "number", "spacer", "icon"],
                     expectedPolicy: "content",
-                    actions: [4],
+                    actions: [5],
                     component: background,
                     table: "background.list",
-                    count: 5,
+                    count: 6,
                     flex: [2, 3],
                     idColumn: 1,
-                    icons: [4]
+                    elasticColumn: 4,
+                    icons: [5]
                 },
                 {
                     tag: "exclusions",
-                    kinds: ["numbering", "text", "number", "number", "icon"],
+                    kinds: ["numbering", "text", "number", "number", "spacer", "icon"],
                     expectedPolicy: "content",
-                    actions: [4],
+                    actions: [5],
                     component: exclusions,
                     table: "excludedRegions.list",
-                    count: 5,
+                    count: 6,
                     flex: [2, 3],
                     idColumn: 1,
-                    icons: [4]
+                    elasticColumn: 4,
+                    icons: [5]
                 },
                 {
                     tag: "orientation",
@@ -584,12 +602,13 @@ Item {
                 for (const count of [12, 112])
                     result.push(Object.assign({}, kind, {
                         tag: kind.tag + "-" + count,
-                        elasticColumn: kind.tag === "experiments" ? 6 : kind.idColumn,
+                        elasticColumn: kind.tag === "experiments" ? 6 : (kind.elasticColumn ?? kind.idColumn),
                         rows: count
                     }));
             return result;
         }
         function test_actual_column_geometry(data) {
+            const kind = data.tag.split("-")[0];
             const p = parameter();
             const experiment = data.tag.startsWith("experiments") ? {
                 datasetCount: 1, bankCount: 1, banked: false, firstDataset: 0,
@@ -662,7 +681,7 @@ Item {
                 settleGeometry(table, data.expandedGroupBoxOwner ? group : null);
                 const delegate = table.itemAtIndex(0);
                 verify(delegate !== null, "The actual first delegate exists");
-                const body = Render.cells(delegate), head = Render.cells(table.headerItem);
+                const body = geometryCells(delegate, kind), head = geometryCells(table.headerItem, kind);
                 if (data.idColumn >= 0 && data.expectedPolicy !== "equal")
                     rememberShownIdentifiers(data, table, seenIdentifiers);
                 compare(body.length, data.count, "The rendered row has every declared column");
@@ -770,9 +789,9 @@ Item {
                 }
                 table.forceLayout();
                 settleGeometry(table, data.expandedGroupBoxOwner ? group : null);
-                const longCells = Render.cells(table.itemAtIndex(0));
+                const longCells = geometryCells(table.itemAtIndex(0), kind);
                 const longWidth = longCells[data.idColumn].width;
-                const longHead = Render.cells(table.headerItem);
+                const longHead = geometryCells(table.headerItem, kind);
                 compare(policyErrors(data, policyRecord(table, longCells, longHead, fixedColumns(data, longHead), data.expectedPolicy === "equal" ? selectorBounds(group, longCells, longHead) : [])).length, 0, "Long identifiers preserve all fixed, selector and header/body boundaries");
                 compare(longWidth, widths[1][data.idColumn], "A long user identifier cannot move its allocated column");
                 for (let column = 0; column < longCells.length; ++column)
@@ -786,8 +805,8 @@ Item {
                         rows.setProperty(i, role, "r" + i);
                 table.forceLayout();
                 settleGeometry(table, data.expandedGroupBoxOwner ? group : null);
-                const shortCells = Render.cells(table.itemAtIndex(0));
-                const shortHead = Render.cells(table.headerItem);
+                const shortCells = geometryCells(table.itemAtIndex(0), kind);
+                const shortHead = geometryCells(table.headerItem, kind);
                 compare(policyErrors(data, policyRecord(table, shortCells, shortHead, fixedColumns(data, shortHead), data.expectedPolicy === "equal" ? selectorBounds(group, shortCells, shortHead) : [])).length, 0, "Returning short identifiers preserve every original fixed and header/body boundary");
                 compare(shortCells[data.idColumn].width, widths[1][data.idColumn], "The ID column returns to its original independently supplied short-content width");
                 for (const authored of identifierInputs(data, seenIdentifiers))
@@ -1087,7 +1106,7 @@ Item {
             verify(loopStartErrors(broken).includes("per-heading ID boundary"),
                 "An offset from the declared Structure column cannot satisfy the observed boundary");
         }
-        function test_real_overflow_clips_without_ellipsis_data() {
+        function test_real_overflow_keeps_the_number_whole_data() {
             return [
                 {
                     tag: "table-cell",
@@ -1101,7 +1120,7 @@ Item {
                 }
             ];
         }
-        function test_real_overflow_clips_without_ellipsis(data) {
+        function test_real_overflow_keeps_the_number_whole(data) {
             const parent = createTemporaryObject(canvas, surface);
             const input = createTemporaryObject(data.component, parent, {
                 width: data.width,
@@ -1109,7 +1128,6 @@ Item {
             });
             verify(input !== null && waitForPolish(input), "Both actual parameter consumers complete the narrow layout");
             input.focus = false;
-            const isCell = data.tag === "table-cell";
             ink.font = input.fullMetrics.font;
             const widthOf = text => {
                 ink.text = text;
@@ -1129,14 +1147,15 @@ Item {
             tryCompare(input, "text", short, 2000, "The narrow numeric input shows two digits times a power of ten");
             compare(input.font.pixelSize, normalSize, "The narrow numeric input keeps its font size");
             verify(input.contentWidth <= room() + 0.5, "The entire shortened number fits the native input");
-            // Narrower than the shortest form, which is then clipped, never scaled.
-            input.width = Math.ceil(shortWidth * 0.7) + input.leftPadding + input.rightPadding;
+            const one = "2×10⁷";
+            const oneWidth = (widthOf(one) + widthOf(short)) / 2;
+            input.width = oneWidth + input.leftPadding + input.rightPadding;
             verify(waitForPolish(input), "The still narrower number finishes real layout");
-            tryCompare(input, "text", short, 2000, "A number that cannot be shortened further keeps its shortest form");
-            compare(input.font.pixelSize, normalSize, "The clipped number keeps its font size");
-            verify(input.contentWidth > room(), "The shortest form really overflows before the pixel inspection");
-            if (!isCell)
-                compare(input.cursorPosition, 0, "The narrow standalone field retains its leading digit");
+            verify(widthOf(one) <= room() && room() < widthOf(short),
+                   "One complete significant digit and its power fit where the two-digit form cannot");
+            tryCompare(input, "text", one, 2000, "One digit replaces the two-digit form without losing its exponent");
+            compare(input.font.pixelSize, normalSize, "The one-digit number keeps its font size");
+            verify(input.contentWidth <= room() + 0.5, "The one-digit number is wholly inside the native input");
             verify(!String(input.text).includes("…"), "Numeric text does not substitute an ellipsis");
             const ownerWindow = parent.Window.window;
             verify(ownerWindow !== null && ownerWindow === surface.Window.window

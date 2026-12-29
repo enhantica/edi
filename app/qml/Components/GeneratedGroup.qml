@@ -145,6 +145,7 @@ Column {
                 objectName: `generated.${group.categoryId}.list`
                 defaultInfoText: qsTr("No rows")
                 sourceModel: categoryData.loop ? categoryData.rows : null
+                readOnly: categoryData.output
                 // Its columns by kind (the shared column model, DataTable.columnKinds; ADR-0103 decision 4): a parameter's
                 // value, which the file writes with its uncertainty, a bracketed number, any other a number, a choice a
                 // fixed text, a flag (true, false) a short one; a parameter's name and any other value (a symmetry
