@@ -176,12 +176,13 @@ EaComponents.ListView {
     // gains, when a number no longer fits, and only at rest, a second after the last change with no field in use, no
     // slider held, no calculation and no fit. An edit or a fit that fits moves nothing.
     property var numberNeeds: ({})
-    // The rows read are all of a short model, else its first and last and those in view, which are read again once a scroll
-    // has come to rest: a row further down asks for its room when it is seen.
+    // The rows read are all of a short model, else its first and last and those in view, which are read again once others
+    // are in view and at rest: a row further down asks for its room when it is seen.
     readonly property int numbersAtOnce: 200
     property bool numbersFresh: true
     property bool numbersStale: true
-    onSourceModelChanged: {
+    onSourceModelChanged: startNumbers()
+    function startNumbers(): void {
         numbersFresh = true;
         numbersChanged();
         Qt.callLater(readNumbers);
@@ -243,6 +244,10 @@ EaComponents.ListView {
     }
     Connections {
         target: table.narrowsFirst ? Session.project : null
+        // A table may keep its model for another structure, whose numbers are others.
+        function onCurrentStructureChanged() {
+            table.startNumbers();
+        }
         function onProjectEdited() {
             table.numbersChanged();
         }
@@ -258,20 +263,22 @@ EaComponents.ListView {
     }
     // How many columns stay so, the row number first: a reflections table keeps its Miller indices beside it.
     property int pinnedColumns: 1
-    function pinColumns(cells, colour): void {
+    function pinColumns(cells, colour, row = null): void {
         for (const [column, cell] of Array.from(cells.children).slice(0, pinnedColumns).entries()) {
             cell.z = 1;
             const shift = pinShift.createObject(cell);
             shift.x = Qt.binding(() => table.contentX - table.originX);
             cell.transform = [shift];
             pinBackground.createObject(cell, {
+                "row": row,
                 "gap": Qt.binding(() => column === 0 ? table.rowPadding : cells.spacing),
                 "color": Qt.binding(colour)
             });
         }
-        // A column even partly under them is not shown and takes no input, and keeps its place: the rest of its title or
-        // number would read as another one. New cells (a structure's column) as well. One the right edge cuts is not shown
-        // either, unless it is wider than the room, or being edited; focused, it is brought into view.
+        // A column even partly under them is not shown, and keeps its place: the rest of its title or number would read as
+        // another one. New cells (a structure's column) as well. One the right edge cuts is not shown either, unless it is
+        // wider than the room, or being edited. A cell not shown takes no press (cellCover) and keeps its own enabled state;
+        // the keyboard reaches it, and focused it is brought into view.
         const last = cells.children[pinnedColumns - 1];
         const followed = new Set();
         const follow = () => {
@@ -280,17 +287,91 @@ EaComponents.ListView {
                     continue;
                 followed.add(cell);
                 const clear = () => cell.x + 0.01 >= last.x + last.width + table.contentX - table.originX;
-                const whole = () => cell.x + cell.width <= table.width + table.contentX - table.originX + 0.01 || cell.width > table.width - last.x - last.width;
-                cell.opacity = Qt.binding(() => clear() && (whole() || cell.activeFocus) ? 1 : 0);
-                cell.enabled = Qt.binding(clear);
-                cell.activeFocusChanged.connect(() => {
-                    if (cell.activeFocus && !whole())
-                        table.contentX = Math.max(table.originX, table.originX + cell.x + cell.width + table.rowPadding - table.width);
-                });
+                cell.opacity = Qt.binding(() => clear() && !cutAtRight(cell, last) ? 1 : 0);
             }
         };
         follow();
         cells.childrenChanged.connect(follow);
+        const cutFrom = () => {
+            const first = Array.from(cells.children).slice(pinnedColumns).find(cell => cell.width > 0 && cutAtRight(cell, last));
+            return first ? cells.x + first.x : cells.parent.width;
+        };
+        cellCover.createObject(cells.parent, {
+            "row": row,
+            "z": Qt.binding(() => cells.z + 1),
+            "x": Qt.binding(cutFrom),
+            "width": Qt.binding(() => Math.max(0, cells.parent.width - cutFrom())),
+            "height": Qt.binding(() => cells.parent.height)
+        });
+        // Between the kept columns and the first one shown whole.
+        const keptEnd = () => cells.x + last.x + last.width + table.contentX - table.originX;
+        cellCover.createObject(cells.parent, {
+            "row": row,
+            "z": Qt.binding(() => cells.z + 1),
+            "x": Qt.binding(keptEnd),
+            "width": Qt.binding(() => {
+                const under = Array.from(cells.children).slice(pinnedColumns).filter(cell => cell.width > 0 && cells.x + cell.x + 0.01 < keptEnd());
+                return under.reduce((end, cell) => Math.max(end, cells.x + cell.x + cell.width), keptEnd()) - keptEnd();
+            }),
+            "height": Qt.binding(() => cells.parent.height)
+        });
+    }
+    // Whether the right edge cuts `cell`, so that it is not shown: not one wider than the room beside the kept columns, whose
+    // last is `last`, nor the one in use.
+    function cutAtRight(cell: Item, last: Item): bool {
+        return cell.x + cell.width > width + contentX - originX + 0.01 && cell.width <= width - last.x - last.width && cell !== focusedCell;
+    }
+    // The cell that has the focus, itself or in its field or list. The keyboard may give it to one that is not shown, which
+    // then comes into view; scrolled under the kept columns it loses it, as nobody types into a field that is not seen.
+    readonly property Item focusedCell: {
+        let cell = null;
+        for (let item = scrollsInSidebar ? table.Window.activeFocusItem : null; item; item = item.parent) {
+            if (item === table.contentItem)
+                return cell;
+            if (item.parent instanceof Row)
+                cell = item;
+        }
+        return null;
+    }
+    // Where the kept columns end over `cell`'s row, in the row's own cells; -1 for a kept cell and none.
+    function keptOver(cell: Item): real {
+        const all = cell !== null ? Array.from(cell.parent.children) : [];
+        return all.indexOf(cell) < pinnedColumns ? -1 : all[pinnedColumns - 1].x + all[pinnedColumns - 1].width;
+    }
+    onFocusedCellChanged: {
+        const kept = keptOver(focusedCell);
+        if (kept < 0)
+            return;
+        const end = focusedCell.x + focusedCell.width;
+        if (focusedCell.x + 0.01 < kept + contentX - originX)
+            contentX = Math.max(originX, originX + focusedCell.x - kept);
+        else if (end > width + contentX - originX + 0.01)
+            contentX = Math.max(originX, originX + end + rowPadding - width);
+    }
+    onContentXChanged: {
+        const kept = keptOver(focusedCell);
+        if (kept >= 0 && focusedCell.x + 0.01 < kept + contentX - originX)
+            table.Window.activeFocusItem.focus = false;
+    }
+    // Over cells that are not shown: a press there is one on the row, as beside its cells, never on a button or a field that
+    // is not seen. Over the titles it does nothing: one that sorts is not pressed unseen.
+    Component {
+        id: cellCover
+        MouseArea {
+            property Item row: null
+            objectName: "table.cellCover"
+            visible: width > 0
+            hoverEnabled: true
+            cursorShape: undefined
+            onClicked: mouse => table.pressRow(row, mouse.modifiers)
+        }
+    }
+    function pressRow(row: Item, modifiers: int): void {
+        if (row === null || row.index < 0)
+            return;
+        currentIndex = row.index;
+        endEditing();
+        selectWithModifiers(row.index, modifiers);
     }
     Component {
         id: pinShift
@@ -301,9 +382,18 @@ EaComponents.ListView {
         Rectangle {
             // The space before its cell, which the columns scrolling under it would show through.
             property real gap: 0
+            property Item row: null
             anchors.fill: parent
             anchors.leftMargin: -gap
             z: -1
+            // Under the kept cell's own content, over the cells scrolled beneath it.
+            MouseArea {
+                anchors.fill: parent
+                visible: table.contentX > table.originX
+                hoverEnabled: true
+                cursorShape: undefined
+                onClicked: mouse => table.pressRow(parent.row, mouse.modifiers)
+            }
         }
     }
     // A dialog's room for the table, its header included (-1: none): the table shows its rows there by the sidebar's
@@ -802,7 +892,10 @@ EaComponents.ListView {
     // Fewer rows (a filter, a removal) leave the old scroll beyond the new end, which ListView then eases back, so the
     // rows slid in under a blank band (the owner, 2026-11-17). The view moves at once instead: to the top when every row
     // fits, else to the nearest position that shows rows.
-    onContentHeightChanged: snapIntoBounds()
+    onContentHeightChanged: {
+        snapIntoBounds();
+        rowsInViewChanged();
+    }
     onOriginYChanged: snapIntoBounds()
     function snapIntoBounds() {
         if (moving || dragging || flicking)
@@ -824,6 +917,7 @@ EaComponents.ListView {
     }
     onHeightChanged: {
         snapIntoBounds();
+        rowsInViewChanged();
         Qt.callLater(repairRows);
         Qt.callLater(keepHeaderOnTop);
     }
@@ -831,10 +925,14 @@ EaComponents.ListView {
     // out could leave it where the previous scroll put it, with a slice of an earlier row above it.
     onContentYChanged: {
         Qt.callLater(keepHeaderOnTop);
-        if (narrowsFirst && count > numbersAtOnce) {
-            numbersScrolled = true;
-            numbersLater.restart();
-        }
+        rowsInViewChanged();
+    }
+    // A scroll, another height or other rows' heights show other rows of a long model, whose numbers are read at rest.
+    function rowsInViewChanged(): void {
+        if (!narrowsFirst || count <= numbersAtOnce)
+            return;
+        numbersScrolled = true;
+        numbersLater.restart();
     }
     function keepHeaderOnTop() {
         if (headerItem && headerPositioning === ListView.OverlayHeader && Math.abs(headerItem.y - contentY) >= 0.5)

@@ -114,10 +114,11 @@ built from it was accepted on 2026-11-21.
      In a table that narrows and then scrolls sideways (Atom sites, Atomic displacement, Atoms in the cell) that limit
      comes from its own numbers: the widest of their shortest whole forms (`DataTable.columnNumbers`) or of the titles,
      one for a kind, whose columns stay equal. Kinds with room to spare give it first, and the table scrolls only when
-     the limits together pass the panel. The limits are held: another model sets them afresh, and after that a kind only
-     gains, when a number no longer fits it, and only at rest, a second after the last change with no field in use, no
-     slider held, no calculation and no fit running. Of more than 200 rows the first and last 100 and those in view are read, the latter again a
-     second after a scroll: a row further down asks for its room when it is seen. The numbers of a read-only table are
+     the limits together pass the panel. The limits are held: another model or structure sets them afresh, and after that
+     a kind only gains, when a number no longer fits it, and only at rest, a second after the last change with no field in
+     use, no slider held, no calculation and no fit running. Of more than 200 rows the first and last 100 and those in view
+     are read, the latter again a second after others are in view (a scroll, a taller window): a row further down asks for
+     its room when it is seen. The numbers of a read-only table are
      measured without the bold, which only a free value has.
      The work to find the widths never grows with the rows (the owner, 2026-12-10: a scan of 44 000 patterns froze the
      window after its load):
@@ -137,7 +138,7 @@ built from it was accepted on 2026-11-21.
      A table comes to rest after each change of its width or data: no header chooses its form again from the width that
      form gave it, also in a table not laid out yet.
      Numeric cells measure the complete decimal or scientific form, including the leading sign and the exponent.
-     At a narrow reserved width they reduce the font if the compact form still needs more room.
+     Their font never gets smaller: short of room they show fewer digits (T8).
    - **T7** A sidebar table takes the room that keeps the whole sidebar in view (the owner, 2026-11-24): the sidebar's
      height less everything else in it (group titles, the rest of its group, the open groups after it), each group
      counted at the height it rests at, so a group still opening already counts as open. A table whose rows fit shows
@@ -177,8 +178,8 @@ built from it was accepted on 2026-11-21.
    scrolls (the owner, 2026-12-29, over unequal columns that would all show); a mark gives way and a number stays whole
    (the owner, 2026-12-29). Atoms in the cell follows Atom sites, its row number, ID and site kept in view. Both Reflections
    tables keep the Miller indices in view beside the row numbers. A column even partly under the kept ones is
-   not shown and takes no input; one the right edge cuts is not shown either, as a piece of a number reads as another, and
-   comes into view when it takes the focus.
+   not shown and takes no input; one the right edge cuts is not shown either, as a piece of a number reads as another; a
+   press there is a press on the row, and it comes into view when the keyboard gives it the focus.
    This replaces ADR-0029's content fitting: its shared header and cell widths and alignments stay.
 
    **When rules conflict** the higher wins: (1) nothing the app wrote is cut, numbers, headers and fixed labels;
