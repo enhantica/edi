@@ -99,6 +99,20 @@ Column {
         // Its columns by kind (the shared column model, DataTable.columnKinds; ADR-0103 decision 4).
         readonly property real typeWidth: Math.ceil(widestType.implicitWidth + 2 * AppSizes.tableCellMargin)
         columnKinds: ["index", "name", typeWidth, "value", "value", "value", "short", "value", "control"]
+        // Narrowed to a small number's shortest whole form, it scrolls sideways, the row number and the label kept in view
+        // (edi ADR-0103, as Atomic displacement).
+        scrollsInSidebar: true
+        narrowsFirst: true
+        columnNumbers: {
+            const shown = role => row => NumberText.shown(group.sites.item(row, role), 6);
+            return {
+                3: shown("fractX"),
+                4: shown("fractY"),
+                5: shown("fractZ"),
+                7: shown("occupancy")
+            };
+        }
+        pinnedColumns: 2
 
         header: EaComponents.ListViewHeader {
             EaComponents.ListViewLabel {
