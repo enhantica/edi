@@ -67,7 +67,7 @@ TestCase {
         return issues;
     }
 
-    function inspectRows(table, context, viewport = null) {
+    function inspectRows(table, context) {
         let numbers = 0, zeros = 0, zeroCuts = 0, otherCuts = 0, scientific = 0, cellCuts = 0;
         const faults = [];
         const numericColumns = [];
@@ -92,7 +92,7 @@ TestCase {
                 // The raw token comes from the calculated model, before any presentation conversion.
                 const value = Number(cell.token);
                 const where = context + " " + cell.objectName;
-                const ink = inkProblems(cell, where, viewport);
+                const ink = inkProblems(cell, where, table);
                 const room = cell.width - cell.leftPadding - cell.rightPadding;
                 if (inkMetrics.advanceWidth > room + 0.5 && !ink.length)
                     ink.push(where + ": " + cell.text + " exceeds the room between the cell margins");
@@ -180,7 +180,40 @@ TestCase {
                   4000, context + ": moving the real scrollbar reaches " + fraction + " of the row");
     }
 
-    function inspectScroll(table, width, context, faults) {
+    function checkScrollbarStrip(table, bar, context, faults) {
+        const stripTop = bar.mapToItem(table, 0, 0).y;
+        const stripBottom = bar.mapToItem(table, 0, bar.height).y;
+        for (let index = 0; index < table.count; ++index) {
+            const row = table.itemAtIndex(index);
+            if (!row || !row.visible)
+                continue;
+            let top = Math.max(0, row.mapToItem(table, 0, 0).y);
+            let bottom = Math.min(table.height, row.mapToItem(table, 0, row.height).y);
+            for (let item = row.parent; item && item !== table; item = item.parent) {
+                if (item.clip) {
+                    top = Math.max(top, item.mapToItem(table, 0, 0).y);
+                    bottom = Math.min(bottom, item.mapToItem(table, 0, item.height).y);
+                }
+            }
+            if (Math.min(stripBottom, bottom) - Math.max(stripTop, top) > 0.5)
+                faults.push(context + ": the scrollbar strip covers visible row " + (index + 1));
+        }
+        table.positionViewAtEnd();
+        let last;
+        tryVerify(() => {
+            last = table.itemAtIndex(table.count - 1);
+            return !table.moving && Ui.exposed(last);
+        }, 4000, context + ": the last data row can be brought into view above the bar");
+        observeFrame(context + ", with the last row in view");
+        const bottom = last.mapToItem(table, 0, last.height).y;
+        const lastStripTop = bar.mapToItem(table, 0, 0).y;
+        if (lastStripTop < bottom - 0.5)
+            faults.push(context + ": the horizontal scrollbar overlaps the last row by " + (bottom - lastStripTop) + " px");
+        console.info("ATOM-STRIP", context, "last row ends", bottom, "bar begins", lastStripTop);
+        table.positionViewAtBeginning();
+    }
+
+    function inspectScroll(table, width, minimumFitWidth, context, faults) {
         table.positionViewAtBeginning();
         let headings, cells;
         tryVerify(() => {
@@ -193,8 +226,8 @@ TestCase {
                           table.contentX - table.originX;
         const overflows = fullRight > table.width + 1;
         const bar = table.ScrollBar.horizontal;
-        if (overflows && width > 360)
-            faults.push(context + ": columns exceed the viewport at a desktop width");
+        if (overflows && width >= minimumFitWidth)
+            faults.push(context + ": the calculated columns must fit at this example's desktop width");
         if (!overflows) {
             if (thumbOnScreen(bar) || Math.abs(table.contentX - table.originX) > 1)
                 faults.push(context + ": a table that fits retains a visible bar or a sideways offset");
@@ -207,40 +240,63 @@ TestCase {
             return false;
         }
 
+        if (table.contentWidth > fullRight + table.rowPadding + 1)
+            faults.push(context + ": the scrollbar extends past the last column");
         Ui.scrollIntoView(bar);
         mouseMove(appWindow.contentItem, 4, 4);
         tryVerify(() => !table.moving && thumbOnScreen(bar), 5000,
                   context + ": the horizontal thumb is in view while the pointer is elsewhere");
+        checkScrollbarStrip(table, bar, context, faults);
+        tryVerify(() => {
+            cells = Render.cells(table.itemAtIndex(0));
+            return cells.length === headings.length;
+        }, 4000, context + ": the first data row returns for the horizontal sweep");
         const pinned = [cells[0], cells[1], headings[0], headings[1]];
         const initial = pinned.map(cell => leftInTable(cell, table));
         const reached = new Set();
+        let partialNumbers = 0;
+        const fixed = Math.max(2, table.pinnedColumns);
         for (const fraction of [0, 0.25, 0.5, 0.75, 1]) {
             scrollBarTo(bar, table, fraction, context);
             observeFrame(context + ", after dragging the scrollbar");
             checkColumnGeometry(headings, cells, table.columnKinds, table, context, faults);
-            const pinEdge = leftInTable(cells[1], table) + cells[1].width;
+            const pinEdge = leftInTable(cells[fixed - 1], table) + cells[fixed - 1].width;
             for (let index = 0; index < pinned.length; ++index) {
                 if (Math.abs(leftInTable(pinned[index], table) - initial[index]) > 1 ||
                     pinned[index].opacity < 0.9 || !Ui.exposed(pinned[index]))
                     faults.push(context + ": row number or first column moved or disappeared while scrolling");
             }
             for (let column = 0; column < headings.length; ++column) {
-                const left = leftInTable(cells[column], table);
-                const right = left + cells[column].width;
-                const middleCovered = column >= 2 && left < pinEdge - 1;
-                if (middleCovered && (cells[column].opacity > 0.01 || headings[column].opacity > 0.01))
-                    faults.push(context + ": column " + column + " shows under the pinned columns");
-                if (!middleCovered && left >= -1 && right <= table.width + 1 &&
-                    cells[column].opacity > 0.9 && headings[column].opacity > 0.9)
+                const cell = cells[column];
+                const left = leftInTable(cell, table);
+                const right = left + cell.width;
+                const clipLeft = column < fixed ? 0 : pinEdge;
+                const clipRight = table.width;
+                const fits = left >= clipLeft - 0.5 && right <= clipRight + 0.5;
+                const intersects = right > clipLeft + 0.5 && left < clipRight - 0.5;
+                const numeric = ["number", "displacement", "bracketed"].includes(table.columnKinds[column]) &&
+                                typeof cell.token === "string" && cell.token.trim() !== "" && isFinite(Number(cell.token));
+                if (!fits && intersects && numeric) {
+                    ++partialNumbers;
+                    if (cell.visible && cell.opacity > 0.01 && cell.color.a > 0.01)
+                        faults.push(context + ": partially visible " + cell.objectName + " still paints " + cell.text);
+                }
+                if (fits && Ui.exposed(cell) && Ui.exposed(headings[column]) &&
+                    cell.opacity > 0.9 && headings[column].opacity > 0.9) {
                     reached.add(column);
+                    if (numeric)
+                        faults.push(...inkProblems(cell, context + " exposed " + cell.objectName, table));
+                }
             }
         }
         if (reached.size !== headings.length)
             faults.push(context + ": the real scrollbar exposed only " + reached.size + " of " + headings.length + " columns");
+        if (width === 360 && partialNumbers === 0)
+            faults.push(context + ": the sweep must witness a partly visible numeric cell");
         mouseMove(appWindow.contentItem, 4, 4);
         tryVerify(() => !table.moving && !bar.pressed && thumbOnScreen(bar), 4000,
                   context + ": the horizontal thumb stays visible after the drag and pointer leave");
-        console.info("ATOM-SCROLL", context, "reached", reached.size, "of", headings.length);
+        console.info("ATOM-SCROLL", context, "reached", reached.size, "of", headings.length, "partial numbers", partialNumbers);
         return true;
     }
 
@@ -314,10 +370,10 @@ TestCase {
 
     function test_expanded_atom_rows_keep_their_rendered_numbers_data() {
         return [
-            {tag: "LBCO HRPT", project: "pd-neut-cwl_lbco-hrpt"},
-            {tag: "CoSiO D20 2 K", project: "pd-neut-cwl_cosio-d20_2k"},
-            {tag: "Y2O3 SPODI", project: "pd-neut-cwl_y2o3-spodi"},
-            {tag: "YAP SPODI 3 K", project: "pd-neut-cwl_yap-spodi_3k", requireScroll: true}
+            {tag: "LBCO HRPT", project: "pd-neut-cwl_lbco-hrpt", minimumFitWidth: 913},
+            {tag: "CoSiO D20 2 K", project: "pd-neut-cwl_cosio-d20_2k", minimumFitWidth: 913},
+            {tag: "Y2O3 SPODI", project: "pd-neut-cwl_y2o3-spodi", minimumFitWidth: 913},
+            {tag: "YAP SPODI 3 K", project: "pd-neut-cwl_yap-spodi_3k", minimumFitWidth: 1140, requireScroll: true}
         ];
     }
 
@@ -348,8 +404,8 @@ TestCase {
             const context = data.project + " at " + width + " px" + (returningWide ? " after widening" : "");
             observeFrame(context);
             if (!returningWide)
-                faults = faults.concat(inspectRows(table, context, width === 360 ? table : null));
-            const scrolled = inspectScroll(table, width, context, faults);
+                faults = faults.concat(inspectRows(table, context));
+            const scrolled = inspectScroll(table, width, data.minimumFitWidth, context, faults);
             if (width === 360 && data.requireScroll && !scrolled)
                 faults.push(context + ": the compact YAP table must exercise a working scrollbar");
             returningWide = width === 360;
