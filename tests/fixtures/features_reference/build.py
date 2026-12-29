@@ -16,18 +16,36 @@ WAYS = {
         'From a CIF file',
         'From COD',
         'From EasyDiffraction collection',
+        'From a web address',
         'Created by hand',
         'From a saved project',
     ],
-    'magnetic': ['From a file on disk', 'Created by hand', 'From a saved project'],
-    'experiments': [
-        'A full experiment from a file',
-        'A full experiment from the web',
-        'Measured data from a file',
-        'Measured data from the web',
-        'Several datasets',
+    'magnetic': [
+        'From a file on disk',
+        'From EasyDiffraction collection',
         'Created by hand',
         'From a saved project',
+    ],
+    'experiments': [
+        'A full experiment from a file',
+        'From EasyDiffraction collection',
+        'A full experiment from the web',
+        'Created by hand',
+        'From a saved project',
+    ],
+    'measured': [
+        'From a text file',
+        'From a GSAS file',
+        'From a NeXus file',
+        'From EasyDiffraction collection',
+        'From a web address',
+    ],
+    'datasets': [
+        'As separate experiments',
+        'As a scan',
+        'As a scan from one NeXus series',
+        'In one experiment',
+        'Joint fit with shared atoms and a separate cell per experiment',
     ],
 }
 
@@ -58,11 +76,15 @@ def build(fault=None):
             'crystal': 'Crystal structures',
             'magnetic': 'Magnetic structures',
             'experiments': 'Experiments',
+            'measured': 'Measured data',
+            'datasets': 'Several datasets',
         }[group]
         columns = list(INTERFACES)
         if fault == 'duplicate-interface' and group == 'crystal':
             columns[2] = columns[1]
-        content.append(f'<h3>{title}</h3><table><tr><th>Way</th>')
+        content.append(
+            f'<h3>{title}<a class="headerlink" href="#{group}">¶</a></h3><table><tr><th>Way</th>'
+        )
         content.extend(f'<th>{column}</th>' for column in columns)
         content.append('</tr>')
         selected = list(ways)
@@ -73,12 +95,14 @@ def build(fault=None):
         for way in selected:
             content.append(f'<tr><td>{way}</td>')
             for index in range(len(columns)):
-                manual = way == 'Created by hand' and group == 'magnetic'
-                status = 'planned' if manual else 'available'
+                magnetic_manual = way == 'Created by hand' and group == 'magnetic'
+                joint_cell = way.startswith('Joint fit with shared atoms')
+                status = 'planned' if joint_cell else 'available'
                 if index == 2 and 'project' not in way:
-                    status = 'planned' if manual else 'unavailable'
-                if manual and fault == f'manual-{index}':
-                    status = 'available'
+                    planned = (way == 'Created by hand' and not magnetic_manual) or joint_cell
+                    status = 'planned' if planned else 'unavailable'
+                if magnetic_manual and fault == f'manual-{index}':
+                    status = 'planned'
                 if (
                     fault == 'cli-file-available'
                     and group == 'crystal'
@@ -92,8 +116,12 @@ def build(fault=None):
                     label = {
                         'absent': 'Partial',
                         'generic': 'Partial: missing work',
+                        'generic-cannot': 'Partial: cannot use it yet',
                         'specific': 'Partial: missing magnetic moment import',
                         'specific-drops': 'Partial: file import drops magnetic moments',
+                        'specific-no': 'Partial: no Cores for fitting setting',
+                        'specific-but-not': 'Partial: a fit can be undone but not redone',
+                        'specific-cannot': 'Partial: a project cannot use surface roughness yet',
                     }[explanation]
                     content.append(cell('partial', label))
                 else:

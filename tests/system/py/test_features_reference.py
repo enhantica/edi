@@ -19,17 +19,11 @@ PAGE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(PAGE)
 INTERFACES = {'application', 'python', 'cli'}
 REQUIRED = {
-    'crystal': {'file', 'cod', 'collection', 'manual', 'project'},
-    'magnetic': {'file', 'manual'},
-    'experiments': {
-        'full_file',
-        'full_web',
-        'measured_file',
-        'measured_web',
-        'datasets',
-        'manual',
-        'project',
-    },
+    'crystal': {'file', 'cod', 'collection', 'web', 'manual', 'project'},
+    'magnetic': {'file', 'collection', 'manual', 'project'},
+    'experiments': {'file', 'collection', 'web', 'manual', 'project'},
+    'measured': {'text_file', 'gsas_file', 'nexus_file', 'collection', 'web'},
+    'datasets': {'separate_experiments', 'scan', 'nexus_scan', 'one_experiment', 'separate_cell'},
 }
 
 
@@ -42,7 +36,8 @@ def definition_rows(page):
 def check_definitions(page):
     rows = definition_rows(page)
     assert {row['part'] for _, row in rows} == set(REQUIRED), (
-        'Definition tables must cover crystal structures, magnetic structures and experiments'
+        'Definitions must cover crystal and magnetic structures, experiments, '
+        'measured data and several datasets'
     )
     for group, required in REQUIRED.items():
         selected = [(table, row) for table, row in rows if row['part'] == group]
@@ -59,19 +54,33 @@ def check_definitions(page):
 
 
 def check_magnetic(page):
-    rows = [row for _, row in definition_rows(page) if row['part'] == 'magnetic']
+    rows = [(table, row) for table, row in definition_rows(page) if row['part'] == 'magnetic']
     assert rows, 'The definition table must contain its magnetic-structure part'
-    assert not any(PAGE.way(row['label'], 'magnetic') == 'cod' for row in rows), (
+    assert not any(PAGE.way(row['label'], 'magnetic') == 'cod' for _, row in rows), (
         'Magnetic structure definitions must have no COD entry'
     )
-    manual = [row for row in rows if PAGE.way(row['label'], 'magnetic') == 'manual']
-    assert manual, 'Magnetic manual creation must be explicitly listed as planned work'
-    planned = page['legend'].get('planned')
-    assert planned, 'The status legend must identify the planned-work mark'
-    for row in manual:
-        assert len(row['cells']) == len(INTERFACES) and all(
-            planned['mark'] in PAGE.marks(cell) for cell in row['cells']
-        ), 'Magnetic manual creation must be marked planned in every interface'
+    manual = [
+        (table, row) for table, row in rows if PAGE.way(row['label'], 'magnetic') == 'manual'
+    ]
+    assert len(manual) == 1, 'There must be one explicit magnetic manual creation row'
+    table, row = manual[0]
+    assert len(row['cells']) == len(table['columns']) == len(INTERFACES)
+    assert set(table['columns']) == INTERFACES
+    for interface, cell in zip(table['columns'], row['cells'], strict=True):
+        expect_status(
+            page,
+            cell,
+            'unavailable' if interface == 'cli' else 'available',
+            f'Magnetic manual creation in {interface}',
+        )
+
+
+def expect_status(page, cell, status, description):
+    legend = page['legend']
+    assert status in legend, 'The rendered legend must identify ' + status
+    status_marks = {entry['mark'] for entry in legend.values()}
+    actual = [mark for mark in PAGE.marks(cell) if mark in status_marks]
+    assert actual == [legend[status]['mark']], description + ' must be marked ' + status
 
 
 def check_partial_cells(page):
@@ -86,7 +95,7 @@ def check_partial_cells(page):
                 assert re.search(
                     r'\b(missing|unfinished|pending|planned|todo|only|without|lacks?|'
                     r'not yet|not implemented|not available|not supported|does not|limited to|'
-                    r'drops?|omits?|loses?|lost)\b',
+                    r'drops?|omits?|loses?|lost|cannot|no|but not|not in)\b',
                     label,
                     re.IGNORECASE,
                 ), 'Every partial cell must label the missing work: ' + row['label']
@@ -117,6 +126,15 @@ def check_partial_cells(page):
                     'omits',
                     'loses',
                     'lost',
+                    'cannot',
+                    'no',
+                    'but',
+                    'in',
+                    'the',
+                    'is',
+                    'a',
+                    'it',
+                    'use',
                 }
                 assert detail, 'A partial cell must name specific unfinished work'
 
@@ -132,12 +150,6 @@ def check_legend(page):
 def check_cli_cells(page):
     rows = definition_rows(page)
     assert rows, 'The CLI definition check requires the actual ways-of-defining tables'
-    available, planned, unavailable = [
-        page['legend'].get(name) for name in ('available', 'planned', 'unavailable')
-    ]
-    assert available and planned and unavailable, (
-        'CLI table checks require the rendered status legend'
-    )
     for table, row in rows:
         assert table['columns'].count('cli') == 1, (
             'Every definition table must identify exactly one CLI column'
@@ -145,16 +157,14 @@ def check_cli_cells(page):
         cell = row['cells'][table['columns'].index('cli')]
         route = PAGE.way(row['label'], row['part'])
         expected = (
-            available
+            'available'
             if route == 'project'
-            else planned
-            if route == 'manual' and row['part'] == 'magnetic'
-            else unavailable
+            else 'planned'
+            if (route == 'manual' and row['part'] in {'crystal', 'experiments'})
+            or route == 'separate_cell'
+            else 'unavailable'
         )
-        assert expected['mark'] in PAGE.marks(cell), (
-            'CLI definitions must offer saved projects only and plan magnetic manual creation: '
-            + row['label']
-        )
+        expect_status(page, cell, expected, 'CLI definition route ' + row['label'])
 
 
 @pytest.fixture(scope='module')
@@ -167,11 +177,11 @@ def features():
     return PAGE.observe(source.decode('utf-8'))
 
 
-def test_definition_tables_cover_three_parts_and_every_interface(features):
+def test_definition_tables_cover_five_parts_and_every_interface(features):
     check_definitions(features)
 
 
-def test_magnetic_manual_creation_is_planned_and_cod_is_absent(features):
+def test_magnetic_manual_creation_matches_interfaces_and_cod_is_absent(features):
     check_magnetic(features)
 
 
@@ -179,20 +189,61 @@ def test_partial_cells_in_every_table_name_missing_work(features):
     check_partial_cells(features)
 
 
-@pytest.mark.parametrize('interface', [0, 1], ids=['application', 'python'])
-@pytest.mark.parametrize('explanation', ['absent', 'generic', 'specific', 'specific-drops'])
-def test_definition_partial_explanations_reach_the_same_checker(interface, explanation):
+@pytest.fixture(scope='module')
+def authored_features():
     spec = importlib.util.spec_from_file_location(
         'features_authored_control', ROOT / 'tests/fixtures/features_reference/build.py'
     )
     control = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(control)
-    page = PAGE.observe(control.build(f'definition-partial-{interface}-{explanation}'))
+    return control.build
+
+
+@pytest.mark.parametrize('interface', [0, 1], ids=['application', 'python'])
+@pytest.mark.parametrize(
+    'explanation',
+    [
+        'absent',
+        'generic',
+        'generic-cannot',
+        'specific',
+        'specific-drops',
+        'specific-no',
+        'specific-but-not',
+        'specific-cannot',
+    ],
+)
+def test_definition_partial_explanations_reach_the_same_checker(
+    authored_features, interface, explanation
+):
+    page = PAGE.observe(authored_features(f'definition-partial-{interface}-{explanation}'))
     if explanation.startswith('specific'):
         check_partial_cells(page)
     else:
         with pytest.raises(AssertionError, match='partial cell'):
             check_partial_cells(page)
+
+
+@pytest.mark.parametrize(
+    ('check', 'fault'),
+    [
+        (check_definitions, 'missing-measured'),
+        (check_definitions, 'missing-datasets'),
+        (check_definitions, 'duplicate-interface'),
+        (check_magnetic, 'manual-0'),
+        (check_magnetic, 'manual-1'),
+        (check_magnetic, 'manual-2'),
+        (check_magnetic, 'magnetic-cod'),
+        (check_cli_cells, 'cli-file-available'),
+        (check_cli_cells, 'manual-2'),
+    ],
+)
+def test_definition_control_rejects_missing_routes_and_wrong_statuses(
+    authored_features, check, fault
+):
+    check(PAGE.observe(authored_features()))
+    with pytest.raises(AssertionError):
+        check(PAGE.observe(authored_features(fault)))
 
 
 def test_partial_legend_does_not_describe_prepared_projects(features):
