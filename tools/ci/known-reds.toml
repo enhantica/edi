@@ -510,15 +510,6 @@ error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:806"
 issue = "529"
 
 [[test]]
-nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_save_matches_the_labelled_pre_move_regression_pin[repo:docs/user/cli/pd-neut-cwl_lab6-echidna_fcj-asymmetry/project]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The frozen copies of the example files are older than the examples, and quotes are written only where CIF needs them."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:120"
-issue = "529"
-
-[[test]]
 nodeid = "tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[app-pd-neut-cwl_lbco_simulation]"
 platforms = ["Linux"]
 owner = "slot B"
@@ -552,33 +543,6 @@ owner = "slot B"
 reason = "The test's complete control tree has 24 cases while dev's catalogue lists 31; seven cases dev added from 2026-12-01 to 2026-12-12 are not cases there. The real tree passes (31 cases, 0 problems); dev's full runs have not reached their system tests since 2026-12-10."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_case_record_escapes.py:44"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_save_matches_the_labelled_pre_move_regression_pin[repo:docs/user/cli/pd-neut-cwl_pbso4_beba-asymmetry/project]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The frozen copies of the example files are older than the examples, and quotes are written only where CIF needs them."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:120"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_save_matches_the_labelled_pre_move_regression_pin[repo:docs/user/cli/pd-neut-tof_diamond-dream_basic/project]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The frozen copies of the example files are older than the examples, and quotes are written only where CIF needs them."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:120"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_save_matches_the_labelled_pre_move_regression_pin[repo:docs/user/cli/pd-neut-tof_fe_pseudo-voigt/project]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The frozen copies of the example files are older than the examples, and quotes are written only where CIF needs them."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:120"
 issue = "529"
 
 [[test]]

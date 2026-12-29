@@ -438,11 +438,15 @@ def check_saved(live_input, old_saved, new_saved):
                     'Added experiment descriptors must save exactly their supplied scalar values'
                 )
                 for key in added:
-                    line = (key + ' "' + after_fields[key] + '"\n').encode()
+                    scalar = after_fields[key]
+                    if gemmi.cif.quote(scalar) != scalar:
+                        scalar = f'"{scalar}"'
+                    line = f'{key} {scalar}\n'.encode()
                     assert actual.count(line) == 1, (
                         'Each added experiment descriptor must have one canonical saved line'
                     )
-                    actual = actual.replace(line, b'', 1)
+                    if line not in old_data.splitlines(keepends=True):
+                        actual = actual.replace(line, b'', 1)
             if name.startswith('experiments/') and name.endswith('.edi'):
                 expected_descriptors = records(
                     wish_banks.read_source(live_input / name, root=ROOT), EXPERIMENT_DESCRIPTORS
