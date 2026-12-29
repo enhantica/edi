@@ -13692,6 +13692,79 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(refused.count(), 1, 60000);
         QVERIFY(refused.at(0).at(0).toString().contains(QStringLiteral("changed while its figures were taken")));
     }
+
+    // Results of a series changed on disk refuse the save once and are read again: the report is made again with them,
+    // though the file kept its length and only another dataset was chosen since. A PDF is written.
+    void changedSeriesResultsReachTheReport_data() {
+        QTest::addColumn<bool>("banks");
+        QTest::newRow("results.csv") << false;
+        QTest::newRow("results_experiments.csv") << true;
+    }
+    void changedSeriesResultsReachTheReport() {
+        QFETCH(bool, banks);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString place = root.filePath(QStringLiteral("series"));
+        std::filesystem::copy(EDI_SOURCE_DIR "/tests/fixtures/report_evolution/project", place.toStdString(),
+                              std::filesystem::copy_options::recursive);
+        ProjectViewModel model(edi::load_project(place.toStdString()), nullptr);
+        ReportViewModel* report = model.report();
+        report->setActive(true);
+        const auto rests = [&model] {
+            return model.readyForEdit() && !model.calculating() && model.structure_text_pending_.empty();
+        };
+        const auto figures = [report] {
+            QImage figure(4, 4, QImage::Format_ARGB32);
+            figure.fill(Qt::white);
+            report->setFigure(QStringLiteral("evolution-0"), figure);
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(model.saved_files_.has_value() && rests(), 60000);
+        report->setWritesPdf(true);
+        QTRY_VERIFY_WITH_TIMEOUT(rests(), 60000);
+        QVERIFY(report->writesHtml() && report->writesPdf());
+        QSignalSpy refused(report, &ReportViewModel::saveFailed);
+        QSignalSpy saved(report, &ReportViewModel::saved);
+        report->prepareSave();
+        figures();
+        report->saveReport(QStringLiteral("sans-serif"));
+        QVERIFY2(refused.isEmpty(), refused.isEmpty() ? "" : qPrintable(refused.at(0).at(0).toString()));
+        QCOMPARE(saved.count(), 1);
+        const QString html = place + QStringLiteral("/reports/relations.html");
+        QVERIFY(bytes(place + QStringLiteral("/reports/relations.pdf")).startsWith("%PDF"));
+        QVERIFY(bytes(html).contains("4.55925") && !bytes(html).contains("4.65925"));
+
+        const QString results = place + QStringLiteral("/analysis/results.csv");
+        if (banks) {
+            QVERIFY(write(place + QStringLiteral("/analysis/results_experiments.csv"), "point,experiment,file_path\n"));
+        } else {
+            const QByteArray before = bytes(results);
+            QByteArray after = before;
+            after.replace("4.55925", "4.65925");
+            QCOMPARE(after.size(), before.size());
+            QVERIFY(after != before && write(results, after));
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(rests(), 60000);
+        report->prepareSave();
+        figures();
+        report->saveReport(QStringLiteral("sans-serif"));
+        QCOMPARE(refused.count(), 1);
+        QVERIFY2(refused.at(0).at(0).toString().contains(QStringLiteral("changed on disk")), qPrintable(refused.at(0).at(0).toString()));
+        // The figures taken before the results were read again show the old report.
+        report->saveReport(QStringLiteral("sans-serif"));
+        QCOMPARE(refused.count(), 2);
+        QVERIFY2(refused.at(1).at(0).toString().contains(QStringLiteral("changed while its figures were taken")), qPrintable(refused.at(1).at(0).toString()));
+
+        model.saved_files_.reset();
+        QVERIFY(model.viewDataset(model.currentExperimentIndex() == 0 ? 1 : 0));
+        QTRY_VERIFY_WITH_TIMEOUT(model.saved_files_.has_value() && rests(), 60000);
+        report->prepareSave();
+        figures();
+        report->saveReport(QStringLiteral("sans-serif"));
+        QVERIFY2(refused.count() == 2, qPrintable(refused.last().at(0).toString()));
+        QCOMPARE(saved.count(), 2);
+        QCOMPARE(bytes(html).contains("4.65925"), !banks);
+        QVERIFY(bytes(place + QStringLiteral("/reports/relations.pdf")).startsWith("%PDF"));
+    }
 };
 
 }  // namespace edi_app

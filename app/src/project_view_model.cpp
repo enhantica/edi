@@ -11681,6 +11681,8 @@ void ProjectViewModel::reloadScanResults() {
         if (retired_) return;
     }
     showScanResults();
+    if (retired_) return;
+    report_->refresh();  // whichever file of the set changed, and whatever its length
 }
 
 void ProjectViewModel::showScanResults() {
