@@ -19388,7 +19388,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
 expires = 2027-01-15
-error = "tests/unit/app/tst_report_settings.qml(430) () 'The run count is a read-only line with a Preferences link' returned FALSE. ()"
+error = "tests/unit/app/tst_report_settings.qml(457) () 'The run count is a read-only line with a Preferences link' returned FALSE. ()"
 issue = "507"
 
 [[test]]
@@ -19397,7 +19397,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
 expires = 2027-01-15
-error = "tests/unit/app/tst_report_settings.qml(588) (experiment) 'Each chart keeps its actionable y-axis selector after Settings duplication is removed' returned FALSE. ()"
+error = "tests/unit/app/tst_report_settings.qml(615) (experiment) 'Each chart keeps its actionable y-axis selector after Settings duplication is removed' returned FALSE. ()"
 issue = "507"
 
 [[test]]
@@ -19415,7 +19415,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
 expires = 2027-01-15
-error = "tests/unit/app/tst_report_settings.qml(361) (structure) Structure Settings contains both moved view groups in order"
+error = "tests/unit/app/tst_report_settings.qml(388) (structure) Structure Settings contains both moved view groups in order"
 issue = "507"
 
 [[test]]
@@ -19451,7 +19451,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
 expires = 2027-01-15
-error = "tests/unit/app/tst_report_settings.qml(741) () 'After Session.openProject returns for C, QSettings Projects/recent contains C B A in <path>"
+error = "tests/unit/app/tst_report_settings.qml(768) () 'After Session.openProject returns for C, QSettings Projects/recent contains C B A in <path>"
 issue = "507"
 
 [[test]]
@@ -19460,7 +19460,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
 expires = 2027-01-15
-error = "tests/unit/app/tst_report_settings.qml(616) () 'The open Project group materializes its real Create button' returned FALSE. ()"
+error = "tests/unit/app/tst_report_settings.qml(643) () 'The open Project group materializes its real Create button' returned FALSE. ()"
 issue = "507"
 
 [[test]]
@@ -19469,7 +19469,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
 expires = 2027-01-15
-error = "tests/unit/app/tst_report_settings.qml(544) (experiment) 'The chart retains its visible y-axis type selector on each pattern page' returned FALSE. ()"
+error = "tests/unit/app/tst_report_settings.qml(571) (experiment) 'The chart retains its visible y-axis type selector on each pattern page' returned FALSE. ()"
 issue = "507"
 
 [[test]]
