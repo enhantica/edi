@@ -806,13 +806,13 @@ jobs:
     needs: [pin, preview-version, installers]
     if: needs.pin.outputs.notarise_app == '1'
     runs-on: macos-15
-    timeout-minutes: 5
+    timeout-minutes: 38  # its steps' limits and a slow start
     permissions:
       contents: read
       actions: read
     steps:
       - uses: actions/checkout@v5
-        timeout-minutes: 2
+        timeout-minutes: 5
         with:
           persist-credentials: false
       - name: Download the qualified macOS repository
@@ -822,7 +822,7 @@ jobs:
           name: installer-components-macOS-${{ github.run_attempt }}
           path: macos-test-build-components
       - name: Verify the quarantined app's signature and notarisation
-        timeout-minutes: 22
+        timeout-minutes: 24  # the script's own limits add up to 23.3
         env:
           VERSION: ${{ needs.preview-version.outputs.version }}
         shell: bash
@@ -971,7 +971,7 @@ jobs:
       # The download host serves the new test build's indexes and feed once edi-download rebuilds it.
       - name: Rebuild the download site
         continue-on-error: true
-        timeout-minutes: 2
+        timeout-minutes: 5
         env:
           GH_TOKEN: ${{ secrets.TEST_BUILD_DOWNLOAD_TOKEN }}
         run: gh workflow run publish.yml --repo enhantica/edi-download --ref main
@@ -980,16 +980,16 @@ jobs:
     name: Wait for the published testing feed
     needs: publish-installers
     runs-on: ubuntu-24.04
-    timeout-minutes: 23  # waits for the published feed, up to 21 minutes
+    timeout-minutes: 30  # waits for the published feed, up to 22 minutes
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v5
-        timeout-minutes: 2
+        timeout-minutes: 5
         with:
           persist-credentials: false
       - name: Wait for the public feed and macOS repository to offer this build
-        timeout-minutes: 21
+        timeout-minutes: 22
         env:
           VERSION: ${{ needs.publish-installers.outputs.version }}
         shell: bash
@@ -1002,16 +1002,16 @@ jobs:
       ${{ !cancelled() && ((github.event_name == 'workflow_dispatch' && inputs.verify_published_preview != '')
       || (needs.publish-installers.result == 'success' && needs.wait-for-test-feed.result == 'success')) }}
     runs-on: macos-15
-    timeout-minutes: 5
+    timeout-minutes: 35  # its steps' limits and a slow start
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v5
-        timeout-minutes: 2
+        timeout-minutes: 5
         with:
           persist-credentials: false
       - name: Install 26.18, select testing, update and launch
-        timeout-minutes: 25
+        timeout-minutes: 25  # the script's own limits add up to 24.8
         env:
           VERSION: ${{ inputs.verify_published_preview || needs.publish-installers.outputs.version }}
         shell: bash

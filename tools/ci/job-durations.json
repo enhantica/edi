@@ -48,8 +48,6 @@
     "focused-replay.yml/replay": {"minutes": 14.87, "run": 47999637283, "job": 147251346542},
     "installers.yml/draft-preview-release": {"minutes": 7.73, "run": 49563868927, "job": 152670405844},
     "installers.yml/installers": {"minutes": 83.65, "run": 49723412417, "job": 153227110101},
-    "installers.yml/macos-test-build-assessment": {"minutes": 1.25, "run": 48962234730, "job": 150607263410},
-    "installers.yml/macos-test-build-round-trip": {"minutes": 1.55, "run": 48962234730, "job": 150609128859},
     "installers.yml/pin": {"minutes": 0.33, "run": 49472177686, "job": 152294977935},
     "installers.yml/preview-version": {"minutes": 0.5, "run": 48951535322, "job": 150559702771},
     "installers.yml/qualify-release": {"minutes": 0.38, "run": 49491405285, "job": 152387031767},
@@ -70,7 +68,9 @@
     "crysta-pin.yml/prune-caches": {"limit": 5, "why": "not measured yet; the same script takes 0.3 minutes in ci.yml"},
     "crysta-pin.yml/pin": {"limit": 250, "why": "waits up to four hours while another run tests the same crysta commit"},
     "crysta.yml/edi-verification": {"limit": 237, "why": "waits up to 160 minutes for the Linux SDK; its longest work took 45.6 minutes"},
-    "installers.yml/wait-for-test-feed": {"limit": 23, "why": "waits for the published feed, up to 21 minutes"}
+    "installers.yml/macos-test-build-assessment": {"limit": 38, "why": "waits for the download of 26.18 and for Apple's check, up to 24 minutes; its longest run took 1.25 minutes"},
+    "installers.yml/macos-test-build-round-trip": {"limit": 35, "why": "waits for the public downloads and for Apple's check, up to 25 minutes; its longest run took 1.55 minutes"},
+    "installers.yml/wait-for-test-feed": {"limit": 30, "why": "waits for the published feed, up to 22 minutes"}
   },
   "unmeasured": {
     "ci.yml/builders": {"limit": 120, "why": "for now; 30 is the rule. A browser app takes over an hour with two compilers, and with four the machine was shut down. The first full run whose parts all end gives the times, and the limit goes back to 30"},
