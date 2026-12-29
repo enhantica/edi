@@ -403,14 +403,18 @@ TestCase {
                     index = i;
             verify(index >= 0, "The exact downloaded ZIP appears in Recent projects");
             const name = "recentProjects.path." + index;
+            let row;
             tryVerify(() => {
-                const row = Ui.find(Ui.page(app), name, true);
-                if (!row)
+                const table = Ui.find(Ui.page(app), "recentProjects.list", true);
+                if (!table || index >= table.count)
                     return false;
-                Ui.scrollIntoView(row);
-                return Ui.clickPoint(row) !== null;
-            }, 4000, "The downloaded Recent project row clears the sidebar viewport before input");
-            clickControl(name);
+                table.positionViewAtIndex(index, ListView.Contain);
+                table.forceLayout();
+                row = table.itemAtIndex(index);
+                const label = row && findChild(row, name);
+                return label && label.visible && row.path === SettingsProof.localPath(input);
+            }, 4000, "The Recent projects list materializes the row for the downloaded ZIP");
+            Ui.clickDrawn(test, app, row);
         }
         tryVerify(() => Session.hasProject && Session.project.name === expected.name, 4000, "The real control finishes loading the name recorded in the downloaded ZIP");
         tryCompare(Session.project, "calculating", false, 15000, "The downloaded project's own calculation settles after opening");
