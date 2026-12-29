@@ -95,8 +95,8 @@ GsasMeasuredSession {
                         "Opening the calibration list makes no whole-project copy per preview");
                 const first = fields[0];
                 const last = fields[fields.length - 1];
-                verify(Ui.exposed(first) && !Ui.exposed(last),
-                       "The large form starts at the first field with its last field beyond the viewport");
+                tryVerify(() => Ui.exposed(first) && !Ui.exposed(last), 3000,
+                          "The laid-out form starts at the first field with its last field beyond the viewport");
 
                 const beforeFirstEdit = drafts;
                 changeVisibleField(first, sources[0].difc);
