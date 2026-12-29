@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <utility>
 
+#include "edi/online_link.hpp"
 #include "edi/safe_names.hpp"
 #include "json.hpp"
 
@@ -42,26 +43,6 @@ std::string joined(const std::vector<std::string>& parts, std::size_t from) {
 
 std::string without_query(const std::string& address) {
     return address.substr(0, address.find_first_of("?#"));
-}
-
-int hex_value(char c) {
-    if (c >= '0' && c <= '9') return c - '0';
-    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-    return -1;
-}
-
-std::string percent_decoded(const std::string& text) {
-    std::string out;
-    for (std::size_t i = 0; i < text.size(); ++i) {
-        if (text[i] == '%' && i + 2 < text.size() && hex_value(text[i + 1]) >= 0 && hex_value(text[i + 2]) >= 0) {
-            out += static_cast<char>(hex_value(text[i + 1]) * 16 + hex_value(text[i + 2]));
-            i += 2;
-        } else {
-            out += text[i];
-        }
-    }
-    return out;
 }
 
 std::string folder_base(const std::string& address) {

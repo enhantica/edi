@@ -4900,39 +4900,48 @@ private slots:
         return QString::fromStdString((copy / "project").string());
     }
 
-    // A fitted scan is saved whatever its files are called, and its start dataset keeps its correlations. The table of
-    // correlations takes ASCII names only, so another name is left out of it and known from the scan when it is read.
+    // A fitted scan is saved whatever its files are called, and its start dataset keeps its correlations under its name:
+    // after a fit of the scan and after one of that dataset alone, and when a file that sorts before it is added later.
     void aFittedScanIsSavedWhateverItsFilesAreCalled_data() {
         QTest::addColumn<QString>("name");
         QTest::addColumn<bool>("declared");
-        QTest::addColumn<bool>("named");
-        QTest::newRow("plain") << QStringLiteral("run %1.dat") << true << true;
-        QTest::newRow("brackets") << QStringLiteral("run [a] {%1} #.dat") << true << true;
-        QTest::newRow("accent") << QStringLiteral("mesur\u00e9 %1.dat") << true << false;
-        QTest::newRow("Greek") << QStringLiteral("\u03b8-2\u03b8_%1.dat") << true << false;
-        QTest::newRow("accent, no start dataset declared") << QStringLiteral("mesur\u00e9 %1.dat") << false << false;
+        QTest::addColumn<bool>("alone");
+        QTest::addColumn<bool>("plain");
+        const QString accent = QStringLiteral("mesur\u00e9 %1.dat");
+        QTest::newRow("plain") << QStringLiteral("run %1.dat") << true << false << true;
+        QTest::newRow("brackets") << QStringLiteral("run [a] {%1} #.dat") << true << false << true;
+        QTest::newRow("looks encoded") << QStringLiteral("UTF-8''run%2F %1.dat") << true << false << true;
+        QTest::newRow("Greek") << QStringLiteral("\u03b8-2\u03b8_%1.dat") << true << false << false;
+        QTest::newRow("accent") << accent << true << false << false;
+        QTest::newRow("accent, no start dataset declared") << accent << false << false << false;
+        QTest::newRow("accent, fitted alone") << accent << true << true << false;
+        QTest::newRow("accent, no start dataset declared, fitted alone") << accent << false << true << false;
     }
     void aFittedScanIsSavedWhateverItsFilesAreCalled() {
         QFETCH(QString, name);
         QFETCH(bool, declared);
-        QFETCH(bool, named);
+        QFETCH(bool, alone);
+        QFETCH(bool, plain);
         QTemporaryDir root;
         QVERIFY(root.isValid());
         const QString place = copiedScan(root);
         const QDir data(place + QStringLiteral("/experiments/d20_scan"));
         const QStringList files = data.entryList(QDir::Files, QDir::Name);
         QCOMPARE(files.size(), 3);
-        for (int i = 0; i < 3; ++i) QVERIFY(QFile::rename(data.filePath(files.at(i)), data.filePath(name.arg(i + 1))));
-        const std::string start = data.entryList(QDir::Files, QDir::Name).at(declared ? 1 : 0).toStdString();
+        for (int i = 0; i < 3; ++i) {
+            QString next = name;
+            QVERIFY(QFile::rename(data.filePath(files.at(i)), data.filePath(next.replace(QStringLiteral("%1"), QString::number(i + 1)))));
+        }
+        edi::Project scan = edi::load_project(place.toStdString());
+        const std::string start = edi::scan_datasets(scan).files.at(declared ? 1 : 0);
         if (declared) {
-            edi::Project scan = edi::load_project(place.toStdString());
             edi::set_scan_template_file(scan, start);
             edi::save_project(scan, place.toStdString());
         }
         using Pairs = std::vector<std::tuple<std::string, std::string, std::string, double>>;
-        const auto pairs = [](const edi::Project& project) {
+        const auto pairs = [](const ProjectViewModel* project) {
             Pairs all;
-            for (const auto& row : project.fit_result.correlations)
+            for (const auto& row : project->project().fit_result.correlations)
                 all.emplace_back(row->file_path.value(), row->parameter_unique_name_i.value(), row->parameter_unique_name_j.value(),
                                  row->correlation.get());
             return all;
@@ -4944,18 +4953,29 @@ private slots:
             QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
             ProjectViewModel* project = session.project();
             const auto settled = [&] {
-                return !project->fit()->running() && !project->calculating() && project->readyForEdit();
+                return !project->fit()->running() && !project->calculating() && project->readyForEdit() && !project->editUndecided();
             };
             QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
             if (project->fit()->canReset()) project->fit()->reset();
             QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+            if (alone) project->analysis()->setFittingMode(QStringLiteral("single"));
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+            QVERIFY(pairs(project).empty());
             project->fit()->start();
             QTRY_VERIFY_WITH_TIMEOUT(settled(), 240000);
-            QVERIFY(!project->project().fit_result.correlations.empty());
+            fitted = pairs(project);
+            QVERIFY(!fitted.empty());
+            QVERIFY(std::ranges::all_of(fitted, [&start](const auto& pair) { return std::get<0>(pair) == start; }));
+            if (alone) {
+                project->undo();
+                QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+                QVERIFY(pairs(project).empty());
+                project->redo();
+                QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+                QVERIFY(pairs(project) == fitted);
+            }
             QVERIFY2(session.save(), qPrintable(session.lastError()));
             QTRY_VERIFY_WITH_TIMEOUT(settled() && !project->modified(), 60000);
-            fitted = pairs(project->project());
-            QCOMPARE(std::get<0>(fitted.front()), start);
             for (const QString& to : {copied, archive}) {
                 QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(to), to == archive, true), qPrintable(session.lastError()));
                 QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
@@ -4963,15 +4983,16 @@ private slots:
         }
         QFile analysis(place + QStringLiteral("/analysis/analysis.edi"));
         QVERIFY(analysis.open(QIODevice::ReadOnly));
-        const QByteArray text = analysis.readAll();
-        QVERIFY(text.contains("_fit_parameter_correlation.correlation"));
-        QCOMPARE(text.contains("_fit_parameter_correlation.file_path"), named);
+        QCOMPARE(analysis.readAll().contains("_fit_parameter_correlation.file_path"), plain);
+        QVERIFY(QFile::copy(data.filePath(QString::fromStdString(start)), data.filePath(QStringLiteral("A 0.dat"))));
         for (const QString& saved : {place, copied, archive}) {
             Session session(nullptr);
             QVERIFY2(session.openProject(QUrl::fromLocalFile(saved)), qPrintable(session.lastError()));
             QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 60000);
+            if (saved == place)
+                QCOMPARE(edi::scan_datasets(session.project()->project()).files.front(), std::string("A 0.dat"));
             // The file holds each coefficient to two digits, three near 1.
-            const Pairs read = pairs(session.project()->project());
+            const Pairs read = pairs(session.project());
             QCOMPARE(read.size(), fitted.size());
             for (std::size_t i = 0; i < read.size(); ++i) {
                 const auto& [file, first, second, value] = read[i];

@@ -5818,9 +5818,18 @@ bool correlation_file_written(const std::string& file) {
     return crysta::is_representable_id(file) && (crysta::bare_is_legal(file) || crysta::quoted_spelling(file, "\"'").has_value());
 }
 
-bool unnamed_pairs_are_the_scans(const Project& project) {
-    const FitResultRecord& record = project.fit_result;
-    return project.sequential_fit.declared() && !record.of_own_values() && record.scope != "unknown";
+namespace {
+constexpr std::string_view kEncodedName = "UTF-8''";
+}
+
+std::string correlation_id_with_file(const std::string& file, const std::string& id) {
+    return std::string(kEncodedName) + online::percent_encoded(file) + '/' + id;
+}
+
+std::optional<std::pair<std::string, std::string>> correlation_file_of_id(const std::string& id) {
+    const std::size_t end = id.find('/');  // encoded in a name, so the first one ends it
+    if (!id.starts_with(kEncodedName) || end == std::string::npos) return std::nullopt;
+    return std::pair(online::percent_decoded(id.substr(kEncodedName.size(), end - kEncodedName.size())), id.substr(end + 1));
 }
 
 std::string effective_scan_template_file(const Project& scan) {
@@ -10526,16 +10535,16 @@ void with_saved_project(const Project& model, const std::function<void(crysta::P
         rows.reserve(from.correlations.size());
         std::optional<std::string> start;  // the start dataset, asked for when a name needs it
         for (const auto& row : from.correlations) {
-            std::string file = row->file_path.value();
-            if (!correlation_file_written(file)) {
-                // Only the start dataset's pairs are saved, so its name says nothing the scan's record does not. Beside
-                // a fit of the project's own values an unnamed pair would be that fit's: left out.
-                if (from.of_own_values()) continue;
+            std::string file = row->file_path.value(), id = row->id.value();
+            if (!file.empty() && !correlation_file_written(file)) {
+                // Of the files' pairs crysta writes the start dataset's only, told by the name it is not given here.
                 if (!start) start = effective_scan_template_file(model);
-                if (file == *start) file.clear();
+                if (file != *start) continue;
+                id = correlation_id_with_file(file, id);
+                file.clear();
             }
             crysta::FitParameterCorrelation& copy = rows.emplace_back();
-            copy.id = row->id.value();
+            copy.id = std::move(id);
             copy.source_kind = row->source_kind.value();
             copy.parameter_unique_name_i = row->parameter_unique_name_i.value();
             copy.parameter_unique_name_j = row->parameter_unique_name_j.value();

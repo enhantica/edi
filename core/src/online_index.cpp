@@ -135,20 +135,6 @@ std::string count_text(double count) {
     return out.str();
 }
 
-std::string percent_encoded(const std::string& text) {
-    std::string out;
-    for (const char ch : text) {
-        const auto c = static_cast<unsigned char>(ch);
-        if (std::isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') out += static_cast<char>(c);
-        else {
-            char hex[4];
-            std::snprintf(hex, sizeof hex, "%%%02X", c);
-            out += hex;
-        }
-    }
-    return out;
-}
-
 // An element list as typed: commas or semicolons stand for spaces.
 std::string element_words(const std::string& text) {
     std::string symbols;

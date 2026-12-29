@@ -7492,9 +7492,6 @@ static void read_fit_parameter_state(const Block& block, const std::string& wher
     // a coefficient outside [-1, 1] fails closed.
     if (const auto correlations = block.rows_with("_fit_parameter_correlation.id", where, true)) {
         const bool per_file = correlations->column("_fit_parameter_correlation.file_path") >= 0;
-        // Pairs without a file are the start dataset's, whose name the table could not hold (correlation_file_written).
-        // One the project does not declare is known once its scan can be listed (load_project_folder).
-        const std::string start = unnamed_pairs_are_the_scans(project) ? project.sequential_fit.template_file : std::string();
         std::vector<ItemVec<FitParameterCorrelation>::Ptr> rows;
         rows.reserve(correlations->rows.size());
         for (const auto& row : correlations->rows) {
@@ -7517,7 +7514,12 @@ static void read_fit_parameter_state(const Block& block, const std::string& wher
             if (per_file) {
                 pair->file_path = loop_cell(*correlations, row, "_fit_parameter_correlation.file_path", where);
             }
-            if (pair->file_path.value().empty()) pair->file_path = start;
+            if (pair->file_path.value().empty()) {
+                if (const auto named = correlation_file_of_id(pair->id.value())) {
+                    pair->file_path = named->first;
+                    pair->id = named->second;
+                }
+            }
             rows.push_back(std::move(pair));
         }
         project.fit_result.correlations.assign(std::move(rows));
@@ -7601,21 +7603,6 @@ static void read_fit_parameter_state(const Block& block, const std::string& wher
         }
         seed_positional_start_companions(project, tied_rows, where);
     }
-}
-
-// The pairs saved without a file by a scan that declares no start dataset: its first file's, as its values are.
-static void name_unnamed_scan_pairs(Project& project) {
-    const auto unnamed = [](const auto& row) { return row->file_path.value().empty(); };
-    if (!unnamed_pairs_are_the_scans(project) || std::ranges::none_of(project.fit_result.correlations, unnamed)) return;
-    const std::string start = effective_scan_template_file(project);
-    if (start.empty()) return;
-    std::vector<ItemVec<FitParameterCorrelation>::Ptr> rows;
-    rows.reserve(project.fit_result.correlations.size());
-    for (const auto& row : project.fit_result.correlations) {
-        rows.push_back(std::make_shared<FitParameterCorrelation>(*row));
-        if (unnamed(row)) rows.back()->file_path = start;
-    }
-    project.fit_result.correlations.assign(std::move(rows));
 }
 
 // analysis/analysis.edi: the fit's settings, the relations and the last fit's result, onto a project whose structures
@@ -8141,7 +8128,6 @@ static Project load_project_folder(const std::string& directory, const WarningSi
         const bool open_without = prepared != nullptr && !missing_scan_folder(prepared->live).empty();
         check_scan_template_file(project, project.sequential_fit.template_file, !whole || open_without);
     }
-    name_unnamed_scan_pairs(project);
     warn_values_outside_range(project, structure_source, experiment_source, source, file_warning);
     // The declared and symmetry relations, as crysta reads them: refused when they cannot hold,
     // every parameter marked, a dependent's free flag cleared with a warning (not for the bracket of a

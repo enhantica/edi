@@ -272,4 +272,8 @@ VerifiedView demand_view(const DataLink& link);
 /// Unreachable when every location was unreachable, std::invalid_argument otherwise.
 void demand_member(const DataLink& link, const ListedFile& member, const MemberFetch& fetch);
 
+/// `text` with every byte but ASCII letters, digits and `-_.~` as %XX (RFC 3986), and back.
+std::string percent_encoded(const std::string& text);
+std::string percent_decoded(const std::string& text);
+
 }  // namespace edi::online
