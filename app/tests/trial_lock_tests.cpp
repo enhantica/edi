@@ -722,13 +722,30 @@ private slots:
         QCOMPARE(finished.count(), automatic ? 0 : 1);
         QCOMPARE(showed_results.count(), automatic ? 0 : 1);
         QVERIFY2(!gate->expired, "The test releases the gate before its deadlock guard");
-        QTRY_VERIFY_WITH_TIMEOUT(item("statusBar.fit.outcome") && item("statusBar.fit.outcome")->isVisible(), 10000);
         if (stopping || automatic) {
-            QCOMPARE(item("statusBar.fit.outcome")->property("valueText").toString(), QStringLiteral("Stopped"));
             QVERIFY2(gate->cancelled_before_check, "Stop reached the held worker before it resumed");
+        }
+        if (automatic) {
+            // ADR-0171 §16: Stop gives the project back unchanged, without publishing a new fit result.
+            const auto* results_dialog = view->findChild<QObject*>(QStringLiteral("statusBar.fitResults"));
+            QVERIFY2(results_dialog && !results_dialog->property("visible").toBool(),
+                     "A stopped Auto fit presents no finished result");
+            QCOMPARE(button->property("valueText").toString(), QStringLiteral("Fit"));
+            QVERIFY2(clickable(button) && button->property("clickable").toBool(), "Fit can be pressed again after Auto fit stops");
+            auto* auto_dialog = view->findChild<QObject*>(QStringLiteral("statusBar.fit.autoDialog"));
+            QVERIFY(auto_dialog);
+            click(button);
+            QTRY_VERIFY_WITH_TIMEOUT(auto_dialog->property("opened").toBool(), 10000);
+            QVERIFY(QMetaObject::invokeMethod(auto_dialog, "close"));
+            QTRY_VERIFY_WITH_TIMEOUT(!auto_dialog->property("visible").toBool(), 10000);
         } else {
-            QCOMPARE(gate->checks.load(), 1);
-            QCOMPARE(item("statusBar.fit.outcome")->property("outcome").toString(), fit->outcome());
+            QTRY_VERIFY_WITH_TIMEOUT(item("statusBar.fit.outcome") && item("statusBar.fit.outcome")->isVisible(), 10000);
+            if (stopping) {
+                QCOMPARE(item("statusBar.fit.outcome")->property("valueText").toString(), QStringLiteral("Stopped"));
+            } else {
+                QCOMPARE(gate->checks.load(), 1);
+                QCOMPARE(item("statusBar.fit.outcome")->property("outcome").toString(), fit->outcome());
+            }
         }
 
         const auto held = edi::recorded_fit(project.project());
