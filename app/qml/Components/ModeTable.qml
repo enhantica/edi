@@ -52,6 +52,16 @@ Column {
         sourceModel: group.modes
 
         columnKinds: ["index", "name", "short", "short", group.showsSites ? "short" : 0.001, group.showsSites ? "code" : 0.001, "value"]
+        // Narrowed to the shortest whole form of its amplitudes, it scrolls sideways, so the amplitude, its last column, is
+        // always reached (edi ADR-0103, as Atom sites).
+        scrollsInSidebar: true
+        narrowsFirst: true
+        columnNumbers: ({
+                6: row => {
+                    const item = group.modes.item(row, "amplitudeItem");
+                    return item ? NumberText.shown(item, 5) : NumberText.parameter(Number(group.modes.text(row, "amplitude")), Number(group.modes.text(row, "uncertainty")), 5);
+                }
+            })
         columnTexts: ["", "irrep", "mode", "k", group.showsSites ? "site" : "", group.showsSites ? "wyckoff" : "", ""]
 
         header: EaComponents.ListViewHeader {
