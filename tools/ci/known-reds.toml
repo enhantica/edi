@@ -24075,31 +24075,7 @@ issue = "508"
 expires = 2027-01-15
 
 [[test]]
-nodeid = "tests/unit/app/tst_project_category_tables.qml::ProjectCategoryTables::test_file_categories_and_sidebar_order_follow_sdk_dictionary"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/unit/app/tst_project_category_tables.qml::ProjectCategoryTables::test_text_controls_and_generated_groups_fit_at_minimum"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-
-[[test]]
 nodeid = "tests/unit/app/tst_project_category_tables.qml::ProjectCategoryTables::test_dirty_text_navigation"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/unit/app/tst_project_category_tables.qml::ProjectCategoryTables::test_reference_projects_expose_every_carried_category"
 platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
