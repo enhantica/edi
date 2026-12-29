@@ -455,6 +455,11 @@ struct FitJob::State {
         }
     }
 
+    // Experiments fitted on copies of their own, one of several alone or each alone: a stopped fit of them writes nothing
+    // back (ADR-0081).
+    static bool fits_apart(const Project& project) {
+        return single_fit_index(project).has_value() || fit_kind(project) == "independent";
+    }
     // Owner thread: the fit has ended. The live project takes its result only if nothing it depends on
     // was written since the snapshot; then the fitted parameters and the fitted pattern, together.
     static void finish(const std::shared_ptr<State>& self, Outcome& outcome) {
@@ -484,6 +489,10 @@ struct FitJob::State {
             // The scan's results are the rows on disk; the template is left as it was. It ended as the fit that
             // judges it did, not as its last dataset.
             report.status = report.result->whole().status;
+        } else if (report.result->status == FitStatus::CANCELLED && outcome.fitted && fits_apart(*outcome.fitted)) {
+            const bool current = unchanged_since(self->live, outcome.stamps) && !(inputs_of(self->live) != outcome.inputs);
+            report.status = current ? FitStatus::CANCELLED : FitStatus::SUPERSEDED;
+            report.unwritten = true;
         } else {
             report.status = adopt(self, outcome) ? report.result->status : FitStatus::SUPERSEDED;
             if (report.status != FitStatus::SUPERSEDED) report.widths = outcome.widths;
@@ -504,9 +513,9 @@ struct FitJob::State {
     }
     // Owner thread: a Stop pressed after the last iteration of a single or joint fit and before its result is taken over.
     // The fit ends as one stopped between iterations does: with the values it reached, as a stopped fit's partial result
-    // (ADR-0020), and the results files of the fit before. One of several experiments fitted alone writes nothing back
-    // when it is stopped (ADR-0081).
+    // (ADR-0020), and the results files of the fit before.
     static void finish_unless_stopped(const std::shared_ptr<State>& self, const work::CancelToken& token, Outcome& outcome) {
+        if (!self->open) return;
         if (self->stopped_here(token) && outcome.result && outcome.fitted && outcome.result->status != FitStatus::ERROR &&
             outcome.result->status != FitStatus::CANCELLED) {
             FitResultBase& result = *outcome.result;
@@ -516,16 +525,10 @@ struct FitJob::State {
             result.stopping_value = std::numeric_limits<double>::quiet_NaN();
             result.warnings.clear();
             outcome.write_record = {};
-            if (single_fit_index(self->live)) {
-                const auto unfitted = std::make_shared<WorkSnapshot>(snapshot_for_work(self->live));
-                outcome.fitted = std::shared_ptr<Project>(unfitted, &unfitted->project);
-                outcome.widths.reset();  // judged on values the project does not take
-            } else {
-                FitOutcome ended = result;
-                if (outcome.fitted->experiments.size() == 1) ended.where = outcome.fitted->fitted_dataset;
-                record_outcome(outcome.fitted->fit_result, ended);
-                outcome.fitted->link()->fit_record = self->live.link()->fit_record;
-            }
+            FitOutcome ended = result;
+            if (outcome.fitted->experiments.size() == 1) ended.where = outcome.fitted->fitted_dataset;
+            record_outcome(outcome.fitted->fit_result, ended);
+            outcome.fitted->link()->fit_record = self->live.link()->fit_record;
         }
         finish(self, outcome);
     }

@@ -117,7 +117,7 @@ enum class FitTrial : std::uint8_t { None, Kept, Rejected, Intermediate };
 // How a fit ended, on the owner thread.
 struct FitReport {
     // DONE, MAX_ITER, NO_STEP, NOT_PHYSICAL or CANCELLED: the live project holds the fit's result, a cancelled fit's
-    // partial one as crysta returns it. ERROR: the fit was refused or failed, and `refusal` says why.
+    // partial one as crysta returns it, unless `unwritten`. ERROR: the fit was refused or failed, and `refusal` says why.
     // SUPERSEDED: an input was written on the live project while the fit ran. Neither of these two
     // writes anything.
     FitStatus status = FitStatus::ERROR;
@@ -138,9 +138,11 @@ struct FitReport {
     bool scan = false;
     // The peak widths of an adopted fit, judged before it was handed over; none where they were not.
     std::shared_ptr<const JudgedWidths> widths;
+    // A stopped fit of experiments fitted apart from the others: the live project is as it was before it (ADR-0081).
+    bool unwritten = false;
     bool adopted() const noexcept {
-        return status == FitStatus::DONE || status == FitStatus::MAX_ITER || status == FitStatus::NO_STEP ||
-               status == FitStatus::NOT_PHYSICAL || status == FitStatus::CANCELLED;
+        return !unwritten && (status == FitStatus::DONE || status == FitStatus::MAX_ITER || status == FitStatus::NO_STEP ||
+                              status == FitStatus::NOT_PHYSICAL || status == FitStatus::CANCELLED);
     }
 };
 
