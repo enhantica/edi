@@ -2243,6 +2243,8 @@ Rectangle {
             return rows;
         }
         function test_joint_labels_outside_axis(data) {
+            // The independent colour oracle below is Earth in both themes.
+            Approved.setScheme(Preferences, "earth");
             openJoint();
             Style.Colors.theme = data.dark ? Style.Colors.DarkTheme : Style.Colors.LightTheme;
             chart = factory.createObject(surface, {
@@ -2251,6 +2253,10 @@ Rectangle {
             });
             const scan = Session.project.scanViews;
             ready(scan);
+            // Count persistent row labels after moving away from the plot's hover readout.
+            mouseMove(chart, 1, chart.height - 1);
+            const hover = findChild(chart, "scanView." + data.mode + ".hover");
+            tryCompare(hover, "visible", false, 2000, "The pointer leaves the pattern readout");
             const layer = named("layer"), axes = named("axes"), origin = layer.mapToItem(chart, 0, 0);
             compare(axes.axisY.visible, false, "Joint experiment names replace the entire numeric y axis on both views");
             const expected = Approved.colours(SettingsProof, "earth", "measured", 2, data.dark, {
