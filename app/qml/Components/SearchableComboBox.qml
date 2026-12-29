@@ -53,9 +53,9 @@ EaElements.ComboBox {
     readonly property real optionWidth: Math.ceil(Math.max(widthMetrics.optionTextWidth, widthMetrics.displayTextWidth)) + font.pixelSize * 3
     ComboBoxMetrics {
         id: widthMetrics
-        // In a table the options' widths size the open list alone, so a row's box measures none before its list opens:
+        // In a table the options' widths size the open list alone, so a row's box measures them while its list is open:
         // the parameters of a large project, once for every row, made such a table slow to unfold and to scroll.
-        comboBox: !control.inTable || control.listShown ? control : null
+        comboBox: !control.inTable || control.listOpen ? control : null
         count: control.count
         textRole: control.textRole
         displayText: control.displayText
@@ -79,6 +79,8 @@ EaElements.ComboBox {
         return holdsExtra ? index - 1 : index;
     }
     readonly property bool searchable: count > searchThreshold
+    // From the list's opening until it has closed.
+    property bool listOpen: false
     // The list was opened once.
     property bool listShown: false
     // Asked of the box, not in each entry: an entry that read the model itself was evaluated again when a choice
@@ -406,9 +408,11 @@ EaElements.ComboBox {
         target: control.popup
         function onAboutToShow() {
             // Measured, and the search field made, before the list is placed.
-            if (!control.listShown) {
+            if (!control.listOpen) {
+                control.listOpen = true;
                 control.listShown = true;
-                widthMetrics.measure();
+                if (control.inTable)
+                    widthMetrics.measure();
             }
             ApplicationInfo.searchAboutToShow();
         }
@@ -422,6 +426,9 @@ EaElements.ComboBox {
             control.dropOrder();
             control.popup.contentItem.currentIndex = Qt.binding(() => control.highlightedIndex);
             control.typedFilter = "";
+            control.listOpen = false;
+            // A search left behind would go through the entries at every change of the list.
+            control.searchField?.clear();
         }
     }
 }

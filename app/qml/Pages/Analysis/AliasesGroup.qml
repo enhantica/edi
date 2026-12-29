@@ -21,10 +21,14 @@ Column {
     // For each offered parameter's coloured name (ParameterNames.pickerLine).
     property ProjectViewModel project: null
     readonly property AliasListModel aliases: analysis ? analysis.aliases : null
-    // What every row's list shows, made once for the group: the parameters' names, the parameters and each entry's text
-    // as the search reads it. A row reads its own parameter alone.
-    readonly property var names: aliases ? Array.from(aliases.parameterNames) : []
-    readonly property var items: project ? project.parametersNamed(names) : []
+    // Made once for the group, in one pass over the project, and again when its parameters change, also for others of the
+    // same names (a background estimated again): the parameters of the names offered and, after them, of the other names
+    // the rows hold, with each name's place among them. A row reads its own place alone.
+    readonly property var listed: aliases ? Array.from(aliases.listedNames) : []
+    readonly property var items: project && project.parameterSet >= 0 ? project.parametersNamed(listed) : []
+    readonly property var places: new Map(listed.map((name, at) => [name, at]))
+    // What every row's list shows: the names offered and each entry's text as the search reads it.
+    readonly property var names: listed.slice(0, aliases ? aliases.parameterNames.length : 0)
     readonly property var optionTexts: names.map((name, at) => ParameterNames.pickerText(items[at] ?? null, name))
     // The full name shown after the separator, including every loop key.
     readonly property var searchNames: names.map((name, at) => items[at]?.fullName ?? name)
@@ -97,9 +101,10 @@ Column {
 
                     readonly property var names: group.names
                     readonly property var searchNames: group.searchNames
-                    readonly property int chosen: group.names.indexOf(row.model.parameter)
-                    // A name no longer offered may still be a parameter.
-                    readonly property ParameterItem item: chosen >= 0 ? group.items[chosen] ?? null : group.project ? group.project.parameterNamed(row.model.parameter) : null
+                    // A name no longer offered may still be a parameter; the list then has no chosen entry.
+                    readonly property int place: group.places.get(row.model.parameter) ?? -1
+                    readonly property int chosen: place < group.names.length ? place : -1
+                    readonly property ParameterItem item: group.items[place] ?? null
 
                     inTable: true
                     padding: Math.max(4, Math.ceil(EaStyle.Sizes.fontPixelSize / 4))
