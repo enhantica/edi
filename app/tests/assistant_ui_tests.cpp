@@ -6547,10 +6547,10 @@ private slots:
         QVERIFY(y1_fitted);
     }
 
-    static QMap<QString, double> fitValues(edi::Project& project) {
+    static QMap<QString, double> fitValues(edi::Project& project, bool includeDependent = false) {
         QMap<QString, double> rows;
         for (const auto& entry : edi::parameter_entries(project))
-            if (entry.parameter && entry.parameter->dependence == edi::Dependence::Independent)
+            if (entry.parameter && (includeDependent || entry.parameter->dependence == edi::Dependence::Independent))
                 rows.insert(QString::fromStdString(entry.path), entry.parameter->value.get());
         return rows;
     }
@@ -7555,8 +7555,18 @@ private slots:
             project = scan = QString::fromStdString(
                 edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/project_archive/pd-neut-cwl_cosio-d20_scan-3f.zip").scan_data_root);
         const auto removeScan = qScopeGuard([&] { if (!scan.isEmpty()) QDir(scan).removeRecursively(); });
-        const bool ticked = QString::fromUtf8(QTest::currentDataTag()).startsWith("ticked");
-        const bool exhausted = QString::fromUtf8(QTest::currentDataTag()) == "out of iterations";
+        const QString fixture = QString::fromUtf8(QTest::currentDataTag());
+        const bool tickedCo2 = fixture == "ticked, Co2SiO4";
+        const bool tickedHeidi = fixture == "ticked, a term kept";
+        const bool ticked = tickedCo2 || tickedHeidi;
+        const bool exhausted = fixture == "out of iterations";
+        // Fit ordinals start at one. The target zero denotes the project before the assistant acts.
+        // Co2SiO4 restarts after Fit 2, refuses its second attempt at Fit 4, and takes back the final trial.
+        // HEiDi takes back two trials with costly holds, restarts after Fit 3, and takes back the final trial.
+        const QMap<qsizetype, qsizetype> undoTargets = tickedCo2
+            ? QMap<qsizetype, qsizetype>{{2, 0}, {4, 2}, {6, 5}}
+            : tickedHeidi ? QMap<qsizetype, qsizetype>{{2, 1}, {3, 0}, {6, 5}, {7, 5}}
+                          : QMap<qsizetype, qsizetype>{};
         QPointF pointer;
         QStringList clicks, unclicked;  // in order: "fit" and "undo"; fits begun with no click
         QStringList hidden;           // fits whose ticked boxes are not the fit's
@@ -7586,8 +7596,8 @@ private slots:
             std::optional<FitValues> restored;
         };
         FitValues sequenceStart, lastKept;
-        QMap<qsizetype, FitValues> fitStarts, publishedFits;
-        bool keptAwaitsPublication = false;
+        QMap<qsizetype, FitValues> fitStarts, solverStarts, publishedFits;
+        bool fitAwaitsPublication = false;
         QMap<int, UndoClick> undoClicks;  // by position among the Fit and Undo presses
         QStringList jumped;  // values on screen at a click that its fit does not start from
         bool fitClicked = false;
@@ -7597,17 +7607,19 @@ private slots:
             auto* model = session.project();
             auto* fit = model->fit();
             auto* assistant = session.assistant();
+            if (ticked) sequenceStart = fitValues(*model->assistantProject(), true);
             std::set<std::string> openingPaths;
             for (const auto& entry : edi::parameter_entries(*model->assistantProject()))
                 if (entry.parameter) openingPaths.insert(entry.path);
             connect(&undoSignal, &QSignalMapper::mappedInt, &observer, [&, model](int press) {
                 auto undoClick = undoClicks.find(press);
-                if (undoClick != undoClicks.end()) undoClick->restored = fitValues(*model->assistantProject());
+                if (undoClick != undoClicks.end()) undoClick->restored = fitValues(*model->assistantProject(), ticked);
             }, Qt::QueuedConnection);
             connect(model, &edi_app::ProjectViewModel::recalculated, &observer, [&, model] {
-                if (!std::exchange(keptAwaitsPublication, false)) return;
-                lastKept = fitValues(*model->assistantProject());
-                publishedFits.insert(endClicks.constLast(), lastKept);
+                if (!std::exchange(fitAwaitsPublication, false)) return;
+                const auto values = fitValues(*model->assistantProject(), ticked);
+                publishedFits.insert(endClicks.constLast(), values);
+                if (ends.constLast().endsWith(" · accepted")) lastKept = values;
             });
             connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer, [&, contentItem = window.contentItem()](const QPointF& point) {
                 pointer = point;
@@ -7634,10 +7646,10 @@ private slots:
                 };
                 chosen = opened;
                 opened = on("parameters.category");
-                QVERIFY2(!keptAwaitsPublication, "An accepted Fit publishes its values before the next shown press");
+                QVERIFY2(!fitAwaitsPublication, "The Fit publishes its values before the next shown press");
                 if (on("statusBar.fit.button")) {
-                    const auto values = fitValues(*model->assistantProject());
-                    if (clicks.isEmpty()) sequenceStart = lastKept = values;
+                    const auto values = fitValues(*model->assistantProject(), ticked);
+                    if (!ticked && clicks.isEmpty()) sequenceStart = lastKept = values;
                     fitStarts.insert(clicks.size(), values);
                     clicks << "fit";
                     fitClicked = true;
@@ -7676,6 +7688,7 @@ private slots:
                             }
                     }
                     const auto starts = fitValues(*inputs->project);
+                    if (ticked) solverStarts.insert(clicks.size() - 1, fitValues(*inputs->project, true));
                     for (auto it = starts.cbegin(); it != starts.cend(); ++it) {
                         if (trialPaths.contains(it.key())) continue;
                         const auto live = before.constFind(it.key());
@@ -7741,7 +7754,7 @@ private slots:
                 if (fit->running() || fit->stagedText().isEmpty() || fit->stepText() == fit->stagedText()) return;
                 ends << fit->stepText();
                 endClicks << clicks.size() - 1;
-                if (fit->stepText().endsWith(" · accepted")) keptAwaitsPublication = true;
+                if (ticked || fit->stepText().endsWith(" · accepted")) fitAwaitsPublication = true;
                 // EDI_WORKING_SHOTS names a folder for a screenshot of each result, each in the next theme and icon style.
                 const QString shots = qEnvironmentVariable("EDI_WORKING_SHOTS");
                 if (shots.isEmpty()) return;
@@ -7901,7 +7914,7 @@ private slots:
                 QCOMPARE(report.value("reason").toString(), QString("not_converged:max_iterations"));
                 QVERIFY2(report.value("project_restored").toBool(), "The offset limit hands back the restored project");
             } else QVERIFY2(report.value("status").toString() != "handed_back", "This fixture keeps a fitted result");
-            if (QString::fromUtf8(QTest::currentDataTag()) == "ticked, Co2SiO4") {
+            if (tickedCo2) {
                 const auto attempts = std::ranges::count_if(barTexts, [](const QString& name) {
                     return name.endsWith(", second attempt");
                 });
@@ -7929,7 +7942,8 @@ private slots:
                          "The second attempt starts from the opening project with only the published scale changed");
             }
             int rejected = 0, restarts = 0;
-            QVERIFY2(!keptAwaitsPublication, "Every accepted Fit publishes its own result before settlement");
+            QVERIFY2(!fitAwaitsPublication, "The last Fit publishes its own result before settlement");
+            QStringList undoMismatches;
             for (qsizetype i = 0; i < ends.size(); ++i) {
                 const auto press = endClicks.at(i);
                 const bool actualUndo = clicks.value(press + 1) == "undo";
@@ -7940,12 +7954,40 @@ private slots:
                 const bool startsOver = ends.at(i).endsWith(" · continues") && nextGroup == "first_fit" && !continuesWithHold;
                 rejected += rejectedTrial;
                 restarts += startsOver;
-                QVERIFY2(actualUndo == (rejectedTrial || startsOver) && (!actualUndo || clicks.value(press + 2) != "undo"),
-                         qPrintable(ends.at(i) + ": Undo belongs to a rejection or restart of the selected set"));
+                const auto target = undoTargets.constFind(i + 1);
+                const bool expectedUndo = ticked ? target != undoTargets.cend() : rejectedTrial || startsOver;
+                QVERIFY2(actualUndo == expectedUndo && (!actualUndo || clicks.value(press + 2) != "undo"),
+                         qPrintable(QStringLiteral("Fit %1 requires %2 visible Undo presses").arg(i + 1).arg(int(expectedUndo))));
                 if (actualUndo) {
                     const auto witness = undoClicks.constFind(int(press + 1));
                     QVERIFY2(witness != undoClicks.cend() && witness->restored.has_value(),
                              qPrintable(ends.at(i) + ": the Undo click must publish its own restored values"));
+                    if (ticked) {
+                        const auto published = *target == 0 ? sequenceStart : publishedFits.value(endClicks.at(*target - 1));
+                        const auto checkpoint = *target == 0 ? QStringLiteral("the opening project")
+                                                             : QStringLiteral("the published end of Fit %1").arg(*target);
+                        QVERIFY2(!published.isEmpty(), qPrintable(QStringLiteral("No snapshot was published for %1").arg(checkpoint)));
+                        const auto compare = [&](const FitValues& actual, const QString& boundary) {
+                            if (actual == published) return;
+                            const auto prefix = QStringLiteral("After Fit %1, %2 differs from %3").arg(i + 1).arg(boundary, checkpoint);
+                            for (auto it = published.cbegin(); it != published.cend(); ++it) {
+                                const auto value = actual.constFind(it.key());
+                                if (value == actual.cend() || *value != it.value())
+                                    undoMismatches << QStringLiteral("%1 at %2 (expected %3, found %4)")
+                                        .arg(prefix, it.key(), QString::number(it.value(), 'g', 17),
+                                             value == actual.cend() ? QStringLiteral("no value") : QString::number(*value, 'g', 17));
+                            }
+                            for (auto it = actual.cbegin(); it != actual.cend(); ++it)
+                                if (!published.contains(it.key())) undoMismatches << prefix + ": unexpected value " + it.key();
+                        };
+                        compare(*witness->restored, QStringLiteral("the delivered Undo"));
+                        if (i + 1 < endClicks.size()) {
+                            const auto next = endClicks.at(i + 1);
+                            compare(fitStarts.value(next), QStringLiteral("the screen at the next Fit"));
+                            compare(solverStarts.value(next), QStringLiteral("the next solver input"));
+                        }
+                        continue;
+                    }
                     // A separately named second attempt starts from the opening project.
                     const bool secondAttempt = (nextGroup == "first_fit" || nextGroup == "everything") &&
                                                barTexts.value(i + 1).endsWith(", second attempt");
@@ -7954,7 +7996,8 @@ private slots:
                     QCOMPARE_EQ(*witness->restored, expected);
                 }
             }
-            QCOMPARE(undone, rejected + restarts);
+            QCOMPARE(undone, ticked ? undoTargets.size() : rejected + restarts);
+            QVERIFY2(undoMismatches.isEmpty(), qPrintable(undoMismatches.join(" | ")));
             if (QString::fromUtf8(QTest::currentDataTag()) == "LBCO keeps its trials")
                 QVERIFY2(rejected == 0 && undone == 0, "The LBCO fixture keeps all its fits without Undo");
             for (qsizetype i = 0; i < barTexts.size(); ++i)
