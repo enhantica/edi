@@ -6,6 +6,7 @@
 #include <QPointer>
 
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <deque>
 #include <exception>
@@ -16,6 +17,7 @@
 #include <utility>
 
 #include "edi/scan_demand.hpp"
+#include "online_fetch.hpp"
 
 namespace edi_app {
 
@@ -23,6 +25,7 @@ struct ScanDownloader::State {
     std::mutex lock;
     std::condition_variable wake;
     bool stopping = false;
+    int running = 2;  // its threads, one per slot
     std::shared_ptr<edi::ScanDemand> demand;
     std::vector<std::vector<std::string>> datasets;
     std::unordered_map<std::string, int> dataset_of;
@@ -85,6 +88,12 @@ struct ScanDownloader::State {
             Qt::QueuedConnection);
     }
 
+    static void serve(const std::shared_ptr<State>& state, edi::ScanDemand::Slot slot) {
+        run(state, slot);
+        const std::lock_guard held(state->lock);
+        --state->running;
+        state->wake.notify_all();
+    }
     // One thread per slot, so a file slow to come in one holds up nothing in the other.
     static void run(const std::shared_ptr<State>& state, edi::ScanDemand::Slot slot) {
         for (;;) {
@@ -136,6 +145,10 @@ void ScanDownloader::stop() {
     state_->wake.notify_all();
     state_->demand->set_observer({});
     state_->demand->set_wanted({});
+    if (worker_reads_stopped()) {  // the app ends: a file on its way into the cache is finished first
+        std::unique_lock held(state_->lock);
+        state_->wake.wait_for(held, std::chrono::seconds(5), [this] { return state_->running == 0; });
+    }
     state_.reset();
 }
 
@@ -171,8 +184,8 @@ void ScanDownloader::setScan(const std::shared_ptr<edi::ScanDemand>& demand,
             }
         });
         state_ = state;
-        std::thread([state] { State::run(state, edi::ScanDemand::Slot::ahead); }).detach();
-        std::thread([state] { State::run(state, edi::ScanDemand::Slot::asked); }).detach();
+        std::thread([state] { State::serve(state, edi::ScanDemand::Slot::ahead); }).detach();
+        std::thread([state] { State::serve(state, edi::ScanDemand::Slot::asked); }).detach();
     }
     emit countsChanged();
 }
