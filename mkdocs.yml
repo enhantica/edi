@@ -194,6 +194,7 @@ nav:
           - "ADR-0154 Surface roughness of a flat specimen": dev/adrs/0154-surface-roughness-group.md
           - "ADR-0171 Auto fit": dev/adrs/0171-auto-fit.md
           - "Annex to ADR-0171: Auto fit in numbers": dev/adrs/annex/0171.md
+          - "ADR-0172 One list of choices per table": dev/adrs/0172-one-list-of-choices-per-table.md
           - dev/adrs/template.md
       - Design:
           - dev/design/api-types.md

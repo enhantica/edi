@@ -279,11 +279,4 @@ QtObject {
             return names.derivedLine(sibling, fallback.slice(fallback.indexOf(" · ") + 3));
         return names.unlistedLine(fallback);
     }
-    // What a picker's search reads for a parameter: its short name and its full name, so either finds it.
-    function pickerText(item, fallback: string): string {
-        if (!item)
-            return fallback;
-        const row = item.rowLabel !== "" ? item.rowLabel + " " : "";
-        return `${row}${item.tableName} · ${item.fullName}`;
-    }
 }

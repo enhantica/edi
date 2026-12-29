@@ -202,7 +202,7 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
     - Rule: The items. `_surface_roughness.type` is `none`, `suortti` or `pitschke`.
 - **[0171](0171-auto-fit.md) Auto fit** (Accepted; built: yes)
     - Read when you change what Auto fit frees, in which order, what it keeps, holds or gives up, or how it ends
-    - Rule: Auto fit decides what the measured data can decide.
+    - Rule: Auto fit decides what the data can decide.
 
 ## Fitting
 
@@ -247,7 +247,7 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
     - Rule: the staged and the plain fit judge a value by one check each, and which parameters a fit varied is read from the list that fit wrote, never derived later.
 - **[0171](0171-auto-fit.md) Auto fit** (Accepted; built: yes)
     - Read when you change what Auto fit frees, in which order, what it keeps, holds or gives up, or how it ends
-    - Rule: Auto fit decides what the measured data can decide.
+    - Rule: Auto fit decides what the data can decide.
 
 ## Scans and joint fits
 
@@ -416,6 +416,9 @@ sentence, and "..." marks a text that goes on. An ADR with a second theme is lis
 - **[0151](0151-atom-type-dialog.md) The Atom type dialog** (Accepted; built: yes)
     - Read when you change how a site's atom type is chosen, or show isotopes and their abundances or scattering values
     - Rule: a site's atom type is chosen in this one dialog, which offers only the types every linked experiment computes with; scattering values come from the table the structure reads, never from the file of abundances.
+- **[0172](0172-one-list-of-choices-per-table.md) One list of choices per table** (Accepted; built: partly)
+    - Read when you add a table whose rows pick a parameter, a structure or another item of the project, or a list that grows with the project
+    - Rule: The rows of a table share one list of choices, `SharedOptions`.
 
 ## Plots
 

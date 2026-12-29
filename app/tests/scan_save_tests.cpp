@@ -86,6 +86,8 @@
 #include "parameter_item.hpp"
 #include "project_view_model.hpp"
 #include "scan_files.hpp"
+#include "shared_options.hpp"
+#include "table_work.hpp"
 #include "load_wait.hpp"
 #include "pattern_model.hpp"
 #include "structure_view_model.hpp"
@@ -159,8 +161,11 @@ bool refuse_exclusive_rename() {
 }
 #endif
 
-// The Aliases group of a copy of a delivered example in the running app, and what its tests ask of it.
-struct AliasPage {
+// How many parameters a project has, by its own copy.
+std::uint64_t parameter_count(edi::Project project) { return edi::named_slots(project).size(); }
+
+// A copy of a delivered example in the running app, and what the tests of its tables ask of it.
+struct TablePage {
     QTemporaryDir folder;
     QQmlApplicationEngine engine;
     QQuickWindow* window = nullptr;
@@ -180,11 +185,13 @@ struct AliasPage {
     void click(QQuickItem* item) const {
         QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
     }
-    // Up to the closed group: its page is open.
-    void open(const char* example) {
+    // Up to the closed group: its page is open. `edit` changes the copied project before it is opened.
+    void open(const char* example, const std::function<void(const QDir&)>& edit = {}, const char* page = "analysis", const char* tab = "extras",
+              const char* group = "group.alias") {
         const QString project = folder.filePath("project");
         std::filesystem::copy(std::filesystem::path(EDI_SOURCE_DIR "/docs/user/cli") / example / "project",
                               std::filesystem::path(project.toStdString()), std::filesystem::copy_options::recursive);
+        if (edit) edit(QDir(project));
         edi_app::configure_engine(engine);
         engine.loadFromModule("edi.app", "Main");
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -196,13 +203,16 @@ struct AliasPage {
         session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
         QVERIFY(session);
         QVERIFY2(session->openProject(QUrl::fromLocalFile(project)), qPrintable(session->lastError()));
-        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 30000);
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        show(page, tab, group);
+    }
+    void show(const char* page, const char* tab, const char* group) {
         QQuickItem* item = nullptr;
-        for (const char* tab : {"appBar.tab.analysis", "sideBar.tab.extras"}) {
-            QTRY_VERIFY_WITH_TIMEOUT(take(item, shown(tab)) && item->isEnabled(), 20000);
+        for (const QString& name : {QStringLiteral("appBar.tab.%1").arg(page), QStringLiteral("sideBar.tab.%1").arg(tab)}) {
+            QTRY_VERIFY_WITH_TIMEOUT(take(item, shown(name)) && item->isEnabled(), 20000);
             click(item);
         }
-        QTRY_VERIFY_WITH_TIMEOUT(take(item, shown("group.alias")), 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(take(item, shown(group)), 20000);
     }
     QQuickItem* box(int row) const { return shown(QStringLiteral("alias.parameter.%1").arg(row)); }
     edi_app::ParameterItem* parameter(int row) const { return box(row)->property("item").value<edi_app::ParameterItem*>(); }
@@ -8471,21 +8481,30 @@ private slots:
     // The aliases' lists share the one set of parameters and texts the group makes, in one pass over the project: no row
     // goes through the project, when it is made, scrolled or used, so a long project's rows cost what a short one's do.
     void aliasRowsShareTheirOptions() {
-        AliasPage page;
+        TablePage page;
         page.open("pd-neut-tof_ho2bacuo5-wish");
         if (QTest::currentTestFailed()) return;
         edi_app::ProjectViewModel* project = page.session->project();
-        const int before = project->name_lookups_for_test;
+        const QStringList names = project->analysis()->aliases()->parameterNames();
+        const std::uint64_t slots_walked = parameter_count(project->project());
+        const edi_app::TableWork before = edi_app::table_work();
+        const auto read = [&before] { return edi_app::table_work().names_read - before.names_read; };
+        const auto built = [&before] { return edi_app::table_work().options_built - before.options_built; };
         QVERIFY(page.shown("group.alias")->setProperty("collapsed", false));
         QTRY_VERIFY_WITH_TIMEOUT(page.box(0) && page.box(1), 20000);
         QTRY_COMPARE(page.shown("aliases.list")->property("count").toInt(), 28);
         QCoreApplication::processEvents();
-        QCOMPARE(project->name_lookups_for_test - before, 1);
+        QVERIFY2(read() <= slots_walked + names.size(), qPrintable(QString::number(read())));
+        // The box asks its own entry's text, as every combo box does; the list's others wait for its opening.
+        QVERIFY2(built() <= 28, qPrintable(QString::number(built())));
+        // The assistant types the name it picks into the search, which reads the full name.
+        for (const QString& name : names) {
+            const edi_app::ParameterItem* item = project->parameterNamed(name);
+            if (item != nullptr) QCOMPARE(item->fullName(), name);  // the others show the name itself
+        }
         // Row 2 follows row 1 by a constraint: the list does not offer it, and its box names it all the same.
-        const QStringList names = project->analysis()->aliases()->parameterNames();
         const QString leader = QStringLiteral("Ho2BaCuO5.atom_site.O3_1.adp_iso"), follower = QStringLiteral("Ho2BaCuO5.atom_site.O3_2.adp_iso");
         QVERIFY(names.contains(leader) && !names.contains(follower));
-        QCOMPARE(project->analysis()->aliases()->listedNames().size(), names.size() + 16);  // the example's 16 constraints
         for (const auto& [row, name] : {std::pair{0, leader}, std::pair{1, follower}}) {
             QCOMPARE(page.box(row)->property("displayText").toString(), name);
             QVERIFY(page.parameter(row));
@@ -8505,7 +8524,8 @@ private slots:
                 if (page.box(row) && page.parameter(row)) seen.insert(row);
         }
         QCOMPARE(int(seen.size()), 28);
-        QCOMPARE(project->name_lookups_for_test - before, 1);
+        QVERIFY2(read() <= slots_walked + names.size(), qPrintable(QString::number(read())));
+        QVERIFY2(built() <= 28, qPrintable(QString::number(built())));
         // The open list is as wide as its longest entry, which is not cut; closed again, the box keeps nothing of it.
         QTRY_VERIFY(page.box(1));
         QQuickItem* box = page.box(1);
@@ -8531,12 +8551,130 @@ private slots:
         QTRY_VERIFY(!page.popup(box)->property("visible").toBool());
         QTRY_COMPARE(box->property("optionWidth").toDouble(), closed);
         QCOMPARE(box->property("filter").toString(), QString());
-        QCOMPARE(project->name_lookups_for_test - before, 1);
+        // The one list was made once, by its first opening, for every row.
+        QCOMPARE(built(), std::uint64_t(names.size()));
+        QVERIFY2(read() <= slots_walked + names.size(), qPrintable(QString::number(read())));
+    }
+    // The tables whose rows pick a parameter or a structure cost the same for each row in a small project and in one of
+    // 200 structures, more than 1000 parameters and 200 rows in each table (ADR-0172): no row goes through the project or
+    // makes a list, and opening one row's list makes one, once.
+    void tableRowsCostTheSameInALargeProject() {
+        struct Cost {
+            double rows = 0, lookups = 0;
+            std::uint64_t closed_options = 0, open_options = 0, reopened_options = 0, read = 0, parameters = 0;
+            int options = 0;
+        };
+        const auto measure = [](int size, QMap<QString, Cost>& costs) {
+            const auto id = [](int at) { return QStringLiteral("s%1").arg(at, 3, 10, QLatin1Char('0')); };
+            TablePage page;
+            page.open("pd-neut-cwl_lbco-hrpt", [&](const QDir& project) {
+                const auto write = [&project](const QString& name, const QString& text) {
+                    QFile file(project.filePath(name));
+                    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Text));
+                    file.write(text.toUtf8());
+                };
+                const auto lines = [&](const QString& line) {
+                    QString text;
+                    for (int at = 0; at < size; ++at) text += QString(line).replace(QLatin1Char('@'), id(at)) + QLatin1Char('\n');
+                    return text;
+                };
+                QVERIFY(QFile::remove(project.filePath("structures/lbco.edi")));
+                for (int at = 0; at < size; ++at) {
+                    write(QStringLiteral("structures/%1.edi").arg(id(at)),
+                          QStringLiteral("data_%1\n\n_edi.schema_version 3\n\n_cell.length_a 3.%2\n_cell.length_b 3.9\n_cell.length_c 4\n"
+                                         "_cell.angle_alpha 90\n_cell.angle_beta 90\n_cell.angle_gamma 90\n\n_space_group.name_h_m \"P 1\"\n\n"
+                                         "loop_\n_atom_site.id\n_atom_site.type_symbol\n_atom_site.fract_x\n_atom_site.fract_y\n_atom_site.fract_z\n"
+                                         "_atom_site.wyckoff_letter\n_atom_site.occupancy\n_atom_site.adp_iso\n_atom_site.adp_type\n"
+                                         "Co Co 0 0 0 a 1 0.5 Biso\n").arg(id(at)).arg(700 + at));
+                }
+                // The delivered experiment, with a link and a preferred orientation for each structure.
+                QFile experiment(project.filePath("experiments/hrpt.edi"));
+                QVERIFY(experiment.open(QIODevice::ReadOnly | QIODevice::Text));
+                QString text = QString::fromUtf8(experiment.readAll());
+                experiment.close();
+                const QString link = QStringLiteral("\nlbco 9()\n");
+                QVERIFY(text.contains(link));
+                text.replace(link, QStringLiteral("\n") + lines("@ 1") +
+                                       QStringLiteral("\nloop_\n_preferred_orientation.structure_id\n_preferred_orientation.march_r\n"
+                                                      "_preferred_orientation.index_h\n_preferred_orientation.index_k\n_preferred_orientation.index_l\n"
+                                                      "_preferred_orientation.march_random_fract\n") + lines("@ 0.8 0 0 1 0"));
+                write("experiments/hrpt.edi", text);
+                write("analysis/analysis.edi", QStringLiteral("_edi.schema_version 3\n\n_fitting_mode.type single\n\n_minimizer.type crysta\n\n"
+                                                              "loop_\n_alias.id\n_alias.parameter_unique_name\n") + lines("biso_@ @.atom_site.Co.adp_iso"));
+            });
+            if (QTest::currentTestFailed()) return;
+            edi_app::ProjectViewModel* project = page.session->project();
+            struct Table {
+                const char *page, *tab, *group, *list, *picker;
+                int options;
+            };
+            for (const Table& table : {Table{"analysis", "extras", "group.alias", "aliases.list", "alias.parameter.%1",
+                                             int(project->analysis()->aliases()->parameterNames().size())},
+                                       Table{"experiment", "basic", "group.linked_structure", "linkedStructure.list", "linkedStructure.structureId.%1", size},
+                                       Table{"experiment", "extras", "group.preferred_orientation", "preferredOrientation.list",
+                                             "preferredOrientation.structureId.%1", size}}) {
+                page.show(table.page, table.tab, table.group);
+                if (QTest::currentTestFailed()) return;
+                QVERIFY(page.shown(table.group)->setProperty("collapsed", true));
+                QTest::qWait(300);
+                Cost cost;
+                cost.parameters = parameter_count(project->project());
+                cost.options = table.options;
+                const edi_app::TableWork before = edi_app::table_work();
+                QVERIFY(page.shown(table.group)->setProperty("collapsed", false));
+                QQuickItem* box = nullptr;
+                QTRY_VERIFY_WITH_TIMEOUT(take(box, page.shown(QString::fromLatin1(table.picker).arg(1))), 20000);
+                QTRY_COMPARE(page.shown(table.list)->property("count").toInt(), size);
+                QTest::qWait(300);
+                const edi_app::TableWork closed = edi_app::table_work();
+                cost.rows = double(closed.rows_made - before.rows_made);
+                cost.lookups = double(closed.name_lookups - before.name_lookups);
+                cost.closed_options = closed.options_built - before.options_built;
+                const auto open_and_close = [&](QQuickItem* of) {
+                    QVERIFY(QMetaObject::invokeMethod(page.popup(of), "open"));
+                    QTRY_VERIFY(page.popup(of)->property("opened").toBool());
+                    QTest::qWait(100);
+                    QVERIFY(QMetaObject::invokeMethod(page.popup(of), "close"));
+                    QTRY_VERIFY(!page.popup(of)->property("visible").toBool());
+                };
+                open_and_close(box);
+                cost.open_options = edi_app::table_work().options_built - closed.options_built;
+                QQuickItem* other = page.shown(QString::fromLatin1(table.picker).arg(2));
+                QVERIFY(other);
+                open_and_close(other);
+                cost.reopened_options = edi_app::table_work().options_built - closed.options_built - cost.open_options;
+                cost.read = edi_app::table_work().names_read - before.names_read;
+                costs[QString::fromLatin1(table.list)] = cost;
+            }
+        };
+        QMap<QString, Cost> small, large;
+        measure(20, small);
+        if (QTest::currentTestFailed()) return;
+        measure(200, large);
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(large.size(), 3);
+        QVERIFY(large.first().parameters > 1000);
+        for (auto [list, cost] : large.asKeyValueRange()) {
+            const Cost& less = small[list];
+            const QByteArray counts = QStringLiteral("%1: rows %2 and %3, lookups %4 and %5, options closed %6 and %7, open %8 and %9, again %10 and %11, names read %12 and %13 of %14 and %15")
+                                          .arg(list).arg(less.rows).arg(cost.rows).arg(less.lookups).arg(cost.lookups).arg(less.closed_options).arg(cost.closed_options)
+                                          .arg(less.open_options).arg(cost.open_options).arg(less.reopened_options).arg(cost.reopened_options)
+                                          .arg(less.read).arg(cost.read).arg(less.parameters).arg(cost.parameters).toUtf8();
+            qInfo("%s", counts.constData());
+            QVERIFY2(less.rows > 0 && cost.rows > 0, counts);
+            QVERIFY2(cost.lookups / cost.rows <= less.lookups / less.rows + 0.5, counts);
+            // At most the row's own entry before a list is opened; then the one list, once.
+            QVERIFY2(double(cost.closed_options) <= cost.rows, counts);
+            QVERIFY2(cost.open_options <= std::uint64_t(cost.options), counts);
+            QVERIFY2(cost.reopened_options <= 30, counts);
+            // The parameters' and the list's own index, each made at most once.
+            QVERIFY2(cost.read <= cost.parameters + std::uint64_t(cost.options), counts);
+        }
     }
     // A choice in the list is the entry clicked, and parameters replaced by others of the same names, as by estimating
     // the background again, are followed by the closed box, the search and an open list.
     void aliasListFollowsReplacedParameters() {
-        AliasPage page;
+        TablePage page;
         page.open("pd-neut-cwl_lbco-hrpt");
         if (QTest::currentTestFailed()) return;
         edi_app::ProjectViewModel* project = page.session->project();
@@ -8586,11 +8724,12 @@ private slots:
             const QPointer<edi_app::ParameterItem> old = page.parameter(2);
             QVERIFY(old);
             if (open) QCOMPARE(search(2, point).size(), std::size_t(1));
-            const int before = project->name_lookups_for_test;
+            const std::uint64_t before = edi_app::table_work().names_read;
             QVERIFY(project->estimateBackground());
             QTRY_VERIFY(old.isNull());
             QCOMPARE(aliases->parameterNames(), names);
-            QVERIFY2(project->name_lookups_for_test - before <= 1, qPrintable(QString::number(project->name_lookups_for_test - before)));
+            QVERIFY2(edi_app::table_work().names_read - before <= 2 * parameter_count(project->project()),
+                     qPrintable(QString::number(edi_app::table_work().names_read - before)));
             if (!open) {
                 QTest::qWait(50);
                 QCOMPARE(page.box(2)->property("optionWidth").toDouble(), own());

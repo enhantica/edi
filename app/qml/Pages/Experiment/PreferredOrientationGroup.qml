@@ -97,9 +97,8 @@ Column {
                 StructureSelector {
                     objectName: `preferredOrientation.structureId.${row.index}`
                     structureId: row.structureId
-                    names: group.rows ? group.rows.structureNames : []
-                    // Its own structure stays open to the row.
-                    refusals: names.map((name, index) => name === row.structureId ? "" : group.rows.structureRefusals[index] ?? "")
+                    options: group.rows ? group.rows.options : null
+                    ownAllowed: true
                     missingText: qsTr("This experiment has no linked structure '%1'; pick one of its linked structures").arg(row.structureId)
                     onPicked: name => {
                         if (!group.rows.setStructureId(row.index, name))

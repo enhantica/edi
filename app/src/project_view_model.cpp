@@ -104,6 +104,7 @@
 #include "parameter_item.hpp"
 #include "parameter_registry.hpp"
 #include "report_view_model.hpp"
+#include "table_work.hpp"
 #include "ui_probe.hpp"
 #include "web_files.hpp"
 
@@ -590,6 +591,7 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
     completeSymmetry();
     connect(registry_, &ParameterRegistry::itemsChanged, this, [this] {
         ++parameter_set_;
+        if (analysis_ != nullptr) analysis_->aliases()->options()->forgetTexts();
         emit parameterSetChanged();
     });
     registry_->rebuild(*project_);
@@ -597,6 +599,7 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
     const SavedFile saved = savedFileFunction();
     analysis_ = new AnalysisViewModel(*project_, *this, saved, this);
     analysis_->fitStart()->setRegistry(registry_);
+    analysis_->aliases()->setParameters([this](const QString& name) { return parameterNamed(name); });
     connect(analysis_, &AnalysisViewModel::fittingModeChanged, this, [this] {
         if (scan_) syncExperimentGroups();
     });
@@ -9385,7 +9388,7 @@ void ProjectViewModel::loadScan() {
         }
         return nullptr;
     });
-    // The search text, as ParameterNames.pickerText spells it: the short name and the full name.
+    // The search text, as an alias picker spells it (AliasListModel): the short name and the full name.
     evolution_->setLabeller([find_column](const QString& column, bool bank) {
         // How well each point fits: χ² and the agreement factors, by what they measure.
         static const QList<QPair<QString, QString>> kFactors{
@@ -10284,38 +10287,25 @@ void ProjectViewModel::setColourScheme(const QString& scheme) {
     }
 }
 
-int ProjectViewModel::parameterNumber(const QString& uniqueName) const {
-    const std::string name = uniqueName.toStdString();
-    for (const edi::NamedSlot& slot : edi::named_slots(*project_)) {
-        if (slot.unique_name == name) {
-            return parameters_->numberOf(registry_->find(slot.parameter));
-        }
-    }
-    return 0;
-}
-
 ParameterItem* ProjectViewModel::parameterNamed(const QString& uniqueName) const {
-    ++name_lookups_for_test;
-    const std::string name = uniqueName.toStdString();
-    for (const edi::NamedSlot& slot : edi::named_slots(*project_)) {
-        if (slot.unique_name == name) {
-            return registry_->find(slot.parameter);
+    ++table_work().name_lookups;
+    // Read again after every publication, once and only when asked: any edit may rename a parameter.
+    const std::array<std::uint64_t, 3> read_at{model_revision_, snapshot_epoch_, static_cast<std::uint64_t>(parameter_set_)};
+    if (named_at_ != read_at) {
+        named_at_ = read_at;
+        named_.clear();
+        for (const edi::NamedSlot& slot : edi::named_slots(*project_)) {
+            ++table_work().names_read;
+            named_.try_emplace(slot.unique_name, slot.parameter);
         }
     }
-    return nullptr;
+    const auto found = named_.find(uniqueName.toStdString());
+    return found != named_.end() ? registry_->find(found->second) : nullptr;
 }
 
-QVariantList ProjectViewModel::parametersNamed(const QStringList& uniqueNames) const {
-    ++name_lookups_for_test;
-    std::unordered_map<std::string, const edi::Parameter*> parameters;
-    for (const edi::NamedSlot& slot : edi::named_slots(*project_)) parameters.try_emplace(slot.unique_name, slot.parameter);
-    QVariantList items;
-    items.reserve(uniqueNames.size());
-    for (const QString& name : uniqueNames) {
-        const auto found = parameters.find(name.toStdString());
-        items.append(QVariant::fromValue<QObject*>(found != parameters.end() ? registry_->find(found->second) : nullptr));
-    }
-    return items;
+int ProjectViewModel::parameterNumber(const QString& uniqueName) const {
+    const ParameterItem* item = parameterNamed(uniqueName);
+    return item != nullptr ? parameters_->numberOf(item) : 0;
 }
 
 int ProjectViewModel::colourPositionCount() const {

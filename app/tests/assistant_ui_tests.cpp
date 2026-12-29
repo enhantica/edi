@@ -12142,7 +12142,7 @@ private slots:
             if (action == "retarget-linked-phase") {
                 const auto* links = model->currentExperiment()->linkedStructures();
                 replacementIndex = static_cast<int>(links->structureNames().indexOf(replacementPhase));
-                QVERIFY2(replacementIndex >= 0 && links->structureRefusals().value(replacementIndex).isEmpty(),
+                QVERIFY2(replacementIndex >= 0 && links->options()->refusalAt(replacementIndex).isEmpty(),
                          "The proposed phase is compatible apart from the shown fit hold");
             }
             if (admitted) {

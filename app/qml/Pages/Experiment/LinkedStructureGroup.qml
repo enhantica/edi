@@ -148,8 +148,7 @@ Column {
                     objectName: `linkedStructure.structureId.${row.index}`
                     enabled: row.model.enabled
                     structureId: row.structureId
-                    names: group.rows ? group.rows.structureNames : []
-                    refusals: group.rows ? group.rows.structureRefusals : []
+                    options: group.rows ? group.rows.options : null
                     missingText: qsTr("The project holds no structure '%1'; pick one of its structures").arg(row.structureId)
                     onPicked: name => group.rows.setStructureId(row.index, name)
                 }

@@ -9,7 +9,6 @@
 #include "run_log.hpp"
 
 #include <QPointer>
-#include <QSet>
 #include <QMetaObject>
 
 #include <algorithm>
@@ -167,8 +166,22 @@ QString SequentialExtractListModel::remove(int row) {
 // ---- AliasListModel -----------------------------------------------------------------------------
 
 AliasListModel::AliasListModel(edi::Project& project, ProjectEditor& editor, QObject* parent)
-    : RowTableModel({"id", "parameter"}, parent), project_(project), editor_(editor) {
+    : RowTableModel({"id", "parameter"}, parent),
+      project_(project),
+      editor_(editor),
+      options_(new SharedOptions(this, {}, [this](const QString& name, QObject* entry) { return optionText(name, entry); })) {
     sync();
+}
+
+QString AliasListModel::optionText(const QString& name, QObject* entry) const {
+    const ParameterItem* item = named_ ? named_(name) : nullptr;
+    if (item == nullptr) return name;
+    const auto forget = [options = options_, name] { options->forget(name); };
+    connect(item, &ParameterItem::rowLabelChanged, entry, forget);
+    connect(item, &ParameterItem::tableNameChanged, entry, forget);
+    connect(item, &ParameterItem::fullNameChanged, entry, forget);
+    const QString row = item->rowLabel().isEmpty() ? QString() : item->rowLabel() + QLatin1Char(' ');
+    return row + item->tableName() + QStringLiteral(" · ") + item->fullName();
 }
 
 void AliasListModel::sync() {
@@ -186,22 +199,9 @@ void AliasListModel::sync() {
     for (const edi::NamedParameter& named : edi::named_parameters(project_)) {
         if (view.shown(named.parameter)) names.append(QString::fromStdString(named.unique_name));
     }
-    QStringList listed = names;
-    QSet<QString> seen(names.begin(), names.end());
-    for (const Row& row : std::as_const(rows)) {
-        const QString name = row.values.at(1).toString();
-        if (!seen.contains(name)) {
-            seen.insert(name);
-            listed.append(name);
-        }
-    }
-    // Both are set before either is told, so a reader of the two never sees one without the other.
-    const bool offered = names != parameter_names_;
-    const bool other = listed != listed_names_;
-    parameter_names_ = names;
-    listed_names_ = listed;
-    if (offered) emit parameterNamesChanged();
-    if (other) emit listedNamesChanged();
+    if (names == options_->names()) return;
+    options_->setNames(names);
+    emit parameterNamesChanged();
 }
 
 bool AliasListModel::setText(int row, const QString& role, const QString& value) {

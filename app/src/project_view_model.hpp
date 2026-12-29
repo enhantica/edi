@@ -647,13 +647,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The parameter of that unique name, as the Analysis table shows it; null when no current parameter has it.
     // A calculated table naming parameters (the correlations) names them by it (owner record 1d005d242).
     Q_INVOKABLE edi_app::ParameterItem* parameterNamed(const QString& uniqueName) const;
-    // Each name's parameter, null for none, in one pass over the project: for a list of many.
-    Q_INVOKABLE QVariantList parametersNamed(const QStringList& uniqueNames) const;
-    // Counts the times parameters were replaced, added or removed, also by others of the same names: what holds the
-    // answers of the two functions above asks again.
+    // Counts the times parameters were replaced, added or removed, also by others of the same names: what holds an
+    // answer of `parameterNamed` asks again.
     int parameterSet() const { return parameter_set_; }
-    // Tests only: how often the two functions above went through the project.
-    mutable int name_lookups_for_test = 0;
     QString stackedSpacing() const { return stacked_spacing_; }
     void setStackedSpacing(const QString& spacing);
     QString mapDirection() const { return map_direction_; }
@@ -720,6 +716,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     mutable std::uint64_t report_template_revision_ = 0;
     mutable edi::WorkStamps model_snapshot_stamps_;
     int parameter_set_ = 0;
+    // Every parameter by its unique name (parameterNamed), and what the project was when it was made.
+    mutable std::unordered_map<std::string, const edi::Parameter*> named_;
+    mutable std::array<std::uint64_t, 3> named_at_{};
     std::uint64_t model_revision_ = 1;  // counts publications (publish)
     std::uint64_t snapshot_epoch_ = 1;  // counts invalidations (invalidateSnapshots)
     mutable std::uint64_t model_snapshot_epoch_ = 0, report_template_epoch_ = 0;
@@ -2112,7 +2111,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void syncDatasetRows();
     ExperimentListModel::Dataset seriesRow(int index) const;
     ParameterTableModel* parameters_;
-    AnalysisViewModel* analysis_;
+    AnalysisViewModel* analysis_ = nullptr;
     FitViewModel* fit_ = nullptr;
     // What the Undo of a step needs beyond the project itself (edi ADR-0149).
     struct StepExtra final : edi::History::Extra {

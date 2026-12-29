@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 
+#include <QHash>
 #include <QVariantMap>
 #include <QtNumeric>
 #include <algorithm>
@@ -943,7 +944,10 @@ LinkedStructureListModel::LinkedStructureListModel(edi::Project& project, edi::E
       project_(project),
       experiment_(experiment),
       editor_(editor),
-      registry_(registry) {
+      registry_(registry),
+      options_(new SharedOptions(this, [this](const QString& name) {
+          return QString::fromStdString(link_refusal(project_, experiment_, name.toStdString()));
+      })) {
     sync();
 }
 
@@ -957,32 +961,21 @@ QStringList structure_keys(const edi::Project& project) {
 
 void LinkedStructureListModel::sync() {
     const QStringList names = structure_keys(project_);
-    QStringList refusals;
-    for (const auto& structure : project_.structures) {
-        refusals.append(QString::fromStdString(link_refusal(project_, experiment_, structure->name.value())));
-    }
-    if (names != structure_names_) {
-        structure_names_ = names;
-        emit structureNamesChanged();
-    }
-    if (refusals != structure_refusals_) {
-        structure_refusals_ = refusals;
-        emit structureRefusalsChanged();
-    }
+    const bool renamed = names != options_->names();
+    options_->setNames(names);
+    if (renamed) emit structureNamesChanged();
+    // Any edit can change what may be linked; asked again by an open list only.
+    options_->forgetRefusals();
     // Each link's structure's method, crysta's reading; a link naming no structure of the project is Rietveld.
     const auto method_of = [this](const edi::LinkedStructure& link) {
-        const std::string key = edi::datablock_key(link.structure_id, "structure");
-        for (const auto& structure : project_.structures) {
-            if (edi::datablock_key(structure->name, "structure") == key ||
-                (link.structure_id.value().empty() && project_.structures.size() == 1)) {
-                try {
-                    return QString::fromStdString(edi::calc_method_token(*structure));
-                } catch (const std::exception&) {
-                    break;
-                }
-            }
+        const bool only = link.structure_id.value().empty() && project_.structures.size() == 1;
+        const int at = only ? 0 : options_->place(QString::fromStdString(edi::datablock_key(link.structure_id, "structure")));
+        if (at < 0) return QStringLiteral("rietveld");
+        try {
+            return QString::fromStdString(edi::calc_method_token(*project_.structures[static_cast<std::size_t>(at)]));
+        } catch (const std::exception&) {
+            return QStringLiteral("rietveld");
         }
-        return QStringLiteral("rietveld");
     };
     bool extracting = false;
     for (const auto& link : experiment_.linked_structures) {
@@ -1025,8 +1018,7 @@ void LinkedStructureListModel::sync() {
         const QString id = QString::fromStdString(link->structure_id.value());
         const QString method = method_of(*link);
         rows.append({link.get(),
-                     {id, parameter_role(registry_, &link->scale), link->enabled.get(),
-                      static_cast<int>(names.indexOf(id)),
+                     {id, parameter_role(registry_, &link->scale), link->enabled.get(), options_->place(id),
                       fraction(*link, at++), method, method != QLatin1String("rietveld")}});
     }
     setTableRows(rows);
@@ -1034,11 +1026,9 @@ void LinkedStructureListModel::sync() {
         extracting_ = extracting;
         emit extractingChanged();
     }
-    const auto linked = [this](const QString& name) {
-        return std::any_of(experiment_.linked_structures.begin(), experiment_.linked_structures.end(),
-                           [&](const auto& link) { return QString::fromStdString(link->structure_id.value()) == name; });
-    };
-    const bool can_append = std::any_of(names.begin(), names.end(), [&](const QString& name) { return !linked(name); });
+    QSet<QString> linked;
+    for (const auto& link : experiment_.linked_structures) linked.insert(QString::fromStdString(link->structure_id.value()));
+    const bool can_append = std::any_of(names.begin(), names.end(), [&](const QString& name) { return !linked.contains(name); });
     if (can_append != can_append_) {
         can_append_ = can_append;
         emit canAppendChanged();
@@ -1114,38 +1104,41 @@ PrefOrientListModel::PrefOrientListModel(const edi::Project& project, edi::Exper
       project_(project),
       experiment_(experiment),
       editor_(editor),
-      registry_(registry) {
+      registry_(registry),
+      options_(new SharedOptions(this, [this](const QString& name) {
+          return textured_.contains(name) ? tr("'%1' has a preferred orientation already").arg(name) : QString();
+      })) {
     sync();
 }
 
 void PrefOrientListModel::sync() {
-    const QStringList structures = structure_keys(project_);
-    QStringList textured, names, refusals;
+    // Each structure's place in the project, its colour.
+    QHash<QString, int> places;
+    for (const QString& key : structure_keys(project_)) places.tryEmplace(key, static_cast<int>(places.size()));
+    QSet<QString> textured;
+    QStringList names;
     QList<Row> rows;
     for (const auto& row : experiment_.preferred_orientation) {
         const QString id = QString::fromStdString(row->structure_id);
-        textured.append(id);
+        textured.insert(id);
         rows.append({row.get(),
-                     {id, static_cast<int>(structures.indexOf(id)), row->index_h.get(), row->index_k.get(), row->index_l.get(),
+                     {id, places.value(id, -1), row->index_h.get(), row->index_k.get(), row->index_l.get(),
                       parameter_role(registry_, &row->march_r), parameter_role(registry_, &row->march_random_fract)}});
     }
     for (const auto& link : experiment_.linked_structures) {
-        const QString id = QString::fromStdString(link->structure_id.value());
-        names.append(id);
-        refusals.append(textured.contains(id) ? tr("'%1' has a preferred orientation already").arg(id) : QString());
+        names.append(QString::fromStdString(link->structure_id.value()));
     }
-    // Before the rows, whose selectors read them.
-    if (names != structure_names_) {
-        structure_names_ = names;
-        emit structureNamesChanged();
+    // Before the rows, whose pickers read them.
+    if (textured != textured_) {
+        textured_ = textured;
+        options_->forgetRefusals();
     }
-    if (refusals != structure_refusals_) {
-        structure_refusals_ = refusals;
-        emit structureRefusalsChanged();
-    }
+    const bool relinked = names != options_->names();
+    options_->setNames(names);
+    if (relinked) emit structureNamesChanged();
     setTableRows(rows);
     // A row can be added while a linked structure has none.
-    const bool can_append = refusals.contains(QString());
+    const bool can_append = std::any_of(names.begin(), names.end(), [&](const QString& name) { return !textured.contains(name); });
     if (can_append != can_append_) {
         can_append_ = can_append;
         emit canAppendChanged();

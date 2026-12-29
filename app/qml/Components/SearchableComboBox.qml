@@ -69,6 +69,15 @@ EaElements.ComboBox {
     popup.width: Math.min(Math.max(width, optionWidth), Math.max(width, control.Window.width - popup.leftMargin - popup.rightMargin))
     // A value cut short in the closed box shows whole in its tooltip; a box with its own tooltip keeps that one.
     T.ToolTip.text: contentItemLabel?.truncated ?? false ? displayText : ""
+    // The list a table's rows share (ADR-0172), and the name this row holds of it: `optionPlace` is that name's entry, -1
+    // while the list has none. The box then takes `options` as its model, `name` or `text` as its text role and
+    // `optionPlace` as its current entry, and reads nothing else of the list until it is opened.
+    property SharedOptions options: null
+    property string optionName: ""
+    readonly property int optionPlace: options !== null && options.revision >= 0 ? options.place(optionName) : -1
+    // A box takes its first entry when its list is replaced, though the row's own place in it stays.
+    onModelChanged: if (options !== null)
+        currentIndex = Qt.binding(() => optionPlace)
     // A value the list does not hold (a file's own setting): `heldChoices` lists it first, so the open list holds what
     // the closed box shows, selected; `choiceIndex` turns a row of that list back into one of `choices`, -1 for it.
     property string heldValue: ""

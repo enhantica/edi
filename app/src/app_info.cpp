@@ -26,6 +26,7 @@
 #include "item_locator.hpp"
 #include "measured_layer.hpp"
 #include "project_view_model.hpp"
+#include "table_work.hpp"
 #include "edi/display.hpp"
 #include "edi/io.hpp"
 #include "edi/report.hpp"
@@ -11895,6 +11896,7 @@ void ApplicationInfo::tableRowDestroyed() const {
     if (tableDeferredCurrent(f, table, panelUsageRead(f, table, "columnFitLife"))) panelUsageMemberCall(f, table, "forgetCells", {children});
 }
 void ApplicationInfo::tableRowCompleted(const QJSValue& installOpacity) const {
+    ++edi_app::table_work().rows_made;
     const auto f = panelUsageEngine(this);
     panelUsageEach(f, assistantContextField(f, "row", "contentRowData"), [&](const QJSValue& cell) { rowFocusOnClick(f, cell); return panelUsageReady(f); });
     const auto table = chartAs(f, assistantContextField(f, "row", "listView"), "DataTable");

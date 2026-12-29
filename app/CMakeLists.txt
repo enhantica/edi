@@ -165,6 +165,8 @@ qt_add_qml_module(edi_app_module
         src/parameter_item.hpp src/parameter_item.cpp
         src/parameter_registry.hpp src/parameter_registry.cpp
         src/option_list_model.hpp src/option_list_model.cpp
+        src/shared_options.hpp src/shared_options.cpp
+        src/table_work.hpp
         src/block_text.hpp src/block_text.cpp
         src/edi_text_highlighter.hpp src/edi_text_highlighter.cpp
         src/generated_category.hpp src/generated_category.cpp

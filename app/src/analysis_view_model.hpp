@@ -20,8 +20,11 @@
 #include "project_editor.hpp"
 #include "entry_table_model.hpp"
 #include "row_table_model.hpp"
+#include "shared_options.hpp"
 
 namespace edi_app {
+
+class ParameterItem;
 
 class ParameterRegistry;
 class ProjectEditor;
@@ -78,14 +81,17 @@ class AliasListModel : public RowTableModel {
     QML_UNCREATABLE("Belongs to the analysis")
     // Every refinable parameter of the project, by unique name, in the slot walk's order.
     Q_PROPERTY(QStringList parameterNames READ parameterNames NOTIFY parameterNamesChanged)
-    // Those names, then each other name an alias stands for (a parameter that follows a constraint, or one that is gone).
-    Q_PROPERTY(QStringList listedNames READ listedNames NOTIFY listedNamesChanged)
+    // The same, as every row's picker shows them; an entry's text is the parameter's short name and its full name.
+    Q_PROPERTY(edi_app::SharedOptions* options READ options CONSTANT)
 
    public:
     AliasListModel(edi::Project& project, ProjectEditor& editor, QObject* parent);
     void sync();
-    QStringList parameterNames() const { return parameter_names_; }
-    QStringList listedNames() const { return listed_names_; }
+    QStringList parameterNames() const { return options_->names(); }
+    SharedOptions* options() const { return options_; }
+    // Where the entries' parameters are found by name; before it is set, and for a name it does not find, an entry shows
+    // the name.
+    void setParameters(std::function<ParameterItem*(const QString&)> named) { named_ = std::move(named); }
     Q_INVOKABLE bool setText(int row, const QString& role, const QString& value);
     // Why the edit was refused, for the page to report; empty when it was made.
     Q_INVOKABLE QString append();
@@ -94,7 +100,6 @@ class AliasListModel : public RowTableModel {
 
    signals:
     void parameterNamesChanged();
-    void listedNamesChanged();
 
    protected:
     bool setRole(int row, const QString& role, const QVariant& value) override { return setText(row, role, value.toString()); }
@@ -102,7 +107,10 @@ class AliasListModel : public RowTableModel {
    private:
     edi::Project& project_;
     ProjectEditor& editor_;
-    QStringList parameter_names_, listed_names_;
+    QString optionText(const QString& name, QObject* entry) const;
+
+    std::function<ParameterItem*(const QString&)> named_;
+    SharedOptions* options_;
 };
 
 // The declared constraints (`_constraint`): `id` and `expression`, editable as text, and `enabled` (a

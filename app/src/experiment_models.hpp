@@ -2,6 +2,7 @@
 #ifndef EDI_APP_EXPERIMENT_MODELS_HPP
 #define EDI_APP_EXPERIMENT_MODELS_HPP
 
+#include <QSet>
 #include <QStringList>
 #include <QVariantMap>
 #include <QtNumeric>
@@ -16,6 +17,7 @@
 #include "parameter_item.hpp"
 #include "entry_table_model.hpp"
 #include "row_table_model.hpp"
+#include "shared_options.hpp"
 
 namespace edi { struct BackgroundPointInput; }
 
@@ -430,8 +432,8 @@ class MagneticReflectionListModel : public RowTableModel {
 // Hill-Howard weight fraction as a map of `value` and `uncertainty` (exactly 1 for a single enabled structure, empty
 // when there is none), then `calcMethod` (the structure's method token) and `extracted` (it is Le Bail or Pawley, so
 // it has no R factors; edi ADR-0114). `structureNames` lists the project's structures, the choices of a row's name,
-// and `structureRefusals`, index for index, why one cannot be linked here (a Le Bail or Pawley structure on a single
-// crystal), empty when it can. `extracting`: an enabled row is extracted, so no row has a weight fraction. A row is
+// and `options` is the same as every row's picker shows them, each with why it cannot be linked here (a Le Bail or Pawley
+// structure on a single crystal), empty when it can. `extracting`: an enabled row is extracted, so no row has a weight fraction. A row is
 // added naming a structure not yet linked, removed while another remains, and disabled — kept and saved, but neither
 // calculated nor fitted.
 class LinkedStructureListModel : public RowTableModel {
@@ -439,7 +441,7 @@ class LinkedStructureListModel : public RowTableModel {
     QML_ELEMENT
     QML_UNCREATABLE("Belongs to an experiment")
     Q_PROPERTY(QStringList structureNames READ structureNames NOTIFY structureNamesChanged)
-    Q_PROPERTY(QStringList structureRefusals READ structureRefusals NOTIFY structureRefusalsChanged)
+    Q_PROPERTY(edi_app::SharedOptions* options READ options CONSTANT)
     Q_PROPERTY(bool canAppend READ canAppend NOTIFY canAppendChanged)
     Q_PROPERTY(bool canRemove READ canRemove NOTIFY canRemoveChanged)
     Q_PROPERTY(bool extracting READ extracting NOTIFY extractingChanged)
@@ -448,8 +450,8 @@ class LinkedStructureListModel : public RowTableModel {
     LinkedStructureListModel(edi::Project& project, edi::ExperimentBase& experiment, ProjectEditor& editor,
                              ParameterRegistry& registry, QObject* parent);
     void sync();
-    QStringList structureNames() const { return structure_names_; }
-    QStringList structureRefusals() const { return structure_refusals_; }
+    QStringList structureNames() const { return options_->names(); }
+    SharedOptions* options() const { return options_; }
     bool canAppend() const { return can_append_; }
     bool canRemove() const { return can_remove_; }
     bool extracting() const { return extracting_; }
@@ -471,7 +473,6 @@ class LinkedStructureListModel : public RowTableModel {
 
    signals:
     void structureNamesChanged();
-    void structureRefusalsChanged();
     void canAppendChanged();
     void canRemoveChanged();
     void extractingChanged();
@@ -481,8 +482,7 @@ class LinkedStructureListModel : public RowTableModel {
     edi::ExperimentBase& experiment_;
     ProjectEditor& editor_;
     ParameterRegistry& registry_;
-    QStringList structure_names_;
-    QStringList structure_refusals_;
+    SharedOptions* options_;
     bool can_append_ = false;
     bool can_remove_ = false;
     bool extracting_ = false;
@@ -495,17 +495,18 @@ class PrefOrientListModel : public RowTableModel {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("Belongs to an experiment")
-    // The structures the experiment links, and for each why no other row can take it, empty where one can.
+    // The structures the experiment links, and the same as every row's picker shows them, each with why no other row can
+    // take it, empty where one can.
     Q_PROPERTY(QStringList structureNames READ structureNames NOTIFY structureNamesChanged)
-    Q_PROPERTY(QStringList structureRefusals READ structureRefusals NOTIFY structureRefusalsChanged)
+    Q_PROPERTY(edi_app::SharedOptions* options READ options CONSTANT)
     Q_PROPERTY(bool canAppend READ canAppend NOTIFY canAppendChanged)
 
    public:
     PrefOrientListModel(const edi::Project& project, edi::ExperimentBase& experiment, ProjectEditor& editor,
                         ParameterRegistry& registry, QObject* parent);
     void sync();
-    QStringList structureNames() const { return structure_names_; }
-    QStringList structureRefusals() const { return structure_refusals_; }
+    QStringList structureNames() const { return options_->names(); }
+    SharedOptions* options() const { return options_; }
     bool canAppend() const { return can_append_; }
     Q_INVOKABLE bool setStructureId(int row, const QString& id);
     Q_INVOKABLE bool setIndex(int row, const QString& axis, int value);
@@ -523,7 +524,6 @@ class PrefOrientListModel : public RowTableModel {
 
    signals:
     void structureNamesChanged();
-    void structureRefusalsChanged();
     void canAppendChanged();
 
    private:
@@ -531,7 +531,8 @@ class PrefOrientListModel : public RowTableModel {
     edi::ExperimentBase& experiment_;
     ProjectEditor& editor_;
     ParameterRegistry& registry_;
-    QStringList structure_names_, structure_refusals_;
+    SharedOptions* options_;
+    QSet<QString> textured_;  // the structures that have a row
     bool can_append_ = true;
 };
 
