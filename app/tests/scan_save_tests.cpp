@@ -1615,6 +1615,64 @@ private slots:
         }
         QCOMPARE(reached.size(), columns - 3);
     }
+    // A calculated value of a reflection has a table's three digits at every size, a measured one and a position keep six;
+    // the hover text has them all.
+    void calculatedReflectionValuesHaveThreeDigits() {
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick; import QtQuick.Controls; import edi.app; ApplicationWindow { width: 1200; height: 700; visible: true;"
+                          "Column { width: 1200;"
+                          "ReflectionsGroup { width: parent.width; sourceModel: ListModel { ListElement { hkl: \"1 0 0\"; dSpacing: 2.5; position: 40094.5;"
+                          "fSquaredCalc: 1234.56; fMPerpSquaredCalc: 0.000123456; fSquaredTotalCalc: 45678.9; fSquaredMeas: 1234.56; fSquaredMeasSu: 0.5;"
+                          "sizeLvol: 1234.56; sizeLarea: 2345.67; strain: 0.000123456 } } }"
+                          "SingleCrystalTable { width: parent.width; sourceModel: ListModel { ListElement { h: 1; k: 0; l: 0; dSpacing: 2.5; sinThetaOverLambda: 0.2;"
+                          "intensityMeas: 1234.56; intensityMeasSu: 2.5; intensityCalc: 1235.67; residual: 0.5; wavelength: 1.5; status: \"o\"; fitUse: 1 } } } } }", QUrl());
+        const std::unique_ptr<QObject> made(component.create());
+        QVERIFY2(made, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(made.get());
+        if (!window) QFAIL("no window");
+        const auto cell = [window](const QString& name) -> QQuickItem* {
+            QQuickItem* found = nullptr;
+            std::function<void(QQuickItem*)> walk = [&](QQuickItem* parent) {
+                for (QQuickItem* child : parent->childItems()) {
+                    if (child->objectName() == name) found = child;
+                    walk(child);
+                }
+            };
+            walk(window->contentItem());
+            return found;
+        };
+        struct Cell {
+            QString name, text, whole;
+            bool drawn;
+        };
+        const std::vector<Cell> cells{{"reflection.fSquaredCalc.0", "1230", "1234.56", true},
+                                      {"singleCrystal.reflections.intensityCalc.0", "1240", "1235.67", true},
+                                      // Not drawn without moments, sizes or an extracted F².
+                                      {"reflection.fMPerpSquared.0", "0.000123", "0.000123456", false},
+                                      {"reflection.fSquaredTotal.0", "45700", "45678.9", false},
+                                      {"reflection.sizeLvol.0", "1230", "1234.56", false},
+                                      {"reflection.sizeLarea.0", "2350", "2345.67", false},
+                                      {"reflection.strain.0", "0.000123", "0.000123456", false},
+                                      {"reflection.fSquaredMeas.0", "1234.56", "1234.56", false}};
+        const auto wide = [&cell](const Cell& want) {
+            const auto* item = cell(want.name);
+            return item && item->width() > 0;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(wide(cells[0]) && wide(cells[1]), 20000);
+        QStringList wrong;
+        for (const Cell& want : cells) {
+            const auto* item = cell(want.name);
+            if (!item) QFAIL(qPrintable(want.name + " is not there"));
+            if (want.drawn) QVERIFY2(item->isVisible() && item->width() > 0, qPrintable(want.name));
+            const QString text = item->property("text").toString();
+            if (text != want.text) wrong.append(want.name + " shows " + text + ", not " + want.text);
+            if (want.drawn && !item->property("shortened").toBool()) wrong.append(want.name + " has no hover text");
+            QCOMPARE(item->property("full").toString(), want.whole);
+        }
+        QVERIFY2(wrong.isEmpty(), qPrintable(wrong.join("; ")));
+    }
     // The table and the fields made from the dictionary take a count from its type, not from how the number is written: a
     // ratio written 1 is 100 under its title's percent, beside one written 0.1432.
     void aGeneratedRatioWrittenWholeIsInPercent() {

@@ -158,6 +158,7 @@ DataTable {
             full: NumberText.plainFull(row.model.position)
         }
         NumberLabel {
+            objectName: `reflection.fSquaredCalc.${row.index}`
             horizontalAlignment: Text.AlignRight
             visible: table.calculated
             number: table.shown("refln.f_squared_calc", row.model.fSquaredCalc)

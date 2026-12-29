@@ -191,6 +191,7 @@ DataTable {
             full: NumberText.plainFull(row.model.intensityMeasSu)
         }
         NumberLabel {
+            objectName: `singleCrystal.reflections.intensityCalc.${row.index}`
             horizontalAlignment: Text.AlignHCenter
             number: table.shown("refln.intensity_calc", row.model.intensityCalc)
             full: NumberText.plainFull(row.model.intensityCalc)
