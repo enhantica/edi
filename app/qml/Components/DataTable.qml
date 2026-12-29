@@ -171,9 +171,10 @@ EaComponents.ListView {
     // column's index.
     property bool narrowsFirst: false
     property var columnNumbers: ({})
-    // The width each such column needs for its numbers, in the bold of a free value. It is held: another model starts it
-    // afresh, and after that a column only gains, when a number no longer fits, and only at rest, a second after the last
-    // change with no field in use, no slider held, no calculation and no fit. An edit or a fit that fits moves nothing.
+    // The width each such column needs for its numbers, in the bold of a free value; a read-only table has none, so its
+    // numbers are measured as they are drawn. It is held: another model starts it afresh, and after that a column only
+    // gains, when a number no longer fits, and only at rest, a second after the last change with no field in use, no
+    // slider held, no calculation and no fit. An edit or a fit that fits moves nothing.
     property var numberNeeds: ({})
     // The rows read are all of a short model, else its first and last and those in view, which are read again once a scroll
     // has come to rest: a row further down asks for its room when it is seen.
@@ -225,7 +226,7 @@ EaComponents.ListView {
             let widest = 0;
             for (const text of texts)
                 if (text !== "")
-                    widest = Math.max(widest, NumberText.shortestWidth(text, boldMetrics));
+                    widest = Math.max(widest, NumberText.shortestWidth(text, readOnly ? metrics : boldMetrics));
             needs[column] = Math.max(needs[column] ?? 0, Math.ceil(widest) + 1 + 2 * AppSizes.tableCellMargin);
         }
         // A table without rows yet is read again with its first ones.

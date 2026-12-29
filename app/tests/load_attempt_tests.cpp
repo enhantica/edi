@@ -1162,6 +1162,39 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(wide() > seen, 10000);
         QTRY_VERIFY(whole(599));
     }
+    // A free value is bold, so a table that can hold one keeps the room for bold; a read-only table does not.
+    void aReadOnlyTableKeepsNoRoomForBold() {
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nimport QtQuick.Controls\nimport edi.app\n"
+                          "ApplicationWindow { id: window; width: 400; height: 300; visible: true\n"
+                          "readonly property real cellMargin: AppSizes.tableCellMargin\n"
+                          "component Numbers: DataTable { width: 300; model: 2; narrowsFirst: true\n"
+                          "columnNumbers: ({ 0: row => row === 0 ? \"0.3335\" : \"0.25\" })\n"
+                          "delegate: TableRow { required property int modelData } }\n"
+                          "Column { Numbers { objectName: \"editable\" } Numbers { objectName: \"calculated\"; readOnly: true } } }", QUrl());
+        QScopedPointer<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(holder.data());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        const auto need = [&](const char* name) {
+            QQuickItem* table = item_named(window, QString::fromLatin1(name));
+            return table == nullptr ? 0.0 : table->property("numberNeeds").value<QJSValue>().property(0).toNumber();
+        };
+        const auto expected = [&](bool bold) {
+            QFont font = QGuiApplication::font();
+            font.setFamily(engine.singletonInstance<QObject*>("EasyApplication.Gui.Style", "Fonts")->property("fontFamily").toString());
+            font.setPixelSize(engine.singletonInstance<QObject*>("EasyApplication.Gui.Style", "Sizes")->property("fontPixelSize").toInt());
+            font.setBold(bold);
+            return std::ceil(QFontMetricsF(font).horizontalAdvance(QStringLiteral("0.3"))) + 1 + 2 * window->property("cellMargin").toReal();
+        };
+        QTRY_VERIFY(need("editable") > 0 && need("calculated") > 0);
+        QVERIFY2(std::abs(need("editable") - expected(true)) <= 1, qPrintable(QString::number(need("editable"))));
+        QVERIFY2(std::abs(need("calculated") - expected(false)) <= 1, qPrintable(QString::number(need("calculated"))));
+        QVERIFY(need("calculated") < need("editable"));
+    }
     // In the app's window, where that table scrolls, a fit moves no column, from its start until it is at rest again.
     void aFitMovesNoColumnOfAScrollingTable() {
         QTemporaryDir root;

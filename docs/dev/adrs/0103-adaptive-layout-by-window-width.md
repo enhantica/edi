@@ -117,7 +117,8 @@ built from it was accepted on 2026-11-21.
      the panel. The limits are held: another model sets them afresh, and after that a kind only gains, when a number no
      longer fits it, and only at rest, a second after the last change with no field in use, no slider held, no calculation
      and no fit running. Of more than 200 rows the first and last 100 and those in view are read, the latter again a
-     second after a scroll: a row further down asks for its room when it is seen.
+     second after a scroll: a row further down asks for its room when it is seen. The numbers of a read-only table are
+     measured without the bold, which only a free value has.
      The work to find the widths never grows with the rows (the owner, 2026-12-10: a scan of 44 000 patterns froze the
      window after its load):
      - a number, unit, mark or control column reads no row, but for the limits above;
