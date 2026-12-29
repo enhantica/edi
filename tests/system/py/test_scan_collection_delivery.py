@@ -34,9 +34,8 @@ from tests.integration.py.test_scan_extended_contract import (
 
 def test_bundled_project_load_and_save_as_use_the_writable_copy_routes():
     session = source('src/session.cpp')
-    wrapper = block(session, 'bool Session::openExample(')
     require(
-        wrapper,
+        block(session, 'bool Session::openExample('),
         r'openExampleNamed\(exampleId\)',
         'Working-copy wiring: the public example loader reaches its actual copy worker',
     )
@@ -180,13 +179,29 @@ def test_bundled_project_load_and_save_as_use_the_writable_copy_routes():
     )
     require(
         moving,
+        r'if\s*\(zip\)\s*\{\s*if\(!readyToWrite\(operation,\s*staged\)\)return false;'
+        r'\s*edi::detail::write_project_archive_fresh\(staged\.folder\.toStdString\(\),'
+        r'\s*where\.toStdString\(\),\s*\*staged\.project,[^;]+\);'
+        r'\s*if\s*\(!copy\)moveZipStageToTemporary\(staged\);',
+        'Save As ZIP publishes the checked stage to the chosen archive and keeps the open stage',
+    )
+    require(
+        moving,
         r'adoptFresh\(target\.data\(\),\s*staged,\s*where,\s*zip,\s*current\)',
         'Save As wiring: the open project adopts the exact published snapshot and scan',
     )
+    adoption = block(session, 'bool Session::adoptFresh(')
     require(
-        block(session, 'bool Session::adoptFresh('),
-        r'target->takeStaged\([^;]+,\s*\*staged\.project,\s*staged\.scan\)',
-        'Save As wiring: adoption transfers the published model and its observed scan',
+        adoption,
+        r'target->takeStaged\(\s*zip\s*\?\s*staged\.folder\s*:\s*where\s*,'
+        r'\s*\*staged\.project,\s*staged\.scan\)',
+        'Save As live path: folder saves use the published folder and ZIP saves use the stage',
+    )
+    require(
+        adoption,
+        r'if\s*\(zip\)\s*\{[^}]*temporary_folder_\s*=\s*staged\.root\s*;'
+        r'\s*archive_location_\s*=\s*where\s*;',
+        'Save As ZIP adoption retains the stage while naming the published archive',
     )
     staged = block(session, 'bool Session::stageCopy(')
     require(
@@ -795,22 +810,30 @@ def test_working_copy_observer_rejects_copy_to_an_unrelated_destination(monkeypa
             'std::make_shared<edi::Project>(project_->savedModel())',
         ),
         current.replace(
-            'readyToWrite(operation, staged) || !publishStaged',
-            'false || !publishStaged',
+            'if(!readyToWrite(operation,staged) ||\n               !publishStaged',
+            'if(false ||\n               !publishStaged',
         ),
         current.replace(
-            'publishStaged(staged.folder, folder, true, {})',
-            'publishStaged(staged.folder, project_->path(), true, {})',
+            'publishStaged(staged.folder,where,replacing,',
+            'publishStaged(staged.folder,target->path(),replacing,',
+        ),
+        current.replace(
+            'write_project_archive_fresh(staged.folder.toStdString(),where.toStdString(),',
+            'write_project_archive_fresh(staged.folder.toStdString(),target->path().toStdString(),',
         ),
         current.replace(
             'project_->includeDataInto(*copy, staged.folder,',
             'project_->includeDataInto(*copy, project_->path(),',
         ),
+        current.replace(
+            'zip?staged.folder:where,*staged.project', 'staged.folder,*staged.project'
+        ),
+        current.replace('zip?staged.folder:where,*staged.project', 'where,*staged.project'),
     ]
     for changed in mutations:
         assert current != changed, (
             'Working-copy wiring: each escape alters the actual copy destination '
-            'example forwarding, snapshot, inclusion or checked publication'
+            'example forwarding, snapshot, inclusion, checked publication or adopted live path'
         )
         monkeypatch.setattr(
             __import__(__name__, fromlist=['source']),
