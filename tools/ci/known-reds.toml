@@ -24318,14 +24318,6 @@ expires = 2027-01-15
 error = "AssertionError tests/system/py/test_project_output_source_boundary.py:267"
 
 [[test]]
-nodeid = "tests/system/py/test_cli_progress_table.py::test_real_tty_hosts_resize_each_actual_completion_without_wrapping[native]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The terminal progress table draws one row more after a resize; dev fails the same way."
-issue = "527"
-expires = 2027-01-15
-
-[[test]]
 nodeid = "tests/system/py/test_c34_t28_frozen_api.py::test_pre_move_api_witnesses_and_helpers_stay_byte_unchanged"
 platforms = ["Linux"]
 owner = "slot B"
