@@ -524,7 +524,7 @@ TEST_CASE("Undo and Redo of a fit bring back the advice for undetermined values"
 
     // The data of this project cannot separate its two background coefficients.
     const Names pair{"experiment.background.1.coef", "experiment.background.2.coef"};
-    const Shown both{pair, pair, "the data cannot separate them: 1 of them must be fixed"};
+    const Shown both{pair, pair, "the data cannot separate them, so 1 of them must be fixed"};
     const Shown none{};
     recorded([&] { project.fit(); });
     REQUIRE_MESSAGE(shown_after_fit(project) == both, "The first fit names the pair and advises to fix one");

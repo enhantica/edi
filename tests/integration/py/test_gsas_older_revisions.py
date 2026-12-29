@@ -169,8 +169,13 @@ def test_two_tied_scales_keep_their_ratio_in_the_older_rule(tmp_path, capfd):
         'Each pattern takes the factor of its own step'
     )
     (relation,) = project.analysis.constraints
-    assert float(relation.expression.split('=')[1].split('*')[0]) == pytest.approx(2, rel=1e-9), (
-        'The tie between the scales takes the ratio of the steps'
+    aliases = {alias.parameter_unique_name: alias.id for alias in project.analysis.aliases}
+    leader, follower = (
+        aliases[f'{bank.name}.linked_structure.{bank.linked_structures[0].structure_id}.scale']
+        for bank in project.experiments
+    )
+    assert relation.expression == f'{follower} = 2 * {leader}', (
+        'The scale tie uses the ratio of the steps with no redundant intercept or starting value'
     )
 
 
