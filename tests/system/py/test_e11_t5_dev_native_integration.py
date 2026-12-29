@@ -21770,18 +21770,24 @@ def test_original_viewed_thread_repeated_pending_add_remove_persists_without_exe
                 )
 
 
-def _saved_original_thread_draft(actor, settings_path, thread):
-    # Read the frozen post-teardown copy through Qt Settings, independently of
-    # anything that reopening the thread writes to the new host's own settings.
-    raw = qml(
-        actor,
+def _original_thread_draft_bytes(settings_path):
+    return (
         "(function(){const settings=Qt.createQmlObject('import QtCore; Settings {}',window);"
         'settings.location=Qt.resolvedUrl(' + json.dumps(Path(settings_path).as_uri()) + ');'
         'const bytes=settings.value("Assistant/Providers/chatgpt/sessions",null);'
-        'settings.destroy();return bytes==null?null:Array.from(new Uint8Array(bytes));})()',
+        'settings.destroy();return bytes==null?null:Array.from(new Uint8Array(bytes));})()'
     )
+
+
+def _original_thread_draft_from_bytes(raw, thread):
     index = json.loads(bytes(raw)) if raw is not None else {}
     return index.get('threads', {}).get(thread, {}).get('draft')
+
+
+def _saved_original_thread_draft(actor, settings_path, thread):
+    # The frozen copy is independent of anything reopening writes to the new host's settings.
+    raw = qml(actor, _original_thread_draft_bytes(settings_path))
+    return _original_thread_draft_from_bytes(raw, thread)
 
 
 def _watch_original_thread_draft_restore(actor):
@@ -22136,6 +22142,70 @@ def test_original_draft_crash_preserves_the_published_composer(
             f'The same literal draft survives SIGKILL in its saved thread and composer. '
             f'Boundary={boundary}, before kill={live!r}, saved={stored!r}, reopened={box!r}'
         )
+
+
+def test_original_acknowledgement_already_saved_the_newer_draft(main_actor):
+    actor = main_actor([[]])
+    release = actor.folder / 'release-start-for-draft-snapshot'
+    _session_configure(
+        actor,
+        session_fixture={'threads': [], 'page_size': 12},
+        observe_context_continuity=True,
+        fixture_unacked_start_hold=str(release),
+    )
+    actor.connect()
+    sent = 'Send this first request and hold its reply.'
+    newer = 'This independently typed draft belongs to a later request.'
+    _type_original_draft(actor, sent)
+    _click_original_draft_action(actor, 'assistant.send')
+    before = actor.until(
+        lambda row: (
+            len(_session_state(actor).get('actual_unacked_requests', [])) == 1
+            and [m['status'] for m in _original_draft_user_rows(row, sent)] == ['pending']
+        )
+    )
+    (message,) = _original_draft_user_rows(before, sent)
+    (start,) = _session_state(actor)['actual_unacked_requests']
+    thread = _session_state(actor)['inputs'][0]['threadId']
+    _type_original_draft(actor, newer)
+    assert not any(
+        event.get('id') == start['id'] for event in _original_draft_provider_events(actor)
+    ), 'The distinct new draft is fully typed before the original Send receives any reply'
+    assert _live_original_thread_draft(actor, thread) != newer, (
+        'The completed typing alone has not already put the new text in the saved draft'
+    )
+
+    receipt = 'e11.acknowledgement-draft-snapshot'
+    settings = _original_thread_draft_bytes(actor.last['test_settings']['path'])
+    editor = control_expression('assistant.composer')
+    # The row changes when the app presents the acceptance. Read inside its
+    # synchronous dataChanged callback, before the next queued save can run.
+    qml(
+        actor,
+        "(function(){const receipt=Qt.createQmlObject('import QtQml; QtObject {"
+        f'objectName: "{receipt}"; property var sample: null }}\',window);'
+        'const rows=Session.assistant.messages;'
+        'rows.dataChanged.connect(function(first,last){if(receipt.sample!==null)return;'
+        'for(let i=first.row;i<=last.row;i++){if(rows.text(i,"id")==='
+        + json.dumps(message['id'])
+        + '&&rows.text(i,"status")==="completed"){'
+        'receipt.sample={box:(' + editor + ').text,settings:' + settings + '};return;}}});'
+        'return true;})()',
+    )
+    release.touch()
+    actor.command('refresh_usage')
+    sample_expression = control_expression(receipt) + '.sample'
+    actor.until(lambda _row: qml(actor, sample_expression) is not None)
+    sample = qml(actor, sample_expression)
+    assert _session_wire(actor, 'turn/start') == [start] and any(
+        event.get('id') == start['id'] and 'result' in event
+        for event in _original_draft_provider_events(actor)
+    ), 'The witnessed row belongs to the single genuine acknowledged Send'
+    saved = _original_thread_draft_from_bytes(sample['settings'], thread)
+    assert saved == sample['box'] == newer, (
+        'The original message completion must already have saved the newer unsent draft. '
+        f'At acknowledgement: box={sample["box"]!r}, saved={saved!r}, expected={newer!r}'
+    )
 
 
 def _persist_original_draft_before_connection_loss(actor, draft):

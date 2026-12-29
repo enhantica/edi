@@ -41,8 +41,8 @@ then meets the 5 s bound. The runtimes were measured serially by
 | `unit/py` | 117 | 0.1 s | **0** | — | 1.170 s | 0 |
 | `unit/cpp` | 45 | 0.1 s | **1** | — | 0.341 s | 0 |
 | `integration` | 103 | 1.0 s | **163** | — | 21.630 s | 0 |
-| `system` | 77 | 5.0 s | **78** | — | 135.570 s | 0 |
-| **total** | **342** | | **242** | | | **0** |
+| `system` | 77 | 5.0 s | **79** | — | 135.570 s | 0 |
+| **total** | **342** | | **243** | | | **0** |
 
 Measured-count columns retain the dated corpus above; listed breach counts include
 the exact-archive exception below.
@@ -479,3 +479,9 @@ setup, call and teardown. Before acknowledgement, SIGKILL records what reopens.
 
 - 14.523 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_original_draft_restart_preserves_only_unsent_input[unacknowledged-killed-observation]`
 - 34.134 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_original_offline_project_handoff_preserves_departed_draft_at_quit`
+
+## Assistant acknowledgement draft snapshot
+
+The passing Linux measurement uses stamped app `02c923f73` and includes setup, call and teardown.
+
+- 18.804 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_original_acknowledgement_already_saved_the_newer_draft`
