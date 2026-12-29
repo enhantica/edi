@@ -36,6 +36,7 @@
 #include <QtTest/QtTest>
 #include <cmath>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <algorithm>
 #include <array>
@@ -786,8 +787,10 @@ private slots:
         if (!file.open(QIODevice::ReadOnly)) return {};
         QString text = QString::fromUtf8(file.readAll());
         file.close();
+        // Written with (), the first component is free and the others follow it.
+        const QString followed = tied.endsWith(QStringLiteral("()")) ? tied.chopped(2) : tied;
         text.replace(QStringLiteral("Y2 0.00111() 0.00111 0.00111 0() 0 0"),
-                     QStringLiteral("Y2 0.00111 0.00111 0.00111 %1 %1 %1").arg(tied));
+                     QStringLiteral("Y2 0.00111 0.00111 0.00111 %1 %2 %2").arg(tied, followed));
         text.replace(QStringLiteral("O1 0.00111() 0.00111() 0.00111() 0() 0() 0()"),
                      QStringLiteral("O1 0.00111 0.00111 0.00111 -0.00026() -0.00017 -0.00026"));
         // A zero with decimals has no digit to round away.
@@ -796,6 +799,45 @@ private slots:
         if (!text.contains(QStringLiteral("-0.00017")) || !text.contains(tied) || !text.contains(QStringLiteral("0.00000(3)"))) return {};
         if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(text.toUtf8()) <= 0) return {};
         return folder;
+    }
+    // A cell never shows a number wider than its room while a rounding of it, with one significant digit at least and all
+    // its digits before the point, fits: 3.8909 is 4 where 3.9 is too wide.
+    void aNumberFitsWhereARoundingOfItDoes_data() {
+        QTest::addColumn<double>("value");
+        for (const double value : {3.8909, 3.89, 3.9, 4.04, 1.05, 9.44, 9.6, 9.96, 38.909, 99.4, 99.6, 563.27, 999.7, 1.0, 40.0, 100.0, 0.96, 0.56, 0.0561, 0.00389})
+            for (const double sign : {1.0, -1.0}) QTest::newRow(qPrintable(QString::number(sign * value))) << sign * value;
+    }
+    void aNumberFitsWhereARoundingOfItDoes() {
+        QFETCH(const double, value);
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nimport edi.app\nItem { FontMetrics { id: metrics; font.pixelSize: 13 }\n"
+                          "function shown(value, text, room) { return NumberText.rowValue(value, text, room, metrics); }\n"
+                          "function wide(text) { return metrics.advanceWidth(text); } }", QUrl());
+        QScopedPointer<QObject> owner(component.create());
+        QVERIFY2(owner, qPrintable(component.errorString()));
+        const auto wide = [&](const QString& text) {
+            QVariant width;
+            QMetaObject::invokeMethod(owner.data(), "wide", Q_RETURN_ARG(QVariant, width), Q_ARG(QVariant, text));
+            return width.toReal();
+        };
+        const int least = std::max(0, -int(std::floor(std::log10(std::abs(value)))));
+        for (const QString& unit : {QString(), QStringLiteral("%")})
+            for (const int zeros : {0, 2}) {
+                // As it is written, and with zeros behind it.
+                QString text = QString::fromStdString(std::format("{}", value));
+                if (zeros > 0) text += (text.contains(QLatin1Char('.')) ? QString() : QStringLiteral(".")) + QString(zeros, QLatin1Char('0'));
+                const int decimals = text.contains(QLatin1Char('.')) ? int(text.size() - text.indexOf(QLatin1Char('.')) - 1) : 0;
+                QList<double> roundings{wide(text + unit)};
+                for (int kept = least; kept < decimals; ++kept) roundings.append(wide(QString::fromStdString(std::format("{:.{}f}", value, kept)) + unit));
+                const qreal narrowest = *std::min_element(roundings.cbegin(), roundings.cend());
+                for (qreal room = std::ceil(narrowest * 2) / 2; room <= roundings.constFirst() + 1; room += 0.5) {
+                    QVariant shown;
+                    QMetaObject::invokeMethod(owner.data(), "shown", Q_RETURN_ARG(QVariant, shown), Q_ARG(QVariant, value), Q_ARG(QVariant, text + unit), Q_ARG(QVariant, room));
+                    QVERIFY2(wide(shown.toString()) <= room + 0.02, qPrintable(QStringLiteral("%1 in %2 px: %3").arg(text + unit).arg(room).arg(shown.toString())));
+                }
+            }
     }
     void numbersEndBeforeTheirMarks_data() {
         QTest::addColumn<QString>("tied");
@@ -807,6 +849,7 @@ private slots:
                 QTest::newRow("a power of ten" + how) << "0.000070(12)" << free << dark;
                 QTest::newRow("a negative one" + how) << "-0.00009" << free << dark;
             }
+        QTest::newRow("a negative one with two raised digits, free") << "-0.00000000009()" << true << false;
     }
     void numbersEndBeforeTheirMarks() {
         QFETCH(const QString, tied);
@@ -887,7 +930,8 @@ private slots:
             for (const auto& [name, value] : {std::pair{"ani12", "0.00026"}, std::pair{"ani13", "0.00017"}})
                 QVERIFY2(cell(name, 2)->property("text").toString().contains(QLatin1String(value)), qPrintable(cell(name, 2)->property("text").toString()));
         }
-        QVERIFY(mostGave > 0);
+        // Only a negative one is ever too wide for its mark: the column stays wide enough for a sign and a second raised digit.
+        QCOMPARE(mostGave > 0, tied.startsWith(QLatin1Char('-')));
         // The zero, which keeps its uncertainty while it is free, showed every decimal where it fitted and fewer where not.
         if (!free) return;
         const QString seen = QStringList(zeros.cbegin(), zeros.cend()).join(QStringLiteral(", "));
@@ -895,9 +939,18 @@ private slots:
     }
     // The same in the app's own window, from the smallest it opens at to the normal sidebar: the displacements, the
     // cell's fields with their marks and units, and the parameter table with a fit's negative change.
+    void numbersStayWholeInTheWindow_data() {
+        QTest::addColumn<QString>("tied");
+        QTest::addColumn<double>("start");
+        QTest::newRow("one raised digit") << "-0.00009" << 1.2345e-9;
+        QTest::newRow("a displacement with two") << "-0.00000000009()" << 1.2345e-9;
+        QTest::newRow("a change with two") << "-0.00009" << 1.2345e-12;
+    }
     void numbersStayWholeInTheWindow() {
+        QFETCH(const QString, tied);
+        QFETCH(const double, start);
         QTemporaryDir root;
-        const QString folder = smallDisplacements(root, QStringLiteral("-0.00009"));
+        const QString folder = smallDisplacements(root, tied);
         QVERIFY(!folder.isEmpty());
         double change = 0;
         {
@@ -914,10 +967,10 @@ private slots:
                 edi::Parameter& parameter = *slot.parameter;
                 if (!parameter.free.get()) continue;
                 const double value = parameter.value.get();
-                parameter.uncertainty = edi::Uncertainty::known(std::max(1e-6, std::abs(value) * 0.01));
-                // From a small positive start to -0.00026.
-                parameter.start_value = value == -0.00026 ? 1.2345e-9 : value;
-                if (value == -0.00026) change = (value - 1.2345e-9) / 1.2345e-9 * 100;
+                parameter.uncertainty = edi::Uncertainty::known(value == 0 ? 1e-6 : std::abs(value) * 0.01);
+                // From a small positive start to -0.00026: by some 10⁷ or 10¹⁰ percent.
+                parameter.start_value = value == -0.00026 ? start : value;
+                if (value == -0.00026) change = (value - start) / start * 100;
                 parameter.start_uncertainty = edi::Uncertainty::none();
                 rows.push_back(edi::fitted_parameter(slot.unique_name, value, parameter.uncertainty.get()));
             }

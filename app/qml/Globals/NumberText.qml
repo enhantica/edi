@@ -100,7 +100,7 @@ QtObject {
         const sign = /( ?[%°])$/.exec(popup);
         if (sign !== null) {
             const digits = popup.slice(0, -sign[1].length);
-            const withUnit = unit => rowValue(value, digits, room <= 0 ? 0 : Math.max(0.01, room - renderedWidth(unit, metrics)), metrics) + unit;
+            const withUnit = unit => rowValue(value, digits, room <= 0 ? 0 : Math.max(0.01, room - metrics.advanceWidth(unit)), metrics) + unit;
             const spaced = withUnit(sign[1]);
             // The space before the unit goes before a digit is cut.
             return room <= 0 || metrics.advanceWidth(spaced) <= room + 0.01 ? spaced : withUnit(sign[1].trim());
@@ -151,9 +151,9 @@ QtObject {
         const powered = poweredDigits(value, 2);
         if ((written || most > 2) && fits(powered))
             return powered;
-        // One digit where two would be cut: a number without its last characters is another number.
+        // One digit where two would be cut (4 for 3.8909): a number without its last characters is another number.
         const single = poweredDigits(value, 1);
-        const rounded = Math.abs(value) < 1 ? plainDigits(value, 1) : single;
+        const rounded = Math.abs(value) < 10 ? plainDigits(value, 1) : single;
         if (written && fits(rounded))
             return rounded;
         if (fits(single))

@@ -110,7 +110,7 @@ built from it was accepted on 2026-11-21.
      (`DataTable.columnTexts`), read from the model, never from made rows (edi ADR-0105). Columns of one
      kind are equal to the pixel (ADP 11 = 22 = 33 = 12 = 13 = 23). The typical value counts with its sign, its power of
      ten and the mark after it, in the bold of a free value: a displacement's is -0.00026 or -9.0×10⁻⁵. Its columns
-     narrow no further than the shortest whole form, -9×10⁻⁵ without the mark.
+     narrow no further than the shortest whole form, -9×10⁻¹¹ without the mark, and Change holds −2×10¹⁰%.
      The work to find the widths never grows with the rows (the owner, 2026-12-10: a scan of 44 000 patterns froze the
      window after its load):
      - a number, unit, mark or control column reads no row;
