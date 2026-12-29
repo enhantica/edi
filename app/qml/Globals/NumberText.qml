@@ -89,23 +89,39 @@ QtObject {
 
     // A parameter's value in a row of fields or a table cell while it is not edited, by the owner's digits table
     // (2026-12-10 23:41; every table, 2026-12-16): the popup's text (`popup`) where it fits `room` at the cell's own
-    // font, else fewer significant digits, never fewer than two and never a digit before the decimal point dropped (563
-    // stays 563); a power of ten only where the plain form does not fit. The font never shrinks: the rows wrap before
-    // that (AppSizes.fieldColumns), and a table cell clips what cannot be shortened, the hover text keeping every digit.
+    // font, else fewer significant digits, one only where two would be cut, and never a digit before the decimal point
+    // dropped (563 stays 563); a power of ten only where the plain form does not fit. The font never shrinks: the rows wrap before
+    // that (AppSizes.fieldColumns), and the hover text keeps every digit.
     // `item` is the parameter the text stands for, or the number itself; a unit sign after the digits (°, %) stays. A
-    // number written with a power of ten (1.2345×10⁻⁶) loses digits in that form, down to two. A value with its
+    // number written with a power of ten (1.2345×10⁻⁶) loses digits in that form, at last down to one. A value with its
     // uncertainty in brackets first loses the brackets, its own digits being those the uncertainty leaves it.
     function rowValue(item, popup, room, metrics) {
         const value = item === null ? NaN : typeof item === "number" ? item : Number(item.value);
         const sign = /( ?[%°])$/.exec(popup);
         if (sign !== null) {
             const digits = popup.slice(0, -sign[1].length);
-            const fitted = rowValue(value, digits, room - renderedWidth(sign[1], metrics), metrics);
-            return fitted + sign[1];
+            const withUnit = unit => rowValue(value, digits, room <= 0 ? 0 : Math.max(0.01, room - metrics.advanceWidth(unit)), metrics) + unit;
+            const spaced = withUnit(sign[1]);
+            // The space before the unit goes before a digit is cut.
+            return room <= 0 || metrics.advanceWidth(spaced) <= room + 0.01 ? spaced : withUnit(sign[1].trim());
         }
+        // A sign written before the digits stays and takes its room: a fit's change is +3.4% or −78.6%, with a true minus.
+        const lead = /^[+−]/.exec(popup);
+        if (lead !== null)
+            return lead[0] + rowValue(Math.abs(value), popup.slice(1), room <= 0 ? 0 : Math.max(0.01, room - metrics.advanceWidth(lead[0])), metrics);
         const bare = withoutUncertainty(popup);
         if (bare !== popup)
             return room <= 0 || metrics.advanceWidth(popup) <= room + 0.01 ? popup : rowValue(value, bare, room, metrics);
+        // A zero has no digit to round away: it loses decimals, at last down to 0.
+        if (value === 0 && /^-?0*\.?0+$/.test(popup)) {
+            const point = popup.indexOf(".");
+            for (let decimals = point < 0 ? 0 : popup.length - point - 1; decimals > 0; --decimals) {
+                const zeros = popup.slice(0, point + 1 + decimals);
+                if (room <= 0 || metrics.advanceWidth(zeros) <= room + 0.01)
+                    return zeros;
+            }
+            return "0";
+        }
         const written = /^[-+]?[0-9]*\.?[0-9]+$/.test(popup);
         const exponential = /^[-+]?[0-9]*\.?[0-9]+(×10⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|[eE][-+]?[0-9]+)$/.test(popup);
         if (!isFinite(value) || value === 0 || !written && !exponential)
@@ -116,6 +132,9 @@ QtObject {
         if (fits(popup))
             return popup;
         const most = significantDigitsOf(popup);
+        // A small number its s.u. leaves only zeros of (0.000) stays so, never with a digit its rule did not give.
+        if (most === 0)
+            return popup;
         const least = Math.min(most, Math.max(2, Math.floor(Math.log10(Math.abs(value))) + 1));
         if (written) {
             for (let digits = most - 1; digits >= least; --digits) {
@@ -133,18 +152,53 @@ QtObject {
         }
         // Then two significant digits times a power of ten, the one scientific form a cell shows.
         const powered = poweredDigits(value, 2);
+        if ((written || most > 2) && fits(powered))
+            return powered;
+        // One digit where two would be cut (4 for 3.8909): a number without its last characters is another number.
+        const single = poweredDigits(value, 1);
+        const rounded = Math.abs(value) < 10 ? plainDigits(value, 1) : single;
+        if (written && fits(rounded))
+            return rounded;
+        if (fits(single))
+            return single;
         // A power of ten written with one or two digits has no shorter form: it stays as written, never with a digit
         // its rule did not give (9×10⁻⁹ is not 9.0×10⁻⁹).
         if (!written)
             return most > 2 ? powered : popup;
-        if (fits(powered))
-            return powered;
-        // A small number written as zeros (0.000) has no significant digit to round to.
-        const plain = least > 0 ? plainDigits(value, least) : popup;
+        const plain = plainDigits(value, least);
         if (renderedWidth(powered, metrics) < renderedWidth(plain, metrics))
             return powered;
         // No form is narrower: the number stays as it is written, never with other digits in the same room.
         return least < most ? plain : popup;
+    }
+
+    // The width of the shortest form rowValue may give the number `text`, whole: as written, one significant digit or the
+    // whole digits before the point, or one digit times a power of ten. What a column that narrows to its own numbers
+    // keeps room for (DataTable.numberNeeds).
+    function shortestWidth(text, metrics) {
+        const bare = withoutUncertainty(text);
+        const value = numberOf(bare);
+        const forms = [bare];
+        if (value === 0)
+            forms.push("0");
+        else if (isFinite(value) && isNumber(bare) && !/[%°]$/.test(bare))
+            forms.push(plainDigits(value, Math.max(1, Math.floor(Math.log10(Math.abs(value))) + 1)), poweredDigits(value, 1));
+        return Math.min(...forms.map(form => renderedWidth(form, metrics)));
+    }
+
+    // A parameter's value beside its mark: fitted to the room the mark leaves, and where not even its shortest form fits
+    // there, the mark gives way and the number takes the whole room (the owner, 2026-12-29). A number is never cut.
+    function besideMark(item, popup, room, markWidth, metrics) {
+        const beside = rowValue(item, popup, room, metrics);
+        if (markWidth <= 0 || room > 0 && metrics.advanceWidth(beside) <= room + 0.01)
+            return {
+                text: beside,
+                marked: true
+            };
+        return {
+            text: rowValue(item, popup, room + markWidth, metrics),
+            marked: room + markWidth <= 0
+        };
     }
 
     // A measured point's number, or its position on the pattern's axis: `text`, its item's display format, except outside

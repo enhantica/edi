@@ -1670,10 +1670,12 @@ private slots:
                      || !narrow.contains(QRegularExpression(QStringLiteral("[0-9]{3,}"))) || narrowed == QStringList{text},
                  qPrintable(narrow));
         if (narrow != text) {
-            // The digits that stay are the number's own: its leading ones in plain form, or two with a power of ten.
+            // The digits that stay are the number's own: its leading ones in plain form, or two with a power of ten; one
+            // only where even two do not fit.
             const QString digits = QString(text).remove(QRegularExpression(QStringLiteral("[^0-9]")));
             const QString kept = QString(narrow).split(QStringLiteral("×")).first().remove(QRegularExpression(QStringLiteral("[^0-9]")));
-            QVERIFY2(kept.size() >= 2 && kept.size() < digits.size(), qPrintable(narrow));
+            const bool twoFit = QFontMetricsF(item->property("font").value<QFont>()).horizontalAdvance(narrowed.isEmpty() ? text : narrowed.constLast()) <= item->width() - padding;
+            QVERIFY2((kept.size() >= 2 || (kept.size() == 1 && !twoFit)) && kept.size() < digits.size(), qPrintable(narrow));
         }
         // At the width that holds one expected text and nothing longer, the cell shows exactly that text (a derived
         // cell's mark after it); the right padding holds the mark's room.
@@ -4418,13 +4420,12 @@ private slots:
             QTRY_VERIFY_WITH_TIMEOUT(take(item, shown(group)), 20000);
             QVERIFY(item->setProperty("collapsed", false));
         };
-        // A table's horizontal bar follows the vertical bar's policy (AsNeeded, fading when idle), never AlwaysOn.
-        const auto barFades = [](QQuickItem* table) {
-            for (QObject* child : table->children()) {
-                if (QString::fromLatin1(child->metaObject()->className()).contains("ScrollBar") && child->property("orientation").toInt() == Qt::Horizontal)
-                    return child->property("policy").toInt() != 2;
-            }
-            return true;
+        // A table's sideways bar shows exactly while its columns are wider than it, at rest too.
+        const auto barFollowsColumns = [](QQuickItem* table) {
+            for (QQuickItem* child : table->childItems())
+                if (child->property("policy").isValid() && child->property("orientation").toInt() == Qt::Horizontal)
+                    return child->property("policy").toInt() == (table->property("scrollsSideways").toBool() ? 2 : 1);
+            return false;
         };
         QVERIFY2(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project"))), qPrintable(session->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 30000);
@@ -4434,7 +4435,7 @@ private slots:
         expand("group.expanded_atom_site");
         QQuickItem* atoms = nullptr;
         QTRY_VERIFY_WITH_TIMEOUT(take(atoms, shown("generated.expanded_atom_site.list")) && atoms->property("count").toInt() > 0, 20000);
-        QVERIFY(barFades(atoms));
+        QVERIFY(barFollowsColumns(atoms));
         // Cartesian and fractional coordinates at a rounding error from zero show as 0, never in scientific notation.
         QList<QQuickItem*> coordinates;
         QTRY_VERIFY_WITH_TIMEOUT([&] {
@@ -4456,7 +4457,7 @@ private slots:
         QQuickItem* bonds = nullptr;
         QTRY_VERIFY_WITH_TIMEOUT(take(bonds, shown("geom.bonds")) && bonds->property("count").toInt() > 0, 20000);
         QVERIFY(bonds->property("readOnly").toBool());
-        QVERIFY(barFades(bonds));
+        QVERIFY(barFollowsColumns(bonds));
         QQuickItem* symmetry = nullptr;
         QTRY_VERIFY_WITH_TIMEOUT(take(symmetry, shown("geom.bonds.symmetry2.0")), 20000);
         QVERIFY2(QRegularExpression("^\\d+_\\d{3,}$").match(symmetry->property("text").toString()).hasMatch(), qPrintable(symmetry->property("text").toString()));
@@ -4504,7 +4505,7 @@ private slots:
         QQuickItem* reflections = nullptr;
         QTRY_VERIFY_WITH_TIMEOUT(take(reflections, shown("reflections.list")) && reflections->property("count").toInt() > 0, 20000);
         QVERIFY(reflections->property("readOnly").toBool());
-        QVERIFY(barFades(reflections));
+        QVERIFY(barFollowsColumns(reflections));
     }
     // A table the app makes reserves each parameter's column for a full value with its uncertainty, by its kind: the values
     // of a fit and an edit move no column and none is cut. Where the room is too little a value is drawn smaller, whole.

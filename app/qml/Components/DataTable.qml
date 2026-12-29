@@ -166,6 +166,73 @@ EaComponents.ListView {
     // column): its row numbers stay at the left edge, over their row's own background, while it scrolls (the owner,
     // 2026-11-30, item (i)).
     property bool scrollsInSidebar: false
+    // Such a table narrows its number columns before it scrolls, as far as the shortest whole forms of its own numbers, a
+    // kind's columns equal (Atom sites, Atomic displacement): `columnNumbers` gives a column's text in a row, by the
+    // column's index.
+    property bool narrowsFirst: false
+    property var columnNumbers: ({})
+    // The width each such column needs for its numbers, in the bold of a free value. It is held: another model starts it
+    // afresh, and after that a column only gains, when a number no longer fits, and only at rest, a second after the last
+    // change with no field in use, no slider held, no calculation and no fit. An edit or a fit that fits moves nothing.
+    property var numberNeeds: ({})
+    property bool numbersFresh: true
+    property bool numbersStale: true
+    onSourceModelChanged: {
+        numbersFresh = true;
+        numbersChanged();
+        Qt.callLater(readNumbers);
+    }
+    function numbersChanged(): void {
+        numbersStale = true;
+        if (visible)
+            numbersLater.restart();
+    }
+    function numbersHeld(): bool {
+        const project = Session.project;
+        return project !== null && (project.calculating || project.adjusting || project.fit !== null && project.fit.running) || table.Window.activeFocusItem instanceof TextInput;
+    }
+    function readNumbers(): void {
+        if (!columnFitLife.alive || !narrowsFirst || !numbersStale || !visible)
+            return;
+        if (!numbersFresh && numbersHeld()) {
+            numbersLater.restart();
+            return;
+        }
+        const needs = numbersFresh ? {} : Object.assign({}, numberNeeds);
+        for (const column in columnNumbers) {
+            const textOf = columnNumbers[column];
+            const widest = ApplicationInfo.widestOfRows(count, row => {
+                const text = textOf(row);
+                return text === "" ? 0 : NumberText.shortestWidth(text, boldMetrics);
+            });
+            needs[column] = Math.max(needs[column] ?? 0, Math.ceil(widest) + 1 + 2 * AppSizes.tableCellMargin);
+        }
+        // A table without rows yet is read again with its first ones.
+        numbersFresh = numbersFresh && count === 0;
+        numbersStale = false;
+        if (JSON.stringify(needs) !== JSON.stringify(numberNeeds))
+            numberNeeds = needs;
+    }
+    Timer {
+        id: numbersLater
+        interval: 1000
+        onTriggered: table.readNumbers()
+    }
+    Connections {
+        target: table.narrowsFirst ? Session.project : null
+        function onProjectEdited() {
+            table.numbersChanged();
+        }
+        function onCalculatingChanged() {
+            table.numbersChanged();
+        }
+    }
+    Connections {
+        target: table.narrowsFirst && Session.project !== null ? Session.project.fit : null
+        function onRunningChanged() {
+            table.numbersChanged();
+        }
+    }
     // How many columns stay so, the row number first: a reflections table keeps its Miller indices beside it.
     property int pinnedColumns: 1
     function pinColumns(cells, colour): void {
@@ -319,10 +386,10 @@ EaComponents.ListView {
     readonly property bool scrollsSideways: (!spansWidth || scrollsInSidebar) && rowsWidth > width + 0.5
     contentWidth: scrollsSideways ? rowsWidth : width
     flickableDirection: scrollsSideways ? Flickable.AutoFlickDirection : Flickable.VerticalFlick
-    // Shown while the columns are wider than the table, whether or not the rows fit its height, fading when idle as
-    // every other scroll bar does.
+    // Shown all the time the columns are wider than the table, as the vertical one is while the rows are taller: at rest it
+    // is the only sign of more columns to the right.
     ScrollBar.horizontal: EaElements.ScrollBar {
-        policy: table.scrollsSideways ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
+        policy: table.scrollsSideways ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
         interactive: table.scrollBarInteractive
     }
     // A table of values the user does not edit (calculated, or read from a file): its rows take no hover tint and its
@@ -627,6 +694,7 @@ EaComponents.ListView {
     }
     onVisibleChanged: {
         ApplicationInfo.tableVisibleChanged();
+        Qt.callLater(readNumbers);
         roomColumn?.heightsChanged();
         // Rows made while it was hidden may have had another width's heights.
         Qt.callLater(readRowHeights);
@@ -662,6 +730,8 @@ EaComponents.ListView {
     }
     onCountChanged: {
         snapIntoBounds();
+        numbersStale = true;
+        Qt.callLater(readNumbers);
         if (!measureRunning || count !== measuredCount || modelRevision !== measuredRevision)
             ApplicationInfo.tableColumnsChanged(false);
         Qt.callLater(repairRows);
