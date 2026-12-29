@@ -345,7 +345,9 @@ TestCase {
         compare((Probe.events(objectWatch).modifiedChanged || []).length, 1, "I3: first edit notifies the dirty flag exactly once");
         onlyEvents(experimentWatch, ["patternWentStale"], "I3/I9: edit publishes only the dependent pattern staleness signal");
         compare((Probe.events(experimentWatch).patternWentStale || []).length, 1, "I9: one edit stales the pattern exactly once");
-        const events = onlyEvents(tableWatch, ["dataChanged"], "I3: one table update, no reset/layout change");
+        const events = onlyEvents(tableWatch, ["dataChanged", "synced"], "I3: one table update and its completion, no reset/layout change");
+        compare(events.dataChanged.length, 1, "I3: only the edited row is notified once");
+        compare(events.synced.length, 1, "I3: the edited table completes one sync");
         compare(events.dataChanged[0].first, targetRow, "I3: changed row starts at edited parameter");
         compare(events.dataChanged[0].last, targetRow, "I3: no other row is invalidated");
         ordered(events.dataChanged[0].roles, [Probe.roleNumber(project.parameters, "value")], "I3: only the changed value role is invalidated");
