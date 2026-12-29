@@ -106,4 +106,13 @@ QString refusal_in_place(const QString& refusal, const QString& file, LoadPlace 
     return text.isEmpty() ? refusal : text;
 }
 
+bool copy_file_by_name(const std::string& from, const std::string& to) {
+#if defined(__APPLE__)
+    std::error_code error;
+    return std::filesystem::copy_file(from, to, error) && !error;
+#else
+    return QFile::copy(QString::fromStdString(from), QString::fromStdString(to));
+#endif
+}
+
 }  // namespace edi_app

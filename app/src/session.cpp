@@ -691,39 +691,53 @@ bool Session::openProjectAt(const QUrl& location, const QString& example) {
 bool Session::copyTree(const QString& source, const QString& target, const QString& linked) {
     const QString shared =
         linked.isEmpty() ? QString() : QDir::cleanPath(QFileInfo(linked).absoluteFilePath()) + u'/';
-    // The copy keeps each name as the folder has it, which a scan's fitted rows and start dataset name: Qt lists an
-    // accented letter in one spelling and writes it in another.
-    const auto kept = [&source](const QString& file) {
-        QString there = source, name;
-        for (const QString& step : file.mid(source.size()).split(QLatin1Char('/'), Qt::SkipEmptyParts)) {
-            there += QLatin1Char('/') + step;
-            name += QLatin1Char('/') + QString::fromStdString(edi::name_on_disk(there.toStdString()));
-        }
-        return name;
-    };
-    QDirIterator files(source, QDir::Files, QDirIterator::Subdirectories);
-    while (files.hasNext()) {
-        const QString file = files.next();
-        const std::filesystem::path destination = (target + kept(file)).toStdString();
-        std::error_code unmade;  // the copy below says that there is no folder
-        std::filesystem::create_directories(destination.parent_path(), unmade);
+    const auto copied = [&](const QString& file, const std::string& from, const std::string& destination) {
         // A scan data file is only read: the copy links to it, and copies it only where linking is refused (another
         // file system). Its permissions are the original's, so they are left alone.
         if (!shared.isEmpty() && QDir::cleanPath(QFileInfo(file).absoluteFilePath()).startsWith(shared)) {
             std::error_code error;
-            std::filesystem::create_hard_link(QFileInfo(file).filesystemFilePath(), destination, error);
+            std::filesystem::create_hard_link(from, destination, error);
             if (!error) {
-                continue;
+                return true;
             }
         }
-        std::error_code uncopied;
-        if (!std::filesystem::copy_file(QFileInfo(file).filesystemFilePath(), destination, uncopied) || uncopied) {
+        if (!copy_file_by_name(from, destination)) {
             return false;
         }
-        std::filesystem::permissions(destination, std::filesystem::perms::owner_read | std::filesystem::perms::owner_write,
-                                     uncopied);
+        QFile::setPermissions(QString::fromStdString(destination), QFile::ReadOwner | QFile::WriteOwner);
+        return true;
+    };
+#if defined(__APPLE__)
+    // The system's own listing: each name is copied as the folder has it, which a scan's fitted rows and start dataset
+    // name, where Qt lists an accented letter in one spelling and writes it in another. Hidden names stay out, as below.
+    namespace fs = std::filesystem;
+    const fs::path from = source.toStdString(), to = target.toStdString();
+    std::error_code error;
+    for (fs::recursive_directory_iterator each(from, error), last; !error && each != last; each.increment(error)) {
+        std::error_code unread;
+        if (each->path().filename().string().starts_with('.')) {
+            each.disable_recursion_pending();
+        } else if (each->is_regular_file(unread)) {
+            const fs::path destination = to / each->path().lexically_relative(from);
+            fs::create_directories(destination.parent_path(), unread);
+            if (!copied(QString::fromStdString(each->path().string()), each->path().string(), destination.string())) {
+                return false;
+            }
+        }
+    }
+    return !error;
+#else
+    QDirIterator files(source, QDir::Files, QDirIterator::Subdirectories);
+    while (files.hasNext()) {
+        const QString file = files.next();
+        const QString destination = target + file.mid(source.size());
+        QDir().mkpath(QFileInfo(destination).absolutePath());
+        if (!copied(file, file.toStdString(), destination.toStdString())) {
+            return false;
+        }
     }
     return true;
+#endif
 }
 
 QString Session::projectLocation() const {

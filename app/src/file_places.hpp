@@ -32,4 +32,8 @@ QString refusal_in_place(const QString& refusal, const QString& file, LoadPlace 
 // What the .edi file at `file` holds, read now; Other when it cannot be read.
 edi::EdiTextKind edi_file_kind(const QString& file);
 
+// Copies the file `from` to `to`, which is not there yet, both by the names given: macOS keeps an accented name in the
+// spelling it is made with, and Qt would make it in its own. Elsewhere Qt's copy, which on Windows takes long paths.
+bool copy_file_by_name(const std::string& from, const std::string& to);
+
 }  // namespace edi_app

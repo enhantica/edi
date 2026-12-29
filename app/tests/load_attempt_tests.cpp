@@ -5240,6 +5240,12 @@ private slots:
             if (!index.error.empty()) return QString::fromStdString(index.error);
             for (const auto& row : index.rows)
                 if (row.offset < 0) return QStringLiteral("a dataset without its row");
+            try {
+                for (int i = 0; i < 3; ++i)
+                    if (session.project()->scanSession()->row(opened, i).empty()) return QStringLiteral("an unread row");
+            } catch (const std::exception& refusal) {
+                return QString::fromUtf8(refusal.what());
+            }
             return QString();
         };
         const auto opened = [&](const QString& place, bool as_copy) {
@@ -5275,6 +5281,28 @@ private slots:
         }
         QCOMPARE(folders(inner), before);
         QCOMPARE(opened(inner, false), QString());
+
+#if defined(__APPLE__)
+        // Copied by an earlier version, a folder can hold the other spelling than the results name.
+        std::vector<fs::path> frames;
+        for (const auto& each : fs::recursive_directory_iterator((copied + QStringLiteral("/scans")).toStdString()))
+            if (each.is_regular_file()) frames.push_back(each.path());
+        QCOMPARE(frames.size(), std::size_t(3));
+        const auto was = held;
+        for (std::string& name : held)
+            name = QString::fromStdString(name)
+                       .normalized(composed ? QString::NormalizationForm_D : QString::NormalizationForm_C)
+                       .toStdString();
+        for (const fs::path& frame : frames) {
+            const fs::path aside = frame.parent_path() / "aside";
+            const auto at = std::ranges::find(was, frame.filename().string());
+            QVERIFY(at != was.end());
+            fs::rename(frame, aside);
+            fs::rename(aside, frame.parent_path() / held[static_cast<std::size_t>(at - was.begin())]);
+        }
+        QCOMPARE(opened(copied, false), QString());
+        held = was;
+#endif
 
         // Files chosen in a dialog: the start dataset takes the name the scan lists.
         Session session(nullptr);

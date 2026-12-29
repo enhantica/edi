@@ -199,7 +199,7 @@ class FittedPatternFiles {
     std::vector<std::string> experiments_;
     std::vector<std::string> experiment_names_;  // those the file names carry: none for a scan of one experiment
     std::vector<std::vector<std::string>> names_;
-    std::unordered_map<std::string, std::size_t> places_;
+    ScanPlaces places_;
     std::set<std::string> written_;
     std::string problem_;  // a file could not be written
     std::string refused_;  // patterns that no file takes

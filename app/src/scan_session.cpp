@@ -119,7 +119,7 @@ QString ScanSession::load(const edi::Project& project) {
     } catch (const std::exception& refusal) {
         datasets_ = {};
         ++datasets_revision_;
-        places_.clear();
+        places_ = {};
         metadata_.clear();
         asked_.clear();
         in_flight_.clear();
@@ -480,7 +480,7 @@ std::vector<std::string> ScanSession::row(const edi::Project& project, int datas
     }
     std::vector<std::string> cells = edi::read_scan_row(project, index().rows[static_cast<std::size_t>(dataset)].offset);
     const std::string& expected = datasets_.files[static_cast<std::size_t>(dataset)];
-    if (cells.size() != index().header.size() || edi::scan_row_file(index(), cells) != expected) {
+    if (cells.size() != index().header.size() || place(edi::scan_row_file(index(), cells)) != dataset) {
         throw std::invalid_argument("analysis/results.csv changed under the app: the row for '" + expected +
                                     "' is no longer where it was");
     }

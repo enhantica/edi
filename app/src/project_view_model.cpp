@@ -3142,11 +3142,11 @@ std::optional<QString> copy_linked_series(edi::Project& written, std::size_t i, 
     const QDir root(directory);
     const QString name = QString::fromStdString(experiment.name.value());
     const QString folder = free_scan_folder(root, name, taken);
-    std::string leaf = QFileInfo(file).fileName().toStdString();
+    std::string leaf = edi::name_on_disk(file.toStdString());
     // The file keeps its own name, which names a DanMAX series' points (the template's and the fitted rows').
     if (!edi::admitted_name(leaf, false, edi::NameRule::project)) leaf = experiment.name.value() + ".h5";
     const QString target = root.filePath(folder + QLatin1Char('/') + QString::fromStdString(leaf));
-    if (!root.mkpath(folder) || !QFile::copy(file, target)) {
+    if (!root.mkpath(folder) || !copy_file_by_name(file.toStdString(), target.toStdString())) {
         return ProjectViewModel::tr("%1 could not be copied into the saved project").arg(QString::fromStdString(leaf));
     }
     const std::string copied = hash_or_empty(target.toStdString());
@@ -3203,10 +3203,8 @@ std::optional<QString> copy_scan_files(edi::Project& written, const QString& dir
         const QString started = frames != nullptr
                                     ? frames->value(from).toObject().value(QStringLiteral("sha256")).toString()
                                     : QString();
-        // Copied by the name as the folder has it, which the fitted rows and the start dataset name: Qt would write an
-        // accented letter in its own spelling.
-        std::error_code uncopied;
-        if (!std::filesystem::copy_file(path, to.toStdString(), uncopied) || uncopied) {
+        // By the name the folder has, which the fitted rows and the start dataset name.
+        if (!copy_file_by_name(path, to.toStdString())) {
             QDir(target).removeRecursively();
             return ProjectViewModel::tr("%1 could not be copied into the saved project").arg(each);
         }
@@ -10040,7 +10038,9 @@ QString ProjectViewModel::scanRefusal() const {
 
 int ProjectViewModel::templateIndex() const {
     // A scan that names no start dataset starts from its first, as the fit does.
-    return scan_ ? scan_session_->place(edi::effective_scan_template_file(scanTemplateOrModel(), scan_session_->datasets())) : -1;
+    if (!scan_) return -1;
+    const std::string& start = scanTemplateOrModel().sequential_fit.template_file;
+    return start.empty() ? (scan_session_->datasets().files.empty() ? -1 : 0) : scan_session_->place(start);
 }
 
 int ProjectViewModel::scanFittedCount(int count) const {
@@ -10064,7 +10064,8 @@ ExperimentListModel::Dataset ProjectViewModel::datasetRow(int index) const {
     dataset.file = QString::fromStdString(files[static_cast<std::size_t>(index)]);
     // A scan's dataset is named by its file's stem (T005 for T005.dat).
     dataset.name = QFileInfo(dataset.file).completeBaseName();
-    dataset.is_template = files[static_cast<std::size_t>(index)] == edi::effective_scan_template_file(scanTemplateOrModel(), scan_session_->datasets());
+    const std::string& start = scanTemplateOrModel().sequential_fit.template_file;
+    dataset.is_template = start.empty() ? index == 0 : index == scan_session_->place(start);
     dataset.outcome = scan_session_->outcome(index);
     // A fitted dataset's χ² from its results row, as a single fit's reliability shows it.
     const auto& results = scan_session_->index().rows;

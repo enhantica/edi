@@ -66,6 +66,24 @@ struct ScanDatasets {
 /// name as given when the file is not there, or is a link.
 std::string name_on_disk(const std::string& file);
 
+/// Each dataset's place in the listing, by its name. A name the listing spells otherwise finds its dataset too, where
+/// the folder reaches the same file by it (name_on_disk): a project copied by an earlier version can hold one spelling
+/// in its folder and the other in its results. The folder is asked once for each such name.
+class ScanPlaces {
+public:
+    using Places = std::unordered_map<std::string, std::size_t>;
+    using const_iterator = Places::const_iterator;
+    ScanPlaces() = default;
+    explicit ScanPlaces(const ScanDatasets& datasets);
+    const_iterator find(const std::string& file) const;
+    const_iterator end() const { return places_.end(); }
+
+private:
+    struct Spellings;
+    Places places_;
+    std::shared_ptr<Spellings> spellings_;  // none where no other spelling can lead to a dataset
+};
+
 /// The datasets of `project`'s declared scan (crysta::sequential_scan_files). Throws with the driver's message on
 /// an undeclared scan, a project with no directory, a missing directory or no matching file.
 ScanDatasets scan_datasets(const Project& project);
@@ -221,14 +239,13 @@ struct ScanResultIndex {
 ScanResultIndex index_scan_results(const Project& project, const ScanDatasets& datasets, bool writing = false);
 /// As above, with the datasets' places a caller already holds (`scan_places`), so they are not built again.
 ScanResultIndex index_scan_results(const Project& project, const ScanDatasets& datasets,
-                                   const std::unordered_map<std::string, std::size_t>& places, bool writing = false);
+                                   const ScanPlaces& places, bool writing = false);
 
 /// A digest of a row's cells (FNV-1a, each cell followed by a separator no cell holds).
 std::uint64_t scan_row_digest(const std::vector<std::string>& cells) noexcept;
 
 /// Checks one row's cells against an accepted index's header (as `index_scan_results` checks a row) and returns its
 /// facts with the place of the dataset it names; throws, saying why, for a row that does not belong.
-using ScanPlaces = std::unordered_map<std::string, std::size_t>;
 /// Each dataset's place by its file name.
 ScanPlaces scan_places(const ScanDatasets& datasets);
 /// Whether a scan state file (results.csv, results-provenance.csv, scan-notes.csv) is there. Absent is allowed; a

@@ -5807,23 +5807,38 @@ void fill_crysta_sequential(const SequentialFitConfig& config,
     }
 }
 
-std::string name_on_disk(const std::string& file) {
+namespace {
+bool ascii_only(const std::string& name) {
+    return std::ranges::all_of(name, [](unsigned char c) { return c < 0x80; });
+}
+
+// The name the resolved `folder` holds for its file `name`; `name` itself when it is not there, or is a link.
+std::string held_name(const std::filesystem::path& folder, const std::string& name) {
     namespace fs = std::filesystem;
-    const fs::path given(file);
-    std::string name = given.filename().string();
-    if (std::ranges::all_of(name, [](unsigned char c) { return c < 0x80; })) return name;
     std::error_code error;
-    if (fs::is_symlink(fs::symlink_status(given, error)) || error) return name;
-    const fs::path folder = fs::canonical(given.has_parent_path() ? given.parent_path() : fs::path("."), error);
-    if (error) return name;
-    const fs::path held = fs::canonical(given, error);
+    if (folder.empty() || fs::is_symlink(fs::symlink_status(folder / name, error)) || error) return name;
+    const fs::path held = fs::canonical(folder / name, error);
     return error || held.parent_path() != folder ? name : held.filename().string();
+}
+
+std::filesystem::path resolved_folder(const std::filesystem::path& folder) {
+    std::error_code error;
+    std::filesystem::path resolved = std::filesystem::canonical(folder, error);
+    return error ? std::filesystem::path() : resolved;
+}
+}  // namespace
+
+std::string name_on_disk(const std::string& file) {
+    const std::filesystem::path given(file);
+    std::string name = given.filename().string();
+    if (ascii_only(name)) return name;
+    return held_name(resolved_folder(given.has_parent_path() ? given.parent_path() : std::filesystem::path(".")), name);
 }
 
 namespace {
 // The name the scan's folder has for `file`, one of its datasets as the project saved it.
 std::string dataset_on_disk(const Project& scan, const std::string& file) {
-    if (std::ranges::all_of(file, [](unsigned char c) { return c < 0x80; }) || !scan.sequential_fit.declared()) return file;
+    if (ascii_only(file) || !scan.sequential_fit.declared()) return file;
     try {
         const std::filesystem::path folder = crysta::resolve_sequential_scan_dir(
             scan.scan_data_root.empty() ? scan.path : scan.scan_data_root, scan.sequential_fit.data_dir);
@@ -8171,20 +8186,40 @@ bool parse_scan_number(std::string_view token, double& value) {
     return edi::detail::read_number(std::string(token), value) == edi::detail::NumberToken::ok;
 }
 
-ScanPlaces scan_places(const ScanDatasets& datasets) {
-    ScanPlaces places;
-    places.reserve(datasets.files.size());
+struct ScanPlaces::Spellings {
+    std::string directory;
+    std::mutex lock;
+    std::optional<std::filesystem::path> folder;  // resolved when it is first asked
+    std::unordered_map<std::string, std::string> listed;
+};
+
+ScanPlaces::ScanPlaces(const ScanDatasets& datasets) {
+    places_.reserve(datasets.files.size());
     for (std::size_t i = 0; i < datasets.files.size(); ++i) {
-        places.emplace(datasets.files[i], i);
+        places_.emplace(datasets.files[i], i);
     }
     // A series of joint fits: each point's files lead to the point, as the notes name files.
     for (std::size_t i = 0; i < datasets.point_files.size(); ++i) {
         for (const std::string& file : datasets.point_files[i]) {
-            places.emplace(file, i);
+            places_.emplace(file, i);
         }
     }
-    return places;
+    if (datasets.series || datasets.joint()) return;
+    spellings_ = std::make_shared<Spellings>();
+    spellings_->directory = datasets.directory;
 }
+
+ScanPlaces::const_iterator ScanPlaces::find(const std::string& file) const {
+    const auto found = places_.find(file);
+    if (found != places_.end() || !spellings_ || ascii_only(file)) return found;
+    const std::lock_guard held(spellings_->lock);
+    if (!spellings_->folder) spellings_->folder = resolved_folder(spellings_->directory);
+    const auto [known, fresh] = spellings_->listed.try_emplace(file);
+    if (fresh) known->second = held_name(*spellings_->folder, file);
+    return places_.find(known->second);
+}
+
+ScanPlaces scan_places(const ScanDatasets& datasets) { return ScanPlaces(datasets); }
 
 static std::string_view scan_derived_column_uid(std::string_view name) {
     if (name.ends_with(".spherical_modulus")) {
@@ -8215,16 +8250,6 @@ bool scan_derived_column(const std::string& name) {
     return !scan_derived_column_uid(name).empty();
 }
 
-namespace {
-// The place of the dataset a saved row names. A folder that was copied can spell an accented name in another way than
-// the rows do (name_on_disk).
-ScanPlaces::const_iterator place_of(const Project& project, const ScanPlaces& places, const std::string& name) {
-    const auto found = places.find(name);
-    if (found != places.end() || name.empty() || project.sequential_fit.joint()) return found;
-    return places.find(dataset_on_disk(project, name));
-}
-}  // namespace
-
 std::string scan_row_file(const ScanResultIndex& index, const std::vector<std::string>& cells) {
     const std::string name = recorded_scan_name(cells.at(index.file), index.directory);
     return name.find('/') == std::string::npos ? name : std::string();
@@ -8243,7 +8268,7 @@ void add_recorded_agreement(std::vector<ScanFileRecord::Factors>& agreement, con
 }
 }  // namespace
 
-std::pair<std::size_t, ScanResultIndex::Row> scan_row_facts(const Project& project, const ScanPlaces& places,
+std::pair<std::size_t, ScanResultIndex::Row> scan_row_facts(const Project& /*project*/, const ScanPlaces& places,
                                                            const ScanResultIndex& index,
                                                            const std::vector<std::string>& cells) {
     const auto refuse = [&cells, &index](const std::string& why) {
@@ -8255,7 +8280,7 @@ std::pair<std::size_t, ScanResultIndex::Row> scan_row_facts(const Project& proje
         refuse("has " + std::to_string(cells.size()) + " cells, where the header has " +
                std::to_string(index.header.size()));
     }
-    const auto found = place_of(project, places, scan_row_file(index, cells));
+    const auto found = places.find(scan_row_file(index, cells));
     if (found == places.end()) {
         refuse("names a file that is not one of the scan's");
     }
@@ -8417,7 +8442,7 @@ std::int64_t read_scan_notes(const Project& project, const ScanPlaces& places, S
         if (cells.size() != 4) {
             refuse("a line has " + std::to_string(cells.size()) + " cells, not 4");
         }
-        const auto found = place_of(project, places, recorded_scan_name(cells[0], directory));
+        const auto found = places.find(recorded_scan_name(cells[0], directory));
         if (found == places.end()) {
             if (joint) {
                 end = input.tellg();
@@ -9904,7 +9929,7 @@ void evolution_series(const Project& project, const ScanPlaces& places, const Sc
         if (cells.size() != index.header.size()) {
             continue;
         }
-        const auto place = place_of(project, places, scan_row_file(index, cells));
+        const auto place = places.find(scan_row_file(index, cells));
         // A refused file's row holds the values its fit started from, not a result.
         if (place == places.end() || cells[index.chi] == "nan") {
             continue;
