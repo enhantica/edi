@@ -31,18 +31,15 @@ Column {
         const options = categoryData.options[column] ?? null;
         return options ? options.labelOf(token) : token === "true" ? qsTr("Yes") : token === "false" ? qsTr("No") : token;
     }
-    // A calculated number in its item's format, an R factor in per cent; a whole number, as a count, as it is.
-    function outputText(name: string, kind: string, text: string): string {
-        if (!categoryData.output || kind !== "number" || text === "" || group.isWhole(text) || !isFinite(Number(text)))
+    // A calculated number in its item's format, an R factor in per cent; a count as it is.
+    function outputText(column: int, name: string, kind: string, text: string): string {
+        if (!categoryData.output || kind !== "number" || text === "" || categoryData.isCount(column) || !isFinite(Number(text)))
             return text;
         return Session.display(`${group.categoryId}.${name}`, Number(text));
     }
     // An ID or a label is a name, also where its item is a whole number.
     function showsNumber(name: string, kind: string): bool {
         return kind === "number" && !/(^|_)(id|label)$/.test(name);
-    }
-    function isWhole(text: string): bool {
-        return /^-?[0-9]+$/.test(text);
     }
     function apply(row: int, name: string, value: string) {
         ApplicationInfo.applyGeneratedCategory(row, name, value);
@@ -128,7 +125,7 @@ Column {
                         label: categoryData.labels[field.index] ?? field.modelData
                         unit: categoryData.units[field.index] ?? ""
                         accepts: field.kind === "number" ? "number" : "text"
-                        fieldValue: group.outputText(field.modelData, field.kind, field.value)
+                        fieldValue: group.outputText(field.index, field.modelData, field.kind, field.value)
                         editable: field.editable
                         onCommitted: text => group.apply(0, field.modelData, text)
                     }
@@ -286,7 +283,7 @@ Column {
                                     // A parameter's value as the file writes it: free, and without the mark that alone says so.
                                     readonly property bool free: modelData.parameter && !categoryData.output && categoryData.isFree(token)
                                     readonly property string cellText: free ? categoryData.withoutFreeMark(token) : token
-                                    readonly property bool isNumber: !parameterValue && group.showsNumber(modelData.name, modelData.kind) && cellText !== "" && isFinite(Number(cellText)) && !(categoryData.output && group.isWhole(cellText))
+                                    readonly property bool isNumber: !parameterValue && group.showsNumber(modelData.name, modelData.kind) && cellText !== "" && isFinite(Number(cellText)) && !(categoryData.output && categoryData.isCount(modelData.column))
 
                                     objectName: `generated.${group.categoryId}.${modelData.name}.${row.index}`
                                     horizontalAlignment: Text.AlignHCenter

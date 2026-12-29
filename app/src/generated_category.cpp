@@ -122,6 +122,10 @@ std::optional<edi::Parameter> parameter_of(const QString& token) {
 }
 }  // namespace
 
+bool GeneratedCategory::isCount(int column) const {
+    return edi::item_dtype(uids_.value(column).toStdString()) == "int";
+}
+
 bool GeneratedCategory::isFree(const QString& token) const {
     const auto parameter = parameter_of(token);
     return parameter && parameter->free.get();

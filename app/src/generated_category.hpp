@@ -103,6 +103,8 @@ class GeneratedCategory : public QObject {
     // The value at `column` of `names` in row `row`, as written; empty past the rows.
     Q_INVOKABLE QString value(int row, int column) const { return rows_->value(row, column); }
     QStringList kinds() const { return kinds_; }
+    // Whether the dictionary makes the item of `column` a count, shown as written; a ratio written 1 is 100 %.
+    Q_INVOKABLE bool isCount(int column) const;
     QQmlListProperty<OptionListModel> options() { return {this, &options_}; }
     QList<GeneratedCell> cells() const;
 

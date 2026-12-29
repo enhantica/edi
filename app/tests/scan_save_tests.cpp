@@ -972,6 +972,51 @@ private slots:
         QTRY_COMPARE(cell->property("text").toString(), QStringLiteral("14"));
         cell->setProperty("value", 0.143217);
         QTRY_COMPARE(cell->property("fullText").toString(), QStringLiteral("14.3217"));
+        cell->setProperty("value", 1);
+        for (const char* shown : {"100.00", "100"}) {
+            cell->setWidth(padding + metrics.horizontalAdvance(QString::fromLatin1(shown)) + 0.5);
+            QTRY_COMPARE(cell->property("text").toString(), QString::fromLatin1(shown));
+        }
+    }
+    // The table and the fields made from the dictionary take a count from its type, not from how the number is written: a
+    // ratio written 1 is 100 under its title's percent, beside one written 0.1432.
+    void aGeneratedRatioWrittenWholeIsInPercent() {
+        const std::string text = "data_analysis\n\n_fit_result.success true\n_fit_result.iterations 17\n_fit_result.prof_wr_factor 1\n"
+                                 "_fit_result.prof_r_factor 0.1432\n\nloop_\n_fit_result_bank.experiment_id\n_fit_result_bank.n_data_points\n"
+                                 "_fit_result_bank.prof_r_factor\n_fit_result_bank.chi_square\nfirst 1 1 8\nsecond 1234567 0.1432 7.89\n";
+        edi_app::BlockText block([&text] { return text; }, nullptr);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick; import QtQuick.Controls; import edi.app; ApplicationWindow { id: top; required property BlockText block;"
+                          "width: 900; height: 700; visible: true; Column { width: 600;"
+                          "GeneratedGroup { source: top.block; categoryId: \"fit_result\" }"
+                          "GeneratedGroup { source: top.block; categoryId: \"fit_result_bank\" } } }", QUrl());
+        const std::unique_ptr<QObject> made(component.createWithInitialProperties({{"block", QVariant::fromValue(&block)}}));
+        QVERIFY2(made, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(made.get());
+        QVERIFY(window);
+        const auto shown = [window](const QString& name, const char* property) {
+            QString found = QStringLiteral("not there");
+            std::function<void(QQuickItem*)> walk = [&](QQuickItem* parent) {
+                for (QQuickItem* child : parent->childItems()) {
+                    if (child->isVisible() && child->objectName() == name) found = child->property(property).toString();
+                    walk(child);
+                }
+            };
+            walk(window->contentItem());
+            return found;
+        };
+        const auto cell = [&shown](const char* name, int row) { return shown(QStringLiteral("generated.fit_result_bank.%1.%2").arg(QLatin1String(name)).arg(row), "text"); };
+        QTRY_COMPARE_WITH_TIMEOUT(cell("prof_r_factor", 0), QStringLiteral("100.00"), 20000);  // the item's two decimals
+        QTRY_COMPARE(cell("prof_r_factor", 1), QStringLiteral("14.32"));
+        QCOMPARE(shown(QStringLiteral("generated.fit_result_bank.prof_r_factor.0"), "fullText"), QStringLiteral("100"));
+        QCOMPARE(cell("n_data_points", 0), QStringLiteral("1"));
+        QCOMPARE(shown(QStringLiteral("generated.fit_result_bank.n_data_points.1"), "value"), QStringLiteral("1234567"));
+        QCOMPARE(cell("chi_square", 0).toDouble(), 8.0);
+        QCOMPARE(shown(QStringLiteral("generated.fit_result.prof_wr_factor"), "fieldValue"), QStringLiteral("100.00"));
+        QCOMPARE(shown(QStringLiteral("generated.fit_result.prof_r_factor"), "fieldValue"), QStringLiteral("14.32"));
+        QCOMPARE(shown(QStringLiteral("generated.fit_result.iterations"), "fieldValue"), QStringLiteral("17"));
     }
     // The owner's digits table (2026-12-10 23:41), each row a case: the popup's text, then what a field row shows where
     // the field is wide, fits four digits, and fits two. Each width is the expected text's own at the field's font, so
