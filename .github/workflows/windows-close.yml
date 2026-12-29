@@ -1,0 +1,42 @@
+# A small window with edi's Windows title bar, before and after its repair: does closing it end well, and does it keep its size?
+name: Windows close
+
+on:
+  push:
+    branches: [scratch/windows-close]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-close
+  cancel-in-progress: true
+
+jobs:
+  close:
+    name: Windows close
+    if: github.repository == 'enhantica/edi'
+    runs-on: windows-2022
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-pixi
+        with:
+          environments: app
+          cache: 'false'  # one run: no copy of the environment is kept for it
+      - name: Build
+        env:
+          CMAKE_CXX_COMPILER_LAUNCHER: ''
+        run: |
+          pixi run --frozen -e app cmake -S .github/windows-close -B build/close -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_COMPILER_LAUNCHER= "-DEDI=$(pwd -W)"
+          pixi run --frozen -e app cmake --build build/close
+      - name: Open and close
+        env:
+          PYTHONUTF8: '1'
+        run: pixi run --frozen -e app python .github/windows-close/check.py build/close
