@@ -1483,7 +1483,8 @@ TestCase {
         const gap = Geometry.pointDistance(pointer.tip, field);
         verify(gap <= 2 * one(panel, "tutorial.text").font.pixelSize, "The centred pointer reaches the actual input rather than a different row");
         if (!pointer.horizontal)
-            verify(gap <= 4, "A pointer from above or below stops by the input surface rather than its title");
+            verify(Geometry.pointDistance(pointer.tip, targetFrame()) <= 2,
+                   "A pointer from above or below reaches the frame around the input surface");
     }
     // A field in a window that an earlier step opened, measured where the whole walk of the lesson brings the learner to it.
     function measureWalkedField(tutorial, step, control, index) {
@@ -1995,7 +1996,9 @@ TestCase {
         verify(/name/i.test(steps[index].text) && /lbco/i.test(steps[index].text), "The name instruction offers lbco while allowing a user-entered name");
         aboveDialog(dialog);
         const pointer = paintedPointer(), box = Geometry.rect(field, app.contentItem), body = bodyBox();
-        verify(Geometry.pointDistance(pointer.tip, box) <= 4, "The visible name-step pointer reaches the actual name field within the fixed small gap");
+        verify(Geometry.pointDistance(pointer.tip, targetFrame()) <= 2,
+               "The visible name-step pointer reaches the outside frame around the actual name field");
+        verify(!pointer.intersects(box), "The painted pointer leaves the editable project name unobscured");
         const fields = Render.descendants(dialog.contentItem).filter(item => Ui.rendered(item) && (typeof item.selectAll === "function" || typeof item.textAt === "function"));
         fields.push(dialog.standardButton(Dialog.Ok));
         for (const item of fields)
