@@ -63,10 +63,11 @@ TestCase {
     }
 
     function settle() {
-        // Let the test event loop deliver picker events. The headless Qt
-        // fallback can keep resizing inside the probe's nested event pump.
-        // Resume the manual clock after the test answers the picker.
-        if (SettingsProof.projectFileDialogs(app, false).length || SettingsProof.projectFileDialogs(app, true).length)
+        // The group-only window can keep resizing the headless Qt picker
+        // inside the nested event pump. Resume pumping after the test answers
+        // it. Full-window tests also drive an app question over an open chooser.
+        if (loadGroupsOnly && (SettingsProof.projectFileDialogs(app, false).length ||
+                              SettingsProof.projectFileDialogs(app, true).length))
             return;
         OnboardingProbe.incubate(app);
         OnboardingProbe.advanceClock(1000);
