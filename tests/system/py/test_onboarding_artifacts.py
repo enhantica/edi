@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -15,18 +16,17 @@ SOURCE = Path(os.environ.get('EDI_ONBOARDING_SOURCE_ROOT', ROOT))
 
 def test_citation_placeholder_has_one_machine_readable_source():
     path = SOURCE / 'CITATION.cff'
-    assert path.is_file(), 'The placeholder citation has one committed CITATION.cff source'
+    assert path.is_file(), 'The published citation has one committed CITATION.cff source'
     citation = yaml.safe_load(path.read_text())
     assert isinstance(citation, dict), 'The citation source is a structured CFF document'
     for field in ['cff-version', 'message', 'title', 'authors', 'doi']:
-        assert citation.get(field), (
-            'The shared placeholder citation contains every required citation field'
-        )
-    assert str(citation['doi']).startswith('10.'), 'The placeholder DOI retains a DOI-shaped value'
-    assert 'placeholder' in json.dumps(citation).lower(), (
-        'The temporary citation identifies itself as a placeholder '
-        'until the real citation is supplied'
+        assert citation.get(field), 'The shared citation contains every required citation field'
+    assert re.fullmatch(r'10\.\d{4,9}/\S+', str(citation['doi'])), (
+        'The shared citation records an identifier in DOI form'
     )
+    assert (
+        citation.get('type') == 'software' and 'placeholder' not in citation['message'].lower()
+    ), 'The published CFF describes software and uses the release citation message'
 
 
 def test_capture_launcher_forwards_native_contract_without_a_display(tmp_path):
@@ -38,7 +38,9 @@ def test_capture_launcher_forwards_native_contract_without_a_display(tmp_path):
     executable.write_text(
         '#!/bin/sh\n'
         'printf "%s\\n" "$EDI_CAPTURE_WIDTH" "$EDI_CAPTURE_HEIGHT" "$@" '
-        '> "$ONBOARDING_LAUNCH_RECEIPT"\n',
+        '> "$ONBOARDING_LAUNCH_RECEIPT"\n'
+        'mkdir -p "$2"\n'
+        'printf \'{"captured":true}\\n\' > "$2/manifest.json"\n',
         newline='\n',
     )
     executable.chmod(0o755)
@@ -62,16 +64,17 @@ def test_capture_launcher_forwards_native_contract_without_a_display(tmp_path):
     assert run.returncode == 0, (
         'The launcher runs the injected native executable without a display: ' + run.stderr
     )
-    assert receipt.read_text().splitlines() == [
-        '1480',
-        '800',
-        '--docs-capture',
-        str(output),
+    received = receipt.read_text().splitlines()
+    assert received[:3] == ['1480', '800', '--docs-capture'] and received[4:] == [
         '--docs-script',
         str(script),
-    ], (
-        'The launcher preserves preview dimensions, mode, argument boundaries '
-        'and the selected walkthrough'
+    ], 'The launcher preserves preview dimensions and the walkthrough argument boundaries'
+    stage = Path(received[3])
+    assert stage.is_absolute() and stage.name == 'bundle' and not stage.exists(), (
+        'The app captures in a private staging bundle that the launcher removes'
+    )
+    assert json.loads((output / 'manifest.json').read_text()) == {'captured': True}, (
+        'The launcher publishes the staged receipt to the requested output directory'
     )
 
 

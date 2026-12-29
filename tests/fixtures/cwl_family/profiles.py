@@ -154,7 +154,7 @@ def migration_hits(paths, root):
         # These two literals speak diffraction-lib's enum at its reader boundary.
         text = external.read_text()
         declarations = (
-            f"    'cwl-tch-pseudo-voigt-fcj': '{RETIRED[0]}',\n",
+            f"    'cwl_tch_pseudo_voigt_fcj': '{RETIRED[0]}',\n",
             f"CALCULATOR = {{'{RETIRED[0]}': 'crysfml'}}\n",
         )
         if all(text.count(line) == 1 for line in declarations):

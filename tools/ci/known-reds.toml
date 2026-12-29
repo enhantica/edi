@@ -477,24 +477,6 @@ error = "AssertionError tests/system/py/test_fcj_zero_start.py:48"
 issue = "529"
 
 [[test]]
-nodeid = "tests/system/py/test_onboarding_artifacts.py::test_capture_launcher_forwards_native_contract_without_a_display"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test's copies of the launcher and of the citation are older than the files."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_onboarding_artifacts.py:65"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_onboarding_artifacts.py::test_citation_placeholder_has_one_machine_readable_source"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test's copies of the launcher and of the citation are older than the files."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_onboarding_artifacts.py:26"
-issue = "529"
-
-[[test]]
 nodeid = "tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_lbco-hrpt_web-0]"
 platforms = ["Linux"]
 owner = "slot B"
@@ -935,42 +917,6 @@ owner = "slot D"
 reason = "The fit of this scan stops at another point of a flat valley on another machine: 4.32250 where the pin was made, 4.32285 on the CI machine."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_case_regression_pins.py:178"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_cwl_token_migration.py::test_external_profile_literal_is_limited_to_its_reader_boundary[copied-path]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Three files that keep old profile names on purpose, one of them the reader of another program, are not on the list of the test."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_cwl_token_migration.py:75"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_cwl_token_migration.py::test_external_profile_literal_is_limited_to_its_reader_boundary[duplicate]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Three files that keep old profile names on purpose, one of them the reader of another program, are not on the list of the test."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_cwl_token_migration.py:75"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_cwl_token_migration.py::test_external_profile_literal_is_limited_to_its_reader_boundary[extra]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Three files that keep old profile names on purpose, one of them the reader of another program, are not on the list of the test."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_cwl_token_migration.py:75"
-issue = "532"
-
-[[test]]
-nodeid = "tests/system/py/test_cwl_token_migration.py::test_external_profile_literal_is_limited_to_its_reader_boundary[ordinary]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Three files that keep old profile names on purpose, one of them the reader of another program, are not on the list of the test."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_cwl_token_migration.py:75"
 issue = "532"
 
 [[test]]
