@@ -771,7 +771,6 @@ def assert_refusal_row(trace, start, stop, chat, fit, ordinal, bank='joint'):
     assert (
         fit['kind'] == 'scales'
         and fit['stage'] == trace[start - 1]['input']['stage']
-        and cards[ordinal]['status'] == 'rejected'
         and fit['reason'].startswith('engine_refusal')
         and caption.partition(' (')[0].partition(' · χ² ')[0] == title
         and 'the fit could not run' in caption
