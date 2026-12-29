@@ -16,7 +16,6 @@ TestCase {
     name: "ProjectCategoryTables"
     when: windowShown
     property var appWindow
-    property int closedWindows: 0
     property var compactRestoreSize: null
     property int oldTheme
     property string oldTextShow
@@ -35,9 +34,7 @@ TestCase {
     }
     Component {
         id: application
-        Main {
-            Component.onDestruction: test.closedWindows++
-        }
+        Main {}
     }
     Component { id: dictionaryColumn; HeaderLabel {} }
     Component { id: dictionaryField; ValueField {} }
@@ -153,13 +150,22 @@ TestCase {
             verify(selector !== undefined, "Every generated selector is a real combobox for its dictionary item: " + uid);
         }
         click("appBar.tab.structure");
-        click("sideBar.tab.extras");
-        const operators = group("space_group_symop");
-        verify(operators.title.startsWith("Symmetry operators"), "A generated loop uses the dictionary's plural title");
-        const table = Render.descendants(operators).find(item => item.sourceModel !== undefined && typeof item.itemAtIndex === "function");
-        verify(table !== undefined && table.count > 0, "A generated loop uses the shared populated DataTable");
-        const editors = Render.descendants(table).filter(item => "readOnly" in item && "cursorPosition" in item);
-        verify(editors.every(item => item.readOnly || !item.enabled), "A generated output group cannot edit computed values");
+        click("sideBar.tab.info");
+        Ui.expandGroup(test, Probe, appWindow, "group.space_group_symop");
+        const operators = Ui.find(Ui.page(appWindow), "group.space_group_symop");
+        verify(operators && operators.title.startsWith("Symmetry operators"),
+               "The open Info pane shows the generated loop under its plural dictionary title");
+        const table = Ui.find(operators, "generated.space_group_symop.list", true);
+        verify(table && table.count > 0 && table.readOnly, "The visible loop uses a populated read-only DataTable");
+        Ui.scrollIntoView(table);
+        let operation;
+        tryVerify(() => (operation = Ui.find(table, "generated.space_group_symop.operation_xyz.0")) !== null &&
+                        operation.text !== "", 3000, "The Info pane draws an actual symmetry operation");
+        const header = Render.cells(table.headerItem).find(item => item.title === "Operation");
+        verify(header && header.index === operation.modelData.column, "The authored Operation heading names the shown column");
+        tryVerify(() => Math.abs(header.mapToItem(table, 0, 0).x - operation.mapToItem(table, 0, 0).x) < 1,
+                  3000, "The read-only operation is under its own heading");
+        verify(operation.readOnly && operation.displayed, "The shown operation uses the read-only display role");
     }
     function checkTable(table, category) {
         table.forceLayout();
@@ -182,7 +188,7 @@ TestCase {
             compare(scientific.map(item => item.uid), scientificColumns.map(([uid]) => uid),
                     "The scientific headings stay in their authored order: " + category);
             const widths = scientific.map(item => item.width - (head.indexOf(item) === filler ? table.fillerWidth : 0));
-            verify(Math.max(...widths) - Math.min(...widths) <= 1,
+            verify(Math.max(...widths) - Math.min(...widths) < 1,
                    "Scientific cores retain equal widths after the T4 spare block is removed: " + category + " " + widths.join(", "));
         }
         if (category === "experiments") {
@@ -443,27 +449,21 @@ TestCase {
         }
     }
     function test_text_controls_and_generated_groups_fit_at_minimum() {
+        click("appBar.tab.report");
+        click("appBar.tab.project");
+        Ui.waitForWorkflowPage(test, appWindow);
         const minimum = AppSizes.minimumAppWidth;
         const height = AppSizes.minimumAppHeight(minimum);
+        verify(appWindow.width > minimum, "The same visible production window starts wider than the minimum");
         compactRestoreSize = Qt.size(appWindow.width, appWindow.height);
-        // Start from the saved compact geometry so the offscreen fixture does not carry a wide SwipeView offset into the test.
-        appWindow.width = minimum;
         appWindow.height = height;
-        appWindow.storeGeometry();
-        const previous = closedWindows;
-        appWindow.hide();
-        appWindow.destroy();
-        appWindow = null;
-        tryCompare(test, "closedWindows", previous + 1, 3000, "The wide fixture window is gone before compact startup");
-        appWindow = application.createObject(null, {width: minimum, height: height, visible: true});
-        verify(appWindow !== null, "The production window opens with its saved compact geometry");
-        tryVerify(() => appWindow.pagesBuilt > 0 && appWindow.pagesBuilt === appWindow.pagesWanted, 10000,
-                  "The compact window publishes all workflow pages");
-        tryVerify(() => AppSizes.appWidth === minimum && appWindow.height === height &&
+        appWindow.width = minimum;
+        tryVerify(() => appWindow.width === minimum && AppSizes.appWidth === minimum && appWindow.height === height &&
                         !findChild(appWindow, "app.tooSmall").visible, 4000,
-                  "The reopened window reaches the exact supported minimum");
+                  "The live window reaches the exact supported minimum after resizing");
         for (const page of ["structure", "experiment", "analysis", "report", "project"]) {
             click("appBar.tab." + page);
+            Ui.waitForWorkflowPage(test, appWindow);
             appWindow.update();
             verify(waitForRendering(appWindow.contentItem), "The selected compact workflow page renders before its Text tab is located: " + page);
             let current;
@@ -634,34 +634,46 @@ TestCase {
         return [
             {
                 tag: "lbco",
-                project: "pd-neut-cwl_lbco-hrpt"
+                project: "pd-neut-cwl_lbco-hrpt",
+                structures: ["structures/lbco.edi"],
+                experiment: "experiments/hrpt.edi"
             },
             {
                 tag: "wish-five-banks",
-                project: "pd-neut-tof_ncaf-wish-5bank_start-5"
+                project: "pd-neut-tof_ncaf-wish-5bank_start-5",
+                structures: ["structures/ncaf.edi"],
+                experiment: "experiments/wish.edi"
             },
             {
                 tag: "scan",
-                project: "pd-neut-cwl_cosio-d20_scan-3f"
+                project: "pd-neut-cwl_cosio-d20_scan-3f",
+                structures: ["structures/cosio.edi"],
+                experiment: "experiments/d20.edi"
             },
             {
                 tag: "taurine",
-                project: "sc-neut-tof_taurine-senju"
+                project: "sc-neut-tof_taurine-senju",
+                structures: ["structures/taurine.edi"],
+                experiment: "experiments/senju.edi"
             },
             {
                 tag: "two-structures",
-                project: "pd-neut-tof_ferrite-austenite-beer"
+                project: "pd-neut-tof_ferrite-austenite-beer",
+                structures: ["structures/austenite.edi", "structures/ferrite.edi"],
+                experiment: "experiments/beer.edi"
             }
         ];
     }
     function test_reference_projects_expose_every_carried_category(data) {
         Session.closeProject();
-        verify(Session.openProject(Probe.repoUrl("docs/user/cli/" + data.project + "/project")), "Each required reference project opens through the production application: " + Session.lastError);
+        const directory = Probe.repoUrl("docs/user/cli/" + data.project + "/project");
+        verify(Session.openProject(directory), "Each required reference project opens through the production application: " + Session.lastError);
         let projectAppearance = false;
         for (const page of ["project", "structure", "experiment", "analysis", "report"]) {
             click("appBar.tab." + page);
             const count = page === "structure" ? Session.project.structures.count : page === "experiment" ? Session.project.experiments.count : 1;
             verify(count > 0, "Every reference page reaches at least one actual datablock");
+            const visited = new Set();
             for (let index = 0; index < count; ++index) {
                 if (page === "structure")
                     Session.project.currentStructureIndex = index;
@@ -671,13 +683,47 @@ TestCase {
                 const current = Ui.page(appWindow);
                 const editor = findChild(current, "text.view");
                 verify(editor !== null, "Each reference datablock has a real Text editor");
-                const show = Render.descendants(current).find(item => typeof item.textAt === "function" && item.count === 2 && item.textAt(0) === "Editable");
-                verify(show !== undefined, "Each reference Text tab offers the declared category filter");
-                show.currentIndex = 1;
-                show.activated(1);
-                tryCompare(editor, "readOnly", true, 1000, "Reference category discovery uses the complete read-only view");
-                const carried = new Set((editor.text.match(/^_[A-Za-z0-9_]+\./gm) ?? []).map(tag => tag.slice(1, -1)));
-                verify(carried.size > 0, "Every reference block contributes actual categories to the app census");
+                const show = Ui.find(current, "text.show");
+                verify(show && show.textAt(1) === "Everything", "The real Text filter offers Everything");
+                if (show.currentIndex !== 1) {
+                    click("text.show");
+                    tryCompare(show.popup, "opened", true, 2000, "A real click opens the Text filter");
+                    const option = show.popup.contentItem.itemAtIndex(1);
+                    const point = Ui.clickPoint(option);
+                    verify(point !== null, "The Everything option is exposed in the real dropdown");
+                    mouseClick(option, point.x, point.y);
+                }
+                tryCompare(editor, "readOnly", true, 2000, "The clicked Everything option makes the editor read-only");
+                const file = page === "structure" ? Session.project.currentStructure.text.file
+                    : page === "experiment" ? Session.project.currentExperiment.text.file
+                    : page === "analysis" ? "analysis/analysis.edi" : page === "report" ? "reports/report.edi" : "project.edi";
+                visited.add(file);
+                let saved = page === "report" && !SettingsProof.fileFacts(directory, file).exists
+                    ? "" : SettingsProof.text(directory, file);
+                if (page === "experiment" && data.tag === "wish-five-banks") {
+                    const name = "data_" + Session.project.currentExperiment.name;
+                    const rows = saved.split("\n");
+                    const start = rows.findIndex(line => line.trim() === name);
+                    verify(start >= 0, "The selected WISH bank names an authored block on disk: " + name);
+                    const end = rows.findIndex((line, at) => at > start && line.startsWith("data_"));
+                    saved = rows.slice(start, end >= 0 ? end : rows.length).join("\n");
+                }
+                const carried = new Set((saved.match(/^_[A-Za-z0-9_]+\./gm) ?? []).map(tag => tag.slice(1, -1)));
+                if (page === "experiment") {
+                    const ambient = saved.match(/^_diffrn\..+$/gm) ?? [];
+                    if (ambient.length > 0 && ambient.every(line => /\s\?\s*$/.test(line)))
+                        carried.delete("diffrn"); // Unknown ambient values have no displayed entries.
+                    if (data.tag === "wish-five-banks" && /_microstructure\.strain_lorentz\s+"ncaf" none none 1 0 0 0 0 0(?:\s|$)/.test(saved))
+                        carried.delete("microstructure"); // This authored row has both models disabled and zero widths.
+                }
+                const scanReflections = page === "experiment" && data.tag === "scan" && carried.has("refln") &&
+                    /^_refln\.f_calc$/m.test(saved) && !/^_refln\.(intensity_meas|intensity_meas_su)$/m.test(saved);
+                if (page === "report" && !saved)
+                    carried.add("report"); // The authored examples use the default report when no report file exists.
+                verify(carried.size > 0, "The independent saved reference supplies categories: " + data.tag + "/" + file);
+                const shown = new Set((editor.text.match(/^_[A-Za-z0-9_]+\./gm) ?? []).map(tag => tag.slice(1, -1)));
+                const missing = Array.from(carried).filter(id => !shown.has(id) && !(scanReflections && id === "refln"));
+                compare(missing, [], "Everything retains the saved categories: " + data.tag + "/" + file);
                 const found = new Set();
                 for (const tier of ["basic", "extras", "info"]) {
                     const button = Ui.find(current, "sideBar.tab." + tier);
@@ -704,6 +750,25 @@ TestCase {
                         projectAppearance = true;
                     } else if (page === "experiment" && id === "data") {
                         verify(found.has("data") || found.has("data_range"), "The reference experiment has its Data or Range group");
+                        if (data.tag === "scan" && /^_data\.intensity_meas\s*$/m.test(saved)) {
+                            Ui.selectSidebarTab(test, current, "info");
+                            const owner = Ui.find(current, "group.data", true) ? "group.data" : "group.data_range";
+                            Ui.expandGroup(test, Probe, appWindow, owner);
+                            const grid = Ui.find(current, "data.list", true);
+                            verify(grid && grid.count > 0, "The measured scan shows a populated measured-data table");
+                            for (const [column, name, suffix] of [[2, "intensity_meas", "intensityMeas"], [3, "intensity_meas_su", "intensityMeasSu"]]) {
+                                const cell = Ui.find(grid, "data." + suffix + ".0", true);
+                                const heading = Render.cells(grid.headerItem)[column];
+                                verify(cell && heading && Ui.exposed(cell) && heading.uid === "data." + name &&
+                                       Math.abs(heading.mapToItem(grid, 0, 0).x - cell.mapToItem(grid, 0, 0).x) < 1,
+                                       "The shown scan row has its measured " + name + " in the authored column");
+                            }
+                        }
+                    } else if (scanReflections && id === "refln") {
+                        Ui.selectSidebarTab(test, current, "info");
+                        Ui.expandGroup(test, Probe, appWindow, "group.refln");
+                        const reflections = Ui.find(current, "reflections.list", true);
+                        verify(reflections && reflections.count > 0, "Calculated powder reflections appear in their Info table");
                     } else if (page === "project" && legacyProjectTextCategories.includes(id)) {
                         verify(!found.has(id), "The legacy display or CLI record stays in Project Text: " + id);
                     } else if (id !== "metadata" && !categoriesWithoutSidebarGroup.includes(id)) {
@@ -713,10 +778,19 @@ TestCase {
                 }
                 if (page === "structure" && projectAppearance) {
                     Ui.selectSidebarTab(test, current, "settings");
-                    tryVerify(() => Ui.find(current, "group.appearance", true) !== null, 3000,
-                              "The project-owned Structure view options have the Appearance group on Structure Settings");
+                    Ui.expandGroup(test, Probe, appWindow, "group.appearance");
+                    if (data.tag === "scan") {
+                        const appearance = Ui.find(current, "group.appearance");
+                        verify(appearance && appearance.options, "The open Appearance pane owns the scan's loaded view options");
+                        compare(appearance.options.showLabels, false, "Appearance uses the fixture's saved Labels choice");
+                        compare(appearance.options.showMoments, true, "Appearance uses the fixture's saved Moments choice");
+                    }
                 }
             }
+            if (page === "structure")
+                compare(Array.from(visited).sort(), data.structures, "Every authored Structure file was selected");
+            else if (page === "experiment")
+                compare(Array.from(visited).sort(), [data.experiment], "The selected experiments come from the authored file");
         }
     }
 }
