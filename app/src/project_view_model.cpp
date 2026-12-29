@@ -15831,6 +15831,7 @@ void ProjectViewModel::takeStaged(const QString& directory, const edi::Project& 
         engine_told_ << warning;
         emit message(warning);
     }
+    if (!retired_ && !scan.unsaved.isEmpty()) emit message(scan.unsaved);
 }
 
 void ProjectViewModel::tellOpenedWarnings() {
