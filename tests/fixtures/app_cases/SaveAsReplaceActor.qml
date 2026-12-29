@@ -4,6 +4,7 @@ import QtQuick.Controls
 import QtTest
 import Qt.labs.folderlistmodel
 import edi.app
+import edi.app.test 1.0
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import "../../unit/app/RenderedTable.js" as Render
@@ -17,12 +18,14 @@ TestCase {
     property url destination
     property url preparedSource
     property url source
+    property url trash
     property string description: "The complete incoming project, not the displaced one"
     property alias outcome: finished
     Component { id: application; Main { visible: true; width: 1100; height: 740 } }
     SignalSpy { id: outsideQuestion; target: Session; signalName: "saveOverwriteNeeded" }
     SignalSpy { id: refused; target: Session; signalName: "refused" }
     SignalSpy { id: finished; target: AppState; signalName: "saveAsFinished" }
+    SignalSpy { id: notices; target: Session.project; signalName: "message" }
     FolderListModel {
         id: destinationEntries
         showHidden: true
@@ -32,6 +35,8 @@ TestCase {
 
     function init() {
         root = String(destination) === "" ? SettingsProof.emptyDirectory() : destination;
+        trash = SettingsProof.emptyDirectory();
+        TestFiles.archiveTrash(trash);
         source = String(preparedSource) === ""
             ? SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/correlations/polynomial-1"))
             : preparedSource;
@@ -43,6 +48,7 @@ TestCase {
     }
     function cleanup() {
         Session.closeProject();
+        TestFiles.archiveTrash("");
         if (app) {
             app.close();
             app.destroy();
@@ -125,14 +131,31 @@ TestCase {
         tryVerify(() => !picker.visible && !decision() && !Session.saveGoesOn() && finished.count > 0,
                   5000, "The answered Save As reaches a settled outcome");
     }
-    function allLeft(...names) {
+    function entries(folder) {
         destinationEntries.folder = "";
-        destinationEntries.folder = root;
+        destinationEntries.folder = folder;
         tryCompare(destinationEntries, "status", FolderListModel.Ready, 3000,
                    "The independent directory listing finishes reading the destination");
-        compare(Array.from({length: destinationEntries.count}, (_, i) =>
-                    destinationEntries.get(i, "fileName")).sort(), names.sort(),
+        return Array.from({length: destinationEntries.count}, (_, i) =>
+                              destinationEntries.get(i, "fileName")).sort();
+    }
+    function allLeft(...names) {
+        compare(entries(root), names.sort(),
                 "Only the expected entries remain beside the save, including hidden directories");
+    }
+    function preservedFile(name, before, beside) {
+        const folder = beside ? root : trash;
+        const files = entries(folder).filter(entry => !beside || entry !== name);
+        compare(files.length, 1, "Exactly one complete displaced file is retained");
+        const dot = name.lastIndexOf(".");
+        verify(files[0].startsWith(name.slice(0, dot) + " (replaced ") &&
+               files[0].endsWith(name.slice(dot)), "The backup name identifies the replaced archive");
+        compare(SettingsProof.fileObservation(folder, files[0]).base64, before,
+                "The preserved file contains every byte of the displaced archive");
+        allLeft(...(beside ? [name, files[0]] : [name]));
+        if (beside)
+            compare(entries(trash), [], "The unavailable trash receives no file");
+        return files[0];
     }
     function verifyReopens(name, ownedOriginal) {
         const expected = SettingsProof.projectFolderBytes(ownedOriginal);
@@ -153,12 +176,15 @@ TestCase {
     function test_existing_archive_data() {
         const rows = [];
         for (const suffix of ["zip", "h5"])
-            for (const mode of ["replace", "decline", "changed"])
+            for (const mode of ["replace", "replace-without-trash", "decline", "changed"])
                 rows.push({tag: suffix + "-" + mode, suffix, mode});
         return rows;
     }
     function test_existing_archive(data) {
         const name = prepare(data.suffix, false);
+        const beside = data.mode === "replace-without-trash";
+        if (beside)
+            TestFiles.archiveTrash("");
         const old = bytes(name), sourceBefore = SettingsProof.projectFolderBytes(source);
         // Compare with a separately saved complete copy of the input project. The
         // old archive is authored from a different fixture and cannot satisfy it.
@@ -197,8 +223,9 @@ TestCase {
         }
         compare(SettingsProof.projectFolderBytes(source), sourceBefore,
                 "Save As never writes into the incoming project's previous location");
-        allLeft(name);
         if (data.mode === "changed") {
+            allLeft(name);
+            compare(entries(trash), [], "A refused replacement does not discard any archive");
             verify(changed, "The outside writer reached the save hold after confirmation");
             compare(SettingsProof.fileObservation(root, name).text,
                     "Another program replaced the destination after the answer",
@@ -216,6 +243,11 @@ TestCase {
         verify(written !== old, "A confirmed save actually changes the file at the chosen path");
         verify(written.startsWith(data.suffix === "h5" ? "iUhERg0KGgo" : "UEsD"),
                "The new file has the independently recognised signature of the chosen archive format");
+        const preserved = preservedFile(name, old, beside);
+        if (beside)
+            tryVerify(() => notices.signalArguments.some(args => args[0].includes("could not go to the trash") &&
+                                                                args[0].includes(preserved)), 3000,
+                      "The save notice names the intact sibling of the new archive");
         verifyReopens(name, expected);
     }
     function test_destination_changes_while_question_is_open_data() {
@@ -303,10 +335,11 @@ TestCase {
         return rows;
     }
     function test_own_archive(data) {
+        const external = data.external ? externalArchive(data.suffix) : null;
         const name = prepare(data.suffix, true);
         if (data.external)
-            verify(SettingsProof.write(root, name, "Outside bytes of the same location"),
-                   "A separate writer changes the archive after it was opened");
+            verify(TestFiles.replaceArchive(external, location(name)),
+                   "A separate writer installs a different complete project after the archive was opened");
         const before = bytes(name);
         choose(data.suffix, name);
         tryVerify(() => decision() || outsideQuestion.count || refused.count ||
@@ -333,5 +366,56 @@ TestCase {
             compare(Session.project.description, description, "The ordinary Save writes this edit into the current archive");
         }
         allLeft(name);
+        compare(entries(trash), [], "No archive goes to the trash without an outside-change replacement");
+    }
+
+    function externalArchive(suffix) {
+        const path = Session.projectDirectoryUrl(SettingsProof.localPath(SettingsProof.emptyDirectory()) +
+                                                 "/external." + suffix);
+        tryVerify(() => Session.project.readyForEdit(), 5000,
+                  "The independent project is ready before the outside archive is written");
+        verify(Session.saveProjectAs(path, true, true), "The outside writer has a complete independent project archive");
+        return path;
+    }
+    function test_own_archive_replace_data() {
+        const rows = [];
+        for (const suffix of ["zip", "h5"])
+            for (const saveAs of [false, true])
+                for (const beside of [false, true])
+                    rows.push({tag: [suffix, saveAs ? "save-as" : "save", beside ? "beside" : "trash"].join("-"),
+                               suffix, saveAs, beside});
+        return rows;
+    }
+    function test_own_archive_replace(data) {
+        const external = externalArchive(data.suffix);
+        const name = prepare(data.suffix, true);
+        const opened = bytes(name);
+        if (data.beside)
+            TestFiles.archiveTrash("");
+        verify(TestFiles.replaceArchive(external, location(name)), "An outside writer replaces the open archive with a complete file");
+        const outside = bytes(name);
+        verify(outside !== opened, "The archive on disk differs from the original one the app opened");
+        if (data.saveAs) {
+            choose(data.suffix, name);
+            tryVerify(() => outsideQuestion.count || decision(true), 4000,
+                      "The chooser returns the current archive to the outside-change check");
+            if (!outsideQuestion.count && decision(true))
+                press(button(decision(true), /^(Yes|Replace|Overwrite)$/i), "The chooser forwards the current archive name");
+        } else {
+            press(findChild(app, "appBar.button.save"), "The ordinary Save button accepts a pointer press");
+        }
+        tryCompare(outsideQuestion, "count", 1, 4000, "The current archive asks once about the outside change");
+        compare(bytes(name), outside, "The outside file is whole before the actual Overwrite answer");
+        press(findChild(app, "save.overwrite.overwrite"), "The visible outside-change question accepts Overwrite");
+        tryVerify(() => !Session.saveGoesOn() && !Session.project.modified, 5000,
+                  "The confirmed save settles and clears the pending edit");
+        const preserved = preservedFile(name, outside, data.beside);
+        if (data.beside)
+            tryVerify(() => notices.signalArguments.some(args => args[0].includes("could not go to the trash") &&
+                                                                args[0].includes(preserved)), 3000,
+                      "The outside-change save tells the user exactly where its earlier file remains");
+        Session.closeProject();
+        verify(Session.openProject(location(name)), "The current archive reopens after its confirmed Save");
+        compare(Session.project.description, description, "The reopened archive contains the edit the user chose to save");
     }
 }

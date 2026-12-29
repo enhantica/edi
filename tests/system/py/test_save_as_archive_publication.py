@@ -215,6 +215,13 @@ Fixtures.SaveAsEligibilityActor {{
 
 @pytest.mark.parametrize('suffix', ['zip', 'h5'])
 def test_confirmed_save_as_cleans_up_after_failed_exchange(tmp_path, command_fault, suffix):
+    for lost_reply in (False, True):
+        scratch = tmp_path / ('lost-reply' if lost_reply else 'refused')
+        scratch.mkdir()
+        check_exchange_failure(scratch, command_fault, suffix, lost_reply)
+
+
+def check_exchange_failure(tmp_path, command_fault, suffix, lost_reply):
     host = Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))
     assert host.is_file(), 'The archive exchange test needs the actual native app host'
     destination = tmp_path / 'destination'
@@ -226,6 +233,7 @@ def test_confirmed_save_as_cleans_up_after_failed_exchange(tmp_path, command_fau
     actor = tmp_path / 'tst_archive_exchange.qml'
     directory = json.dumps(destination.as_uri())
     archive_format = json.dumps(suffix)
+    exchanged = json.dumps(lost_reply)
     actor.write_text(
         f"""import QtQuick
 import edi.app
@@ -244,8 +252,18 @@ Fixtures.SaveAsReplaceActor {{
         compare(outcome.count, 1, "The failed exchange ends exactly once");
         compare(outcome.signalArguments[0][0], false, "The failed exchange reports failure");
         verify(Session.project.modified, "The edit stays available after an exchange failure");
-        compare(bytes(name), before, "A failed exchange leaves the old archive byte for byte");
-        allLeft(name);
+        compare(bytes(name) !== before, {exchanged},
+                "The pathname holds the whole archive that was last published");
+        const preserved = preservedFile(name, before, true);
+        verify(Session.lastError.includes(preserved),
+               "The refusal names the retained earlier archive");
+        if ({exchanged}) {{
+            Session.closeProject();
+            verify(Session.openProject(location(name)),
+                   "The new archive was published whole before the failure reply");
+            compare(Session.project.description, description,
+                    "The archive at the name contains the complete saved project edit");
+        }}
     }}
 }}
 """,
@@ -263,19 +281,36 @@ Fixtures.SaveAsReplaceActor {{
             **command_fault,
             'QT_QPA_PLATFORM': 'offscreen',
             'QT_QUICK_BACKEND': 'software',
-            'EDI_COMMAND_PUBLICATION_ARCHIVE': str(target.resolve()),
+            ('EDI_COMMAND_PUBLICATION_ARCHIVE_LOST_REPLY' if lost_reply else
+             'EDI_COMMAND_PUBLICATION_ARCHIVE'): str(target.resolve()),
             'EDI_COMMAND_PUBLICATION_RECEIPT': str(receipt),
         },
     )
-    assert target.read_bytes() == before and list(destination.iterdir()) == [target], (
-        'Independent disk observation must find the old bytes and no leftover stage'
+    siblings = sorted(path for path in destination.iterdir() if path != target)
+    assert target.is_file() and len(siblings) == 1, (
+        'The destination and one preserved file remain after the failed exchange'
     )
+    assert siblings[0].name.startswith('occupied (replaced ') and (
+        siblings[0].suffix == target.suffix
+    ), (
+        'The only other entry is the explicitly named displaced archive'
+    )
+    assert siblings[0].read_bytes() == before, 'The sibling retains all old archive bytes'
+    if lost_reply:
+        assert edi.Project.load(target).metadata.description == (
+            'The complete incoming project, not the displaced one'
+        ), 'The archive opens with the newly published edit after an uncertain failure'
+    else:
+        assert target.read_bytes() == before, 'A refused exchange leaves the destination unchanged'
     assert result.returncode == 0, (
         'The actual confirmed archive save must reach refusal: ' + result.stdout
     )
-    assert receipt.is_file() and receipt.read_text(encoding='utf-8') == (
-        'project publication refused\n'
-    ), 'The injected failure must cross the actual native exchange of the chosen archive'
+    expected = 'project publication refused\n'
+    if lost_reply:
+        expected = 'project exchanged before the failure reply\n'
+    assert receipt.is_file() and receipt.read_text(encoding='utf-8') == expected, (
+        'The injected failure crosses the native exchange at the expected point'
+    )
 
 
 @pytest.mark.parametrize('suffix', ['zip', 'h5'])
