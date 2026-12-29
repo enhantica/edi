@@ -53,7 +53,10 @@ ALLOWED = {
     'core/src/history.cpp': (3, 'Undo compares and restores the record'),
     'core/src/io.cpp': (64, 'reads, writes and compares the project file'),
     'core/src/report.cpp': (3, 'which parameters the fit left undetermined'),
-    'core/src/report_model.cpp': (6, "the stopping details of the values' own fit and its points without data"),
+    'core/src/report_model.cpp': (
+        6,
+        "the stopping details of the values' own fit and its points without data",
+    ),
 }
 
 
