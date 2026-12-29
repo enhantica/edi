@@ -137,11 +137,13 @@ TestCase {
             // A name keeps its own text width under T5. Equal widths apply to the numeric kinds.
             if (!["number", "displacement", "bracketed", "value"].includes(kind))
                 continue;
-            if (widths.has(kind) && Math.abs(widths.get(kind) - cell.width) > 1)
-                faults.push(context + ": " + kind + " columns differ in width, " +
-                            widths.get(kind) + " and " + cell.width + " px at column " + column);
+            // T4 puts any spare space in the final data column's right padding.
+            const coreWidth = cell.width - (column === table.fillerIndex ? table.fillerWidth : 0);
+            if (widths.has(kind) && Math.abs(widths.get(kind) - coreWidth) > 1)
+                faults.push(context + ": " + kind + " columns differ in core width, " +
+                            widths.get(kind) + " and " + coreWidth + " px at column " + column);
             if (!widths.has(kind))
-                widths.set(kind, cell.width);
+                widths.set(kind, coreWidth);
         }
     }
 
