@@ -310,6 +310,7 @@ Column {
                                     accepts: group.showsNumber(modelData.name, modelData.kind) ? "number" : "text"
                                     uid: isNumber ? modelData.uid : ""
                                     displayed: categoryData.output
+                                    waitsForWidth: table.narrowsFirst
                                     value: isNumber ? Number(cellText) : cellText
                                     readOnly: categoryData.output || group.source === null || group.source.file === ""
                                     parameterValue: modelData.parameter && !categoryData.output && cellText !== ""
