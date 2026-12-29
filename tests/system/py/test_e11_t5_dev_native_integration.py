@@ -21877,11 +21877,11 @@ def _lose_draft_runtime_permanently(actor):
         pytest.param('sent', 'offline-quit', id='sent-disconnected-quit'),
         pytest.param('unsent', 'offline-quit', id='unsent-disconnected-quit'),
         pytest.param('unacknowledged', 'quit', id='unacknowledged-quit'),
-        pytest.param('unacknowledged', 'kill', id='unacknowledged-killed'),
+        pytest.param('unacknowledged', 'kill', id='unacknowledged-killed-observation'),
     ],
 )
 def test_original_draft_restart_preserves_only_unsent_input(
-    main_actor, tmp_path, monkeypatch, draft_kind, end
+    main_actor, tmp_path, monkeypatch, record_property, draft_kind, end
 ):
     actor = main_actor([[]])
     _session_configure(
@@ -21943,8 +21943,14 @@ def test_original_draft_restart_preserves_only_unsent_input(
         assert [row['params']['threadId'] for row in resumes] == [thread] and not _session_wire(
             restored, 'turn/start'
         ), 'The genuine restart resumes the original thread without submitting a new turn'
-        expected = {'sent': '', 'unsent': waiting, 'unacknowledged': sent}[draft_kind]
         box = _draft_text(restored)
+        if draft_kind == 'unacknowledged' and end == 'kill':
+            # Pre-acknowledgement crash recovery is observational until 27.2.
+            # The 27.1 contract leaves the pending Send without a save.
+            record_property('pre_ack_kill_saved_draft', stored)
+            record_property('pre_ack_kill_reopened_composer', box)
+            return
+        expected = {'sent': '', 'unsent': waiting, 'unacknowledged': sent}[draft_kind]
         assert stored == box == expected, (
             'The saved thread draft and reopened composer retain exactly the unsent text. '
             f'Saved={stored!r}, reopened={box!r}, expected={expected!r}'
@@ -22303,6 +22309,59 @@ def test_original_offline_account_switch_preserves_departed_draft_at_crash(
         assert stored == before_kill == old_draft, (
             f'Selecting a saved account while offline preserves the outgoing account draft. '
             f'After switch={before_kill!r}, after SIGKILL={stored!r}, expected={old_draft!r}'
+        )
+    finally:
+        _close_explicit_restart_actor(restored)
+
+
+def test_original_offline_project_handoff_preserves_departed_draft_at_quit(
+    main_actor, tmp_path, monkeypatch
+):
+    actor = main_actor([[]])
+    _session_configure(
+        actor, session_fixture={'threads': [], 'page_size': 12}, observe_context_continuity=True
+    )
+    original = copied_estimate_project(tmp_path)
+    successor = tmp_path / 'other-offline-draft-project'
+    shutil.copytree(original, successor)
+    assert actor.command('open', path=str(original))['reply']['opened'], (
+        'A real saved project owns the original conversation before transport loss'
+    )
+    actor.until(lambda row: not row['ui']['project']['calculating'])
+    actor.connect()
+    sent = 'This completed message belongs only to the original project.'
+    _type_original_draft(actor, sent)
+    _click_original_draft_action(actor, 'assistant.send')
+    _session_completed(actor, 1)
+    thread = _session_state(actor)['inputs'][0]['threadId']
+    draft = 'Keep this unsent draft with its original project and conversation.'
+    _type_original_draft(actor, draft)
+    _lose_draft_runtime_permanently(actor)
+    assert _draft_text(actor) == draft and not actor.last['ui']['connected'], (
+        'The outgoing unsent draft still belongs to the original project at the offline handoff'
+    )
+    assert actor.command('open', path=str(successor))['reply']['opened'], (
+        'Ordinary Open accepts the distinct saved project after the provider has stayed lost'
+    )
+    actor.until(
+        lambda row: (
+            row['ui']['project']['path'] == str(successor)
+            and not row['ui']['project']['calculating']
+        )
+    )
+    successor_editor = _unique_input_control(actor.last, 'assistant.composer', fully=True)
+    if successor_editor is not None:
+        assert _draft_text(actor) != draft, (
+            'The replacement project cannot show the outgoing draft in its editor'
+        )
+    before_quit = _live_original_thread_draft(actor, thread)
+    sources = _quit_after_original_offline_draft_action(actor, 'offline-project-handoff')
+    restored = _start_exact_original_fixture_restart(tmp_path, monkeypatch, sources, [])
+    try:
+        stored = _saved_original_thread_draft(restored, sources['settings_source'], thread)
+        assert stored == before_quit == draft, (
+            'Opening another project and quitting preserves the exact outgoing draft. '
+            f'After Open={before_quit!r}, after Quit={stored!r}, expected={draft!r}'
         )
     finally:
         _close_explicit_restart_actor(restored)

@@ -41,8 +41,8 @@ then meets the 5 s bound. The runtimes were measured serially by
 | `unit/py` | 117 | 0.1 s | **0** | — | 1.170 s | 0 |
 | `unit/cpp` | 45 | 0.1 s | **1** | — | 0.341 s | 0 |
 | `integration` | 103 | 1.0 s | **163** | — | 21.630 s | 0 |
-| `system` | 77 | 5.0 s | **77** | — | 135.570 s | 0 |
-| **total** | **342** | | **241** | | | **0** |
+| `system` | 77 | 5.0 s | **78** | — | 135.570 s | 0 |
+| **total** | **342** | | **242** | | | **0** |
 
 Measured-count columns retain the dated corpus above; listed breach counts include
 the exact-archive exception below.
@@ -454,11 +454,10 @@ The Linux outcome records include setup, call and teardown. The tests lane ran u
 ## Original assistant draft restart on Linux
 
 The stamped desktop app at `df020a3da` runs the real Send and restart paths.
-The five cases ran serially. Times include setup, call and teardown.
+The listed cases ran serially. Times include setup, call and teardown.
 
 - 23.455 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_original_draft_restart_preserves_only_unsent_input[sent-disconnected-quit]`
 - 18.892 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_original_draft_restart_preserves_only_unsent_input[sent-killed]`
-- 13.425 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_original_draft_restart_preserves_only_unsent_input[unacknowledged-killed]`
 - 14.760 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_original_draft_restart_preserves_only_unsent_input[unacknowledged-quit]`
 - 21.889 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_original_draft_restart_preserves_only_unsent_input[unsent-disconnected-quit]`
 
@@ -472,3 +471,11 @@ setup, call and teardown.
 - 19.911 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_original_draft_crash_preserves_the_published_composer[stop-before-ack]`
 - 31.239 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_original_offline_account_switch_preserves_departed_draft_at_crash`
 - 41.248 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_original_offline_clear_retires_draft_owner_before_quit`
+
+## Assistant draft observations on the second repair
+
+The stamped desktop app at `4917ddcf0` provides the Linux measurements. Times include
+setup, call and teardown. Before acknowledgement, SIGKILL records what reopens.
+
+- 14.523 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_original_draft_restart_preserves_only_unsent_input[unacknowledged-killed-observation]`
+- 34.134 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_original_offline_project_handoff_preserves_departed_draft_at_quit`
