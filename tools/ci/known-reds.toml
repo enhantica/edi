@@ -25260,7 +25260,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_experiment_datasets.qml(147) (mixed) Experiment headers are separate and follow the approved column order"
+error = "tests/unit/app/tst_experiment_datasets.qml(149) (mixed) Experiment headers are separate and follow the approved column order"
 
 [[test]]
 nodeid = "tests/unit/app/tst_experiment_datasets.qml::ExperimentDatasets::test_create_experiment_sections"
@@ -25269,7 +25269,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_experiment_datasets.qml(508) () Create experiment separates Type, Data and Instrument resolution"
+error = "tests/unit/app/tst_experiment_datasets.qml(510) () Create experiment separates Type, Data and Instrument resolution"
 
 [[test]]
 nodeid = "tests/unit/app/tst_experiment_datasets.qml::ExperimentDatasets::test_structure_conversion_asks_and_one_undo_restores_it"
@@ -25278,7 +25278,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_experiment_datasets.qml(613) () 'The confirmation explains the magnetic moments removed by the selected conversion' returned FALSE. ()"
+error = "tests/unit/app/tst_experiment_datasets.qml(615) () 'The confirmation explains the magnetic moments removed by the selected conversion' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_experiment_datasets.qml::ExperimentDatasets::test_narrow_experiment_table_folds_type_chips_only"
@@ -25287,7 +25287,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_experiment_datasets.qml(69) () 'The production workflow exposes experiments.resolution.#' returned FALSE. ()"
+error = "tests/unit/app/tst_experiment_datasets.qml(71) () 'The production workflow exposes experiments.resolution.#' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_report_owner_looks.qml::ReportOwnerLooks::test_example_titles_use_a_regular_face"

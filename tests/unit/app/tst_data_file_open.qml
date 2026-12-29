@@ -47,8 +47,12 @@ TestCase {
     }
 
     function openWindow() {
-        app = application.createObject(null, { width: 1280, height: 900, visible: true });
-        verify(app && waitForRendering(app.contentItem), "The file tests use the rendered application window");
+        app = application.createObject(null, {visible: true});
+        verify(app, "The file tests use the application window");
+        app.width = 1280;
+        app.height = 900;
+        tryCompare(app.contentItem, "width", 1280, 3000, "The file fixtures begin with their wide layout after restore");
+        verify(waitForRendering(app.contentItem), "The file tests use the rendered application window");
     }
 
     function loadProgress(file) {
