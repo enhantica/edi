@@ -702,6 +702,21 @@ def point_rows(actor):
     return actor.last['ui']['project']['backgrounds'][0]['points']
 
 
+def _app_local_data(actor):
+    base = Path(actor.last['test_settings']['app_local_data'])
+    run_root = (
+        actor.folder / 'home' if sys.platform == 'darwin' else Path(actor.last['test_storage'])
+    ).resolve(strict=True)
+    data = base.resolve()
+    assert (
+        base.is_absolute()
+        and (sys.platform != 'darwin' or run_root.parent == actor.folder.resolve())
+        and data != run_root
+        and data.is_relative_to(run_root)
+    ), f'Published Qt application data {base} ({data}) must stay inside the run root {run_root}'
+    return data
+
+
 def _own_report_copy(actor, project):
     # The first copy of a work report lies in the app's own storage, never in the project.
     actor.until(
@@ -710,12 +725,14 @@ def _own_report_copy(actor, project):
         )
     )
     receipt = actor.last['ui']['work_report']
-    copies = list(
-        Path(actor.last['test_storage']).rglob('work-reports/*/reports/work-report.json')
-    )
-    assert len(copies) == 1 and json.loads(copies[0].read_bytes())['history_evidence'], (
-        'One readable report lies in the storage of the app itself'
-    )
+    data = _app_local_data(actor)
+    copies = list(data.glob('assistant/work-reports/*/reports/work-report.json'))
+    assert (
+        len(copies) == 1
+        and copies[0].resolve().is_relative_to(data)
+        and Path(receipt['artifact']['value']['path']).resolve() == copies[0].resolve()
+        and json.loads(copies[0].read_bytes())['history_evidence']
+    ), 'One readable report lies in the storage of the app itself'
     assert project is None or not copies[0].resolve().is_relative_to(project.resolve()), (
         'The first copy does not depend on the folder of the project'
     )
@@ -6290,7 +6307,7 @@ class HistorySyncGate:
         )
 
     def arm(self, actor, mode):
-        storage = Path(actor.last['test_storage']).resolve()
+        storage = _app_local_data(actor)
         candidates = _conversation_history_files(actor)
         assert len(candidates) == 1, (
             'The hold targets the actual normal canonical file created by genuine prior user work'
@@ -6336,10 +6353,12 @@ def _conversation_history_files(actor):
     # Every conversation has a file of its own, named after the digest of its id.
     conversation = _session_wire(actor, 'turn/start')[-1]['params']['threadId']
     name = hashlib.sha256(conversation.encode()).hexdigest() + '.json'
-    storage = Path(actor.last['test_storage'])
-    return [
-        path for path in storage.rglob(name) if path.parent.parts[-2:] == ('assistant', 'history')
-    ]
+    storage = _app_local_data(actor)
+    paths = list(storage.glob(f'assistant/history/{name}'))
+    assert all(path.resolve().is_relative_to(storage) for path in paths), (
+        'The current thread history resolves inside the run-owned Qt application data'
+    )
+    return paths
 
 
 def seeded_history_actor(main_actor, gate, *, calls, project, hold_final=True):
@@ -22162,7 +22181,7 @@ def test_original_successful_native_save_folder_link_uses_os_handler_without_rep
         'project.'
     )
     workspace = Path(starts[0]['params']['cwd']).resolve()
-    assert workspace.is_relative_to(Path(actor.last['test_storage']).resolve()), (
+    assert workspace.is_relative_to(_app_local_data(actor) / 'assistant/agent'), (
         'The captive-report control belongs to this real fixture-owned runtime workspace'
     )
     original_report = (
