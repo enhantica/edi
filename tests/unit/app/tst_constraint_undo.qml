@@ -36,8 +36,14 @@ TestCase {
                 }));
     }
     function checkBrokenRelationRollback(project, action) {
+        const start = RelationUndoObserver.state(project);
+        verify(project.analysis.constraints.setText(1, "expression", "b = 3*a + 1"),
+            "Create an earlier Undo step that changes the dependent parameter");
+        tryCompare(project, "calculating", false, 10000, "The earlier expression finishes recalculating");
         const before = RelationUndoObserver.state(project);
-        const undoBefore = project.canUndo;
+        const parameterValues = state => JSON.stringify(JSON.parse(state).parameters.map(row => row[0]));
+        verify(parameterValues(before) !== parameterValues(start), "The earlier expression changes parameter values as well as text");
+        verify(project.canUndo, "The earlier edit enters the real Undo history");
         const removesAlias = action === "alias-remove";
         if (removesAlias)
             project.analysis.aliases.remove(0);
@@ -52,7 +58,14 @@ TestCase {
         mouseClick(warning.standardButton(Dialog.Ok));
         tryCompare(warning, "visible", false, 3000, "Acknowledging the diagnostic releases input");
         compare(RelationUndoObserver.state(project), before, "A rejected edit restores the exact original relation and parameter state");
-        compare(project.canUndo, undoBefore, "A rejected edit adds no Undo step");
+        verify(project.canUndo, "The rejected edit keeps the prior Undo step available");
+        Ui.click(test, Probe, appWindow, "appBar.button.undo");
+        tryCompare(project, "calculating", false, 10000, "Undo of the prior edit restores its implied values");
+        compare(RelationUndoObserver.state(project), start, "The next Undo reaches the earlier edit in one step and restores all values");
+        verify(project.canRedo, "Undo of the earlier step offers Redo");
+        Ui.click(test, Probe, appWindow, "appBar.button.redo");
+        tryCompare(project, "calculating", false, 10000, "Redo of the prior edit recalculates its implied values");
+        compare(RelationUndoObserver.state(project), before, "The next Redo replays the earlier edit, including its values");
     }
 
     function test_each_relation_edit(data) {
