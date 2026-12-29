@@ -212,9 +212,13 @@ def scan_receipt(request):
         return cases, status, output
 
     receipts = {}
-    batches = [
-        cases[index : index + 2] for cases in groups.values() for index in range(0, len(cases), 2)
-    ]
+    batches = []
+    for function, cases in groups.items():
+        # These cases open or reopen multiple views. Give each its existing actor watchdog.
+        count = 1 if function in {
+            'test_experiment_analysis_scan_sharing', 'test_reverse_colour_group_and_memory',
+        } else 2
+        batches.extend(cases[index : index + count] for index in range(0, len(cases), count))
     batches.sort(
         key=lambda cases: (
             not cases[0].startswith('test_offered_maps'),
