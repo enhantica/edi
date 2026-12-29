@@ -144,9 +144,6 @@ static int assistantToolPeer() {
     const auto wireReceipt = qEnvironmentVariable("EDI_UI_TOOL_WIRE_RECEIPT");
     // EDI_UI_REPLIES: whole replies by method, {"result": ...} or {"error": ...}, sent in place of this peer's own.
     const auto replies = QJsonDocument::fromJson(qgetenv("EDI_UI_REPLIES")).object();
-    // EDI_UI_RETURN_FOLLOW_UP: a turn waits for a follow-up and takes it; once the test has seen that,
-    // which this file tells, it gives the follow-up back unsent and ends.
-    const auto returnFollowUp = qEnvironmentVariable("EDI_UI_RETURN_FOLLOW_UP");
     // EDI_UI_TURN_END: every turn ends at once with this status and error, without a tool call.
     const auto turnEnd = QJsonDocument::fromJson(qgetenv("EDI_UI_TURN_END")).object();
     qsizetype step = 0;
@@ -307,8 +304,6 @@ static int assistantToolPeer() {
             turnId = turnCount > 1 ? QStringLiteral("load-turn-t%1").arg(turnCount) : QStringLiteral("load-turn");
             policy["turnId"] = turnId;
             result = {{"turn", Object{{"id", turnId}, {"status", "inProgress"}}}, {"ediPolicy", policy}};
-        } else if (method == "turn/steer") {
-            result = {{"turnId", turnId}};
         } else if (method == "thread/list") {
             // While the test keeps this marker, the list of conversations is no valid one.
             if (QFileInfo::exists(qEnvironmentVariable("EDI_UI_POLICY_RECEIPT") + ".list-fails")) result = {{"data", QJsonValue::Null}};
@@ -334,11 +329,6 @@ static int assistantToolPeer() {
             }
         }
         write({{"id", request.value("id")}, {"result", result}});
-        if (method == "turn/steer" && !returnFollowUp.isEmpty()) {
-            for (int wait = 0; wait < 1000 && !QFileInfo::exists(returnFollowUp); ++wait) QThread::msleep(10);
-            event("edi/messages/unsent", {{"threadId", threadId}, {"messageIds", QJsonArray{params.value("clientUserMessageId")}}});
-            event("turn/completed", {{"threadId", threadId}, {"turn", Object{{"id", turnId}, {"status", "completed"}, {"error", QJsonValue::Null}}}});
-        }
         if (method == "turn/start") {
             event("turn/started", {{"threadId", threadId}, {"turn", Object{{"id", turnId}, {"status", "inProgress"}}}});
             if (!turnEnd.isEmpty()) {
@@ -347,7 +337,6 @@ static int assistantToolPeer() {
                 event("turn/completed", {{"threadId", threadId}, {"turn", turn}});
                 continue;
             }
-            if (!returnFollowUp.isEmpty()) continue;
             step = 0;
             issue();
         }
@@ -3593,26 +3582,23 @@ private slots:
                                   qPrintable(seen()), 10000);
     }
 
-    // The saved record of a conversation holds the text its message box held at the last save: a message sent leaves
-    // it once the box is empty, and text typed again or given back stays. After a connection that stays lost, Quit
-    // saves the text not sent; from a new conversation or another account on, the box is no longer the old one's.
-    void savedDraftIsWhatTheMessageBoxHolds_data() {
+    // After a connection that stays lost the message box still belongs to its conversation: Quit and every hand-over
+    // save the text in it there, and nowhere else. An empty box leaves the saved draft as it was.
+    void lostConversationKeepsItsUnsentText_data() {
         QTest::addColumn<QString>("then");
-        for (const char* row : {"same words", "typed on", "stopped", "returned", "lost", "lost, account switched", "lost, cleared",
-                                "lost, second conversation"})
+        for (const char* row : {"quit", "quit with an empty box", "account switched", "New session", "second conversation"})
             QTest::newRow(row) << QString::fromLatin1(row);
     }
-    void savedDraftIsWhatTheMessageBoxHolds() {
+    void lostConversationKeepsItsUnsentText() {
         QFETCH(QString, then);
         QTemporaryDir storage;
         QVERIFY(storage.isValid());
         const auto threadId = QStringLiteral("draft-%1").arg(QUuid::createUuid().toString(QUuid::Id128));
         qputenv("EDI_UI_OWNED_THREADS", "1");
         qputenv("EDI_UI_THREAD_ID", threadId.toUtf8());
-        if (then == "returned") qputenv("EDI_UI_RETURN_FOLLOW_UP", storage.filePath("taken").toUtf8());
-        else qputenv("EDI_UI_TURN_END", R"({"status":"completed","error":null})");
+        qputenv("EDI_UI_TURN_END", R"({"status":"completed","error":null})");
         const auto unset = qScopeGuard([] {
-            for (const char* name : {"EDI_UI_OWNED_THREADS", "EDI_UI_THREAD_ID", "EDI_UI_TURN_END", "EDI_UI_RETURN_FOLLOW_UP"}) qunsetenv(name);
+            for (const char* name : {"EDI_UI_OWNED_THREADS", "EDI_UI_THREAD_ID", "EDI_UI_TURN_END"}) qunsetenv(name);
         });
         const auto restore = offlinePeer({}, storage.filePath("peer"));
         // A second account of this test only, for the row that switches to it.
@@ -3668,64 +3654,11 @@ private slots:
         const auto type = [&](const char* text) { QVERIFY(composer->setProperty("text", QString::fromLatin1(text))); };
         const auto boxIs = [&](const char* text) { return composer->property("text").toString() == QLatin1StringView(text); };
         type("the message sent");
-        if (then != "same words") {
-            assistant->projectSaved();  // a save while the text is still unsent, as after adding a file
-            QCOMPARE(savedDraft(threadId), QString("the message sent"));
-        }
-        // What the file holds when the message is shown as sent, before any later save.
-        QString atReply = "not sent";
-        connect(assistant->messages(), &QAbstractItemModel::dataChanged, window, [&] {
-            const auto* rows = assistant->messages();
-            for (int row = 0; row < rows->rowCount() && atReply == "not sent"; ++row)
-                if (rows->text(row, "kind") == "user" && rows->text(row, "status") == "completed") atReply = savedDraft(threadId);
-        });
         QTRY_VERIFY(shown("assistant.send"));
         QVERIFY(QMetaObject::invokeMethod(shown("assistant.send"), "clicked"));
-        if (then == "same words") {
-            // Typed anew before the reply: another draft, which the acknowledgement does not take.
-            type("");
-            type("the message sent");
-            QCOMPARE(savedDraft(threadId), QString());
-        }
-        if (then == "typed on") type("the next message");
-        if (then == "stopped") assistant->cancel();
-        if (then == "returned") {
-            QTRY_VERIFY2_WITH_TIMEOUT(boxIs("") && assistant->state() == "agent_active", qPrintable(assistant->lastError()), 10000);
-            type("the follow-up");
-            QTRY_VERIFY(shown("assistant.send"));
-            QVERIFY(QMetaObject::invokeMethod(shown("assistant.send"), "clicked"));
-            QTRY_VERIFY2_WITH_TIMEOUT(boxIs(""), qPrintable(assistant->lastError()), 10000);
-            QTRY_COMPARE_WITH_TIMEOUT(savedDraft(threadId), QString(), 5000);
-            // Read ahead of every save that waits in the event loop.
-            atReply = QString();
-            struct Reader : QObject {
-                std::function<void()> read;
-                bool event(QEvent* happened) override {
-                    if (happened->type() != QEvent::User) return QObject::event(happened);
-                    read();
-                    return true;
-                }
-            } reader;
-            reader.read = [&] { atReply = savedDraft(threadId); };
-            QSignalMapper changed;
-            changed.setMapping(composer, 1);
-            connect(&changed, &QSignalMapper::mappedInt, &reader,
-                    [&] { QCoreApplication::postEvent(&reader, new QEvent(QEvent::User), Qt::HighEventPriority); });
-            QVERIFY(connect(composer, SIGNAL(textChanged()), &changed, SLOT(map())));
-            QFile taken(storage.filePath("taken"));
-            QVERIFY(taken.open(QIODevice::WriteOnly));
-            QTRY_VERIFY2_WITH_TIMEOUT(boxIs("the follow-up") && !atReply.isNull(), qPrintable(assistant->lastError()), 10000);
-        }
-        const char* const left = then == "same words" ? "the message sent" : then == "typed on" ? "the next message"
-                                 : then == "returned" ? "the follow-up" : "";
-        // Read once, so a later save cannot make it right.
-        if (*left) QTRY_VERIFY2_WITH_TIMEOUT(atReply != "not sent", qPrintable(assistant->lastError()), 10000);
-        if (*left) QCOMPARE(atReply, QString::fromLatin1(left));
-        QTRY_VERIFY2_WITH_TIMEOUT(assistant->state() == "idle" && boxIs(left), qPrintable(assistant->lastError()), 10000);
-        QTRY_COMPARE_WITH_TIMEOUT(savedDraft(threadId), QString::fromLatin1(left), 5000);
-        if (!then.startsWith("lost")) return;
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->state() == "idle" && boxIs(""), qPrintable(assistant->lastError()), 10000);
         QString current = threadId;
-        if (then == "lost, second conversation") {
+        if (then == "second conversation") {
             type("for the first");
             assistant->clearHistory();
             current += "-2";
@@ -3739,8 +3672,9 @@ private slots:
         QTRY_VERIFY2_WITH_TIMEOUT(!assistant->connected() && assistant->state() != "connecting" && assistant->lastError().contains(cause),
                                   qPrintable(assistant->lastError()), 10000);
         QVERIFY(boxIs("typed before the loss"));
-        type("typed before the loss and after it");
-        if (then == "lost, account switched") {
+        const auto before = savedDraft(current);
+        type(then == "quit with an empty box" ? "" : "typed before the loss and after it");
+        if (then == "account switched") {
             other = store.create(edi_app::AssistantProviderId::ChatGpt, {});
             other->email = "other@example.invalid";
             store.save(*other);
@@ -3750,7 +3684,7 @@ private slots:
                      qPrintable(assistant->lastError()));
             type("for the other account");
         }
-        if (then == "lost, cleared") {
+        if (then == "New session") {
             assistant->clearHistory();
             QTRY_VERIFY(boxIs(""));
             type("after New session");
@@ -3760,7 +3694,8 @@ private slots:
         root.reset();
         engine.reset();
         QVERIFY(!assistant);
-        QCOMPARE(savedDraft(current), QString("typed before the loss and after it"));
+        QVERIFY(before != "no record" && before != "typed before the loss and after it");
+        QCOMPARE(savedDraft(current), then == "quit with an empty box" ? before : QString("typed before the loss and after it"));
         if (current != threadId) QCOMPARE(savedDraft(threadId), QString("for the first"));
     }
 

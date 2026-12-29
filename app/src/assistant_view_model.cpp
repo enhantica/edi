@@ -2643,33 +2643,15 @@ struct AssistantViewModel::State {
     }
     void remember_session_draft() noexcept {
         remember_current_session(); // Text/files/disclosure share the same proven viewed owner.
-        if(!lost_draft_current())return;
-        try {
-            (void)change_saved_draft(lost_draft->thread,[this](const QString&){return session_draft;});
-            stored_draft=session_draft;
-        } catch(...) {sessions_error=draft_not_saved();}
+        // After a lost connection nothing is proven: only text still in the box is saved, never an empty box.
+        if(!lost_draft || viewed_session || !generic_thread.isEmpty() || session_draft.isEmpty() ||
+           lost_draft->key!=session_settings_key() || lost_draft->account!=active_provider_account.id)return;
+        try {(void)write_saved_draft(lost_draft->thread,joined_draft(lost_draft->returned,session_draft));}
+        catch(...) {sessions_error=draft_not_saved();}
     }
     static QString draft_not_saved() {
         return QObject::tr("The conversation is active, but its restart/draft association could not be saved locally.");
     }
-    // Corrects the saved draft from the event loop when the message box changed after the last save: it empties itself
-    // only once the row of its message is shown as sent. One save, however often this is asked before then.
-    void save_draft_soon() noexcept {
-        if(draft_save_queued)return;
-        const QPointer<AssistantViewModel> receiver(&owner);
-        try {
-            draft_save_queued=QMetaObject::invokeMethod(&owner,[this,receiver] {
-                if(!receiver || receiver->state_.get()!=this)return;
-                draft_save_queued=false;
-                if(stored_draft==session_draft)return;
-                const auto told=sessions_error;
-                remember_session_draft();
-                if(receiver && receiver->state_.get()==this && sessions_error!=told)try {notify();} catch(...) {}
-            },Qt::QueuedConnection);
-        } catch(...) {}
-    }
-    bool draft_save_queued=false;
-    QString stored_draft; // the draft last saved or read
     QJsonArray approved_source_locations() const {
         QJsonArray result;
         for(const auto& value:skill_source_rows) {const auto row=value.toObject();
@@ -2837,7 +2819,7 @@ struct AssistantViewModel::State {
             if(!proof.input_current() || !receiver || !viewed_session_current(viewed))return;
             records[id]=record;index["version"]=1;index["threads"]=records;index["last"]=id;
             store_session_associations(index);
-            stored_draft=record.value("draft").toString();lost_draft.reset(); // This conversation holds the box now.
+            lost_draft.reset(); // This conversation holds the box now.
         }catch(...) {if(receiver && receiver->state_.get()==this && proof.input_current())sessions_error=draft_not_saved();}
     }
     struct GenericFileStage;
@@ -3133,7 +3115,7 @@ struct AssistantViewModel::State {
         session_selection_target=id;sessions_loading=true;
         if(session_history_thread!=id)session_history_loading=false;
         if(!previous.isEmpty() && previous!=id)remember_current_session();
-        if(history_session!=id || lost_draft)remember_session_draft();
+        if(history_session!=id)remember_session_draft();
         if(lost_draft && lost_draft->thread!=id)lost_draft.reset();
         if(!proof.input_current())return true;
         const auto email=generic_native.value("account").toObject().value("email").toString();
@@ -17137,7 +17119,7 @@ struct AssistantViewModel::State {
         if (cardTextReturned) remember_session_draft();
         // The box stays with this conversation. A Clear under way has already saved its draft and left it.
         if (const auto thread = draft_thread(); generic_clear_pending) lost_draft.reset();
-        else if (generic_authenticated && !thread.isEmpty()) lost_draft = LostDraft{thread, session_settings_key(), active_provider_account.id};
+        else if (generic_authenticated && !thread.isEmpty()) lost_draft = LostDraft{thread, session_settings_key(), active_provider_account.id, {}};
         // A disconnect ends the session's trial too: its candidate goes back to the accepted fit once the failure is
         // settled, or when a still running fit ends (edi ADR-0055).
         const QPointer<ProjectViewModel> trial(project);const auto trialOwner=generation;
@@ -18664,7 +18646,7 @@ struct AssistantViewModel::State {
             const auto draftChanged = qScopeGuard([draftOwner, originalState = this] {
                 if (draftOwner && draftOwner->state_.get() == originalState) originalState->publish_session_draft();
             });
-            session_draft=stored_draft=record.value("draft").toString();
+            session_draft=record.value("draft").toString();
             auto filesProof=file_projection();(void)flush_selected_rows(filesProof);
             if(!publication.input_current())return false;
             emit owner.sessionDraftRestored(actual_thread,session_draft);
@@ -19889,44 +19871,36 @@ struct AssistantViewModel::State {
         return ids;
     }
     // The conversation whose draft the composer holds; remember_current_session saves it under the same one.
-    QString draft_thread() const {
-        if (viewed_session) return viewed_session->thread;
-        return generic_thread.isEmpty() && lost_draft_current() ? lost_draft->thread : generic_thread;
-    }
-    // Whose draft the box holds after its connection was lost. It ends where the box goes to another conversation,
-    // a new one, another account or another project.
-    struct LostDraft {QString thread,key,account;};
+    QString draft_thread() const { return viewed_session ? viewed_session->thread : generic_thread; }
+    // Whose draft the box holds after its connection was lost, and the text returned to the saved draft since. It ends
+    // where the box goes to another conversation, a new one, another account or another project.
+    struct LostDraft {QString thread, key, account, returned;};
     std::optional<LostDraft> lost_draft;
-    bool lost_draft_current() const {
-        return lost_draft && !viewed_session && generic_thread.isEmpty() &&
-            lost_draft->key == session_settings_key() && lost_draft->account == active_provider_account.id;
+    static QString joined_draft(const QString& first, const QString& second) {
+        return first.isEmpty() || second.isEmpty() ? first + second : first + QStringLiteral("\n\n") + second;
     }
-    // A conversation the composer is not showing keeps returned text in its saved draft, ahead of what was there.
-    bool keep_in_saved_draft(const QString& thread, const QString& text) noexcept {
-        try {
-            return change_saved_draft(thread, [&text](const QString& existing) {
-                return existing.isEmpty() ? text : text + QStringLiteral("\n\n") + existing;
-            });
-        } catch (...) { return false; }
-    }
-    template <class Next> bool change_saved_draft(const QString& thread, const Next& next) {
+    bool write_saved_draft(const QString& thread, const QString& text, bool keepExisting = false) {
         auto index = session_associations();
         auto records = index.value("threads").toObject();
         auto record = records.value(thread).toObject();
         if (record.value("thread") != thread || record.value("originator") != "edi") return false;
-        const auto existing = record.value("draft").toString(), draft = next(existing);
-        if (draft == existing) return true;
-        record["draft"] = draft;
+        record["draft"] = keepExisting ? joined_draft(text, record.value("draft").toString()) : text;
         records[thread] = record; index["threads"] = records;
         store_session_associations(index);
         return true;
     }
+    // A conversation the composer is not showing keeps returned text in its saved draft, ahead of what was there.
+    bool keep_in_saved_draft(const QString& thread, const QString& text) noexcept {
+        try {
+            if (!write_saved_draft(thread, text, true)) return false;
+            if (lost_draft && lost_draft->thread == thread) lost_draft->returned = joined_draft(text, lost_draft->returned);
+            return true;
+        } catch (...) { return false; }
+    }
     void return_queued_messages(const QList<QueuedMessage>& returned) {
         if (returned.isEmpty()) return;
-        const QPointer<AssistantViewModel> receiver(&owner);
         hold_returned_messages(returned);
         announce_returned_messages(returned);
-        if (receiver && receiver->state_.get() == this) remember_session_draft(); // The box has taken the text.
     }
     // Keeps returned text with its conversation now: the composer's held text for the shown one, the saved draft for
     // another. Nothing is emitted, so it is safe inside any callback.
@@ -21207,7 +21181,7 @@ struct AssistantViewModel::State {
         }
 #ifndef __EMSCRIPTEN__
         keep_waiting_text_on_exit();
-        remember_session_draft();
+        remember_current_session();remember_session_draft();
 #endif
         work_cancel_failure();work_reports.closeOwner();
         publishing = false;
@@ -23081,8 +23055,6 @@ void AssistantViewModel::setSessionDraft(const QString& text) {
     if (state_->session_draft == text) return;
     state_->observe_session_draft();
     state_->session_draft=text;
-    // Emptied, by its message or by hand: the saved text is not offered again.
-    if (text.isEmpty() && !state_->stored_draft.isEmpty()) state_->save_draft_soon();
     state_->publish_session_draft();
 #else
     Q_UNUSED(text);
@@ -23899,9 +23871,7 @@ QString AssistantViewModel::takeReturnedMessages() {
     // Text held for a conversation the composer has left moves to that conversation's saved draft.
     for (const auto& thread : state_->returned_drafts.keys())
         if (thread != shown && state_->keep_in_saved_draft(thread, state_->returned_drafts.value(thread))) state_->returned_drafts.remove(thread);
-    if (shown.isEmpty() || !state_->returned_drafts.contains(shown)) return {};
-    state_->save_draft_soon(); // The box takes the text now.
-    return state_->returned_drafts.take(shown);
+    return shown.isEmpty() ? QString() : state_->returned_drafts.take(shown);
 #else
     return {};
 #endif
@@ -24865,7 +24835,7 @@ void AssistantViewModel::retireConnection(bool logout) {
 #ifndef __EMSCRIPTEN__
     // Disconnecting ends this session's trial: its candidate goes back to the accepted fit first (edi ADR-0055).
     (void)state_->settle_trial(state_->project,state_->generation,true);
-    state_->remember_session_draft();state_->retire_startup_restore();state_->forget_last_session();state_->viewed_session.reset();state_->lost_draft.reset();
+    state_->remember_current_session();state_->remember_session_draft();state_->retire_startup_restore();state_->forget_last_session();state_->viewed_session.reset();state_->lost_draft.reset();
     state_->session_restore_target.clear();state_->session_selection_target.clear();state_->session_preparation.reset();state_->account_selection_wait.reset();state_->session_opening_target.clear();state_->session_account_target.clear();state_->session_account_email.clear();state_->session_account_preflight=false;
     state_->resume_checkpoint.reset();state_->generic_resuming=false;
 #endif
@@ -25305,7 +25275,8 @@ bool AssistantViewModel::clearHistoryNow(bool* logicalDiscarded) {
         } else {
             discarded = true; // Logical discard survives a later observer; never a queued=disk claim.
 #ifndef __EMSCRIPTEN__
-            state_->remember_session_draft(); state_->lost_draft.reset(); // As a connected Clear leaves its conversation.
+            // As a connected Clear leaves its conversation.
+            if (state_->lost_draft) { state_->remember_session_draft(); state_->lost_draft.reset(); }
 #endif
             removed = true;
             // Explicit Clear retires immediately after its logical removal,
