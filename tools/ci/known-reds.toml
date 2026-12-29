@@ -24850,15 +24850,6 @@ expires = 2027-01-15
 setup_error = "Failed tests/system/py/test_scan_correlation_save_stability.py:54"
 
 [[test]]
-nodeid = "tests/system/py/test_c34_t28_pairing.py::test_pairing_reports_unlanded_work_and_a_stale_pin_on_intermediate_rows[ahead-stale]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The crysta pin currency check no longer names the stale pin and producer head."
-issue = "518"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t28_pairing.py:59"
-
-[[test]]
 nodeid = "tests/system/py/test_e04_t12_public_release.py::test_production_sources_carry_bsd_spdx"
 platforms = ["Linux"]
 owner = "slot B"
@@ -25425,69 +25416,6 @@ owner = "slot C"
 reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
 issue = "509"
 expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_contract[test_saved_html_and_pdf_are_light:Colour-blind safe]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "525"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_chart_control_app.py:70"
-
-[[test]]
-nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_contract[test_spacing_geometry:162-0]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "525"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_chart_control_app.py:70"
-
-[[test]]
-nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_contract[test_spacing_geometry:162-1]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "525"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_chart_control_app.py:70"
-
-[[test]]
-nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_contract[test_spacing_geometry:162-2]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "525"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_chart_control_app.py:70"
-
-[[test]]
-nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_contract[test_spacing_geometry:162-3]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "525"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_chart_control_app.py:70"
-
-[[test]]
-nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_contract[test_spacing_geometry:162-4]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "525"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_chart_control_app.py:70"
-
-[[test]]
-nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_contract[test_short_legend_and_selection]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "525"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_chart_control_app.py:70"
 
 [[test]]
 nodeid = "tests/system/py/test_project_output_source_boundary.py::test_project_output_sources_use_only_shared_output_helpers"
