@@ -199,10 +199,10 @@ EaComponents.ListViewTextInput {
         onFontChanged: cell.refit()
     }
     // The base owns the ordinary popup (edi ADR-0076 point 6): a cut name whole, and a number as the file writes it,
-    // or in full, while the cell shows it shorter or cannot be clicked into.
+    // or in full, where the cell cannot be clicked into; a click into any other shows every digit.
     fullText: !numeric || (uid !== "" && !displayed) ? written : NumberText.plainFull(displayNumber)
     shortened: shown !== written || cut || overflows
-    fullTextOnHover: cut || readOnly || shown !== written
+    fullTextOnHover: cut || readOnly
     onValueChanged: ApplicationInfo.editorValueChanged(ApplicationInfo.TextCellEditor)
     // Qt emits editingFinished and then accepted for the SAME Return. Commit
     // only here: accepted keeps the base's visual feedback, and cannot acquire

@@ -1554,10 +1554,10 @@ A number that does not fit its cell is never drawn in a smaller font (the owner,
 font of 2026-12-10): the cell shows fewer significant digits, never fewer than two and never a digit before the
 decimal point dropped, then two digits times a power of ten where the plain form still does not fit, and clips what
 cannot be shortened (`NumberText.rowValue`, the field rows' rule since 2026-12-10, now every table cell's). A value
-with its uncertainty in brackets, as a table made from the dictionary shows a parameter, first loses the brackets. Hovering
-shows every digit the number holds, written plainly. A parameter's field and table cell show it also with room for
-the text, whenever the text is another number than the one stored, and with tooltips Off. A field being edited shows
-the value as edited. The text is set again whenever the column's width changes. It applies to every numeric table
+with its uncertainty in brackets, as a table made from the dictionary shows a parameter, first loses the brackets. A cell
+that can be clicked into shows every digit and the uncertainty on a click, and its hover text is the help alone;
+hovering a number that cannot shows every digit it holds, written plainly, by the tooltip setting
+([ADR-0076](0076-tooltip-levels-and-the-app-bar.md)). A field being edited shows the value as edited. The text is set again whenever the column's width changes. It applies to every numeric table
 cell: the parameter values on every page, the Analysis table's s.u., min and max, the editable number cells (atom
 sites, scattering lengths, constraints), the fit's start values, a scan's extracted values, the derived cells and the
 fit results dialog's agreement factors. Measured data keep their digits instead: in the measured data and reflections

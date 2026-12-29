@@ -139,7 +139,8 @@ built from it was accepted on 2026-11-21.
      nothing around it opens, closes or resizes.
    - **T8** Numbers show at most six significant digits, never in a smaller font. Where a column is short of the room its
      kind reserves (T5), a value in brackets first shows without its s.u., then a number shows fewer digits, then two
-     digits times a power of ten, in a table as in a row of fields; hovering or the popup shows all
+     digits times a power of ten, in a table as in a row of fields; a click shows all, or hovering where
+     there is none to click
      ([ADR-0017](0017-app-gui-design.md) §21).
    - **T9** Headers show their whole text, start with a capital letter and align as their content (numbers right, text
      left, controls centred) ± 1 px.

@@ -897,6 +897,8 @@ private slots:
             QTest::addRow("field, %s", level) << "ParameterField { hint: \"Help\"; " + item << level << false;
             QTest::addRow("text cell, %s", level)
                 << QByteArray("TextCell { readOnly: true; numberCell: true; value: \"-12.34567\"; ToolTip.text: \"Help\"; property string full: \"-12.34567\";") << level << true;
+            QTest::addRow("editable text cell, %s", level)
+                << QByteArray("TextCell { numberCell: true; parameterValue: true; value: \"-18000(5100)\"; ToolTip.text: \"Help\"; property string full: \"-18000(5100)\";") << level << false;
             QTest::addRow("factor in percent, %s", level)
                 << QByteArray("TextCell { readOnly: true; displayed: true; uid: \"fit_result_phase.bragg_r_factor\"; accepts: \"number\"; value: 0.1432; ToolTip.text: \"Help\"; property string full: \"14.32\";") << level << true;
         }
@@ -3755,8 +3757,8 @@ private slots:
             QCOMPARE(widths(), before);
         }
         cell("calib_d_to_tof_offset", 0)->setFocus(false);
-        // A table with too little room: each number in the first of its forms that fits, in the same font, the whole of it on
-        // hover and in the cell while it is edited. A power of ten is a form only where it is narrower: -1.8×10⁴ is not.
+        // A table with too little room: each number in the first of its forms that fits, in the same font, the whole of it
+        // in the cell while it is edited and none on hover, as a click shows it. A power of ten is a form only where it is narrower: -1.8×10⁴ is not.
         std::map<int, QStringList> forms{{0, {"-18000(5100)", "-18000"}},
                                          {1, {"9300(1600)", "9300"}},
                                          {2, {"-3700(1500)", "-3700"}},
@@ -3773,7 +3775,7 @@ private slots:
                 const bool shorter = due != written.first();
                 if (one->property("text").toString() != due || one->property("font").value<QFont>().pixelSize() != size ||
                     one->property("fullText").toString() != written.first() ||
-                    (shorter && !(one->property("shortened").toBool() && one->property("fullTextOnHover").toBool())))
+                    (shorter && !one->property("shortened").toBool()) || one->property("fullTextOnHover").toBool())
                     all.append(QStringLiteral("%1 for %2 in %3").arg(one->property("text").toString(), due).arg(room));
             }
             return all;
