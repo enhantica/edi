@@ -245,6 +245,10 @@ TestCase {
             });
             table.width = original + 120;
             verify(waitForPolish(table), "The spare-width witness applies a wider available table viewport");
+            OnboardingProbe.incubate(app);
+            settledTable(table);
+            app.update();
+            verify(waitForRendering(table), "The widened table paints its settled column layout");
             const after = table.count ? rowCells(table, table.count - 1) : Render.cells(table.headerItem);
             for (let column = 0; column < widths.length; ++column)
                 fuzzyCompare(after[column].width - widths[column], column === filler ? 120 : 0, 1, "All spare width goes to the filler, never to the widest content columns");
