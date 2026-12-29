@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -40,6 +41,19 @@ INVITATION_TABS = {
     'analysis': {'info', 'tools'},
     'report': {'extras', 'info', 'tools', 'settings'},
 }
+# ADR-0017's workflow views and ADR-0118's six sidebar tabs are independent of QML discovery.
+REQUIRED_MAIN = {
+    'home': set(),
+    'project': {'description'},
+    'structure': {'structure', 'pattern'},
+    'experiment': {'pattern', 'meascalc', 'stacked', 'map'},
+    'analysis': {'structure', 'pattern', 'meascalc', 'correlations', 'stacked', 'map', 'evolution'},
+    'report': {'report'},
+}
+REQUIRED_SIDEBAR = {'basic', 'extras', 'info', 'text', 'tools', 'settings'}
+TAB_CASE_LIMIT = 120
+TAB_CENSUS_LIMIT = 300
+
 CASES = (
     (
         (
@@ -85,9 +99,20 @@ CASES = (
 
 def write_inventory(directory):
     tabs = declared_tabs()
+    assert REQUIRED_MAIN.keys() <= tabs.keys(), 'The app declares all required workflow pages'
     for page, areas in tabs.items():
-        areas['sidebar'] = [dict(tab, invites_ideas=tab['key'] in INVITATION_TABS.get(page, ()))
-                            for tab in areas['sidebar']]
+        required = {
+            'main': REQUIRED_MAIN.get(page, set()),
+            'sidebar': REQUIRED_SIDEBAR if REQUIRED_MAIN.get(page) else set(),
+        }
+        for area, entries in areas.items():
+            missing = required[area] - {tab['key'] for tab in entries}
+            assert not missing, f'{page} {area} declares every required tab, missing {sorted(missing)}'
+            areas[area] = [
+                dict(tab, required=tab['key'] in required[area],
+                     invites_ideas=area == 'sidebar' and tab['key'] in INVITATION_TABS.get(page, ()))
+                for tab in entries
+            ]
     (directory / 'workflow-tabs.json').write_text(
         json.dumps({'pages': tabs, 'fixtures': TAB_FIXTURES}), encoding='utf-8'
     )
@@ -127,7 +152,7 @@ def test_release_application_behavior(tmp_path, file, suite, case):
     run_release_case(tmp_path, file, suite, qt_selector(case))
 
 
-def run_release_case(tmp_path, file, suite, case):
+def run_release_case(tmp_path, file, suite, case, *, limit=120):
     runner = Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))
     assert runner.is_file(), 'The current production Qt acceptance runner must be available'
     environment = {
@@ -153,7 +178,7 @@ def run_release_case(tmp_path, file, suite, case):
         capture_output=True,
         text=True,
         check=False,
-        timeout=120,
+        timeout=limit,
     )
     output = result.stdout + result.stderr
     assert result.returncode == 0, (
@@ -176,10 +201,12 @@ def qt_selector(case):
 
 
 def run_tab_census(tmp_path, file, suite, case):
-    # Each project gets isolated settings and the existing per-process deadline.
+    deadline = time.monotonic() + TAB_CENSUS_LIMIT
     for fixture in TAB_FIXTURES:
         tag = fixture['tag']
         directory = tmp_path / tag
         directory.mkdir()
         write_inventory(directory)
-        run_release_case(directory, file, suite, f'{case}:{tag}')
+        remaining = deadline - time.monotonic()
+        assert remaining > 0, f'The tab census must reach {tag} within {TAB_CENSUS_LIMIT} seconds'
+        run_release_case(directory, file, suite, f'{case}:{tag}', limit=min(TAB_CASE_LIMIT, remaining))

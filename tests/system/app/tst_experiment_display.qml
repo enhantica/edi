@@ -125,14 +125,14 @@ TestCase {
                     const emptyExperimentInfo = area === "sidebar" && name === "experiment" && tab.key === "info" &&
                                                 (!data.measured || !data.powder);
                     const invites = tab.invites_ideas || emptyExperimentInfo;
-                    const unavailable = (experimentTools || analysisSettings) && !data.measured;
+                    const measuredComparison = area === "main" && tab.key === "meascalc";
+                    const unavailable = (experimentTools || analysisSettings || measuredComparison) && !data.measured;
+                    const fitOrScanView = area === "main" && ["correlations", "stacked", "map", "evolution"].includes(tab.key);
                     if (unavailable && button.enabled)
-                        problems.push(label + " is enabled despite having no groups for this experiment");
-                    if ((invites || ((experimentTools || analysisSettings) && !unavailable)) &&
-                        !button.enabled)
-                        problems.push(label + " has an invitation or applicable groups but is disabled");
-                    if (area === "main" && tab.key === "meascalc" && !data.measured && button.enabled)
-                        problems.push(label + " enables Meas vs calc without measured data");
+                        problems.push(label + " is enabled despite having no measured data");
+                    if (((tab.required && !fitOrScanView) || invites) && !unavailable &&
+                        (!button.enabled || !button.visible))
+                        problems.push(label + " is required for this fixture and must be visible and enabled");
                     if (!button.enabled || !button.visible || unavailable)
                         continue;
                     Ui.click(test, Probe, app, tab.object);

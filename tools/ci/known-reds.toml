@@ -19380,15 +19380,6 @@ error = "tests/unit/app/tst_saved_image_alpha.qml(104) (structure-chart) 'The ac
 issue = "507"
 
 [[test]]
-nodeid = "tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_display_and_full_precision]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/app/test_release_application_behavior.py:159"
-issue = "508"
-
-[[test]]
 nodeid = "tests/system/py/test_c14_t4_page_migration.py::test_page_migration_executes_unchanged_reference_pins[pd-neut-cwl_LBCO_basic]"
 platforms = ["Linux"]
 owner = "slot D"
