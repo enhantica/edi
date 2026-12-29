@@ -3014,9 +3014,58 @@ Popup {
     property Item framedItem: null
     property bool framedBox: false
 
+    // The main view `item` is in, else null: the same chart in a report has none.
+    function mainViewOf(item) {
+        for (let at = item.parent; at; at = at.parent) {
+            if (at instanceof MainView)
+                return at as MainView;
+        }
+        return null;
+    }
+    // The part of `element`, a part of a view in `main`, whose frame crosses none of the buttons at the bottom left: it ends
+    // above them, or, where that takes more than a third of it, starts at their right.
+    function clearOfButtons(main, item, element) {
+        const out = panel.frameLine + (panel.framedBox ? panel.boxClearance : panel.textClearance);
+        for (const button of main.cornerButtons) {
+            if (!ItemLocator.shown(button) || panel.isWithin(item, button))
+                continue;
+            const box = ItemLocator.visibleRect(button);
+            const right = element.x + element.width, bottom = element.y + element.height;
+            const apart = right + out <= box.x || element.x - out >= box.x + box.width || bottom + out <= box.y || element.y - out >= box.y + box.height;
+            const around = element.x <= box.x && right >= box.x + box.width && element.y <= box.y && bottom >= box.y + box.height;
+            if (apart || around)
+                continue;
+            const height = Math.floor(box.y) - out - element.y, left = Math.ceil(box.x + box.width) + out;
+            if (height >= element.height * 2 / 3)
+                element = Qt.rect(element.x, element.y, element.width, height);
+            else if (left < right)
+                element = Qt.rect(left, element.y, right - left, element.height);
+        }
+        return element;
+    }
+
     // `element`: the visible part of what the step shows; `rect`: the frame around it, which the arrow touches and the card
     // keeps its distance from.
     function targetGeometry(item) {
+        // A view as a whole fills its area, with the tabs, the sidebar and the status bar at its edges: they hold the frame.
+        const main = panel.mainViewOf(item);
+        const area = main ? ItemLocator.visibleRect(main.pane) : null;
+        const edges = area ? {
+            x: area.x,
+            y: area.y,
+            width: area.width,
+            height: area.height,
+            cornerRadius: 0
+        } : null;
+        if (main?.standsForAll(item)) {
+            const element = area;
+            const frame = panel.frameAround(element, true, 0, edges);
+            return {
+                element,
+                rect: frame.rect,
+                frame
+            };
+        }
         const visual = panel.visualTarget(item);
         const box = visual instanceof Rectangle ? visual : panel.ownBox(visual);
         if (panel.framedItem !== visual) {
@@ -3043,7 +3092,11 @@ Popup {
             if (right > left)
                 element = Qt.rect(left, element.y, right - left, element.height);
         }
-        const frame = panel.frameAround(element, panel.framedBox, box instanceof Rectangle ? box.radius : 0, {
+        // A part of a view is held by the view's area too.
+        const inView = area !== null && menu === null && element.y >= area.y - 1 && element.y < area.y + area.height;
+        if (inView)
+            element = panel.clearOfButtons(main, item, element);
+        const frame = panel.frameAround(element, panel.framedBox, box instanceof Rectangle ? box.radius : 0, inView ? edges : {
             x: menu?.x ?? 0,
             y: menu?.y ?? 0,
             width: menu?.width ?? Overlay.overlay.width,

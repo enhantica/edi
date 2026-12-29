@@ -39,6 +39,8 @@ Item {
     readonly property bool imageCropsToolbar: true
 
     objectName: "singleCrystal.chart"
+    // A tutorial step on it is about the whole view (MainView.standsForAll).
+    readonly property bool standsForView: true
 
     property ExperimentViewModel experiment: null
     property list<ExperimentViewModel> stackedExperiments: []

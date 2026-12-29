@@ -6983,6 +6983,8 @@ QJSValue tableTextMeasurement(const PanelUsageFrame& f, const QJSValue& width,
 struct TableFreshInputs {
     int fillerIndex = -1;
     double fillerWidth = 0, margin = 0;
+    // A code column's left padding, and its title's and texts' room for its lists' arrows (DataTable.codeInset).
+    double codeInset = 0, codeArrowRoom = 0;
     bool insetButtons = false;
     QObject* metrics = nullptr;
     QObject* boldMetrics = nullptr;
@@ -6995,9 +6997,15 @@ double tableFreshNumber(const QObject* object, const char* name) {
     const double value = object->property(name).toDouble(&ok);
     return ok ? value : 0;
 }
+// A code's paddings: at least its column's own at the left, and at the right the cell margin and, in a cell without a
+// list's arrow, that arrow's room.
+double tableCodeLeft(double left, double inset) { return std::max(left, inset); }
+double tableCodeRight(const QObject* cell, double right, double margin, double arrowRoom) {
+    return std::max(right, margin) + (tableFreshHas(cell, "holdsArrow") ? 0.0 : arrowRoom);
+}
 void tableFreshAlign(QQuickItem* cell, const QString& kind) {
     if (tableFreshHas(cell, "keepsAlignment")) return;
-    const int alignment = kind == QLatin1String("number") || kind == QLatin1String("check") ? int(Qt::AlignRight)
+    const int alignment = kind == QLatin1String("number") || kind == QLatin1String("check") || kind == QLatin1String("code") ? int(Qt::AlignRight)
                         : kind == QLatin1String("icon") ? int(Qt::AlignHCenter) : int(Qt::AlignLeft);
     if (tableFreshHas(cell, "columnAlignment")) cell->setProperty("columnAlignment", alignment);
     else if (tableFreshHas(cell, "horizontalAlignment")) cell->setProperty("horizontalAlignment", alignment);
@@ -7011,6 +7019,8 @@ bool tableFreshPad(QQuickItem* cell, int column, const QString& kind, const Tabl
     // At least the cell margin on both sides of a text or a number, and after a check box (T1).
     const bool margined = rightAligned || kind == QLatin1String("text");
     double right = margined ? std::max(tableFreshNumber(cell, tableRightPadding(cell)), in.margin) : tableFreshNumber(cell, tableRightPadding(cell));
+    const bool code = kind == QLatin1String("code");
+    if (code) right = tableCodeRight(cell, right, in.margin, in.codeArrowRoom);
     naturalRight = right;
     // A text cell takes the spare width as room for its text; a number keeps it as padding, by its neighbours.
     if (column == in.fillerIndex && kind != QLatin1String("text")) right += in.fillerWidth;
@@ -7023,7 +7033,7 @@ bool tableFreshPad(QQuickItem* cell, int column, const QString& kind, const Tabl
     }
     // A number's column is a pixel less than its margins, so its whole-pixel reserve and its neighbour's stay within the
     // gap's one pixel (T1).
-    cell->setProperty("leftPadding", margined ? std::max(left, rightAligned ? in.margin - 1 : in.margin) : left);
+    cell->setProperty("leftPadding", code ? tableCodeLeft(left, in.codeInset) : margined ? std::max(left, rightAligned ? in.margin - 1 : in.margin) : left);
     return true;
 }
 double tableFreshPadded(const QQuickItem* cell, double width) {
@@ -7223,6 +7233,8 @@ QJSValue ApplicationInfo::tablePadForFiller(const QJSValue& cell, const QJSValue
     auto right = panelUsageRead(f, base, "right");
     const bool text = kind.strictlyEquals(QJSValue(QStringLiteral("text")));
     if (text || (rightAligned && !lastCheck)) right = QJSValue(std::max(right.toNumber(), margin));
+    const bool code = kind.strictlyEquals(QJSValue(QStringLiteral("code")));
+    if (code) right = QJSValue(tableCodeRight(cell.toQObject(), right.toNumber(), margin, panelUsageContextRead(f, "codeArrowRoom").toNumber()));
     const auto naturalRight = right;
     right = panelUsageAdd(f, right, !text && assistantSameName(f, column, "fillerIndex") ? panelUsageContextRead(f, "fillerWidth") : QJSValue(0));
     if (!panelUsageTruth(projectCall(f, owns))) return {};
@@ -7256,6 +7268,7 @@ QJSValue ApplicationInfo::tablePadForFiller(const QJSValue& cell, const QJSValue
     }
     auto left = panelUsageRead(f, base, "left");
     if (text || rightAligned) left = QJSValue(std::max(left.toNumber(), rightAligned ? margin - 1 : margin));
+    if (code) left = QJSValue(tableCodeLeft(left.toNumber(), panelUsageContextRead(f, "codeInset").toNumber()));
     assistantMemberWrite(f, cell, "leftPadding", left);
     return base;
 }
@@ -7276,7 +7289,7 @@ void ApplicationInfo::tableAlignCell(const QJSValue& cell, const QJSValue& kind,
         if (panelUsageMemberCall(f, kinds, "get", {cell}).strictlyEquals(kind)) return;
         panelUsageMemberCall(f, kinds, "set", {cell, kind});
     }
-    const bool number = kind.strictlyEquals(QJSValue(QStringLiteral("number"))) || kind.strictlyEquals(QJSValue(QStringLiteral("check")));
+    const bool number = kind.strictlyEquals(QJSValue(QStringLiteral("number"))) || kind.strictlyEquals(QJSValue(QStringLiteral("check"))) || kind.strictlyEquals(QJSValue(QStringLiteral("code")));
     const auto alignment = assistantContextField(f, "Text", number ? "AlignRight" : kind.strictlyEquals(QJSValue(QStringLiteral("icon"))) ? "AlignHCenter" : "AlignLeft");
     if (tableHas(f, cell, "columnAlignment")) assistantMemberWrite(f, cell, "columnAlignment", alignment);
     else if (tableHas(f, cell, "horizontalAlignment")) assistantMemberWrite(f, cell, "horizontalAlignment", alignment);
@@ -7720,6 +7733,8 @@ bool tableStyleViewRow(const PanelUsageFrame& f, const QJSValue& life, QQuickIte
         double right = base.property(QStringLiteral("right")).toNumber();
         const bool margined = rightAligned || kind == QLatin1String("text");
         if (margined) right = std::max(right, freshInputs.margin);
+        const bool code = kind == QLatin1String("code");
+        if (code) right = tableCodeRight(cell, right, freshInputs.margin, freshInputs.codeArrowRoom);
         const double naturalRight = right;
         if (index == freshInputs.fillerIndex && kind != QLatin1String("text")) right += freshInputs.fillerWidth;
         const QString style = kind + QLatin1Char(':') + QJSValue(right).toString();
@@ -7740,7 +7755,8 @@ bool tableStyleViewRow(const PanelUsageFrame& f, const QJSValue& life, QQuickIte
             }
             continue;
         }
-        cell->setProperty("leftPadding", margined ? std::max(left, rightAligned ? freshInputs.margin - 1 : freshInputs.margin) : left);
+        cell->setProperty("leftPadding", code ? tableCodeLeft(left, freshInputs.codeInset)
+                                       : margined ? std::max(left, rightAligned ? freshInputs.margin - 1 : freshInputs.margin) : left);
         // A row button's box a cell margin off its column's edges, the last one's at the right edge (T1, T3).
         if (freshInputs.insetButtons && kind == QLatin1String("icon") && tableFreshHas(cell, "leftInset") && tableFreshHas(cell, "rightInset")) {
             const double rightInset = index == owned.size() - 1 ? 0.0 : freshInputs.margin;
@@ -7796,7 +7812,8 @@ QJSValue ApplicationInfo::tableFitColumns(const QJSValue& rows, const QJSValue& 
     if (!fresh) {
         const auto sizes = assistantContextField(f, "EaStyle", "Sizes");
         styleBase = QStringLiteral("%1|%2|%3|%4|").arg(panelUsageContextRead(f, "fillerIndex").toString(), panelUsageContextRead(f, "fillerWidth").toString(),
-            panelUsageRead(f, sizes, "tableColumnSpacing").toString(), panelUsageRead(f, sizes, "fontPixelSize").toString());
+            panelUsageRead(f, sizes, "tableColumnSpacing").toString(), panelUsageRead(f, sizes, "fontPixelSize").toString())
+            + panelUsageContextRead(f, "codeArrowRoom").toString() + QLatin1Char('|');
     }
     QString styleKinds;
     TableFreshInputs freshInputs;
@@ -7809,6 +7826,8 @@ QJSValue ApplicationInfo::tableFitColumns(const QJSValue& rows, const QJSValue& 
         freshInputs.fillerIndex = panelUsageContextRead(f, "fillerIndex").toInt();
         freshInputs.fillerWidth = panelUsageContextRead(f, "fillerWidth").toNumber();
         freshInputs.margin = assistantContextField(f, "AppSizes", "tableCellMargin").toNumber();
+        freshInputs.codeInset = panelUsageContextRead(f, "codeInset").toNumber();
+        freshInputs.codeArrowRoom = panelUsageContextRead(f, "codeArrowRoom").toNumber();
         freshInputs.insetButtons = panelUsageTruth(panelUsageContextRead(f, "insetButtons"));
         viewPaddings = panelUsageContextRead(f, "basePaddings");
         viewKinds = panelUsageContextRead(f, "cellKinds");
@@ -7819,6 +7838,8 @@ QJSValue ApplicationInfo::tableFitColumns(const QJSValue& rows, const QJSValue& 
         freshInputs.fillerIndex = panelUsageContextRead(f, "fillerIndex").toInt();
         freshInputs.fillerWidth = panelUsageContextRead(f, "fillerWidth").toNumber();
         freshInputs.margin = assistantContextField(f, "AppSizes", "tableCellMargin").toNumber();
+        freshInputs.codeInset = panelUsageContextRead(f, "codeInset").toNumber();
+        freshInputs.codeArrowRoom = panelUsageContextRead(f, "codeArrowRoom").toNumber();
         freshInputs.metrics = panelUsageContextRead(f, "metrics").toQObject();
         freshInputs.boldMetrics = panelUsageContextRead(f, "boldMetrics").toQObject();
         freshWidths = tableNumbers(widths);
@@ -8016,7 +8037,7 @@ namespace {
 // five, names twelve; icon and check-box columns, and an undeclared one, take their header's width.
 QString tableTypeSample(const QString& type) {
     if (type == QLatin1String("number")) return QStringLiteral("-0.0000000");
-    if (type == QLatin1String("short")) return QStringLiteral("00000");
+    if (type == QLatin1String("short") || type == QLatin1String("code")) return QStringLiteral("00000");
     // An s.u. has two significant digits (0.00017, 0.046); a smaller one switches to scientific notation (ADR-0051).
     if (type == QLatin1String("uncertainty")) return QStringLiteral("0.0000");
     // A fitted parameter's value: a sign and up to seven digits after a leading zero (-0.0745749, 10.2503); a longer
@@ -8125,7 +8146,8 @@ std::optional<std::vector<double>> tableDeclaredContent(const PanelUsageFrame& f
         const bool edited = text.isObject() && text.property(QStringLiteral("edited")).toBool();
         const bool boldText = text.isObject() && text.property(QStringLiteral("bold")).toBool();
         const double widest = tableRoleWidth(model, role, edited, boldText, atOnce, metrics, bold);
-        widths[static_cast<std::size_t>(index)] = widest > 0 ? std::ceil(widest) + 2 * margin : 0.0;
+        widths[static_cast<std::size_t>(index)] = widest <= 0 ? 0.0
+            : std::ceil(widest) + margin + (kind.toString() == QLatin1String("code") ? panelUsageContextRead(f, "codeInset").toNumber() + panelUsageContextRead(f, "codeArrowRoom").toNumber() : margin);
     }
     return widths;
 }
@@ -8231,7 +8253,7 @@ bool tableTextOutgrew(const PanelUsageFrame& f, const QJSValue& drawn, const QJS
     for (int index = 0; panelUsageReady(f) && index < count; ++index) {
         const auto column = QJSValue(index);
         const QString kind = textIndex(f, kinds, column).toString();
-        if (kind != QLatin1String("name") && kind != QLatin1String("text") && kind != QLatin1String("short")) continue;
+        if (kind != QLatin1String("name") && kind != QLatin1String("text") && kind != QLatin1String("short") && kind != QLatin1String("code")) continue;
         if (textIndex(f, widths, column).toNumber() > textIndex(f, drawn, column).toNumber() + 0.5) return true;
     }
     return false;

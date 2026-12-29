@@ -100,7 +100,7 @@ built from it was accepted on 2026-11-21.
    user's id or label is a name, a fitted parameter a value.
 
    - **T1** The gap between neighbouring columns' content is two thirds of an em ± 1 px (the owner, 2026-12-08; 1 em
-     before).
+     before); before WP it is one and a half em (T9).
    - **T2** A unit starts one space after its value ± 1 px, in the value's size and never bold.
    - **T3** Trailing check boxes and buttons end at the table's right edge less the cell margin ± 1 px, with no spare
      after them.
@@ -111,7 +111,7 @@ built from it was accepted on 2026-11-21.
      kind are equal to the pixel (ADP 11 = 22 = 33 = 12 = 13 = 23). The typical value counts with its sign, its power of
      ten and the mark after it, in the bold of a free value: a displacement's is -0.00026 or -9.0×10⁻⁵. Its columns
      narrow no further than the shortest whole form, -9×10⁻¹¹ without the mark, and Change holds −2×10¹⁰%.
-     In a table that narrows and then scrolls sideways (Atom sites, Atomic displacement, Atoms in the cell) that limit
+     In a table that narrows and then scrolls sideways (Atom sites, Atomic displacement, Atoms in the cell, modes) that limit
      comes from its own numbers: the widest of their shortest whole forms (`DataTable.columnNumbers`) or of the titles,
      one for a kind, whose columns stay equal. Kinds with room to spare give it first, and the table scrolls only when
      the limits together pass the panel. The limits are held: another model or structure sets them afresh, and after that
@@ -157,17 +157,20 @@ built from it was accepted on 2026-11-21.
      there is none to click ([ADR-0017](0017-app-gui-design.md) §21). A table that scrolls sideways by T5 stops at that
      limit: its columns narrow no further, stay equal, and the table scrolls.
    - **T9** Headers show their whole text, start with a capital letter and align as their content (numbers right, text
-     left, controls centred) ± 1 px.
+     left, controls centred) ± 1 px. One text stands at the right, its title too: the Wyckoff position (WP), in every
+     table that has it, one and a half em after its neighbour; where it is chosen from a list, the arrow follows that
+     edge (the owner, 2026-12-28). Names, types and IDs stay at the left.
    - **T10** Text a user gave elides in its middle only when its column is at its minimum, keeping at least 10
      characters, the whole text in a tooltip.
    - **T11** The row-number column shows at every width.
    - **T12** The vertical scroll bar shows exactly when the content is taller than the view, and the sideways one exactly
      when the columns are wider than it, at rest too: nothing else says that there are more columns to the right.
-     That bar has a strip of its own, 12 px below the rows, by which the table is higher.
+     That bar has a strip of its own, 12 px below the rows, by which the table is higher. The list of magnetic sites is
+     as much higher, so its last site stays above it.
 
    Only the Analysis parameter table (Change, Max, Min, Start, then the unit) and the results of Load online (decision
    2) drop columns, whole ones by their priority; every other table keeps its columns, each number column as wide as its widest value at the table's font
-   size, so a number is shortened only if it must (the owner, 2026-12-12). A table never scrolls sideways, with six
+   size, so a number is shortened only if it must (the owner, 2026-12-12). A table never scrolls sideways, with seven
    exceptions: Measured data, where every linked structure adds a column, scrolls sideways once its columns at their
    titles' widths pass the panel, its row numbers kept in view (the owner, 2026-11-30, a measured-data display fix);
    and the single-crystal Reflections table the same way, whose ten columns otherwise cut its last three at a 1280
@@ -176,7 +179,8 @@ built from it was accepted on 2026-11-21.
    number columns are at the shortest whole form of their own numbers and still pass the panel: its
    row number and atom stay in view; and Atom sites the same way. The columns of one kind stay equal there and the table
    scrolls (the owner, 2026-12-29, over unequal columns that would all show); a mark gives way and a number stays whole
-   (the owner, 2026-12-29). Atoms in the cell follows Atom sites, its row number, ID and site kept in view. Both Reflections
+   (the owner, 2026-12-29). Atoms in the cell follows Atom sites, its row number, ID and site kept in view. The tables of
+   modes too, their row number kept: the amplitude is their last column. Both Reflections
    tables keep the Miller indices in view beside the row numbers. A column even partly under the kept ones is
    not shown and takes no input; one the right edge cuts is not shown either, as a piece of a number reads as another; a
    press there is a press on the row, and it comes into view when the keyboard gives it the focus.
@@ -187,7 +191,7 @@ built from it was accepted on 2026-11-21.
    (4) where the spare goes; (5) breathing room.
 
    **Never:** a number or header cut or ending in "…"; N1 a fixed label cut; N2 text under a combo arrow or another control;
-   N3 two sibling controls overlapping; N4 a sideways scroll bar in the sidebar (but the six tables above); N5 a vertical
+   N3 two sibling controls overlapping; N4 a sideways scroll bar in the sidebar (but the seven tables above); N5 a vertical
    scroll bar with nothing to scroll; N6 a sidebar or column width change after a project is shown; N7 a table growing row by
    row; N8 a cell drawn at another column's x; N9 a unit in bold; N10 a header repeating its group's title.
 
@@ -281,6 +285,11 @@ built from it was accepted on 2026-11-21.
      field per row does not fit. No value is cut. All the field rows of one group share one grid: the same column count,
      column width and x positions to the pixel, so every field stands under the one above it (S/L and D/L under U and
      V), and a short row never stretches its fields to fill (the owner, 2026-11-23, "one grid per group").
+     The room a field needs is that of its own unit: a row whose widest unit leaves the shortest form of a free value (bold,
+     a sign, a power of ten with two raised digits) no room takes every second or third edge of the same grid. The strain
+     coefficients (10⁻¹² Å⁻⁴) stand three in a row under rows of six (the owner, 2026-12-29). The gap before the unit
+     gives way to a number that is still too wide, down to 2 px, and the number's form is chosen for the room with it; a
+     unit that begins with a digit keeps its whole gap, or the two would read as one number.
    - **F2** A click on any parameter, a table cell or a field, opens its popup within 100 ms, at the cell or field.
    - **F3** The popup is one row under its titles: Full name, the parameter's `.edi` name (W10) as a link to its
      documentation; Value, the value input with its unit inside; s.u.; Min and Max; and Free. The s.u., Min and Max are
