@@ -5963,7 +5963,10 @@ void FitSequenceRun::State::warn_of_held_scales(Project& project, const std::set
         }
         if (held.empty()) continue;
         std::string places;
-        for (std::size_t i = 0; scales > 1 && i < held.size(); ++i) places += (i == 0 ? " in " : i + 1 == held.size() ? " and " : ", ") + held[i];
+        for (std::size_t i = 0; scales > 1 && i < held.size(); ++i) {
+            places += i == 0 ? " in " : i + 1 == held.size() ? " and " : ", ";
+            places += held[i];
+        }
         report.scale_warnings.push_back("The scale of the magnetic phase " + name + places + " is held at its value in the project: its moments depend on it.");
         report.hints.push_back(report.scale_warnings.back());
     }
