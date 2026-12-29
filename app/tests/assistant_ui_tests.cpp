@@ -1689,6 +1689,7 @@ class AssistantUiTests : public QObject {
 
 private slots:
     void initTestCase() {
+        edi_app::Session::trashFile = [](const QString&) { return false; };
         qputenv("QT_QUICK_CONTROLS_HOVER_ENABLED", "1");
         edi_app::use_fresh_settings();
         applicationName_ = QCoreApplication::applicationName();

@@ -8,10 +8,13 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QQmlEngine>
+#include <QSaveFile>
 #include <QTemporaryDir>
 #include <QUrl>
 #include <memory>
 #include <vector>
+
+#include "session.hpp"
 
 namespace {
 
@@ -20,6 +23,23 @@ class TestFiles : public QObject {
 
    public:
     using QObject::QObject;
+
+    Q_INVOKABLE void archiveTrash(const QUrl& directory) const {
+        const QString path = directory.toLocalFile();
+        edi_app::Session::trashFile = [path](const QString& file) {
+            return !path.isEmpty() && QFile::rename(file, QDir(path).filePath(QFileInfo(file).fileName()));
+        };
+    }
+
+    Q_INVOKABLE bool replaceArchive(const QUrl& source, const QUrl& destination) const {
+        if (!source.isLocalFile() || !destination.isLocalFile()) return false;
+        QFile input(source.toLocalFile());
+        QSaveFile output(destination.toLocalFile());
+        if (!input.open(QIODevice::ReadOnly) || !output.open(QIODevice::WriteOnly)) return false;
+        const auto bytes = input.readAll();
+        return input.error() == QFileDevice::NoError && !bytes.isEmpty() &&
+               output.write(bytes) == bytes.size() && output.commit();
+    }
 
     // The number of files in the folder at `path`, or -1 when there is no such folder.
     Q_INVOKABLE int fileCount(const QString& path) const {
@@ -90,6 +110,7 @@ class TestFiles : public QObject {
 };
 
 void register_test_files() {
+    edi_app::Session::trashFile = [](const QString&) { return false; };
     qmlRegisterSingletonType<TestFiles>("edi.app.test", 1, 0, "TestFiles",
                                         [](QQmlEngine*, QJSEngine*) -> QObject* { return new TestFiles; });
 }
