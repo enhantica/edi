@@ -39,8 +39,28 @@ REFUSED = {
     'builtin under a quoted Windows probe': (
         '#if __has_include("windows.h")\nint a = __builtin_popcount(3);\n#endif\n'
     ),
+    'variable a Windows header replaces': (
+        '#ifdef _WIN32\n#include "../core/src/windows_sdk.hpp"\n#endif\n'
+        'for (int small : {1, 2}) use(small);\n'
+    ),
+    'capital name a Windows header replaces': (
+        '#ifdef _WIN32\n#include <windows.h>\n#endif\nenum class Change { DELETE };\n'
+    ),
 }
 ACCEPTED = {
+    'the name without a Windows header': 'double near = 1.0; bool small = near < 2.0;\n',
+    'the name in a branch without Windows': (
+        '#ifdef _WIN32\n#include <windows.h>\n#else\nint small = 1;\n#endif\n'
+    ),
+    'the name taken away after the header': (
+        '#ifdef _WIN32\n#include <windows.h>\n#undef small\n#endif\nint small = 1;\n'
+    ),
+    'access right in the Windows branch': (
+        '#ifdef _WIN32\n#include <windows.h>\nDWORD right = DELETE;\n#endif\n'
+    ),
+    'the name in a comment or a text': (
+        '#ifdef _WIN32\n#include <windows.h>\n#endif\nauto a = "small";  // a small one\n'
+    ),
     'POSIX header in the else of Windows': (
         '#ifdef _WIN32\n#include <windows.h>\n#else\n#include <unistd.h>\n#endif\n'
     ),

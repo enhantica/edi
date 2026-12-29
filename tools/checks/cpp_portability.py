@@ -14,6 +14,9 @@ Refused, by kind:
 - platform-header: a header of one operating system, processor or compiler outside a platform file
   and outside a branch for that platform;
 - platform-function: a POSIX function under the same condition;
+- windows-name: after a Windows header, a name that header defines as a macro: small, near, far or
+  interface, and outside a branch for Windows also IN, OUT, ERROR, DELETE and the like. Min and max
+  are not among them: edi's Windows build defines NOMINMAX;
 - process-locale: in library code, a call that reads or writes a number or a date the way the host
   program's locale says: std::stod, strtod and scanf, printf of a real number, strftime of a name,
   and a string stream written to, or a date read from, without the classic locale. A
@@ -62,6 +65,7 @@ ADVICE = {
     'string-escape': 'write \\033 for escape, and end a \\x escape by closing the string',
     'platform-header': 'move it to a platform file or a branch for that platform',
     'platform-function': 'move it to a platform file or a branch for that platform',
+    'windows-name': 'use another name, Windows headers define this one as a macro',
     'process-locale': 'read and write numbers with the locale-free helpers, std::to_chars or'
     ' std::format, and imbue a stream with std::locale::classic()',
 }
@@ -198,6 +202,20 @@ PLATFORM_HEADER = re.compile(
     r'|ShlObj|shlobj|psapi|tlhelp32|dbghelp|intrin|bcrypt|wincrypt|winternl|crtdbg|quadmath|arm_neon|cpuid'
     r'|[a-z]{1,3}mmintrin)\.h'
 )
+# The Windows headers a source includes, windows_sdk.hpp among them.
+WINDOWS_HEADER = re.compile(
+    r'(?:.*/)?windows_sdk\.hpp'
+    r'|(?:windows|qt_windows|winsock2?|ws2tcpip|shellapi|shlobj|shobjidl(?:_core)?|psapi|tlhelp32'
+    r'|dbghelp|aclapi|objbase|ole2|dwmapi)\.h',
+    re.IGNORECASE,
+)
+# Names <windows.h> defines as macros. Those in capitals are also what Windows code itself writes.
+WINDOWS_NAME = re.compile(
+    r'\b(?:(?P<plain>small|near|far|interface|hyper|pascal|cdecl)|NEAR|FAR|IN|OUT|OPTIONAL|CONST|VOID'
+    r'|PASCAL|CDECL|ERROR|DELETE|IGNORE|INFINITE|ABSOLUTE|RELATIVE|OPAQUE|TRANSPARENT|ALTERNATE'
+    r'|WINDING|DIFFERENCE|PURE|THIS|STRICT)\b'
+)
+UNDEFINED = re.compile(r'^[ \t]*#[ \t]*undef[ \t]+(\w+)', re.MULTILINE)
 MATH_MACRO = re.compile(
     r'\bM_(?:E|LOG2E|LOG10E|LN2|LN10|PI|PI_2|PI_4|1_PI|2_PI|2_SQRTPI|SQRT2|SQRT1_2)(?:[flq]|f\d+x?)?\b'
     r'|\b_USE_MATH_DEFINES\b'
@@ -662,6 +680,28 @@ def header_findings(source: str, code: str) -> Iterator[Finding]:
             yield match.start(), 'platform-header', header, header_platforms(header)
 
 
+def windows_name_findings(
+    source: str, code: str, compiled: list[frozenset[Platform]]
+) -> Iterator[Finding]:
+    """Yield the names a Windows header included above them replaces."""
+    headers = [
+        match
+        for match in INCLUDE.finditer(source)
+        if code[match.start()] == '#' and WINDOWS_HEADER.fullmatch(match[1])
+    ]
+    if not headers:
+        return
+    undefined = set(UNDEFINED.findall(code))
+    if any(match[1].endswith('windows_sdk.hpp') for match in headers):
+        undefined.add('ERROR')  # that header takes it away again
+    start = headers[0].end()
+    for match in WINDOWS_NAME.finditer(code, start):
+        here = compiled[code.count('\n', 0, match.start())]
+        if match.group() not in undefined and here & on('windows'):
+            allowed = None if match['plain'] else on('windows')
+            yield match.start(), 'windows-name', match.group(), allowed
+
+
 def escape_findings(source: str, literals: list[tuple[int, str]]) -> Iterator[Finding]:
     """Yield the escapes the standard does not define, and those a narrow character cannot hold."""
     for offset, token in literals:
@@ -686,6 +726,7 @@ def scan(path: str, source: str) -> list[tuple[int, str, str]]:
         constant_findings(code),
         header_findings(source, code),
         locale_findings(path, source, code),
+        windows_name_findings(source, code, compiled),
         escape_findings(source, literals),
     ):
         for offset, kind, construct, platforms in findings:
