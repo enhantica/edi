@@ -55,10 +55,15 @@ TestCase {
 
     function page(name) {
         Ui.click(test, Probe, app, "appBar.tab." + name);
-        tryVerify(() => Ui.page(app) && (name === "home" ? Ui.page(app).onHome : Ui.page(app).current) &&
-                  !Ui.moving(app.contentItem),
-                  5000, "Navigation finishes entering the requested workflow page: " + name);
-        return Ui.page(app);
+        Ui.waitForWorkflowPage(test, app);
+        const viewportItem = Ui.page(app);
+        if (name === "home") {
+            verify(viewportItem.onHome, "The selected viewport shows Home");
+            return viewportItem;
+        }
+        const selected = viewportItem.item;
+        verify(selected && selected.current, "The selected workflow page is loaded and current: " + name);
+        return selected;
     }
 
     function sidebar() {
@@ -168,7 +173,7 @@ TestCase {
         project.currentExperimentIndex = 0;
         const experiment = page("experiment");
         Ui.click(test, Probe, app, "sideBar.tab.tools");
-        tryVerify(() => experiment.displayedSidebarItem.objectName === "sideBar.content.tools",
+        tryVerify(() => experiment.displayedSidebarItem?.objectName === "sideBar.content.tools",
                   2500, "The powder Tools tab is initially offered and selected");
         project.currentExperimentIndex = 1;
         tryCompare(project.currentExperiment, "sampleForm", ExperimentViewModel.SingleCrystal, 3000,
@@ -218,7 +223,7 @@ TestCase {
         return {low, high, uncertaintyLow};
     }
 
-    function test_wish_axis_padding_follows_the_drawn_data() {
+    function test_wish_axis_padding_matches_drawn_samples() {
         Preferences.chartHiddenRange = "fit";
         Preferences.patternYScale = "linear";
         const raw = Probe.readFile(path(wish) + "/experiments/wish.edi");

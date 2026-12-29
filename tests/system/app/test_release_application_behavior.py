@@ -112,7 +112,7 @@ def test_release_application_behavior(tmp_path, file, suite, case):
         write_inventory(tmp_path)
     if case == 'test_legacy_series_opens_without_observations':
         write_legacy_series(tmp_path)
-    run_release_case(tmp_path, file, suite, case)
+    run_release_case(tmp_path, file, suite, qt_selector(case))
 
 
 def run_release_case(tmp_path, file, suite, case):
@@ -151,3 +151,11 @@ def run_release_case(tmp_path, file, suite, case):
         line.startswith('PASS') and f'{suite}::{case}(' in line for line in output.splitlines()
     ), f'The Qt runner must execute the requested application case:\n{output}'
     assert '0 skipped' in output, f'The requested application case must not be skipped:\n{output}'
+
+
+def qt_selector(case):
+    # Qt reserves names ending in _data for data providers. Keep the pytest node IDs stable.
+    return {
+        'test_wish_axis_padding_follows_the_drawn_data': 'test_wish_axis_padding_matches_drawn_samples',
+        'test_one_pattern_asks_about_copy_in_measured_data': 'test_one_pattern_asks_about_copy_in_measured_dialog',
+    }.get(case, case)

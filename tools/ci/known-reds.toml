@@ -19380,52 +19380,7 @@ error = "tests/unit/app/tst_saved_image_alpha.qml(104) (structure-chart) 'The ac
 issue = "507"
 
 [[test]]
-nodeid = "tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_calculation_range_is_powder_only]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/app/test_release_application_behavior.py:147"
-issue = "508"
-
-[[test]]
 nodeid = "tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_display_and_full_precision]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/app/test_release_application_behavior.py:147"
-issue = "508"
-
-[[test]]
-nodeid = "tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_missing_calibration_refuses_series]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/app/test_release_application_behavior.py:147"
-issue = "508"
-
-[[test]]
-nodeid = "tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_one_pattern_asks_about_copy_in_measured_data]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/app/test_release_application_behavior.py:147"
-issue = "508"
-
-[[test]]
-nodeid = "tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_open_tools_returns_to_main_when_it_loses_content]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/app/test_release_application_behavior.py:147"
-issue = "508"
-
-[[test]]
-nodeid = "tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_single_crystal_bars_start_at_zero]"
 platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
@@ -19444,15 +19399,6 @@ issue = "508"
 
 [[test]]
 nodeid = "tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_titles_follow_rows_hidden_by_the_structure_link]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/app/test_release_application_behavior.py:147"
-issue = "508"
-
-[[test]]
-nodeid = "tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_wish_axis_padding_follows_the_drawn_data]"
 platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
