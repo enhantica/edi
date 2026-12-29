@@ -135,10 +135,10 @@ TestCase {
         const rows = [
             {page: "structure", group: "cell", name: "cell.length_a", file: "structures/structure.edi",
              old: "_cell.length_a 4.026700", key: "_cell.length_a", full: "3.890790346",
-             noSu: 3.89079, su: 3.89079035, popupSu: "3.89079035"},
+             noSu: 3.89079, su: 3.89079035, popupSu: "3.89079035", free: true},
             {page: "experiment", group: "instrument", name: "instrument.setup_wavelength",
              file: "experiments/experiment.edi", old: "_instrument.setup_wavelength 1.540560",
-             key: "_instrument.setup_wavelength", full: "1.540790346", noSu: 1.54079, su: 1.54079035, popupSu: "1.54079"}
+             key: "_instrument.setup_wavelength", full: "1.540790346", noSu: 1.54079, su: 1.54079035, popupSu: null, free: false}
         ];
         return rows.map(row => [false, true].map(hasSu => Object.assign({}, row, {
             tag: row.page + (hasSu ? "-with-su" : "-without-su"), hasSu
@@ -164,6 +164,7 @@ TestCase {
         const item = field.item;
         compare(item.value, Number(data.full), "The input is bound to the exact authored value");
         compare(item.hasUncertainty, data.hasSu, "The input distinguishes an absent uncertainty");
+        compare(item.free, data.free, "The cell length is Free and the wavelength is fixed, including after loading an s.u.");
         const before = snapshot(project, item);
         verify(!project.canUndo && !project.modified, "Opening the witness creates no Undo entry");
         const expected = data.hasSu ? data.su : data.noSu;
@@ -193,17 +194,24 @@ TestCase {
         const popup = Ui.parameterPopup(test, cell);
         const editor = Ui.parameterValue(test, cell, popup);
         // The owner's 10 December digits table makes the focused popup use the .edi spelling.
+        // It leaves the mixed case of a fixed input with a loaded s.u. open.
         const popupText = data.hasSu ? data.popupSu : data.full;
         Ui.focusParameter(test, editor);
-        tryCompare(editor, "text", popupText, 2000, "The focused popup shows the authored .edi value for its uncertainty status");
+        if (popupText !== null)
+            tryCompare(editor, "text", popupText, 2000, "The focused popup shows the authored .edi value for its uncertainty status");
+        else
+            console.info("The fixed wavelength with a loaded s.u. exercises popup focus, unchanged exit and editing. Its exact popup spelling awaits an owner decision.");
         keyClick(Qt.Key_Escape);
         tryCompare(popup, "visible", false, 2000, "Escape closes the popup completely before another click");
         compare(snapshot(project, item), before, "The popup adds no Undo entry and leaves the exact value stored");
         const editPopup = Ui.parameterPopup(test, cell);
         const editField = Ui.parameterValue(test, cell, editPopup);
         Ui.focusParameter(test, editField);
-        tryCompare(editField, "text", popupText, 2000, "The fresh popup starts from the same authored visible value");
-        const popupEdited = editOneDigit(editField, item, popupText);
+        if (popupText !== null)
+            tryCompare(editField, "text", popupText, 2000, "The fresh popup starts from the same authored visible value");
+        const editableText = popupText ?? editField.text;
+        verify(/^\d+\.\d+$/.test(editableText), "The popup value can receive a real decimal edit");
+        const popupEdited = editOneDigit(editField, item, editableText);
         if (editPopup.visible)
             editPopup.close();
         tryCompare(editPopup, "visible", false, 2000, "The edit popup has left the window before checking the idle table cell");

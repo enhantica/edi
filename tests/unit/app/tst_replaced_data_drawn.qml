@@ -179,8 +179,6 @@ TestCase {
     function test_a_hover_all_chart_panes(data) {
         open(data.tag);
         const oldChart = chartPage("experiment");
-        if (Qt.platform.os === "osx" && Qt.platform.pluginName === "offscreen")
-            skip("Native Qt Graphs hover requires Cocoa with an active window session on macOS");
         verify(ChartBackendProof.gpu(oldChart), "Hover regression uses the real Qt Graphs RHI renderer, not the Qt Quick software fallback");
         const image = ChartBackendProof.snapshot(oldChart);
         verify(image.valid && image.ink > 0, "Populated chart series really draw before loading a new row");

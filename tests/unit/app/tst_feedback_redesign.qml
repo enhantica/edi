@@ -98,6 +98,32 @@ TestCase {
         keyClick(Qt.Key_Tab);
         compare(field.text.trim(), text.trim(), "Actual keyboard input populates the optional field");
     }
+    function exposeCompactContacts(fields) {
+        form.attachedLog = Array.from({length: 40}, (_, index) => "diagnostic line " + index).join("\n");
+        press(one(form, "feedback.preview"));
+        app.height = 640;
+        const body = one(form, "feedback.body");
+        let viewport = body.parent;
+        while (viewport && typeof viewport.contentY !== "number")
+            viewport = viewport.parent;
+        verify(viewport, "The compact form has an actual scrolling viewport");
+        tryVerify(() => viewport.contentHeight > viewport.height, 2000, "The expanded preview overflows the compact body");
+
+        const point = Ui.clickPoint(viewport);
+        verify(point, "The compact feedback viewport receives wheel input");
+        mouseWheel(viewport, point.x, point.y, 0, -1200);
+        OnboardingProbe.advanceClock(1000);
+        tryVerify(() => fields.every(field => !Ui.rendered(field)), 2000,
+            "Real scrolling moves the complete contact row out of view");
+
+        mouseWheel(viewport, point.x, point.y, 0, 1200);
+        OnboardingProbe.advanceClock(1000);
+        tryVerify(() => fields.every(field => {
+            const box = field.mapToItem(viewport, 0, 0, field.width, field.height);
+            return Ui.rendered(field) && Ui.clickPoint(field) !== null &&
+                box.y >= 0 && box.y + box.height <= viewport.height;
+        }), 2000, "The reverse wheel scroll exposes every contact field for the real typing step");
+    }
     function payloadPreview() {
         const toggle = one(form, "feedback.preview");
         if (/^Show/.test(toggle.text))
@@ -276,8 +302,11 @@ TestCase {
         const message = one(form, "feedback.text"), text = "Typed question with punctuation: why?\nA second line.";
         message.text = text;
         if (data.status === 201) {
+            const fields = contacts();
+            if (data.tag === "created-auto")
+                exposeCompactContacts(fields);
             for (let index = 0; index < placeholders.length; ++index)
-                fill(contacts()[index], remembered[index]);
+                fill(fields[index], remembered[index]);
         }
         let completed = null, calls = 0, submitted = null;
         form.transport = function (url, body, done) {

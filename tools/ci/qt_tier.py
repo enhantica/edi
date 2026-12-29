@@ -268,8 +268,10 @@ def invocation(case: Path, folder: Path, command: list[str]) -> tuple[list[str],
     if case.name == 'tst_post_release_stability.qml':
         source = (ROOT / 'tests/fixtures/online_sources/easydiffraction').as_uri()
         environment.setdefault('EDI_ONLINE_SOURCES', f'cod={source};easydiffraction={source}')
-    capture = (case.name == 'tst_replaced_data_drawn.qml' and sys.platform == 'linux'
-               and not (environment.get('APP_DISPLAY') and environment.get('QT_QPA_PLATFORM') == 'xcb'))
+    linux_capture_ready = environment.get('APP_DISPLAY') and environment.get('QT_QPA_PLATFORM') == 'xcb'
+    capture = case.name == 'tst_replaced_data_drawn.qml' and (
+        sys.platform == 'darwin' or (sys.platform == 'linux' and not linux_capture_ready)
+    )
     if capture:
         environment.pop('QT_QPA_PLATFORM', None)
         environment.pop('QT_QUICK_BACKEND', None)
@@ -415,6 +417,7 @@ def run(runner: str, unit: Unit, target: outcomes.Writer | None, known: dict) ->
         for function, (outcome, message, _) in done.items():
             if outcome == 'skipped' and case.name == 'tst_replaced_data_drawn.qml':
                 print(f'qt-tier: NOT RUN {name(case, function)} {message.splitlines()[0]}', flush=True)
+                well = False
         found |= done
         if out_of_time:
             break
