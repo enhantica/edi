@@ -7728,7 +7728,7 @@ private slots:
                     const auto stage = match.captured(2);
                     const auto expected = words.find(inputs->name);
                     const bool sharedFirstStep = inputs->kind == "first" && lastKind == "scales" &&
-                                                 name == lastGroup && lastNumber == 1;
+                                                 name == lastGroup && lastNumber == 1 && barTexts.size() == 1;
                     const bool ordered = orderedFitStep(inputs->kind, sharedFirstStep, stage == lastStage, number, lastNumber);
                     bool said = match.hasMatch() && (expected == words.end() || stage.startsWith(expected->second)) &&
                                 fit->stepText().contains(QString::fromUtf8(" · retry")) == (inputs->kind == "retry") &&
