@@ -9665,6 +9665,15 @@ void ProjectViewModel::setCurrentBank(int bank) {
     publishCurrent();
 }
 
+void ProjectViewModel::showBlockOf(const BlockText* text) {
+    for (int i = 0; i < structure_models_.size(); ++i) {
+        if (structure_models_[i]->text() == text) return setCurrentStructureIndex(i);
+    }
+    for (int i = 0; i < experiment_models_.size(); ++i) {
+        if (experiment_models_[i]->text() == text) return scan_ ? setCurrentBank(i) : setCurrentExperimentIndex(i);
+    }
+}
+
 QStringList ProjectViewModel::bankLabels() const {
     QStringList labels;
     if (series()) {

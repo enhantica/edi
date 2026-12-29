@@ -13253,10 +13253,13 @@ private slots:
         QTest::newRow("structure, refused Apply") << true << true;
         QTest::newRow("experiment, Cancel") << false << false;
         QTest::newRow("experiment, refused Apply") << false << true;
+        QTest::newRow("bank of a series, Cancel") << false << false;
+        QTest::newRow("bank of a series, refused Apply") << false << true;
     }
     void unappliedTextKeepsItsBlock() {
         QFETCH(bool, structures);
         QFETCH(bool, applied);
+        const bool series = QByteArray(QTest::currentDataTag()).startsWith("bank");
         QTemporaryDir root;
         QVERIFY(root.isValid());
         QQmlApplicationEngine engine;
@@ -13269,13 +13272,16 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(window));
         auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
         QVERIFY(session);
-        ProjectViewModel* project = twoBankProject(*session, root.path());
+        // A series of joint fits: its banks are experiments with a file each, at every point.
+        if (series) (void)session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/app_cases/evolution_joint")));
+        ProjectViewModel* project = series ? session->project() : twoBankProject(*session, root.path());
         QVERIFY2(project, qPrintable(session->lastError()));
-        for (int made = 0; made < 2; ++made) {
+        for (int made = 0; !series && made < 2; ++made) {
             QTRY_VERIFY2_WITH_TIMEOUT(project->readyForEdit(), qPrintable(project->editRefusal()), 30000);
             QVERIFY2(project->createStructure(), qPrintable(project->lastError()));
         }
         QTRY_VERIFY2_WITH_TIMEOUT(project->readyForEdit(), qPrintable(project->editRefusal()), 30000);
+        QCOMPARE(project->series(), series);
 
         const QVariantList loaders = window->property("pageLoaders").value<QJSValue>().toVariant().toList();
         QCOMPARE(loaders.size(), 5);
@@ -13296,9 +13302,16 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(button, "click"));
         QTRY_VERIFY_WITH_TIMEOUT((button = inPage(QStringLiteral("sideBar.tab.text"))) && button->isEnabled(), 30000);
         QVERIFY(QMetaObject::invokeMethod(button, "click"));
-        const auto row = [&] { return structures ? project->currentStructureIndex() : project->currentExperimentIndex(); };
+        if (series) {  // not at the first point, so that going back to it shows
+            project->setCurrentExperimentIndex(2);
+            QTRY_VERIFY_WITH_TIMEOUT(project->currentExperimentIndex() == 2 && project->readyForEdit(), 30000);
+        }
+        const auto row = [&] {
+            return structures ? project->currentStructureIndex() : series ? project->currentBank() : project->currentExperimentIndex();
+        };
         const auto choose = [&](int index) {
             if (structures) project->setCurrentStructureIndex(index);
+            else if (series) project->setCurrentBank(index);
             else project->setCurrentExperimentIndex(index);
         };
         choose(1);
@@ -13324,6 +13337,7 @@ private slots:
             QTRY_VERIFY_WITH_TIMEOUT(question->property("visible").toBool(), 30000);
             QVERIFY(QMetaObject::invokeMethod(question, applied ? "applied" : "reject"));
             QTRY_COMPARE_WITH_TIMEOUT(row(), 1, 5000);
+            if (series) QCOMPARE(project->currentExperimentIndex(), 2);
             QTRY_COMPARE_WITH_TIMEOUT(tab->property("shownFile").toString(), file, 5000);
             QCOMPARE(editor->property("text").toString(), edited);
             QVERIFY(tab->property("dirty").toBool());
