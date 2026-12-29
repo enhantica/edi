@@ -1649,6 +1649,7 @@ TestCase {
             }
         }
         const seen = new Set();
+        let displayRow = -1;
         for (let i = 0; i < table.count; ++i) {
             table.positionViewAtIndex(i, ListView.Contain);
             table.forceLayout();
@@ -1668,23 +1669,44 @@ TestCase {
                        "The " + titles[column + 2] + " cell matches crysta's six-significant-digit loop for " + hkl +
                        ": rendered " + cell.text + ", full " + cell.full + ", reference " + value +
                        ", tolerance " + tolerance);
-                if (column === 3) {
-                    const size = Math.abs(full);
-                    if (size === 0 || size >= .001 && size < 1000)
-                        verify(/^-?\d+\.\d{3}$/.test(cell.number) && Math.abs(Number(cell.number) - full) <= .00050001,
-                               "The magnetic squared factor keeps three decimal places for " + hkl);
-                    else
-                        compare(Ui.numericText(cell.number), Number(full.toPrecision(6)),
-                                "The out-of-range magnetic factor keeps six significant digits for " + hkl);
-                }
+                if (column === 3 && Math.abs(full) >= .001 && Math.abs(full) < 1000)
+                    verify(/^-?\d+\.\d{3}$/.test(cell.text) && Math.abs(Number(cell.text) - full) <= .00050001,
+                           "The visible magnetic squared factor keeps three decimal places for " + hkl);
             }
             if (data.magnetic) {
+                if (hkl === "2 0 3")
+                    displayRow = i;
                 const [nuclear, magnetic, total] = row.slice(4).map(cell => Number(cell.full));
                 verify(total === nuclear + magnetic,
                        "The calculated row displays the total beside its two factors for " + hkl);
             }
         }
+        if (data.magnetic) {
+            verify(displayRow >= 0, "The pinned loop contains the nonzero (2 0 3) display witness");
+            table.positionViewAtIndex(displayRow, ListView.Contain);
+            table.forceLayout();
+            tryVerify(() => Ui.rendered(table.itemAtIndex(displayRow)), 2000,
+                      "The nonzero reflection row is materialized in the viewport");
+            const fitted = findChild(table.itemAtIndex(displayRow), `reflection.fMPerpSquared.${displayRow}`);
+            const headings = cells(table.headerItem);
+            verify(fitted && Ui.exposed(fitted), "The magnetic factor cell is exposed in the viewport");
+            const column = cells(table.itemAtIndex(displayRow)).indexOf(fitted);
+            compare(column, 5, "The magnetic factor follows the nuclear factor in the visible row");
+            compare(headings[column].uid, "refln.f_m_perp_squared_calc",
+                    "The visible witness sits under the magnetic factor heading");
+            appWindow.update();
+            verify(waitForRendering(table, 5000), "The visible magnetic factor reaches a rendered frame");
+            const room = fitted.width - (fitted.leftPadding ?? 0) - (fitted.rightPadding ?? 0);
+            // ADR-0017 §21: 8.87814e-05 is 0.0000888 at three digits.
+            // 8.88×10⁻⁵ takes the same number of characters, so plain wins the tie.
+            const expected = "0.0000888";
+            const ink = createTemporaryObject(reflectionTextMetrics, test, {font: fitted.font, text: expected});
+            verify(ink && ink.advanceWidth <= room && !fitted.truncated,
+                   "The full authored token fits at the original font size");
+            compare(fitted.text, expected, "The drawn calculated factor rounds to three significant digits");
+        }
     }
+    Component { id: reflectionTextMetrics; TextMetrics {} }
     function test_reflection_table_reads_the_stored_total() {
         const project = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_cosio-d20_2k/project"));
         const file = "experiments/d20.edi";

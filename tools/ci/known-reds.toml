@@ -19576,6 +19576,8 @@ owner = "slot D"
 reason = "Needs 3D. The scheduled QuickTest tier uses Qt Quick Software."
 expires = 2027-01-15
 issue = "508"
+error = "tests/unit/app/tst_e04_t10_drawn.qml(74) (perspective-reset) 'Drawn Structure requires a visible View#D' returned FALSE. ()"
+message_contains = "Drawn Structure requires a visible View3D"
 
 [[test]]
 nodeid = "tests/unit/app/tst_e04_t10_drawn.qml::E04T10StructureDrawn::test_animated_view_retarget"
@@ -19584,6 +19586,8 @@ owner = "slot D"
 reason = "Needs 3D. The scheduled QuickTest tier uses Qt Quick Software."
 expires = 2027-01-15
 issue = "508"
+error = "tests/unit/app/tst_e04_t10_drawn.qml(74) (perspective-c-to-a) 'Drawn Structure requires a visible View#D' returned FALSE. ()"
+message_contains = "Drawn Structure requires a visible View3D"
 
 [[test]]
 nodeid = "tests/unit/app/tst_e04_t10_drawn.qml::E04T10StructureDrawn::test_instance_readback_and_drag_retains_buffers"
@@ -19592,6 +19596,9 @@ owner = "slot D"
 reason = "Needs 3D. The scheduled QuickTest tier uses Qt Quick Software."
 expires = 2027-01-15
 issue = "508"
+error = "tests/unit/app/tst_e04_t10_drawn.qml(74) () 'Drawn Structure requires a visible View#D' returned FALSE. ()"
+message_contains = "Drawn Structure requires a visible View3D"
+single_failure = true
 
 [[test]]
 nodeid = "tests/unit/app/tst_e04_t10_drawn.qml::E04T10StructureDrawn::test_real_edit_to_synchronised_sphere_frame"
@@ -19600,6 +19607,9 @@ owner = "slot D"
 reason = "Needs 3D. The scheduled QuickTest tier uses Qt Quick Software."
 expires = 2027-01-15
 issue = "508"
+error = "tests/unit/app/tst_e04_t10_drawn.qml(74) () 'Drawn Structure requires a visible View#D' returned FALSE. ()"
+message_contains = "Drawn Structure requires a visible View3D"
+single_failure = true
 
 [[test]]
 nodeid = "tests/unit/app/tst_e04_t10_drawn.qml::E04T10StructureDrawn::test_shared_site_hover_uses_hit_surface"
@@ -19608,6 +19618,8 @@ owner = "slot D"
 reason = "Needs 3D. The scheduled QuickTest tier uses Qt Quick Software."
 expires = 2027-01-15
 issue = "508"
+error = "tests/unit/app/tst_e04_t10_drawn.qml(74) (in-front) 'Drawn Structure requires a visible View#D' returned FALSE. ()"
+message_contains = "Drawn Structure requires a visible View3D"
 
 [[test]]
 nodeid = "tests/unit/app/tst_e04_t10_drawn.qml::E04T10StructureDrawn::test_update_frame_measurement"
@@ -19616,14 +19628,17 @@ owner = "slot D"
 reason = "Needs 3D. The scheduled QuickTest tier uses Qt Quick Software."
 expires = 2027-01-15
 issue = "508"
+error = "tests/unit/app/tst_e04_t10_drawn.qml(74) (G#) 'Drawn Structure requires a visible View#D' returned FALSE. ()"
+message_contains = "Drawn Structure requires a visible View3D"
 
 [[test]]
-nodeid = "tests/unit/app/tst_e04_t2.qml::E04T2OwnerReview::test_loop_tables"
+nodeid = "tests/unit/app/tst_e04_t2.qml::E04T2OwnerReview::test_wish_bank_reflection_rows"
 platforms = ["Linux"]
 owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+reason = "WISH Info shows 686 live reflections for the selected bank; the saved bank contains 1229."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t2.qml(271) (docs/user/cli/pd-xray-cwl_pbso#-lab_round-robin/project/experiments/pbsox.edi/data) 'gate #: each fixture loop category appears in Basic or Extras: data' retur"
+error = "tests/unit/app/tst_e04_t2.qml(310) () WISH Info Reflections keeps the authored bank row count"
+single_failure = true
 issue = "508"
 
 [[test]]
@@ -19942,69 +19957,6 @@ error = "tests/unit/app/tst_palette_contrast.qml(246) (colourBlindSafe) 'The nat
 issue = "508"
 
 [[test]]
-nodeid = "tests/unit/app/tst_parameter_correlations.qml::ParameterCorrelations::test_appended_atom_is_random_general_and_has_no_text_error"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/UiInteraction.js(238) () I#/I#: real input selects the requested tab: appBar.tab.structure"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_parameter_correlations.qml::ParameterCorrelations::test_creation_uses_a_normalized_chosen_directory"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_parameter_correlations.qml(69) () 'Create project must expose its location field' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_parameter_correlations.qml::ParameterCorrelations::test_data_file_header_label_and_free_width"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_parameter_correlations.qml(266) () 'An empty experiment offers its in-cell Load data action' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_parameter_correlations.qml::ParameterCorrelations::test_diagnostics_button_matches_the_preferences_control_column"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_parameter_correlations.qml(296) () 'The actual Preferences dialog exposes its Develop tab"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_parameter_correlations.qml::ParameterCorrelations::test_positions_show_multiplicity_letter_and_coordinates"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/UiInteraction.js(238) () I#/I#: real input selects the requested tab: appBar.tab.structure"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_parameter_correlations.qml::ParameterCorrelations::test_scan_correlations"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/UiInteraction.js(238) (independent) I#/I#: real input selects the requested tab: appBar.tab.analysis"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_parameter_correlations.qml::ParameterCorrelations::test_supported_only_choices_explain_their_disabled_state"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/UiInteraction.js(238) () I#/I#: real input selects the requested tab: appBar.tab.experiment"
-issue = "508"
-
-[[test]]
 nodeid = "tests/unit/app/tst_parameter_groups.qml::ParameterGroups::test_peak_subsets"
 platforms = ["Linux"]
 owner = "slot D"
@@ -20301,15 +20253,6 @@ error = "tests/unit/app/tst_tooltip_style.qml(488) () 'Truncating and hovering t
 issue = "508"
 
 [[test]]
-nodeid = "tests/unit/app/tst_uncertainty_overflow.qml::AnalysisNumericOverflow::test_analysis_adds_each_column_in_priority_order"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_uncertainty_overflow.qml(502) () Only the next priority column joins the Analysis base as room grows at #"
-issue = "508"
-
-[[test]]
 nodeid = "tests/unit/app/tst_uncertainty_overflow.qml::AnalysisNumericOverflow::test_cells"
 platforms = ["Linux"]
 owner = "slot D"
@@ -20334,33 +20277,6 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
 error = "tests/unit/app/tst_uncertainty_overflow.qml(95) (iucr_#-su) 'Every shown TOF asymmetry parameter has an independent saved-decimal reference' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_uncertainty_overflow.qml::AnalysisNumericOverflow::test_latp_full_hover"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_uncertainty_overflow.qml(418) (iucr_#) 'Hovering compact LATP uncertainties exposes their full authored values beyond the rule-rounded mantissa' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_uncertainty_overflow.qml::AnalysisNumericOverflow::test_persisted_and_report"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_uncertainty_overflow.qml(280) (iucr_#) 'The saved project retains every independently inventoried asymmetry parameter' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_uncertainty_overflow.qml::AnalysisNumericOverflow::test_sidebar_alignment"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_uncertainty_overflow.qml(419) (report) 'The landscape sidebar uses the real right edge of the application viewport' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -23241,15 +23157,6 @@ reason = "The build of the chart observer runs past its two minutes, so the chec
 issue = "509"
 expires = 2027-01-15
 setup_error = "Failed tests/integration/app/test_shared_pattern_chart.py:59"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e04_t2.qml::E04T2OwnerReview::test_text_tabs_selector_and_alignment"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t2.qml(412) (experiment) ' idea #: Structure and Experiment share their selector across tabs' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_e04_t2.qml::E04T2OwnerReview::test_round_display_preserve_storage"

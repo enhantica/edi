@@ -258,11 +258,23 @@ TestCase {
         compare(Session.project.analysis.chiSquareTolerance, value,
                 "note 14: leaving an unedited plain field preserves full precision");
     }
-    function test_loop_tables_data() {
+    readonly property string wishReflectionTag: "docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project/experiments/wish_4_7.edi/refln"
+    function savedLoopRows() {
         // Parsed file data, never Session.*.categories. Include every project/block loop.
         return JSON.parse(Probe.readFile("tests/fixtures/e04_t2/loops.json")).loops;
     }
+    function test_loop_tables_data() {
+        return savedLoopRows().filter(row => row.tag !== wishReflectionTag);
+    }
     function test_loop_tables(data) {
+        checkLoopTable(data);
+    }
+    function test_wish_bank_reflection_rows() {
+        const row = savedLoopRows().find(data => data.tag === wishReflectionTag);
+        verify(row !== undefined, "The saved-file inventory contains the authored WISH bank");
+        checkLoopTable(row);
+    }
+    function checkLoopTable(data) {
         open(data.project);
         const groupedWish = data.page === "experiment" &&
             /pd-neut-tof_ncaf-wish-(2bank_start-3|3bank_start-5|5bank_start-5)\/project$/.test(data.project);
@@ -292,6 +304,12 @@ TestCase {
             }
         }
         verify(box !== null, "gate 3: the fixture loop appears in " + tiers.join(" or ") + ": " + data.category);
+        if (groupedWish && data.category === "refln") {
+            const reflections = Review.find(box, "reflections.list");
+            verify(reflections && reflections.headerItem, "The selected WISH bank shows its Reflection headers on Info");
+            tryCompare(reflections, "count", data.rows, 5000,
+                       "WISH Info Reflections keeps the authored bank row count");
+        }
         if (groupedWish)
             tryVerify(() => Review.tableProblem(box, data.rows) === "", 5000,
                       "The selected WISH bank finishes displaying the authored loop");
@@ -557,9 +575,14 @@ TestCase {
         return ["project", "structure", "experiment", "analysis", "report"].map(page => ({tag: page, page: page}));
     }
     function test_text_tabs_selector_and_alignment(data) {
-        open(); pane(data.page, "text");
-        const view = Ui.control(Probe, appWindow, "text.view");
-        verify(view !== null, "note 12: each Text tab renders its block text");
+        open();
+        click("appBar.tab." + data.page);
+        Ui.waitForWorkflowPage(test, appWindow);
+        const page = Ui.page(appWindow);
+        Ui.selectSidebarTab(test, page, "text");
+        let view;
+        tryVerify(() => (view = Ui.find(page, "text.view")) !== null && Ui.exposed(view), 3000,
+                  "note 12: the selected page exposes its own Text editor");
         verify(Ui.control(Probe, appWindow, "sideBar.blocks") === null,
                "ADR-0017: the Text tab has no separate block selector");
         const selector = Ui.control(Probe, appWindow, "mainArea.blocks");
