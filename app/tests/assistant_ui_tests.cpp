@@ -733,16 +733,17 @@ public:
 
 #endif
 
-// Holds the first pause between two shown steps that runs out: its timer comes again until it is let through.
+// Holds the first pause of the given length that runs out: its timer comes again until it is let through.
 class HeldPause : public QObject {
 public:
+    std::chrono::milliseconds length{500};  // between two shown steps
     QPointer<QObject> pause;
 
     bool eventFilter(QObject* watched, QEvent* event) override {
         if (event->type() != QEvent::Timer || !watched->inherits("QSingleShotTimer")) return false;
         if (pause) return watched == pause;
         const auto timers = QAbstractEventDispatcher::instance()->timersForObject(watched);
-        if (std::ranges::none_of(timers, [](const auto& timer) { return timer.interval >= std::chrono::milliseconds(100); })) return false;
+        if (std::ranges::none_of(timers, [this](const auto& timer) { return timer.interval == length; })) return false;
         pause = watched;
         return true;
     }
@@ -11550,9 +11551,10 @@ private slots:
         // The fit after that of the scales: stopped while it runs, and once it ended.
         QTest::newRow("Stop, the next fit running") << "the next fit running" << "Stop";
         QTest::newRow("Stop, after the next fit") << "after the next fit" << "Stop";
-        // A new chat on the same project, before the next step looks whether its fit is still wanted.
+        // A new chat on the same project: before the next step looks whether its fit is still wanted, and while a stopped fit
+        // still has to end.
         QTest::newRow("New session") << "before its Undo" << "New session";
-        QTest::newRow("Stop, then New session") << "before its Undo" << "Stop, New session";
+        QTest::newRow("Stop, then New session") << "running" << "Stop, New session";
     }
     void shownScaleFitEndsEarly() {
         QFETCH(QString, moment);
@@ -11600,15 +11602,18 @@ private slots:
                 QMetaObject::invokeMethod(&observer, [&, model, fit, undo] {
                     inTime = fit->running() == running && fits == last && undone == int(between || last == 2) && model->fitHoldsProject();
                     if (cleared) {
-                        // In the held pause: Stop or not, then the new chat. The old fit goes on once that chat is ready.
+                        // The new chat comes in the held pause. The old fit goes on once that chat is ready.
                         auto* assistant = session.assistant();
                         qApp->installEventFilter(&held);
+                        if (action.startsWith("Stop")) {
+                            held.length = std::chrono::milliseconds(20);  // between two looks whether the values can go back
+                            assistant->cancel();
+                        }
                         auto* look = new QTimer(&observer);
                         connect(look, &QTimer::timeout, &observer, [&, assistant, model, look, asked = false, emptied = std::make_shared<bool>(false)]() mutable {
                             if (!held.pause) return;
                             if (!asked) {
                                 asked = true;
-                                if (action.startsWith("Stop")) assistant->cancel();
                                 QTimer::singleShot(50, assistant, [assistant, emptied] {
                                     assistant->clearHistory();
                                     *emptied = true;
@@ -11671,7 +11676,7 @@ private slots:
             // Longer than every pause of a shown step.
             QTest::qWait(4000);
             QCOMPARE(fits, last);
-            QCOMPARE(ends, int(running && action == "Stop"));
+            QCOMPARE(ends, int(running && action.startsWith("Stop")));
             const auto* chat = session.assistant()->messages();
             QStringList clicks, reports;  // the fits as steps of the chat, and the report cards
             for (int row = 0; row < chat->rowCount(); ++row) {
