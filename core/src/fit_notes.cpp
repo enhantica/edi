@@ -522,7 +522,7 @@ bool users_own(const Notes& at, const ParameterEntry& one) {
            std::ranges::none_of(at.sequence->held, [&](const auto& row) { return row.path == one.path; });
 }
 
-void add_not_physical(Notes& at) {
+void add_not_physical(Notes& at, const JudgedWidths* widths) {
     std::set<std::string> told;
     // Atoms that follow one value are one note.
     std::set<std::string> judged = at.varied;
@@ -548,7 +548,7 @@ void add_not_physical(Notes& at) {
         at.add(kNotPhysical, check == "non_finite" ? at.words.in_sentence(path) + ": " + value : at.words.in_sentence(path) + " " + value, {path});
         told.insert(path);
     }
-    for (const std::string& width : fit_width_check(at.read, at.varied)) {
+    for (const std::string& width : fit_width_check(at.read, at.varied, widths)) {
         const auto colon = width.find(':');
         const std::string kind = width.substr(0, colon);
         if (kind != "width_gauss" && kind != "width_lorentz" && kind != "width") continue;
@@ -624,7 +624,8 @@ void add_not_determined(Notes& at, const ShortName& short_name) {
 
 }  // namespace
 
-FitNotes fit_notes(const Project& project, const FitSequenceReport* sequence, const ShortName& short_name) {
+FitNotes fit_notes(const Project& project, const FitSequenceReport* sequence, const ShortName& short_name,
+                   const JudgedWidths* widths) {
     // A run that kept no fit, as it only added a tie or was undone, left the record of an earlier one: what it tells itself is
     // in its report and steps.
     if (sequence && (sequence->project_restored || !sequence->result)) return {};
@@ -634,7 +635,7 @@ FitNotes fit_notes(const Project& project, const FitSequenceReport* sequence, co
     Notes at{project, read, sequence, FitWords(fit_terms(project, short_name)), parameter_entries(read), varied_by_fit(read), {}};
     if (sequence)
         for (const auto& row : sequence->parameters) at.varied.insert(row.path);
-    add_not_physical(at);
+    add_not_physical(at, widths);
     add_held(at);
     add_not_determined(at, short_name);
     std::ranges::stable_sort(at.found, [](const auto& a, const auto& b) { return a.serious && !b.serious; });

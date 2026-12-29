@@ -81,6 +81,7 @@
 #include "online_sources.hpp"
 #include "file_places.hpp"
 #include "project_view_model.hpp"
+#include "report_view_model.hpp"
 #include "load_wait.hpp"
 #include "measured_data.hpp"
 #include "neutral_formats.hpp"
@@ -100,6 +101,8 @@ namespace edi_app {
 namespace {
 
 const QString kFixtures = QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/app_cases/load_failure");
+// A single-crystal project of 4 KB.
+const QString kSmallArchive = QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/project_archive/sc-neut-cwl_tb2ti2o7-heidi_basic.zip");
 
 // An experiment's weighted sum of squares of measured less calculated F², and how many reflections it has.
 struct Misfit {
@@ -376,7 +379,7 @@ struct PickedFolder {
 class LoadAttemptTests : public QObject {
     Q_OBJECT
     QTemporaryDir collection_;
-    QString missingExample_, brokenExample_;
+    QString missingExample_, brokenExample_, goodExample_;
 
     // The file a project refusal attaches, asked while the refusal is announced, as the error popup asks.
     struct Refusals {
@@ -520,25 +523,35 @@ private slots:
         edi_app::use_neutral_formats();
         finish_each_garbage_collection();
         use_fresh_settings();
-        // A private collection: one bundled example whose download is not there, one whose project cannot be read.
+        // A private collection: one bundled example whose download is not there, one whose project cannot be read, and
+        // one that opens.
         const QStringList bundled = ExampleListModel::bundledIds();
-        QVERIFY(bundled.size() >= 2);
+        QVERIFY(bundled.size() >= 3);
         missingExample_ = bundled.at(0);
         brokenExample_ = bundled.at(1);
+        goodExample_ = bundled.at(2);
         QVERIFY(collection_.isValid());
         QVERIFY(QDir(collection_.path()).mkpath(QStringLiteral("projects")));
         const QString zip = collection_.filePath(QStringLiteral("projects/broken.zip"));
         edi::write_project_archive((kFixtures + QStringLiteral("/bad_structure")).toStdString(), zip.toStdString());
-        QFile archive(zip);
-        QVERIFY(archive.open(QIODevice::ReadOnly));
-        const QByteArray bytes = archive.readAll();
+        const QString good = collection_.filePath(QStringLiteral("projects/good.zip"));
+        QVERIFY(QFile::copy(kSmallArchive, good));
+        const auto read = [](const QString& path) {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const QByteArray bytes = read(zip), goodBytes = read(good);
+        QVERIFY(!bytes.isEmpty() && !goodBytes.isEmpty());
         const QString entry = QStringLiteral(
             R"({"id":"%1","kind":"project","name":"%1","files":[{"path":"%2","format":"zip","sha256":"%3","bytes":%4}]})");
-        const QString index = QStringLiteral(R"({"schema":"edi-data-index/1","entries":[%1,%2]})")
+        const QString index = QStringLiteral(R"({"schema":"edi-data-index/1","entries":[%1,%2,%3]})")
                                   .arg(entry.arg(missingExample_, QStringLiteral("projects/missing.zip"), QString(64, u'0')).arg(10),
                                        entry.arg(brokenExample_, QStringLiteral("projects/broken.zip"),
                                                  QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex()))
-                                           .arg(bytes.size()));
+                                           .arg(bytes.size()),
+                                       entry.arg(goodExample_, QStringLiteral("projects/good.zip"),
+                                                 QString::fromLatin1(QCryptographicHash::hash(goodBytes, QCryptographicHash::Sha256).toHex()))
+                                           .arg(goodBytes.size()));
         QFile out(collection_.filePath(QStringLiteral("index.json")));
         QVERIFY(out.open(QIODevice::WriteOnly));
         out.write(index.toUtf8());
@@ -13301,8 +13314,14 @@ private slots:
     // A web-linked series on a machine whose cache holds nothing of it, not even its block table, is read in blocks by
     // HTTP range (ADR-0130 §5) with the table the project saved: opening and Download fetch only ranges of the file,
     // every one answered 206, never the whole file, which this host refuses, and no table from the host. The
-    // template's pattern is then in the project.
+    // template's pattern is then in the project and in an already open report.
+    void webSeriesIsReadByRange_data() {
+        QTest::addColumn<bool>("reportOpen");
+        QTest::newRow("fit-then-download") << false;
+        QTest::newRow("download-with-report-open") << true;
+    }
     void webSeriesIsReadByRange() {
+        QFETCH(bool, reportOpen);
         QTemporaryDir cache;
         QTemporaryDir root;
         QVERIFY(cache.isValid() && root.isValid());
@@ -13339,6 +13358,33 @@ private slots:
         project = session.project();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         QVERIFY(project->needsCollectionData());
+        const auto cached_whole = [&cache] {
+            QDirIterator whole(cache.path(), {QStringLiteral("series.h5")}, QDir::Files, QDirIterator::Subdirectories);
+            return whole.hasNext() ? bytes(whole.next()) : QByteArray();
+        };
+        if (reportOpen) {
+            ReportViewModel* report = project->report();
+            const auto measuredPoints = [report] {
+                std::size_t points = 0;
+                for (const auto& experiment : report->reportModel().experiments)
+                    for (const auto& curve : experiment.pattern.presentation.series)
+                        if (curve.kind == edi::SeriesKind::Measured) points += curve.points.size();
+                return points;
+            };
+            report->setActive(true);
+            QTRY_VERIFY2_WITH_TIMEOUT(report->complete(),
+                                      "The open report settles while the source is still remote", 15000);
+            QVERIFY2(measuredPoints() == 0, "The report has no measured points before the download");
+            const auto revision = project->revision();
+            project->downloadCollectionData();
+            QTRY_COMPARE_WITH_TIMEOUT(cached_whole(), bytes(series), 15000);
+            // The authored fixture has 2,000 measured points per dataset (online_links/build_nexus.py).
+            QTRY_VERIFY2_WITH_TIMEOUT(report->complete() && measuredPoints() == 2000,
+                                      "Download makes the already open report show the series template's measured grid",
+                                      30000);
+            QVERIFY2(project->revision() == revision, "The report refreshed without an edit to the project");
+            return;
+        }
         // What a fit asks for: the template, read in blocks.
         bool fetched = false;
         QString fetch_error;
@@ -13354,10 +13400,6 @@ private slots:
             QVERIFY2(request.startsWith(QStringLiteral("GET /series.h5 HTTP/1.1 bytes=")), qPrintable(request));
         const edi::BraggPdExperiment* read = edi::hdf5_series_experiment(project->project());
         QVERIFY(read && edi::holds_measured_data(*read));
-        auto cached_whole = [&cache] {
-            QDirIterator whole(cache.path(), {QStringLiteral("series.h5")}, QDir::Files, QDirIterator::Subdirectories);
-            return whole.hasNext() ? bytes(whole.next()) : QByteArray();
-        };
         QVERIFY(cached_whole().isEmpty());
 
         // Only part of the file is here, so a save that copies it in refuses and says to download it.
@@ -14356,6 +14398,225 @@ private slots:
         }
         QVERIFY(std::ranges::all_of(loaders, finished));
     }
+    // Project and Structure are built while Home is shown. Opening Structure without a project keeps the finished page
+    // though it starts an untitled project; a project that is opened gets a page of its own. Nothing is built while the
+    // pages slide to a finished one; one opened before it is there goes on being built.
+    void pagesAreReadyBeforeTheyAreOpened_data() {
+        QTest::addColumn<bool>("early");
+        QTest::newRow("ready") << false;
+        QTest::newRow("early") << true;
+    }
+    void pagesAreReadyBeforeTheyAreOpened() {
+        QFETCH(const bool, early);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        auto* state = engine.singletonInstance<QObject*>("edi.app", "AppState");
+        QVERIFY(session && state);
+        QList<QQuickItem*> loaders;
+        for (const QVariant& each : window->property("pageLoaders").value<QJSValue>().toVariant().toList())
+            loaders << qobject_cast<QQuickItem*>(each.value<QObject*>());
+        QCOMPARE(loaders.size(), 5);
+        QVERIFY(!loaders.contains(nullptr));
+        const auto built = [&loaders](int page) { return loaders.at(page)->property("item").value<QObject*>(); };
+        const auto item = [window](const char* name) -> QQuickItem* {
+            QList<QQuickItem*> items{window->contentItem()};
+            while (!items.isEmpty()) {
+                QQuickItem* const at = items.takeLast();
+                if (at->objectName() == QLatin1String(name)) return at;
+                items << at->childItems();
+            }
+            return nullptr;
+        };
+        const QQuickItem* pages = loaders.constFirst();
+        while (pages != nullptr && !pages->inherits("QQuickListView")) pages = pages->parentItem();
+        QVERIFY(pages);
+        // Clicks, and gives the slices built from then until the page is in place.
+        const auto slide = [&](const char* name, int page) {
+            QQuickItem* const button = item(name);
+            if (button == nullptr || !button->isEnabled()) return -1;
+            const int before = edi_app::page_slices(&engine);
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                              button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint());
+            const auto away = [&] { return std::abs(loaders.at(page)->x() - pages->property("contentX").toReal()) >= 1; };
+            if (!away()) return -2;
+            int during = 0;
+            QElapsedTimer waited;
+            waited.start();
+            while (away() && waited.elapsed() < 10000) {
+                during = edi_app::page_slices(&engine) - before;
+                QCoreApplication::processEvents(QEventLoop::AllEvents | QEventLoop::WaitForMoreEvents, 20);
+            }
+            return away() ? -3 : during;
+        };
+
+        if (early) {
+            QVERIFY(!built(0) && !built(1));
+            QVERIFY(slide("home.start", 0) > 0);
+            QVERIFY(!built(1));
+            QVERIFY(slide("appBar.tab.structure", 1) > 0);
+            QTRY_VERIFY_WITH_TIMEOUT(session->untitled() && built(1), 60000);
+            QCOMPARE(built(1)->property("project").value<QObject*>(), session->project());
+            QTRY_VERIFY_WITH_TIMEOUT(built(2) && built(3) && built(4), 60000);
+            return;
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(built(0) && built(1), 60000);
+        QCOMPARE(state->property("reached").toInt(), 0);
+        QVERIFY(session->project() == nullptr);
+        QVERIFY(!built(2));
+        const QPointer<QObject> project = built(0);
+        const QPointer<QObject> structure = built(1);
+
+        QCOMPARE(slide("home.start", 0), 0);
+        QVERIFY(session->project() == nullptr);
+        QCOMPARE(slide("appBar.tab.structure", 1), 0);
+        QTRY_VERIFY_WITH_TIMEOUT(session->untitled(), 20000);
+        QVERIFY(structure);
+        QCOMPARE(built(0), project.data());
+        QCOMPARE(built(1), structure.data());
+        QCOMPARE(structure->property("project").value<QObject*>(), session->project());
+        QTRY_VERIFY_WITH_TIMEOUT(built(2) && built(3) && built(4), 60000);
+        QCOMPARE(built(1), structure.data());
+
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project"))),
+                 qPrintable(session->lastError()));
+        QTRY_VERIFY(structure.isNull());
+        QCOMPARE(built(0), project.data());
+        // The later pages are still being built when the finished Structure page is opened.
+        QTRY_VERIFY_WITH_TIMEOUT(built(1), 60000);
+        QTRY_VERIFY(item("appBar.tab.structure")->isEnabled());
+        QVERIFY(!built(4));
+        QCOMPARE(slide("appBar.tab.structure", 1), 0);
+        QTRY_VERIFY_WITH_TIMEOUT(built(2) && built(3) && built(4), 60000);
+    }
+    // The first project arrives while Home still builds the Project or the Structure page. What was built of Structure goes
+    // before the project appears; the Project page stays and is finished with it.
+    void firstProjectOpensWhileHomeBuilds_data() {
+        QTest::addColumn<int>("page");
+        QTest::addColumn<QString>("way");
+        for (const int page : {0, 1})
+            for (const char* const way : {"folder", "archive", "example", "untitled"})
+                QTest::addRow("%s: %s", page == 0 ? "project page" : "structure page", way) << page << QString::fromLatin1(way);
+    }
+    void firstProjectOpensWhileHomeBuilds() {
+        QFETCH(const int, page);
+        QFETCH(const QString, way);
+        QQmlIncubationController building;  // before the engine: it outlives the pages
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        engine.setIncubationController(&building);  // the pages are built only here, the smallest piece at a time
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        auto* state = engine.singletonInstance<QObject*>("edi.app", "AppState");
+        QVERIFY(session && state);
+        QList<QQuickItem*> loaders;
+        for (const QVariant& each : window->property("pageLoaders").value<QJSValue>().toVariant().toList())
+            loaders << qobject_cast<QQuickItem*>(each.value<QObject*>());
+        QCOMPARE(loaders.size(), 5);
+        QVERIFY(!loaders.contains(nullptr));
+        const auto finished = [](const QQuickItem* loader) { return loader->property("item").value<QObject*>() != nullptr; };
+        const auto open = [&] {
+            if (way == QStringLiteral("example")) return session->openExample(goodExample_);
+            if (way == QStringLiteral("archive")) return session->openProject(QUrl::fromLocalFile(kSmallArchive));
+            if (way == QStringLiteral("untitled"))  // as a tutorial's step to Structure
+                return QMetaObject::invokeMethod(state, "open", Q_ARG(QVariant, 2));
+            return session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project")));
+        };
+        QQuickItem* const loader = loaders.at(page);
+        QVERIFY(window->setProperty("pagesAhead", true));  // the intro is over
+        // The page is left after so many pieces; the same window goes back to Home for the next round.
+        for (const int pieces : {1, 300}) {
+            QVERIFY(session->project() == nullptr);
+            QVERIFY(state->setProperty("reached", 0));
+            if (finished(loaders.constFirst()) && page == 0) break;  // that page stays: it is unfinished only once
+            const auto part = [&] { return !loader->childItems().isEmpty() && !finished(loader); };
+            QElapsedTimer waited;
+            waited.start();
+            int seen = 0;
+            for (int step = 1; seen < pieces && waited.elapsed() < 30000; ++step) {
+                std::atomic<bool> on = false;
+                building.incubateWhile(&on);
+                if (step % 20 == 0) QCoreApplication::processEvents();
+                if (part()) ++seen;
+            }
+            QCOMPARE(seen, pieces);
+            QCoreApplication::processEvents();
+            QVERIFY(part());
+            const QPointer<QQuickItem> unfinished = loader->childItems().constFirst();
+            bool gone = false;
+            int changes = 0;
+            const auto look = connect(session, &Session::projectChanged, window, [&] {
+                if (++changes == 1) gone = unfinished.isNull();
+            });
+            QVERIFY2(open(), qPrintable(session->lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(session->project() != nullptr, 20000);
+            disconnect(look);
+            QCOMPARE(changes, 1);
+            QCOMPARE(gone, page == 1);
+            waited.restart();
+            while (!std::ranges::all_of(loaders, finished) && waited.elapsed() < 60000) {
+                building.incubateFor(50);
+                QCoreApplication::processEvents();
+            }
+            QVERIFY(std::ranges::all_of(loaders, finished));
+            QCOMPARE(!unfinished.isNull(), page == 0);
+            QCOMPARE(loaders.at(1)->property("item").value<QObject*>()->property("project").value<QObject*>(), session->project());
+            session->closeProject();
+        }
+    }
+    // The window is closed while Home still builds the Project or the Structure page, after ever more slices of the app's
+    // own controller; then the engine goes, as at the end of the program.
+    void quitWhileHomeBuilds_data() {
+        QTest::addColumn<int>("page");
+        QTest::addColumn<int>("slices");
+        for (const int page : {0, 1})
+            for (const int slices : {1, 2, 5, 12}) QTest::addRow("%s: %d", page == 0 ? "project page" : "structure page", slices) << page << slices;
+    }
+    void quitWhileHomeBuilds() {
+        QFETCH(const int, page);
+        QFETCH(const int, slices);
+        QPointer<QQuickItem> unfinished;
+        {
+            QQmlApplicationEngine engine;
+            edi_app::configure_engine(engine);
+            engine.loadFromModule("edi.app", "Main");
+            QVERIFY(!engine.rootObjects().isEmpty());
+            auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+            QVERIFY(window);
+            window->show();
+            QVERIFY(QTest::qWaitForWindowExposed(window));
+            auto* loader = qobject_cast<QQuickItem*>(
+                window->property("pageLoaders").value<QJSValue>().toVariant().toList().at(page).value<QObject*>());
+            QVERIFY(loader);
+            const auto part = [loader] {
+                return !loader->childItems().isEmpty() && loader->property("item").value<QObject*>() == nullptr;
+            };
+            QVERIFY(window->setProperty("pagesAhead", true));
+            QElapsedTimer waited;
+            waited.start();
+            for (int from = -1; from < 0 || edi_app::page_slices(&engine) - from < slices - 1;) {
+                QVERIFY(waited.elapsed() < 30000);
+                QCoreApplication::processEvents(QEventLoop::AllEvents | QEventLoop::WaitForMoreEvents, 20);
+                if (from < 0 && part()) from = edi_app::page_slices(&engine);
+            }
+            QVERIFY(part());
+            unfinished = loader->childItems().constFirst();
+            QVERIFY(window->close());
+            QVERIFY(!window->isVisible());
+        }
+        QVERIFY(unfinished.isNull());
+    }
     // The Project page stays when the project is replaced or closed. A tab of it still being built is dropped: it goes
     // before the next project appears, whichever way that comes, and is built anew for it.
     void unfinishedTabGoesBeforeTheNextProject_data() {
@@ -14685,6 +14946,132 @@ private slots:
             QCOMPARE(clicks.size(), 1);  // on the box, none on the row
             QCOMPARE(box->property("currentIndex").toInt(), 0);
         }
+    }
+
+    // The texts of the dataset a series shows are made after its calculation, off the GUI thread. The report is made
+    // from the series' template, so they leave it as it is: a save whose figures are being taken meanwhile goes on.
+    void seriesReportKeepsItsFigures_data() {
+        QTest::addColumn<bool>("opened");
+        QTest::newRow("opened") << true;
+        QTest::newRow("another dataset") << false;
+    }
+    void seriesReportKeepsItsFigures() {
+        QFETCH(bool, opened);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const std::string copy = root.filePath(QStringLiteral("series")).toStdString();
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f", copy,
+                              std::filesystem::copy_options::recursive);
+        ProjectViewModel model(edi::load_project(copy + "/project"), nullptr);
+        ReportViewModel* report = model.report();
+        report->setActive(true);
+        const auto textsMade = [&model] { return model.saved_files_.has_value() && model.structure_text_pending_.empty(); };
+        if (!opened) {
+            QTRY_VERIFY_WITH_TIMEOUT(!model.calculating() && textsMade(), 60000);
+            QVERIFY(model.viewDataset(model.currentExperimentIndex() == 0 ? 1 : 0));
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(model.calculating(), 60000);
+        // The figures are asked for as the calculation ends: the texts' answer needs the event loop, so it comes later.
+        bool asked = false;
+        connect(&model, &ProjectViewModel::calculatingChanged, report, [&] {
+            if (asked || model.calculating()) return;
+            asked = true;
+            model.saved_files_.reset();
+            report->prepareSave();
+            QImage figure(4, 4, QImage::Format_ARGB32);
+            figure.fill(Qt::white);
+            report->setFigure(QStringLiteral("pattern-0"), figure);
+        }, Qt::QueuedConnection);
+        QTRY_VERIFY_WITH_TIMEOUT(asked && textsMade(), 60000);
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit(), 60000);
+        QSignalSpy refused(report, &ReportViewModel::saveFailed);
+        QSignalSpy saved(report, &ReportViewModel::saved);
+        report->saveReport(QStringLiteral("sans-serif"));
+        QTRY_VERIFY_WITH_TIMEOUT(saved.count() + refused.count() > 0, 60000);
+        QVERIFY2(refused.isEmpty(), refused.isEmpty() ? "" : qPrintable(refused.at(0).at(0).toString()));
+
+        // A change made while the figures are taken is still refused: they show the report from before it.
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit() && !model.calculating(), 60000);
+        report->prepareSave();
+        report->setFigure(QStringLiteral("pattern-0"), QImage(4, 4, QImage::Format_ARGB32));
+        model.setTitle(QStringLiteral("Changed meanwhile"));
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit() && !model.calculating(), 60000);
+        report->saveReport(QStringLiteral("sans-serif"));
+        QTRY_COMPARE_WITH_TIMEOUT(refused.count(), 1, 60000);
+        QVERIFY(refused.at(0).at(0).toString().contains(QStringLiteral("changed while its figures were taken")));
+    }
+
+    // Results of a series changed on disk refuse the save once and are read again: the report is made again with them,
+    // though the file kept its length and only another dataset was chosen since. A PDF is written.
+    void changedSeriesResultsReachTheReport_data() {
+        QTest::addColumn<bool>("banks");
+        QTest::newRow("results.csv") << false;
+        QTest::newRow("results_experiments.csv") << true;
+    }
+    void changedSeriesResultsReachTheReport() {
+        QFETCH(bool, banks);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString place = root.filePath(QStringLiteral("series"));
+        std::filesystem::copy(EDI_SOURCE_DIR "/tests/fixtures/report_evolution/project", place.toStdString(),
+                              std::filesystem::copy_options::recursive);
+        ProjectViewModel model(edi::load_project(place.toStdString()), nullptr);
+        ReportViewModel* report = model.report();
+        report->setActive(true);
+        const auto rests = [&model] {
+            return model.readyForEdit() && !model.calculating() && model.structure_text_pending_.empty();
+        };
+        const auto figures = [report] {
+            QImage figure(4, 4, QImage::Format_ARGB32);
+            figure.fill(Qt::white);
+            report->setFigure(QStringLiteral("evolution-0"), figure);
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(model.saved_files_.has_value() && rests(), 60000);
+        report->setWritesPdf(true);
+        QTRY_VERIFY_WITH_TIMEOUT(rests(), 60000);
+        QVERIFY(report->writesHtml() && report->writesPdf());
+        QSignalSpy refused(report, &ReportViewModel::saveFailed);
+        QSignalSpy saved(report, &ReportViewModel::saved);
+        report->prepareSave();
+        figures();
+        report->saveReport(QStringLiteral("sans-serif"));
+        QVERIFY2(refused.isEmpty(), refused.isEmpty() ? "" : qPrintable(refused.at(0).at(0).toString()));
+        QCOMPARE(saved.count(), 1);
+        const QString html = place + QStringLiteral("/reports/relations.html");
+        QVERIFY(bytes(place + QStringLiteral("/reports/relations.pdf")).startsWith("%PDF"));
+        QVERIFY(bytes(html).contains("4.55925") && !bytes(html).contains("4.65925"));
+
+        const QString results = place + QStringLiteral("/analysis/results.csv");
+        if (banks) {
+            QVERIFY(write(place + QStringLiteral("/analysis/results_experiments.csv"), "point,experiment,file_path\n"));
+        } else {
+            const QByteArray before = bytes(results);
+            QByteArray after = before;
+            after.replace("4.55925", "4.65925");
+            QCOMPARE(after.size(), before.size());
+            QVERIFY(after != before && write(results, after));
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(rests(), 60000);
+        report->prepareSave();
+        figures();
+        report->saveReport(QStringLiteral("sans-serif"));
+        QCOMPARE(refused.count(), 1);
+        QVERIFY2(refused.at(0).at(0).toString().contains(QStringLiteral("changed on disk")), qPrintable(refused.at(0).at(0).toString()));
+        // The figures taken before the results were read again show the old report.
+        report->saveReport(QStringLiteral("sans-serif"));
+        QCOMPARE(refused.count(), 2);
+        QVERIFY2(refused.at(1).at(0).toString().contains(QStringLiteral("changed while its figures were taken")), qPrintable(refused.at(1).at(0).toString()));
+
+        model.saved_files_.reset();
+        QVERIFY(model.viewDataset(model.currentExperimentIndex() == 0 ? 1 : 0));
+        QTRY_VERIFY_WITH_TIMEOUT(model.saved_files_.has_value() && rests(), 60000);
+        report->prepareSave();
+        figures();
+        report->saveReport(QStringLiteral("sans-serif"));
+        QVERIFY2(refused.count() == 2, qPrintable(refused.last().at(0).toString()));
+        QCOMPARE(saved.count(), 2);
+        QCOMPARE(bytes(html).contains("4.65925"), !banks);
+        QVERIFY(bytes(place + QStringLiteral("/reports/relations.pdf")).startsWith("%PDF"));
     }
 };
 

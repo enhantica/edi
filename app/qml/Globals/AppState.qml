@@ -70,6 +70,8 @@ QtObject {
     // The furthest page the user has opened with Start or Continue; an open project opens every page
     // (easydiffractionbeta: loading a project enables the workflow pages together).
     property int reached: AppState.Page.Home
+    // While opening the Structure page starts an untitled project.
+    property bool startingUntitled: false
 
     // Start opens the way to Project and Structure: work can begin without a project (edi ADR-0017 §13).
     readonly property bool projectPageEnabled: reached >= AppState.Page.Project || Session.hasProject

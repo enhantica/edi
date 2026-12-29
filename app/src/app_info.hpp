@@ -937,7 +937,6 @@ class ApplicationInfo : public QObject {
     /// Application-owned colours, results, menus and list projections use the actual calling QML scope.
     Q_INVOKABLE QJSValue appColour(int kind, const QJSValue& first, const QJSValue& second, const QJSValue& third) const;
     Q_INVOKABLE QJSValue fitResultProjection(int kind) const;
-    Q_INVOKABLE void fitResultsPassive(const QJSValue& row) const;
     Q_INVOKABLE QJSValue fitResultsSummaryWidth(const QJSValue& title, const QJSValue& cell) const;
     Q_INVOKABLE QJSValue fitResultsColumnWidth(bool value) const;
     Q_INVOKABLE void fitResultsRevisionChanged() const;

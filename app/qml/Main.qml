@@ -379,7 +379,22 @@ EaComponents.ApplicationWindow {
     // Structure, Experiment, Analysis, Report; each tab is enabled once its page is ready. The pages let go of a project
     // before it is replaced, so opening another one meanwhile drops what was being built for the first.
     property bool pagesStarted: true
+    // Project and Structure are built while the user is still on Home, once the intro is over, so that they are there at
+    // the first click. The browser's start page fades over the window for a second more.
+    property bool pagesAhead: false
+    Timer {
+        interval: Qt.platform.os === "wasm" ? 1500 : 300
+        running: window.visible && !homeIntro.running && !homeIntro.pending && !window.pagesAhead
+        onTriggered: window.pagesAhead = true
+    }
     readonly property var pageLoaders: [projectLoader, structureLoader, experimentLoader, analysisLoader, reportLoader]
+    // The pages move to another one: the list they lie in is not yet where its current page is.
+    readonly property bool pagesSlide: {
+        const list = projectLoader.SwipeView.view ? projectLoader.SwipeView.view.contentItem : null;
+        return list !== null && list.currentItem !== null && Math.abs(list.contentX - list.currentItem.x) >= 1;
+    }
+    // The page being opened is not there yet: it loads, or waits for the one before it.
+    readonly property bool pageOpened: pageLoaders.some(loader => loader.SwipeView.isCurrentItem && loader.status !== Loader.Ready)
     // The opening's progress, which the status bar shows until every page is built.
     readonly property int pagesWanted: ApplicationInfo.workflowPagesCount(false)
     readonly property int pagesBuilt: ApplicationInfo.workflowPagesCount(true)
@@ -393,6 +408,7 @@ EaComponents.ApplicationWindow {
             ApplicationInfo.retireProjectAsks();
         }
         function onProjectAboutToChange() {
+            structureLoader.kept = AppState.startingUntitled && structureLoader.status === Loader.Ready;
             ApplicationInfo.workflowProjectChanging();
         }
         function onProjectChanged() {
@@ -402,7 +418,10 @@ EaComponents.ApplicationWindow {
     Timer {
         id: pagesStart
         interval: 0
-        onTriggered: window.pagesStarted = true
+        onTriggered: {
+            window.pagesStarted = true;
+            structureLoader.kept = false;
+        }
     }
 
     // A disabled tab takes no hover, so the preparing tabs' tooltip comes from here, over the whole tab bar.
@@ -454,7 +473,11 @@ EaComponents.ApplicationWindow {
         Loader {
             id: projectLoader
 
-            readonly property bool wanted: AppState.projectPageEnabled
+            readonly property bool wanted: window.pagesAhead || AppState.projectPageEnabled
+            // Built while no one waits for it, in shorter slices (engine_setup.cpp).
+            readonly property bool ahead: window.pagesAhead && !AppState.projectPageEnabled
+            readonly property bool sliding: window.pagesSlide  // little is built meanwhile (engine_setup.cpp)
+            readonly property bool opened: window.pageOpened
             // Once started, the page stays while another project replaces the open one (edi ADR-0052): a press on it, or
             // its open Load menu, would go with a page let go. Started, not loaded: a page still building when a project
             // opened was thrown away and built again, with what the user had typed in it.
@@ -471,8 +494,9 @@ EaComponents.ApplicationWindow {
                     made = false;
             }
             Component.onCompleted: noteStarted()
-            // In the browser built at once: a click on the page was lost while it was being built in the background.
-            asynchronous: Qt.platform.os !== "wasm"
+            // In the browser finished at once when it is opened: a click on the page was lost while it was being built in
+            // the background.
+            asynchronous: ahead || Qt.platform.os !== "wasm"
             sourceComponent: Component {
                 ProjectPage {
                     current: projectLoader.SwipeView.isCurrentItem
@@ -483,8 +507,11 @@ EaComponents.ApplicationWindow {
         Loader {
             id: structureLoader
 
-            readonly property bool wanted: AppState.structurePageEnabled
-            active: wanted && window.pageTurn(structureLoader)
+            readonly property bool wanted: window.pagesAhead || AppState.structurePageEnabled
+            readonly property bool ahead: window.pagesAhead && !AppState.structurePageEnabled
+            // A finished page stays when opening it starts the untitled project: there was no project to let go.
+            property bool kept: false
+            active: wanted && !window.quitting && (kept || window.pageTurn(structureLoader))
             asynchronous: true
             sourceComponent: Component {
                 StructurePage {
@@ -714,13 +741,23 @@ EaComponents.ApplicationWindow {
 
         roomWidth: window.width
     }
-    // Opening Structure by its tab starts untitled work (edi ADR-0017 §13); then the run log's line for each page opened
-    // (edi ADR-0062).
+    // Opening Structure by its tab starts untitled work (edi ADR-0017 §13), which takes a moment: once the page stands
+    // still, so that it slides in evenly, and not while it is being built, so that it stays. A page left before that
+    // starts none.
+    property bool workWanted: false
+    Timer {
+        interval: 50  // the slide's last step is drawn by then
+        running: window.workWanted && !window.pagesSlide && structureLoader.status !== Loader.Loading
+        onTriggered: {
+            window.workWanted = false;
+            ApplicationInfo.startUntitledOnProjectPage(EaGlobals.Vars.appBarCurrentIndex);
+        }
+    }
+    // The run log's line for each page opened (edi ADR-0062).
     Connections {
         target: EaGlobals.Vars
         function onAppBarCurrentIndexChanged() {
-            // After the click: the started work disables the tab while its page is built.
-            Qt.callLater(() => ApplicationInfo.startUntitledOnProjectPage(EaGlobals.Vars.appBarCurrentIndex));
+            window.workWanted = EaGlobals.Vars.appBarCurrentIndex >= AppState.Page.Structure && Session.project === null;
             RunLog.note(`page: ${["home", "project", "structure", "experiment", "analysis", "report"][EaGlobals.Vars.appBarCurrentIndex] ?? EaGlobals.Vars.appBarCurrentIndex}`);
         }
     }

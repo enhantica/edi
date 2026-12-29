@@ -23,6 +23,7 @@ import stat
 import subprocess
 import sys
 import time
+import warnings
 import zipfile
 from decimal import ROUND_HALF_UP, Decimal
 from fractions import Fraction
@@ -9073,6 +9074,28 @@ def _type_original_draft(actor, text):
     )
 
 
+def _type_original_restart_followup(actor, original_sent_text, text):
+    editor = '(' + _scene_control_expression('assistant.composer') + ').text'
+    before_click = qml(actor, editor)
+    actor.command('click', name='assistant.composer')
+    before_typing = qml(actor, editor)
+    print(f'Composer before replacing text: {before_typing!r}')
+    allowed = ('', original_sent_text)
+    assert before_click in allowed and before_typing in allowed, (
+        'The reopened composer may contain only an empty draft or the one original sent message. '
+        f'Before clicking: {before_click!r}; after clicking: {before_typing!r}; '
+        f'original sent message: {original_sent_text!r}'
+    )
+    if before_click or before_typing:
+        warnings.warn(
+            f'Reopened composer still contains the original sent message: {original_sent_text!r}',
+            stacklevel=2,
+        )
+    actor.command('manual_key', key='select_all')
+    actor.command('manual_text', text=text)
+    return before_click, before_typing
+
+
 def test_explicit_clear_clears_only_captured_draft_and_preserves_account_and_project(
     main_actor, tmp_path
 ):
@@ -16512,8 +16535,7 @@ def test_actual_auto_restart_first_send_keeps_original_thread_history_and_inputs
         auto = _session_wire(restored)
         startup = restored.command('inspect')['ui']
         followup_text = 'Continue the same original task by reading the original attached file.'
-        restored.command('click', name='assistant.composer')
-        restored.command('manual_text', text=followup_text)
+        _type_original_restart_followup(restored, original_task, followup_text)
         assert (
             qml(restored, '(' + _scene_control_expression('assistant.composer') + ').text')
             == followup_text
@@ -16950,8 +16972,7 @@ def test_actual_no_project_auto_restart_first_send_keeps_original_conversation_w
             'substitute project'
         )
         followup_text = 'What was my earlier message in this same ordinary conversation?'
-        restored.command('click', name='assistant.composer')
-        restored.command('manual_text', text=followup_text)
+        _type_original_restart_followup(restored, first_text, followup_text)
         assert (
             qml(restored, '(' + _scene_control_expression('assistant.composer') + ').text')
             == followup_text
@@ -21790,6 +21811,661 @@ def _watch_original_thread_draft_restore(actor):
     return control_expression('e11.thread-draft-restore') + '.events'
 
 
+@contextlib.contextmanager
+def _observed_original_draft_restart(tmp_path, monkeypatch, sources):
+    account_reply = {}
+
+    def prepare_peer(folder, config):
+        account_reply.update(
+            _original_fixture_fifo_reply(
+                folder,
+                'draft-observer',
+                result={
+                    'account': {
+                        'type': 'chatgpt',
+                        'email': 'integration@example.invalid',
+                        'planType': 'plus',
+                    },
+                    'requiresOpenaiAuth': False,
+                },
+            )
+        )
+        config['fixture_account_read_response'] = account_reply
+
+    restored = _start_exact_original_fixture_restart(
+        tmp_path, monkeypatch, sources, [], prepare_peer=prepare_peer
+    )
+    try:
+        events = _watch_original_thread_draft_restore(restored)
+        assert not _session_wire(restored, 'thread/resume'), (
+            'The draft receipt binds before the original thread can resume'
+        )
+        ready = Path(account_reply['ready'])
+        restored.until(lambda _value: ready.is_file())
+        request = json.loads(ready.read_text(encoding='utf-8'))
+        # Only the first account reply is gated. The real resume helper uses
+        # its ordinary replies once the read-only app signal observer is armed.
+        _session_configure(restored, fixture_account_read_response=None)
+        _release_original_usage_reply(
+            restored, account_reply, request['request_id'], method='account/read'
+        )
+        yield restored, events
+    finally:
+        _close_explicit_restart_actor(restored)
+
+
+def _lose_draft_runtime_permanently(actor):
+    refusal = 'The original helper account is unavailable for the rest of this app session.'
+    account_reply = _original_usage_fifo_reply(
+        actor, 'draft-quit-disconnected', error={'code': -32000, 'message': refusal}
+    )
+    _session_configure(actor, fixture_account_read_response=account_reply)
+    fault = actor.command('close_owned_transport_write')['reply']
+    assert fault['original_vm_child'] and fault['public_close_write_channel_invoked'], (
+        'The current owned runtime loses its actual transport before ordinary Quit'
+    )
+    ready = Path(account_reply['ready'])
+    actor.until(lambda row: not row['ui']['connected'] and ready.is_file())
+    request = json.loads(ready.read_text(encoding='utf-8'))
+    _release_original_usage_reply(
+        actor, account_reply, request['request_id'], method='account/read'
+    )
+    trace = actor.trace.with_suffix('.sent.jsonl')
+
+    def offline_after_refusal(row):
+        return (
+            not row['ui']['connected']
+            and row['ui']['state'] != 'connecting'
+            and any(
+                reply.get('id') == request['request_id'] and 'error' in reply
+                for reply in map(json.loads, trace.read_text().splitlines())
+            )
+        )
+
+    actor.until(offline_after_refusal)
+
+
+def _original_draft_provider_events(actor):
+    return [
+        json.loads(line)
+        for line in actor.trace.with_suffix('.sent.jsonl').read_text(encoding='utf-8').splitlines()
+    ]
+
+
+def _click_original_draft_action(actor, name):
+    actor.until(lambda row: _unique_input_control(row, name, fully=True) is not None)
+    actor.command('click', name=name)
+
+
+def _live_original_thread_draft(actor, thread):
+    return _saved_original_thread_draft(actor, actor.last['test_settings']['path'], thread)
+
+
+def _original_draft_user_rows(row, text):
+    return [m for m in row['ui']['messages'] if m['kind'] == 'user' and m['text'] == text]
+
+
+def _original_steer_returned_as_unsent(actor, thread, text, release):
+    assert not _draft_text(actor) and actor.last['ui']['state'] == 'agent_active', (
+        'The first message is acknowledged and its answer is still running before the follow-up'
+    )
+    _type_original_draft(actor, text)
+    _click_original_draft_action(actor, 'assistant.send')
+
+    def steer_accepted(row):
+        requests = _session_wire(actor, 'turn/steer')
+        if len(requests) != 1:
+            return False
+        (request,) = requests
+        turn = request['params']['expectedTurnId']
+        return (
+            not _draft_text(actor)
+            and [m['status'] for m in _original_draft_user_rows(row, text)] == ['completed']
+            and any(
+                notice.get('id') == request['id']
+                and notice.get('result', {}).get('turnId') == turn
+                for notice in _original_draft_provider_events(actor)
+            )
+        )
+
+    accepted = actor.until(steer_accepted)
+    (message,) = _original_draft_user_rows(accepted, text)
+    (steer,) = _session_wire(actor, 'turn/steer')
+    assert (
+        steer['params']['threadId'] == thread
+        and steer['params']['clientUserMessageId'] == message['id']
+        and steer['params']['input'][0]['text'] == text
+        and [entry.get('text') for entry in steer['params']['input']].count(text) == 1
+    ), 'The steering reply acknowledges this exact message in the running conversation'
+
+    # The peer supplies the same unsent notification as the Copilot adapter.
+    # The app still handles the acknowledgement, refusal row and editor return.
+    _session_configure(
+        actor,
+        fixture_usage_notification_generation=1,
+        fixture_usage_notifications=[
+            {
+                'method': 'edi/messages/unsent',
+                'params': {'threadId': thread, 'messageIds': [message['id']]},
+            }
+        ],
+    )
+    release.touch()
+    actor.command('refresh_usage')
+    actor.until(
+        lambda row: (
+            [m['status'] for m in _original_draft_user_rows(row, text)] == ['refused']
+            and row['ui']['state'] == 'idle'
+        )
+    )
+
+
+@pytest.mark.parametrize('ending', ['lost-connection', 'before-acknowledgement'])
+def test_original_draft_quit_preserves_unsent_input(main_actor, tmp_path, monkeypatch, ending):
+    actor = main_actor([[]])
+    _session_configure(
+        actor, session_fixture={'threads': [], 'page_size': 12}, observe_context_continuity=True
+    )
+    if ending == 'before-acknowledgement':
+        _session_configure(actor, fixture_unacked_start_hold=str(actor.folder / 'hold-start-ack'))
+    actor.connect()
+    sent = 'This original message belongs in conversation history once.'
+    _type_original_draft(actor, sent)
+    _click_original_draft_action(actor, 'assistant.send')
+    if ending == 'before-acknowledgement':
+        actor.until(
+            lambda _row: len(_session_state(actor).get('actual_unacked_requests', [])) == 1
+        )
+        (start,) = _session_state(actor)['actual_unacked_requests']
+        assert _session_wire(actor, 'turn/start') == [start] and not any(
+            reply.get('id') == start['id'] for reply in _original_draft_provider_events(actor)
+        ), 'The real Send has reached its provider without an acknowledgement before Quit'
+        expected = sent
+    else:
+        _session_completed(actor, 1)
+        actor.until(lambda _row: not _draft_text(actor))
+        expected = 'This unsent draft stays with its own conversation:  two spaces.'
+        _type_original_draft(actor, expected)
+        _lose_draft_runtime_permanently(actor)
+    thread = _session_state(actor)['inputs'][0]['threadId']
+    assert _draft_text(actor) == expected, 'The outgoing editor still holds its own unsent draft'
+    sources = _quit_after_original_offline_draft_action(actor, 'original-draft-before-quit')
+    with _observed_original_draft_restart(tmp_path, monkeypatch, sources) as (restored, events):
+        stored = _saved_original_thread_draft(restored, sources['settings_source'], thread)
+        restored.until(
+            lambda _row: any(event['thread'] == thread for event in qml(restored, events))
+        )
+        if ending == 'lost-connection':
+            _ordinary_expose_automatically_restored_composer(restored, sent)
+            rows = _original_draft_user_rows(restored.command('inspect'), sent)
+            assert len(rows) == 1, 'The original completed message remains in history once'
+        assert [row['params']['threadId'] for row in _session_wire(restored, 'thread/resume')] == [
+            thread
+        ] and not _session_wire(restored, 'turn/start'), (
+            'Quit and restart resume the same original conversation without replaying the draft'
+        )
+        box = _draft_text(restored)
+        assert stored == box == expected, (
+            'Ordinary Quit saves the exact unsent text for the original conversation. '
+            f'Ending={ending}, saved={stored!r}, reopened={box!r}, expected={expected!r}'
+        )
+
+
+@pytest.mark.parametrize('boundary', ['same-text-edit', 'returned-follow-up'])
+def test_original_connected_acknowledgement_and_return_preserve_the_draft(main_actor, boundary):
+    actor = main_actor([[]])
+    release = actor.folder / 'release-connected-draft-boundary'
+    provider_hold = (
+        {'final_gate': str(release), 'acknowledge_queue_steers': True}
+        if boundary == 'returned-follow-up'
+        else {'fixture_unacked_start_hold': str(release)}
+    )
+    _session_configure(
+        actor,
+        session_fixture={'threads': [], 'page_size': 12},
+        observe_context_continuity=True,
+        **provider_hold,
+    )
+    actor.connect()
+    if _unique_input_control(actor.last, 'home.start') is not None:
+        actor.command('click', name='home.start')
+    sent = 'This is the original message with two  spaces.'
+    follow_up = 'This exact follow-up was returned as unsent.'
+    _type_original_draft(actor, sent)
+    _click_original_draft_action(actor, 'assistant.send')
+    actor.until(lambda _row: len(_session_state(actor)['inputs']) == 1)
+    thread = _session_state(actor)['inputs'][0]['threadId']
+
+    if boundary == 'returned-follow-up':
+        actor.until(lambda row: row['ui']['state'] == 'agent_active' and not _draft_text(actor))
+        _original_steer_returned_as_unsent(actor, thread, follow_up, release)
+        expected = follow_up
+    else:
+        actor.until(
+            lambda _row: len(_session_state(actor).get('actual_unacked_requests', [])) == 1
+        )
+        (start,) = _session_state(actor)['actual_unacked_requests']
+        assert _session_wire(actor, 'turn/start') == [start] and not any(
+            row.get('id') == start['id'] for row in _original_draft_provider_events(actor)
+        ), 'The received Send has no acknowledgement at the start of the user action'
+        actor.command('click', name='assistant.composer')
+        actor.until(
+            lambda _row: actor.command('focused_input')['reply']['name'] == 'assistant.composer'
+        )
+        actor.command('manual_key', key='select_all')
+        qml(actor, control_expression('assistant.composer') + '.cut()')
+        assert not _draft_text(actor), 'Cut empties the actual editor before retyping'
+        _type_original_draft(actor, sent)
+        expected = sent
+        release.touch()
+        actor.command('refresh_usage')
+        actor.until(
+            lambda row: (
+                row['ui']['state'] == 'idle'
+                and [m['status'] for m in _original_draft_user_rows(row, sent)] == ['completed']
+                and any(
+                    reply.get('id') == start['id'] and 'result' in reply
+                    for reply in _original_draft_provider_events(actor)
+                )
+            )
+        )
+    live = _draft_text(actor)
+    saved = _live_original_thread_draft(actor, thread)
+    assert saved == live == expected, (
+        'A connected acknowledgement or return leaves exactly one copy in the box and file. '
+        f'Boundary={boundary}, box={live!r}, saved={saved!r}, expected={expected!r}'
+    )
+
+
+def _watch_original_acknowledged_draft(actor, message_id):
+    receipt = 'e11.acknowledgement-draft-snapshot'
+    settings_path = Path(actor.last['test_settings']['path']).as_uri()
+    settings = (
+        "(function(){const settings=Qt.createQmlObject('import QtCore; Settings {}',window);"
+        'settings.location=Qt.resolvedUrl(' + json.dumps(settings_path) + ');'
+        'const bytes=settings.value("Assistant/Providers/chatgpt/sessions",null);'
+        'settings.destroy();return bytes==null?null:Array.from(new Uint8Array(bytes));})()'
+    )
+    editor = control_expression('assistant.composer')
+    # The row changes when the app presents the acceptance. Read inside its
+    # synchronous dataChanged callback, before the next queued save can run.
+    qml(
+        actor,
+        "(function(){const receipt=Qt.createQmlObject('import QtQml; QtObject {"
+        f'objectName: "{receipt}"; property var sample: null }}\',window);'
+        'const rows=Session.assistant.messages;'
+        'rows.dataChanged.connect(function(first,last){if(receipt.sample!==null)return;'
+        'for(let i=first.row;i<=last.row;i++){if(rows.text(i,"id")==='
+        + json.dumps(message_id)
+        + '&&rows.text(i,"status")==="completed"){'
+        'receipt.sample={box:(' + editor + ').text,settings:' + settings + '};return;}}});'
+        'return true;})()',
+    )
+    return control_expression(receipt) + '.sample'
+
+
+def test_original_acknowledgement_already_saved_the_newer_draft(main_actor):
+    actor = main_actor([[]])
+    release = actor.folder / 'release-start-for-draft-snapshot'
+    _session_configure(
+        actor,
+        session_fixture={'threads': [], 'page_size': 12},
+        observe_context_continuity=True,
+        fixture_unacked_start_hold=str(release),
+    )
+    actor.connect()
+    sent = 'Send this first request and hold its reply.'
+    newer = 'This independently typed draft belongs to a later request.'
+    _type_original_draft(actor, sent)
+    _click_original_draft_action(actor, 'assistant.send')
+    before = actor.until(
+        lambda row: (
+            len(_session_state(actor).get('actual_unacked_requests', [])) == 1
+            and [m['status'] for m in _original_draft_user_rows(row, sent)] == ['pending']
+        )
+    )
+    (message,) = _original_draft_user_rows(before, sent)
+    (start,) = _session_state(actor)['actual_unacked_requests']
+    thread = _session_state(actor)['inputs'][0]['threadId']
+    _type_original_draft(actor, newer)
+    assert not any(
+        event.get('id') == start['id'] for event in _original_draft_provider_events(actor)
+    ), 'The distinct new draft is fully typed before the original Send receives any reply'
+    assert _live_original_thread_draft(actor, thread) != newer, (
+        'The completed typing alone has not already put the new text in the saved draft'
+    )
+
+    sample_expression = _watch_original_acknowledged_draft(actor, message['id'])
+    release.touch()
+    actor.command('refresh_usage')
+    actor.until(lambda _row: qml(actor, sample_expression) is not None)
+    sample = qml(actor, sample_expression)
+    assert _session_wire(actor, 'turn/start') == [start] and any(
+        event.get('id') == start['id'] and 'result' in event
+        for event in _original_draft_provider_events(actor)
+    ), 'The witnessed row belongs to the single genuine acknowledged Send'
+    raw = sample['settings']
+    index = json.loads(bytes(raw)) if raw is not None else {}
+    saved = index.get('threads', {}).get(thread, {}).get('draft')
+    assert saved == sample['box'] == newer, (
+        'The original message completion must already have saved the newer unsent draft. '
+        f'At acknowledgement: box={sample["box"]!r}, saved={saved!r}, expected={newer!r}'
+    )
+
+
+def _persist_original_draft_before_connection_loss(actor, draft):
+    other, thread = _two_genuine_session_threads(actor)
+    _type_original_draft(actor, draft)
+    _select_original_pending_draft_view(actor, other)
+    _select_original_pending_draft_view(actor, thread)
+    assert _draft_text(actor) == _live_original_thread_draft(actor, thread) == draft, (
+        'A real departure and return prove this thread already owns the original persisted draft'
+    )
+    return thread
+
+
+def _quit_after_original_offline_draft_action(actor, label):
+    manifest = _capture_exact_cache_manifest(actor, label)
+    qml(actor, 'window.close()')
+    assert qml(actor, 'visible') is False, 'Ordinary Quit closes the first Main window'
+    return _finish_genuine_restart_sources(actor, manifest)
+
+
+def test_original_offline_clear_retires_draft_owner_before_quit(main_actor, tmp_path, monkeypatch):
+    actor = main_actor([[], []])
+    _session_configure(
+        actor, session_fixture={'threads': [], 'page_size': 12}, observe_context_continuity=True
+    )
+    old_draft = 'Keep this draft in the departed conversation.'
+    new_draft = 'This later edit belongs to the new empty conversation.'
+    old_thread = _persist_original_draft_before_connection_loss(actor, 'Previously saved draft.')
+    _type_original_draft(actor, old_draft)
+    _lose_draft_runtime_permanently(actor)
+    assert not actor.last['ui']['connected'], 'The outgoing account never reconnected before Clear'
+    receipt = 'e11.offline-draft-clear'
+    qml(
+        actor,
+        "(function(){const receipt=Qt.createQmlObject('import QtQml; QtObject {"
+        f'objectName: "{receipt}"; property int count: 0 }}\',window);'
+        'Session.assistant.conversationClearCommitted.connect(function(){receipt.count++;});'
+        'return true;})()',
+    )
+    physical_clear = _unique_input_control(actor.last, 'assistant.clear', fully=True) is not None
+    if physical_clear:
+        _click_original_draft_action(actor, 'assistant.clear')
+    else:
+        # The disconnected toolbar may hide New session. Exercise the original
+        # handler at its public app boundary and record that it was unreachable.
+        qml(actor, 'Session.assistant.clearHistory()')
+    actor.until(lambda row: not row['ui']['messages'] and not row['ui']['connected'])
+    assert qml(actor, control_expression(receipt) + '.count') == 1, (
+        'The original Clear publishes one completed ownership boundary while still disconnected'
+    )
+    assert not _draft_text(actor), 'The real editor clears the departed conversation text'
+    physical_edit = _unique_input_control(actor.last, 'assistant.composer', fully=True) is not None
+    if physical_edit:
+        _type_original_draft(actor, new_draft)
+    else:
+        # Same editor text-change path, even when the offline panel hides it.
+        editor = control_expression('assistant.composer')
+        qml(actor, editor + '.insert(0,' + json.dumps(new_draft) + ')')
+    assert _draft_text(actor) == new_draft and not actor.last['ui']['connected'], (
+        'The replacement text belongs to the post-Clear composer while the provider remains lost'
+    )
+    before_quit = _live_original_thread_draft(actor, old_thread)
+    sources = _quit_after_original_offline_draft_action(actor, 'offline-clear-before-quit')
+    restored = _start_exact_original_fixture_restart(tmp_path, monkeypatch, sources, [])
+    try:
+        stored = _saved_original_thread_draft(restored, sources['settings_source'], old_thread)
+        assert stored == before_quit == old_draft, (
+            'Clear and ordinary Quit preserve the old thread draft without transferring the edit. '
+            f'After Clear={before_quit!r}, after Quit={stored!r}, expected={old_draft!r}, '
+            f'physical Clear={physical_clear}, physical edit={physical_edit}'
+        )
+        restored.connect()
+        _select_original_pending_draft_view(restored, old_thread)
+        assert _draft_text(restored) == old_draft, (
+            'Reopening the genuine prior conversation shows its exact original draft'
+        )
+    finally:
+        _close_explicit_restart_actor(restored)
+
+
+def _original_active_account_id(actor):
+    return qml(actor, 'Session.assistant.accounts.find(row=>row.active && row.listed!==false)?.id')
+
+
+def _original_add_second_draft_account(actor):
+    actor.connect()
+    original = _original_active_account_id(actor)
+    assert original is not None, (
+        'The first signed-in account is listed in the actual Account dialog'
+    )
+    _session_configure(
+        actor,
+        fixture_account_read_reply={
+            'account': {
+                'type': 'chatgpt',
+                'email': 'alternate-draft-owner@example.invalid',
+                'planType': 'plus',
+            },
+            'requiresOpenaiAuth': False,
+        },
+    )
+    _click_original_draft_action(actor, 'assistant.connection')
+    _click_original_draft_action(actor, 'assistant.addAccount')
+    shown = actor.until(
+        lambda row: row['ui']['connected'] or _original_context_disclosure_present(row)
+    )
+    if _original_context_disclosure_present(shown):
+        actor.command('dialog_ok', name='AssistantConnectionDialog')
+    actor.until(lambda row: row['ui']['connected'])
+    second = _original_active_account_id(actor)
+    assert second is not None and second != original, (
+        'A real second sign-in establishes a distinct saved account before the connection is lost'
+    )
+    return original, second
+
+
+def _click_original_offline_account(actor, account_id):
+    _click_original_draft_action(actor, 'assistant.connection')
+    actor.until(
+        lambda row: _unique_input_control(row, 'assistant.closeAccounts', fully=True) is not None
+    )
+    target = 'e11.offline-account-choice'
+    # Account radio buttons share an objectName. Give the observed row a unique
+    # locator for one physical click without changing its action or geometry.
+    receipt = qml(
+        actor,
+        '(function(){const radios=[];for(const x of testAppObjects.snapshot()){'
+        'if(x.objectName!=="assistant.switchAccount" || !x.visible)continue;'
+        'let p=x.parent;while(p && p.objectName!=="assistant.accountRow")p=p.parent;'
+        'if(p && p.account)radios.push({radio:x,id:p.account.id});}'
+        'const match=radios.filter(entry=>entry.id===' + json.dumps(account_id) + ');'
+        'if(match.length===1)match[0].radio.objectName=' + json.dumps(target) + ';'
+        'return {count:match.length,visible:radios.map(entry=>entry.id),'
+        'listed:Session.assistant.accounts.filter(a=>a.listed!==false).map(a=>a.id)};})()',
+    )
+    assert receipt['count'] == 1, (
+        'The initial saved account is selectable in the actual offline Account dialog. '
+        f'Wanted={account_id!r}, receipt={receipt}'
+    )
+    _click_original_draft_action(actor, target)
+    actor.until(
+        lambda row: not row['ui']['connected'] and _original_active_account_id(actor) == account_id
+    )
+    _click_original_draft_action(actor, 'assistant.closeAccounts')
+
+
+def test_original_offline_account_switch_preserves_departed_draft_at_quit(
+    main_actor, tmp_path, monkeypatch
+):
+    actor = main_actor([[], []])
+    _session_configure(
+        actor, session_fixture={'threads': [], 'page_size': 12}, observe_context_continuity=True
+    )
+    original, outgoing = _original_add_second_draft_account(actor)
+    old_draft = 'Keep this draft with the second account that wrote it.'
+    thread = _persist_original_draft_before_connection_loss(actor, 'Previously saved draft.')
+    _type_original_draft(actor, old_draft)
+    assert _original_active_account_id(actor) == outgoing, (
+        'The provider loss begins under the second signed-in account'
+    )
+    _lose_draft_runtime_permanently(actor)
+    _click_original_offline_account(actor, original)
+    assert not actor.last['ui']['connected'] and _original_active_account_id(actor) == original, (
+        'A user can select the saved incoming account without connecting it'
+    )
+    if _unique_input_control(actor.last, 'assistant.composer', fully=True) is not None:
+        _type_original_draft(actor, 'This new draft belongs only to the incoming account.')
+    before_quit = _live_original_thread_draft(actor, thread)
+    sources = _quit_after_original_offline_draft_action(actor, 'offline-account-handoff')
+    restored = _start_exact_original_fixture_restart(tmp_path, monkeypatch, sources, [])
+    try:
+        stored = _saved_original_thread_draft(restored, sources['settings_source'], thread)
+        assert stored == before_quit == old_draft, (
+            f'Selecting a saved account while offline preserves the outgoing account draft. '
+            f'After switch={before_quit!r}, after Quit={stored!r}, expected={old_draft!r}'
+        )
+    finally:
+        _close_explicit_restart_actor(restored)
+
+
+def test_original_offline_project_handoff_preserves_departed_draft_at_quit(
+    main_actor, tmp_path, monkeypatch
+):
+    actor = main_actor([[]])
+    _session_configure(
+        actor, session_fixture={'threads': [], 'page_size': 12}, observe_context_continuity=True
+    )
+    original = copied_estimate_project(tmp_path)
+    successor = tmp_path / 'other-offline-draft-project'
+    shutil.copytree(original, successor)
+    assert actor.command('open', path=str(original))['reply']['opened'], (
+        'A real saved project owns the original conversation before transport loss'
+    )
+    actor.until(lambda row: not row['ui']['project']['calculating'])
+    actor.connect()
+    sent = 'This completed message belongs only to the original project.'
+    _type_original_draft(actor, sent)
+    _click_original_draft_action(actor, 'assistant.send')
+    _session_completed(actor, 1)
+    thread = _session_state(actor)['inputs'][0]['threadId']
+    draft = 'Keep this unsent draft with its original project and conversation.'
+    _type_original_draft(actor, draft)
+    _lose_draft_runtime_permanently(actor)
+    assert _draft_text(actor) == draft and not actor.last['ui']['connected'], (
+        'The outgoing unsent draft still belongs to the original project at the offline handoff'
+    )
+    assert actor.command('open', path=str(successor))['reply']['opened'], (
+        'Ordinary Open accepts the distinct saved project after the provider has stayed lost'
+    )
+    actor.until(
+        lambda row: (
+            row['ui']['project']['path'] == str(successor)
+            and not row['ui']['project']['calculating']
+        )
+    )
+    successor_editor = _unique_input_control(actor.last, 'assistant.composer', fully=True)
+    if successor_editor is not None:
+        assert _draft_text(actor) != draft, (
+            'The replacement project cannot show the outgoing draft in its editor'
+        )
+    before_quit = _live_original_thread_draft(actor, thread)
+    sources = _quit_after_original_offline_draft_action(actor, 'offline-project-handoff')
+    restored = _start_exact_original_fixture_restart(tmp_path, monkeypatch, sources, [])
+    try:
+        stored = _saved_original_thread_draft(restored, sources['settings_source'], thread)
+        assert stored == before_quit == draft, (
+            'Opening another project and quitting preserves the exact outgoing draft. '
+            f'After Open={before_quit!r}, after Quit={stored!r}, expected={draft!r}'
+        )
+    finally:
+        _close_explicit_restart_actor(restored)
+
+
+def _save_original_draft_from_second_program(actor, tmp_path, monkeypatch, thread, first, newer):
+    # The probe isolates its settings per process. Let the second real program
+    # restore the original bytes and save normally, then publish its byte-exact
+    # INI back to the first program's isolated settings path.
+    settings = Path(actor.last['test_settings']['path'])
+    root = tmp_path / 'second-program'
+    root.mkdir()
+    backend_source = root / 'original-provider-state.json'
+    shutil.copyfile(actor.trace.with_suffix('.provider-state.json'), backend_source)
+    snapshot = {
+        'application_name': actor.last['test_settings']['application_name'],
+        'settings_source': str(settings),
+        'cache_manifest': str(_capture_exact_cache_manifest(actor, 'second-program-draft')),
+        'backend_source': str(backend_source),
+        'actual_inputs': _session_state(actor)['inputs'],
+    }
+    with monkeypatch.context() as environment:
+        second = _start_exact_original_fixture_restart(root, environment, snapshot, [])
+        try:
+            second.connect()
+            if _unique_input_control(second.last, 'home.start') is not None:
+                _click_original_draft_action(second, 'home.start')
+            second.until(lambda row: row['ui']['connected'] and _draft_text(second) == first)
+            assert second.process.pid != actor.process.pid and [
+                row['params']['threadId'] for row in _session_wire(second, 'thread/resume')
+            ] == [thread], 'A second real program opens exactly the original draft conversation'
+            _type_original_draft(second, newer)
+            saved = _quit_after_original_offline_draft_action(second, 'connected-save-by-second')
+        finally:
+            if second.process.poll() is None:
+                _close_explicit_restart_actor(second)
+
+    content = Path(saved['settings_source']).read_bytes()
+    replacement = settings.with_name('edi-second-program-save.ini')
+    replacement.write_bytes(content)
+    replacement.replace(settings)
+    assert (
+        settings.read_bytes() == content and _live_original_thread_draft(actor, thread) == newer
+    ), 'The first program reads the exact newer draft from the real second program save'
+
+
+@pytest.mark.parametrize(
+    'second_save', [False, True], ids=['saved-before-loss', 'saved-after-loss']
+)
+def test_original_offline_quit_preserves_the_order_of_drafts_from_two_writers(
+    main_actor, tmp_path, monkeypatch, second_save
+):
+    actor = main_actor([[], []])
+    _session_configure(
+        actor, session_fixture={'threads': [], 'page_size': 12}, observe_context_continuity=True
+    )
+    prior = 'This older draft was already saved before the connection was lost.'
+    local = 'This unsent text belongs to the first program still open.'
+    newer = 'This newer text was saved by the second program after the loss.'
+    thread = _persist_original_draft_before_connection_loss(actor, prior)
+    _type_original_draft(actor, local)
+    _lose_draft_runtime_permanently(actor)
+    assert _live_original_thread_draft(actor, thread) == prior, (
+        'The saved record at the loss contains exactly the earlier independently saved text'
+    )
+    if second_save:
+        _save_original_draft_from_second_program(
+            actor, tmp_path, monkeypatch, thread, prior, newer
+        )
+    assert not actor.last['ui']['connected'] and _draft_text(actor) == local, (
+        'The first program stays disconnected and retains its own nonempty draft until Quit'
+    )
+    sources = _quit_after_original_offline_draft_action(actor, 'first-program-offline-quit')
+    expected = newer + '\n\n' + local if second_save else local
+    with _observed_original_draft_restart(tmp_path, monkeypatch, sources) as (restored, events):
+        stored = _saved_original_thread_draft(restored, sources['settings_source'], thread)
+        restored.until(
+            lambda _row: any(event['thread'] == thread for event in qml(restored, events))
+        )
+        box = _draft_text(restored)
+        assert stored == box == expected, (
+            'Quit replaces a pre-loss draft and preserves a second program save made after loss '
+            'before appending the first program text exactly once. '
+            f'Second save={second_save}, saved={stored!r}, reopened={box!r}, expected={expected!r}'
+        )
+
+
 def test_original_close_restart_keeps_repeated_pending_edits_separate_from_consumed_inputs_and_unapproved_scope(  # noqa: E501, PLR0914, PLR0915
     main_actor, tmp_path, monkeypatch
 ):
@@ -24667,10 +25343,9 @@ def _held_view_arm_send(actor, tmp_path, facts, outcome):
         'Use this newly selected literal file after the same conversation becomes ready.'
     )
     drafts = facts['draft_before_typing']
-    drafts['before_composer_click'] = _draft_text(actor)
-    actor.command('click', name='assistant.composer')
-    drafts['after_click_before_typing'] = _draft_text(actor)
-    actor.command('manual_text', text=facts['text'])
+    drafts['before_composer_click'], drafts['after_click_before_typing'] = (
+        _type_original_restart_followup(actor, facts['original_text'], facts['text'])
+    )
     before = _held_view_retain(actor, facts, 'before')['scene']
     assert before['draft'] == facts['text'] and before['connected'], (
         'One physical composer edit reaches the actually connected restored owner before Send. '

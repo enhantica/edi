@@ -111,6 +111,12 @@ class FitAgreementModel : public RowTableModel {
     void setRecord(const edi::Project& project);
     void clear();
     QList<AgreementColumn> columns() const { return columns_; }
+    struct Shown {
+        QList<Row> rows;
+        QList<AgreementColumn> columns;
+    };
+    Shown shown() const { return {tableRows(), columns_}; }
+    void show(const Shown& shown);
 
    signals:
     void columnsChanged();
@@ -180,7 +186,8 @@ class FitResultListModel : public RowTableModel {
     // after a save or Undo and Redo, its notes and steps stay.
     void setRecord(const edi::Project& project, const QString& sequence_outcome = QString(),
                    const QString& sequence_status = QString(),
-                   std::shared_ptr<const edi::FitSequenceReport> sequence = nullptr);
+                   std::shared_ptr<const edi::FitSequenceReport> sequence = nullptr,
+                   const edi::JudgedWidths* widths = nullptr);
     QList<FitNoteRow> notes() const { return notes_; }
     QString moreNotes() const { return more_notes_; }
     QList<FitStepRow> steps() const { return steps_; }
@@ -188,6 +195,16 @@ class FitResultListModel : public RowTableModel {
     // range, from `analysis/results.csv`.
     void setScan(const ScanSummary& summary);
     void clear();
+    // All the window shows, kept over a run that takes nothing over.
+    struct Shown {
+        QList<Row> rows;
+        FitAgreementModel::Shown agreement;
+        QList<FitNoteRow> notes;
+        QString more_notes;
+        QList<FitStepRow> steps;
+    };
+    Shown shown() const { return {tableRows(), agreement_->shown(), notes_, more_notes_, steps_}; }
+    void show(const Shown& shown);
 
    signals:
     void notesChanged();
@@ -383,6 +400,8 @@ class FitViewModel : public QObject {
     const std::optional<std::set<std::string>>& attempted() const { return attempted_; }
     // What the last adopted fit warned of: values without a physical meaning that it kept.
     const std::vector<edi::FitValueWarning>& valueWarnings() const { return value_warnings_; }
+    // While an adopted fit is presented: what its end said of the peak widths; else null.
+    const edi::JudgedWidths* judgedWidths() const { return judged_widths_.get(); }
     // Follow is on only while a scan runs: off before one, after one and in the single and joint modes.
     bool following() const { return scanning_ && following_; }
     void setFollowing(bool following);
@@ -691,6 +710,14 @@ class FitViewModel : public QObject {
     bool showScanStarted();
     // The run the job has just taken, in the status bar and the results; it ends early once the project is replaced.
     void showRunStarted(bool scan, bool adopting);
+    struct ShownResult {
+        QString iterations, goodness, status, outcome, elapsed;
+        bool scan = false;
+        FitResultListModel::Shown results;
+    };
+    ShownResult shownResult() const;
+    void showResult(const ShownResult& shown);
+    void rememberShown();
     void startImpl(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence);
     void refuse(const QString& why);
     void finishDataWait(edi::FitStatus status, const QString& reason);
@@ -787,8 +814,10 @@ class FitViewModel : public QObject {
         return static_cast<bool>(native_completion_) ||
                (accepted_fit_ && ((candidate_ && assistant_busy_) || stop_rollback_));
     }
-    // The project as an adopted fit left it, accepted only once its presentation completes.
-    std::shared_ptr<const edi::Project> pending_accept_;
+    // An adopted fit is accepted only once its presentation completes.
+    bool pending_accept_ = false;
+    // While an adopted fit is presented: its peak widths, judged as it ended.
+    std::shared_ptr<const edi::JudgedWidths> judged_widths_;
     void dropTrialHistory() noexcept;
     bool presenting_ = false, submitted_single_joint_ = false;
     friend class AssistantViewModel;
@@ -864,6 +893,8 @@ class FitViewModel : public QObject {
     // opened with one).
     void showRecord();
     void showRestoredRecord();
+    // After a stopped fit that took nothing over: the result shown before it was pressed, and nothing without one.
+    void showBeforeRun();
     // The project as the user's Undo or Redo of a fit left it is the accepted one; acceptProject takes it as one even
     // when no fit was accepted before.
     void followHistory();
@@ -956,6 +987,7 @@ class FitViewModel : public QObject {
     double chi_before_ = 0.0;
     std::vector<edi::FitValueWarning> value_warnings_;  // of the last fit adopted, for Messages
     QString unavailable_reason_, iterations_, elapsed_, goodness_of_fit_, status_, outcome_;
+    std::optional<ShownResult> before_run_;  // what the status bar and the results window said before a run
     QString record_note_;
     QString shown_note_;  // record_note_ while `status` ends with it
 };
