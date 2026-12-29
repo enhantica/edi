@@ -1087,7 +1087,7 @@ Item {
             verify(loopStartErrors(broken).includes("per-heading ID boundary"),
                 "An offset from the declared Structure column cannot satisfy the observed boundary");
         }
-        function test_real_overflow_clips_without_ellipsis_data() {
+        function test_real_overflow_keeps_the_number_whole_data() {
             return [
                 {
                     tag: "table-cell",
@@ -1101,7 +1101,7 @@ Item {
                 }
             ];
         }
-        function test_real_overflow_clips_without_ellipsis(data) {
+        function test_real_overflow_keeps_the_number_whole(data) {
             const parent = createTemporaryObject(canvas, surface);
             const input = createTemporaryObject(data.component, parent, {
                 width: data.width,
@@ -1109,7 +1109,6 @@ Item {
             });
             verify(input !== null && waitForPolish(input), "Both actual parameter consumers complete the narrow layout");
             input.focus = false;
-            const isCell = data.tag === "table-cell";
             ink.font = input.fullMetrics.font;
             const widthOf = text => {
                 ink.text = text;
@@ -1129,14 +1128,15 @@ Item {
             tryCompare(input, "text", short, 2000, "The narrow numeric input shows two digits times a power of ten");
             compare(input.font.pixelSize, normalSize, "The narrow numeric input keeps its font size");
             verify(input.contentWidth <= room() + 0.5, "The entire shortened number fits the native input");
-            // Narrower than the shortest form, which is then clipped, never scaled.
-            input.width = Math.ceil(shortWidth * 0.7) + input.leftPadding + input.rightPadding;
+            const one = "2×10⁷";
+            const oneWidth = (widthOf(one) + widthOf(short)) / 2;
+            input.width = oneWidth + input.leftPadding + input.rightPadding;
             verify(waitForPolish(input), "The still narrower number finishes real layout");
-            tryCompare(input, "text", short, 2000, "A number that cannot be shortened further keeps its shortest form");
-            compare(input.font.pixelSize, normalSize, "The clipped number keeps its font size");
-            verify(input.contentWidth > room(), "The shortest form really overflows before the pixel inspection");
-            if (!isCell)
-                compare(input.cursorPosition, 0, "The narrow standalone field retains its leading digit");
+            verify(widthOf(one) <= room() && room() < widthOf(short),
+                   "One complete significant digit and its power fit where the two-digit form cannot");
+            tryCompare(input, "text", one, 2000, "One digit replaces the two-digit form without losing its exponent");
+            compare(input.font.pixelSize, normalSize, "The one-digit number keeps its font size");
+            verify(input.contentWidth <= room() + 0.5, "The one-digit number is wholly inside the native input");
             verify(!String(input.text).includes("…"), "Numeric text does not substitute an ellipsis");
             const ownerWindow = parent.Window.window;
             verify(ownerWindow !== null && ownerWindow === surface.Window.window

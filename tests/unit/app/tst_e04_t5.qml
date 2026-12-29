@@ -205,9 +205,14 @@ TestCase {
                 const exact = Math.abs(value - row.value) < 1e-10;
                 const room = field.width - field.leftPadding - field.rightPadding;
                 fieldMetrics.font = field.font;
-                // ADR-0017 §21: a field keeps the digits that fit. Derive the permitted rounding from
-                // the independent value and font geometry, with at least two significant digits.
-                let expected = Number(row.value.toPrecision(2));
+                // ADR-0017 §21: one digit is allowed only if both complete two-digit forms are too wide.
+                const two = Number(row.value.toPrecision(2));
+                const one = Number(row.value.toPrecision(1));
+                const tokenWidth = (rounded, digits) => Math.min(fieldMetrics.advanceWidth(String(rounded)),
+                    fieldMetrics.advanceWidth(Ui.scientificText(row.value.toExponential(digits - 1))));
+                const twoFits = tokenWidth(two, 2) <= room + 0.01;
+                const oneFits = tokenWidth(one, 1) <= room + 0.01;
+                let expected = !twoFits && oneFits ? one : two;
                 const most = row.decimals === undefined ? 6 :
                     row.decimals + 1 + Math.floor(Math.log10(Math.abs(row.value)));
                 for (let digits = most; digits >= 2; --digits) {
