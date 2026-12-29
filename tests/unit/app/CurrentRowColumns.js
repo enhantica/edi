@@ -1,5 +1,28 @@
 .pragma library
 
+// These controls either have no schema UID or use the UID of an edited value
+// rather than that of the column. Match their stable names, excluding the row.
+const numericHeadings = {
+    "atomSiteAdp.ani11": "atom_site_aniso.adp_11",
+    "atomSiteAdp.ani22": "atom_site_aniso.adp_22",
+    "atomSiteAdp.ani33": "atom_site_aniso.adp_33",
+    "atomSiteAdp.ani12": "atom_site_aniso.adp_12",
+    "atomSiteAdp.ani13": "atom_site_aniso.adp_13",
+    "atomSiteAdp.ani23": "atom_site_aniso.adp_23",
+    "preferredOrientation.indexH": "preferred_orientation.index_h",
+    "preferredOrientation.indexK": "preferred_orientation.index_k",
+    "preferredOrientation.indexL": "preferred_orientation.index_l",
+    // The background input fixture opens a constant-wavelength experiment.
+    "background.position": "data.two_theta",
+    "background.order": "background.order",
+    "parameters.value": "Value",
+    "generated.atom_site.fract_x": "x",
+    "generated.atom_site.fract_y": "y",
+    "generated.atom_site.fract_z": "z",
+    "generated.atom_site.occupancy": "Occ",
+    "generated.atom_site.adp_iso": "Iso/eq"
+};
+
 // Use the visual row's direct children, including Repeater cells and spacer
 // columns. A nested editor's order alone cannot identify its visible column.
 function cells(row) {
@@ -27,27 +50,28 @@ function heading(header) {
 }
 
 function namedError(table, editor, expected) {
-    const headers = cells(table.headerItem);
-    const matches = headers.filter(header => heading(header) === expected);
+    const name = editor.objectName || editor.item?.uid || heading(editor);
+    const matches = cells(table.headerItem).filter(header => heading(header) === expected);
     if (matches.length !== 1)
-        return table.objectName + " needs one visible heading " + expected;
+        return name + " in " + table.objectName + " needs one visible heading " + expected;
     if (!inside(editor, matches[0], table))
-        return editor.objectName + " is not under " + expected;
+        return name + " is not under " + expected;
     return "";
 }
 
 function numericErrors(table, row) {
-    const headers = cells(table.headerItem);
     const errors = [];
-    for (const [index, slot] of cells(row).entries()) {
+    for (const slot of cells(row)) {
         const editor = numericEditor(slot);
         if (!editor)
             continue;
-        const identity = editor.item?.uid || editor.uid;
-        const header = (identity && headers.find(item => item.uid === identity)) || headers[index];
-        if (!header || !inside(editor, header, table))
-            errors.push((editor.objectName || identity || ("numeric column " + index))
-                + " is not under " + (header ? heading(header) : "a visible header cell"));
+        const name = (editor.objectName || "").replace(/\.\d+$/, "");
+        const expected = numericHeadings[name] || editor.item?.uid || editor.uid;
+        const error = expected ? namedError(table, editor, expected) :
+            (editor.objectName || "Unnamed numeric editor") + " in " + table.objectName +
+                " needs a heading identified by its name or UID";
+        if (error)
+            errors.push(error);
     }
     return errors;
 }
