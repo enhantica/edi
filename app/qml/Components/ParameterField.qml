@@ -45,14 +45,17 @@ EaElements.ParamTextField {
     }
     readonly property real cursorSpace: opensPopup ? 0 : mark.cursorWidth
     readonly property real badgeSpace: mark.implicitWidth > 0 ? Math.ceil(mark.implicitWidth) + cursorSpace : 0
-    markSpace: badgeSpace
+    // On a page the mark gives way where the shortest form of the number has no room beside it (NumberText.besideMark).
+    readonly property var fitted: opensPopup && item !== null ? NumberText.besideMark(item, written ? item.fileSavedValue : NumberText.full(item.value), width - leftPadding - unitsSpace - badgeSpace, badgeSpace, fullMetrics) : null
+    readonly property bool marked: fitted === null || fitted.marked
+    markSpace: marked ? badgeSpace : 0
     ValueMark {
         id: mark
         badge: field.valueBadge
         color: field.color
         pixelSize: field.font.pixelSize
         // On a page after the idle text only, never beside the text being edited.
-        visible: (!field.opensPopup || !field.activeFocus) && field.valueBadge.shown
+        visible: (!field.opensPopup || !field.activeFocus) && field.valueBadge.shown && field.marked
         x: mark.textEnd(field) + field.cursorSpace
         y: mark.lineTop(field)
     }
@@ -70,7 +73,7 @@ EaElements.ParamTextField {
     // On a page, as every row of fields shows a value: the popup's text, fewer digits where it does not fit, never a
     // smaller font (NumberText.rowValue; the owner's digits table, 2026-12-10). In the popup the value as the .edi
     // writes it (editText), but a value symmetry fixes as its fraction and a size without broadening as ∞.
-    readonly property string pageValue: item === null ? "" : opensPopup ? NumberText.rowValue(item, written ? item.fileSavedValue : NumberText.full(item.value), room, fullMetrics) : exactValue !== "∞" && (refinable || NumberText.hidesDigits(item, exactValue)) ? editText : exactValue
+    readonly property string pageValue: item === null ? "" : fitted !== null ? fitted.text : exactValue !== "∞" && (refinable || NumberText.hidesDigits(item, exactValue)) ? editText : exactValue
     parameter: item ? {
         "value": pageValue,
         "error": written ? item.fileSu : item.hasUncertainty ? NumberText.error(item.uncertainty, 0, item.value) : "",

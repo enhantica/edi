@@ -109,7 +109,8 @@ built from it was accepted on 2026-11-21.
      values shown; a name, ID or file column from its text, the widest of the model role it declares
      (`DataTable.columnTexts`), read from the model, never from made rows (edi ADR-0105). Columns of one
      kind are equal to the pixel (ADP 11 = 22 = 33 = 12 = 13 = 23). The typical value counts with its sign, its power of
-     ten and the mark after it, in the bold of a free value: a displacement's is -0.00026 or -9.0×10⁻⁵.
+     ten and the mark after it, in the bold of a free value: a displacement's is -0.00026 or -9.0×10⁻⁵. Its columns
+     narrow no further than the shortest whole form, -9×10⁻⁵ without the mark.
      The work to find the widths never grows with the rows (the owner, 2026-12-10: a scan of 44 000 patterns froze the
      window after its load):
      - a number, unit, mark or control column reads no row;
@@ -152,12 +153,14 @@ built from it was accepted on 2026-11-21.
 
    Only the Analysis parameter table (Change, Max, Min, Start, then the unit) and the results of Load online (decision
    2) drop columns, whole ones by their priority; every other table keeps its columns, each number column as wide as its widest value at the table's font
-   size, so a number is shortened only if it must (the owner, 2026-12-12). A table never scrolls sideways, with three
+   size, so a number is shortened only if it must (the owner, 2026-12-12). A table never scrolls sideways, with four
    exceptions: Measured data, where every linked structure adds a column, scrolls sideways once its columns at their
    titles' widths pass the panel, its row numbers kept in view (the owner, 2026-11-30, a measured-data display fix);
    and the single-crystal Reflections table the same way, whose ten columns otherwise cut its last three at a 1280
    pixel window (rule 1 below outranks the fit); and the powder Reflections table on Info, whose size and strain
-   columns pass the panel at the default sidebar width (the owner, 2026-12-12). Both Reflections
+   columns pass the panel at the default sidebar width (the owner, 2026-12-12); and Atomic displacement, once its seven
+   number columns are at their shortest whole form and still pass the panel, as in the smallest window: its row number and
+   atom stay in view (rule 1 below; the owner, 2026-12-29, a number is never cut). Both Reflections
    tables keep the Miller indices in view beside the row numbers. A column even partly under the kept ones is
    not shown and takes no input.
    This replaces ADR-0029's content fitting: its shared header and cell widths and alignments stay.
@@ -167,7 +170,7 @@ built from it was accepted on 2026-11-21.
    (4) where the spare goes; (5) breathing room.
 
    **Never:** a number or header cut or ending in "…"; N1 a fixed label cut; N2 text under a combo arrow or another control;
-   N3 two sibling controls overlapping; N4 a sideways scroll bar in the sidebar (but the three tables above); N5 a vertical
+   N3 two sibling controls overlapping; N4 a sideways scroll bar in the sidebar (but the four tables above); N5 a vertical
    scroll bar with nothing to scroll; N6 a sidebar or column width change after a project is shown; N7 a table growing row by
    row; N8 a cell drawn at another column's x; N9 a unit in bold; N10 a header repeating its group's title.
 
