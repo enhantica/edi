@@ -66,6 +66,13 @@ class LivePreview {
     // `apply` for an Undo that puts an earlier state back: its calculation leaves a background estimate that was due then
     // due, so the state comes back as it was. The next edit's calculation runs it.
     void restore(const Edit& edit, bool* applied, Edit::AppliedResult* result);
+    // `apply` for an edit that more are about to follow, as when the assistant types several values: a request as every
+    // other, whose calculation is not started. The next request that is not held starts one for them all, or resume().
+    void apply_held(const Edit& edit, bool* applied, Edit::AppliedResult* result);
+    // Starts the calculation a held edit is still owed, if any.
+    void resume();
+    // A fit has published the pattern of the state a held edit left: nothing is owed for it any more.
+    void settle_held() noexcept;
     // An edit of a setting no calculation reads (the report's, ADR-0036 §7): runs it on the live project at once and
     // refuses as `apply` does, but is neither noted nor a request, so the publication stays current. The owner
     // publishes what the setting changes; `edited` is not called.

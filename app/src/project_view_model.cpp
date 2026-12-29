@@ -13088,13 +13088,20 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
         const std::uint64_t asked = preview_->newest_request();
         if (!calculated_once_ && !uncalculated_ && !applying_view_)
             uncalculated_ = std::make_unique<edi::Project>(*project_);
+        // The project between two values the assistant sets one after another may be one that cannot be calculated: one
+        // calculation serves them all. What it sets in a shown Auto fit is judged by the next fit, or by the calculation
+        // after the sequence.
+        const bool own = widget_input_executing_ || assistant_edit_ != 0;
+        const bool staged = staged_fit_hold_ && own && !restores;
+        const bool held = staged || (parameter_input && parameter_input->follows);
         if (restores) preview_->restore(change, applied, applied_result);
+        else if (held) preview_->apply_held(change, applied, applied_result);
         else preview_->apply(change, applied, applied_result);
         result.applied = *applied;
         // A change the user made to a project that calculates, data loaded into it included: its calculation decides
         // whether it stays. Opening a project adds no undo step, so a project that cannot be calculated keeps it.
         // A listener of the edit can have closed the project, whose preview is gone then: nothing waits for it.
-        if (result.applied && self && !retired_ && !restoring && !applying_view_ && !scan_projection &&
+        if (result.applied && self && !retired_ && !restoring && !applying_view_ && !scan_projection && !staged &&
             (!calculation_refused_ || edit_calculation_)) {
             // An edit no calculation reads, with none due, has nothing to wait for.
             if ((preview_->newest_request() != asked && calculation_reads(*project_, change.footprint())) || edit_calculation_ ||
@@ -13114,7 +13121,7 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
         // ADR-0040: an experiment in auto background mode re-estimates its points once an edit changed its data or
         // settings, so the calculation the edit starts reads them; a hand edit of a point makes it manual. The edit
         // stands whatever the estimate does; a refusal is reported.
-        if (!restores && edi::background_estimates_due(*project_)) {
+        if (!restores && (staged || !held) && edi::background_estimates_due(*project_)) {
             pending_structural_ = true;
             refreshBackgroundEstimates(applied_result);
             if (!self || retired_) { result.message = applied_warning; return result; }
@@ -13883,6 +13890,8 @@ void ProjectViewModel::endShownFit(bool restored, edi::History::Id cleanup) {
         }
     }
     staged_writes_.clear();
+    if (retired_) return;
+    resumeCalculation();
     if (retired_) return;
     settleHistory();
     markFromHistory();
@@ -16137,6 +16146,7 @@ void ProjectViewModel::publishFit(bool recorded) {
                 error = tr("The fitted model cannot be calculated: %1").arg(error);
         }
     }
+    preview_->settle_held();
     published(edi::PreviewResult{preview_->newest_request(), error.toStdString()});
     if (retired_) return;
     releasing_ = fit_publication_ = false;
@@ -16772,6 +16782,12 @@ void ProjectViewModel::awaitCalculation(EditCalculation next) {
         next.earlier = std::make_shared<EditCalculation>(std::move(*before));
     }
     edit_calculation_ = std::move(next);
+}
+
+void ProjectViewModel::resumeCalculation() {
+    if (retired_ || staged_fit_hold_) return;
+    try { preview_->resume(); }
+    catch (const std::exception& error) { qCWarning(lcApp, "the calculation was not started: %s", error.what()); }
 }
 
 void ProjectViewModel::awaitWithEarlier() {

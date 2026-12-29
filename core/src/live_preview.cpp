@@ -24,6 +24,7 @@ struct LivePreview::State {
     std::uint64_t in_flight = 0;  // the generation being calculated, or 0
     work::Ticket ticket = 0;      // its job
     bool owed = false;            // a calculation of the current state is owed
+    bool held = false;            // the newest request waits for the next one, or for resume()
 
     void trace(work::EventKind kind, std::uint64_t id) const { worker.trace(kind, kChannel, id); }
 
@@ -58,10 +59,10 @@ struct LivePreview::State {
     // `self` by value: the edited hook may delete the LivePreview.
     // The caller's own pointer: the preview can go while the edit runs.
     static void apply(const std::shared_ptr<State>& self, const Edit& edit, bool* applied, Edit::AppliedResult* result,
-                      DueEstimates estimates);
+                      DueEstimates estimates, bool hold = false);
 
     static void start(const std::shared_ptr<State>& self) {
-        if (!self->open || self->in_flight != 0) return;
+        if (!self->open || self->in_flight != 0 || self->held) return;
         const std::uint64_t generation = self->newest;
         auto snapshot = std::make_shared<WorkSnapshot>(snapshot_for_work(self->live));
         snapshot->estimates = self->estimates;
@@ -173,8 +174,12 @@ void LivePreview::restore(const Edit& edit, bool* applied, Edit::AppliedResult* 
     State::apply(std::shared_ptr<State>(state_), edit, applied, result, DueEstimates::Defer);
 }
 
+void LivePreview::apply_held(const Edit& edit, bool* applied, Edit::AppliedResult* result) {
+    State::apply(std::shared_ptr<State>(state_), edit, applied, result, DueEstimates::Run, true);
+}
+
 void LivePreview::State::apply(const std::shared_ptr<State>& self, const Edit& edit, bool* applied,
-                               Edit::AppliedResult* result, DueEstimates estimates) {
+                               Edit::AppliedResult* result, DueEstimates estimates, bool hold) {
     if (applied != nullptr) *applied = false;
     if (result != nullptr) *result = {};
     State& s = *self;  // the edited hook may retire or delete the LivePreview
@@ -200,6 +205,7 @@ void LivePreview::State::apply(const std::shared_ptr<State>& self, const Edit& e
         result->editor_after=s.live.edits_.record();result->editor_after_epoch=result->editor_after->epoch.value();
     }
     ++s.newest;
+    s.held = hold;
     s.estimates = estimates;
     s.trace(work::EventKind::Applied, s.newest);
     if (!s.open) return;
@@ -217,9 +223,19 @@ void LivePreview::recalculate() {
     if (!s.open) return;
     s.trace(work::EventKind::Input, s.newest + 1);
     ++s.newest;
+    s.held = false;
     s.estimates = DueEstimates::Run;
     s.trace(work::EventKind::Applied, s.newest);
     if (s.open) State::request(self);
+}
+
+void LivePreview::resume() {
+    const auto self = state_;
+    if (std::exchange(self->held, false) && self->open) State::request(self);
+}
+
+void LivePreview::settle_held() noexcept {
+    if (std::exchange(state_->held, false)) state_->owed = false;
 }
 
 bool LivePreview::busy() const noexcept { return state_->in_flight != 0 || state_->owed; }
