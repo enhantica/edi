@@ -12356,8 +12356,14 @@ private slots:
     // A web-linked series on a machine whose cache holds nothing of it, not even its block table, is read in blocks by
     // HTTP range (ADR-0130 §5) with the table the project saved: opening and Download fetch only ranges of the file,
     // every one answered 206, never the whole file, which this host refuses, and no table from the host. The
-    // template's pattern is then in the project.
+    // template's pattern is then in the project and in an already open report.
+    void webSeriesIsReadByRange_data() {
+        QTest::addColumn<bool>("reportOpen");
+        QTest::newRow("fit-then-download") << false;
+        QTest::newRow("download-with-report-open") << true;
+    }
     void webSeriesIsReadByRange() {
+        QFETCH(bool, reportOpen);
         QTemporaryDir cache;
         QTemporaryDir root;
         QVERIFY(cache.isValid() && root.isValid());
@@ -12394,6 +12400,33 @@ private slots:
         project = session.project();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         QVERIFY(project->needsCollectionData());
+        const auto cached_whole = [&cache] {
+            QDirIterator whole(cache.path(), {QStringLiteral("series.h5")}, QDir::Files, QDirIterator::Subdirectories);
+            return whole.hasNext() ? bytes(whole.next()) : QByteArray();
+        };
+        if (reportOpen) {
+            ReportViewModel* report = project->report();
+            const auto measuredPoints = [report] {
+                std::size_t points = 0;
+                for (const auto& experiment : report->reportModel().experiments)
+                    for (const auto& curve : experiment.pattern.presentation.series)
+                        if (curve.kind == edi::SeriesKind::Measured) points += curve.points.size();
+                return points;
+            };
+            report->setActive(true);
+            QTRY_VERIFY2_WITH_TIMEOUT(report->complete(),
+                                      "The open report settles while the source is still remote", 15000);
+            QVERIFY2(measuredPoints() == 0, "The report has no measured points before the download");
+            const auto revision = project->revision();
+            project->downloadCollectionData();
+            QTRY_COMPARE_WITH_TIMEOUT(cached_whole(), bytes(series), 15000);
+            // The authored fixture has 2,000 measured points per dataset (online_links/build_nexus.py).
+            QTRY_VERIFY2_WITH_TIMEOUT(report->complete() && measuredPoints() == 2000,
+                                      "Download makes the already open report show the series template's measured grid",
+                                      30000);
+            QVERIFY2(project->revision() == revision, "The report refreshed without an edit to the project");
+            return;
+        }
         // What a fit asks for: the template, read in blocks.
         bool fetched = false;
         QString fetch_error;
@@ -12409,10 +12442,6 @@ private slots:
             QVERIFY2(request.startsWith(QStringLiteral("GET /series.h5 HTTP/1.1 bytes=")), qPrintable(request));
         const edi::BraggPdExperiment* read = edi::hdf5_series_experiment(project->project());
         QVERIFY(read && edi::holds_measured_data(*read));
-        auto cached_whole = [&cache] {
-            QDirIterator whole(cache.path(), {QStringLiteral("series.h5")}, QDir::Files, QDirIterator::Subdirectories);
-            return whole.hasNext() ? bytes(whole.next()) : QByteArray();
-        };
         QVERIFY(cached_whole().isEmpty());
 
         // Only part of the file is here, so a save that copies it in refuses and says to download it.
