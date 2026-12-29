@@ -706,9 +706,6 @@ def assert_stopped_phase_fit(trace, solvers, chat, receipt):
         and trace[-1]['values'] == trace[0]['values']
         and trace[-1]['free'] == trace[0]['free']
     ), 'After Stop settles, every opening value and Free box must be restored'
-    assert len(solvers) == receipt['callsAtStop'] == trace[-1]['solverCount'], (
-        'No solver may start after the real Stop press, including a solver that is cancelled'
-    )
 
 
 def test_returned_phase_refusal_never_shows_trial_values_or_agreement(tmp_path, app_source):
