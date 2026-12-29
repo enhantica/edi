@@ -18032,12 +18032,43 @@ issue = "504"
 # Timing run 4 reached these first; grouped by cause and filed as edi issues on 2026-12-18.
 
 [[test]]
-nodeid = "tests/system/py/test_current_row_input.py::test_every_production_table_has_a_real_input_case"
+nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[assistant.choice.efforts-cells-dark]"
 platforms = ["Linux"]
 owner = "slot A"
-reason = "The Assistant model, effort and session tables still need real input cases."
+reason = "Updating the provider temporarily closes the model and effort chooser after a successful selection."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:91"
+error = "AssertionError tests/system/py/test_current_row_input.py:213"
+message_contains = "The model and reasoning effort chooser stays open after applying a choice"
+issue = "505"
+
+[[test]]
+nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[assistant.choice.efforts-cells-light]"
+platforms = ["Linux"]
+owner = "slot A"
+reason = "Updating the provider temporarily closes the model and effort chooser after a successful selection."
+expires = 2027-01-15
+error = "AssertionError tests/system/py/test_current_row_input.py:213"
+message_contains = "The model and reasoning effort chooser stays open after applying a choice"
+issue = "505"
+
+[[test]]
+nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[assistant.choice.models-cells-dark]"
+platforms = ["Linux"]
+owner = "slot A"
+reason = "Updating the provider temporarily closes the model and effort chooser after a successful selection."
+expires = 2027-01-15
+error = "AssertionError tests/system/py/test_current_row_input.py:213"
+message_contains = "The model and reasoning effort chooser stays open after applying a choice"
+issue = "505"
+
+[[test]]
+nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[assistant.choice.models-cells-light]"
+platforms = ["Linux"]
+owner = "slot A"
+reason = "Updating the provider temporarily closes the model and effort chooser after a successful selection."
+expires = 2027-01-15
+error = "AssertionError tests/system/py/test_current_row_input.py:213"
+message_contains = "The model and reasoning effort chooser stays open after applying a choice"
 issue = "505"
 
 [[test]]

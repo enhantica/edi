@@ -5,6 +5,7 @@ import os
 import re
 import signal
 import subprocess
+import sys
 from collections import Counter
 from pathlib import Path
 
@@ -53,6 +54,9 @@ ADDITIONAL_CASES = {
     for theme in ('light', 'dark')
 }
 DIRECT_CASES = [row for row in ADDITIONAL if 'qtCase' in row]
+ASSISTANT_TABLES = {row['table'] for row in ADDITIONAL if row.get('offlineAssistant')}
+ASSISTANT_ACTOR = ROOT / 'tests/fixtures/current_row_input/tst_assistant_rows.qml'
+NATIVE_ACTORS = ROOT / 'tests/unit/app'
 CASES += sorted(ADDITIONAL_CASES)
 
 
@@ -95,16 +99,22 @@ def test_every_production_table_has_a_real_input_case():
 
 
 def input_suite(case):
+    if case.partition('-')[0] in ASSISTANT_TABLES:
+        return 'AssistantRows', ASSISTANT_ACTOR
     if case.startswith('window.'):
-        return 'CurrentRowWindow', 'tst_current_row_window.qml'
+        return 'CurrentRowWindow', NATIVE_ACTORS / 'tst_current_row_window.qml'
     if case in ADDITIONAL_CASES:
-        return 'CurrentRowCatalogue', 'tst_current_row_catalogue.qml'
-    return 'CurrentRowInput', 'tst_current_row_input.qml'
+        return 'CurrentRowCatalogue', NATIVE_ACTORS / 'tst_current_row_catalogue.qml'
+    return 'CurrentRowInput', NATIVE_ACTORS / 'tst_current_row_input.qml'
+
+
+def input_case_identity(case):
+    suite, _ = input_suite(case)
+    return r'(?:edi_app::)?' + re.escape(suite + '::test_input(' + case + ')')
 
 
 def receipt(output, case):
-    suite, _ = input_suite(case)
-    identity = r'(?:edi_app::)?' + re.escape(suite + '::test_input(' + case + ')')
+    identity = input_case_identity(case)
     passed = re.findall(r'^PASS\s*:\s*' + identity + r'\s*$', output, re.MULTILINE)
     failed = re.findall(r'^(?:FAIL!|SKIP|QFATAL)\s*:\s*' + identity, output, re.MULTILINE)
     return len(passed) == 1 and not failed
@@ -121,8 +131,35 @@ def test_input_receipt_refuses_missing_duplicate_and_failed_rows():
     )
 
 
+def assistant_environment(folder):
+    home = folder / 'home'
+    home.mkdir()
+    peer = folder / 'codex'
+    support = ROOT / 'tests/integration/py/assistant_ui_probe/codex_peer.py'
+    peer.write_text(f'#!{sys.executable}\n' + support.read_text())
+    peer.chmod(0o700)
+    config = folder / 'peer.json'
+    inputs = json.loads((ASSISTANT_ACTOR.parent / 'assistant_peer.json').read_text())
+    inputs['trace'] = str(folder / 'wire.jsonl')
+    config.write_text(json.dumps(inputs))
+    return {
+        **os.environ,
+        'HOME': str(home),
+        'CFFIXED_USER_HOME': str(home),
+        'EDI_TEST_ASSISTANT_ISOLATED_HOME': str(home),
+        'XDG_CACHE_HOME': str(home / '.cache'),
+        'XDG_CONFIG_HOME': str(home / '.config'),
+        'XDG_DATA_HOME': str(home / '.local/share'),
+        'XDG_STATE_HOME': str(home / '.local/state'),
+        'EDI_CODEX_DEVELOPMENT_EXECUTABLE': str(peer),
+        'EDI_TEST_CODEX_PEER_INPUT': str(config),
+        'QT_QPA_PLATFORM': os.environ.get('QT_QPA_PLATFORM', 'offscreen'),
+        'QT_QUICK_BACKEND': os.environ.get('QT_QUICK_BACKEND', 'software'),
+    }
+
+
 @pytest.fixture(scope='module')
-def input_output(request):
+def input_output(request, tmp_path_factory):
     runner = Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))
     groups = {}
     for item in request.session.items:
@@ -132,19 +169,24 @@ def input_output(request):
     receipts = {}
     for (table, theme), cases in groups.items():
         suite, qml = input_suite(cases[0])
+        prefix = [environment_bash(), str(ROOT / 'tests/fixtures/scan_views/run.sh')]
+        env = None
+        if qml == ASSISTANT_ACTOR:
+            prefix = []
+            env = assistant_environment(tmp_path_factory.mktemp('assistant-rows'))
         process = subprocess.Popen(
             [
-                environment_bash(),
-                str(ROOT / 'tests/fixtures/scan_views/run.sh'),
+                *prefix,
                 str(runner),
                 '-input',
-                str(ROOT / 'tests/unit/app' / qml),
+                str(qml),
                 '-o',
                 '-,txt',
                 *[suite + '::test_input:' + case for case in cases],
             ],
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
+            env=env,
             text=True,
             start_new_session=True,
         )
@@ -170,13 +212,23 @@ def test_each_table_uses_one_current_row_for_real_input(input_output, case):
     )
     assert receipt(output, case), (
         'Real pointer and keyboard input must follow the current-row, marker and editing '
-        'policy of each table: ' + case
+        'policy of each table: '
+        + case
+        + '\n'
+        + '\n'.join(
+            re.findall(
+                r'^(?:FAIL!|SKIP|QFATAL)\s*:\s*' + input_case_identity(case) + r'[^\n]*',
+                output,
+                re.MULTILINE,
+            )
+        )
     )
 
 
 def input_batch(case):
     table = case.partition('-')[0]
     # The Scattering lengths fixture opens a saved project and waits for the real sidebar.
-    # Run each theme within the existing per-process timeout.
-    theme = case.rpartition('-')[2] if table == 'scatteringLengths.list' else ''
+    # Each Assistant theme also needs its own fresh account and choice preferences.
+    separate = table == 'scatteringLengths.list' or table in ASSISTANT_TABLES
+    theme = case.rpartition('-')[2] if separate else ''
     return table, theme
