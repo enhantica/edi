@@ -690,6 +690,103 @@ private slots:
         QCOMPARE(project->takeRefusedFile({}), QString());
     }
 
+    // A number ends before its mark and inside its cell: whole at the sidebar's width, with fewer digits in a narrower
+    // one, and never cut. A cut 7.0×10⁻⁵ read 7.0×10⁻.
+    void numbersEndBeforeTheirMarks_data() {
+        QTest::addColumn<QString>("tied");
+        QTest::addColumn<double>("value");
+        QTest::addColumn<bool>("free");
+        QTest::addColumn<bool>("dark");
+        for (const bool dark : {false, true})
+            for (const bool free : {false, true}) {
+                const QByteArray how = QByteArray(free ? ", free" : "") + (dark ? ", dark" : "");
+                QTest::newRow("a power of ten" + how) << "0.000070(12)" << 0.00007 << free << dark;
+                QTest::newRow("a negative one" + how) << "-0.00009" << -0.00009 << free << dark;
+            }
+    }
+    void numbersEndBeforeTheirMarks() {
+        QFETCH(const QString, tied);
+        QFETCH(const double, value);
+        QFETCH(const bool, free);
+        QFETCH(const bool, dark);
+        QTemporaryDir root;
+        const QString folder = root.filePath(QStringLiteral("project"));
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project", folder.toStdString(),
+                              std::filesystem::copy_options::recursive);
+        QFile file(folder + QStringLiteral("/structures/y2o3.edi"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QString text = QString::fromUtf8(file.readAll());
+        file.close();
+        // On Y2's threefold axis 22 and 33 follow 11, and 13 and 23 follow 12: tied values, each with its mark.
+        text.replace(QStringLiteral("Y2 0.00111() 0.00111 0.00111 0() 0 0"),
+                     QStringLiteral("Y2 0.00111 0.00111 0.00111 %1 %1 %1").arg(tied));
+        text.replace(QStringLiteral("O1 0.00111() 0.00111() 0.00111() 0() 0() 0()"),
+                     QStringLiteral("O1 0.00111 0.00111 0.00111 -0.00026 -0.00017 -0.00026"));
+        QVERIFY(text.contains(QStringLiteral("-0.00017")) && text.contains(tied));
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate) && file.write(text.toUtf8()) > 0);
+        file.close();
+
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(folder)), qPrintable(session->lastError()));
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick.Controls\nimport EasyApplication.Gui.Style as EaStyle\nimport edi.app\n"
+                          "ApplicationWindow { property bool dark\n"
+                          "onDarkChanged: EaStyle.Colors.theme = dark ? EaStyle.Colors.DarkTheme : EaStyle.Colors.LightTheme\n"
+                          "readonly property real sideBar: AppSizes.sideBarDefaultFull - EaStyle.Sizes.sideBarWidth\n"
+                          "width: 1000; height: 400; visible: true; color: EaStyle.Colors.contentBackground\n"
+                          "AtomSiteAdpGroup { structure: Session.project.currentStructure } }", QUrl());
+        QScopedPointer<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(holder.data());
+        QVERIFY(window);
+        QTRY_VERIFY(item_named(window, QStringLiteral("atomSiteAdp.ani23.2")) != nullptr);
+        auto* table = item_named(window, QStringLiteral("atomSiteAdps.list"));
+        QVERIFY(table);
+        window->setProperty("dark", dark);
+        const auto light = qScopeGuard([window] { window->setProperty("dark", false); });
+        const auto cell = [&](const QString& name, int row) {
+            return item_named(window, QStringLiteral("atomSiteAdp.%1.%2").arg(name).arg(row));
+        };
+        // What a reader takes from the text, 7.0×10⁻⁵ as 7.0e-5.
+        const auto read = [&](const QString& name, int row) {
+            QString text = cell(name, row)->property("text").toString().replace(QString::fromUtf8("×10⁻"), "e-");
+            for (int digit = 0; digit < 10; ++digit) text.replace(QString::fromUtf8("⁰¹²³⁴⁵⁶⁷⁸⁹").at(digit), QString::number(digit));
+            return text.toDouble();
+        };
+        const QStringList names{"ani11", "ani22", "ani33", "ani12", "ani13", "ani23"};
+        for (int row = 0; free && row < 3; ++row)
+            for (const QString& name : names)
+                if (auto* item = cell(name, row)->property("item").value<ParameterItem*>(); item && item->isFittable()) item->setFree(true);
+        const qreal whole = table->width() + window->property("sideBar").toReal();
+        for (const qreal width : {whole, whole - 60, whole - 100, whole - 130}) {
+            table->setWidth(width);
+            QTest::qWait(300);
+            int marks = 0;
+            for (int row = 0; row < 3; ++row)
+                for (const QString& name : names) {
+                    auto* const at = cell(name, row);
+                    const QString text = at->property("text").toString();
+                    // The room ends where the mark begins. The ink of a raised 4 passes its own width by a pixel.
+                    const qreal room = at->width() - at->property("leftPadding").toReal() - at->property("rightPadding").toReal();
+                    QVERIFY2(at->property("contentWidth").toReal() <= room + 1,
+                             qPrintable(QStringLiteral("%1 %2 at %3: %4 in %5").arg(name).arg(row).arg(width).arg(text).arg(room)));
+                    marks += at->property("markWidth").toReal() > 0 ? 1 : 0;
+                }
+            QVERIFY(marks >= 6);
+            if (width < whole) continue;
+            QCOMPARE(read("ani11", 1), 0.00111);
+            QCOMPARE(read("ani22", 1), 0.00111);
+            QVERIFY(cell("ani22", 1)->property("markWidth").toReal() > 0);
+            for (const char* const name : {"ani12", "ani13", "ani23"}) QCOMPARE(read(name, 1), value);
+            QVERIFY(cell("ani23", 1)->property("markWidth").toReal() > 0);
+            QCOMPARE(read("ani12", 2), -0.00026);
+            QCOMPARE(read("ani13", 2), -0.00017);
+        }
+    }
+
     // Removing an atom an alias names leaves relations that cannot hold: the edit says so in one popup (a refusal
     // carrying no file), and the moment table, read from a binding, shows undetermined s.u. instead of ending the app.
     void brokenRelationsArePoppedUpNotFatal() {

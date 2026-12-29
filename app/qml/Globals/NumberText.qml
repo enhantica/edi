@@ -89,11 +89,11 @@ QtObject {
 
     // A parameter's value in a row of fields or a table cell while it is not edited, by the owner's digits table
     // (2026-12-10 23:41; every table, 2026-12-16): the popup's text (`popup`) where it fits `room` at the cell's own
-    // font, else fewer significant digits, never fewer than two and never a digit before the decimal point dropped (563
-    // stays 563); a power of ten only where the plain form does not fit. The font never shrinks: the rows wrap before
+    // font, else fewer significant digits, one only where two would be cut, and never a digit before the decimal point
+    // dropped (563 stays 563); a power of ten only where the plain form does not fit. The font never shrinks: the rows wrap before
     // that (AppSizes.fieldColumns), and a table cell clips what cannot be shortened, the hover text keeping every digit.
     // `item` is the parameter the text stands for, or the number itself; a unit sign after the digits (°, %) stays. A
-    // number written with a power of ten (1.2345×10⁻⁶) loses digits in that form, down to two. A value with its
+    // number written with a power of ten (1.2345×10⁻⁶) loses digits in that form, at last down to one. A value with its
     // uncertainty in brackets first loses the brackets, its own digits being those the uncertainty leaves it.
     function rowValue(item, popup, room, metrics) {
         const value = item === null ? NaN : typeof item === "number" ? item : Number(item.value);
@@ -133,12 +133,19 @@ QtObject {
         }
         // Then two significant digits times a power of ten, the one scientific form a cell shows.
         const powered = poweredDigits(value, 2);
+        if ((written || most > 2) && fits(powered))
+            return powered;
+        // One digit where two would be cut: a number without its last characters is another number.
+        const single = poweredDigits(value, 1);
+        const rounded = Math.abs(value) < 1 ? plainDigits(value, 1) : single;
+        if (written && fits(rounded))
+            return rounded;
+        if (fits(single))
+            return single;
         // A power of ten written with one or two digits has no shorter form: it stays as written, never with a digit
         // its rule did not give (9×10⁻⁹ is not 9.0×10⁻⁹).
         if (!written)
             return most > 2 ? powered : popup;
-        if (fits(powered))
-            return powered;
         // A small number written as zeros (0.000) has no significant digit to round to.
         const plain = least > 0 ? plainDigits(value, least) : popup;
         if (renderedWidth(powered, metrics) < renderedWidth(plain, metrics))

@@ -7923,6 +7923,11 @@ void ApplicationInfo::tableCombineWidths() const {
             // widest, left-aligned with a full margin on both sides.
             const QString kindSample = kind == QLatin1String("number") ? QStringLiteral("-00000.00") : tableTypeSample(kind);
             double sample = projectInvoke(f, "metrics", "advanceWidth", {QJSValue(kindSample)}).toNumber();
+            // A displacement also in the bold of a free value, and as a beta tensor's small one: with a sign and two
+            // digits, plain or times a power of ten.
+            if (kind == QLatin1String("displacement"))
+                for (const QString& small : {QStringLiteral("-0.00000"), QStringLiteral("-0.0×10⁻⁰")})
+                    sample = std::max(sample, projectInvoke(f, "boldMetrics", "advanceWidth", {QJSValue(small)}).toNumber());
             // A column with its own longest text (columnSamples) holds it, and leaves the others at their kind's width.
             const auto longest = textIndex(f, samples, QJSValue(QString::number(index)));
             const bool own = longest.isString() && !longest.toString().isEmpty();
@@ -7999,9 +8004,8 @@ QString tableTypeSample(const QString& type) {
     if (type == QLatin1String("bracketed")) return QStringLiteral("-0.0000000(00)");
     // A unit, the longest written being the time-of-flight μs/Å².
     if (type == QLatin1String("unit")) return QStringLiteral("\u03bcs/\u00c5\u00b2");
-    // A displacement parameter: six characters, the widest it shows (a U of 0.0045, a B of 1.012; the owner, 2026-11-23);
-    // a longer one is fitted (fewer digits,
-    // then ×10ⁿ) and a smaller beta shows in smaller text.
+    // A displacement parameter: six characters (a U of 0.0045, a B of 1.012; the owner, 2026-11-23). Its column holds a
+    // small beta besides (tableCombineWidths).
     if (type == QLatin1String("displacement")) return QStringLiteral("0.0000");
     // A fit's change of a value: a signed percentage and its arrow.
     if (type == QLatin1String("change")) return QStringLiteral("999.9%\u2191");

@@ -108,7 +108,8 @@ built from it was accepted on 2026-11-21.
    - **T5** A column's width comes from its kind and parameter type, the full typical value reserved, never from the
      values shown; a name, ID or file column from its text, the widest of the model role it declares
      (`DataTable.columnTexts`), read from the model, never from made rows (edi ADR-0105). Columns of one
-     kind are equal to the pixel (ADP 11 = 22 = 33 = 12 = 13 = 23).
+     kind are equal to the pixel (ADP 11 = 22 = 33 = 12 = 13 = 23). The typical value counts with its sign, its power of
+     ten and the mark after it, in the bold of a free value: a displacement's is -0.00026 or -9.0×10⁻⁵.
      The work to find the widths never grows with the rows (the owner, 2026-12-10: a scan of 44 000 patterns froze the
      window after its load):
      - a number, unit, mark or control column reads no row;
@@ -139,7 +140,7 @@ built from it was accepted on 2026-11-21.
      nothing around it opens, closes or resizes.
    - **T8** Numbers show at most six significant digits, never in a smaller font. Where a column is short of the room its
      kind reserves (T5), a value in brackets first shows without its s.u., then a number shows fewer digits, then two
-     digits times a power of ten, in a table as in a row of fields; a click shows all, or hovering where
+     digits times a power of ten, then one digit, in a table as in a row of fields; a click shows all, or hovering where
      there is none to click
      ([ADR-0017](0017-app-gui-design.md) §21).
    - **T9** Headers show their whole text, start with a capital letter and align as their content (numbers right, text
