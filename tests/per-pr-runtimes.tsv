@@ -247280,6 +247280,7 @@ UNMEASURED:awaiting-source-qualified-build	tests/system/app/test_shown_fit_histo
 UNMEASURED:awaiting-source-qualified-build	tests/system/app/test_shown_fit_history.py::test_kept_shown_fit_is_one_reversible_edit[long-clean]
 UNMEASURED:awaiting-source-qualified-build	tests/system/app/test_shown_fit_history.py::test_kept_shown_fit_is_one_reversible_edit[long-modified]
 UNMEASURED:awaiting-candidate-run	tests/system/app/test_shown_fit_title_save.py::test_save_takes_the_typed_title_and_none_of_the_shown_fit
+UNMEASURED:not-completed-in-this-run	tests/system/app/test_shown_phase_fit.py::test_finished_scale_fit_keeps_its_rows_when_stop_interrupts_scale_edits
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_shown_phase_fit.py::test_held_scales_and_background_leave_the_selected_phase_project_fit_available
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_shown_phase_fit.py::test_joint_phase_fit_has_one_click_text_and_report_row_per_solver_attempt
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_shown_phase_fit.py::test_one_enabled_phase_needs_no_phase_screen[magnetic-only]
@@ -247292,6 +247293,8 @@ UNMEASURED:not-completed-in-this-run	tests/system/app/test_shown_phase_fit.py::t
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_shown_phase_fit.py::test_phase_interruption_cannot_publish_or_move_its_result[open-worker]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_shown_phase_fit.py::test_phase_interruption_cannot_publish_or_move_its_result[stop-published]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_shown_phase_fit.py::test_phase_interruption_cannot_publish_or_move_its_result[stop-worker]
+UNMEASURED:not-completed-in-this-run	tests/system/app/test_shown_phase_fit.py::test_returned_phase_refusal_never_shows_trial_values_or_agreement
+UNMEASURED:not-completed-in-this-run	tests/system/app/test_shown_phase_fit.py::test_terminal_scale_refusal_undo_restores_the_actual_click
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_press_hits.py::test_shown_press[context-cover]
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_press_hits.py::test_shown_press[context-decoration]
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_press_hits.py::test_shown_press[navigate-cover]
