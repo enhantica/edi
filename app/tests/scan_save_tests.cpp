@@ -7536,6 +7536,114 @@ private slots:
         QTest::keyClick(window, Qt::Key_Space);
         QTRY_VERIFY(apply->isEnabled());
         QTRY_VERIFY(icon->property("color").value<QColor>() != unchanged);
+    // The relation of an import is written in its shortest form, and gives every parameter its value and its factor.
+    void importedRelationsAreShort() {
+        struct Case { double follower, leader, factor; const char* text; };
+        const std::vector<Case> cases{
+            {1.2171, 1.2171, 1., "a_1 = a_0"},
+            {-0.3, 0.3, -1., "a_1 = -a_0"},
+            {0.6, 0.3, 2., "a_1 = 2 * a_0"},
+            {0.3, 0.1, 3., "a_1 = 3 * a_0"},  // 3 * 0.1 is not 0.3 in the last digit of a double
+            {0.95, 0.05, -1., "a_1 = 1 - a_0"},
+            {0.58, 0.24, 2., "a_1 = 2 * a_0 + 0.1"},
+            {0.1, 0.25, 1., "a_1 = a_0 - 0.15"},
+            {0.5, 0.1, 1. / 3., "a_1 = 0.5 + 0.3333333333333333 * (a_0 - 0.1)"},
+            {0.25, 0., 0.5, "a_1 = 0.5 * a_0 + 0.25"},
+            {0.1418400433, 0.14184, 1., "a_1 = a_0 + 4.33e-08"},
+            {0., 0., 1., "a_1 = a_0"},
+        };
+        for (const Case& one : cases) {
+            edi::Project project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project",
+                                                     edi::WarningSink([](const std::string&) {}));
+            project.aliases.clear();
+            project.constraints.clear();
+            edi::Parameter* leader = nullptr;
+            edi::Parameter* follower = nullptr;
+            for (const edi::NamedSlot& slot : edi::named_slots(project)) {
+                if (slot.unique_name.ends_with(".background.1.intensity")) leader = slot.parameter;
+                if (slot.unique_name.ends_with(".background.2.intensity")) follower = slot.parameter;
+            }
+            QVERIFY(leader != nullptr && follower != nullptr);
+            leader->value = one.leader;
+            follower->value = one.follower;
+            edi::detail::add_shared_shift_relations(project, {{"a", {{leader, 1., "a"}, {follower, one.factor, "b"}}}},
+                                                    [](const std::string& path) { throw std::invalid_argument(path); });
+            QCOMPARE(project.constraints.size(), std::size_t(1));
+            QCOMPARE(QString::fromStdString(project.constraints[0]->expression.value()), QString::fromLatin1(one.text));
+            QVERIFY(edi::apply_relations(project));
+            QVERIFY(std::abs(follower->value.get() - one.follower) <= std::nextafter(std::abs(one.follower), 1e9) - std::abs(one.follower));
+            leader->value = one.leader + 0.125;
+            QVERIFY(edi::apply_relations(project));
+            QVERIFY(std::abs(follower->value.get() - one.follower - one.factor * 0.125) <= 1e-15);
+        }
+        QCOMPARE(edi::detail::relation_number(100000.), std::string("100000"));
+        QCOMPARE(edi::detail::relation_number(-3774.98), std::string("-3774.98"));
+        QCOMPARE(edi::detail::relation_number(1.5e-9), std::string("1.5e-09"));
+    }
+    // A short form stands only where its text gives the start within one unit in the last place, and it reads back the same.
+    void importedRelationsKeepTheStartToTheLastPlace() {
+        const auto stepped = [](double value, int steps) {
+            for (; steps != 0; steps += steps > 0 ? -1 : 1) value = std::nextafter(value, steps > 0 ? 1e300 : -1e300);
+            return value;
+        };
+        struct Case { double follower, first, first_factor, second, second_factor; const char* text; };
+        const std::vector<Case> cases{
+            {stepped(1.5, 1), -1.5, -1., 0., 0., "a_0 = -a_1"},
+            {stepped(1.5, -1), -1.5, -1., 0., 0., "a_0 = -a_1"},
+            {stepped(1.5, 2), -1.5, -1., 0., 0., "a_0 = 4e-16 - a_1"},
+            {stepped(1.5, -2), -1.5, -1., 0., 0., "a_0 = -a_1 - 4e-16"},
+            {stepped(1.5, 5), -1.5, -1., 0., 0., "a_0 = 1e-15 - a_1"},
+            {100., 1000.3, 1., 900.3, -1., "a_0 = a_1 - a_2"},
+            {0.1, 1000.3, 1., 1000.2, -1., nullptr},   // the terms nearly cancel: their sum is far from 0.1 in its last place
+            {0.1, 1000.2, -1., 1000.3, 1., nullptr},
+            {2.5e-7, 3123.7, -1. / 3., 1041.2333333333333, 1., nullptr},
+        };
+        for (const Case& one : cases) {
+            edi::Project project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project",
+                                                     edi::WarningSink([](const std::string&) {}));
+            project.aliases.clear();
+            project.constraints.clear();
+            const auto of = [](edi::Project& in, const char* row) {
+                for (const edi::NamedSlot& slot : edi::named_slots(in))
+                    if (slot.unique_name.ends_with(std::string(".background.") + row + ".intensity")) return slot.parameter;
+                throw std::invalid_argument("the example has no such background point");
+            };
+            edi::Parameter* follower = of(project, "1");
+            edi::Parameter* first = of(project, "2");
+            edi::Parameter* second = of(project, "3");
+            follower->value = one.follower;
+            first->value = one.first;
+            second->value = one.second;
+            std::vector<edi::detail::FollowedShift> shifts{{first, one.first_factor, "a_1", "b"}};
+            if (one.second_factor != 0.) shifts.push_back({second, one.second_factor, "a_2", "c"});
+            edi::detail::add_followed_shifts(project, follower, "a_0", "a", shifts,
+                                             [](const std::string& path) { throw std::invalid_argument(path); });
+            const std::string text = project.constraints[0]->expression.value();
+            if (one.text != nullptr) QCOMPARE(text, std::string(one.text));
+            const auto keeps_start = [&](const edi::Parameter& now) {
+                return now.value.get() >= stepped(one.follower, -1) && now.value.get() <= stepped(one.follower, 1);
+            };
+            QVERIFY(edi::apply_relations(project));
+            QVERIFY2(keeps_start(*follower), text.c_str());
+            // Saved and opened, the text and what it gives are the same.
+            QTemporaryDir folder;
+            edi::save_project(project, folder.path().toStdString() + "/saved");
+            edi::Project opened = edi::load_project(folder.path().toStdString() + "/saved", edi::WarningSink([](const std::string&) {}));
+            QCOMPARE(opened.constraints[0]->expression.value(), text);
+            of(opened, "2")->value = one.first;
+            of(opened, "3")->value = one.second;
+            QVERIFY(edi::apply_relations(opened));
+            QVERIFY2(keeps_start(*of(opened, "1")), text.c_str());
+            // Each leader alone moves the follower by its own factor, as far as numbers of this size tell.
+            const double near = 1e-15 * (std::abs(one.first) + std::abs(one.second) + 1.);
+            first->value = one.first + 0.125;
+            QVERIFY(edi::apply_relations(project));
+            QVERIFY2(std::abs(follower->value.get() - one.follower - one.first_factor * 0.125) <= near, text.c_str());
+            first->value = one.first;
+            second->value = one.second + 0.125;
+            QVERIFY(edi::apply_relations(project));
+            QVERIFY2(std::abs(follower->value.get() - one.follower - one.second_factor * 0.125) <= near, text.c_str());
+        }
     }
 };
 int set_aside_folder_tests(int argc, char** argv);  // set_aside_folder_tests.cpp
