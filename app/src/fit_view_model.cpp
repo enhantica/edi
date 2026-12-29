@@ -1558,6 +1558,7 @@ void FitViewModel::startWithData(std::uint64_t attempt, std::optional<edi::FitSe
         native_opened_trial_ = admitAssistantFit(native_owner_);
     // The wall time runs from Start: a download of linked data and the preparation are part of the wait.
     if (!running_) {
+        rememberShown();
         clock_.start();
         clock_from_start_ = true;
         setElapsed(duration(0.0));
@@ -1765,15 +1766,19 @@ bool FitViewModel::showScanStarted() {
     return !owner_.retired_;
 }
 
+void FitViewModel::rememberShown() {
+    // The next step of an Auto fit starts with the rows already cleared, and keeps what was shown before the first.
+    if (results_->count() > 0)
+        before_run_ = {iterations_, goodness_of_fit_, status_, outcome_, elapsed_, scanSummary()};
+}
+
 void FitViewModel::showRunStarted(bool scan, bool adopting) {
     if (scan) {
         if (const QString error = owner_.scanAdmitted(); !error.isEmpty() && !owner_.retired_) emit refused(error);
         if (owner_.retired_) return;
     }
     qCInfo(lcApp, "%s", adopting ? "standard fit: taking its result" : "fit started");
-    // The next step of an Auto fit starts with the rows already cleared, and keeps what was shown before the first.
-    if (results_->count() > 0)
-        before_run_ = {iterations_, goodness_of_fit_, status_, outcome_, elapsed_, scanSummary()};
+    if (!clock_from_start_) rememberShown();
     if (scan_last_ != scan) {
         scan_last_ = scan;
         emit scanSummaryChanged();
