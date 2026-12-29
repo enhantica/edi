@@ -55,8 +55,11 @@ Item {
         function cleanup() {
             if (popup?.opened)
                 popup.close();
-            if (owner?.opened)
+            if (owner?.opened || (app && owner?.visible))
                 owner.close();
+            if (app && owner)
+                tryCompare(Preferences, "dialogShown", false, 2000,
+                    "Preferences finishes closing and clears its shared flag before the window is destroyed");
             popup = null;
             owner = null;
             table = null;
@@ -153,6 +156,7 @@ Item {
                 props.initialK = "0,0,0";
             }
             if (data.table === "preferences.ai.sources") {
+                verify(!Preferences.dialogShown, "The new window starts with Preferences closed");
                 app = application.createObject(null, {width: 1200, height: 1000});
                 verify(app !== null, "The production window owns the Assistant preferences");
                 openSkillSources();
@@ -252,6 +256,7 @@ Item {
             Ui.click(this, Probe, app, "appBar.button.preferences");
             owner = findChild(app, "preferences");
             verify(owner !== null, "The app's preferences dialog owns its Assistant sources");
+            tryCompare(owner, "opened", true, 2000, "Preferences has finished opening before selecting a tab");
             sendClick(findChild(owner, "preferences.tab.aiAssistance"));
             table = findChild(owner, "preferences.ai.sources");
         }
