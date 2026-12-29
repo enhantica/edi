@@ -252287,7 +252287,7 @@ UNMEASURED:awaiting-ci	tests/system/py/test_ci_cadence.py::test_the_linux_step_c
 3.690	tests/system/py/test_ci_source_workflows.py::test_actual_compiler_restore_rejects_foreign_cache_family[native]
 3.520	tests/system/py/test_ci_source_workflows.py::test_actual_compiler_restore_rejects_foreign_cache_family[pages-wasm]
 3.600	tests/system/py/test_ci_source_workflows.py::test_actual_compiler_restore_rejects_foreign_cache_family[sdk]
-14.280	tests/system/py/test_ci_source_workflows.py::test_actual_compiler_restore_rejects_retired_crysta_prefixes
+0.300	tests/system/py/test_ci_source_workflows.py::test_actual_compiler_restore_rejects_retired_crysta_prefixes
 0.010	tests/system/py/test_ci_source_workflows.py::test_compiler_cache_replay_refuses_an_unresolved_drop_expression
 0.680	tests/system/py/test_ci_source_workflows.py::test_compiler_cache_save_needs_the_mark_only_when_trimming[keep]
 0.510	tests/system/py/test_ci_source_workflows.py::test_compiler_cache_save_needs_the_mark_only_when_trimming[trim]
