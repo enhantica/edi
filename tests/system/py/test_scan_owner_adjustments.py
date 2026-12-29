@@ -17,14 +17,12 @@ from tests.integration.py.test_scan_extended_contract import assert_evolution_ax
 
 def fit_button_states(text):
     result = evaluate(
-        '[null,{running:false,available:true,continuable:false},'
-        '{running:false,available:true,continuable:true},'
-        '{running:false,available:false,continuable:false},'
-        '{running:true,available:false,continuable:true,outOfDate:true},'
-        '{running:false,available:true,continuable:false,outOfDate:true},'
-        '{running:false,available:true,continuable:true,outOfDate:true},'
-        '{running:false,waitingForData:true},{running:true},{running:false,waitingForData:true}]'
-        '.map((fit,index)=>{const loading=index>=8;const running=('
+        '[null,{available:true},{available:true,continuable:true},{},'
+        '{running:true,continuable:true,outOfDate:true},{available:true,outOfDate:true},'
+        '{available:true,continuable:true,outOfDate:true},'
+        '{waitingForData:true},{running:true},{waitingForData:true}]'
+        '.map((state,index)=>{const fit=state===null?null:{...idleFit,...state};'
+        'const loading=index>=8;const running=('
         + property_value(text, 'running')
         + ');return ['
         + property_value(text, 'valueText')
@@ -33,7 +31,10 @@ def fit_button_states(text):
         + ','
         + property_value(text, 'operation')
         + '];})',
-        'const qsTr=s=>s;',
+        'const qsTr=s=>s;'
+        'const idleFit={running:false,waitingForData:false,available:false,continuable:false,'
+        'outOfDate:false,nothingSelected:false,userFitLocked:false,autoFitOffered:false,'
+        'unavailableReason:""};',
     )
     assert result == [
         ['Fit', False, 'fit'],
