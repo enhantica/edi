@@ -462,6 +462,54 @@ Rectangle {
             const hit = item.mapToItem(root, point.x, point.y);
             return hit.x >= 0 && hit.x < root.width && hit.y >= 0 && hit.y < root.height ? point : null;
         }
+        function clickOverflowDirection(control, point, morePopup, toolbar) {
+            const popup = control.popup, window = control.Window.window;
+            const root = window.contentItem;
+            function rect(item) {
+                const bounds = item.mapToItem(root, Qt.rect(0, 0, item.width, item.height));
+                return [bounds.x, bounds.y, bounds.width, bounds.height];
+            }
+            function state() {
+                const hit = control.mapToItem(root, point.x, point.y);
+                return {
+                    point: [hit.x, hit.y],
+                    targetRect: rect(control),
+                    enabled: control.enabled,
+                    visible: control.visible,
+                    windowActive: window.active,
+                    applicationActive: Qt.application.state === Qt.ApplicationActive,
+                    moreRect: rect(morePopup.contentItem),
+                    moreOpened: morePopup.opened,
+                    moreVisible: morePopup.visible,
+                    moreMoving: Ui.moving(morePopup.contentItem),
+                    directionVisible: popup.visible
+                };
+            }
+            const pressed = [], watches = [];
+            const items = [...Render.descendants(toolbar), ...Render.descendants(morePopup.contentItem)];
+            for (const item of items) {
+                if (!item.visible || typeof item.pressed !== "boolean" || typeof item.pressedChanged !== "function")
+                    continue;
+                const record = () => {
+                    if (item.pressed)
+                        pressed.push({name: item.objectName, type: String(item), direction: item === control});
+                };
+                item.pressedChanged.connect(record);
+                watches.push([item, record]);
+            }
+            const before = state();
+            try {
+                mouseClick(control, point.x, point.y);
+                const receipt = {before, after: state(), pressed};
+                tryCompare(popup, "opened", true, 2000,
+                           "Real input opens the requested scan selector: " + control.objectName +
+                           "; press receipt " + JSON.stringify(receipt));
+            } finally {
+                for (const [item, record] of watches)
+                    if (item)
+                        item.pressedChanged.disconnect(record);
+            }
+        }
         function choose(control, index) {
             if (control === preferencesSelector)
                 openPreferences();
@@ -486,9 +534,13 @@ Rectangle {
             let point;
             tryVerify(() => (point = scanHit(control)) !== null, 2000,
                       "The scan selector finishes its transition in the active input viewport: " + control.objectName);
-            mouseClick(control, point.x, point.y);
             const popup = control.popup;
-            tryCompare(popup, "opened", true, 2000, "Real input opens the requested scan selector: " + control.objectName);
+            if (morePopup && control.objectName.endsWith(".direction.overflow"))
+                clickOverflowDirection(control, point, morePopup, original.parent);
+            else {
+                mouseClick(control, point.x, point.y);
+                tryCompare(popup, "opened", true, 2000, "Real input opens the requested scan selector: " + control.objectName);
+            }
             const list = popup.contentItem;
             list.positionViewAtIndex(index, ListView.Contain);
             let option;
