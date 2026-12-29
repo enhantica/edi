@@ -20528,12 +20528,16 @@ def _capture_original_target_association(actor, target, source, stage, marker):
 
 
 def _original_usage_fifo_reply(actor, ordinal, *, result=None, error=None):
+    return _original_fixture_fifo_reply(actor.folder, ordinal, result=result, error=error)
+
+
+def _original_fixture_fifo_reply(folder, ordinal, *, result=None, error=None):
     assert hasattr(os, 'mkfifo'), (
         'The original owned FIFO response hold is UNREACHED on this platform'
     )
-    fifo = actor.folder / ('original-usage-' + str(ordinal) + '.fifo')
+    fifo = folder / ('original-usage-' + str(ordinal) + '.fifo')
     os.mkfifo(fifo, 0o600)
-    ready = actor.folder / ('original-usage-' + str(ordinal) + '.ready.json')
+    ready = folder / ('original-usage-' + str(ordinal) + '.ready.json')
     value = {'release_fifo': str(fifo), 'ready': str(ready)}
     assert (result is None) != (error is None), (
         'One original response envelope is either result or error'
@@ -21704,7 +21708,33 @@ def test_original_viewed_thread_repeated_pending_add_remove_persists_without_exe
                 )
 
 
-def test_original_close_restart_keeps_repeated_pending_edits_separate_from_consumed_inputs_and_unapproved_scope(  # noqa: E501, PLR0914
+def _saved_original_thread_draft(actor, settings_path, thread):
+    # Read the frozen post-teardown copy through Qt Settings, independently of
+    # anything that reopening the thread writes to the new host's own settings.
+    raw = qml(
+        actor,
+        "(function(){const settings=Qt.createQmlObject('import QtCore; Settings {}',window);"
+        'settings.location=Qt.resolvedUrl(' + json.dumps(Path(settings_path).as_uri()) + ');'
+        'const bytes=settings.value("Assistant/Providers/chatgpt/sessions",null);'
+        'settings.destroy();return bytes==null?null:Array.from(new Uint8Array(bytes));})()',
+    )
+    index = json.loads(bytes(raw)) if raw is not None else {}
+    return index.get('threads', {}).get(thread, {}).get('draft')
+
+
+def _watch_original_thread_draft_restore(actor):
+    # Bind to the original owner before allowing the ordinary account reply.
+    qml(
+        actor,
+        "(function(){const receipt=Qt.createQmlObject('import QtQml; QtObject {"
+        'objectName: "e11.thread-draft-restore"; property var events: [] }\',window);'
+        'Session.assistant.sessionDraftRestored.connect(function(thread,text){'
+        'receipt.events.push({thread:thread,text:text});});return true;})()',
+    )
+    return control_expression('e11.thread-draft-restore') + '.events'
+
+
+def test_original_close_restart_keeps_repeated_pending_edits_separate_from_consumed_inputs_and_unapproved_scope(  # noqa: E501, PLR0914, PLR0915
     main_actor, tmp_path, monkeypatch
 ):
     actor = main_actor([[]])
@@ -21754,6 +21784,7 @@ def test_original_close_restart_keeps_repeated_pending_edits_separate_from_consu
     )
     text = 'Keep only this actual later pending file through ordinary close.'
     _type_original_draft(actor, text)
+    draft_receipt = {'owned_after_typing': qml(actor, 'Session.assistant.sessionDraft')}
     manifest = _attachment_rows(actor)
     assert [row for row in manifest if row['pending']] == [last], (
         'Required: original close restart keeps repeated pending edits separate '
@@ -21764,9 +21795,66 @@ def test_original_close_restart_keeps_repeated_pending_edits_separate_from_consu
     ]
     _capture_genuine_archive(actor, 'pending-context-retired-before-close')
     cache = _capture_exact_cache_manifest(actor, 'pending-context-retired-before-close')
+    closing = actor.command('inspect')['ui']
+    draft_receipt['closing_connection'] = {
+        key: closing[key] for key in ('connected', 'state', 'last_error')
+    }
     restart_sources = _finish_genuine_restart_sources(actor, cache)
-    restored = _start_exact_original_fixture_restart(tmp_path, monkeypatch, restart_sources, [])
+    draft_receipt['closing_exit_code'] = actor.process.returncode
+    account_reply = {}
+
+    def prepare_peer(folder, config):
+        account_reply.update(
+            _original_fixture_fifo_reply(
+                folder,
+                'draft-observer',
+                result={
+                    'account': {
+                        'type': 'chatgpt',
+                        'email': 'integration@example.invalid',
+                        'planType': 'plus',
+                    },
+                    'requiresOpenaiAuth': False,
+                },
+            )
+        )
+        config['fixture_account_read_response'] = account_reply
+
+    restored = _start_exact_original_fixture_restart(
+        tmp_path, monkeypatch, restart_sources, [], prepare_peer=prepare_peer
+    )
     try:
+        events = _watch_original_thread_draft_restore(restored)
+        assert not _session_wire(restored, 'thread/resume'), (
+            'The draft receipt binds before the original thread can resume'
+        )
+        draft_receipt['saved_after_teardown'] = _saved_original_thread_draft(
+            restored, restart_sources['settings_source'], thread
+        )
+        ready = Path(account_reply['ready'])
+        restored.until(lambda _value: ready.is_file())
+        request = json.loads(ready.read_text(encoding='utf-8'))
+        # The first reply was captured. Any subsequent helper reads go through
+        # the ordinary fixture, including the helper that resumes the thread.
+        _session_configure(restored, fixture_account_read_response=None)
+        _release_original_usage_reply(
+            restored, account_reply, request['request_id'], method='account/read'
+        )
+
+        def original_restore_observed(value):
+            if value['ui']['connected'] and 'box_at_connection' not in draft_receipt:
+                draft_receipt['box_at_connection'] = _draft_text(restored)
+            draft_receipt['restore_signals'] = qml(restored, events)
+            return any(row['thread'] == thread for row in draft_receipt['restore_signals'])
+
+        try:
+            restored.until(original_restore_observed)
+        except AssertionError as failure:
+            draft_receipt['box_at_restore_deadline'] = _draft_text(restored)
+            raise AssertionError(
+                'The original thread must publish sessionDraftRestored on reopen. '
+                f'{draft_receipt!r}'
+            ) from failure
         _ordinary_expose_automatically_restored_composer(restored, task)
         restored.until(
             lambda value: (
@@ -21777,11 +21865,17 @@ def test_original_close_restart_keeps_repeated_pending_edits_separate_from_consu
         actual = _attachment_rows(restored)
         record = restored.command('session_association_snapshot', thread_id=thread)['reply']
         resumes = _session_wire(restored, 'thread/resume')
+        draft_receipt['box_on_reopen'] = _draft_text(restored)
+        draft_receipt['owned_on_reopen'] = qml(restored, 'Session.assistant.sessionDraft')
+        draft_receipt['saved_on_reopen'] = _saved_original_thread_draft(
+            restored, record['settings_path'], thread
+        )
         facts = {
             'thread': thread,
             'original_files': manifest,
             'restored_files': actual,
             'record': record,
+            'draft_receipt': draft_receipt,
             'original_restart_sources': restart_sources,
             'actual_wire': _session_wire(restored),
             'scope': (
@@ -21809,11 +21903,11 @@ def test_original_close_restart_keeps_repeated_pending_edits_separate_from_consu
             'Required: original close restart keeps repeated pending edits '
             'separate from consumed inputs and unapproved scope.'
         )
-        assert _draft_text(restored) == text and qml(
+        assert draft_receipt['box_on_reopen'] == text and qml(
             restored, 'Session.assistant.contextConsentRequired'
         ), (
             'Required: original close restart keeps repeated pending edits '
-            'separate from consumed inputs and unapproved scope.'
+            f'separate from consumed inputs and unapproved scope. {draft_receipt!r}'
         )
         _assert_original_pending_association(record, manifest, by_name, draft=text)
         displayed = {
@@ -24472,17 +24566,23 @@ def _held_view_original_restart(main_actor, tmp_path, monkeypatch):
     actor.connect()
     original = 'Keep this genuine conversation visible while its approved helper restarts.'
     _session_request_with_original_disclosure(actor, original)
+    drafts = {'after_original_send': _draft_text(actor)}
     _session_completed(actor, 1)
+    drafts['after_original_turn'] = _draft_text(actor)
     rows = [_rows_values(actor, 'messages', index) for index in range(_rows_probe(actor)['count'])]
     assert {'user', 'assistant'} <= {row['kind'] for row in rows}, (
         'The retained transcript originates from an actual admitted user turn and real peer reply'
     )
     _capture_genuine_archive(actor, 'held-view-original')
     manifest = _capture_exact_cache_manifest(actor, 'held-view-original')
+    drafts['before_close'] = _draft_text(actor)
     sources = _finish_genuine_restart_sources(actor, manifest)
     restored = _start_exact_original_fixture_restart(tmp_path, monkeypatch, sources, [])
     try:
         _ordinary_expose_automatically_restored_composer(restored, original)
+        drafts['on_reopen_before_start'] = json.loads(
+            (restored.folder / 'ordinary-start-after-actual-auto-restore.json').read_text()
+        )['actual_pre_start_draft']
         restored.until(
             lambda value: (
                 value['ui']['connected']
@@ -24492,6 +24592,7 @@ def _held_view_original_restart(main_actor, tmp_path, monkeypatch):
                 )
             )
         )
+        drafts['on_reopen_ready'] = _draft_text(restored)
     except BaseException:
         _close_explicit_restart_actor(restored)
         raise
@@ -24499,6 +24600,7 @@ def _held_view_original_restart(main_actor, tmp_path, monkeypatch):
         'sources': sources,
         'original_text': original,
         'original_rows': rows,
+        'draft_before_typing': drafts,
         'thread': sources['actual_inputs'][0]['threadId'],
     }
 
@@ -24536,11 +24638,15 @@ def _held_view_arm_send(actor, tmp_path, facts, outcome):
     facts['text'] = (
         'Use this newly selected literal file after the same conversation becomes ready.'
     )
+    drafts = facts['draft_before_typing']
+    drafts['before_composer_click'] = _draft_text(actor)
     actor.command('click', name='assistant.composer')
+    drafts['after_click_before_typing'] = _draft_text(actor)
     actor.command('manual_text', text=facts['text'])
     before = _held_view_retain(actor, facts, 'before')['scene']
     assert before['draft'] == facts['text'] and before['connected'], (
-        'One physical composer edit reaches the actually connected restored owner before Send'
+        'One physical composer edit reaches the actually connected restored owner before Send. '
+        f'Composer before typing by stage: {drafts!r}'
     )
     facts['old_transport'] = actor.command('usage_transport_snapshot')['reply']
     account_reply = {
