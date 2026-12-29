@@ -2411,6 +2411,18 @@ QString file_sha256(const QString& path) {
     return QString::fromLatin1(hash.result().toHex());
 }
 
+// Whether `place` in `folder` is the file listed there as `relative`: the same name, or another spelling of its accented
+// letters with which the file system reaches that same file. macOS often stores such a letter as two characters, while Qt
+// lists it as one. A disk that keeps the two spellings as two files answers no.
+bool listed_as(const QString& folder, const QString& relative, const QString& place) {
+    if (relative == place) return true;
+    if (relative.normalized(QString::NormalizationForm_C) != place.normalized(QString::NormalizationForm_C)) return false;
+    std::error_code error;
+    const bool same = std::filesystem::equivalent(QFileInfo(QDir(folder).filePath(relative)).filesystemFilePath(),
+                                                  QDir(folder).filePath(place).toStdString(), error);
+    return same && !error;
+}
+
 // Every entry a save carries from `root`: each regular file and each link, a link to a folder included, without
 // entering a linked folder (the writer carries the link, never what it reaches).
 void walk_carried(const QString& root, const std::function<void(const QString&, const QString&)>& visit) {
@@ -2759,7 +2771,9 @@ QString ProjectViewModel::carriedBytesDiffer(const QString& receipt, const QStri
     }
     QString extra;
     walk_carried(root.path(), [&](const QString& copied, const QString& relative) {
-        if (!extra.isEmpty() || tree.contains(relative) || regenerated(relative) || written_by_system(stagedFolder, relative))
+        if (!extra.isEmpty() || tree.contains(relative) || regenerated(relative) || written_by_system(stagedFolder, relative) ||
+            std::any_of(written.begin(), written.end(),
+                        [&](const QString& place) { return listed_as(stagedFolder, relative, place); }))
             return;
         // A project without a record gets one from the save, holding nothing but the save's own fields.
         if (relative == record && !QFileInfo(copied).isSymLink() &&
@@ -3079,6 +3093,29 @@ QString free_scan_folder(const QDir& root, const QString& name, const QString& t
     return folder;
 }
 
+// The name of `file` as its folder holds it, and a copy made by the name given: macOS keeps an accented letter as one
+// character or as two and reaches the file by either, and Qt would write its own choice.
+std::string name_on_disk(const QString& file) {
+#if defined(__APPLE__)
+    std::error_code error;
+    const std::filesystem::path given = file.toStdString();
+    if (!std::filesystem::is_symlink(given, error)) {
+        const std::filesystem::path held = std::filesystem::canonical(given, error);
+        if (!error) return held.filename().string();
+    }
+#endif
+    return QFileInfo(file).fileName().toStdString();
+}
+
+bool copy_by_name(const QString& from, const QString& to) {
+#if defined(__APPLE__)
+    std::error_code error;
+    return std::filesystem::copy_file(from.toStdString(), to.toStdString(), error) && !error;
+#else
+    return QFile::copy(from, to);
+#endif
+}
+
 // An HDF5 series linked online or to a file outside the project: the file is copied into scans/<name>/ and
 // the series reads it there, the member kept. The copy must match the saved digest (or, for a local file, the
 // file it was copied from) before the link is dropped. A series already inside the project keeps its file.
@@ -3116,11 +3153,11 @@ std::optional<QString> copy_linked_series(edi::Project& written, std::size_t i, 
     const QDir root(directory);
     const QString name = QString::fromStdString(experiment.name.value());
     const QString folder = free_scan_folder(root, name, taken);
-    std::string leaf = QFileInfo(file).fileName().toStdString();
+    std::string leaf = name_on_disk(file);
     // The file keeps its own name, which names a DanMAX series' points (the template's and the fitted rows').
     if (!edi::admitted_name(leaf, false, edi::NameRule::project)) leaf = experiment.name.value() + ".h5";
     const QString target = root.filePath(folder + QLatin1Char('/') + QString::fromStdString(leaf));
-    if (!root.mkpath(folder) || !QFile::copy(file, target)) {
+    if (!root.mkpath(folder) || !copy_by_name(file, target)) {
         return ProjectViewModel::tr("%1 could not be copied into the saved project").arg(QString::fromStdString(leaf));
     }
     const std::string copied = hash_or_empty(target.toStdString());
