@@ -347,12 +347,12 @@ def test_single_nuclear_phase_needs_no_phase_screen(tmp_path, app_source, case):
     else:
         project = values.unchecked_project(tmp_path, 'pd-neut-cwl_ceb6-d20')
         # This published pattern enables the magnetic structure and disables its nuclear parent.
-        wanted = ['experiment.linked_structures[ceb6_55_360].scale']
+        wanted = ['structures[ceb6_55_360].iso_magneticmode[1].value']
     with shown.shown_fit(tmp_path, project, None) as actor:
         opening = prepare(actor, app_source, {'subset': wanted})
         trace, solvers, _, _ = finish(actor, tmp_path)
     assert all(path in opening for path in wanted), (
-        'The native project has the authored phase scale'
+        'The native project has the authored phase term'
     )
     assert phase_press(trace) is None, (
         'One enabled nuclear or magnetic phase needs no phase screen'
