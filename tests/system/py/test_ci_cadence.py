@@ -6,7 +6,9 @@ import ast
 import copy
 import hashlib
 import json
+import os
 import re
+import subprocess
 import tomllib
 from collections import Counter
 from functools import cache
@@ -35,6 +37,7 @@ from tests.fixtures.ci_cadence.linux_changes import (
     TWO_THREADS,
 )
 from tests.fixtures.e09_t75_workflow import active, ci_route, expression_value
+from tests.fixtures.native_process import environment_bash
 from tests.integration.py.ci_runner_contract import self_hosted_runners
 from tests.system.py.ci_execution_contract import (
     contexts,
@@ -1177,14 +1180,143 @@ def test_the_linux_step_comparison_notices_each_unnamed_change(damage):
     assert all(title in error for error in errors), 'It names the damaged step and no other'
 
 
+SLOW_ASSISTANT_UI = {
+    'fitSequenceGoesOnPastFcjFromZero': '510000',
+    'aTermHeldAtTheEndGivesTheSameRowsAsTheCommandLine': '420000',
+    'assistantSequenceAdoptsAnAutoBackground': '390000',
+}
+ASSISTANT_UI_SCRIPT = 'tools/ci/app-test-assistant-ui.sh'
+
+
+def assistant_ui_calls(tmp_path, source, functions, *, mode=None, failure=''):
+    wrapper = tmp_path / 'wrapper.sh'
+    wrapper.write_text(source)
+    runner = tmp_path / 'assistant-ui'
+    runner.write_text(
+        '#!/bin/bash\n'
+        'if [[ $1 == -functions ]]; then\n'
+        + ''.join(f"  printf '%s\\n' '{name}()'\n" for name in functions)
+        + '  exit 0\nfi\n'
+        '{ printf \'%s\\t%s\' "$QT_QPA_PLATFORM" "$QTEST_FUNCTION_TIMEOUT";'
+        ' printf \'\\t%s\' "$@"; printf \'\\n\'; } >> "$CALLS"\n'
+        'if [[ -n $FAILURE && " $* " == *" $FAILURE "* ]]; then exit 23; fi\n',
+        newline='\n',
+    )
+    runner.chmod(0o755)
+    calls = tmp_path / 'calls'
+    calls.unlink(missing_ok=True)
+    env = {**os.environ, 'CALLS': str(calls), 'FAILURE': failure}
+    for key in ('EDI_ASSISTANT_UI_CASES', 'QT_QPA_PLATFORM', 'QTEST_FUNCTION_TIMEOUT'):
+        env.pop(key, None)
+    if mode is not None:
+        env['EDI_ASSISTANT_UI_CASES'] = mode
+    run = subprocess.run(
+        [environment_bash(), wrapper.as_posix(), runner.as_posix()],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=5,
+        check=False,
+    )
+    observed = calls.read_text().splitlines() if calls.exists() else []
+    return run.returncode, [tuple(line.split('\t')) for line in observed]
+
+
+def check_nightly_assistant_ui(tmp_path):
+    source = (ROOT / 'app/tests/assistant_ui_tests.cpp').read_text()
+    for name in SLOW_ASSISTANT_UI:
+        data = re.search(
+            rf'^    void {name}_data\(\) \{{\n(.*?)^    \}}', source, re.MULTILINE | re.DOTALL
+        )
+        assert data and [line.strip() for line in data[1].splitlines()] == [
+            'QTest::addColumn<bool>("shown");',
+            'QTest::newRow("Show actions off") << false;',
+            'QTest::newRow("Show actions on") << true;',
+        ], f'Each selected slow function must have just the two shown-action rows: {name}'
+
+    workflow = document(ROOT / '.github/workflows/ci.yml')
+    titles = {"Check the assistant's interface", 'Check the slow shown Auto fit cases'}
+    scheduled = {
+        (step['env'].get('EDI_ASSISTANT_UI_CASES'), step['command'])
+        for shard in linux_steps(workflow, 'schedule', titles=titles).values()
+        for step in shard.values()
+    }
+    assert scheduled == {
+        ('ordinary', 'pixi run -e app --skip-deps app-test-assistant-ui'),
+        (
+            'shown',
+            (
+                f'pixi run -e app --skip-deps bash {ASSISTANT_UI_SCRIPT} '
+                'build/app/app/edi_assistant_ui_tests'
+            ),
+        ),
+    }, 'The Linux schedule must run both complementary assistant UI groups'
+
+    wrapper = (ROOT / ASSISTANT_UI_SCRIPT).read_text()
+    ordinary = ('fitReportCardShowsTheStandardFitTable', 'conversationKeepsItsProject')
+    functions = (*ordinary, *SLOW_ASSISTANT_UI)
+    regular = [
+        ('offscreen', '', *ordinary),
+        ('offscreen', '', '--companion-suites'),
+        ('offscreen', '', *(f'{name}:Show actions off' for name in SLOW_ASSISTANT_UI)),
+    ]
+    shown = [
+        ('offscreen', timeout, f'{name}:Show actions on')
+        for name, timeout in SLOW_ASSISTANT_UI.items()
+    ]
+    for mode, expected in ((None, regular + shown), ('ordinary', regular), ('shown', shown)):
+        assert assistant_ui_calls(tmp_path, wrapper, functions, mode=mode) == (0, expected), (
+            f'Assistant UI mode {mode} must cover its complete selection and use its watchdogs'
+        )
+    for _, _, first, *_ in regular + shown:
+        code, calls = assistant_ui_calls(tmp_path, wrapper, functions, failure=first)
+        assert code != 0 and calls == regular + shown, (
+            f'A failing Qt invocation must keep the task red and let later rows run: {first}'
+        )
+    damaged = wrapper.replace(
+        '*) ordinary+=("$name") ;;',
+        f'*) [[ $name == {ordinary[0]} ]] || ordinary+=("$name") ;;',
+        1,
+    )
+    assert damaged != wrapper and assistant_ui_calls(tmp_path, damaged, functions) != (
+        0,
+        regular + shown,
+    ), 'The default selection guard must detect a missing enumerated function'
+
+
 @pytest.mark.parametrize('event', ['pull_request', 'push', 'schedule', 'workflow_dispatch'])
-def test_linux_task_closure_cannot_reduce_the_frozen_execution(event):
-    assert not linux_closure_errors(
-        SHIPPED, (ROOT / 'pixi.toml').read_text(), lambda path: (ROOT / path).read_text(), event
-    ), (
+def test_linux_task_closure_cannot_reduce_the_frozen_execution(event, tmp_path):
+    manifest = (ROOT / 'pixi.toml').read_text()
+
+    def read_source(path):
+        return (ROOT / path).read_text()
+
+    assert not linux_closure_errors(SHIPPED, manifest, read_source, event), (
         'accepted Linux task dependencies and previously protected source '
         'closures remain executable on every declared event'
     )
+    if event == 'schedule':
+        check_nightly_assistant_ui(tmp_path)
+        unrelated = re.sub(
+            r'^label-registry-check = .*$',
+            'label-registry-check = "true"',
+            manifest,
+            flags=re.MULTILINE,
+        )
+        missing_ui = manifest.replace(
+            ' tests/system/app/test_claude_account_journey.py --noconftest', ' --noconftest', 1
+        )
+        for task, damaged in (
+            ('label-registry-check', unrelated),
+            ('app-test-assistant-ui', missing_ui),
+        ):
+            errors = linux_closure_errors(SHIPPED, damaged, read_source, event)
+            assert (
+                damaged != manifest
+                and errors
+                and all(error.endswith(':' + task) for error in errors)
+            ), f'The cadence guard must reject a removed test or unrelated task change: {task}'
 
 
 @pytest.mark.parametrize('event', ['pull_request', 'push'])

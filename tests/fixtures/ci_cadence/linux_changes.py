@@ -192,8 +192,25 @@ CHANGES = {
     },
 }
 
-# Tasks the accepted steps call. Each change adds a check and keeps the others in their order.
+# Tasks the accepted steps call. Each change names the reviewed command it replaces.
 TASKS = {
+    'app-test-assistant-lifetime': [
+        (
+            'tests/fixtures/assistant_fixes/check_process_lifetime.py --noconftest',
+            (
+                'tests/fixtures/assistant_fixes/check_process_lifetime.py '
+                'tests/fixtures/app_start/check_garbage_collection.py --noconftest'
+            ),
+        ),
+    ],
+    # The wrapper retains the Qt selection, gives three shown rows their measured
+    # watchdogs and returns nonzero on any failure. The following pytest stays required.
+    'app-test-assistant-ui': [
+        (
+            'QT_QPA_PLATFORM=offscreen build/app/app/edi_assistant_ui_tests',
+            'bash tools/ci/app-test-assistant-ui.sh build/app/app/edi_assistant_ui_tests',
+        ),
+    ],
     'cli-projects': [
         (
             'python tools/checks/example_catalogue.py --check && ',
