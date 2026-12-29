@@ -23,6 +23,7 @@ from tests.fixtures.cli_performance.table_assertions import cells, table_rows
 from tests.fixtures.scan_csv import (
     CONDITION_COLUMNS,
     COSIO_AGREEMENT_COLUMNS,
+    current_cosio_header,
     legacy_scan,
     scan_seed_columns,
 )
@@ -215,13 +216,19 @@ _RESULT_SOURCE_BY_FIELD = {
     'converged': 'fit_result.success',
     'fitting_time': 'duration of the current invocation that filled the gap',
     'iterations': 'fit_result.iterations',
+    'patterns_problem': 'diagnostic from saving the requested calculated patterns',
+    'patterns_saved': 'count of calculated patterns published by this invocation',
     'reduced_chi_square': 'fit_result.reduced_chi_square',
     'result_kind': 'sequential operation invariant',
     'rwp': 'unavailable on historical resume',
+    'scan_outcome': 'the dataset result chosen by the scan outcome rule',
     'status': 'per-file provenance termination; unavailable only for legacy rows',
     'success': 'fit_result.success',
     'uncertainty': '<parameter>.uncertainty columns',
     'values': '<parameter> value columns',
+    'values_of': 'the parameter dataset of a parametric fit, empty for sequential fits',
+    'warnings': 'diagnostics from the current invocation',
+    'where': 'the dataset associated with the result or failure',
 }
 
 
@@ -340,7 +347,9 @@ def test_completed_resume_partitions_terminal_outcome_on_cli(
     assert record['converged'] == 'false', 'a scan with an unfinished point has not converged'
 
 
-def _prepare_cause_ledger(project_dir, terminal, live_cause, ledger, max_iterations):
+def _prepare_cause_ledger(
+    project_dir, terminal, live_cause, ledger, max_iterations, *, other_reason='chi_converged'
+):
     legacy_scan(project_dir)
     provenance = project_dir / 'analysis/results-provenance.csv'
     recorded = list(csv.DictReader(io.StringIO(provenance.read_text())))
@@ -353,11 +362,11 @@ def _prepare_cause_ledger(project_dir, terminal, live_cause, ledger, max_iterati
     if ledger == 'legacy':
         provenance.unlink()
     else:
-        # Put the terminal entry first and poison the other entries: selecting the last ledger
-        # row, or re-inferring from the current bound, must fail this identity-based witness.
+        # Put the terminal entry first with a different cause from the other entries.
+        # Neither the ledger order nor the current bound gives the selected file's cause.
         others = [dict(row) for row in recorded if row is not terminal_ledger]
         for row in others:
-            row['termination'] = 'chi_converged'
+            row['termination'] = other_reason
         _write_cause_rows(provenance, [terminal_ledger, *others])
         csv_path = project_dir / 'analysis/results.csv'
         csv_rows = list(csv.DictReader(io.StringIO(csv_path.read_text())))
@@ -381,20 +390,45 @@ def _write_cause_rows(path, rows):
         writer.writerows(rows)
 
 
-def _assert_resumed_stop_metrics(outcome, terminal):
+def _assert_resumed_stop_metrics(outcome, terminal, *, recorded_max_iter):
     expected_rule = terminal.get('fit_result.stopping_rule', '')
     if expected_rule in {'?', '.'}:
         expected_rule = ''
+    if not expected_rule and recorded_max_iter:
+        expected_rule = 'max_iterations'
     assert outcome.stopping_rule == expected_rule, (
         'Resume recovers the captured stopping rule; legacy rows leave it unavailable'
     )
     for field in ('stopping_value', 'last_shift_su'):
-        captured = terminal.get('fit_result.' + field, 'nan')
-        expected = float('nan') if captured in {'', '?', '.'} else float(captured)
+        captured = terminal.get('fit_result.' + field, '')
+        if captured in {'', '?', '.'}:
+            captured = (
+                terminal['fit_result.iterations']
+                if field == 'stopping_value' and recorded_max_iter
+                else 'nan'
+            )
+        expected = float(captured)
         actual = getattr(outcome, field)
         assert (math.isnan(expected) and math.isnan(actual)) or actual == expected, (
             'Resume retains each captured stop metric or reports unavailable: ' + field
         )
+
+
+def _read_cause_csv(project_dir):
+    fieldnames, _reference_rows = _reference_header_and_ascending_rows()
+    current_header = current_cosio_header(fieldnames)
+    assert len(fieldnames) == 83, (
+        'Cause honesty retains the frozen diffraction-lib 83-column header'
+    )
+    with (project_dir / 'analysis' / 'results.csv').open(newline='', encoding='utf-8') as stream:
+        reader = csv.DictReader(stream)
+        assert reader.fieldnames == [
+            *current_header,
+            *CONDITION_COLUMNS,
+            *COSIO_AGREEMENT_COLUMNS,
+            *scan_seed_columns(current_header),
+        ], 'The results ledger keeps reference columns before conditions, factors and seeds'
+        return list(reader)
 
 
 @pytest.mark.parametrize('ledger', ['recorded', 'legacy'])
@@ -409,19 +443,7 @@ def test_completed_resume_recovers_recorded_cause_or_legacy_unknown_on_python(
         f' edi Python {live_cause} witness must reach its distinct live terminal cause'
     )
 
-    fieldnames, _reference_rows = _reference_header_and_ascending_rows()
-    with (project_dir / 'analysis' / 'results.csv').open(newline='', encoding='utf-8') as stream:
-        reader = csv.DictReader(stream)
-        assert reader.fieldnames == [
-            *fieldnames,
-            *CONDITION_COLUMNS,
-            *COSIO_AGREEMENT_COLUMNS,
-            *scan_seed_columns(fieldnames),
-        ], 'The Python ledger keeps reference columns before conditions, factors and seeds'
-        assert len(fieldnames) == 83, (
-            ' edi cause honesty must retain the frozen diffraction-lib 83-column header'
-        )
-        terminal = list(reader)[-1]
+    terminal = _read_cause_csv(project_dir)[-1]
 
     observed_fields = {name for name in dir(live) if not name.startswith('_')}
     assert observed_fields == set(_RESULT_SOURCE_BY_FIELD), (
@@ -458,7 +480,9 @@ def test_completed_resume_recovers_recorded_cause_or_legacy_unknown_on_python(
     assert math.isnan(outcome.rwp), (
         ' edi Python resume must mark unavailable Rwp as NaN, never measured-looking zero'
     )
-    _assert_resumed_stop_metrics(outcome, terminal)
+    _assert_resumed_stop_metrics(
+        outcome, terminal, recorded_max_iter=ledger == 'recorded' and live_cause == 'max-iter'
+    )
     assert outcome.fitting_time is not None, 'The current call timed the real gap fill'
     assert outcome.fitting_time > 0, 'The timed call reports a positive invocation duration'
     assert outcome.result_kind == 'deterministic', (
@@ -493,41 +517,47 @@ def test_completed_resume_cli_recovers_recorded_cause_or_legacy_unknown(
         f' edi CLI {live_cause} witness must publish its distinct live terminal cause'
     )
 
-    fieldnames, _reference_rows = _reference_header_and_ascending_rows()
-    with (project_dir / 'analysis' / 'results.csv').open(newline='', encoding='utf-8') as stream:
-        reader = csv.DictReader(stream)
-        assert reader.fieldnames == [
-            *fieldnames,
-            *CONDITION_COLUMNS,
-            *COSIO_AGREEMENT_COLUMNS,
-            *scan_seed_columns(fieldnames),
-        ], 'The CLI ledger keeps reference columns before conditions, factors and seeds'
-        assert len(fieldnames) == 83, (
-            ' CLI cause honesty must retain the frozen diffraction-lib 83-column header'
-        )
-        terminal = list(reader)[-1]
+    original = _read_cause_csv(project_dir)
+    terminal = original[-1]
+    selected = original[0]
+    assert selected['fit_result.success'] == 'False' and selected is not terminal, (
+        'The first retained dataset is a failure distinct from the terminal dataset'
+    )
 
+    other_reason, selected_status = (
+        ('no_accepted_step', 'no_step')
+        if live_cause == 'max-iter'
+        else ('max_iter_exhausted', 'max_iter')
+    )
     _prepare_cause_ledger(
-        project_dir, terminal, live_cause, ledger, 1 if live_cause == 'max-iter' else 3
+        project_dir,
+        terminal,
+        live_cause,
+        ledger,
+        1 if live_cause == 'max-iter' else 3,
+        other_reason=other_reason,
     )
     completed = _run_cli(project_dir, '--report', 'machine', '--verbosity', 'compact')
     assert completed.returncode == 0, (
         f' completed CLI resume must succeed: {completed.stderr[-500:]!r}'
     )
     record = dict(line.split('=', 1) for line in completed.stdout.splitlines() if '=' in line)
-    assert record['converged'] == 'false', (
-        f' CLI completed {live_cause} resume must retain terminal non-convergence'
+    assert Path(record['x-crysta.where']).name == Path(selected['file_path']).name, (
+        'The machine report chooses the first failed dataset in scan order, not file row order'
     )
-    assert record['status'] == (expected_live if ledger == 'recorded' else 'unavailable'), (
-        'Completed CLI resume recovers the terminal file cause from provenance despite row '
+    assert record['converged'] == 'false', (
+        f' CLI completed {live_cause} resume must retain the selected dataset failure'
+    )
+    assert record['status'] == (selected_status if ledger == 'recorded' else 'unavailable'), (
+        'Completed CLI resume recovers the selected file cause from provenance despite row '
         'reordering and a changed bound; absent legacy provenance stays unknown'
     )
-    assert int(record['iterations']) == int(terminal['fit_result.iterations']), (
-        ' CLI resume must report recovered terminal iterations, never synthetic zero'
+    assert int(record['iterations']) == int(selected['fit_result.iterations']), (
+        ' CLI resume must report recovered iterations for its selected dataset'
     )
-    expected_chi_square = format(float(terminal['fit_result.reduced_chi_square']), '.10g')
+    expected_chi_square = format(float(selected['fit_result.reduced_chi_square']), '.10g')
     assert record['reduced_chi_square'] == expected_chi_square, (
-        ' CLI resume must report the terminal CSV reduced chi-square through the '
+        ' CLI resume must report the selected CSV reduced chi-square through the '
         "machine contract's 10-significant-digit representation"
     )
     assert math.isnan(float(record['rwp'])), (
