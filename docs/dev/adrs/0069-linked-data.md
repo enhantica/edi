@@ -86,6 +86,9 @@ load several files at once and to keep large data where it is. crysta now lets a
    one undoable change. The same change is made in the Sequential fit group (Analysis, Extra), where the data directory
    can be typed or chosen at any time, except in a browser, which has no folder to name; a typed path is absolute or
    relative to the project, and one that is no folder is refused at the field.
+   The points of an HDF5 series are named after its file. The same file under another name keeps the names the project
+   saved. Another file located in its place, such as a newer reduction, brings its own: the start dataset is then its
+   point of the same number, the first when it has fewer, and the fits are cleared.
 5. Data on save (Project page, Extras) says what a save does with a scan's linked files: include them, keep them
    linked, or ask on every save. Included files are copied into the saved project's `scans/<name>` and the written
    project reads them there; the open project points there only once the save succeeded, and a copy (Save a copy)

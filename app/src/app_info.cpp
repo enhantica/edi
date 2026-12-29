@@ -5624,9 +5624,9 @@ QJSValue textIndexDelete(const PanelUsageFrame& f, const QJSValue& source, const
 QJSValue remainingProcedureCallback(const PanelUsageFrame& f, uint operation,
     const std::function<QJSValue(uint)>& captured, const std::function<QJSValue(uint)>& arg) {
     if (operation == 60) {
-        if (!panelUsageTruth(captured(2))) return QJSValue(QString{});
+        if (!panelUsageTruth(captured(1))) return QJSValue(QString{});
         const auto tab = panelUsageContextRead(f, "tab");
-        return panelUsageMemberCall(f, tab, "applyTo", {captured(2), captured(3)});
+        return panelUsageMemberCall(f, tab, "applyTo", {captured(1), captured(2)});
     }
     if (operation == 61) {
         // The edit dropped: its refusal leaves Messages with it.
@@ -5641,7 +5641,10 @@ QJSValue remainingProcedureCallback(const PanelUsageFrame& f, uint operation,
             const auto kept = assistantContextField(f, "tab", "keptRefusals");
             textIndexWrite(f, kept, captured(0), refusal);
         }
-        return projectInvoke(f, "tab", "blockRequested", {captured(1)});
+        // The block the kept text belongs to is chosen again.
+        if (auto* project = qobject_cast<edi_app::ProjectViewModel*>(assistantContextField(f, "Session", "project").toQObject()))
+            project->showBlockOf(qobject_cast<edi_app::BlockText*>(captured(1).toQObject()));
+        return {};
     }
     if (operation == 63) {
         const auto tab = panelUsageContextRead(f, "tab");
@@ -5693,8 +5696,6 @@ void ApplicationInfo::textTabShowBlock() const {
     const auto source = assistantContextField(f, "tab", "source");
     const auto file = panelUsageTruth(source) ? assistantContextField(f, "tab", "source") : QJSValue();
     assistantMemberWrite(f, tab, "shownFile", panelUsageTruth(source) ? panelUsageRead(f, file, "file") : QJSValue(QString{}));
-    tab = panelUsageContextRead(f, "tab");
-    assistantMemberWrite(f, tab, "shownBlockIndex", assistantContextField(f, "tab", "blockIndex"));
     tab = panelUsageContextRead(f, "tab");
     const auto refusals = assistantContextField(f, "tab", "keptRefusals");
     auto shown = assistantContextField(f, "tab", "shownFile");
@@ -5770,13 +5771,12 @@ void ApplicationInfo::textTabSourceChanged() const {
     }
     if (leaving) {
         const auto file = assistantContextField(f, "tab", "shownFile");
-        const auto index = assistantContextField(f, "tab", "shownBlockIndex");
         const auto left = assistantContextField(f, "tab", "shownSource");
         const auto kept = assistantContextField(f, "textEdit", "text");
         const auto edits = assistantContextField(f, "tab", "keptEdits");
         textIndexWrite(f, edits, file, kept);
         const auto tab = panelUsageContextRead(f, "tab");
-        const QJSValueList captures{file, index, left, kept};
+        const QJSValueList captures{file, left, kept};
         const auto apply = panelUsageClosure(f, 60, captures);
         const auto leave = panelUsageClosure(f, 61, captures);
         const auto drop = panelUsageClosure(f, 61, captures);
@@ -5789,8 +5789,6 @@ void ApplicationInfo::textTabChanged(int cause) const {
     const auto f = panelUsageEngine(this);
     if (cause == 0) {
         if (!panelUsageTruth(assistantContextField(f, "tab", "dirty"))) projectInvoke(f, "tab", "showBlock");
-    } else if (cause == 1) {
-        if (!panelUsageTruth(assistantContextField(f, "tab", "edited"))) projectWrite(f, "tab", "shownBlockIndex", assistantContextField(f, "tab", "blockIndex"));
     } else if (cause == 2) {
         if (!panelUsageTruth(assistantContextField(f, "tab", "shown")) && panelUsageTruth(assistantContextField(f, "tab", "dirty"))) {
             const auto tab = panelUsageContextRead(f, "tab");

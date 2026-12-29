@@ -348,6 +348,7 @@ void ScanViewModel::nameSeriesExperiments(const edi::ScanDatasets& datasets, boo
 void ScanViewModel::takeListing(const ScanSession* session, const edi::Project* project) {
     files_ = session->datasets().files;
     directory_ = session->datasets().directory;
+    series_digest_ = session->datasets().series_digest;
 #if EDI_UI_INSTRUMENTATION
     if (ui_trace_tab_payloads()) trace_source_ = scan_listing_trace(directory_, files_);
 #endif
@@ -881,9 +882,9 @@ std::vector<ScanViewModel::Unit> ScanViewModel::nextUnits() {
     return chosen_units;
 }
 
-void ScanViewModel::readPattern(const std::string& directory, const std::string& file, edi::BeamModeEnum mode,
-                                const edi::InstrumentPreset& known, Read& read) {
-    const edi::PdDataBase data = edi::read_scan_dataset(directory, file, mode, known);
+void ScanViewModel::readPattern(const std::string& directory, const std::string& digest, const std::string& file,
+                                edi::BeamModeEnum mode, const edi::InstrumentPreset& known, Read& read) {
+    const edi::PdDataBase data = edi::read_scan_dataset(directory, file, mode, known, digest);
     const std::vector<double>& x = data.axis();
     if (std::none_of(x.begin(), x.end(), [](double value) { return std::isfinite(value); })) {
         throw std::runtime_error("the pattern has no x range");
@@ -935,6 +936,7 @@ void ScanViewModel::readNext() {
         batch.push_back(by_bank ? files_.at(at_point) : files_.at(unit.index));
     }
     run_in_background([self, generation, stop, chosen_units, batch = std::move(batch), source = source_, directory = directory_,
+                       digest = series_digest_,
                        mode = mode_, known = known_, serving = serving_, values = has_values_, datasets = datasets_, index, rule = rule_,
                        chosen = rows_experiment_, by_bank,
                        at_point, budget = series_budget_] {
@@ -995,7 +997,7 @@ void ScanViewModel::readNext() {
             // The pattern: unreadable, it is not drawn and is counted as such.
             if (!datasets && !value_only) {
                 try {
-                    readPattern(directory, file, mode, known, read);
+                    readPattern(directory, digest, file, mode, known, read);
                 } catch (const std::exception& refusal) {
                     read.error = QString::fromStdString(file) + QStringLiteral(": ") + QString::fromUtf8(refusal.what());
                     done.push_back(std::move(read));

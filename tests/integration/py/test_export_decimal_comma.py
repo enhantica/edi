@@ -162,15 +162,21 @@ def test_exports_are_the_same_where_the_decimal_sign_is_a_comma(tmp_path):
     rms = re.search(r'differs by (\S+) \S+ rms', notes)
     assert rms and float(rms[1]) < 1e-3, 'The notes report the small flat-background RMS error'
 
-    # MAUD holds B = 8 pi^2 U, so B(Cl) = 1.5 B(Na) + 8 pi^2 0.0035. The import writes the tie from
-    # the two start values, B(Cl) + 1.5 (B(Na) now - B(Na)), each read whole.
-    sodium = comma['uiso']['Na1']
+    _assert_maud_readback(comma)
+
+
+def _assert_maud_readback(readback):
+    # MAUD holds B = 8 pi^2 U, so B(Cl) = 1.5 B(Na) + 8 pi^2 0.0035.
+    sodium = readback['uiso']['Na1']
     chlorine = 1.5 * sodium + 8 * math.pi**2 * 0.0035
-    assert comma['uiso']['Cl1'] == pytest.approx(chlorine, rel=1e-6), (
+    assert readback['uiso']['Cl1'] == pytest.approx(chlorine, rel=1e-6), (
         'The MAUD import retains the follower displacement in the authored relation'
     )
-    (relation,) = comma['relations']
-    numbers = [float(one) for one in re.findall(r'(?<![\w.])\d+\.\d+(?:e-?\d+)?', relation)]
-    assert sorted(numbers) == pytest.approx(sorted([sodium, 1.5, chlorine]), rel=1e-6), (
-        'The MAUD readback keeps both starting values and the full noninteger tie slope'
+    (relation,) = readback['relations']
+    number = r'\d+(?:\.\d+)?(?:[eE][+-]?\d+)?'
+    affine = re.fullmatch(rf'\w+\s*=\s*({number})\s*\*\s*\w+\s*\+\s*({number})', relation)
+    assert affine, 'The MAUD readback gives a leader, multiplier and additive offset'
+    factor, offset = map(float, affine.groups())
+    assert [factor, factor * sodium + offset] == pytest.approx([1.5, chlorine], rel=1e-6), (
+        'The MAUD readback keeps the noninteger slope and the follower value at the leader start'
     )

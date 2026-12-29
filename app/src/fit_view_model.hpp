@@ -323,7 +323,10 @@ class FitViewModel : public QObject {
     // Why the begun sequence was refused before any stage, or empty.
     QString stagedRefusal() const {
         const auto* report = job_ ? job_->sequence_report() : nullptr;
-        return report && report->status == "refused" ? QString::fromStdString(report->reason) : QString();
+        if (!report || report->status != "refused") return {};
+        QString said = QString::fromStdString(report->reason);
+        for (const auto& warning : report->scale_warnings) said += QLatin1Char('\n') + QString::fromStdString(warning);
+        return said;
     }
     // Nothing of it is left to run, its closing fits included; and it ended stopped, which adopts nothing.
     bool stagedSequenceFinished() const noexcept { return job_ && job_->sequence_finished(); }

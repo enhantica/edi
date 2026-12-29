@@ -101,6 +101,10 @@ class Sha256Stream {
 /// The SHA-256 of a file's bytes, read in pieces; refuses a file it cannot read.
 std::string file_sha256(const std::string& path);
 
+/// On Windows, which file `path` names now, by its volume and its number there: another file put in its place has
+/// another. Empty elsewhere, where a file's change time tells that, and where Windows gives no whole number.
+std::string file_number(const std::string& path);
+
 /// The block table of one file: its header binds it to the file's size and digest, then one SHA-256 per block.
 struct BlockTable {
     std::uint64_t bytes = 0;

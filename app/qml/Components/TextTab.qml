@@ -45,13 +45,10 @@ EaComponents.SideBarColumn {
     property var keptRefusals: ({})
     // True while the tab itself puts a block's text in the view, which is no edit.
     property bool showing: false
-    // Whether the page and this tab are shown, and the page's block (WorkflowPage sets both): leaving the edit asks
-    // first, and a kept edit asks the page to come back to it.
+    // Whether the page and this tab are shown (WorkflowPage sets it): leaving the edit asks first, and a kept edit asks
+    // the page to come back to it.
     property bool shown: true
-    property int blockIndex: -1
-    property int shownBlockIndex: -1
     signal stayRequested
-    signal blockRequested(int index)
 
     function showBlock() {
         ApplicationInfo.textTabShowBlock();
@@ -90,7 +87,6 @@ EaComponents.SideBarColumn {
     // Another block: its own text shows, and the edit of the one left is kept while the user is asked; kept, that
     // block is shown again with it.
     onSourceChanged: ApplicationInfo.textTabSourceChanged()
-    onBlockIndexChanged: ApplicationInfo.textTabChanged(1)
     // Another page or sidebar tab: kept, the page and this tab are shown again.
     onShownChanged: ApplicationInfo.textTabChanged(2)
     Component.onCompleted: tab.showBlock()

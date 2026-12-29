@@ -525,6 +525,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         bool includedData = false;  // the staged save included linked data
         QString included;           // the linked scan folder whose files it copied in, if it did
         QStringList warnings;       // what the engine warned of on the rounded values and not before the save
+        QString unsaved;            // the correlations the save left out (edi::UnsavedCorrelations), said by each save
     };
     // A processed scan's results written into the staged project's directory, and what the project will read there read
     // into `scan`, before the save is published. Why not, or empty.
@@ -606,6 +607,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool series() const;
     int currentBank() const;
     void setCurrentBank(int bank);
+    // Chooses the structure or the experiment (a series' bank, at the point shown) whose text this is.
+    void showBlockOf(const BlockText* text);
     QStringList bankLabels() const;
     Q_INVOKABLE int bankBlock(int bank) const;
     QString seriesName() const;
@@ -648,7 +651,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // A calculated table naming parameters (the correlations) names them by it (owner record 1d005d242).
     Q_INVOKABLE edi_app::ParameterItem* parameterNamed(const QString& uniqueName) const;
     // Each name's parameter, null for none, in one pass over the project: for a list of many.
-    Q_INVOKABLE QVariantList parametersNamed(const QStringList& uniqueNames) const;
+    Q_INVOKABLE QList<edi_app::ParameterItem*> parametersNamed(const QStringList& uniqueNames) const;
     // Counts the times parameters were replaced, added or removed, also by others of the same names: what holds the
     // answers of the two functions above asks again.
     int parameterSet() const { return parameter_set_; }

@@ -349,6 +349,23 @@ std::vector<std::array<int, 9>> space_group_rotations(const SpaceGroup& space_gr
 // experiments, analysis). Each bank's embedded `_data` loop is written back IFF present, so
 // presence round-trips — a complete project stays complete, a model-only one stays model-only.
 void save_project(const Project& project, const std::string& directory);
+/// While it lives, keeps what a save on this thread left out: the correlations of a scan's start dataset whose file
+/// name the saved table cannot hold (`mesuré.dat`).
+class UnsavedCorrelations {
+   public:
+    UnsavedCorrelations();
+    ~UnsavedCorrelations();
+    UnsavedCorrelations(const UnsavedCorrelations&) = delete;
+    UnsavedCorrelations& operator=(const UnsavedCorrelations&) = delete;
+    /// What to tell the user of the last save; empty when it left out none.
+    const std::string& note() const { return note_; }
+    /// The writer's word on the save it made, to the innermost live one.
+    static void say(std::string note);
+
+   private:
+    UnsavedCorrelations* outer_;
+    std::string note_;
+};
 
 // The same for a copy kept in the background, to be opened again: every value has all its digits, so the copy
 // calculates and can be fitted as the project, and nothing is calculated while it is written.
@@ -382,6 +399,9 @@ void record_linked_file_digests(Project& project);
 std::string checked_linked_file(const std::string& file, const std::string& digest);
 /// Refuses an HDF5 series whose file outside the project is not the one its recorded SHA-256 names.
 void require_recorded_series_file(const Project& project);
+/// The start dataset of a DanMAX series whose file the user replaced by another one, whose name its points have: the
+/// point of the same number there, or the first when it has fewer, read from the new file.
+void start_series_at_new_file(Project& project);
 /// The file an HDF5 series reads its points from when that file is an outside link with a recorded SHA-256: the
 /// checked copy (checked_linked_file). Empty for any other series. Throws IoError when the file is not the recorded one.
 std::string recorded_series_view(const Project& project);

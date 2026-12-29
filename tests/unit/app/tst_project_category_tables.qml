@@ -409,6 +409,14 @@ TestCase {
         const blockIndex = Session.project.currentStructureIndex;
         const page = Ui.page(appWindow), editor = findChild(page, "text.view");
         verify(editor !== null && !editor.readOnly, "Navigation starts from the real editable Text tab");
+        const selector = data.boundary === "block" ? Ui.find(page, "mainArea.blocks") : null;
+        let blockName = "";
+        if (data.boundary === "block") {
+            verify(selector !== null, "The Structure page shows its real block selector");
+            compare(selector.currentIndex, blockIndex, "The selector starts on the block being edited");
+            blockName = selector.currentText;
+            verify(blockName.length > 0, "The selector names the block being edited");
+        }
         editor.text += "\n# pending text edit\n";
         const pending = editor.text;
         const show = Render.descendants(page).find(item => typeof item.textAt === "function" && item.count === 2 && item.textAt(0) === "Editable");
@@ -436,6 +444,11 @@ TestCase {
         const cancel = dialog.standardButton(Dialog.Cancel) ?? dialog.standardButton(Dialog.No);
         verify(cancel !== null, "The discard prompt offers a way to keep editing");
         mouseClick(cancel, cancel.width / 2, cancel.height / 2);
+        if (selector !== null) {
+            tryCompare(dialog, "visible", false, 2000, "The Cancel answer closes the block question");
+            tryCompare(selector, "currentIndex", blockIndex, 2000, "The rendered selector returns to the block being edited");
+            compare(selector.currentText, blockName, "The selector shows the name of the block whose text was kept");
+        }
         compare(editor.text, pending, "Cancelling navigation retains the unapplied text");
         compare(Session.project.currentStructureIndex, blockIndex, "Cancelling navigation keeps the original block selected");
         compare(appWindow.appBarCentralTabs.currentIndex, pageIndex, "Cancelling navigation keeps the original page selected");
