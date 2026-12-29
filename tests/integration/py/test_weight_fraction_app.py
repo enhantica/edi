@@ -22,6 +22,7 @@ from tests.integration.py.test_scan_app_contract import (
     control_type,
     item,
     javascript,
+    number_text_context,
     property_value,
 )
 from tests.integration.py.test_table_display import run_functions
@@ -133,16 +134,6 @@ def fraction_binding(cell, derived, overlay):
 def run_fraction_bindings(variants):
     overlay = (ROOT / 'app/qml/Base/Gui/Components/ListViewParameter.qml').read_text()
     functions = ',\n'.join(fraction_binding(cell, derived, overlay) for cell, derived in variants)
-    number_text = source('app/qml/Globals/NumberText.qml')
-    names = (
-        'renderedWidth',
-        'numberOf',
-        'significantDigitsOf',
-        'plainDigits',
-        'poweredDigits',
-        'rowValue',
-    )
-    number_functions = ''.join(block(number_text, f'function {name}(') for name in names)
     prelude = """
 const uid = "linked_structure.weight_fraction";
 const format = text => (name, value, error) => {
@@ -154,11 +145,6 @@ const Session = {
     valueText: format("0.375"), suText: format("0.012"),
     tooltip: name => name, documentationUrl: name => name,
 };
-const NumberText = {
-    noDerivedUncertainty: "no s.u. reason",
-    plainFull: value => String(value), numberOf, rowValue,
-};
-const exponent = (value, digits) => value.toExponential(digits - 1);
 const EaStyle = {Sizes: {fontPixelSize: 14}};
 const leftPadding = 5, rightPadding = 5;
 const cellMetrics = {
@@ -172,7 +158,7 @@ const cases = [{value: 0.375, uncertainty: 0.012}, {extracted: true}, {}, undefi
     {value: 0.375, uncertainty: 0.012, undefined: true}];
 """
     return javascript(
-        number_functions
+        number_text_context()
         + prelude
         + f'console.log(JSON.stringify([{functions}].map(run => cases.map(run))));'
     )
@@ -188,7 +174,9 @@ def check_fraction_text(observed):
     assert unknown[:4] == ['0.375', '0.375', '', True], (
         'A fraction without an uncertainty keeps its value and popup and shows no word'
     )
-    assert unknown[7] == 'no s.u. reason', 'The popup gets the reason for the missing uncertainty'
+    assert unknown[7] == 'No s.u.: the fit gave none that it could be calculated from', (
+        'The popup gets the reason for the missing uncertainty'
+    )
     assert wide == ['0.375', 14], 'A weight fraction that fits shows its chosen token'
     assert narrow == ['0.38', 14], (
         'A narrow weight fraction shows fewer digits, down to two, at the same font size'
