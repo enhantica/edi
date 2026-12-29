@@ -60,8 +60,11 @@ Item {
             popup = null;
             owner = null;
             table = null;
-            if (app)
+            if (app) {
                 app.destroy();
+                tryVerify(() => !app || !Qt.isQtObject(app), 2000,
+                    "The preferences window is destroyed before the next theme");
+            }
             app = null;
             if (importedSkill !== "") {
                 verify(Session.assistant.removeSkillSource(importedSkill, Session.assistant.skillSourceRevision),
