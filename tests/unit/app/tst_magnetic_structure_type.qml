@@ -518,12 +518,16 @@ TestCase {
         const table = Ui.control(Probe, app, "parameters.list");
         const valueCell = analysisCell(table, row.path, "value");
         Ui.scrollIntoView(valueCell);
+        const heading = Render.cells(table.headerItem)[3];
+        compare(heading?.text, "Value", "The fourth Analysis column is the selected mode's Value column");
+        tryVerify(() => !valueCell.activeFocus && Math.abs(heading.mapToItem(table, 0, 0).x - valueCell.mapToItem(table, 0, 0).x) < 1,
+                  3000, "The authored mode is visible under Value before editing");
+        tryCompare(valueCell, "text", "0.01235", 3000,
+                   "The unfocused mode's table keeps its independent five-decimal rule");
         valueCell.forceActiveFocus(Qt.TabFocusReason);
         tryCompare(parameters, "selected", item, 3000, "The Analysis slider selects the same mode as the table");
         const slider = Ui.control(Probe, app, "parameters.slider");
         verify(slider && slider.enabled, "The selected amplitude has a live Analysis slider");
-        tryCompare(analysisCell(table, row.path, "value"), "text", "0.01235", 3000,
-                   "The mode's table keeps its independent five-decimal rule");
         Ui.scrollIntoView(slider);
         const point = Ui.clickPoint(slider);
         verify(point && TooltipClock.movePointer(slider, point.x, point.y),
@@ -809,6 +813,15 @@ TestCase {
         site().fractZ.value = .427;
         tryCompare(site().fractZ, "value", .427, 2000, "The appended site accepts the authored z coordinate");
         const phase = created.name;
+        // Analysis lists structures enabled in the current experiment. Link the new phase before checking its Analysis rows.
+        Ui.click(test, Probe, app, "appBar.tab.experiment");
+        Ui.selectSidebarTab(test, Ui.page(app), "basic");
+        Ui.expandGroup(test, Probe, app, "group.linked_structure");
+        Ui.click(test, Probe, app, "linkedStructure.append");
+        tryVerify(() => Probe.rows(Session.project.currentExperiment.linkedStructures).some(link => link.structureId === phase),
+                  3000, "The actual Add linked structure button links the newly created phase");
+        Ui.click(test, Probe, app, "appBar.tab.structure");
+        selectStructure(phase);
         const tokens = ["displ", "occ", "strain"];
         applyFamilies(tokens);
         applyFamilies([]);

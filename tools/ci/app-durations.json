@@ -3427,7 +3427,7 @@
   },
   "qt_quick": {
     "run": 50517602281,
-    "about": "The scan-axis timing is the rounded sum of its separately scheduled cases using the archived 27 December Linux app test runner.",
+    "about": "The scan-axis timing is the rounded sum of its separately scheduled cases using the archived 27 December Linux app test runner. Magnetic structure type and replaced data use the acbbc5fe4 Linux runner with prepared fixtures.",
     "Linux": {
       "tst_about_components.qml": 1.8,
       "tst_about_licence_links.qml": 0.5,
@@ -3531,7 +3531,7 @@
       "tst_magnetic_operator_workflow.qml": 724.3,
       "tst_magnetic_parent_output.qml": 0.2,
       "tst_magnetic_preview.qml": 492.6,
-      "tst_magnetic_structure_type.qml": 0.9,
+      "tst_magnetic_structure_type.qml": 398.8,
       "tst_magnetic_to_crystal.qml": 3.4,
       "tst_measured_data_controls.qml": 34.0,
       "tst_message_geometry.qml": 0.3,
@@ -3572,7 +3572,7 @@
       "tst_refused_action_reasons.qml": 600.0,
       "tst_refused_free_box.qml": 2.3,
       "tst_rendered_captions.qml": 16.9,
-      "tst_replaced_data_drawn.qml": 1.1,
+      "tst_replaced_data_drawn.qml": 93.5,
       "tst_report_chart_amendments.qml": 5.8,
       "tst_report_completion.qml": 3.1,
       "tst_report_contents_lifecycle.qml": 0.7,

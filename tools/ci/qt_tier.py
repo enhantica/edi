@@ -20,6 +20,7 @@ import json
 import math
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -30,6 +31,7 @@ from statistics import mean
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/ci'))
+sys.path.insert(1, str(ROOT))
 
 import ci_shard  # noqa: E402 - beside this script; it imports this module too
 import known_reds  # noqa: E402 - beside this script
@@ -247,6 +249,44 @@ def shown(unit: Unit) -> str:
     return case.name if count == 1 else f'{case.name} ({piece + 1}/{count})'
 
 
+def invocation(case: Path, folder: Path, command: list[str]) -> tuple[list[str], dict, bool]:
+    """Prepare independently authored inputs for the two files that need them."""
+    environment = os.environ.copy()
+    if not environment.get('EDI_ACCEPTANCE_REFERENCE'):
+        if case.name == 'tst_magnetic_structure_type.qml':
+            from tests.fixtures.magnetic_type.inputs import native_inputs
+
+            environment['EDI_ACCEPTANCE_REFERENCE'] = str(native_inputs(folder / 'magnetic'))
+        elif case.name == 'tst_replaced_data_drawn.qml':
+            from tests.fixtures.untitled_work.inputs import generate
+
+            environment['EDI_ACCEPTANCE_REFERENCE'] = str(generate(folder / 'replacement'))
+    capture = case.name == 'tst_replaced_data_drawn.qml' and sys.platform == 'linux'
+    if capture:
+        environment.pop('QT_QPA_PLATFORM', None)
+        environment.pop('QT_QUICK_BACKEND', None)
+        environment['EDI_CAPTURE_HEIGHT'] = '960'
+        environment['RUNNER_TEMP'] = str(folder)
+        command = ['bash', str(ROOT / 'tests/fixtures/scan_views/run.sh'), *command]
+    return command, environment, capture
+
+
+def run_invocation(command: list[str], environment: dict, capture: bool, stop: float | None) -> int:
+    if not capture:
+        return subprocess.run(command, env=environment, check=False, timeout=stop).returncode
+    # The Xwayland and Weston children must stop with the Qt process on a deadline.
+    with subprocess.Popen(command, env=environment, start_new_session=True) as process:
+        try:
+            return process.wait(timeout=stop)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            process.wait()
+            raise
+
+
 def execute(
     runner: str, case: Path, batch: list[str], limit: float | None
 ) -> tuple[dict, bool, bool]:
@@ -263,9 +303,13 @@ def execute(
         log = Path(folder) / 'report.txt'
         command = [runner, '-input', str(case), '-o', f'{log},txt', '-o', '-,txt', *batch]
         try:
-            status = subprocess.run(
-                command, check=False, timeout=None if stop is None else max(stop, 1)
-            ).returncode
+            command, environment, capture = invocation(case, Path(folder), command)
+        except (ImportError, OSError, ValueError) as error:
+            print(f'qt-tier: could not prepare {case.name}: {error}', flush=True)
+            return {}, False, True
+        try:
+            remaining = None if stop is None else max(stop - (time.monotonic() - began), 1)
+            status = run_invocation(command, environment, capture, remaining)
         except subprocess.TimeoutExpired:
             status = None
         text = log.read_text(encoding='utf-8', errors='replace') if log.exists() else ''

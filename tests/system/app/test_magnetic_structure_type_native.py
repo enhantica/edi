@@ -1,15 +1,12 @@
 """Structure type and magnetic categories through rendered application controls."""
 
 import os
-import shutil
 from unittest import mock
 
 import pytest
 
-from tests.fixtures.magnetic_pnma import reference
-from tests.fixtures.magnetic_type.inputs import generate
-from tests.fixtures.symmetry_mode_fitting import mode_parents, rotational
-from tests.integration.app.native_actor import ROOT, NativeActor
+from tests.fixtures.magnetic_type.inputs import native_inputs
+from tests.integration.app.native_actor import NativeActor
 
 WISH_CASE = 'n_magnetic_conversion_preserves_displacive_modes'
 CASES = [
@@ -55,26 +52,10 @@ def actor(request, tmp_path_factory):
     assert selected == [name for name in NATIVE_SELECTORS if name in selected], (
         'Magnetic structure actors preserve Qt function order in the shared native host'
     )
-    inputs = generate(tmp_path_factory.mktemp('magnetic-types'))
-    rotational.project(inputs / 'rotational-only', 'rotational-only')
-    measured = (reference.ROOT / 'experiment.edi').read_text()
-    prefix, profile = measured.split('_data.intensity_meas_su\n', 1)
-    # Keep the sample measured while reducing calculation and rendering work.
-    sampled = prefix + '_data.intensity_meas_su\n' + '\n'.join(profile.splitlines()[::8]) + '\n'
-    for case in ('mixed', 'magnetic-only'):
-        rotational.project(inputs / case, case, sampled)
-    mode_parents.prepare(inputs, sampled)
-    atom_based = reference.project(inputs / 'atom-based-cosio', show=False)
-    (atom_based / 'experiments/d20.edi').unlink()
-    # Text Apply needs the independent structure and reference without a powder calculation.
-    shutil.copytree(
-        inputs / 'parent-record',
-        inputs / 'text-parent-record',
-        ignore=shutil.ignore_patterns('d20.edi'),
+    inputs = native_inputs(
+        tmp_path_factory.mktemp('magnetic-types'),
+        include_wish=f'test_magnetic_structure_controls[{WISH_CASE}]' in selected,
     )
-    if f'test_magnetic_structure_controls[{WISH_CASE}]' in selected:
-        wish = ROOT / 'docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project'
-        shutil.copytree(wish, inputs / 'wish')
     with mock.patch.dict(os.environ, {'EDI_ACCEPTANCE_REFERENCE': str(inputs)}):
         native = NativeActor(
             tmp_path_factory.mktemp('magnetic-type-owner'),

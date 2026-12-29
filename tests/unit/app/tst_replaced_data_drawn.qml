@@ -179,6 +179,8 @@ TestCase {
     function test_a_hover_all_chart_panes(data) {
         open(data.tag);
         const oldChart = chartPage("experiment");
+        if (Qt.platform.os === "osx" && Qt.platform.pluginName === "offscreen")
+            skip("Native Qt Graphs hover requires Cocoa with an active window session on macOS");
         verify(ChartBackendProof.gpu(oldChart), "Hover regression uses the real Qt Graphs RHI renderer, not the Qt Quick software fallback");
         const image = ChartBackendProof.snapshot(oldChart);
         verify(image.valid && image.ink > 0, "Populated chart series really draw before loading a new row");
@@ -235,10 +237,9 @@ TestCase {
         verify(!e.pattern.stale && e.pattern.calculationError === "", "The new pattern is current and reports no calculation failure");
         verify(FitOracle.freshCalculated(Session.project), "The displayed calculation after first load equals a fresh calculation of the new data state");
     }
-    // test_replaced_data_drawn.py writes the authored inputs and runs these cases with them.
     function needInputs() {
-        if (!SettingsProof.fileFacts(Probe.referenceUrl("."), "powder/structures/phase.edi").exists)
-            skip("The system test provides the authored replacement inputs");
+        verify(SettingsProof.fileFacts(Probe.referenceUrl("."), "powder/structures/phase.edi").exists,
+               "The native runner stages the authored replacement inputs before exercising this route");
     }
     function experimentBeforeStructure() {
         verify(Session.startUntitledProject(), "The file-based workflow starts an untitled project");
