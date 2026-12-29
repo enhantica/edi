@@ -1909,23 +1909,16 @@ private slots:
         QTest::addColumn<bool>("undoes");
         QTest::addColumn<QStringList>("known");  // what differs today, no more and no less
         const QStringList none;
-        // The scales of several phases are fitted after the click, before the fit itself.
-        const auto scale = [](const char* fit, const char* experiment, const char* phase) {
-            return QStringLiteral("%1: experiment%2.linked_structures[%3].scale").arg(fit, experiment, phase);
-        };
-        QTest::newRow("sc-neut-cwl_cosio-heidi")
-            << false << true << true
-            << QStringList{scale("fit 1, structure.scale first", "s[heidi_2k5]", "cosio_2k5"), scale("fit 1, structure.scale first", "s[heidi_300k]", "cosio_300k"),
-                           scale("fit 1, structure.scale first", "s[heidi_55k]", "cosio_55k")};
+        QTest::newRow("sc-neut-cwl_cosio-heidi") << false << true << true << none;
         QTest::newRow("pd-neut-cwl_lbco-hrpt") << false << true << false << none;
         QTest::newRow("pd-neut-cwl_cosio-d20_2k") << false << true << true << none;
         QTest::newRow("pd-neut-cwl_y2o3-spodi") << false << true << true << none;
         QTest::newRow("pd-neut-tof_si-sepd") << false << true << true << none;
         QTest::newRow("pd-neut-cwl_pbso4_beba-asymmetry") << true << true << true << none;
-        QTest::newRow("pd-neut-cwl_yap-spodi_3k")
-            << true << true << true
-            << QStringList{scale("fit 1, first_fit first", "", "Al2O3"), scale("fit 1, first_fit first", "", "YAlO3"),
-                           scale("fit 2, structure.scale first", "", "Al2O3"), scale("fit 2, structure.scale first", "", "YAlO3")};
+        QTest::newRow("pd-neut-cwl_yap-spodi_3k") << true << true << true << none;
+        QTest::newRow("pd-neut-tof_ferrite-austenite-beer") << false << true << true << none;
+        // The user keeps the scale of one phase.
+        QTest::newRow("pd-neut-tof_ferrite-austenite-beer, ferrite held") << true << true << true << none;
         // A chosen Lorentzian width that starts positive and that the second try holds at zero.
         QTest::newRow("pd-neut-cwl_lamn-3t2") << true << true << true << none;
     }
@@ -1938,11 +1931,15 @@ private slots:
         QFETCH(QStringList, known);
         QTemporaryDir project_dir;
         QVERIFY(project_dir.isValid());
-        auto live = edi::load_project(std::string(EDI_SOURCE_DIR "/docs/user/cli/") + QTest::currentDataTag() + "/project");
+        const auto name = QString::fromUtf8(QTest::currentDataTag()).section(QStringLiteral(", "), 0, 0).toStdString();
+        auto live = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/" + name + "/project");
         live.path = project_dir.path().toStdString();
         live.metadata.path = live.path;
         if (!ticked)
             for (const auto& slot : edi::named_slots(live)) slot.parameter->free = false;
+        if (std::string(QTest::currentDataTag()).ends_with("ferrite held"))
+            for (const auto& entry : edi::parameter_entries(live))
+                if (entry.parameter && entry.path.ends_with("linked_structures[ferrite].scale")) entry.parameter->free = false;
         edi::Parameter* width = nullptr;
         if (QTest::currentDataTag() == std::string("pd-neut-cwl_lamn-3t2")) {
             for (const auto& entry : edi::parameter_entries(live))
@@ -1954,8 +1951,19 @@ private slots:
         // The app has the pattern, and with it an automatic background, before any fit.
         auto pattern = edi::snapshot_for_work(live);
         edi::publish(live, edi::calculate(pattern, edi::work::CancelToken{}));
+        auto quiet = live;
+        const auto told = edi::run_fit_sequence(quiet, {});
         const auto screen = edi_test::play_staged_fit(live, {});
         QCOMPARE(screen.report.status, std::string("completed"));
+        // Shown or not, the same end. Of ticked boxes the shown run fits its way back to the first attempt, close to the same.
+        QVERIFY(std::abs(screen.report.reduced_chi_square - told.reduced_chi_square) <= (ticked ? 1e-6 * told.reduced_chi_square : 0.0));
+        for (std::size_t i = 0; !ticked && i < std::max(told.stages.size(), screen.report.stages.size()); ++i) {
+            const auto& one = told.stages.at(i);
+            const auto& other = screen.report.stages.at(i);
+            QCOMPARE(other.name, one.name);
+            QCOMPARE(other.fits.size(), one.fits.size());
+            for (std::size_t j = 0; j < one.fits.size(); ++j) QVERIFY(other.fits[j].chi_square == one.fits[j].chi_square);
+        }
         QStringList differs;
         for (const auto& line : screen.unexplained) {
             QString row = QString::fromStdString(line);
@@ -1969,6 +1977,69 @@ private slots:
         QCOMPARE(screen.report.held.size(), std::size_t(1));
         QCOMPARE(screen.report.held.front().path, std::string("experiment.instrument_profile.broad_lorentz_y"));
         QCOMPARE(screen.report.held.front().value, 0.0);
+    }
+
+    // Every click has its row in the report, the fit of the scales that the engine refuses included. Its result is no result:
+    // nothing is shown of it and the next fit begins where it was clicked.
+    void refusedScaleFitHasItsRow_data() {
+        QTest::addColumn<bool>("second");
+        QTest::newRow("pd-neut-cwl_yap-spodi_3k") << false;
+        QTest::newRow("sc-neut-cwl_cosio-heidi") << true;  // the scales alone before a dataset's second attempt
+    }
+    void refusedScaleFitHasItsRow() {
+        QFETCH(bool, second);
+        auto live = edi::load_project(std::string(EDI_SOURCE_DIR "/docs/user/cli/") + QTest::currentDataTag() + "/project");
+        edi::FitSequenceOptions options;
+        options.shown = true;
+        edi::FitSequenceRun run(live, options);
+        run.begin();
+        std::size_t clicks = 0;
+        std::optional<std::size_t> refused;
+        std::shared_ptr<edi::Project> clicked;
+        while (!run.finished()) {
+            const auto inputs = run.next_inputs();
+            QVERIFY(inputs);
+            const bool refuse = !refused && inputs->kind == "scales" && (inputs->part == 2) == second;
+            if (clicked) {
+                const auto back = run.returns();
+                QVERIFY(back || second);
+                if (back) QCOMPARE(edi_test::independent_values(const_cast<edi::Project&>(*back)), edi_test::independent_values(*clicked));
+                clicked = nullptr;
+            }
+            edi::FitSequenceCallbacks callbacks;
+            if (refuse) callbacks.on_iteration = [](const edi::IterationRecord&) { throw std::runtime_error("refused here"); };
+            (void)run.run_fit(live, callbacks);
+            if (refuse) {
+                refused = clicks;
+                clicked = inputs->project;
+                QVERIFY(!run.trial());
+                QVERIFY(run.rejected());
+            }
+            ++clicks;
+        }
+        QVERIFY2(refused, "The run has such a fit");
+        std::vector<edi::FitSequenceFit> fits;
+        for (const auto& stage : run.report().stages) fits.insert(fits.end(), stage.fits.begin(), stage.fits.end());
+        QCOMPARE(fits.size(), clicks);
+        QCOMPARE(fits[*refused].kind, std::string("scales"));
+        QVERIFY2(fits[*refused].reason.starts_with("engine_refusal"), fits[*refused].reason.c_str());
+        QVERIFY(!std::isfinite(fits[*refused].chi_square));
+        QCOMPARE(run.report().status, std::string("completed"));
+    }
+    // With every scale and the background held there is nothing to ask the phases with: the user's fit starts at once.
+    void heldScalesAskNothing() {
+        auto live = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_yap-spodi_3k/project");
+        for (const auto& entry : edi::parameter_entries(live))
+            if (entry.parameter) entry.parameter->free = entry.path == "structures[YAlO3].cell.length_a";
+        const auto screen = edi_test::play_staged_fit(live, {});
+        QCOMPARE(screen.report.status, std::string("completed"));
+        QVERIFY(screen.unexplained.empty());
+        QCOMPARE(screen.unseen, 0);
+        QVERIFY(screen.fits > 0);
+        for (const auto& stage : screen.report.stages)
+            for (const auto& fit : stage.fits) QVERIFY(fit.reason != "phase_scales" && fit.kind != "scales");
+        QCOMPARE(screen.report.parameters.size(), std::size_t(1));
+        QCOMPARE(screen.report.parameters.front().path, std::string("structures[YAlO3].cell.length_a"));
     }
 
     // The "not set" mark that setting a value takes away comes back with the value, however the sequence ends.

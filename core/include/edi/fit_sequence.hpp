@@ -81,7 +81,7 @@ FitSequencePlan plan_fit_sequence(Project& project, const FitSequenceOptions& op
 
 /// One fit of a stage, in the order they ran.
 struct FitSequenceFit {
-    std::string kind;  ///< `first` or `retry`
+    std::string kind;  ///< `first`, `retry`, or `scales` for a fit of these alone that gave none
     std::string reason{};  ///< why it was not kept; empty for the one that was
     double chi_square = std::numeric_limits<double>::quiet_NaN();  ///< reduced chi-square
     std::optional<double> rwp{};
@@ -255,7 +255,7 @@ std::string fit_sequence_missing_data(const Project& project, const FitSequenceO
 /// What one fit of the sequence starts from: the values, the relations and the parameters it varies.
 struct FitSequenceInputs {
     std::string name;                  ///< its group, or `first_fit`, `everything` or `weak_terms`
-    std::string kind;                  ///< `first` or `retry`
+    std::string kind;                  ///< `first`, `retry`, or `scales`: a fit of these alone, to begin the next from
     std::string mode;                  ///< `single`, `joint` or `independent`
     std::vector<std::string> experiments;  ///< those it fits
     std::set<std::string> free;        ///< paths, those earlier stages keep free included, a tied one left out

@@ -11484,6 +11484,85 @@ private slots:
             QTest::addRow("Open, %s", qPrintable(moment)) << moment << true;
         }
     }
+
+    // A fit of the scales alone is stopped, or its project goes: while it runs, or with its result on screen before the Undo.
+    // The chat has no result of it that was kept, and nothing of it stays or reaches the next project.
+    void shownScaleFitEndsEarly_data() {
+        QTest::addColumn<bool>("running");
+        QTest::addColumn<QString>("action");
+        for (const bool running : {true, false})
+            for (const QString action : {"Stop", "Close", "Open"})
+                QTest::addRow("%s, %s", qPrintable(action), running ? "running" : "before its Undo") << running << action;
+    }
+    void shownScaleFitEndsEarly() {
+        QFETCH(bool, running);
+        QFETCH(QString, action);
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const QString cli = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/");
+        const QString first = cli + "pd-neut-cwl_yap-spodi_3k/project", next = cli + "pd-neut-tof_si-sepd/project";
+        bool left = false, inTime = false;
+        int fits = 0, undone = 0;
+        QElapsedTimer since;
+        QObject observer;
+        QStringList before;
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
+            auto* model = session.project();
+            before = stagedState(*model->assistantProject());
+            auto* undo = namedItem(window.contentItem(), "appBar.button.undo");
+            QVERIFY(undo);
+            auto* count = new QTimer(&observer);
+            count->setSingleShot(true);
+            connect(undo, SIGNAL(clicked()), count, SLOT(start()));
+            connect(count, &QTimer::timeout, &observer, [&] { ++undone; });
+            auto* fit = model->fit();
+            connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, model, fit] {
+                if (fit->running() && !left) ++fits;
+                if (left || fit->running() != running || !fit->stagedText().contains("scales first")) return;
+                left = true;
+                QMetaObject::invokeMethod(&observer, [&, model, fit] {
+                    inTime = fit->running() == running && fits == 1 && undone == 0 && model->fitHoldsProject();
+                    if (action == "Stop") session.assistant()->cancel();
+                    else if (action == "Close") session.closeProject();
+                    else QVERIFY2(session.openProject(QUrl::fromLocalFile(next)), qPrintable(session.lastError()));
+                    since.start();
+                }, Qt::QueuedConnection);
+            });
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            QVERIFY2(inTime, "The first fit of the run is that of the scales, and it is caught at the named moment");
+            QTest::qWait(4000);
+            QCOMPARE(fits, 1);
+            const auto* chat = session.assistant()->messages();
+            for (int row = 0; row < chat->rowCount(); ++row) {
+                const QString said = chat->text(row, "text");
+                qInfo().noquote() << "chat" << chat->text(row, "kind") << chat->text(row, "status") << said.left(300);
+                QVERIFY2(!said.contains("to see which phases are there") && !said.contains("scales alone") && !said.contains("accepted") &&
+                             !said.contains(QStringLiteral("χ²")), qPrintable("A result of a fit that was not kept: " + said));
+            }
+            QCOMPARE(session.hasProject(), action != "Close");
+            if (action == "Close") return;
+            auto* model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->calculating() && model->viewSettled(), 30000);
+            const auto now = stagedState(*model->assistantProject());
+            auto fresh = edi::load_project(next.toStdString());
+            const auto wanted = action == "Stop" ? before : stagedState(fresh);
+            QVERIFY2(now == wanted, qPrintable(stagedDifference(wanted, now)));
+            QVERIFY(!model->fit()->running() && !model->fitHoldsProject() && !model->fit()->stagedSequenceOpen());
+            if (action == "Open") QVERIFY(!model->modified() && !model->canUndo());
+        };
+        QList<QJsonObject> out;
+        toolAnswers(first, storage.filePath("scales"),
+                    {QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", QJsonObject{{"purpose", "Fit the model with Auto fit"}}}}},
+                    true, out, watch, settled, 300000, {}, [&] { return since.isValid(); });
+        for (const auto& answer : out) {
+            const auto text = QJsonDocument(answer).toJson(QJsonDocument::Compact);
+            qInfo().noquote() << "answer" << text.right(800);
+            QVERIFY2(!answer.value("adopted").toBool() && answer.value("status").toString() != "done", text.constData());
+        }
+    }
     void shownAutoFitEndsWithItsProject() {
         QFETCH(QString, moment);
         QFETCH(bool, opens);

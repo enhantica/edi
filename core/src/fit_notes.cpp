@@ -170,6 +170,7 @@ const std::map<std::string, const char*, std::less<>>& rule_words() {
         {"mixing_outside", "the pseudo-Voigt mixing is outside 0 to 1"},
         {"group_split", "tried again in two parts"},
         {"phase_scales", "scales and background alone, to see which phases are there"},
+        {"scales_first", "scales alone, to begin from"},
         {"no_real_improvement", "no real improvement: off again"},
         {"value_not_physical", "value not physical: off again"},
         {"no_sign", "not tried: nothing points to it"},
