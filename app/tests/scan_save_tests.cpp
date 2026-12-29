@@ -3176,18 +3176,25 @@ Cu Cu 0 0 0 1 0.3 Biso
         if (parent_case != "undeclared") {
             auto alternative = parent_case == "duplicate" ? std::make_shared<edi::Structure>(parent)
                 : std::make_shared<edi::Structure>(edi::structure_from_edi_text(R"(data_alternative
+_edi.schema_version 3
 _space_group.name_h_m 'P 1'
 _space_group.it_number 1
 _cell.length_a 4.0
 _cell.length_b 4.0
 _cell.length_c 4.0
+_cell.angle_alpha 90
+_cell.angle_beta 90
+_cell.angle_gamma 90
 loop_
 _atom_site.id
 _atom_site.type_symbol
 _atom_site.fract_x
 _atom_site.fract_y
 _atom_site.fract_z
-Cu Cu 0 0 0
+_atom_site.occupancy
+_atom_site.adp_iso
+_atom_site.adp_type
+Cu Cu 0 0 0 1 0.3 Biso
 )", "alternative.edi"));
             alternative->name = "alternative";
             project.structures.push_back(alternative);
