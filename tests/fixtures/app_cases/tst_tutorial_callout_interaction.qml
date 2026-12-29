@@ -536,16 +536,27 @@ TestCase {
             tryVerify(() => panel.current.target === step.target && panel.placedTarget && panel.outlineBox?.visible && panel.opacity === 1 && !panel.settling, 15000, step.target);
             return panel.placedTarget;
         }
-        function verifyOutline(frame) {
+        // A 2 px line outside the element: 1 px from one that draws a box, and 4 px from one that is only text and icons.
+        function verifyOutline(frame, boxed) {
             const rect = ItemLocator.visibleRect(frame);
-            const expected = Qt.rect(rect.x + 2, rect.y + 2, rect.width - 4, rect.height - 4);
-            compare(ItemLocator.sceneRect(panel.outlineBox), expected);
-            compare(panel.outlineBox.radius, Math.min(frame.radius ?? 0, expected.width / 2, expected.height / 2));
-            return expected;
+            const out = boxed ? 3 : 6;
+            const outline = ItemLocator.sceneRect(panel.outlineBox);
+            const left = Math.floor(rect.x) - out, right = Math.ceil(rect.x + rect.width) + out;
+            const top = Math.max(0, Math.floor(rect.y) - out), bottom = Math.min(window.height, Math.ceil(rect.y + rect.height) + out);
+            compare(outline.y, top);
+            compare(outline.height, bottom - top);
+            if (boxed) {
+                compare(outline.x, left);
+                compare(outline.width, right - left);
+            } else {
+                verify(outline.x >= left && outline.x + outline.width <= right);
+            }
+            if (top > 0)
+                compare(panel.outlineBox.topLeftRadius, Math.min(boxed ? (frame.radius ?? 0) + out : 5, outline.width / 2, outline.height / 2));
         }
         const button = show(stepFor("appBar.button.preferences", "analysis", ""));
         compare(button.objectName, "appBar.button.preferences");
-        verifyOutline(button.background);
+        verifyOutline(button.background, true);
         compare(panel.side, "below");
         compare(panel.coverageProblem(), "");
         verify(panel.inspectedArrowClamp.startsWith("appBar.button.preferences below "));
@@ -558,19 +569,19 @@ TestCase {
         const checkbox = show(ba, category);
         verify(checkbox.objectName.startsWith("parameters.free."));
         verify(checkbox.indicator !== checkbox);
-        verifyOutline(checkbox.indicator);
+        verifyOutline(checkbox.indicator, true);
         closeTutorial();
 
         const switchBox = show(stepFor("report.contents.charts", "report", "basic"));
         compare(switchBox.objectName, "report.contents.charts");
         verify(switchBox.width > switchBox.indicator.width);
-        verifyOutline(switchBox.indicator);
+        verifyOutline(switchBox.indicator, true);
         closeTutorial();
 
         const combo = show(alias);
         compare(combo.objectName, "alias.parameter.1");
         verify(combo.displayText.endsWith("Ba.adp_iso"));
-        verifyOutline(combo);
+        verifyOutline(combo, false);
         const ink = combo.tutorialContents[0];
         verify(ink.segments.some(segment => segment.icon));
         for (const part of [ink, combo.indicator]) {

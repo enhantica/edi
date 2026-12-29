@@ -2907,7 +2907,7 @@ Popup {
         if (item instanceof T.CheckBox || item instanceof T.Switch)
             return ItemLocator.shown(item.indicator) ? item.indicator : item;
         if (item instanceof T.ToolButton || (item instanceof T.AbstractButton && item.fontIcon && !item.text))
-            return panel.boxOf(item) ?? item;
+            return panel.ownBox(item) ?? item;
         if ((item as T.AbstractButton) !== null)
             return item;
         if ((item as EaElements.GroupBox) !== null)
@@ -2916,7 +2916,7 @@ Popup {
         // A table combo has a transparent background. Its fitted width includes the value and both sets of icons.
         if (input instanceof T.ComboBox && input.inTable)
             return input;
-        return panel.boxOf(input) ?? (ItemLocator.shown(input) ? input : item);
+        return panel.ownBox(input) ?? (ItemLocator.shown(input) ? input : item);
     }
 
     function stepTarget() {
@@ -2933,6 +2933,14 @@ Popup {
     // Whether a rectangle draws a box of its own, rather than only holding a text or an icon.
     function hasBox(frame) {
         return frame instanceof Rectangle && (frame.color.a > 0 || frame.border.width > 0 && frame.border.color.a > 0);
+    }
+
+    // The background of a control that has a box of its own, else null. A background drawn only under the pointer or with the
+    // focus is none, whenever the step starts: such a control says so (`backgroundAtRest`), and one whose box is a painted
+    // child names it (`tutorialFrame`).
+    function ownBox(control) {
+        const box = panel.boxOf(control);
+        return control?.backgroundAtRest !== false && panel.hasBox(box) ? box : null;
     }
 
     // The part of a control without a box that its texts and icons take across: a table cell is wider than its number.
@@ -2965,36 +2973,41 @@ Popup {
     readonly property int boxClearance: 1
     readonly property int textClearance: 4
     readonly property int textFrameRadius: 5
-    function frameAround(element, boxed, radius) {
+    // `within`: what holds the frame, the window or the open menu of a row.
+    function frameAround(element, boxed, radius, within) {
         const out = panel.frameLine + (boxed ? panel.boxClearance : panel.textClearance);
         const left = Math.floor(element.x) - out, top = Math.floor(element.y) - out;
         const right = Math.ceil(element.x + element.width) + out, bottom = Math.ceil(element.y + element.height) + out;
-        return panel.heldInWindow(left, top, right, bottom, boxed ? radius + out : panel.textFrameRadius);
+        return panel.heldInside(within, left, top, right, bottom, boxed ? radius + out : panel.textFrameRadius);
     }
-    // At the window's border a side without room stops there and is drawn whole, over the element's outermost pixels; the
-    // other sides stay outside. In a rounded corner of the window the frame takes that rounding.
-    function heldInWindow(left, top, right, bottom, radius) {
-        const width = Overlay.overlay.width, height = Overlay.overlay.height;
-        const atLeft = left <= 0, atTop = top <= 0, atRight = right >= width, atBottom = bottom >= height;
-        const rect = Qt.rect(Math.max(0, left), Math.max(0, top), 0, 0);
-        rect.width = Math.min(width, right) - rect.x;
-        rect.height = Math.min(height, bottom) - rect.y;
+    // At the border of the window or of an open menu a side without room stops there and is drawn whole, over the element's
+    // outermost pixels; the other sides stay outside. A held side ends in a square corner, whose line covers nothing further
+    // in; in a rounded corner of the window the frame takes that rounding.
+    function heldInside(within, left, top, right, bottom, radius) {
+        const farRight = within.x + within.width, farBottom = within.y + within.height;
+        const atLeft = left <= within.x, atTop = top <= within.y, atRight = right >= farRight, atBottom = bottom >= farBottom;
+        const rect = Qt.rect(Math.max(within.x, left), Math.max(within.y, top), 0, 0);
+        rect.width = Math.min(farRight, right) - rect.x;
+        rect.height = Math.min(farBottom, bottom) - rect.y;
         const own = Math.min(radius, rect.width / 2, rect.height / 2);
-        const corner = held => held && panel.windowCornerRadius > 0 ? panel.windowCornerRadius : own;
+        const corner = (one, other) => one && other ? within.cornerRadius : one || other ? 0 : own;
         return {
             rect,
             atLeft,
             atTop,
             atRight,
             atBottom,
-            topLeft: corner(atLeft && atTop),
-            topRight: corner(atRight && atTop),
-            bottomLeft: corner(atLeft && atBottom),
-            bottomRight: corner(atRight && atBottom)
+            topLeft: corner(atLeft, atTop),
+            topRight: corner(atRight, atTop),
+            bottomLeft: corner(atLeft, atBottom),
+            bottomRight: corner(atRight, atBottom)
         };
     }
-    // How round the system draws the corners of a window that does not fill the screen.
-    property real windowCornerRadius: Overlay.overlay?.Window.window?.visibility !== Window.Windowed ? 0 : Qt.platform.os === "osx" ? 10 : Qt.platform.os === "windows" ? 8 : 0
+    // How round the system draws the corners of a window; one that fills the screen has square ones.
+    function cornerRadiusOf(visibility, os) {
+        return visibility !== Window.Windowed ? 0 : os === "osx" ? 10 : os === "windows" ? 8 : 0;
+    }
+    property real windowCornerRadius: panel.cornerRadiusOf(Overlay.overlay?.Window.window?.visibility, Qt.platform.os)
 
     // The element last framed and whether it has a box, settled once: a button that is only text gets a tint under the
     // pointer, and its frame must not move for that.
@@ -3005,7 +3018,7 @@ Popup {
     // keeps its distance from.
     function targetGeometry(item) {
         const visual = panel.visualTarget(item);
-        const box = visual instanceof Rectangle ? visual : panel.boxOf(visual);
+        const box = visual instanceof Rectangle ? visual : panel.ownBox(visual);
         if (panel.framedItem !== visual) {
             panel.framedItem = visual;
             panel.framedBox = panel.hasBox(box);
@@ -3019,17 +3032,24 @@ Popup {
                 rect: element,
                 frame: null
             };
-        // A control with a tick or a circle beside its text is framed whole, and so is a row as wide as its menu: the card's
-        // arrow reaches it from outside the menu, over no other row.
+        // A control with a tick or a circle beside its text is framed whole, and so is a row as wide as its menu, whose edge
+        // holds the frame: the card's arrow reaches it from outside the menu, over no other row.
         const popup = panel.popupOf(visual);
-        const whole = (visual as T.AbstractButton)?.indicator?.visible || popup && element.width >= ItemLocator.visibleRect(popup).width - 2;
+        const menu = popup && element.width >= ItemLocator.visibleRect(popup).width - 2 ? ItemLocator.visibleRect(popup) : null;
+        const whole = menu !== null || (visual as T.AbstractButton)?.indicator?.visible;
         if (!panel.framedBox && !whole && (visual instanceof T.AbstractButton || visual instanceof T.ComboBox || visual instanceof TextInput || visual instanceof Text)) {
             const span = panel.drawnSpan(visual, null);
             const left = span ? Math.max(element.x, span.left) : 0, right = span ? Math.min(element.x + element.width, span.right) : 0;
             if (right > left)
                 element = Qt.rect(left, element.y, right - left, element.height);
         }
-        const frame = panel.frameAround(element, panel.framedBox, box instanceof Rectangle ? box.radius : 0);
+        const frame = panel.frameAround(element, panel.framedBox, box instanceof Rectangle ? box.radius : 0, {
+            x: menu?.x ?? 0,
+            y: menu?.y ?? 0,
+            width: menu?.width ?? Overlay.overlay.width,
+            height: menu?.height ?? Overlay.overlay.height,
+            cornerRadius: menu ? 0 : panel.windowCornerRadius
+        });
         return {
             element,
             rect: frame.rect,
