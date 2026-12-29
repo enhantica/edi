@@ -246,7 +246,7 @@ def test_calc_output_uses_authored_precision_and_saves_rounded_values(tmp_path):
     assert _snapshot(source) == before, 'Calculating a copy must preserve the authored input files'
 
 
-def test_new_calc_output_uses_one_source_snapshot(tmp_path, monkeypatch):
+def test_new_calc_output_uses_one_source_snapshot(tmp_path, monkeypatch, capsys):
     source = _powder(tmp_path / 'source', cell='3.1', background='7')
     output = tmp_path / 'output'
     calculate = edi.Analysis.calculate
@@ -262,13 +262,15 @@ def test_new_calc_output_uses_one_source_snapshot(tmp_path, monkeypatch):
         edits.append(_cell_a(source))
 
     monkeypatch.setattr(edi.Analysis, 'calculate', edit_source_after_calculation)
-    assert _calc(source, output) == 0, 'Calc must publish to the new output folder'
+    # ADR-0137 requires a fresh output to refuse an intervening authored edit.
+    assert _calc(source, output) != 0, 'Calc must refuse a changed source before publication'
     assert edits == [float(later_cell)], 'The source edit must reach disk after the calculation'
-    assert _series(output / BANK) == [(i, x, 7) for i, x in enumerate(GRID, 1)], (
-        'The output must contain the series from the loaded model'
+    error = capsys.readouterr().err
+    assert str(source) in error and 'run calc again' in error, (
+        'Calc must name the changed source and tell the user to retry'
     )
-    assert _cell_a(output) == 3.1, 'The published model must come from the same source snapshot'
-    assert _cell_a(source) == float(later_cell), 'Publishing must preserve the later source edit'
+    assert not output.exists(), 'A changed source must leave the requested output unpublished'
+    assert _cell_a(source) == float(later_cell), 'Calc must preserve the later source edit'
 
 
 @pytest.mark.parametrize('command', ['calc', 'fit'])

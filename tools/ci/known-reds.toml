@@ -307,24 +307,6 @@ error = "AssertionError tests/system/py/test_background_estimate_lifecycle_scan.
 issue = "529"
 
 [[test]]
-nodeid = "tests/system/py/test_c09_t10_streamed_progress.py::test_c09_t10_human_cli_flushes_each_injected_callback_before_summary"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Not run in the night of 24 December; the cause is not known."
-expires = 2027-01-15
-error = "AttributeError tests/system/py/test_c09_t10_streamed_progress.py:213"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_c09_t8_complete_project_loading.py::test_c09_t8_existing_constructors_and_model_only_fit_signatures_remain_available"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The fit reports that it converged and a fixed value has no uncertainty; the frozen record says otherwise."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c09_t8_complete_project_loading.py:358"
-issue = "529"
-
-[[test]]
 nodeid = "tests/system/py/test_c09_t8_complete_project_loading.py::test_c09_t8_joint_one_call_fit_reuses_the_full_value_set"
 platforms = ["Linux"]
 owner = "slot B"
@@ -429,15 +411,6 @@ owner = "slot B"
 reason = "The test's complete control tree has 24 cases while dev's catalogue lists 31; seven cases dev added from 2026-12-01 to 2026-12-12 are not cases there. The real tree passes (31 cases, 0 problems); dev's full runs have not reached their system tests since 2026-12-10."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_case_record_escapes.py:44"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_c11_t43_rejection_classes.py::test_completed_resume_cli_recovers_recorded_cause_or_legacy_unknown[max-iter-legacy]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The frozen lists have peak.* where the program says instrument_profile.*, and the names of the fit entries before fit_joint_scan and fit_sequence."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c11_t43_rejection_classes.py:499"
 issue = "529"
 
 [[test]]
@@ -854,31 +827,6 @@ error = "AssertionError tests/system/py/test_background_fitted_baseline_action.p
 issue = "533"
 
 [[test]]
-nodeid = "tests/system/py/test_beer_multiphase.py::test_beer_joint_fit_preserves_both_phases_and_independent_bank_scales"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "A saved scale has its rounded digits (471.57); the test wants all of them. Not run in the night of 24 December."
-expires = 2027-01-15
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_beer_multiphase.py::test_beer_two_phases_and_independent_bank_scales_survive_two_save_cycles"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "A saved scale has its rounded digits (471.57); the test wants all of them. Not run in the night of 24 December."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_beer_multiphase.py:65"
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_c11_t62_native_scan_io.py::test_completion_allows_only_four_upcoming_dataset_reads"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Not run in the night of 24 December; the cause is not known."
-expires = 2027-01-15
-issue = "533"
-
-[[test]]
 nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_committed_census_matches_independent_compiler_and_io_references"
 platforms = ["Linux"]
 owner = "slot B"
@@ -1015,15 +963,6 @@ reason = "After a scan other patterns count as up to date than in the frozen rec
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_c34_t28_python_scan_freshness.py:14"
 issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_calc_output_snapshot.py::test_new_calc_output_uses_one_source_snapshot"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "A source that changes during edi calc is refused now (ADR-0137); the test expects the old behaviour."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_calc_output_snapshot.py:265"
-issue = "532"
 
 [[test]]
 nodeid = "tests/system/py/test_case_regression_pins.py::test_each_interface_matches_its_committed_regression_pin[app-pd-neut-cwl_cosio-d20_scan-213f]"
@@ -1192,15 +1131,6 @@ reason = "The test's stand-in for the update controller stops before the update 
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_maintenance_update_macos.py:78"
 issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_pixi_launcher_selection.py::test_launcher_uses_three_exact_versions_and_refuses_a_range"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The manifest selects launcher version 0.77.0; the test holds 0.76.3."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_pixi_launcher_selection.py:78"
-issue = "532"
 
 [[test]]
 nodeid = "tests/system/py/test_project_page_readiness.py::test_opening_progress_counts_actual_pages_in_the_status_bar[cold-example]"

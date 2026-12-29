@@ -63,7 +63,8 @@ def test_launcher_uses_three_exact_versions_and_refuses_a_range(tmp_path):
     child.mkdir()
     for result, wanted in [
         (invoke(child), versions['baseline']),
-        (invoke(child, selected_manifest=manifests['engine']), versions['engine']),
+        (invoke(child, selected_manifest=manifests['engine']), versions['baseline']),
+        (invoke(tree_root, selected_manifest=manifests['engine']), versions['engine']),
         (
             invoke(
                 child,
