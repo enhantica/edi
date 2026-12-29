@@ -14,6 +14,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / 'tests/fixtures/online_popup_contract'
 FORMULA = 'Ba0.5 Co La0.5 O3'
+DECLARED_FORMULA = 'La0.75 O3 Co Ba0.25'
 ELEMENT_FORMULA = 'Ba Co La O'
 ELEMENTS = ['Ba', 'Co', 'La', 'O']
 REFERENCE = {
@@ -116,7 +117,7 @@ def generated(tmp_path_factory):
         shutil.copytree(ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project', project)
         text = (FIXTURE / 'occupancy.cif').read_text()
         if declaration:
-            text += f"\n_chemical_formula_sum '{FORMULA}'\n"
+            text += f"\n_chemical_formula_sum '{DECLARED_FORMULA}'\n"
         tutorials = case / 'tutorials'
         tutorials.mkdir()
         (tutorials / 'lbco.cif').write_text(text)
@@ -156,7 +157,11 @@ def test_every_generated_kind_carries_its_sample_formula_and_elements(generated,
     assert rows, 'The producer corpus actually exercises every owner-declared collection kind'
     assert all(
         entry.get('formula')
-        == (FORMULA if declared and entry['id'].startswith('tutorial-') else ELEMENT_FORMULA)
+        == (
+            DECLARED_FORMULA
+            if declared and entry['id'].startswith('tutorial-')
+            else ELEMENT_FORMULA
+        )
         and entry.get('elements') == ELEMENTS
         for entry in rows
     ), 'Every entry derives formula and elements from sample files rather than its display name'

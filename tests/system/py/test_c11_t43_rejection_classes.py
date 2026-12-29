@@ -431,6 +431,26 @@ def _read_cause_csv(project_dir):
         return list(reader)
 
 
+def _assert_resumed_deciding_result(result, selected, expected_status):
+    assert result is not None, 'The Python resume exposes its deciding dataset result'
+    assert Path(result.where).name == Path(selected['file_path']).name, (
+        'The nested Python result identifies the first failed dataset despite CSV reordering'
+    )
+    assert result.status == expected_status, (
+        'The deciding dataset recovers its own cause or the explicit legacy unavailable status'
+    )
+    assert result.converged is False and result.success is False, (
+        'The deciding Python result retains its recorded non-convergence'
+    )
+    assert result.iterations == int(selected['fit_result.iterations']), (
+        'The deciding dataset retains its own recovered iteration count'
+    )
+    assert result.reduced_chi_square == float(selected['fit_result.reduced_chi_square']), (
+        'The deciding Python result recovers its own CSV reduced chi-square'
+    )
+    assert math.isnan(result.rwp), 'The recovered deciding result marks unavailable Rwp as NaN'
+
+
 @pytest.mark.parametrize('ledger', ['recorded', 'legacy'])
 @pytest.mark.parametrize('live_cause', ['max-iter', 'no-step'])
 def test_completed_resume_recovers_recorded_cause_or_legacy_unknown_on_python(
@@ -443,7 +463,15 @@ def test_completed_resume_recovers_recorded_cause_or_legacy_unknown_on_python(
         f' edi Python {live_cause} witness must reach its distinct live terminal cause'
     )
 
-    terminal = _read_cause_csv(project_dir)[-1]
+    original = _read_cause_csv(project_dir)
+    terminal = original[-1]
+    selected = min(original, key=itemgetter('file_path'))
+    assert selected is not terminal and selected['fit_result.success'] == 'False', (
+        'The first failed dataset and the terminal dataset are distinct in the authored scan'
+    )
+    assert float(selected['fit_result.reduced_chi_square']) != float(
+        terminal['fit_result.reduced_chi_square']
+    ), 'The deciding and terminal datasets have distinguishable recovered agreement'
 
     observed_fields = {name for name in dir(live) if not name.startswith('_')}
     assert observed_fields == set(_RESULT_SOURCE_BY_FIELD), (
@@ -451,8 +479,18 @@ def test_completed_resume_recovers_recorded_cause_or_legacy_unknown_on_python(
         'inventory; a new field cannot silently inherit a default'
     )
 
+    other_reason, selected_status = (
+        ('no_accepted_step', edi.FitStatus.NO_STEP)
+        if live_cause == 'max-iter'
+        else ('max_iter_exhausted', edi.FitStatus.MAX_ITER)
+    )
     _prepare_cause_ledger(
-        project_dir, terminal, live_cause, ledger, 1 if live_cause == 'max-iter' else 3
+        project_dir,
+        terminal,
+        live_cause,
+        ledger,
+        1 if live_cause == 'max-iter' else 3,
+        other_reason=other_reason,
     )
     completed_project = edi.Project.load(project_dir)
     template = completed_project.structure.cell.length_a.value
@@ -467,9 +505,15 @@ def test_completed_resume_recovers_recorded_cause_or_legacy_unknown_on_python(
     assert unavailable is not None, (
         ' edi needs an explicit public status for an unavailable resumed terminal cause'
     )
+    assert Path(outcome.where).name == Path(terminal['file_path']).name, (
+        'The top-level Python result names the terminal dataset after the completed resume'
+    )
     assert outcome.status == (expected_live if ledger == 'recorded' else unavailable), (
         'Retained-terminal resume recovers the terminal file cause from provenance despite row '
         'reordering and a changed bound; absent legacy provenance stays unknown'
+    )
+    _assert_resumed_deciding_result(
+        outcome.scan_outcome, selected, selected_status if ledger == 'recorded' else unavailable
     )
     assert outcome.iterations == int(terminal['fit_result.iterations']), (
         ' edi Python resume must recover iterations instead of publishing zero'
