@@ -7744,12 +7744,7 @@ private slots:
             window->setGeometry(x, 60, 640, 580);
             QTest::qWait(10);
         }
-        QPoint origin(150, 60);
-#ifdef Q_OS_WIN
-        // The place is the frame's where the title bar is merged, as the start puts the frame there.
-        if (window->flags().testFlag(Qt::ExpandedClientAreaHint)) origin = window->framePosition();
-#endif
-        const auto enlarged = qMakePair(QRect(origin, QSize(640, 580)), full ? QStringLiteral("fullscreen") : QStringLiteral("maximized"));
+        const auto enlarged = qMakePair(QRect(150, 60, 640, 580), full ? QStringLiteral("fullscreen") : QStringLiteral("maximized"));
         window->setGeometry(2, 2, 796, 796);  // all of the offscreen platform's screen, with its frame of 2 px
         QTest::qWait(late);
         full ? window->showFullScreen() : window->showMaximized();
@@ -7789,12 +7784,8 @@ private slots:
         const QRect dragged(150, 60, 796, 796);
         window->setGeometry(dragged);
         QCoreApplication::processEvents();
-        QPoint origin = dragged.topLeft();
-#ifdef Q_OS_WIN
-        if (window->flags().testFlag(Qt::ExpandedClientAreaHint)) origin = window->framePosition();
-#endif
         window->showMaximized();
-        QTRY_COMPARE(keptWindow(), qMakePair(QRect(origin, dragged.size()), QStringLiteral("maximized")));
+        QTRY_COMPARE(keptWindow(), qMakePair(dragged, QStringLiteral("maximized")));
     }
     // The system may enlarge the window as it shows it: the first picture is drawn before the resize event is handled.
     void contentFillsTheWindowAtItsFirstPicture() {

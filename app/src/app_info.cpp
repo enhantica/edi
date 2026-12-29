@@ -13710,14 +13710,6 @@ void ApplicationInfo::storeWindowGeometry(QObject* window, QObject* settings, bo
         messageScriptWrite(engine, target, QString::fromLatin1(field), value);
         if (!messageScriptReady(engine)) return;
     }
-#ifdef Q_OS_WIN
-    // With the title bar merged into the app bar, Qt still counts its strip as frame on Windows, so the
-    // window's own position and the restored one disagree by that strip; keep the frame's position instead.
-    if (auto* merged = qobject_cast<QWindow*>(window); merged && merged->flags().testFlag(Qt::ExpandedClientAreaHint)) {
-        messageScriptWrite(engine, target, QStringLiteral("x"), QJSValue(merged->framePosition().x()));
-        messageScriptWrite(engine, target, QStringLiteral("y"), QJSValue(merged->framePosition().y()));
-    }
-#endif
 }
 
 void ApplicationInfo::restoreWindowGeometry(QObject* window, QObject* settings) const {
@@ -13766,11 +13758,6 @@ void ApplicationInfo::restoreWindowGeometry(QObject* window, QObject* settings) 
             messageScriptWrite(engine, view, QString::fromLatin1(field), value);
             if (!messageScriptReady(engine)) return;
         }
-#ifdef Q_OS_WIN
-        // The kept position is the frame's (storeWindowGeometry); put the frame back there.
-        if (auto* merged = qobject_cast<QWindow*>(window); merged && merged->flags().testFlag(Qt::ExpandedClientAreaHint))
-            merged->setFramePosition(QPoint(read(position, "x").toInt(), read(position, "y").toInt()));
-#endif
         if (auto* placed = qobject_cast<QWindow*>(window)) fit_on_screen(*placed);
     } else if (!edi_app::WebFiles::available()) {  // the size to go back to when the window is maximized before any other is kept
         for (const char* field : {"x", "y", "width", "height"}) settings->setProperty(field, window->property(field));
@@ -13783,7 +13770,14 @@ void ApplicationInfo::restoreWindowGeometry(QObject* window, QObject* settings) 
     if (auto* shown = qobject_cast<QWindow*>(window)) {
         const auto state = edi_app::WebFiles::available() ? QString() : settings->property("state").toString();
         shown->installEventFilter(new LayoutBeforeExpose(shown));
+#ifdef Q_OS_WIN
+        const QRect wanted = shown->geometry();
+#endif
         shown->create();  // with this size, which the system goes back to
+#ifdef Q_OS_WIN
+        shown->resize(wanted.size());  // Qt makes a window with a merged title bar a few pixels larger than asked
+        if (!defaults) shown->setPosition(wanted.topLeft());
+#endif
         if (state == QLatin1String("maximized")) shown->showMaximized();
         else if (state == QLatin1String("fullscreen")) shown->showFullScreen();
         else shown->show();
