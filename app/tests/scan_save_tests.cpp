@@ -48,6 +48,7 @@
 #include <QScopeGuard>
 #include <QSettings>
 #include "staged_fit_screen.hpp"
+#include "scan_downloader.hpp"
 #include "scan_layer.hpp"
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -6861,6 +6862,58 @@ private:
     }
 
 private slots:
+    // The app quits just after its project closed, with a scan file held in the middle of its way into the cache: the
+    // copy stops there, nothing half copied stays, and no thread is left that uses the cache.
+    void copyIntoTheCacheEndsWithTheApp_data() {
+        QTest::addColumn<QString>("held");  // what is there of the file when the app quits; empty: its bytes just came
+        QTest::newRow("its bytes just came") << QString();
+        QTest::newRow("being kept") << QStringLiteral("partial");
+        QTest::newRow("being copied into the view") << QStringLiteral("part");
+    }
+    void copyIntoTheCacheEndsWithTheApp() {
+        if (const auto wrong = inItsOwnProcess()) {
+            QVERIFY2(wrong->isEmpty(), qPrintable(*wrong));
+            return;
+        }
+        QFETCH(const QString, held);
+        const QTemporaryDir cache;
+        edi::online::set_cache_root(cache.path().toStdString());
+        const std::string bytes(std::size_t{192} << 20, '1');
+        std::vector<edi::online::ListedFile> members(1);
+        members[0].name = "a.xy";
+        members[0].sha256 = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex().toStdString();
+        members[0].bytes = static_cast<long long>(bytes.size());
+        edi::online::DataLink link;
+        link.digest = edi::online::file_list_digest(members);
+        link.file_count = 1;
+        const auto view = edi::online::demand_view(link);
+        std::atomic<bool> asked{false};
+        const auto demand = std::make_shared<edi::ScanDemand>(link, members, [&](const edi::online::ListedFile&) {
+            asked = true;
+            while (held.isEmpty() && !edi::scan_wait_cancelled()) QThread::msleep(5);
+            return edi::online::MemberReply{true, bytes, {}, false};
+        }, view.path);
+        auto downloads = std::make_unique<edi_app::ScanDownloader>();
+        downloads->setScan(demand, {{"a.xy"}});
+        const auto half = [&] {
+            QDirIterator files(cache.path(), QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
+            while (files.hasNext())
+                if (const QFileInfo file(files.next()); file.size() > 0 &&
+                    (held == QLatin1String("partial") ? file.fileName().endsWith(QLatin1String(".partial")) : file.filePath().contains(QLatin1String("/.part-"))))
+                    return true;
+            return false;
+        };
+        QElapsedTimer waited;
+        waited.start();
+        while (!(held.isEmpty() ? asked.load() : half()) && waited.elapsed() < 30000) QThread::usleep(200);
+        QVERIFY(waited.elapsed() < 30000);
+        downloads.reset();  // the project closes, then the app ends
+        edi_app::ScanDownloader::settle();
+        QCOMPARE(demand.use_count(), 1L);
+        QVERIFY2(!demand->local("a.xy"), "the whole file was still copied");
+        QDirIterator left(cache.path(), {QStringLiteral("*.partial"), QStringLiteral("*.part")}, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
+        QVERIFY2(!left.hasNext(), qPrintable(left.next()));
+    }
     // A save that copied a linked file: an earlier state names the copy, with the member it has there, and any other
     // file where it was (edi ADR-0149).
     void earlierStatesNameTheCopyASaveMade() {

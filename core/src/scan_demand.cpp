@@ -82,6 +82,10 @@ struct OutRequest {
 thread_local OutRequest* out_request = nullptr;
 }  // namespace
 
+void scan_copy_point() {
+    if (waits_ended && out_request != nullptr) throw ScanClosed("a scan file");
+}
+
 std::function<void()> defer_scan_request() {
     if (out_request == nullptr || out_request->deferred || !out_request->settled) return {};
     out_request->deferred = true;

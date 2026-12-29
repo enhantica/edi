@@ -4,20 +4,39 @@
 #include <QCoreApplication>
 #include <QMetaObject>
 #include <QPointer>
+#include <QThreadPool>
 
 #include <atomic>
 #include <condition_variable>
 #include <deque>
 #include <exception>
+#include <limits>
 #include <mutex>
 #include <set>
-#include <thread>
 #include <unordered_map>
 #include <utility>
 
 #include "edi/scan_demand.hpp"
+#include "online_fetch.hpp"
 
 namespace edi_app {
+
+namespace {
+// Every downloader's threads, those of closed scans included. Never destroyed: settle() ends them in main's order.
+QThreadPool& threads() {
+    static QThreadPool* const pool = [] {
+        auto* made = new QThreadPool;
+        made->setMaxThreadCount(std::numeric_limits<int>::max());  // none waits for a closed scan's
+        return made;
+    }();
+    return *pool;
+}
+}  // namespace
+
+void ScanDownloader::settle() {
+    stop_worker_reads();
+    threads().waitForDone();
+}
 
 struct ScanDownloader::State {
     std::mutex lock;
@@ -171,8 +190,8 @@ void ScanDownloader::setScan(const std::shared_ptr<edi::ScanDemand>& demand,
             }
         });
         state_ = state;
-        std::thread([state] { State::run(state, edi::ScanDemand::Slot::ahead); }).detach();
-        std::thread([state] { State::run(state, edi::ScanDemand::Slot::asked); }).detach();
+        for (const auto slot : {edi::ScanDemand::Slot::ahead, edi::ScanDemand::Slot::asked})
+            threads().start([state, slot] { State::run(state, slot); });
     }
     emit countsChanged();
 }

@@ -103,6 +103,9 @@ class ScanWaitCancel {
 /// The program ends: every wait for a scan file, on any thread, is cancelled now and from now on, since the GUI thread
 /// gives no more answers.
 void end_scan_waits();
+/// Between two blocks of a scan file on its way into the cache: throws ScanClosed once the program ends. Nothing on a
+/// thread that fetches no scan file, so a save still finishes.
+void scan_copy_point();
 /// Whether this thread's wait for a scan file was cancelled.
 bool scan_wait_cancelled();
 /// For a fetcher that stops waiting for a request it already sent (a Stop, a close, its own time limit): what to call

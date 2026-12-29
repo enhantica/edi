@@ -46,8 +46,11 @@ class ScanDownloader : public QObject {
     // The scan being downloaded, or none.
     std::shared_ptr<edi::ScanDemand> demand() const;
 
-    // One scan's downloads, shared with its thread: a fetch may wait for the GUI thread, so the thread is never
-    // joined there, and it ends on its own once its fetch returns.
+    // The program ends, no downloader is left: stops what they still copy into the cache and returns once it stopped.
+    static void settle();
+
+    // One scan's downloads, shared with its threads: a fetch may wait for the GUI thread, so they are not joined when
+    // the scan closes. Each ends on its own once its fetch returns, at the latest in settle().
     struct State;
 
    signals:

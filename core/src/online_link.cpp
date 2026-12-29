@@ -20,6 +20,7 @@
 #include "edi/model.hpp"
 #include "edi/online_fetch.hpp"
 #include "edi/safe_names.hpp"
+#include "edi/scan_demand.hpp"
 #include "whole_file.hpp"
 
 #if defined(_WIN32)
@@ -149,6 +150,20 @@ void make_cache_folder(const fs::path& folder) {
 void touch(const fs::path& folder) {
     std::error_code ec;
     fs::last_write_time(folder, fs::file_time_type::clock::now(), ec);
+}
+
+constexpr std::size_t kCopyBlock = std::size_t{1} << 20;
+
+// Hands `bytes` to `take` a block at a time, so that a scan file's copy ends with the program (scan_copy_point).
+template <typename Take>
+void in_blocks(std::string_view bytes, Take take) {
+    for (; !bytes.empty(); bytes.remove_prefix(std::min(bytes.size(), kCopyBlock))) {
+        scan_copy_point();
+        take(bytes.substr(0, kCopyBlock));
+    }
+}
+void write_blocks(std::ostream& out, std::string_view bytes) {
+    in_blocks(bytes, [&](std::string_view block) { out.write(block.data(), static_cast<std::streamsize>(block.size())); });
 }
 
 std::string private_suffix() {
@@ -382,8 +397,18 @@ fs::path own_views(ViewOwner& owner) {
 // does not match; nothing stays then.
 bool checked_copy(const fs::path& from, const fs::path& to, const std::string& sha256) {
     std::error_code ec;
-    fs::copy_file(from, to, fs::copy_options::overwrite_existing, ec);
-    bool good = !ec;
+    bool good = false;
+    {
+        std::ifstream in(from, std::ios::binary);
+        std::ofstream out(to, std::ios::binary | std::ios::trunc);
+        std::string block(kCopyBlock, '\0');
+        while (in && out) {
+            in.read(block.data(), static_cast<std::streamsize>(block.size()));
+            write_blocks(out, std::string_view(block).substr(0, static_cast<std::size_t>(in.gcount())));
+        }
+        out.close();
+        good = in.eof() && !in.bad() && out;
+    }
     if (good) {
         try {
             good = file_sha256(to.string()) == sha256;
@@ -563,6 +588,7 @@ std::string file_sha256(const std::string& path) {
     Sha256Stream hash;
     std::string buffer(1 << 20, '\0');
     while (in) {
+        scan_copy_point();
         in.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
         const auto got = in.gcount();
         if (got > 0) hash.update(std::string_view(buffer.data(), static_cast<std::size_t>(got)));
@@ -784,20 +810,22 @@ std::string publish_staged(const std::string& digest, const std::string& name, c
 
 std::string publish_file(const std::string& digest, const std::string& name, const std::string& sha256,
                          std::string_view bytes) {
-    if (sha256_hex(bytes) != lower(sha256))
+    Sha256Stream hash;
+    in_blocks(bytes, [&](std::string_view block) { hash.update(block); });
+    if (hash.hex() != lower(sha256))
         throw std::invalid_argument(shown_name(name) + " does not match the digest the link records");
     const std::string staged = staging_file(digest, name);
-    {
+    try {
         std::ofstream out(fs::path(staged), std::ios::binary | std::ios::trunc);
-        out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
-        if (!out) {
-            out.close();
-            std::error_code ec;
-            remove_cached(staged, ec);
-            throw std::invalid_argument("cannot write " + staged);
-        }
+        write_blocks(out, bytes);
+        out.close();
+        if (!out) throw std::invalid_argument("cannot write " + staged);
+        return publish_staged(digest, name, sha256, staged);
+    } catch (...) {
+        std::error_code ec;
+        remove_cached(staged, ec);
+        throw;
     }
-    return publish_staged(digest, name, sha256, staged);
 }
 
 std::optional<std::string> adopt_legacy(const std::string& sha256, const std::string& given) {
