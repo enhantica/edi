@@ -153,7 +153,9 @@ size. The `Window` group is the one that counts, since it holds the size to go b
 - The window is shown only after that size is applied. The base's group is still written, and gives the size only when the
   `Window` group holds none.
 - `state` is kept beside the size: `windowed`, `maximized` or `fullscreen`. A closing or minimized window stores nothing.
-- The geometry is stored once it stands still, because macOS changes the size before the state when it maximizes.
+- The geometry is stored once it stands still, because macOS changes the size before the state when it maximizes. With a
+  maximized or full screen window, the last rectangle that stood before that change is stored, however short ago the
+  window was moved.
 - A window larger than the screen's free area is made as large as that area.
 - If the system changes the size as the window is shown, the content is laid out for it before the first picture.
 

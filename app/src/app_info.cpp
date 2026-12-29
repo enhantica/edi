@@ -83,6 +83,9 @@
 #include <QThread>
 #include <QUrl>
 #include <QtGlobal>
+#ifdef Q_OS_MACOS
+#include <qpa/qplatformwindow.h>
+#endif
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -13651,10 +13654,20 @@ void ApplicationInfo::composerRefreshFilePresentation(QObject* composer, bool ad
 namespace {
 // When the system enlarges the window as it is shown (seen on macOS), Qt draws the first picture before it handles the
 // waiting resize event, and the content stayed laid out for the smaller window for up to a second.
-class LayoutBeforeExpose : public QObject {
+// The window's `normalGeometry` property is the rectangle it had before it was maximized or made full screen. The system
+// sends the sizes of that change just before the new state, so a rectangle counts only once it has stood for 0.1 s.
+class MainWindowEvents : public QObject {
    public:
-    using QObject::QObject;
+    explicit MainWindowEvents(QWindow& window) : QObject(&window), window_(window), latest_(window.geometry()) {
+        window.setProperty("normalGeometry", latest_);
+        since_.start();
+    }
     bool eventFilter(QObject* object, QEvent* event) override {
+        if (event->type() == QEvent::Move || event->type() == QEvent::Resize || event->type() == QEvent::WindowStateChange) {
+            if (since_.hasExpired(100)) window_.setProperty("normalGeometry", latest_);
+            latest_ = window_.windowStates() == Qt::WindowNoState ? window_.geometry() : window_.property("normalGeometry").toRect();
+            since_.restart();
+        }
         auto* window = event->type() == QEvent::Expose ? qobject_cast<QQuickWindow*>(object) : nullptr;
         if (window != nullptr && window->contentItem()->size() != QSizeF(window->size())) {
             QResizeEvent resize(window->size(), window->contentItem()->size().toSize());
@@ -13662,6 +13675,11 @@ class LayoutBeforeExpose : public QObject {
         }
         return false;
     }
+
+   private:
+    QWindow& window_;
+    QRect latest_;
+    QElapsedTimer since_;
 };
 
 // A window kept on a larger screen is made as large as this one's free area and lies in it.
@@ -13691,6 +13709,17 @@ void ApplicationInfo::storeWindowGeometry(QObject* window, QObject* settings) co
         const auto state = shown->visibility();
         if (state == QWindow::Hidden || state == QWindow::Minimized) return;  // what was kept before stays
         settings->setProperty("state", state == QWindow::Maximized ? "maximized" : state == QWindow::FullScreen ? "fullscreen" : "windowed");
+        if (state == QWindow::Maximized || state == QWindow::FullScreen) {
+            QRect normal = window->property("normalGeometry").toRect();
+#ifdef Q_OS_MACOS
+            // The full screen size stands while macOS moves to it, before the state comes; Qt notes the one before.
+            if (state == QWindow::FullScreen && shown->handle() != nullptr && shown->handle()->normalGeometry().isValid())
+                normal = shown->handle()->normalGeometry();
+#endif
+            const std::pair<const char*, int> fields[] = {{"x", normal.x()}, {"y", normal.y()}, {"width", normal.width()}, {"height", normal.height()}};
+            for (const auto& [field, value] : fields) settings->setProperty(field, value);
+            return;
+        }
     }
     auto visibility = read(view, "visibility");
     if (!messageScriptReady(engine) || visibility.strictlyEquals(QJSValue(int(QWindow::Maximized)))) return;
@@ -13775,7 +13804,7 @@ void ApplicationInfo::restoreWindowGeometry(QObject* window, QObject* settings) 
     // Shown only now, so that it opens once with this size, and with its state over it.
     if (auto* shown = qobject_cast<QWindow*>(window)) {
         const auto state = edi_app::WebFiles::available() ? QString() : settings->property("state").toString();
-        shown->installEventFilter(new LayoutBeforeExpose(shown));
+        shown->installEventFilter(new MainWindowEvents(*shown));
         shown->create();  // with this size, which the system goes back to
         if (state == QLatin1String("maximized")) shown->showMaximized();
         else if (state == QLatin1String("fullscreen")) shown->showFullScreen();
