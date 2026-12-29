@@ -1781,15 +1781,21 @@ bool Session::publishArchive(const Staged& staged, const QString& archive) {
 
 Session::WebTake Session::takeWebSave(const Staged& staged, quint64 revision) {
     // The place holds the staged snapshot. The open project takes it and works in its folder, unless it was edited
-    // meanwhile (the newer edits stay unsaved) or a fit started (the fit owns where it works).
+    // meanwhile (the newer edits stay unsaved) or a fit started (the fit owns where it works). What was written is
+    // told of either way: here when it is not taken, else as the project takes it.
+    const auto tellUnsaved = [saved = QPointer<ProjectViewModel>(project_), unsaved = staged.scan.unsaved] {
+        if (saved && !unsaved.isEmpty()) emit saved->message(unsaved);
+    };
     if (project_->revision() != revision) {
         emit webSaveFailed(tr("The project was written to its place, but it stays unsaved here: it changed while it was "
                               "written."),
                            tr("Save again to keep the changes."));
+        tellUnsaved();
         return WebTake::Refused;
     }
     if (const QString refusal = project_->prepareSave(); !refusal.isEmpty()) {
         emit webSaveFailed(tr("The project was written to its place, but it stays unsaved here."), refusal);
+        tellUnsaved();
         return WebTake::Refused;
     }
     const QPointer<Session> receiver(this);
@@ -4185,8 +4191,8 @@ void Session::saveWebProjectInto(const SaveOperation& operation, const WebPlace&
                 } else {
                     emit webSaved(to.kind);
                     if (current()) noteWebProjectSaved(to.name, fingerprint, generation, tutorialOwnsSave);
-                    if (current() && !staged.scan.unsaved.isEmpty()) emit project_->message(staged.scan.unsaved);
                 }
+                if (current() && !staged.scan.unsaved.isEmpty()) emit project_->message(staged.scan.unsaved);
             }
             if (!copy) {
                 emit webSaveFinished(false);

@@ -163,13 +163,8 @@ def test_a_scan_fails_only_when_none_of_its_files_was_fitted(tmp_path, command, 
     assert (reason in result.stderr) == (not measured)
 
 
-@pytest.mark.parametrize('command', ['python', 'native'])
-@pytest.mark.parametrize(
-    ('first', 'packed'),
-    [('p0.xy', False), ('mesur\u00e9 0.xy', False), ('mesur\u00e9 0.xy', True)],
-)
-def test_a_save_says_when_it_leaves_out_the_correlations(tmp_path, command, first, packed):
-    project = tmp_path / 'scan'
+def _scan_from(first, project):
+    """The scan to fit in ``project``, its start dataset called ``first``."""
     shutil.copytree(SCAN, project)
     analysis = project / 'analysis' / 'analysis.edi'
     settings = analysis.read_text().split('loop_')[0]
@@ -179,6 +174,16 @@ def test_a_save_says_when_it_leaves_out_the_correlations(tmp_path, command, firs
         )
     )
     (project / 'scan' / 'p0.xy').rename(project / 'scan' / first)
+    return project
+
+
+@pytest.mark.parametrize('command', ['python', 'native'])
+@pytest.mark.parametrize(
+    ('first', 'packed'),
+    [('p0.xy', False), ('mesur\u00e9 0.xy', False), ('mesur\u00e9 0.xy', True)],
+)
+def test_a_save_says_when_it_leaves_out_the_correlations(tmp_path, command, first, packed):
+    project = _scan_from(first, tmp_path / 'scan')
     output = tmp_path / 'fitted' if packed else project
     if packed:
         archive = shutil.make_archive(str(project), 'zip', project)
@@ -201,3 +206,28 @@ def test_a_save_says_when_it_leaves_out_the_correlations(tmp_path, command, firs
         '_fit_parameter_correlation.id' in (output / 'analysis' / 'analysis.edi').read_text()
     ) == kept
     assert len((output / 'analysis' / 'results.csv').read_text().splitlines()) > 5
+
+
+@pytest.mark.parametrize('command', ['python', 'native'])
+def test_a_kept_run_says_which_correlations_it_left_out(tmp_path, command):
+    project = _scan_from('mesur\u00e9 0.xy', tmp_path / 'scan')
+    output = tmp_path / 'fitted'
+    start = [sys.executable, '-m', 'edi'] if command == 'python' else [str(_native_cli())]
+    with subprocess.Popen(
+        [*start, 'fit', str(project), '--output', str(output)],
+        env={**os.environ, 'OMP_NUM_THREADS': '1'},
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding='utf-8',
+    ) as running:
+        # Another run makes the output once this one works in its private copy.
+        while running.poll() is None and set(tmp_path.iterdir()) == {project}:
+            pass
+        output.mkdir()
+        _, said = running.communicate(timeout=60)
+    assert running.returncode != 0
+    (kept,) = set(tmp_path.iterdir()) - {project, output}
+    note = 'The fit was saved without the correlations of "mesur\u00e9 0.xy"'
+    assert f'; this run is kept in {kept}. {note}' in said
+    assert said.count(note) == 1

@@ -602,7 +602,9 @@ def _settle(args: argparse.Namespace) -> str | None:
         try:
             _publish(staged, str(args.output), args.project)
         except (ValueError, OSError) as error:
-            raise ValueError(f'{error}; this run is kept in {staged}') from None
+            unsaved = getattr(args, 'unsaved', '')
+            note = f'. {unsaved}' if unsaved else ''
+            raise ValueError(f'{error}; this run is kept in {staged}{note}') from None
         return str(args.output)
     if staged is not None:
         shutil.rmtree(staged, ignore_errors=True)
@@ -646,6 +648,7 @@ def _fit_and_keep(
                 # again from that folder, with the results files in it.
                 unsaved = project._save_silent(args.overwrite, True)
             if unsaved:
+                args.unsaved = unsaved  # said with the kept copy when the output cannot be made
                 warnings.append(unsaved)
             if args.report == 'human':
                 # Said once it is true; a new output is in place only when the run is settled.

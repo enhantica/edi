@@ -226,7 +226,7 @@ std::filesystem::path save_beside(edi::Project& project, const std::filesystem::
 // included: it becomes the output, or stays where it is, and is never removed after its first save. The fit's
 // last save may have given it the usual permissions, so they are set once more.
 void publish(const std::filesystem::path& stage, const std::filesystem::path& target, const std::string& output,
-             const std::string& own_folder) {
+             const std::string& own_folder, const std::string& unsaved = {}) {
     try {
         edi::detail::set_new_folder_access(stage.string(), own_folder);
         // Held from the last look to the rename, so no save of a project there can start in between.
@@ -240,7 +240,8 @@ void publish(const std::filesystem::path& stage, const std::filesystem::path& ta
         const std::string cause = std::filesystem::exists(std::filesystem::symlink_status(target, ignored))
                                       ? "--output " + output + " was made by another run meanwhile"
                                       : "--output " + output + " could not be made: " + error.what();
-        throw std::runtime_error(cause + "; this run is kept in " + stage.string());
+        throw std::runtime_error(cause + "; this run is kept in " + stage.string() +
+                                 (unsaved.empty() ? "" : ". " + unsaved));
     }
 }
 
@@ -456,7 +457,7 @@ std::string fit(const std::string& source, const std::string& output, bool dry, 
     const std::string unfitted = edi::scan_unfitted_reason(project);
     const std::string skipped = human && scan ? skipped_lines(project) : std::string{};
     // The result is reported once it is where the command says it is.
-    if (!stage.empty()) publish(stage, target, output, own_folder);
+    if (!stage.empty()) publish(stage, target, output, own_folder, unsaved);
 
     if (machine) {
         std::cout << edi::machine_report(project, result, verbosity);
