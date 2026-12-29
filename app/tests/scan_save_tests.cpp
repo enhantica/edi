@@ -7475,6 +7475,68 @@ private slots:
         QCOMPARE(fit->outcome(), QStringLiteral("success"));
         QCOMPARE(shownB, shownA);
     }
+    // The Text tab applies its text by a button of the application bar's Save icon, as high as Show beside it.
+    void textTabButtonIsTheSaveIcon() {
+        QTemporaryDir folder;
+        const QString project = folder.filePath("project");
+        std::filesystem::copy(std::filesystem::path(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project"),
+                              std::filesystem::path(project.toStdString()), std::filesystem::copy_options::recursive);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        window->resize(1300, 850);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        const auto shown = [window](const QString& name) -> QQuickItem* {
+            QQuickItem* found = nullptr;
+            std::function<void(QQuickItem*)> walk = [&](QQuickItem* parent) {
+                for (QQuickItem* child : parent->childItems()) {
+                    const QPointF at = child->mapToScene(QPointF());
+                    if (child->isVisible() && at.x() >= 0 && at.x() < window->width() && child->objectName() == name) found = child;
+                    walk(child);
+                }
+            };
+            walk(window->contentItem());
+            return found;
+        };
+        const auto click = [window](QQuickItem* item) {
+            QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
+        };
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(project)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 30000);
+        QQuickItem* item = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(take(item, shown("appBar.tab.structure")) && item->isEnabled(), 20000);
+        click(item);
+        QTRY_VERIFY_WITH_TIMEOUT(take(item, shown("sideBar.tab.text")) && item->isEnabled(), 20000);
+        click(item);
+        QQuickItem* apply = nullptr;
+        QQuickItem* show = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(take(apply, shown("text.apply")) && take(show, shown("text.show")) && show->height() > 0, 20000);
+        // Square, and exactly as high as the selector it stands beside, on its line.
+        QCOMPARE(apply->height(), show->height());
+        QCOMPARE(apply->width(), apply->height());
+        QCOMPARE(apply->mapToScene(QPointF()).y(), show->mapToScene(QPointF()).y());
+        QCOMPARE(apply->property("fontIcon").toString(), QStringLiteral("ed:save"));
+        QVERIFY(apply->property("toolTip").toString().contains(QStringLiteral("not saved to disk")));
+        QVERIFY(!apply->isEnabled());
+        // The icon's colour tells the two states apart, as Save's does.
+        QQuickItem* icon = nullptr;
+        for (QQuickItem* child : apply->childItems())
+            if (child->property("resolvedIcon").isValid()) icon = child;
+        QVERIFY(icon);
+        const QColor unchanged = icon->property("color").value<QColor>();
+        QQuickItem* view = shown("text.view");
+        QVERIFY(view);
+        view->forceActiveFocus(Qt::MouseFocusReason);
+        QTest::keyClick(window, Qt::Key_Space);
+        QTRY_VERIFY(apply->isEnabled());
+        QTRY_VERIFY(icon->property("color").value<QColor>() != unchanged);
+    }
 };
 int set_aside_folder_tests(int argc, char** argv);  // set_aside_folder_tests.cpp
 

@@ -220,8 +220,8 @@ steps:
   note: App control only. Python and CLI have no equivalent GUI step.
   callouts:
   - title: Apply the change
-    text: Click the check mark above the text; it turns active once the text differs. It applies the change to the open project;
-      the file on disk changes only when you save.
+    text: Click the save button above the text; it turns active once the text differs. It applies the change to the open project;
+      the file on disk changes only when you save the project.
     page: project
     target: text.apply
     tab: text
