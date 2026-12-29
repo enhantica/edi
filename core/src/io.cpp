@@ -6677,8 +6677,8 @@ static bool strict_bool(const std::string& token, const char* tag, const std::st
     throw IoError(std::string("malformed ") + tag + " '" + token + "' (need true or false): " + where);
 }
 
-// One value of the project record as written: the bare `?` is empty, a double-quoted value is what stands between its
-// quotes, any other value is one word.
+// One value of the project record as written: a bare `?` or `.` is empty, a double-quoted value is what stands between
+// its quotes, any other value is one word.
 static std::string record_lexical_value(const std::string& line, std::size_t value_start, const std::string& tag,
                                         const std::string& record_where) {
     const std::size_t start = line.find_first_not_of(" \t", value_start);
@@ -6690,8 +6690,8 @@ static std::string record_lexical_value(const std::string& line, std::size_t val
            (value.back() == ' ' || value.back() == '\t' || value.back() == '\r')) {
         value.pop_back();
     }
-    if (value == "?") {
-        return std::string();  // the BARE missing-value sentinel — empty
+    if (value == "?" || value == ".") {
+        return std::string();  // a bare mark gives no text
     }
     if (value.front() == '"') {
         if (value.size() < 2 || value.back() != '"' ||
