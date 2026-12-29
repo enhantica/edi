@@ -621,6 +621,15 @@ public:
         return native_fit_values(project);
     }
 
+    Q_INVOKABLE QStringList fitParameterPaths() const {
+        auto* model = session_ ? session_->project() : nullptr;
+        if (!model || !model->assistantProject()) return {};
+        QStringList paths;
+        for (const auto& entry : edi::parameter_entries(*model->assistantProject()))
+            if (entry.parameter) paths.append(QString::fromStdString(entry.path));
+        return paths;
+    }
+
     Q_INVOKABLE QVariantMap pendingFit() const {
         auto* model = session_ ? session_->project() : nullptr;
         if (!model) return {};

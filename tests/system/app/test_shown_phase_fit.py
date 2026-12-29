@@ -447,18 +447,7 @@ def test_joint_phase_fit_has_one_click_text_and_report_row_per_solver_attempt(
     project = values.unchecked_project(tmp_path, BEER)
     with shown.shown_fit(tmp_path, project, None) as actor:
         selected = set(joint_givens()['subset'])
-        paths = native.qml(
-            actor,
-            """(() => {
-                const table = Session.project.parameters;
-                const paths = [];
-                for (let i = 0; i < table.count; ++i) {
-                    const parameter = table.item(i, 'parameter');
-                    if (parameter) paths.push(parameter.path);
-                }
-                return paths;
-            })()""",
-        )
+        paths = native.qml(actor, 'testAppObjects.fitParameterPaths()')
         assert selected <= set(paths), 'The native project exposes every authored scale and width'
         # With nothing ticked, hold the complement so the selected terms go through their groups.
         prepare(actor, app_source, {'fixed': sorted(set(paths) - selected)})
