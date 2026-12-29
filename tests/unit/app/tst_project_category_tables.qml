@@ -16,6 +16,8 @@ TestCase {
     name: "ProjectCategoryTables"
     when: windowShown
     property var appWindow
+    property int closedWindows: 0
+    property var compactRestoreSize: null
     property int oldTheme
     property string oldTextShow
     property bool oldShowByConstraint
@@ -23,6 +25,8 @@ TestCase {
         "geom", "edi", "calculator", "rendering_plot", "atom_sites_cartn_transform",
         "pd_calc_overall", "pd_block", "fit_parameter_correlation", "experiment_type", "metadata"
     ]
+    // Older diffraction-lib projects preserve these renderer and CLI records in Text without sidebar controls.
+    readonly property var legacyProjectTextCategories: ["rendering_table", "rendering_structure", "structure_style", "verbosity"]
     ProjectTextProof {
         id: proof
     }
@@ -31,7 +35,9 @@ TestCase {
     }
     Component {
         id: application
-        Main {}
+        Main {
+            Component.onDestruction: test.closedWindows++
+        }
     }
     Component { id: dictionaryColumn; HeaderLabel {} }
     Component { id: dictionaryField; ValueField {} }
@@ -50,6 +56,12 @@ TestCase {
         tryVerify(() => appWindow.pagesBuilt > 0 && appWindow.pagesBuilt === appWindow.pagesWanted, 10000, "The production window finishes preparing its pages before category controls are inspected");
     }
     function cleanup() {
+        if (appWindow && compactRestoreSize) {
+            appWindow.width = compactRestoreSize.width;
+            appWindow.height = compactRestoreSize.height;
+            appWindow.storeGeometry();
+        }
+        compactRestoreSize = null;
         Session.closeProject();
         if (appWindow)
             appWindow.destroy();
@@ -151,48 +163,75 @@ TestCase {
     }
     function checkTable(table, category) {
         table.forceLayout();
-        const head = Render.cells(table.headerItem).filter(item => item.visible && item.width > 1);
-        verify(head.length > 0, "Every reached table has real laid-out header cells");
-        const equal = ["atom_site", "atom_site_aniso"].includes(category);
-        const scientific = head.filter(item => category === "atom_site" ? /^atom_site\.(fract_[xyz]|occupancy)$/.test(item.uid ?? "") : /^atom_site_aniso\./.test(item.uid ?? ""));
-        if (equal) {
-            if (category === "atom_site_aniso")
-                compare(scientific.length, 6, "All six anisotropic components keep a numeric column");
-            else
-                verify(scientific.length >= 2, "The atom site table reaches its equal-width scientific columns");
-            const widths = scientific.map(item => item.width);
-            verify(Math.max.apply(null, widths) - Math.min.apply(null, widths) < 1, "Atom-site and displacement tables retain equal-width scientific columns");
+        let head = [];
+        tryVerify(() => {
+            const labels = Render.cells(table.headerItem);
+            head = labels.length ? labels[0].parent.children.filter(item => item.visible && item.width > 1) : [];
+            return !table.refitting && !table.columnFitLife?.queued && head.length > 0;
+        }, 5000, "The shared table lays out visible header cells: " + category + " " + table.objectName);
+        const filler = table.fillerIndex < 0 ? -1 : table.columnWidths.slice(0, table.fillerIndex).filter(width => width > 1).length;
+        const scientificColumns = category === "atom_site" ? [
+            ["atom_site.fract_x", "atomSite.fractX.0"],
+            ["atom_site.fract_y", "atomSite.fractY.0"],
+            ["atom_site.fract_z", "atomSite.fractZ.0"],
+            ["atom_site.occupancy", "atomSite.occupancy.0"]
+        ] : category === "atom_site_aniso" ? ["11", "22", "33", "12", "13", "23"].map(component =>
+            ["atom_site_aniso.adp_" + component, "atomSiteAdp.ani" + component + ".0"]) : [];
+        if (scientificColumns.length) {
+            const scientific = head.filter(item => scientificColumns.some(([uid]) => item.uid === uid));
+            compare(scientific.map(item => item.uid), scientificColumns.map(([uid]) => uid),
+                    "The scientific headings stay in their authored order: " + category);
+            const widths = scientific.map(item => item.width - (head.indexOf(item) === filler ? table.fillerWidth : 0));
+            verify(Math.max(...widths) - Math.min(...widths) <= 1,
+                   "Scientific cores retain equal widths after the T4 spare block is removed: " + category + " " + widths.join(", "));
         }
         if (category === "experiments") {
-            const fit = head.find(item => item.text === "Fit");
-            verify(fit !== undefined, "The Experiments table retains its Fit column");
+            const fit = head[2];
+            compare(fit?.objectName, "experiments.header.fitted", "The fitted heading stays in the third column");
+            compare(fit.text, "Fitted", "The fitted-status heading uses the approved caption");
+            compare(fit.horizontalAlignment, Text.AlignHCenter, "The caption is centered above its status marks");
             fitHeaderInk.font = fit.font;
             fitHeaderInk.text = fit.text;
-            const rightMargin = fit.width - (fit.leftPadding ?? 0) - fitHeaderInk.advanceWidth;
-            verify(rightMargin >= Style.Sizes.tableColumnSpacing - 1, "The left-aligned Experiments Fit title keeps the shared table edge margin to its right");
+            const room = fit.width - (fit.leftPadding ?? 0) - (fit.rightPadding ?? 0);
+            verify(fitHeaderInk.advanceWidth <= room + 0.5,
+                   "The full Fitted title fits between its shared table edge margins");
         }
         if (!table.count)
             return;
         const row = table.itemAtIndex(0);
         verify(row !== null, "The populated table creates an actual row for geometry comparison");
         const rowCells = Render.cells(row);
-        const columns = category === "atom_site" && rowCells.length > 0
-            ? Array.from(rowCells[0].parent.children) : rowCells;
-        const body = columns.filter(item => item.visible && item.width > 1);
-        compare(body.length, head.length, "Every shown header column corresponds to a real row cell");
+        verify(rowCells.length > 0, "The populated table has a laid-out row container: " + category);
+        // Plain cells, such as Atom Type and the experiment's chips, occupy a column without a text-alignment property.
+        const body = rowCells[0].parent.children.filter(item => item.visible && item.width > 1);
+        compare(body.length, head.length, "Every shown header column corresponds to a real row cell: " + category +
+                " (" + body.map(cell => cell.objectName).join(", ") + ")");
+        if (category === "experiments")
+            compare(body[2]?.objectName, "experiments.fit.0", "The fitted status is the third cell of the first row");
+        for (const [uid, name] of scientificColumns) {
+            const column = head.findIndex(item => item.uid === uid);
+            compare(body[column]?.objectName, name, "The scientific cell is under its own heading: " + uid);
+        }
         for (let i = 0; i < head.length; ++i) {
-            const headerX = head[i].mapToItem(table, 0, 0).x, valueX = body[i].mapToItem(table, 0, 0).x;
-            verify(Math.abs(headerX - valueX) < 1, "A header and its value share one column origin");
+            const headerLeft = () => head[i].mapToItem(table, 0, 0).x;
+            const valueLeft = () => body[i].mapToItem(table, 0, 0).x;
+            tryVerify(() => Math.abs(headerLeft() - valueLeft()) < 1, 2000,
+                      "A header and its value share one column origin: " + category + " column " + i +
+                      " at " + headerLeft() + " and " + valueLeft() + " px");
+            const headerX = headerLeft();
             const combo = Render.descendants(body[i]).find(item => typeof item.textAt === "function" && item.contentItem);
             if (combo) {
-                const valueInk = combo.contentItem.mapToItem(table, combo.contentItem.leftPadding ?? 0, 0).x;
+                const valueLine = combo.contentItem.children.find(item => Array.isArray(item.segments)) ?? combo.contentItem;
+                verify(Ui.rendered(valueLine), "The combobox has a drawn closed value: " + combo.objectName);
+                const valueInk = valueLine.mapToItem(table, valueLine.leftPadding ?? 0, 0).x;
                 const headerInk = headerX + (head[i].leftPadding ?? 0);
-                verify(Math.abs(valueInk - headerInk) < 1, "A combobox's shown value aligns with its header rather than its padded popup");
                 verify(combo.popup !== null, "A table combobox retains its own option popup");
                 // The popup container can have zero padding; the option delegates own
                 // the inset around their text. Inspect the actual opened list.
-                combo.popup.open();
-                tryCompare(combo.popup, "opened", true, 1000, "The table combobox opens its real option list for the padding check");
+                Ui.scrollIntoView(combo);
+                verify(combo.objectName !== "", "The visible table combobox has an input target: " + category + " column " + i);
+                click(combo.objectName);
+                tryCompare(combo.popup, "opened", true, 1000, "A real click opens the table combobox for the padding check");
                 const list = combo.popup.contentItem;
                 list.forceLayout();
                 const option = list.itemAtIndex(Math.max(0, combo.currentIndex));
@@ -201,22 +240,28 @@ TestCase {
                 verify(optionInk > 0, "Popup option text keeps its own inset rather than inheriting the table value alignment");
                 combo.popup.close();
                 tryCompare(combo.popup, "opened", false, 1000, "The inspected option list closes before the next table cell");
+                verify(Math.abs(valueInk - headerInk) < 1, "The drawn combobox value starts at its header's inset: " +
+                       category + "/" + combo.objectName + " at " + valueInk + " px, header at " + headerInk + " px");
             }
         }
-        if (!equal) {
-            const textColumns = body.map((cell, index) => ({
-                        cell: cell,
-                        index: index
-                    })).filter(row => row.cell.text !== undefined && row.cell.text !== "" && !/^\d+$/.test(row.cell.text) || Render.descendants(row.cell).some(item => typeof item.textAt === "function"));
-            if (textColumns.length) {
-                const last = textColumns[textColumns.length - 1].index;
-                const edge = body[last].mapToItem(table, body[last].width, 0).x;
-                const right = last + 1 < body.length ? body[last + 1].mapToItem(table, 0, 0).x : table.width;
-                verify(Math.abs(edge - right) <= AppSizes.fieldSpacing + 1, "The last text or combobox column fills the row up to its trailing controls");
-                for (let index = last + 1; index < body.length; ++index) {
-                    const controls = Render.descendants(body[index]).filter(item => typeof item.clicked === "function");
-                    verify(controls.length > 0, "Only row controls may occupy space after the last text or combobox column");
-                }
+        if (table.fillerIndex >= 0 && table.fillerWidth > 0.5) {
+            // T4 puts the spare after the last data column, which need not be the last text cell.
+            const lastData = body[filler];
+            verify(lastData !== undefined, "The shared spare block belongs to a shown data column: " + category);
+            for (const cell of body.slice(filler + 1)) {
+                const controls = Render.descendants(cell).filter(item => typeof item.clicked === "function");
+                verify(controls.length > 0,
+                       "Only controls follow the T4 spare block: " + category + " " + cell.objectName);
+            }
+            const edge = lastData.mapToItem(table, lastData.width, 0).x;
+            const firstControl = body[filler + 1];
+            if (firstControl) {
+                const next = firstControl.mapToItem(table, 0, 0).x;
+                verify(Math.abs(next - edge - table.columnSpacing) <= 1,
+                       "The first trailing control follows the spare block at the shared column gap: " + category);
+            } else {
+                verify(Math.abs(table.width - edge) <= AppSizes.fieldSpacing + 1,
+                       "The final data column fills the row to its edge margin: " + category);
             }
         }
     }
@@ -231,8 +276,8 @@ TestCase {
         return issues;
     }
     function test_tables_use_one_layout_rule_in_both_themes() {
-        let reached = 0;
         for (const theme of [Style.Colors.LightTheme, Style.Colors.DarkTheme]) {
+            const reached = new Set();
             Style.Colors.theme = theme;
             for (const page of ["structure", "experiment", "analysis"]) {
                 click("appBar.tab." + page);
@@ -244,15 +289,17 @@ TestCase {
                             current.collapsed = false;
                         Ui.scrollIntoView(current);
                         verify(waitForPolish(current), "The real category is laid out in the selected theme");
-                        for (const table of Render.descendants(current).filter(item => item.sourceModel !== undefined && typeof item.itemAtIndex === "function")) {
-                            checkTable(table, current.categoryId ?? current.objectName.slice(6));
-                            ++reached;
+                        for (const table of Render.descendants(current).filter(item => item.visible && item.sourceModel !== undefined && typeof item.itemAtIndex === "function")) {
+                            const category = current.categoryId || current.objectName.slice(6);
+                            checkTable(table, category);
+                            reached.add(category);
                         }
                     }
                 }
             }
+            for (const category of ["atom_site", "atom_site_aniso", "experiments"])
+                verify(reached.has(category), "The selected theme reaches the visible " + category + " table");
         }
-        verify(reached > 0, "Both-theme geometry checks reach populated production table groups");
     }
     function test_numeric_table_census_draws_full_cells_at_default_width() {
         let reached = 0;
@@ -316,8 +363,17 @@ TestCase {
                 file: "reports/report.edi"
             }
         ];
-        for (const entry of pages) {
+        function selectPageFile(entry) {
             click("appBar.tab." + entry.page);
+            if (entry.page === "structure") {
+                if (Session.project.currentStructure.text.file !== entry.file)
+                    click("mainArea.blocks.up");
+                tryVerify(() => Session.project.currentStructure.text.file === entry.file, 3000,
+                          "The rendered Structure selector and the independently read file name the same block");
+            }
+        }
+        for (const entry of pages) {
+            selectPageFile(entry);
             const text = SettingsProof.text(proof.project(), entry.file);
             verify(text.length > 0, "The page-category witness reaches each saved file");
             const carried = new Set((text.match(/^_[A-Za-z0-9_]+\./gm) ?? []).map(tag => tag.slice(1, -1)));
@@ -335,10 +391,9 @@ TestCase {
             compare(shown.has("metadata"), entry.page === "project", "Project metadata appears only in the Project page's Text tab");
         }
         for (const entry of pages) {
-            click("appBar.tab." + entry.page);
+            selectPageFile(entry);
             const found = new Set();
-            const tiers = entry.page === "structure" ? ["basic", "extras", "info"] : ["basic", "extras"];
-            for (const tier of tiers) {
+            for (const tier of ["basic", "extras", "info"]) {
                 let button;
                 tryVerify(() => (button = Ui.find(Ui.page(appWindow), "sideBar.tab." + tier)) !== null, 2000, "The selected page exposes its sidebar tab before the category inventory: " + entry.page + ":" + tier);
                 if (!button.enabled)
@@ -348,19 +403,23 @@ TestCase {
                 const groups = Render.descendants(Ui.page(appWindow)).filter(item => item.objectName.startsWith("group.") && Ui.inPane(item) && item.titleArea);
                 const observed = [];
                 for (const group of groups) {
-                    const id = group.categoryId ?? group.objectName.slice(6);
+                    const id = group.categoryId || group.objectName.slice(6);
+                    found.add(id);
                     if (!rows[id])
                         continue;
-                    found.add(id);
-                    // ADR-0017 gives the read-only Structure groups their own presentation.
+                    // ADR-0118 gives read-only groups their own Info presentation.
                     if (tier === "info")
                         continue;
                     observed.push({
                         id: id,
                         y: group.mapToItem(Ui.page(appWindow), 0, 0).y
                     });
-                    const title = rows[id].data.loop ? rows[id].data.loop_title : rows[id].data.title;
-                    verify(group.title === title || group.title.startsWith(title + " ("), "Each category group uses the independently read dictionary title");
+                    // These Extra panes have their own scope and title under ADR-0017 and ADR-0087.
+                    const extraTitle = tier === "extras" ? ({peak_profile: "Peak cutoff", linked_structure: "Phase ratios"})[id] : undefined;
+                    const title = extraTitle ?? (rows[id].data.loop ? rows[id].data.loop_title : rows[id].data.title);
+                    verify(group.title === title || group.title.startsWith(title + " ("),
+                           "The category group uses its authored title: " + entry.page + "/" + tier + "/" + id +
+                           " shows " + JSON.stringify(group.title) + ", expected " + JSON.stringify(title));
                 }
                 const actual = observed.sort((a, b) => a.y - b.y).map(row => row.id);
                 const expected = actual.slice().sort((a, b) => rows[a].order - rows[b].order || rows[a].declaration - rows[b].declaration);
@@ -369,21 +428,54 @@ TestCase {
             const text = SettingsProof.text(proof.project(), entry.file);
             verify(text.length > 0, "The every-category census reaches the saved file for each page");
             const carried = new Set((text.match(/^_[A-Za-z0-9_]+\./gm) ?? []).map(tag => tag.slice(1, -1)));
-            for (const id of carried)
-                if (!categoriesWithoutSidebarGroup.includes(id))
-                    verify(found.has(id), "Every user-facing category has a real group on its own page, except explicitly deferred or separate views: " + entry.page + ":" + id);
+            for (const id of carried) {
+                if (id === "instrument_profile" && entry.page === "experiment") {
+                    verify(found.has("peak_profile"), "The saved instrument widths have the Experiment page's Peak profile group");
+                } else if (id === "data" && entry.page === "experiment") {
+                    verify(found.has("data") || found.has("data_range"), "The saved Experiment data has its Data or Range group");
+                } else if (id === "report" && entry.page === "report") {
+                    verify(found.has("reportContents") && found.has("reportExport"),
+                           "The saved Report settings have their actual Contents and Export groups");
+                } else if (!categoriesWithoutSidebarGroup.includes(id)) {
+                    verify(found.has(id), "Every user-facing category has a real group on its own page: " + entry.page + ":" + id);
+                }
+            }
         }
     }
     function test_text_controls_and_generated_groups_fit_at_minimum() {
-        appWindow.width = appWindow.minimumWidth;
-        appWindow.height = AppSizes.minimumAppHeight(appWindow.width);
-        tryVerify(() => !findChild(appWindow, "app.tooSmall").visible, 2000,
-                  "The window reaches the supported minimum for its compact width");
-        for (const page of ["project", "structure", "experiment", "analysis", "report"]) {
+        const minimum = AppSizes.minimumAppWidth;
+        const height = AppSizes.minimumAppHeight(minimum);
+        compactRestoreSize = Qt.size(appWindow.width, appWindow.height);
+        // Start from the saved compact geometry so the offscreen fixture does not carry a wide SwipeView offset into the test.
+        appWindow.width = minimum;
+        appWindow.height = height;
+        appWindow.storeGeometry();
+        const previous = closedWindows;
+        appWindow.hide();
+        appWindow.destroy();
+        appWindow = null;
+        tryCompare(test, "closedWindows", previous + 1, 3000, "The wide fixture window is gone before compact startup");
+        appWindow = application.createObject(null, {width: minimum, height: height, visible: true});
+        verify(appWindow !== null, "The production window opens with its saved compact geometry");
+        tryVerify(() => appWindow.pagesBuilt > 0 && appWindow.pagesBuilt === appWindow.pagesWanted, 10000,
+                  "The compact window publishes all workflow pages");
+        tryVerify(() => AppSizes.appWidth === minimum && appWindow.height === height &&
+                        !findChild(appWindow, "app.tooSmall").visible, 4000,
+                  "The reopened window reaches the exact supported minimum");
+        for (const page of ["structure", "experiment", "analysis", "report", "project"]) {
             click("appBar.tab." + page);
+            appWindow.update();
+            verify(waitForRendering(appWindow.contentItem), "The selected compact workflow page renders before its Text tab is located: " + page);
+            let current;
+            tryVerify(() => {
+                current = appWindow.pageLoaders.find(loader => loader.item?.pageName === page)?.item;
+                const tab = Ui.find(current, "sideBar.tab.text");
+                return current?.current && !appWindow.pagesSlide && tab !== null && tab.enabled && Ui.exposed(tab);
+            }, 5000, "The current compact workflow page exposes its own Text tab: " + page);
             click("sideBar.tab.text");
-            verify(waitForPolish(appWindow.contentItem) && waitForRendering(appWindow.contentItem), "Every Text tab completes a frame at the supported minimum size");
-            const current = Ui.page(appWindow);
+            verify(waitForPolish(appWindow.contentItem), "The active compact Text tab settles before its controls are measured");
+            appWindow.update();
+            verify(waitForRendering(appWindow.contentItem), "Every selected Text tab renders at the supported minimum size");
             let editor;
             tryVerify(() => {
                 editor = Ui.find(current, "text.view");
@@ -489,7 +581,11 @@ TestCase {
         verify(item !== null, "The declared atom-displacement constraint reaches its real parameter");
         compare(item.value, 1.8, "The dependent displacement shows the hand-authored constraint's implied value");
 
-        function checkCell(cell) {
+        function checkCell(table, cell, heading) {
+            verify(heading.visible, "The constrained value's header is visible");
+            tryVerify(() => Math.abs(heading.mapToItem(table, 0, 0).x - cell.mapToItem(table, 0, 0).x) < 1 &&
+                            Math.abs(heading.width - cell.width) < 1, 2000,
+                      "The constrained value occupies its expected column: " + cell.objectName);
             verify(cell.readOnly, "A constrained value cannot be typed into");
             verify(cell.enabled, "A constrained value stays enabled so its value and help can be read");
             compare(cell.item.value, 1.8, "Every read-only constrained cell retains the implied value");
@@ -506,7 +602,9 @@ TestCase {
             adp = Ui.find(adpTable, "atomSiteAdp.iso.1", true);
             return adp !== null && adp.item === item;
         }, 3000, "The Structure table renders the constrained displacement row");
-        checkCell(adp);
+        const adpHeading = Render.cells(adpTable.headerItem)[3];
+        compare(adpHeading?.uid, "atom_site.adp_iso", "The isotropic displacement is the fourth Structure column");
+        checkCell(adpTable, adp, adpHeading);
 
         click("appBar.tab.analysis");
         let parameters;
@@ -528,7 +626,9 @@ TestCase {
             value = Ui.find(parameters, "parameters.value." + index);
             return value !== null && value.item?.path === item.path;
         }, 3000, "The Analysis table renders the same constrained parameter");
-        checkCell(value);
+        const valueHeading = Render.cells(parameters.headerItem)[3];
+        compare(valueHeading?.text, "Value", "Value is the fourth Analysis column");
+        checkCell(parameters, value, valueHeading);
     }
     function test_reference_projects_expose_every_carried_category_data() {
         return [
@@ -557,6 +657,7 @@ TestCase {
     function test_reference_projects_expose_every_carried_category(data) {
         Session.closeProject();
         verify(Session.openProject(Probe.repoUrl("docs/user/cli/" + data.project + "/project")), "Each required reference project opens through the production application: " + Session.lastError);
+        let projectAppearance = false;
         for (const page of ["project", "structure", "experiment", "analysis", "report"]) {
             click("appBar.tab." + page);
             const count = page === "structure" ? Session.project.structures.count : page === "experiment" ? Session.project.experiments.count : 1;
@@ -599,9 +700,21 @@ TestCase {
                                "Report metadata has Contents and Export controls on its page");
                     } else if (id === "instrument_profile" && page === "experiment") {
                         verify(found.has("peak_profile"), "The Experiment page shows instrument widths in Peak profile");
+                    } else if (page === "project" && id === "structure_view") {
+                        projectAppearance = true;
+                    } else if (page === "experiment" && id === "data") {
+                        verify(found.has("data") || found.has("data_range"), "The reference experiment has its Data or Range group");
+                    } else if (page === "project" && legacyProjectTextCategories.includes(id)) {
+                        verify(!found.has(id), "The legacy display or CLI record stays in Project Text: " + id);
                     } else if (id !== "metadata" && !categoriesWithoutSidebarGroup.includes(id)) {
-                        verify(found.has(id), "Every category carried by every reference block has a group on its page: " + id);
+                        verify(found.has(id), "Every category carried by every reference block has a group on its page: " +
+                               data.tag + "/" + page + "/" + index + "/" + id + " among " + Array.from(found).join(", "));
                     }
+                }
+                if (page === "structure" && projectAppearance) {
+                    Ui.selectSidebarTab(test, current, "settings");
+                    tryVerify(() => Ui.find(current, "group.appearance", true) !== null, 3000,
+                              "The project-owned Structure view options have the Appearance group on Structure Settings");
                 }
             }
         }
