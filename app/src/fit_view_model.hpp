@@ -978,7 +978,6 @@ class FitViewModel : public QObject {
     std::vector<edi::FitValueWarning> value_warnings_;  // of the last fit adopted, for Messages
     QString unavailable_reason_, iterations_, elapsed_, goodness_of_fit_, status_, outcome_;
     std::optional<ShownResult> before_run_;  // what the status bar and the results window said before a run
-    std::optional<ShownResult> accepted_shown_;  // the same as the trial opened
     QString record_note_;
     QString shown_note_;  // record_note_ while `status` ends with it
 };

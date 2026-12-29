@@ -2058,8 +2058,6 @@ bool FitViewModel::undo() {
 void FitViewModel::markCandidate(quint64 owner) noexcept {
     if (!accepted_fit_ || restoring_ || manual_since_accepted_) return;  // disarmed until the next accepted fit
     if (candidate_ && candidate_owner_ != owner) { dropCandidate(); return; }  // another session's edit
-    if (!candidate_)
-        accepted_shown_ = running_ || (job_ && job_->sequence_begun()) ? before_run_ : std::optional(shownResult());
     candidate_ = true;
     candidate_owner_ = owner;
 }
@@ -2119,10 +2117,7 @@ bool FitViewModel::restoreAccepted(quint64 owner) {
     candidate_ = stop_rollback_ = false;
     dropTrialHistory();
     manual_since_accepted_ = false;
-    // What was shown when the trial opened. Nothing then, with a fit recorded, means the trial's own edit cleared it.
-    if (accepted_shown_ && !accepted_shown_->scan && !accepted_shown_->outcome.isEmpty())
-        showResult(ShownResult(*accepted_shown_));
-    else showRestoredRecord();
+    showRestoredRecord();
     // cppcheck-suppress identicalConditionAfterEarlyExit ; the calls above can delete it
     if (!self || owner_.retired_) return true;
     owner_.showTrialRecord();
