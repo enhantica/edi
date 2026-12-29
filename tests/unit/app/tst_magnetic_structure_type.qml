@@ -32,11 +32,7 @@ TestCase {
     function initTestCase() {
         RunLog.dismissCrash();
         AppState.reset();
-        app = application.createObject(null, {
-            width: 1400,
-            height: 1000,
-            visible: true
-        });
+        app = Ui.createTestWindow(application, 1400, 1000);
         verify(app && waitForRendering(app.contentItem), "Magnetic type checks use the rendered production application");
     }
     function init() {

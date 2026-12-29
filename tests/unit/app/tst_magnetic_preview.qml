@@ -33,7 +33,7 @@ TestCase {
         priorMessageLevel = Preferences.loggingLevel;
         scratch = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/magnetic_pnma/app-project"));
         verify(Session.openProject(scratch), "The magnetic preview opens the independent cobalt input");
-        appWindow = application.createObject(null, { width: 1400, height: 1000, visible: true });
+        appWindow = Ui.createTestWindow(application, 1400, 1000);
         verify(appWindow !== null, "Magnetic display checks use the production application window");
         tryVerify(() => appWindow.pagesBuilt > 0 && appWindow.pagesBuilt === appWindow.pagesWanted, 10000, "The magnetic project builds its real pages");
         tryCompare(Session.project, "calculating", false, 15000, "The initial magnetic calculation finishes");

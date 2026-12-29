@@ -18,11 +18,8 @@ TestCase {
         Main {}
     }
     function application() {
-        app = appFactory.createObject(null, {
-            width: Math.min(1280, SettingsProof.screen().width),
-            height: Math.min(720, SettingsProof.screen().height - 60),
-            visible: true
-        });
+        const screen = SettingsProof.screen();
+        app = Ui.createTestWindow(appFactory, Math.min(1280, screen.width), Math.min(720, screen.height - 60));
         verify(app !== null, "Project file actions use the actual application window");
         app.requestActivate();
         tryCompare(app, "active", true, 2000, "The project action window receives real input");

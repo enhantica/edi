@@ -1,5 +1,16 @@
 .pragma library
 
+function createTestWindow(component, width, height) {
+    const window = component.createObject(null, {width, height, visible: true});
+    if (window) {
+        // Main restores saved geometry during creation, including geometry left by an earlier data row.
+        window.showNormal();
+        window.width = width;
+        window.height = height;
+    }
+    return window;
+}
+
 // The base keeps non-current SwipeView pages alive. Scope lookups to the selected
 // page, then test clipping geometry. A decorative z:2 TabBar background does not
 // accept input, so stacking order alone is not an exposure oracle.

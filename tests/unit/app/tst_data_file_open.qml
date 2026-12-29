@@ -47,7 +47,7 @@ TestCase {
     }
 
     function openWindow() {
-        app = application.createObject(null, { width: 1280, height: 900, visible: true });
+        app = Ui.createTestWindow(application, 1280, 900);
         verify(app && waitForRendering(app.contentItem), "The file tests use the rendered application window");
     }
 
