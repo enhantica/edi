@@ -5,6 +5,7 @@ import QtGraphs
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
+import ReportBoundaryAcceptance 1.0
 import EasyApplication.Gui.Style as Style
 import "RenderedTable.js" as Render
 import "UiInteraction.js" as Ui
@@ -92,7 +93,7 @@ Rectangle {
                 verify(waitForRendering(app.contentItem), "The actual style target has a completed application frame");
             }
             const at = Ui.clickPoint(item);
-            verify(at !== null && item.enabled, "A style interaction reaches an exposed enabled production control");
+            verify(at !== null && item.enabled, "A style interaction reaches an exposed enabled production control: " + item.objectName);
             mouseClick(item, at.x, at.y);
             surface.Window.window.update();
         }
@@ -195,7 +196,8 @@ Rectangle {
             const line = series(chart, "meas"), layer = findChild(chart, "chart.measured");
             verify(layer !== null, "The measured marker/error-bar layer is independently observable");
             const hasLine = data.token === "line" || data.token === "linePoints", hasPoints = data.token === "points" || data.token === "linePoints";
-            compare(nearInk(chart, "main", 46, data.token === "band" ? 7.5 : 26.5, measured), hasLine || data.token === "band", "The line joins independent samples exactly when the selected style draws a line or band");
+            if (data.token !== "band")
+                compare(nearInk(chart, "main", 46, 26.5, measured), hasLine, "The line joins independent samples exactly when the selected style draws a line");
             compare(layer.visible && layer.count > 0, hasPoints, "Markers and uncertainty bars are present exactly for Points and Line-and-points");
             if (data.token !== "band")
                 tryVerify(() => nearInk(chart, "main", 52, 31.5, measured) === hasPoints, 1500, "The independent middle sample has error-bar ink between its centre and lower s.u. edge only in the two marker styles; the band interior is checked separately");
@@ -207,12 +209,17 @@ Rectangle {
                 edges(chart, "meas.band.bottom", [3, 4, 2]);
                 edges(chart, "resid.band.top", [1, 4, 4]);
                 edges(chart, "resid.band.bottom", [-3, -2, -4]);
-                for (const [name, pane, y] of [["meas.band", "main", 7.5], ["resid.band", "residual", .75]]) {
+                // ADR-0017 fits the central marks and clips band edges at the frame. Sample
+                // inside both panes and away from the six-count background and zero line.
+                for (const [name, pane, y] of [["meas.band", "main", 6.4], ["resid.band", "residual", .1]]) {
                     const area = series(chart, name);
                     verify(area.visible && area.color.a > 0 && area.color.a < 1, "Measured and residual uncertainty bands have actual semi-transparent fills" + "; series=" + name + " expected=visible and 0<alpha<1 readVisible=" + area.visible + " readColour=" + area.color + " readAlpha=" + area.color.a);
                     const view = findChild(chart, "chart.view." + pane);
-                    verify(view.axisX.min < 46 && 46 < view.axisX.max && view.axisY.min < y && y < view.axisY.max, "The independent band interior sample lies inside its actual pane");
+                    verify(view.axisX.min < 46 && 46 < view.axisX.max && view.axisY.min < y && y < view.axisY.max, "The independent band interior sample lies inside its actual pane " + JSON.stringify({pane, x: [view.axisX.min, view.axisX.max], y: [view.axisY.min, view.axisY.max], sample: [46, y]}));
                     const value = pixel(chart, pane, 46, y), colour = area.color, bg = chart.colors.chartBackground;
+                    if (pane === "main")
+                        verify(["r", "g", "b"].every(c => Math.abs(colour[c] - measured[c]) <= 1 / 255),
+                               "The band itself uses the independently approved measured colour");
                     verify(["r", "g", "b"].every(c => Math.abs(value[c] - (colour[c] * colour.a + bg[c] * (1 - colour.a))) <= 2 / 255), "Rendered band interior uses the independent declared area with a semi-transparent colour over the plot background" + "; series=" + name + " pane=" + pane + " dataPoint=" + JSON.stringify([46, y]) + " declaredAlpha=" + colour.a + " read=" + value + " readAlpha=" + value.a + " colour=" + colour + " background=" + bg + " expectedRGB=" + JSON.stringify(["r", "g", "b"].map(c => colour[c] * colour.a + bg[c] * (1 - colour.a))) + " inferredCoverageRGB=" + JSON.stringify(["r", "g", "b"].map(c => colour[c] === bg[c] ? null : (value[c] - bg[c]) / (colour[c] - bg[c]))));
                 }
                 verify(!line.visible || points(line).every(point => !isFinite(point.x)), "Band style removes the ordinary central measured line");
@@ -231,7 +238,7 @@ Rectangle {
                 page = Render.descendants(app.contentItem).find(item => item.pageName === name && item.current);
                 return page !== undefined;
             }, 2000, "Actual app input opens the requested Pattern page");
-            tryVerify(() => !Ui.moving(app.contentItem), 2000, "Page navigation finishes before selecting its Pattern tab");
+            Ui.waitForWorkflowPage(test, app);
             verify(waitForPolish(app), "The actual application completes Pattern-page layout");
             app.update();
             verify(waitForRendering(app.contentItem), "The actual page has a completed frame before Pattern-tab input");
@@ -272,6 +279,32 @@ Rectangle {
             verify(!fresh.error, "A fresh production settings engine reads the saved measured-data choice");
             compare(fresh.selected, data.token, "Every actual measured-data style choice survives a fresh settings engine; all actual page selectors were checked above");
         }
+        function enableChartControl(chart, name) {
+            const button = findChild(chart, name);
+            verify(button !== null && button.enabled, "The visible chart has its enabled control: " + name);
+            if (button.checked)
+                return;
+            if (Ui.exposed(button)) {
+                click(button);
+            } else {
+                const more = findChild(chart, "chart.toolbar.more");
+                const menu = findChild(chart, "chart.toolbar.more.popup");
+                verify(more && menu && Ui.exposed(more), "The chart provides More for " + name);
+                if (!menu.opened)
+                    click(more);
+                tryCompare(menu, "opened", true, 2000, "The real More menu opens");
+                let copy;
+                tryVerify(() => (copy = findChild(menu.contentItem, name + ".overflow")) && Ui.exposed(copy),
+                          2000, "More exposes the real overflow control: " + name);
+                click(copy);
+                tryCompare(button, "checked", true, 2000, "The overflow click activates its own control: " + name);
+                if (menu.opened) {
+                    click(more);
+                    tryCompare(menu, "opened", false, 2000, "The real More menu closes");
+                }
+            }
+            tryCompare(button, "checked", true, 2000, "The physical click activates its own control: " + name);
+        }
         function test_background_and_legend_dashed_data() {
             const cases = [];
             for (const page of ["structure", "experiment", "analysis", "report"])
@@ -302,10 +335,7 @@ Rectangle {
                 app.requestActivate();
                 tryCompare(app, "active", true, 2000, "Background styling is observed through actual active pages");
                 target = showPage(data.page);
-                const legend = findChild(target, "chart.toolbar.legend");
-                verify(legend !== null, "Every interactive Pattern page has its real legend control");
-                if (!legend.checked)
-                    click(legend);
+                enableChartControl(target, "chart.toolbar.legend");
             }
             verify(target !== null && waitForRendering(target), "Each background drawing has a completed actual frame");
             const background = series(target, "bkg");
@@ -353,18 +383,16 @@ Rectangle {
                 colour: background.color
             }));
             if (data.page !== "report") {
-                const toggle = findChild(target, "chart.toolbar.structureCurves");
-                verify(toggle !== null && toggle.enabled, "The same chart can display its structure outlines");
-                if (!toggle.checked)
-                    click(toggle);
+                enableChartControl(target, "chart.toolbar.structureCurves");
                 const outlines = Render.series(target).filter(item => String(item.objectName).startsWith("chart.series.structure.") && item.strokeStyle !== undefined);
                 verify(outlines.length > 0, "The solid-outline witness reaches actual structure drawing series");
                 verify(outlines.every(item => item.strokeStyle === LineSeries.StrokeStyle.SolidLine), "Structure fill outlines remain solid when the background becomes dashed");
             }
             const model = Session.project.report;
             model.active = true;
-            tryVerify(() => model.model.pattern_styles !== undefined, 2000, "The report publishes its actual chart style table");
-            const styles = model.model.pattern_styles;
+            let styles;
+            tryVerify(() => (styles = BoundaryProof.fullModel(model).pattern_styles)?.length > 0,
+                      3000, "The full report publishes its actual chart style table");
             verify(styles.some(row => row.key === "bkg" && row.mark.split("+").includes("dash")), "The report background style carries the same dashed contract");
             verify(styles.filter(row => String(row.key).startsWith("structure.")).every(row => !row.mark.split("+").includes("dash")), "Report structure fill outlines preserve solid style tokens");
         }
