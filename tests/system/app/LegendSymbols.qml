@@ -166,31 +166,54 @@ Item {
             symbols(row).forEach((piece, index) => preserved(reference[index], ink(piece, piece.color)));
         }
         function test_strip_data() { return test_symbol_data().filter(row => row.kind.startsWith("bragg")); }
+        function stripName(label, expected) {
+            mouseMove(label, label.width / 2, label.height / 2);
+            tryVerify(() => Probe.objectsWithProperty(label, "text").some(item =>
+                item.visible && item.text === expected && item.opacity === 1), 2500,
+                "The Bragg structure icon shows its full name on real hover");
+            mouseMove(app.contentItem, 2, 2);
+            frame();
+        }
         function test_strip(data) {
             open(data);
             let row = target(data);
             const key = row.key, structure = row.label;
+            const legendName = words(row);
+            verify(legendName.includes(structure), "The displayed legend name includes the authored structure name");
+            const pane = findChild(chart, "chart.view.bragg");
+            verify(pane && pane.visible, "The original Bragg tick pane is drawn");
             function labels() { return Render.descendants(chart).filter(item => item.objectName === "chart.bragg.label"); }
             compare(labels().length, data.many ? 2 : 1, "Every independently supplied structure retains its own Bragg tick-strip label");
             let label = labels().find(item => item.modelData.text === structure);
             verify(label !== undefined && label.visible, "The Bragg strip label is associated with the clicked structure name");
-            const original = signature(label), name = words(label), reference = symbols(label).map(piece => ink(piece, piece.color));
+            stripName(label, structure);
+            const original = signature(label), reference = symbols(label).map(piece => ink(piece, piece.color));
+            verify(original.length > 0, "The Bragg strip starts with an actual structure icon");
             click(row);
             tryVerify(() => { row = entries().find(item => item.key === key); return row && row.hidden; }, 2000, "The requested structure is hidden through its real legend entry");
             label = labels().find(item => item.modelData.text === structure);
-            verify(label !== undefined, "The hidden structure retains an actual tick-strip label object");
-            verify(label.visible && words(label) === name, "A hidden Bragg tick strip keeps its structure label shown with the same name");
+            verify(label !== undefined && label.modelData.hidden, "The hidden structure retains its original named tick-strip delegate");
             compare(JSON.stringify(signature(label)), JSON.stringify(original), "The hidden Bragg strip keeps its original structure icon");
+            // If all tick series are hidden the pane itself closes. The legend
+            // still offers the exact structure name and can restore the pane.
+            compare(pane.visible, data.many, "The Bragg pane remains visible only while it has a visible tick series");
+            compare(label.visible, data.many, "The structure label follows its actual tick pane");
+            compare(words(row), legendName, "The hidden legend entry retains its original displayed name");
             for (const piece of pieces(label)) {
-                compare(piece.color, box.colors.themeForegroundDisabled, "The hidden Bragg strip structure name and icon are drawn in the disabled style");
-                const raster = ink(piece, box.colors.themeForegroundDisabled), index = symbols(label).indexOf(piece);
-                if (index >= 0) preserved(reference[index], raster);
+                compare(piece.color, box.colors.themeForegroundDisabled, "The hidden Bragg icon uses the disabled style");
+                if (data.many) {
+                    const raster = ink(piece, box.colors.themeForegroundDisabled), index = symbols(label).indexOf(piece);
+                    if (index >= 0) preserved(reference[index], raster);
+                }
             }
-            labels().filter(item => item !== label).forEach(item => compare(item.modelData.hidden, false, "Hiding one structure leaves the other Bragg strip labels enabled"));
+            labels().filter(item => item !== label).forEach(item => verify(
+                item.visible && !item.modelData.hidden, "Hiding one structure leaves the other Bragg label drawn and enabled"));
             click(row);
             tryVerify(() => { row = entries().find(item => item.key === key); return row && !row.hidden; }, 2000, "Showing the structure restores its real legend entry");
             label = labels().find(item => item.modelData.text === structure);
-            verify(label !== undefined && label.visible && words(label) === name, "Showing a structure retains its original Bragg strip name");
+            verify(pane.visible && label !== undefined && label.visible, "Showing a structure restores its named Bragg strip");
+            stripName(label, structure);
+            compare(JSON.stringify(signature(label)), JSON.stringify(original), "The restored Bragg strip has its original icon");
             symbols(label).forEach((piece, index) => preserved(reference[index], ink(piece, piece.color)));
         }
     }

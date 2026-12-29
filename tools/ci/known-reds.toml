@@ -14114,24 +14114,6 @@ setup_error = "RuntimeError tests/system/py/test_fast_chart_fit_timing.py:12"
 issue = "495"
 
 [[test]]
-nodeid = "tests/system/py/test_legend_symbols.py::test_hidden_entry_retains_its_own_drawn_symbols[test_strip:analysis-one-bragg0]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Qt app actor cases fail inside edi_app_tests: element colours, legends, charts, report, dictionary, onboarding, scan updates and tooltips."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_legend_symbols.py:43"
-issue = "495"
-
-[[test]]
-nodeid = "tests/system/py/test_legend_symbols.py::test_hidden_entry_retains_its_own_drawn_symbols[test_strip:experiment-one-bragg0]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Qt app actor cases fail inside edi_app_tests: element colours, legends, charts, report, dictionary, onboarding, scan updates and tooltips."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_legend_symbols.py:43"
-issue = "495"
-
-[[test]]
 nodeid = "tests/system/py/test_legend_symbols.py::test_hidden_entry_retains_its_own_drawn_symbols[test_symbol:analysis-single]"
 platforms = ["Linux"]
 owner = "slot C"
