@@ -1,0 +1,85 @@
+# Starts the published 26.20 on each system with differently kept window sizes and prints, for the first two seconds, how
+# large the window is and how large its content is drawn (edi #850). Nothing of edi is built: a small Qt plugin watches the
+# released app from inside. Runs on a push to its own branch.
+name: Start size
+
+on:
+  push:
+    branches: [scratch/start-size]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: start-size
+  cancel-in-progress: true
+
+env:
+  RELEASE: https://github.com/enhantica/edi/releases/download/v26.20
+
+jobs:
+  start:
+    name: Start size · ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15, system: macos-arm64, parts: EasyDiffraction.app, app: EasyDiffraction.app/Contents/MacOS/EasyDiffraction }
+          - { runner: macos-26, system: macos-arm64, parts: EasyDiffraction.app, app: EasyDiffraction.app/Contents/MacOS/EasyDiffraction }
+          - { runner: windows-2022, system: windows-x86_64, parts: bin lib share, app: bin/EasyDiffraction.exe }
+    if: github.repository == 'enhantica/edi'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-pixi
+        with:
+          environments: app
+          cache: 'false'  # one run: no copy of the environment is kept for it
+      - name: Build the probe
+        env:
+          CMAKE_CXX_COMPILER_LAUNCHER: ''
+        run: |
+          pixi run --frozen -e app cmake -S .github/start-size -B build/start-size -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_COMPILER_LAUNCHER= -DCMAKE_OBJCXX_COMPILER_LAUNCHER=
+          pixi run --frozen -e app cmake --build build/start-size
+          mkdir -p build/plugins/generic
+          find build/start-size -maxdepth 1 \( -name 'libstartsize.so' -o -name 'libstartsize.dylib' -o -name 'startsize.dll' \) \
+            -exec cp {} build/plugins/generic/ \;
+          ls -l build/plugins/generic
+      - name: Unpack the released app
+        env:
+          SYSTEM_NAME: ${{ matrix.system }}
+          PARTS: ${{ matrix.parts }}
+        run: |
+          mkdir -p build/released && cd build/released
+          curl -sSfL --retry 3 -O "$RELEASE/SHA256SUMS"
+          for part in $PARTS; do
+            file="component-$SYSTEM_NAME-org.easydiffraction.app-26.20$part.7z"
+            curl -sSfL --retry 3 -O "$RELEASE/$file"
+            grep -F " $file" SHA256SUMS | tr -d '\r' > one.sum || grep -F "*$file" SHA256SUMS > one.sum
+            if command -v sha256sum > /dev/null; then sha256sum -c one.sum; else shasum -a 256 -c one.sum; fi
+            pixi run --frozen --manifest-path ../../pixi.toml -e app cmake -E tar xf "$file"
+          done
+          ls
+      # The released app's signature lets it load only its own maker's libraries; on this machine it gets a local one.
+      - name: Let the app load the probe
+        if: runner.os == 'macOS'
+        run: codesign --force --deep --sign - build/released/EasyDiffraction.app
+      - name: Start it with each kept size
+        env:
+          PYTHONUTF8: '1'
+          APP: ${{ matrix.app }}
+        run: python3 -u .github/start-size/start.py "build/released/$APP" build/plugins build/sizes 2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: start-size-${{ matrix.runner }}
+          path: build/sizes/
+          retention-days: 7
+          if-no-files-found: ignore
