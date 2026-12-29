@@ -210,8 +210,17 @@ CHANGES = {
     },
 }
 
-# Tasks the accepted steps call. Each change adds a check and keeps the others in their order.
+# Tasks the accepted steps call. Each change names the reviewed command it replaces.
 TASKS = {
+    'app-test-assistant-lifetime': [
+        (
+            'tests/fixtures/assistant_fixes/check_process_lifetime.py --noconftest',
+            (
+                'tests/fixtures/assistant_fixes/check_process_lifetime.py '
+                'tests/fixtures/app_start/check_garbage_collection.py --noconftest'
+            ),
+        ),
+    ],
     # ADR-0147: the native UI and provider checks run independently and either failure stays red.
     'app-test-assistant-ui': [
         (
