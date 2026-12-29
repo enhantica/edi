@@ -1979,6 +1979,69 @@ private slots:
         QCOMPARE(screen.report.held.front().value, 0.0);
     }
 
+    // Every click has its row in the report, the fit of the scales that the engine refuses included. Its result is no result:
+    // nothing is shown of it and the next fit begins where it was clicked.
+    void refusedScaleFitHasItsRow_data() {
+        QTest::addColumn<bool>("second");
+        QTest::newRow("pd-neut-cwl_yap-spodi_3k") << false;
+        QTest::newRow("sc-neut-cwl_cosio-heidi") << true;  // the scales alone before a dataset's second attempt
+    }
+    void refusedScaleFitHasItsRow() {
+        QFETCH(bool, second);
+        auto live = edi::load_project(std::string(EDI_SOURCE_DIR "/docs/user/cli/") + QTest::currentDataTag() + "/project");
+        edi::FitSequenceOptions options;
+        options.shown = true;
+        edi::FitSequenceRun run(live, options);
+        run.begin();
+        std::size_t clicks = 0;
+        std::optional<std::size_t> refused;
+        std::shared_ptr<edi::Project> clicked;
+        while (!run.finished()) {
+            const auto inputs = run.next_inputs();
+            QVERIFY(inputs);
+            const bool refuse = !refused && inputs->kind == "scales" && (inputs->part == 2) == second;
+            if (clicked) {
+                const auto back = run.returns();
+                QVERIFY(back || second);
+                if (back) QCOMPARE(edi_test::independent_values(const_cast<edi::Project&>(*back)), edi_test::independent_values(*clicked));
+                clicked = nullptr;
+            }
+            edi::FitSequenceCallbacks callbacks;
+            if (refuse) callbacks.on_iteration = [](const edi::IterationRecord&) { throw std::runtime_error("refused here"); };
+            (void)run.run_fit(live, callbacks);
+            if (refuse) {
+                refused = clicks;
+                clicked = inputs->project;
+                QVERIFY(!run.trial());
+                QVERIFY(run.rejected());
+            }
+            ++clicks;
+        }
+        QVERIFY2(refused, "The run has such a fit");
+        std::vector<edi::FitSequenceFit> fits;
+        for (const auto& stage : run.report().stages) fits.insert(fits.end(), stage.fits.begin(), stage.fits.end());
+        QCOMPARE(fits.size(), clicks);
+        QCOMPARE(fits[*refused].kind, std::string("scales"));
+        QVERIFY2(fits[*refused].reason.starts_with("engine_refusal"), fits[*refused].reason.c_str());
+        QVERIFY(!std::isfinite(fits[*refused].chi_square));
+        QCOMPARE(run.report().status, std::string("completed"));
+    }
+    // With every scale and the background held there is nothing to ask the phases with: the user's fit starts at once.
+    void heldScalesAskNothing() {
+        auto live = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_yap-spodi_3k/project");
+        for (const auto& entry : edi::parameter_entries(live))
+            if (entry.parameter) entry.parameter->free = entry.path == "structures[YAlO3].cell.length_a";
+        const auto screen = edi_test::play_staged_fit(live, {});
+        QCOMPARE(screen.report.status, std::string("completed"));
+        QVERIFY(screen.unexplained.empty());
+        QCOMPARE(screen.unseen, 0);
+        QVERIFY(screen.fits > 0);
+        for (const auto& stage : screen.report.stages)
+            for (const auto& fit : stage.fits) QVERIFY(fit.reason != "phase_scales" && fit.kind != "scales");
+        QCOMPARE(screen.report.parameters.size(), std::size_t(1));
+        QCOMPARE(screen.report.parameters.front().path, std::string("structures[YAlO3].cell.length_a"));
+    }
+
     // The "not set" mark that setting a value takes away comes back with the value, however the sequence ends.
     void shownStartComesBackWithItsMark() {
         for (const bool finishing : {false, true}) {

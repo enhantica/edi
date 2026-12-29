@@ -2943,8 +2943,9 @@ struct FitSequenceRun::State : KeptResult {
     // What the question gave: the phases the data do not show and the scales. Every attempt asks it at the project's own start.
     std::optional<std::pair<std::set<std::string>, std::map<std::string, double>>> phases_told;
     Part<bool> ask_phases(Project& candidate, FitSequenceStageOutcome& row);
-    // Fits the scales alone, to begin a fit from them. A shown run waits for its own press, and shows the end.
-    Part<StageFit> fit_scales(Project& scales, std::string name);
+    // Fits the scales alone, to begin a fit from them. A shown run waits for its own press, and shows the end. The row gets
+    // this fit whatever comes of it; the result is why its scales are of no use, empty when they are.
+    Part<std::string> fit_scales(Project& scales, FitSequenceStageOutcome& row, std::string reason);
     std::shared_ptr<const Project> scales_from;  // where that fit began: an Undo goes back there
     static bool seen(const std::string& phase, const Project& fitted, const std::set<std::string>& free, double sizes = kSeen);
     bool waits(const std::string& path);
@@ -4244,9 +4245,11 @@ bool FitSequenceRun::State::seen(const std::string& phase, const Project& fitted
     return false;
 }
 
-Part<StageFit> FitSequenceRun::State::fit_scales(Project& scales, std::string name) {
+Part<std::string> FitSequenceRun::State::fit_scales(Project& scales, FitSequenceStageOutcome& row, std::string reason) {
     if (options.shown) {
-        co_await press(scales, name, "scales");
+        returns = std::exchange(scales_from, nullptr);
+        co_await press(scales, row.name, "scales");
+        returns = nullptr;
         scales_from = std::make_shared<const Project>(scales);
         note_began(scales);
     } else if (under_way) {
@@ -4260,13 +4263,31 @@ Part<StageFit> FitSequenceRun::State::fit_scales(Project& scales, std::string na
     silent.should_cancel = callbacks->should_cancel;
     if (options.shown) silent.on_iteration = callbacks->on_iteration;
     ++run_fits;
-    auto fitted = fit_once(scales, silent, mode, kPhaseIterations);
-    count_iterations(fitted.result);
+    std::string failure;
+    double wss = std::numeric_limits<double>::quiet_NaN();
+    try {
+        const auto fitted = fit_once(scales, silent, mode, kPhaseIterations);
+        const auto& result = fitted.result;
+        wss = fitted.wss;
+        count_iterations(result);
+        // The question is a part of its group. The scales before a second attempt are not: that has a limit of its own.
+        if (reason == "phase_scales") note_fit(result, mode, "first", row);
+        else row.fits.push_back({.kind = "first", .chi_square = result.reduced_chi_square, .rwp = result.rwp, .iterations = result.iterations,
+                                 .stopping_rule = result.stopping_rule});
+        if (result.status == FitStatus::CANCELLED || cancelled()) failure = "cancelled";
+        else if (result.status == FitStatus::ERROR) failure = "engine_refusal";
+        else if (!std::isfinite(wss)) failure = "non_finite_objective";
+    } catch (const std::exception& error) {
+        failure = std::string("engine_refusal: ") + error.what();
+        row.fits.push_back({.kind = "first"});
+    }
+    if (!failure.empty()) row.fits.back().kind = "scales";
+    row.fits.back().reason = failure.empty() ? std::move(reason) : failure;
     if (options.shown) {
-        trial = std::isfinite(fitted.wss) ? std::make_shared<const Project>(scales) : nullptr;
+        trial = std::isfinite(wss) ? std::make_shared<const Project>(scales) : nullptr;
         trial_kept = false;
     }
-    co_return std::move(fitted);
+    co_return std::move(failure);
 }
 
 Part<bool> FitSequenceRun::State::ask_phases(Project& candidate, FitSequenceStageOutcome& row) {
@@ -4308,10 +4329,10 @@ Part<bool> FitSequenceRun::State::ask_phases(Project& candidate, FitSequenceStag
                         if (const auto* nuclear = nuclear_phase_of(scales, *experiment, *structure)) follows[own->row_label] = nuclear->name.value();
         }
         set_free(scales, free);
+        // All of them held, tied or outside the scope: there is nothing to ask with.
+        if (independent_free(scales).empty()) co_return false;
         scales.minimizer_chi_square_tolerance = kCoarse;
-        const auto fitted = co_await fit_scales(scales, row.name);
-        note_fit(fitted.result, mode, "first", row);
-        row.fits.back().reason = "phase_scales";
+        if (!(co_await fit_scales(scales, row, "phase_scales")).empty()) co_return true;
         // A phase whose scale the user keeps is not asked, nor one of magnetic peaks alone: before its moments are fitted its
         // scale says nothing.
         for (const auto& entry : parameter_entries(scales))
@@ -4377,20 +4398,12 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
     Project& start = ask.begins ? *ask.begins : ask.from_start ? *origin : *accepted;
     if (!ask.scales.empty() && failure.empty()) {
         outcome.tried = ask.paths;
-        try {
-            set_free(start, ask.scales);
-            const auto fitted = co_await fit_scales(start, ask.name);
-            if (ask.iterations) *ask.iterations = std::max(*ask.iterations - fitted.result.iterations, kLeastIterations);
-            // Its iterations are the run's, not those of the fit that follows, which has its own limit.
-            outcome.fits.push_back({.kind = "first", .reason = "scales_first", .chi_square = fitted.result.reduced_chi_square, .rwp = fitted.result.rwp,
-                                    .iterations = fitted.result.iterations, .stopping_rule = fitted.result.stopping_rule});
-        } catch (const std::exception& error) {  // the first attempt stays
-            done.failure = std::string("engine_refusal: ") + error.what();
-            co_return std::move(done);
-        }
-        if (run_fits >= kRunFits) {
-            done.failure = "too_many_fits";
-            co_return std::move(done);
+        set_free(start, ask.scales);
+        if (!independent_free(start).empty()) {
+            // Without its scales the attempt is over: the first one stays.
+            failure = co_await fit_scales(start, outcome, "scales_first");
+            if (ask.iterations) *ask.iterations = std::max(*ask.iterations - outcome.fits.back().iterations, kLeastIterations);
+            if (failure.empty() && run_fits >= kRunFits) failure = "too_many_fits";
         }
         outcome.tried.clear();
     }
@@ -6038,6 +6051,7 @@ void FitSequenceRun::State::go_on() {
     // The caller's counters show the fit that runs now.
     if (const auto counts = std::exchange(shown_counts, std::nullopt); counts && callbacks->on_counts) callbacks->on_counts(*counts);
     trial.reset();
+    scales_from.reset();  // of the click before this one
     trial_kept = false;
     const auto resume = waiting->resume;
     waiting.reset();

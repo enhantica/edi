@@ -81,7 +81,7 @@ FitSequencePlan plan_fit_sequence(Project& project, const FitSequenceOptions& op
 
 /// One fit of a stage, in the order they ran.
 struct FitSequenceFit {
-    std::string kind;  ///< `first` or `retry`
+    std::string kind;  ///< `first`, `retry`, or `scales` for a fit of these alone that gave none
     std::string reason{};  ///< why it was not kept; empty for the one that was
     double chi_square = std::numeric_limits<double>::quiet_NaN();  ///< reduced chi-square
     std::optional<double> rwp{};
