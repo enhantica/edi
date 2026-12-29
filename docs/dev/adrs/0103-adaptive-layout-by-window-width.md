@@ -111,13 +111,14 @@ built from it was accepted on 2026-11-21.
      kind are equal to the pixel (ADP 11 = 22 = 33 = 12 = 13 = 23). The typical value counts with its sign, its power of
      ten and the mark after it, in the bold of a free value: a displacement's is -0.00026 or -9.0×10⁻⁵. Its columns
      narrow no further than the shortest whole form, -9×10⁻¹¹ without the mark, and Change holds −2×10¹⁰%.
-     In a table that narrows and then scrolls sideways (Atom sites, Atomic displacement) that limit comes from its own
-     numbers: the widest of their shortest whole forms (`DataTable.columnNumbers`) or of the titles, one for a kind, whose
-     columns stay equal. Kinds with room to spare give it first, and the table scrolls only when the limits together pass
-     the panel. The limits are held: another model or structure sets them afresh, and after that a kind only gains, when a number no
-     longer fits it, and only at rest, a second after the last change with no field in use, no slider held, no calculation
-     and no fit running. Of more than 200 rows the first and last 100 and those in view are read, the latter again a
-     second after others are in view (a scroll, a taller window): a row further down asks for its room when it is seen. The numbers of a read-only table are
+     In a table that narrows and then scrolls sideways (Atom sites, Atomic displacement, Atoms in the cell) that limit
+     comes from its own numbers: the widest of their shortest whole forms (`DataTable.columnNumbers`) or of the titles,
+     one for a kind, whose columns stay equal. Kinds with room to spare give it first, and the table scrolls only when
+     the limits together pass the panel. The limits are held: another model or structure sets them afresh, and after that
+     a kind only gains, when a number no longer fits it, and only at rest, a second after the last change with no field in
+     use, no slider held, no calculation and no fit running. Of more than 200 rows the first and last 100 and those in view
+     are read, the latter again a second after others are in view (a scroll, a taller window): a row further down asks for
+     its room when it is seen. The numbers of a read-only table are
      measured without the bold, which only a free value has.
      The work to find the widths never grows with the rows (the owner, 2026-12-10: a scan of 44 000 patterns froze the
      window after its load):
@@ -153,8 +154,8 @@ built from it was accepted on 2026-11-21.
    - **T8** Numbers show at most six significant digits, never in a smaller font. Where a column is short of the room its
      kind reserves (T5), a value in brackets first shows without its s.u., then a number shows fewer digits, then two
      digits times a power of ten, then one digit, in a table as in a row of fields; a click shows all, or hovering where
-     there is none to click
-     ([ADR-0017](0017-app-gui-design.md) §21).
+     there is none to click ([ADR-0017](0017-app-gui-design.md) §21). A table that scrolls sideways by T5 stops at that
+     limit: its columns narrow no further, stay equal, and the table scrolls.
    - **T9** Headers show their whole text, start with a capital letter and align as their content (numbers right, text
      left, controls centred) ± 1 px.
    - **T10** Text a user gave elides in its middle only when its column is at its minimum, keeping at least 10
@@ -166,7 +167,7 @@ built from it was accepted on 2026-11-21.
 
    Only the Analysis parameter table (Change, Max, Min, Start, then the unit) and the results of Load online (decision
    2) drop columns, whole ones by their priority; every other table keeps its columns, each number column as wide as its widest value at the table's font
-   size, so a number is shortened only if it must (the owner, 2026-12-12). A table never scrolls sideways, with five
+   size, so a number is shortened only if it must (the owner, 2026-12-12). A table never scrolls sideways, with six
    exceptions: Measured data, where every linked structure adds a column, scrolls sideways once its columns at their
    titles' widths pass the panel, its row numbers kept in view (the owner, 2026-11-30, a measured-data display fix);
    and the single-crystal Reflections table the same way, whose ten columns otherwise cut its last three at a 1280
@@ -175,7 +176,7 @@ built from it was accepted on 2026-11-21.
    number columns are at the shortest whole form of their own numbers and still pass the panel: its
    row number and atom stay in view; and Atom sites the same way. The columns of one kind stay equal there and the table
    scrolls (the owner, 2026-12-29, over unequal columns that would all show); a mark gives way and a number stays whole
-   (the owner, 2026-12-29). Both Reflections
+   (the owner, 2026-12-29). Atoms in the cell follows Atom sites, its row number, ID and site kept in view. Both Reflections
    tables keep the Miller indices in view beside the row numbers. A column even partly under the kept ones is
    not shown and takes no input; one the right edge cuts is not shown either, as a piece of a number reads as another; a
    press there is a press on the row, and it comes into view when the keyboard gives it the focus.
@@ -186,7 +187,7 @@ built from it was accepted on 2026-11-21.
    (4) where the spare goes; (5) breathing room.
 
    **Never:** a number or header cut or ending in "…"; N1 a fixed label cut; N2 text under a combo arrow or another control;
-   N3 two sibling controls overlapping; N4 a sideways scroll bar in the sidebar (but the five tables above); N5 a vertical
+   N3 two sibling controls overlapping; N4 a sideways scroll bar in the sidebar (but the six tables above); N5 a vertical
    scroll bar with nothing to scroll; N6 a sidebar or column width change after a project is shown; N7 a table growing row by
    row; N8 a cell drawn at another column's x; N9 a unit in bold; N10 a header repeating its group's title.
 

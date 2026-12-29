@@ -1556,7 +1556,7 @@ decimal point dropped, then two digits times a power of ten where the plain form
 where two would be cut; a zero loses decimals, at last down to 0, and a percent sign its space (`NumberText.rowValue`, the field rows' rule since
 2026-12-10, now every table cell's). Where not even that has room beside the value's mark, the mark gives way and the
 number stays whole, in the mark's colour; hovering still says what ties the value (the owner, 2026-12-29,
-`NumberText.besideMark`). No cell draws a cut number: the columns of Atom sites and Atomic displacement never get
+`NumberText.besideMark`). No cell draws a cut number: the columns of Atom sites, Atomic displacement and Atoms in the cell never get
 narrower than their shortest form, and the table scrolls sideways instead (the owner, 2026-12-29,
 [ADR-0103](0103-adaptive-layout-by-window-width.md), T5). A small number its uncertainty leaves only zeros of (-0.0000)
 stays as written: any other digit would be one its rule did not give. A value

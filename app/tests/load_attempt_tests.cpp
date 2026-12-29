@@ -1183,6 +1183,13 @@ private slots:
         QTest::qWait(1500);
         QCOMPARE(widths(), gained);
     }
+    // A click as long as a hand's: a list holds a press back for 10 ms before the items under it get it.
+    static void click(QQuickWindow* window, const QPoint& at) {
+        QTest::mousePress(window, Qt::LeftButton, {}, at);
+        QTest::qWait(60);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, at);
+        QTest::qWait(20);
+    }
     // A cell the table's edge cuts is not shown, and a press there never reaches it: no hidden Remove takes an atom away, no
     // hidden field or list opens. The row takes the press. Whole in view, the button works.
     void aHiddenCellTakesNoPress_data() {
@@ -1263,7 +1270,7 @@ private slots:
                 }
                 table->setProperty("currentIndex", 0);
                 const QPointF scene = table->mapToScene(QPointF(point.x(), cell->mapToItem(table, QPointF(0, cell->height() / 2)).y()));
-                QTest::mouseClick(window, Qt::LeftButton, {}, scene.toPoint());
+                click(window, scene.toPoint());
                 QTest::qWait(20);
                 QCOMPARE(rows(), 3);
                 QVERIFY2(!inUse(cell) && !opened(), qPrintable(QString::number(column)));
@@ -1287,7 +1294,7 @@ private slots:
         const auto press = [&] {
             const double left = remove->mapToItem(table, QPointF()).x();
             const QPointF seen((left + std::min(table->width(), left + remove->width())) / 2, remove->mapToItem(table, QPointF(0, remove->height() / 2)).y());
-            QTest::mouseClick(window, Qt::LeftButton, {}, table->mapToScene(seen).toPoint());
+            click(window, table->mapToScene(seen).toPoint());
         };
         press();
         QTest::qWait(50);
@@ -1363,7 +1370,7 @@ private slots:
         const auto press = [&] {
             const double left = title->mapToItem(table, QPointF()).x();
             const QPointF at((left + std::min(table->width(), left + title->width())) / 2, title->mapToItem(table, QPointF(0, title->height() / 2)).y());
-            QTest::mouseClick(window, Qt::LeftButton, {}, table->mapToScene(at).toPoint());
+            click(window, table->mapToScene(at).toPoint());
         };
         QCOMPARE(title->opacity(), 0.0);
         press();
@@ -1372,6 +1379,87 @@ private slots:
         QTRY_COMPARE(title->opacity(), 1.0);
         press();
         QTRY_COMPARE(window->property("sorted").toInt(), 1);
+    }
+    // The single-crystal table's two actions, a title that sorts and the Fit icon that leaves a reflection out: neither works
+    // where its cell is not shown, cut at the right or under the kept columns, and both do once shown whole.
+    void aHiddenReflectionActionTakesNoPress() {
+        QTemporaryDir root;
+        const QString folder = root.filePath(QStringLiteral("project"));
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/sc-neut-cwl_cosio-heidi/project", folder.toStdString(),
+                              std::filesystem::copy_options::recursive);
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(folder)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nimport QtQuick.Controls\nimport edi.app\n"
+                          "ApplicationWindow { width: 700; height: 400; visible: true\n"
+                          "SingleCrystalTable { objectName: \"reflections\"; width: 300; experiment: Session.project.currentExperiment } }", QUrl());
+        QScopedPointer<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(holder.data());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        QQuickItem *table = nullptr, *icon = nullptr;
+        QTRY_VERIFY((icon = item_named(window, QStringLiteral("singleCrystal.reflections.fitUse.1"))) != nullptr);
+        for (table = icon; table != nullptr && !table->property("scrollsSideways").isValid();) table = table->parentItem();
+        QVERIFY(table);
+        table->setWidth(300);
+        QTRY_VERIFY(table->property("scrollsSideways").toBool());
+        QTest::qWait(1500);
+        const auto sorted = [&] {
+            auto* model = table->property("sourceModel").value<QObject*>();
+            return model->property("sortRole").toString() + QLatin1Char(' ') + model->property("sortAscending").toString();
+        };
+        const auto status = [&] { return item_named(window, QStringLiteral("singleCrystal.reflections.fitUse.1"))->property("status").toString(); };
+        const auto kept = [&] {
+            QQuickItem* last = item_named(window, QStringLiteral("singleCrystal.reflections.sort.l"));
+            return last->mapToItem(table, QPointF(last->width(), 0)).x();
+        };
+        // In the middle of what is left of its place in view.
+        const auto press = [&](QQuickItem* cell) {
+            const double left = cell->mapToItem(table, QPointF()).x();
+            const double from = std::max(kept(), left), to = std::min(table->width(), left + cell->width());
+            QVERIFY2(to - from > 3, qPrintable(QStringLiteral("%1 to %2").arg(from).arg(to)));
+            click(window, table->mapToScene(QPointF((from + to) / 2, cell->mapToItem(table, QPointF(0, cell->height() / 2)).y())).toPoint());
+            QTest::qWait(700);
+        };
+        const auto scrollTo = [&](double at) {
+            table->setProperty("contentX", table->property("originX").toReal() + at);
+            QTest::qWait(50);
+        };
+        const QString order = sorted(), used = status();
+        QCOMPARE(used, QStringLiteral("o"));
+        // Where the edge or the kept columns cut the cell in half.
+        const auto cutAtRight = [&](QQuickItem* cell) { return cell->x() + cell->width() / 2 - table->width(); };
+        const auto cutAtLeft = [&](QQuickItem* cell) {
+            scrollTo(0);
+            return cell->x() + cell->width() / 2 - kept();
+        };
+        QQuickItem* title = item_named(window, QStringLiteral("singleCrystal.reflections.sort.intensityMeas"));
+        QVERIFY(title);
+        for (const double at : {cutAtRight(title), cutAtLeft(title)}) {
+            scrollTo(at);
+            QCOMPARE(title->opacity(), 0.0);
+            press(title);
+            QCOMPARE(sorted(), order);
+        }
+        scrollTo(cutAtRight(icon));
+        QCOMPARE(icon->opacity(), 0.0);
+        press(icon);
+        QCOMPARE(status(), used);
+        QVERIFY(!session->project()->canUndo());
+        // Shown whole.
+        scrollTo(table->property("contentWidth").toReal() - table->width());
+        icon = item_named(window, QStringLiteral("singleCrystal.reflections.fitUse.1"));
+        QCOMPARE(icon->opacity(), 1.0);
+        press(icon);
+        QTRY_COMPARE(status(), QStringLiteral("x"));
+        scrollTo(title->x() + title->width() - table->width() + 5);
+        QCOMPARE(title->opacity(), 1.0);
+        press(title);
+        QTRY_VERIFY(sorted() != order);
     }
     // A structure of 1200 atoms, of which the tables read their first, their last and those in view: a number in the middle
     // that needs more room gets it when it is scrolled to, and one typed there once the field is left.

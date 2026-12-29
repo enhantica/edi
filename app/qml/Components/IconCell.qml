@@ -44,12 +44,13 @@ Item {
     }
     HoverHandler {
         id: hover
-        // A cell concealed under kept columns (DataTable) is not hovered.
+        // A cell that its table does not show (DataTable.pinColumns) is not hovered, nor does it act on a tap: a handler
+        // gets the press through the cover over it.
         enabled: cell.opacity > 0
         cursorShape: cell.clickable ? Qt.PointingHandCursor : Qt.ArrowCursor
     }
     TapHandler {
-        enabled: cell.clickable
+        enabled: cell.clickable && cell.opacity > 0
         onTapped: cell.clicked()
     }
     EaElements.ToolTip {

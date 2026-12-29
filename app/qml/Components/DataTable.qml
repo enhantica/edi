@@ -194,7 +194,11 @@ EaComponents.ListView {
     }
     function numbersHeld(): bool {
         const project = Session.project;
-        return project !== null && (project.calculating || project.adjusting || project.fit !== null && project.fit.running) || table.Window.activeFocusItem instanceof TextInput;
+        return project !== null && (project.calculating || project.adjusting || project.fit !== null && project.fit.running) || table.Window.activeFocusItem instanceof TextInput && !table.Window.activeFocusItem.readOnly;
+    }
+    // -1 until the rows in view are laid out.
+    function firstRowInView(): int {
+        return indexAt(contentX + 1, contentY + _headerHeight + 1);
     }
     function numberRows(): var {
         if (count <= numbersAtOnce)
@@ -202,7 +206,7 @@ EaComponents.ListView {
                 length: count
             }, (row, index) => index);
         const rows = [];
-        const top = indexAt(contentX + 1, contentY + _headerHeight + 1);
+        const top = firstRowInView();
         const end = Math.min(count, top + numbersAtOnce, top + Math.ceil(height / tableRowHeight) + 1);
         for (let row = top; row >= 0 && row < end; ++row)
             rows.push(row);
@@ -233,7 +237,10 @@ EaComponents.ListView {
         // A table without rows yet is read again with its first ones.
         numbersFresh = numbersFresh && count === 0;
         numbersStale = false;
-        numbersScrolled = false;
+        // Those in view that are not laid out yet are read once they are.
+        numbersScrolled = count > numbersAtOnce && firstRowInView() < 0;
+        if (numbersScrolled)
+            numbersLater.restart();
         if (JSON.stringify(needs) !== JSON.stringify(numberNeeds))
             numberNeeds = needs;
     }
@@ -317,9 +324,10 @@ EaComponents.ListView {
         });
     }
     // Whether the right edge cuts `cell`, so that it is not shown: not one wider than the room beside the kept columns, whose
-    // last is `last`, nor the one in use.
+    // last is `last`, nor the field in use. A focused cell that takes no edit is hidden like any other; it came into view
+    // when it got the focus.
     function cutAtRight(cell: Item, last: Item): bool {
-        return cell.x + cell.width > width + contentX - originX + 0.01 && cell.width <= width - last.x - last.width && cell !== focusedCell;
+        return cell.x + cell.width > width + contentX - originX + 0.01 && cell.width <= width - last.x - last.width && (cell !== focusedCell || table.Window.activeFocusItem?.readOnly === true);
     }
     // The cell that has the focus, itself or in its field or list. The keyboard may give it to one that is not shown, which
     // then comes into view; scrolled under the kept columns it loses it, as nobody types into a field that is not seen.
@@ -354,7 +362,8 @@ EaComponents.ListView {
             table.Window.activeFocusItem.focus = false;
     }
     // Over cells that are not shown: a press there is one on the row, as beside its cells, never on a button or a field that
-    // is not seen. Over the titles it does nothing: one that sorts is not pressed unseen.
+    // is not seen. Over the titles it does nothing: one that sorts is not pressed unseen. A TapHandler in a cell gets the
+    // press all the same: it is enabled only while its cell's opacity is not 0.
     Component {
         id: cellCover
         MouseArea {
