@@ -8,11 +8,15 @@ from tests.fixtures.e04_t1.project_actor import (
     APP_IDS,
     COMMON_CASES,
     PROJECTS,
+    ROOT,
     assert_case_passed,
     is_verification,
     project_actor_case,
+    project_runner,
 )
 
+APP_TESTS = ROOT / 'tests/unit/app'
+runner = project_runner
 FIXTURE_PROJECTS = [p for p in PROJECTS if p['id'] not in APP_IDS and not is_verification(p)]
 VERIFICATION_PROJECTS = [p for p in PROJECTS if is_verification(p)]
 

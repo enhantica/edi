@@ -39,6 +39,28 @@ def pytest_configure() -> None:
     os.environ.pop('PYTEST_ADDOPTS', None)
 
 
+@pytest.fixture(scope='session')
+def project_actors(request):
+    """Start the bounded catalogue actor pool once, without waiting for a project."""
+    from tests.fixtures.e04_t1 import project_actor  # noqa: PLC0415 - app-only inventory
+
+    reference = str(project_actor.ROOT / 'tests/fixtures/e04_t1/reference')
+    binary = str(project_actor.project_runner())
+    with project_actor.run_projects(request.session, binary, reference) as actors:
+        yield actors
+
+
+@pytest.fixture
+def existing_projects_run(request, project_actors):
+    """Wait only for the native cases this test asserts."""
+    from tests.fixtures.e04_t1 import project_actor  # noqa: PLC0415 - app-only inventory
+
+    return {
+        case: project_actor.project_result(project_actors[case])
+        for case in project_actor.project_cases_for_item(request.node)
+    }
+
+
 def calculator_load_warning(source: Path) -> str:
     """Owner decision (2026-09-29): warn for the declared unsupported calculator.
 

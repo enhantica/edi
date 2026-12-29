@@ -20,6 +20,7 @@ from tests.fixtures.e04_t1.project_actor import (
 
 ROOT = Path(__file__).resolve().parents[3]
 APP_TESTS = ROOT / 'tests/unit/app'
+runner = project_runner
 
 
 @pytest.fixture(scope='module')
@@ -28,7 +29,7 @@ def owner_amendment_run():
     # Record its launch and GUI exercise once with the module-cost instrument.
     return subprocess.run(
         [
-            str(project_runner()), '-input', str(APP_TESTS / 'tst_e04_t1_amendments.qml'),
+            str(runner()), '-input', str(APP_TESTS / 'tst_e04_t1_amendments.qml'),
             '-o', '-,txt',
         ],
         env={**os.environ, 'QT_QPA_PLATFORM': 'offscreen', 'QT_QUICK_BACKEND': 'software'},
@@ -87,7 +88,7 @@ def test_runtime_escape_reaches_the_same_assertions(tmp_path, escape):
     shutil.copy(APP_TESTS / 'SignalContract.js', tmp_path / 'SignalContract.js')
     shutil.copy(APP_TESTS / 'escapes' / (escape + '.qml'), tmp_path / 'escapes/tst_escape.qml')
     run = subprocess.run(
-        [str(project_runner()), '-input', str(tmp_path / 'escapes'), '-o', '-,txt'],
+        [str(runner()), '-input', str(tmp_path / 'escapes'), '-o', '-,txt'],
         env={**os.environ, 'QT_QPA_PLATFORM': 'offscreen', 'QT_QUICK_BACKEND': 'software'},
         capture_output=True,
         text=True,
