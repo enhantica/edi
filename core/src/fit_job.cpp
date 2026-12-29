@@ -992,6 +992,8 @@ bool FitJob::start_sequence_fit(std::function<void(const std::vector<FitSequence
                     FitSequenceStageOutcome last;
                     last.name = name;
                     if (!outcomes->empty()) last = outcomes->back();
+                    // As the report has it: with the fits of the group that ended before the stopped one.
+                    if (auto rows = run->stopped_report().stages; !rows.empty() && rows.back().status == "cancelled") last = std::move(rows.back());
                     last.status = last.reason = "cancelled";
                     last.accepted.clear();
                     outcomes->assign(1, last);
@@ -1478,7 +1480,17 @@ void FitJob::sequence_wrote(const std::vector<std::pair<std::string, bool>>& own
 }
 
 std::optional<FitSequenceStageOutcome> FitJob::sequence_open_row() const {
-    return state_->steps && state_->ticket == 0 ? state_->steps->run->open_row() : std::nullopt;
+    return state_->steps && state_->ticket == 0 && !state_->steps->stopped ? state_->steps->run->open_row() : std::nullopt;
+}
+
+std::shared_ptr<FitSequenceReport> FitJob::sequence_left_report() const {
+    if (!state_->steps || state_->ticket != 0) return nullptr;
+    const auto& run = *state_->steps->run;
+    auto report = std::make_shared<FitSequenceReport>(state_->steps->stopped ? run.stopped_report() : run.report());
+    if (auto open = sequence_open_row()) report->stages.push_back(std::move(*open));
+    if (std::ranges::none_of(report->stages, [](const auto& row) { return !row.fits.empty(); })) return nullptr;
+    cancel_fit_sequence_report(*report);
+    return report;
 }
 
 std::optional<FitSequenceInputs> FitJob::sequence_inputs() const {
