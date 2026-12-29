@@ -1092,6 +1092,211 @@ private slots:
         QCOMPARE(refusals.size(), 1);
     }
 
+    // A table comes to rest. A header label no one gives a width, as in a table folded away before its first layout, is as
+    // wide as its text: it keeps the long form, which it once lost to a rounded width, then its icon, and so on without end.
+    void headerLabelsComeToRest() {
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nimport QtQuick.Controls\nimport edi.app\n"
+                          "ApplicationWindow { width: 400; height: 200; visible: true; property alias label: label; Row { height: 40\n"
+                          "AdaptiveLabel { id: label } } }", QUrl());
+        QScopedPointer<QObject> window(component.create());
+        QVERIFY2(window, qPrintable(component.errorString()));
+        auto* label = window->property("label").value<QQuickItem*>();
+        QVERIFY(label);
+        int changes = 0;
+        connect(label, &QQuickItem::widthChanged, this, [&changes] { ++changes; });
+        const QStringList texts{QStringLiteral("Meas"), QStringLiteral("s.u."), QStringLiteral("Calc"), QStringLiteral("Bkg"), QStringLiteral("2x (deg)"),
+                                QStringLiteral("Fraction x"), QStringLiteral("Size x"), QStringLiteral("Occupied")};
+        for (const QString& text : texts)
+            for (const QString& brief : {QString(), QStringLiteral("x")})
+                for (const QString& icon : {QStringLiteral("mountain"), QString()})
+                    for (qreal size = 10; size <= 16; size += 0.75) {
+                        // A header's cells have no padding before their table is laid out.
+                        const qreal padding = int(size * 4) % 2 == 0 ? 0 : 2.15;
+                        label->setProperty("leftPadding", padding);
+                        label->setProperty("rightPadding", padding);
+                        label->setProperty("shortText", brief);
+                        label->setProperty("icon", icon);
+                        label->setProperty("longText", text);
+                        QFont font = label->property("font").value<QFont>();
+                        font.setPointSizeF(size);
+                        label->setProperty("font", font);
+                        QTest::qWait(15);
+                        const QString said = QStringLiteral("%1, short %2, icon %3, size %4: %5, %6 px").arg(text, brief, icon).arg(size).arg(label->property("form").toString()).arg(label->width());
+                        changes = 0;
+                        QTest::qWait(15);
+                        QVERIFY2(changes == 0, qPrintable(said + QStringLiteral(", %1 changes without a cause").arg(changes)));
+                        QVERIFY2(label->property("form").toString() == QStringLiteral("long") && label->width() > 0, qPrintable(said));
+                    }
+        // Given a width, every pixel from room for the long form down to none and back: one choice each, the same both ways,
+        // and no text wider than its label while a shorter form is left.
+        label->setProperty("longText", QStringLiteral("Fraction x"));
+        label->setProperty("shortText", QStringLiteral("x (Å)"));
+        label->setProperty("icon", QStringLiteral("mountain"));
+        label->setProperty("leftPadding", 2.15);
+        label->setProperty("rightPadding", 2.15);
+        QTest::qWait(30);
+        const int widest = int(label->property("longWidth").toReal()) + 4;
+        int forms = 0;
+        QSignalSpy choices(label, SIGNAL(formChanged()));
+        QHash<int, QString> down;
+        for (int step = 0; step <= 2 * widest; ++step) {
+            const int width = std::abs(widest - step);
+            choices.clear();
+            label->setWidth(width + 0.3);
+            QTest::qWait(15);
+            const QString form = label->property("form").toString();
+            QVERIFY2(choices.size() <= 1, qPrintable(QStringLiteral("%1 px: %2 choices").arg(width).arg(choices.size())));
+            if (step <= widest) down.insert(width, form);
+            else QCOMPARE(form, down.value(width));
+            if (form != QStringLiteral("icon")) QVERIFY2(label->property("contentWidth").toReal() + 4.3 <= label->width() + 0.51, qPrintable(QStringLiteral("%1 px: %2").arg(width).arg(form)));
+            forms |= form == QStringLiteral("long") ? 1 : form == QStringLiteral("short") ? 2 : 4;
+        }
+        QCOMPARE(forms, 7);
+    }
+    // Each table that drops columns, and the one a header moved in: at every width, a pixel at a time and longer around the
+    // width where a column goes or comes, the columns are decided once and then stay.
+    void tablesComeToRest_data() {
+        QTest::addColumn<QString>("content");
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<int>("from");
+        QTest::addColumn<int>("to");
+        QTest::addColumn<bool>("drops");
+        QTest::newRow("Parameters") << "ParametersGroup { project: Session.project; tableViewportHeight: 700 }" << "parameters.list" << 340 << 780 << true;
+        QTest::newRow("data.list") << "MeasuredRangeGroup { experiment: Session.project.currentExperiment }" << "data.list" << 340 << 720 << false;
+        QTest::newRow("Load online, structures") << "OnlineLoadDialog { id: online; project: Session.project }\nTimer { interval: 100; running: true; onTriggered: online.openFor('structure', null, false) }" << "onlineLoad.results" << 300 << 900 << true;
+        QTest::newRow("Load online, data") << "OnlineLoadDialog { id: online; project: Session.project }\nTimer { interval: 100; running: true; onTriggered: online.openFor('data', Session.project.currentExperiment, false) }" << "onlineLoad.results" << 300 << 900 << true;
+    }
+    void tablesComeToRest() {
+        QFETCH(QString, content);
+        QFETCH(QString, name);
+        QFETCH(int, from);
+        QFETCH(int, to);
+        QFETCH(bool, drops);
+        QTemporaryDir root;
+        const QString copy = root.filePath(QStringLiteral("project"));
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project", copy.toStdString(), std::filesystem::copy_options::recursive);
+        // The dialog reads its sources when it opens: here from a closed port of this computer, never from the network.
+        const QByteArray sources = qgetenv("EDI_ONLINE_SOURCES");
+        const auto restore = qScopeGuard([&] { sources.isEmpty() ? qunsetenv("EDI_ONLINE_SOURCES") : qputenv("EDI_ONLINE_SOURCES", sources); });
+        qputenv("EDI_ONLINE_SOURCES", "cod=http://127.0.0.1:9;easydiffraction=http://127.0.0.1:9");
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(copy)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        QQmlComponent component(&engine);
+        component.setData(("import QtQuick\nimport QtQuick.Controls\nimport edi.app\nApplicationWindow { width: 1000; height: 800; visible: true\n" + content + " }").toUtf8(), QUrl());
+        QScopedPointer<QObject> owner(component.create());
+        QVERIFY2(owner, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(owner.data());
+        QQuickItem* table = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((table = item_named(window, name)) != nullptr, 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(table->property("drawn").toBool() && !table->property("measureRunning").toBool(), 30000);
+        QTest::qWait(500);
+        auto* header = table->property("headerItem").value<QQuickItem*>();
+        QVERIFY(header);
+        // Every change of a header cell's place, width or form.
+        int changes = 0, cells = 0;
+        for (QList<QQuickItem*> all{header}; !all.isEmpty();) {
+            QQuickItem* item = all.takeFirst();
+            all += item->childItems();
+            if (!item->property("fullText").isValid()) continue;
+            ++cells;
+            connect(item, &QQuickItem::widthChanged, this, [&changes] { ++changes; });
+            connect(item, &QQuickItem::visibleChanged, this, [&changes] { ++changes; });
+        }
+        QVERIFY(cells > 4);
+        const auto shown = [&] {
+            QList<int> dropped;
+            if (drops)
+                for (const QVariant& column : table->property("droppedColumns").value<QJSValue>().toVariant().toList()) dropped.append(column.toInt());
+            return dropped;
+        };
+        QHash<int, QList<int>> down;
+        int switches = 0;
+        for (int step = 0; step <= 2 * (to - from); ++step) {
+            const int width = from + std::abs(to - from - step);
+            const QList<int> before = shown();
+            changes = 0;
+            table->setWidth(width);
+            QTest::qWait(12);
+            const bool switched = shown() != before;
+            if (switched) ++switches;
+            // Around a switch, the table is watched for longer.
+            QTest::qWait(switched ? 250 : 0);
+            QVERIFY2(changes <= 4 * cells, qPrintable(QStringLiteral("%1 px: %2 changes of %3 headers").arg(width).arg(changes).arg(cells)));
+            if (switched) {
+                changes = 0;
+                const QList<int> now = shown();
+                QTest::qWait(250);
+                QVERIFY2(changes == 0 && shown() == now, qPrintable(QStringLiteral("%1 px: %2 changes at rest").arg(width).arg(changes)));
+            }
+            if (step <= to - from) down.insert(width, shown());
+            else QVERIFY2(shown() == down.value(width), qPrintable(QStringLiteral("%1 px: other columns on the way back").arg(width)));
+        }
+        if (drops) QVERIFY2(switches >= 4, qPrintable(QString::number(switches)));
+        changes = 0;
+        QTest::qWait(500);
+        QCOMPARE(changes, 0);
+    }
+    // In the app during a tutorial, which makes the folded groups' tables too: with Measured data folded away on the Info
+    // tab, and unfolded, no header moves by itself.
+    void aFoldedTableComesToRest() {
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        window->resize(1440, 900);
+        window->show();
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project"))), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        const auto every = [window] {
+            QList<QQuickItem*> all{window->contentItem()};
+            for (qsizetype at = 0; at < all.size(); ++at) all += all.at(at)->childItems();
+            return all;
+        };
+        const auto named = [&](const QString& name) -> QQuickItem* {
+            for (QQuickItem* item : every())
+                if (item->objectName() == name && item->isVisible() && item->mapToScene(QPointF()).x() >= 0 && item->mapToScene(QPointF()).x() < window->width()) return item;
+            return nullptr;
+        };
+        const auto click = [&](const QString& name) {
+            QQuickItem* item = named(name);
+            QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(named(QStringLiteral("appBar.tab.report")) && named(QStringLiteral("appBar.tab.report"))->isEnabled(), 60000);
+        // Before the page is made: its folded tables are then made without ever having been laid out.
+        auto* state = engine.singletonInstance<QObject*>("edi.app", "AppState");
+        QVERIFY(state && state->setProperty("tutorialRunning", true));
+        click(QStringLiteral("appBar.tab.experiment"));
+        QTRY_VERIFY_WITH_TIMEOUT(named(QStringLiteral("sideBar.tab.info")) != nullptr, 20000);
+        QTest::qWait(500);
+        click(QStringLiteral("sideBar.tab.info"));
+        QTRY_VERIFY_WITH_TIMEOUT(named(QStringLiteral("group.data")) != nullptr, 20000);
+        QQuickItem* group = named(QStringLiteral("group.data"));
+        for (const bool folded : {true, false}) {
+            group->setProperty("collapsed", folded);
+            QTest::qWait(4000);
+            QObject watch;
+            QHash<QString, int> changes;
+            int headers = 0;
+            for (QQuickItem* item : every())
+                if (item->property("form").isValid() && item->property("longWidth").isValid()) {
+                    ++headers;
+                    connect(item, &QQuickItem::widthChanged, &watch, [&changes, item] { ++changes[item->property("longText").toString()]; });
+                }
+            QVERIFY(headers > 10);
+            QTest::qWait(1000);
+            QVERIFY2(changes.isEmpty(), qPrintable(QStringLiteral("%1: %2").arg(folded ? QStringLiteral("folded") : QStringLiteral("unfolded"), changes.keys().join(QStringLiteral(", ")))));
+        }
+    }
+
     // A load started while another load's refusal is announced keeps its own file, and the first refusal, asked
     // after the second load ended, still has its own.
     void overlappingAttempts() {

@@ -25,22 +25,24 @@ EaComponents.ListViewLabel {
     readonly property real shortWidth: shortText !== "" ? Math.ceil(shortMetrics.advanceWidth) + leftPadding + rightPadding : longWidth
     readonly property real iconWidth: icon !== "" ? Math.ceil(iconGlyph.implicitWidth) + leftPadding + rightPadding : shortWidth
 
-    // The form shown in `room` pixels: "long", "short" or "icon". With room for none, the narrowest there is.
+    // The form shown in `room` pixels: "long", "short" or "icon". With room for none, the narrowest there is. A text is
+    // compared by its own width, not rounded up, so a label as wide as its text has room for it.
     function formFor(room: real): string {
-        if (longWidth <= room + 0.5)
+        if (longMetrics.advanceWidth + leftPadding + rightPadding <= room + 0.5)
             return "long";
-        if (shortText !== "" && shortWidth <= room + 0.5)
+        if (shortText !== "" && shortMetrics.advanceWidth + leftPadding + rightPadding <= room + 0.5)
             return "short";
         if (icon !== "")
             return "icon";
         return shortText !== "" ? "short" : "long";
     }
-    // The form is chosen on the next turn after the width or the forms change, never inside that change: a label whose
-    // width follows its text would otherwise choose again from the width its text gave, without end. Such a label settles
-    // on the long form.
+    // The form is chosen on the next turn after the width or the forms change, never inside that change. A label no one
+    // gives a width, as in a table not laid out yet, is as wide as its text and keeps the long form: with another one its
+    // width would change, and it would choose again without end.
     property string form: "long"
     function choose() {
-        form = width > 0 ? formFor(width) : "long";
+        const fits = form === "long" && implicitWidth <= width + 0.5;
+        form = width > 0 && !fits ? formFor(width) : "long";
     }
     // A timer of the label's own, not Qt.callLater: a label destroyed in between (a table rebuilt after a fit) takes its
     // pending choice with it.

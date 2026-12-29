@@ -125,6 +125,8 @@ built from it was accepted on 2026-11-21.
      load of the same project, a page switch and back, and every frame of a fast scroll. One exception: a table shown
      before all its rows were measured (after 400 ms) widens a text column once when a later row needs more, as a text
      is cut only where the row has no room left (the owner, 2026-12-27).
+     A table comes to rest after each change of its width or data: no header chooses its form again from the width that
+     form gave it, also in a table not laid out yet.
      Numeric cells measure the complete decimal or scientific form, including the leading sign and the exponent.
      At a narrow reserved width they reduce the font if the compact form still needs more room.
    - **T7** A sidebar table takes the room that keeps the whole sidebar in view (the owner, 2026-11-24): the sidebar's
