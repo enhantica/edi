@@ -4217,6 +4217,152 @@ private slots:
         QCOMPARE(project->project().experiments.size(), experiments + (cancelled ? 0 : 1));
         if (!cancelled) QVERIFY(project->project().experiments.back()->instrument.setup_wavelength->placeholder);
     }
+    // The frame of a tutorial step lies outside its element: no pixel of the element changes when the step shows it, a box
+    // keeps 1 px clear and a text or an icon 4 px. Only at the window's border a side without room lies on the element.
+    void aStepsFrameLiesOutsideItsElement_data() {
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<bool>("boxed");
+        QTest::addColumn<QString>("border");
+        QTest::addColumn<bool>("dark");
+        for (const bool dark : {false, true}) {
+            const char* const theme = dark ? ", dark" : "";
+            for (const char* const name : {"button", "field", "combo", "scrolled"}) QTest::addRow("%s%s", name, theme) << name << true << "" << dark;
+            for (const char* const name : {"cell", "word", "icon", "ok", "row"}) QTest::addRow("%s%s", name, theme) << name << false << "" << dark;
+            for (const char* const at : {"left", "top", "right", "bottom", "left top", "right bottom"})
+                QTest::addRow("at the %s%s", at, theme) << "edge" << true << at << dark;
+        }
+    }
+    void aStepsFrameLiesOutsideItsElement() {
+        QFETCH(const QString, name);
+        QFETCH(const bool, boxed);
+        QFETCH(const QString, border);
+        QFETCH(const bool, dark);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls
+            import EasyApplication.Gui.Style as EaStyle
+            import EasyApplication.Gui.Elements as EaElements
+            import edi.app
+            ApplicationWindow {
+                id: win
+                property bool dark
+                property alias walkthrough: panel
+                property alias dialog: asked
+                property alias menu: menu
+                onDarkChanged: EaStyle.Colors.theme = dark ? EaStyle.Colors.DarkTheme : EaStyle.Colors.LightTheme
+                width: 900; height: 640; visible: true; color: EaStyle.Colors.contentBackground
+                TutorialPanel { id: panel }
+                Item { objectName: "workflow.frames.mainContent"; anchors.fill: parent }  // the page the step is on
+                Rectangle { objectName: "framed.edge"; width: 120; height: 40; radius: 4; x: 390; y: 300; color: "slategrey" }
+                EaElements.SideBarButton { objectName: "framed.button"; x: 60; y: 60; width: 180; text: "Fit" }
+                EaElements.TextField { objectName: "framed.field"; x: 60; y: 130; width: 180; text: "3.89"; background: Rectangle { color: "slategrey"; radius: 3 } }
+                EaElements.ComboBox { objectName: "framed.combo"; x: 60; y: 200; width: 180; model: ["One"]; background: Rectangle { color: "slategrey"; radius: 3 } }
+                TextInput { objectName: "framed.cell"; x: 60; y: 270; width: 180; height: 30; readOnly: true; text: "-0.00026"; font: button.font
+                    color: "slategrey"; horizontalAlignment: Text.AlignRight; verticalAlignment: Text.AlignVCenter }
+                Text { objectName: "framed.word"; x: 60; y: 330; text: "Structure"; color: "slategrey"; font: button.font }
+                Text { objectName: "framed.icon"; x: 60; y: 390; text: "\uf013"; color: "slategrey"; font.family: EaStyle.Fonts.iconsFamily; font.pixelSize: 18 }
+                Button { id: button; visible: false }
+                Flickable { x: 60; y: 450; width: 180; height: 60; contentHeight: 200; clip: true; contentY: 30
+                    Rectangle { objectName: "framed.scrolled"; y: 60; width: 180; height: 90; color: "slategrey" } }
+                Popup { id: menu; objectName: "menu"; x: 640; y: 380; width: 190; padding: 0; closePolicy: Popup.NoAutoClose; enter: null
+                    Column { topPadding: 14; bottomPadding: 14; spacing: 16
+                        EaElements.RadioButton { objectName: "framed.row"; width: 190; height: 20; leftPadding: 12; text: "Free"; checked: true }
+                        EaElements.RadioButton { objectName: "nextRow"; width: 190; height: 20; leftPadding: 12; text: "Mixed" } } }
+                Dialog { id: asked; x: 500; y: 80; width: 300; height: 200; closePolicy: Popup.NoAutoClose; enter: null
+                    EaElements.Button { objectName: "framed.ok"; anchors.centerIn: parent; text: "OK"; flat: true; background: null } }
+            }
+        )", QUrl());
+        QScopedPointer<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(holder.data());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        window->setProperty("dark", dark);
+        const auto light = qScopeGuard([window] { window->setProperty("dark", false); });
+        if (name == "ok") QVERIFY(QMetaObject::invokeMethod(window->property("dialog").value<QObject*>(), "open"));
+        if (name == "row") QVERIFY(QMetaObject::invokeMethod(window->property("menu").value<QObject*>(), "open"));
+        QQuickItem* item = nullptr;
+        QTRY_VERIFY((item = item_named(window, "framed." + name)) != nullptr);
+        if (border.contains("left")) item->setX(0);
+        if (border.contains("top")) item->setY(0);
+        if (border.contains("right")) item->setX(window->width() - item->width());
+        if (border.contains("bottom")) item->setY(window->height() - item->height());
+        QTest::qWait(dark ? 1300 : 400);  // the controls fade to their dark colours
+        const QImage before = window->grabWindow().convertToFormat(QImage::Format_RGB32);
+        // What must stay as it was: a box whole, as far as its scrolling area shows it; of the others what is drawn.
+        QRect element = item->mapRectToScene(QRectF(QPointF(), item->size())).toAlignedRect();
+        if (!boxed) {
+            const QRgb ground = before.pixel(element.left() + 1, element.top() + 1);
+            QRect ink;
+            for (int y = element.top(); y <= element.bottom(); ++y)
+                for (int x = element.left(); x <= element.right(); ++x)
+                    if (before.pixel(x, y) != ground) ink |= QRect(x, y, 1, 1);
+            QVERIFY(!ink.isEmpty());
+            element = ink;
+        }
+        auto* panel = window->property("walkthrough").value<QObject*>();
+        panel->setProperty("windowCornerRadius", 10);
+        const QVariantMap step{{"title", "Here"}, {"text", "This."}, {"page", "frames"}, {"target", "framed." + name}};
+        QVERIFY(QMetaObject::invokeMethod(panel, "start", Q_ARG(QVariant, QVariantMap({{"id", "frames"}, {"title", "Frames"}, {"steps", QVariantList{step}}}))));
+        const auto outline = [&] { return panel->property("outlineBox").value<QQuickItem*>(); };
+        QTRY_VERIFY_WITH_TIMEOUT(outline() && outline()->isVisible() && outline()->opacity() == 1, 10000);
+        QTest::qWait(500);
+        const QImage after = window->grabWindow().convertToFormat(QImage::Format_RGB32);
+        // The step scrolls its element into view first: the part shown is measured then, and is of one colour.
+        const bool scrolled = name == "scrolled";
+        if (scrolled) {
+            auto* const area = item->parentItem()->parentItem();
+            element = item->mapRectToScene(QRectF(QPointF(), item->size())).toAlignedRect() & area->mapRectToScene(area->boundingRect()).toAlignedRect();
+            QVERIFY(!element.isEmpty() && element.height() < item->height());
+        }
+        const QRect frame = outline()->mapRectToScene(outline()->boundingRect()).toAlignedRect();
+        const QRect inside = frame.adjusted(2, 2, -2, -2);
+        QVERIFY2(window->contentItem()->boundingRect().toRect().contains(frame), "the frame leaves the window");
+        const auto background = item->property("background").value<QQuickItem*>();
+        const qreal radius = boxed ? (background != nullptr ? background : item)->property("radius").toReal() : 0;
+        // In a rounded corner of the window the frame takes that rounding, elsewhere the element's own and its distance.
+        QCOMPARE(outline()->property("topLeftRadius").toReal(), border == "left top" ? 10 : boxed ? radius + 3 : 5);
+        QCOMPARE(outline()->property("bottomRightRadius").toReal(), border == "right bottom" ? 10 : boxed ? radius + 3 : 5);
+        const int clear = boxed ? 1 : 4;
+        const auto side = [&](const char* which, int room) {
+            if (border.contains(QLatin1String(which))) QCOMPARE(room, -2);
+            else if (boxed) QCOMPARE(room, clear);
+            else QVERIFY2(room >= clear, qPrintable(QStringLiteral("%1: %2 px").arg(QLatin1String(which)).arg(room)));
+        };
+        side("left", element.left() - inside.left());
+        side("top", element.top() - inside.top());
+        side("right", inside.right() - element.right());
+        side("bottom", inside.bottom() - element.bottom());
+        if (name == "row") {  // the card stands beside the menu, over none of its rows
+            auto* const next = item_named(window, "nextRow");
+            const QRectF card(panel->property("x").toReal(), panel->property("y").toReal(), panel->property("width").toReal(), panel->property("height").toReal());
+            QVERIFY(!card.intersects(next->mapRectToScene(QRectF(QPointF(), next->size()))));
+            QVERIFY(!card.intersects(item->mapRectToScene(QRectF(QPointF(), item->size()))));
+        }
+        // The line itself, whole on every side.
+        const QRgb line = panel->property("edge").value<QColor>().rgb();
+        for (const QPoint at : {QPoint(frame.left(), frame.center().y()), QPoint(frame.right(), frame.center().y()),
+                                QPoint(frame.center().x(), frame.top()), QPoint(frame.center().x(), frame.bottom())})
+            QCOMPARE(QColor(after.pixel(at)), QColor(line));
+        // The corner of the rectangle outside a rounded box is not the box.
+        const auto rounded_off = [&](int x, int y) {
+            const qreal dx = radius - 0.5 - std::min(x - element.left(), element.right() - x);
+            const qreal dy = radius - 0.5 - std::min(y - element.top(), element.bottom() - y);
+            return dx > 0 && dy > 0 && dx * dx + dy * dy > radius * radius;
+        };
+        // Along the window's border the line and its corners are allowed, and nothing further in.
+        const int along = border.contains(' ') ? 10 : qCeil(radius) + 3;
+        const auto at_border = [&](int x, int y) {
+            return (border.contains("left") && x < along) || (border.contains("top") && y < along) ||
+                   (border.contains("right") && x >= window->width() - along) || (border.contains("bottom") && y >= window->height() - along);
+        };
+        for (int y = element.top(); y <= element.bottom(); ++y)
+            for (int x = element.left(); x <= element.right(); ++x)
+                if (!at_border(x, y) && !rounded_off(x, y))
+                    QVERIFY2(after.pixel(x, y) == (scrolled ? QColor("slategrey").rgb() : before.pixel(x, y)), qPrintable(QStringLiteral("changed at %1, %2").arg(x).arg(y)));
+    }
 
     // Cancel and Escape end that wait at once: the calculation can finish while the dialog still fades out. One dismissed
     // while its experiment is being made comes back with its choices and the reason when the calculation refuses it.
