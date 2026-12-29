@@ -20,7 +20,7 @@ REFERENCE = {
     'authors': 'Smith; Jones',
     'journal': 'Phys. Rev. B',
     'volume': '40',
-    'firstpage': '34',
+    'first_page': '34',
     'year': '2026',
     'doi': '10.5555/edi.fixture.2026.34',
 }

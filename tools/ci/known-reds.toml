@@ -726,33 +726,6 @@ error = "AssertionError tests/system/py/test_collection_publication_and_formula.
 issue = "529"
 
 [[test]]
-nodeid = "tests/system/py/test_collection_publication_and_formula.py::test_optional_publication_fields_survive_index_reads[cli-True]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The index says first_page where the test asks for firstpage, and the formulas differ from those of the sample files."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_collection_publication_and_formula.py:78"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_collection_publication_and_formula.py::test_optional_publication_fields_survive_index_reads[python-True]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The index says first_page where the test asks for firstpage, and the formulas differ from those of the sample files."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_collection_publication_and_formula.py:78"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_collection_publication_and_formula.py::test_reference_sidecars_survive_the_actual_index_generator[True]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The index says first_page where the test asks for firstpage, and the formulas differ from those of the sample files."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_collection_publication_and_formula.py:211"
-issue = "529"
-
-[[test]]
 nodeid = "tests/system/py/test_fcj_zero_start.py::test_zero_fcj_start_reaches_the_nonzero_start_minimum"
 platforms = ["Linux"]
 owner = "slot B"
