@@ -8,6 +8,7 @@ from tests.integration.py.test_scan_app_contract import (
     block,
     evaluate,
     item,
+    lexical_mask,
     property_value,
     source,
     spans,
@@ -16,6 +17,9 @@ from tests.integration.py.test_scan_extended_contract import assert_evolution_ax
 
 
 def fit_button_states(text):
+    properties = set(
+        re.findall(r'\bfit\.([A-Za-z_]\w*)\b(?!\s*\()', lexical_mask(text, strings=True))
+    )
     result = evaluate(
         '[null,{available:true},{available:true,continuable:true},{},'
         '{running:true,continuable:true,outOfDate:true},{available:true,outOfDate:true},'
@@ -24,7 +28,7 @@ def fit_button_states(text):
         '.map((state,index)=>{const fit=state===null?null:{...idleFit,...state};'
         'const loading=index>=8;const running=('
         + property_value(text, 'running')
-        + ');return ['
+        + ');return [fit===null?null:Object.keys(fit),'
         + property_value(text, 'valueText')
         + ','
         + property_value(text, 'clickable')
@@ -36,7 +40,14 @@ def fit_button_states(text):
         'outOfDate:false,nothingSelected:false,userFitLocked:false,autoFitOffered:false,'
         'unavailableReason:""};',
     )
-    assert result == [
+    for keys, *_ in result:
+        if keys is not None:
+            supplied = set(keys)
+            assert supplied == properties, (
+                'The Fit stand-in must supply exactly the properties the button reads. '
+                f'Missing {sorted(properties - supplied)}, extra {sorted(supplied - properties)}'
+            )
+    assert [row[1:] for row in result] == [
         ['Fit', False, 'fit'],
         ['Fit', True, 'fit'],
         ['Continue', True, 'fit'],
