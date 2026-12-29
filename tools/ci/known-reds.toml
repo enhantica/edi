@@ -16149,60 +16149,6 @@ error = "tests/unit/app/tst_scan_view_content.qml(1523) (evolution-dark) 'One re
 issue = "506"
 
 [[test]]
-nodeid = "tests/system/py/test_report_renderer_contract.py::test_delivered_renderer_consumes_the_models_legend_flag[legend-hidden]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_report_renderer_contract.py:138"
-issue = "507"
-
-[[test]]
-nodeid = "tests/system/py/test_report_renderer_contract.py::test_delivered_renderer_consumes_the_models_legend_flag[legend-visible]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_report_renderer_contract.py:138"
-issue = "507"
-
-[[test]]
-nodeid = "tests/system/py/test_report_renderer_contract.py::test_delivered_renderer_draws_each_coloured_bragg_label_at_its_row[legend-hidden]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "IndexError tests/system/py/test_report_renderer_contract.py:151"
-issue = "507"
-
-[[test]]
-nodeid = "tests/system/py/test_report_renderer_contract.py::test_delivered_renderer_draws_each_coloured_bragg_label_at_its_row[legend-visible]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "IndexError tests/system/py/test_report_renderer_contract.py:151"
-issue = "507"
-
-[[test]]
-nodeid = "tests/system/py/test_report_renderer_contract.py::test_delivered_renderer_retains_main_and_residual_title_segments[legend-hidden]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "IndexError tests/system/py/test_report_renderer_contract.py:171"
-issue = "507"
-
-[[test]]
-nodeid = "tests/system/py/test_report_renderer_contract.py::test_delivered_renderer_retains_main_and_residual_title_segments[legend-visible]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
-expires = 2027-01-15
-error = "IndexError tests/system/py/test_report_renderer_contract.py:171"
-issue = "507"
-
-[[test]]
 nodeid = "tests/unit/app/tst_report_completion.qml::ReportCompletion::test_every_declared_table_row_reaches_the_real_viewport"
 platforms = ["Linux"]
 owner = "slot C"

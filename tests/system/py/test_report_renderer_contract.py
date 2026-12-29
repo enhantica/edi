@@ -47,83 +47,72 @@ def test_all_html_surfaces_deliver_the_same_shared_renderer(tmp_path, surface):
 
 
 def render_pattern(legend):
-    styles = [
-        {'key': key, 'light': colour, 'dark': colour, 'width_px': 1, 'mark': 'line'}
-        for key, colour in [
-            ('meas.0', '#13579b'),
-            ('calc', '#b97531'),
-            ('bragg.0', '#123456'),
-            ('bragg.1', '#789abc'),
-        ]
+    rows = [('Alpha phase', '#123456', 0.5), ('Beta phase', '#789abc', 1.5)]
+    traces = [{'x': [10, 20], 'y': [2, 3], 'line': {'color': '#13579b'}}]
+    traces += [
+        {
+            'yaxis': 'y2',
+            'x': [x, x],
+            'y': [centre - 0.25, centre + 0.25],
+            'line': {'color': colour},
+        }
+        for (_, colour, centre), x in zip(rows, [12, 16], strict=True)
     ]
-    series = [
-        {
-            'kind': 'measured',
-            'pane': 'main',
-            'label': 'meas',
-            'style': 'meas.0',
-            'x': [10, 20],
-            'y': [2, 3],
-        },
-        {
-            'kind': 'bragg',
-            'pane': 'bragg',
-            'label': 'Alpha phase',
-            'style': 'bragg.0',
-            'x': [12, 12],
-            'y': [0.25, 0.75],
-        },
-        {
-            'kind': 'bragg',
-            'pane': 'bragg',
-            'label': 'Beta phase',
-            'style': 'bragg.1',
-            'x': [16, 16],
-            'y': [1.25, 1.75],
-        },
-    ]
-    axis = {
-        'title': 'intensity',
-        'min': 0,
-        'max': 4,
-        'segments': [
-            {'text': 'meas', 'style': 'meas.0'},
-            {'text': ' - ', 'style': ''},
-            {'text': 'calc', 'style': 'calc'},
-        ],
-    }
+    title = '<span style="color:#13579b">meas</span> - <span style="color:#b97531">calc</span>'
     pattern = {
         'legend': legend,
-        'title': 'Independent fit title',
         'x': {'title': '2theta (deg)', 'min': 10, 'max': 20},
-        'y_main': axis,
-        'y_residual': axis,
-        'series': series,
-        'bragg_labels': [
-            {'text': 'Alpha phase', 'style': 'bragg.0', 'centre': 0.5},
-            {'text': 'Beta phase', 'style': 'bragg.1', 'centre': 1.5},
-        ],
-        'hover': [[], ['1 0 0', ''], ['0 1 0', '']],
-        'excluded': [],
+        'series': [{'kind': kind} for kind in ['measured', 'bragg', 'bragg']],
         'layout': [
             {'pane': 'main', 'fixed_px': 0, 'stretch': 0.8},
             {'pane': 'bragg', 'fixed_px': 50, 'stretch': 0},
             {'pane': 'residual', 'fixed_px': 0, 'stretch': 0.2},
         ],
+        'browser': {
+            'fixed_height': 50,
+            'bottom_axis': 'y3',
+            'bragg_rows': 2,
+            'annotations': [
+                {
+                    'text': f'<span style="color:{colour}">{name}</span>',
+                    'yref': 'y2',
+                    'y': centre,
+                    'icon': 'ed:atom-sites',
+                }
+                for name, colour, centre in rows
+            ],
+            'main_title': title,
+            'residual_title': title,
+            'shapes': [],
+            'traces': traces,
+        },
     }
-    model = {'pattern_styles': styles, 'experiments': [{'pattern': pattern}]}
-    html = '<!doctype html><div class="pattern-figure" data-index="0" style="height:400px"></div>'
-    html += (
+    model = {'experiments': [{'pattern': pattern}]}
+    document = (
+        '<!doctype html><div class="pattern-figure" data-index="0" style="height:400px"></div>'
+    )
+    document += (
         '<script id="edi-report-model" type="application/json">' + json.dumps(model) + '</script>'
     )
-    # Observe the actual Plotly arguments without loading its library.
-    html += """<script>window.Plotly = {newPlot(figure, data, layout) {
-      figure.classList.add('js-plotly-plot');
-      figure.data = [{line: {layout, data}}]; figure.layout = layout;
-      figure.innerHTML = '<svg width="20" height="20"></svg>';
-    }};</script><script>"""
-    html += (ROOT / 'data/report/report.js').read_text() + '</script>'
-    return observe(html)
+    assets = ROOT / 'data/report'
+    for script in ('vendor/plotly-cartesian-3.7.0.min.js', 'report.js'):
+        document += '<script>' + (assets / script).read_text() + '</script>'
+    return observe(
+        document,
+        extra_observer="""(() => {
+      const plot = document.querySelector('.pattern-figure');
+      const axis = plot._fullLayout?.yaxis2;
+      return {
+        legend: plot.layout?.showlegend,
+        titles: [plot.layout?.yaxis?.title?.text, plot.layout?.yaxis3?.title?.text],
+        braggLabels: [...plot.querySelectorAll('.pattern-row-label')].map(label => ({
+          text: label.textContent.trim(),
+          colour: getComputedStyle(label.querySelector('span')).color,
+          y: axis?.p2l(parseFloat(label.style.top) - axis._offset)
+        }))
+      };
+    })()""",
+    )
 
 
 @pytest.fixture(scope='module')
@@ -138,8 +127,7 @@ def test_delivered_renderer_consumes_the_models_legend_flag(rendered_pattern, le
         assert page['errors'] == [] and len(page['patterns']) == 1, (
             'The actual delivered script executes and reaches exactly one Plotly pattern offline'
         )
-        layout = page['patterns'][0]['traces'][0]['line']['layout']
-        assert layout['showlegend'] is expected, (
+        assert page['extra']['legend'] is expected, (
             'HTML honours both independently declared legend states'
         )
 
@@ -148,18 +136,17 @@ def test_delivered_renderer_consumes_the_models_legend_flag(rendered_pattern, le
 def test_delivered_renderer_draws_each_coloured_bragg_label_at_its_row(rendered_pattern, legend):
     pages = rendered_pattern[legend]
     for page in pages.values():
-        layout = page['patterns'][0]['traces'][0]['line']['layout']
-        annotations = layout.get('annotations', [])
+        assert page['errors'] == [] and page['ready']
         for name, colour, centre in [
-            ('Alpha phase', '#123456', 0.5),
-            ('Beta phase', '#789abc', 1.5),
+            ('Alpha phase', 'rgb(18, 52, 86)', 0.5),
+            ('Beta phase', 'rgb(120, 154, 188)', 1.5),
         ]:
-            found = [item for item in annotations if name in item.get('text', '')]
-            assert len(found) == 1 and colour.lower() in json.dumps(found[0]).lower(), (
+            found = [item for item in page['extra']['braggLabels'] if item['text'] == name]
+            assert len(found) == 1 and found[0]['colour'] == colour, (
                 'Each independently named Bragg row is visibly labelled in its '
                 'declared style colour'
             )
-            assert found[0].get('yref') == 'y2' and found[0].get('y') == centre, (
+            assert found[0]['y'] == pytest.approx(centre, abs=1e-6), (
                 'The Bragg label stays at its actual row centre in Bragg-pane coordinates'
             )
 
@@ -168,9 +155,9 @@ def test_delivered_renderer_draws_each_coloured_bragg_label_at_its_row(rendered_
 def test_delivered_renderer_retains_main_and_residual_title_segments(rendered_pattern, legend):
     pages = rendered_pattern[legend]
     for page in pages.values():
-        layout = page['patterns'][0]['traces'][0]['line']['layout']
-        for name in ['yaxis', 'yaxis3']:
-            title = layout[name]['title']['text']
+        assert page['errors'] == [] and page['ready']
+        main, residual = page['extra']['titles']
+        for title in (main, residual):
             assert (
                 'meas' in title and 'calc' in title and '#13579b' in title and '#b97531' in title
             ), (
