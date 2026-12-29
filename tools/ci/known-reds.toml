@@ -14894,15 +14894,6 @@ error = "RuntimeError tests/system/py/test_project_archive_app.py:198"
 issue = "498"
 
 [[test]]
-nodeid = "tests/system/py/test_wish_legacy_save.py::test_legacy_project_without_fit_result_keeps_model_state[pd-neut-tof_ho2bacuo5-wish]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The list of old names in the test has no path in the present dictionary for each of them."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_wish_legacy_save.py:12"
-issue = "498"
-
-[[test]]
 nodeid = "tests/system/py/test_case_examples.py::test_every_case_row_has_only_its_curated_registry_labels_icons_and_tones[case-only]"
 platforms = ["Linux"]
 owner = "slot C"
