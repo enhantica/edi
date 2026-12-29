@@ -21,8 +21,10 @@
 #include <QJsonDocument>
 #include <QKeyEvent>
 #include <QLoggingCategory>
+#include <QMetaEnum>
 #include <QMetaProperty>
 #include <QMimeData>
+#include <QMouseEvent>
 #include <QMutex>
 #include <QMutexLocker>
 #include <QPainter>
@@ -49,6 +51,7 @@
 #include <QTextStream>
 #include <QThreadPool>
 #include <QUrl>
+#include <QVarLengthArray>
 #include <QVariantMap>
 #include <algorithm>
 #include <atomic>
@@ -207,6 +210,80 @@ protected:
     void start() override { milliseconds_ = 0; QAnimationDriver::start(); }
 private:
     qint64 milliseconds_ = 0;
+};
+
+class SelectorPointerEvents final : public QObject {
+    struct Point {
+        QPointF local, global;
+    };
+    struct Sample {
+        QEvent::Type type;
+        qint64 elapsedUs;
+        quint64 timestamp;
+        bool targetPressed;
+        QVarLengthArray<Point, 1> points;
+        bool mouse = false;
+        int button = 0;
+        int buttons = 0;
+        bool insideTarget = false;
+    };
+
+public:
+    explicit SelectorPointerEvents(QQuickItem* target)
+        : target_(target), window_(target->window()),
+          pressed_(target->metaObject()->property(target->metaObject()->indexOfProperty("pressed"))) {
+        clock_.start();
+    }
+
+    QVariantList receipt() const {
+        QVariantList events;
+        events.reserve(samples_.size());
+        const auto types = QMetaEnum::fromType<QEvent::Type>();
+        for (const auto& sample : samples_) {
+            QVariantList points;
+            points.reserve(sample.points.size());
+            for (const auto& point : sample.points) {
+                points.append(QVariantMap{{"x", point.local.x()}, {"y", point.local.y()},
+                                          {"globalX", point.global.x()}, {"globalY", point.global.y()}});
+            }
+            QVariantMap event{{"type", QString::fromLatin1(types.valueToKey(sample.type))}, {"points", points},
+                              {"elapsedUs", sample.elapsedUs}, {"timestamp", sample.timestamp},
+                              {"targetPressed", sample.targetPressed}};
+            if (sample.mouse) {
+                event.insert("button", sample.button);
+                event.insert("buttons", sample.buttons);
+                event.insert("insideTarget", sample.insideTarget);
+            }
+            events.append(event);
+        }
+        return events;
+    }
+
+protected:
+    bool eventFilter(QObject* receiver, QEvent* event) override {
+        if (receiver != window_ || !window_ || !event->isPointerEvent()) return false;
+        const auto* pointer = static_cast<QPointerEvent*>(event);
+        Sample sample{event->type(), clock_.nsecsElapsed() / 1000, pointer->timestamp(),
+                      target_ && pressed_.read(target_).toBool(), {}};
+        for (const auto& point : pointer->points())
+            sample.points.append({point.position(), point.globalPosition()});
+        if (const auto* mouse = dynamic_cast<const QMouseEvent*>(pointer)) {
+            sample.mouse = true;
+            sample.button = int(mouse->button());
+            sample.buttons = int(mouse->buttons());
+            sample.insideTarget = target_ && target_->window() == window_ &&
+                                  target_->contains(target_->mapFromScene(mouse->position()));
+        }
+        samples_.append(std::move(sample));
+        return false;
+    }
+
+private:
+    QPointer<QQuickItem> target_;
+    QPointer<QQuickWindow> window_;
+    QMetaProperty pressed_;
+    QElapsedTimer clock_;
+    QVarLengthArray<Sample, 8> samples_;
 };
 
 class ReportSettingsProof : public QObject {
@@ -856,6 +933,18 @@ public:
         if (!field || !field->window()) return false;
         QTest::keyClick(field->window(), static_cast<Qt::Key>(key), Qt::NoModifier, 0);
         return true;
+    }
+    Q_INVOKABLE QVariantList selectorPointerEvents(QQuickItem* control, const QJSValue& click) const {
+        if (!control || !control->window() || !click.isCallable()) return {};
+        SelectorPointerEvents observer(control);
+        const auto result = [&] {
+            auto* application = QCoreApplication::instance();
+            application->installEventFilter(&observer);
+            const auto remove = qScopeGuard([&] { application->removeEventFilter(&observer); });
+            return click.call();
+        }();
+        if (result.isError()) engine_->throwError(result);
+        return observer.receipt();
     }
     Q_INVOKABLE QVariantList points(QObject* object) const {
         const auto* layer = qobject_cast<edi_app::MeasuredLayer*>(object);
