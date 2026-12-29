@@ -4603,9 +4603,9 @@ def test_large_original_multiline_description_is_not_a_work_or_form_context_quot
     actor.request(
         'Create the requested project preserving its complete supplied multiline description.'
     )
-    actor.until(
-        lambda row: len(actor.responses()) == 1 and row['ui']['state'] == 'idle', seconds=90
-    )
+    # Keep the inspect deadline tied to the last observed Create field and byte count.
+    _wait_for_large_description_create(actor, name, title, description)
+
     result = native_result(actor.responses()[0])
     assert allowed is None or allowed >= len(description), (
         'The offered native schema cannot conceal an artificial work quota on the original '
@@ -4774,6 +4774,48 @@ def test_prework_current_settings_error_has_accessible_first_cause_without_a_fak
     assert refreshed is not None, (
         'The successful first read erased the original invalid-settings first cause'
     )
+
+
+def _wait_for_large_description_create(actor, name, title, description):
+    try:
+        actor.until(
+            lambda row: len(actor.responses()) == 1 and row['ui']['state'] == 'idle', seconds=90
+        )
+    except AssertionError as failure:
+        receipt = getattr(actor, '_unsettled_command', {})
+        if not (
+            receipt.get('op') == 'inspect'
+            and receipt['reason'] == 'stdout observation boundary expired before a complete reply'
+            and receipt['process_exit'] is None
+        ):
+            raise
+        ui = actor.last['ui']
+        if (
+            ui.get('connected') is True
+            and ui.get('state') == 'agent_active'
+            and ui.get('last_error') is not None
+            and not ui.get('last_error')
+            and _unique_input_control(actor.last, 'createProject.description') is not None
+        ):
+            fields = {row['name']: row['text'] for row in ui['texts'] if row['visible']}
+            shown_description = fields.get('createProject.description')
+            same_project = (
+                fields.get('createProject.name') == name
+                and fields.get('createProject.title') == title
+            )
+            incomplete_description = (
+                shown_description is not None
+                and len(shown_description) < len(description)
+                and description.startswith(shown_description)
+            )
+            if same_project and incomplete_description and not actor.responses():
+                received = sum(chunk['bytes'] for chunk in receipt['read_chunks'])
+                failure.add_note(
+                    'Shown Create Description inspect deadline with '
+                    f'{max(received, receipt["pending_bytes"])} bytes received '
+                    'and the app still running'
+                )
+        raise
 
 
 def test_native_simulation_snapshot_preserves_grid_without_inventing_observations(

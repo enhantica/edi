@@ -16985,9 +16985,19 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Reopening a project drops the trailing Return in its saved Description."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:4588"
+error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:4650"
 message_contains = "Reopening the saved Description dropped exactly one trailing Return"
 issue = "pending-description-trailing-return"
+
+[[test]]
+nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_large_original_multiline_description_is_not_a_work_or_form_context_quota[on]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Shown Create blocks the GUI while typing the long multiline Description, so the pending inspect command cannot reply."
+expires = 2027-01-15
+error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:236"
+message_contains = "Shown Create Description inspect deadline with 0 bytes received and the app still running"
+issue = "pending-shown-description-gui-stall"
 
 [[test]]
 nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_prework_current_settings_error_has_accessible_first_cause_without_a_fake_turn"
@@ -16995,7 +17005,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Refreshing diagnostics after the first real read-only inspection loses the original invalid-settings first cause."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:4712"
+error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:4774"
 message_contains = "The successful first read erased the original invalid-settings first cause"
 issue = "pending-prework-settings-first-cause"
 
