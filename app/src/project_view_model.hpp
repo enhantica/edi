@@ -648,7 +648,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // A calculated table naming parameters (the correlations) names them by it (owner record 1d005d242).
     Q_INVOKABLE edi_app::ParameterItem* parameterNamed(const QString& uniqueName) const;
     // Each name's parameter, null for none, in one pass over the project: for a list of many.
-    Q_INVOKABLE QVariantList parametersNamed(const QStringList& uniqueNames) const;
+    Q_INVOKABLE QList<edi_app::ParameterItem*> parametersNamed(const QStringList& uniqueNames) const;
     // Counts the times parameters were replaced, added or removed, also by others of the same names: what holds the
     // answers of the two functions above asks again.
     int parameterSet() const { return parameter_set_; }

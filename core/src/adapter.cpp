@@ -13643,8 +13643,11 @@ std::optional<RelationProject> checked_relations(Project& project, const Warning
     }
     const std::vector<crysta::RelationProblem> problems = crysta::relation_problems(*converted->project);
     if (!problems.empty()) {
-        // The same code, in words that say what to do.
-        if (const std::string text = from_file ? aliases_of_nothing(project) : std::string(); !text.empty())
+        // The same code, in words that say what to do. Any other refusal keeps its own code: one of a magnetic column
+        // refuses the project at every entrance.
+        const bool only_names = std::ranges::all_of(
+            problems, [](const auto& problem) { return problem.code == "crysta.domain.constraint_reference"; });
+        if (const std::string text = from_file && only_names ? aliases_of_nothing(project) : std::string(); !text.empty())
             throw DomainValidationError({Diagnostic{"crysta.domain.constraint_reference", Severity::Error, "analysis", text, {}, "crysta"}});
         throw coded_refusal(problems);
     }

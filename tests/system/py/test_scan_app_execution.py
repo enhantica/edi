@@ -23,7 +23,7 @@ from tests.fixtures.project_output import command_publication
 from tests.fixtures.scan_app.harness import (
     FULL,
     SMALL,
-    Harness,
+    GivenHost,
     columns_hash,
     copy_project,
     csv_text,
@@ -77,10 +77,10 @@ def assert_work(actual, expected, stage, common_hash=None):
 
 
 @pytest.fixture(scope='module')
-def scan_app_harness(tmp_path_factory):
+def scan_app_harness(tmp_path_factory, scan_app_receipt):
     root = tmp_path_factory.mktemp('scan-app-execution')
     library, preload = _build_native_observer(root)
-    return Harness(root, library, preload)
+    return GivenHost(root, scan_app_receipt, library, preload)
 
 
 command_fault = command_publication.command_fault

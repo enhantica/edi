@@ -3598,7 +3598,7 @@ private slots:
     // saves the text not sent; from a new conversation or another account on, the box is no longer the old one's.
     void savedDraftIsWhatTheMessageBoxHolds_data() {
         QTest::addColumn<QString>("then");
-        for (const char* row : {"same words", "stopped", "returned", "lost", "lost, account switched", "lost, cleared",
+        for (const char* row : {"same words", "typed on", "stopped", "returned", "lost", "lost, account switched", "lost, cleared",
                                 "lost, second conversation"})
             QTest::newRow(row) << QString::fromLatin1(row);
     }
@@ -3668,15 +3668,26 @@ private slots:
         const auto type = [&](const char* text) { QVERIFY(composer->setProperty("text", QString::fromLatin1(text))); };
         const auto boxIs = [&](const char* text) { return composer->property("text").toString() == QLatin1StringView(text); };
         type("the message sent");
-        assistant->projectSaved();  // a save while the text is still unsent, as after adding a file
-        QCOMPARE(savedDraft(threadId), QString("the message sent"));
+        if (then != "same words") {
+            assistant->projectSaved();  // a save while the text is still unsent, as after adding a file
+            QCOMPARE(savedDraft(threadId), QString("the message sent"));
+        }
+        // What the file holds when the message is shown as sent, before any later save.
+        QString atReply = "not sent";
+        connect(assistant->messages(), &QAbstractItemModel::dataChanged, window, [&] {
+            const auto* rows = assistant->messages();
+            for (int row = 0; row < rows->rowCount() && atReply == "not sent"; ++row)
+                if (rows->text(row, "kind") == "user" && rows->text(row, "status") == "completed") atReply = savedDraft(threadId);
+        });
         QTRY_VERIFY(shown("assistant.send"));
         QVERIFY(QMetaObject::invokeMethod(shown("assistant.send"), "clicked"));
         if (then == "same words") {
             // Typed anew before the reply: another draft, which the acknowledgement does not take.
             type("");
             type("the message sent");
+            QCOMPARE(savedDraft(threadId), QString());
         }
+        if (then == "typed on") type("the next message");
         if (then == "stopped") assistant->cancel();
         if (then == "returned") {
             QTRY_VERIFY2_WITH_TIMEOUT(boxIs("") && assistant->state() == "agent_active", qPrintable(assistant->lastError()), 10000);
@@ -3685,10 +3696,31 @@ private slots:
             QVERIFY(QMetaObject::invokeMethod(shown("assistant.send"), "clicked"));
             QTRY_VERIFY2_WITH_TIMEOUT(boxIs(""), qPrintable(assistant->lastError()), 10000);
             QTRY_COMPARE_WITH_TIMEOUT(savedDraft(threadId), QString(), 5000);
+            // Read ahead of every save that waits in the event loop.
+            atReply = QString();
+            struct Reader : QObject {
+                std::function<void()> read;
+                bool event(QEvent* happened) override {
+                    if (happened->type() != QEvent::User) return QObject::event(happened);
+                    read();
+                    return true;
+                }
+            } reader;
+            reader.read = [&] { atReply = savedDraft(threadId); };
+            QSignalMapper changed;
+            changed.setMapping(composer, 1);
+            connect(&changed, &QSignalMapper::mappedInt, &reader,
+                    [&] { QCoreApplication::postEvent(&reader, new QEvent(QEvent::User), Qt::HighEventPriority); });
+            QVERIFY(connect(composer, SIGNAL(textChanged()), &changed, SLOT(map())));
             QFile taken(storage.filePath("taken"));
             QVERIFY(taken.open(QIODevice::WriteOnly));
+            QTRY_VERIFY2_WITH_TIMEOUT(boxIs("the follow-up") && !atReply.isNull(), qPrintable(assistant->lastError()), 10000);
         }
-        const char* const left = then == "same words" ? "the message sent" : then == "returned" ? "the follow-up" : "";
+        const char* const left = then == "same words" ? "the message sent" : then == "typed on" ? "the next message"
+                                 : then == "returned" ? "the follow-up" : "";
+        // Read once, so a later save cannot make it right.
+        if (*left) QTRY_VERIFY2_WITH_TIMEOUT(atReply != "not sent", qPrintable(assistant->lastError()), 10000);
+        if (*left) QCOMPARE(atReply, QString::fromLatin1(left));
         QTRY_VERIFY2_WITH_TIMEOUT(assistant->state() == "idle" && boxIs(left), qPrintable(assistant->lastError()), 10000);
         QTRY_COMPARE_WITH_TIMEOUT(savedDraft(threadId), QString::fromLatin1(left), 5000);
         if (!then.startsWith("lost")) return;
@@ -3702,7 +3734,9 @@ private slots:
         type("typed before the loss");
         QVERIFY2(endLocalPeer(), "The local ChatGPT peer must be found and ended");
         // edi reopens a conversation with messages once by itself; this peer does not confirm it, so it stays lost.
-        QTRY_VERIFY2_WITH_TIMEOUT(!assistant->connected() && assistant->state() != "connecting" && !assistant->lastError().isEmpty(),
+        // The second conversation has no message yet and is not reopened.
+        const auto cause = current == threadId ? "could not read the conversation" : "could not continue (crashed";
+        QTRY_VERIFY2_WITH_TIMEOUT(!assistant->connected() && assistant->state() != "connecting" && assistant->lastError().contains(cause),
                                   qPrintable(assistant->lastError()), 10000);
         QVERIFY(boxIs("typed before the loss"));
         type("typed before the loss and after it");

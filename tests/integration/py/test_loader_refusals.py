@@ -104,6 +104,8 @@ FIT_RECORD_ROWS = {
     ),
     'result-phase-name': (
         (
+            'loop_\n_fit_result_bank.experiment_id\n_fit_result_bank.n_data_points\n'
+            '_fit_result_bank.prof_wr_factor\nhrpt 10 5.0\n'
             'loop_\n_fit_result_phase.experiment_id\n_fit_result_phase.structure_id\n'
             '_fit_result_phase.bragg_r_factor\nhrpt lbco 2.0\nhrpt other 3.0'
         ),
@@ -281,6 +283,10 @@ def test_finished_fit_opens_without_a_row_for_a_removed_name(folder, tmp_path, c
     saved = (destination / ANALYSIS).read_text(encoding='utf-8')
     assert header in saved, 'The surviving row of the same kind is still saved'
     assert removed not in saved, 'Saving omits the row whose model item is gone'
+    if case == 'result-phase-name':
+        assert any(line.split()[:3] == ['hrpt', 'lbco', '2'] for line in saved.splitlines()), (
+            'Saving retains the Bragg R factor of the phase still linked to the fitted bank'
+        )
 
 
 @pytest.mark.parametrize('mistake', ['alias', 'constraint'])
