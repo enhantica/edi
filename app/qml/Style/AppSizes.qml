@@ -121,13 +121,19 @@ QtObject {
         font.family: EaStyle.Fonts.fontFamily
         font.pixelSize: EaStyle.Sizes.textMinorPixelSize
     }
+    // What the gap before a field's unit may give to a number with no other room: all but 2 px, and nothing where the unit
+    // begins with a digit (10⁻¹² Å⁻⁴), which would read as the number's own.
+    function unitGapSpare(unit: string): real {
+        return unit === "" || /^[0-9]/.test(unit) ? 0 : Math.max(0, EaStyle.Sizes.fontPixelSize * 0.5 - 2);
+    }
     // A parameter field's least readable width beside its unit: a value at four significant digits with its sign, or the
     // shortest form of a very small one, free and so in bold, whichever is wider, and the field's paddings
-    // (ParamTextField), without the gap before the unit, which gives way to such a number. The power's three raised signs
-    // are measured as the ones PT Sans has, so the columns are the same on every system. A row of fields keeps every field at least this wide, wrapping into even rows (six
-    // as three and three) rather than cropping a number (the owner, 2026-11-23, "field rows reduce precision, then wrap").
+    // (ParamTextField), less what the gap before the unit gives to such a number. The power's three raised signs are
+    // measured as the ones PT Sans has, so the columns are the same on every system. A row of fields keeps every field
+    // at least this wide, wrapping into even rows (six as three and three) rather than cropping a number (the owner,
+    // 2026-11-23, "field rows reduce precision, then wrap").
     function fieldMinimumFor(unit: string): real {
-        const small = autoBold.advanceWidth("-8×10¹¹¹") + autoUnits.advanceWidth(unit) + EaStyle.Sizes.fontPixelSize * 1.25 + 1;
+        const small = autoBold.advanceWidth("-8×10¹¹¹") + autoUnits.advanceWidth(unit) + EaStyle.Sizes.fontPixelSize * (unit === "" ? 1.25 : 1.75) - unitGapSpare(unit);
         return Math.max(fieldWidthFor("-0.000", unit), Math.ceil(small));
     }
     // The width that shows `text` whole beside its unit.

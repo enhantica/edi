@@ -1430,7 +1430,7 @@ private slots:
     // selector offers (edi ADR-0017 section 5). The rows of the Peak profile group stay on one grid.
     void aRowOfFieldsHoldsItsNumbers_data() {
         QTest::addColumn<QString>("project");
-        for (const char* const name : {"pd-neut-cwl_lamn-3t2", "pd-neut-tof_lamn-pol-str", "pd-neut-tof_si-sepd_ikeda-carpenter", "sc-neut-cwl_cosio-heidi"}) QTest::newRow(name) << name;
+        for (const char* const name : {"pd-neut-cwl_lamn-3t2", "pd-neut-tof_lamn-pol-str", "pd-neut-tof_si-sepd_ikeda-carpenter", "sc-neut-cwl_cosio-heidi", "pd-xray-cwl_pbso4-lab"}) QTest::newRow(name) << name;
     }
     void aRowOfFieldsHoldsItsNumbers() {
         QFETCH(const QString, project);
@@ -1483,12 +1483,17 @@ private slots:
             }
             return found;
         };
-        const auto room_of = [](const QQuickItem* field) { return field->width() - field->property("leftPadding").toReal() - field->property("unitsSpace").toReal() + field->property("unitsGap").toReal(); };
+        // The least space before a unit: 2 px, or its whole gap where it begins with a digit.
+        const auto separation = [](const QQuickItem* field) {
+            const QString unit = field->property("units").toString();
+            return unit.isEmpty() ? 0.0 : unit.front().isDigit() ? field->property("unitsGap").toReal() : 2.0;
+        };
+        const auto room_of = [&](const QQuickItem* field) { return field->width() - field->property("leftPadding").toReal() - field->property("unitsSpace").toReal() + field->property("unitsGap").toReal() - separation(field); };
         const auto left_of = [](const QQuickItem* field) { return field->mapToScene(QPointF()).x(); };
         QSet<QString> units;
         const auto check = [&](const QString& with) {
             // The full sidebar, the one a window of 1440 has, and the smallest.
-            for (const qreal side : {window->property("normal").toReal(), 644.0, 360.0}) {
+            for (const qreal side : {window->property("normal").toReal(), 649.0, 360.0}) {
                 QMetaObject::invokeMethod(window, "side", Q_ARG(QVariant, side));
                 QTest::qWait(60);
                 for (const QQuickItem* field : fields()) {
@@ -1505,7 +1510,7 @@ private slots:
         if (stephens) {
             // The strain coefficients three to a row where the other rows of the group stand in six, on edges of the same
             // grid; two at the minimum width.
-            QMetaObject::invokeMethod(window, "side", Q_ARG(QVariant, 644));
+            QMetaObject::invokeMethod(window, "side", Q_ARG(QVariant, 649));
             QTest::qWait(60);
             QSet<int> six, strain;
             QQuickItem* first = nullptr;
@@ -1520,40 +1525,67 @@ private slots:
             QCOMPARE(six.size(), 6);
             QCOMPARE(strain.size(), 3);
             for (const int edge : strain) QVERIFY2(std::ranges::any_of(six, [&](int one) { return std::abs(one - edge) <= 1; }), qPrintable(QString::number(edge)));
-            // A small strain a fit left, and a peak width as small and negative: whole beside their units.
-            QQuickItem* const width = item_named(window, QStringLiteral("instrument_profile.broad_gauss_v"));
-            QVERIFY(width);
-            for (const auto& [field, value] : {std::pair{first, 3.452e-10}, std::pair{width, -8.1234e-5}}) {
-                auto* item = field->property("item").value<ParameterItem*>();
-                const auto rests = [&] { return session->project()->readyForEdit() && !session->project()->calculating(); };
-                QTRY_VERIFY_WITH_TIMEOUT(rests(), 60000);
-                item->setProperty("value", value);
-                item->setProperty("free", true);
-                QTRY_VERIFY_WITH_TIMEOUT(rests() && item->property("free").toBool(), 60000);
-                QVERIFY2(std::abs(item->property("value").toDouble() - value) < 1e-3 * std::abs(value), qPrintable(item->property("lastError").toString()));
-                for (const qreal side : {window->property("normal").toReal(), 644.0, 360.0}) {
-                    QMetaObject::invokeMethod(window, "side", Q_ARG(QVariant, side));
-                    QTest::qWait(60);
-                    const QString text = field->property("text").toString();
-                    QVERIFY2(value < 0 ? text.startsWith(QLatin1String("-8")) || text.startsWith(QLatin1String("-0.00008")) : text.startsWith(QLatin1Char('3')), qPrintable(text));
-                    QVERIFY2(field->property("contentWidth").toReal() <= field->width() - field->property("leftPadding").toReal() - field->property("rightPadding").toReal() + 0.05,
-                             qPrintable(QStringLiteral("%1 at %2").arg(text).arg(side)));
-                }
-            }
         }
+        // Values a fit left, the whole text at the normal sidebar and at the minimum: V and the third time-of-flight width have
+        // room for one digit only once the gap before their unit gave way.
+        struct Case { const char* field; double value; std::array<const char*, 2> shown; };
+        QList<Case> cases;
+        if (stephens) cases = {{"microstructure.%1.strain.S400", 3.452e-10, {"3.452×10⁻¹⁰", "3.452×10⁻¹⁰"}}, {"instrument_profile.broad_gauss_v", -1.234567e-12, {"-1×10⁻¹²", nullptr}}};
+        if (project.contains("lamn-pol-str")) cases = {{"instrument_profile.broad_gauss_sigma_2", -1.234567e-12, {nullptr, "-1×10⁻¹²"}}};
+        for (const Case& one : cases) {
+            QQuickItem* field = nullptr;
+            for (QQuickItem* const each : fields())
+                if (one.field == QLatin1String("microstructure.%1.strain.S400") ? each->objectName().contains(".strain.") && each->property("label").toString() == QStringLiteral("S₄₀₀") : each->objectName() == QLatin1String(one.field)) field = each;
+            QStringList names;
+            for (const QQuickItem* const each : fields()) names.append(each->objectName() + u'=' + each->property("label").toString());
+            QVERIFY2(field, qPrintable(QString::fromUtf8(one.field) + u' ' + names.join(u' ')));
+            auto* item = field->property("item").value<ParameterItem*>();
+            const auto rests = [&] { return session->project()->readyForEdit() && !session->project()->calculating(); };
+            QTRY_VERIFY_WITH_TIMEOUT(rests(), 60000);
+            item->setProperty("value", one.value);
+            item->setProperty("free", true);
+            QTRY_VERIFY_WITH_TIMEOUT(rests() && item->property("free").toBool(), 60000);
+            QVERIFY2(std::abs(item->property("value").toDouble() - one.value) < 1e-3 * std::abs(one.value), qPrintable(item->property("lastError").toString()));
+            for (const int at : {0, 1}) {
+                QMetaObject::invokeMethod(window, "side", Q_ARG(QVariant, at == 0 ? 649.0 : 360.0));
+                QTest::qWait(100);
+                const QString text = field->property("text").toString();
+                const double room = field->width() - field->property("leftPadding").toReal() - field->property("rightPadding").toReal();
+                const double before = field->property("rightPadding").toReal() - field->property("unitsSpace").toReal() + field->property("unitsGap").toReal();
+                const QString said = QStringLiteral("%1 at %2: %3, %4 px in %5, %6 px before the unit").arg(field->objectName()).arg(at == 0 ? 649 : 360).arg(text).arg(field->property("contentWidth").toReal()).arg(room).arg(before);
+                qInfo().noquote() << said;
+                if (one.shown[static_cast<std::size_t>(at)] != nullptr) QVERIFY2(text == QString::fromUtf8(one.shown[static_cast<std::size_t>(at)]), qPrintable(said));
+                QVERIFY2(field->property("contentWidth").toReal() <= room + 0.05, qPrintable(said));
+                QVERIFY2(before >= separation(field) - 0.01, qPrintable(said));
+            }
+            QMetaObject::invokeMethod(window, "side", Q_ARG(QVariant, 649.0));
+        }
+        QSet<QString> tried;
         ExperimentViewModel* const experiment = session->project()->currentExperiment();
         for (const auto& [chosen, options] : {std::pair{"strainModel", "strainModelOptions"}, std::pair{"sizeModel", "sizeModelOptions"}, std::pair{"extinctionType", "extinctionTypeOptions"},
                                               std::pair{"absorptionType", "absorptionTypeOptions"}, std::pair{"surfaceRoughnessType", "surfaceRoughnessTypeOptions"}, std::pair{"peakType", "peakTypeOptions"}}) {
             auto* list = experiment->property(options).value<OptionListModel*>();
             for (int row = 0; list != nullptr && row < list->property("count").toInt(); ++row) {
                 if (!list->isEnabled(list->tokenAt(row))) continue;
-                experiment->setProperty(chosen, list->tokenAt(row));
-                QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+                const QString token = list->tokenAt(row);
+                QTRY_VERIFY_WITH_TIMEOUT(session->project()->readyForEdit() && !session->project()->calculating(), 60000);
+                experiment->setProperty(chosen, token);
+                QTRY_VERIFY2_WITH_TIMEOUT(experiment->property(chosen).toString() == token && session->project()->readyForEdit(), qPrintable(QStringLiteral("%1 stays %2, not %3").arg(chosen, experiment->property(chosen).toString(), token)), 60000);
+                QTest::qWait(60);
+                if (const QString model = QLatin1String(chosen); token != "none") {
+                    const QString part = model == "strainModel" ? QStringLiteral(".strain.") : model == "sizeModel" ? QStringLiteral(".size.") : model == "surfaceRoughnessType" ? "surface_roughness." + token
+                        : model == "absorptionType" ? QStringLiteral("absorption.") : model == "extinctionType" ? QStringLiteral("extinction.") : QStringLiteral("instrument_profile.");
+                    QVERIFY2(std::ranges::any_of(fields(), [&](const QQuickItem* field) { return field->objectName().contains(part); }), qPrintable(QStringLiteral("%1 %2 shows no field %3").arg(model, token, part)));
+                    tried.insert(model);
+                }
                 check(QStringLiteral("%1 %2").arg(chosen, list->tokenAt(row)));
                 if (QTest::currentTestFailed()) return;
             }
         }
         QVERIFY(units.size() > 1);
+        QVERIFY(tried.contains("peakType") || project.startsWith("sc-"));
+        if (project.startsWith("pd-xray")) QVERIFY(tried.contains("surfaceRoughnessType"));
+        if (project.startsWith("sc-")) QVERIFY(tried.contains("extinctionType"));
     }
 
     // A structure of 1200 atoms, of which the tables read their first, their last and those in view: a number in the middle
