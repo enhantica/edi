@@ -20660,7 +20660,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_onboarding_extra_tables.qml(250) (experiment) All spare width goes to the filler, never to the widest content columns"
+error = "tests/unit/app/tst_onboarding_extra_tables.qml(261) (experiment) All spare width goes to the filler, never to the widest content columns"
 issue = "508"
 
 [[test]]
