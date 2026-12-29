@@ -3,6 +3,7 @@
 #include "edi/version.hpp"
 #include <filesystem>
 #include <format>
+#include <QAbstractEventDispatcher>
 #include <QtTest/QtTest>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
@@ -731,6 +732,20 @@ public:
 }  // namespace
 
 #endif
+
+// Holds back what QTimer::singleShot runs after a pause of a shown step: such a timer comes again until it is let through.
+class HeldPauses : public QObject {
+public:
+    int times = 0;
+
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        if (event->type() != QEvent::Timer || !watched->inherits("QSingleShotTimer")) return false;
+        const auto timers = QAbstractEventDispatcher::instance()->timersForObject(watched);
+        if (std::ranges::none_of(timers, [](const auto& timer) { return timer.interval >= std::chrono::milliseconds(100); })) return false;
+        ++times;
+        return true;
+    }
+};
 
 class WorkingAssistant : public edi_app::AssistantViewModel {
     Q_OBJECT
@@ -11554,6 +11569,7 @@ private slots:
         int fits = 0, ends = 0, undone = 0;
         QElapsedTimer since;
         QObject observer;
+        HeldPauses held;
         QStringList before;
         QString edited;
         const auto count = [&](edi_app::FitViewModel* fit) {
@@ -11586,11 +11602,13 @@ private slots:
                     if (cleared) {
                         auto* assistant = session.assistant();
                         QTimer::singleShot(action.startsWith("Stop") ? 50 : 0, assistant, [assistant] { assistant->clearHistory(); });
-                        // The new chat is ready while the old fit still holds the project.
+                        // The old fit's next look comes once the new chat is ready.
+                        qApp->installEventFilter(&held);
                         auto* ready = new QTimer(&observer);
                         connect(ready, &QTimer::timeout, &observer, [&, assistant, model, ready] {
                             if (assistant->messages()->rowCount() > 0 || assistant->state() != "idle" || !assistant->draftAdmissionReady()) return;
-                            waited = model->fitHoldsProject();
+                            waited = held.times > 0 && model->fitHoldsProject();
+                            qApp->removeEventFilter(&held);
                             ready->stop();
                         });
                         ready->start(5);
