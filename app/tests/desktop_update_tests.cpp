@@ -18,6 +18,8 @@
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QTextBlock>
+#include <QTextDocument>
 #include <QTimer>
 #include <QtQml/qqmlextensionplugin.h>
 #include <cstdlib>
@@ -130,6 +132,82 @@ private slots:
         QVERIFY(!shown.contains("preview"));
         QCOMPARE(shown["text"].toString(),
                  QStringLiteral("## ➕ Added\n\n- First\n- Second\n\n## 🐞 Fixed\n\n- ") + longest);
+    }
+    void notesOfThisAppWithCodeAndIndices() {
+        // Drawn: code between backticks, indices below and above. Everything else is text, and what is not for the
+        // desktop app is left out, with its heading when nothing else stands there.
+        const auto change = [](const QString& title, const QJsonArray& interfaces) {
+            return QJsonObject{{"title", title}, {"pull_request", 1}, {"interfaces", interfaces}};
+        };
+        const QJsonArray all{"desktop", "web", "python"};
+        auto entry = release("27.1");
+        entry["notes"] = QJsonObject{
+            {"Added", QJsonArray{change("Opens MAUD (`.par`) and `a_b<c>` files", all),
+                                 change("Shows b<sub>c</sub> and 10<sup>-3</sup>", {"desktop"}),
+                                 change("One ` alone, <sub>open and <script>alert(1)</script>", all),
+                                 change("`project.export` in Python", {"python", "cli-python", "cli-standalone"}),
+                                 change("A browser tab", {"web"})}},
+            {"Changed", QJsonArray{change("Only for scripts", {"python"})}},
+            {"Fixed", QJsonArray{QJsonObject{{"title", "An older note"}, {"pull_request", 1}}}}};
+        auto scripts = release("26.21");
+        scripts["notes"] = QJsonObject{{"Added", QJsonArray{change("Only for scripts", {"python"})}},
+                                       {"Changed", QJsonArray{}}, {"Fixed", QJsonArray{}}};
+        bool valid = false;
+        const auto values = edi_app::release_changes(history({scripts, entry}), {}, &valid);
+        QVERIFY(valid);
+        QCOMPARE(values.size(), 2);
+        QCOMPARE(values[0].toMap()["text"].toString(),
+                 QStringLiteral("## ➕ Added\n\n"
+                                "- Opens MAUD (<code>.par</code>) and <code>a\\_b&lt;c&gt;</code> files\n"
+                                "- Shows b<sub>c</sub> and 10<sup>-3</sup>\n"
+                                "- One \\` alone, &lt;sub&gt;open and &lt;script&gt;alert(1)&lt;/script&gt;\n\n"
+                                "## 🐞 Fixed\n\n- An older note"));
+        QCOMPARE(values[1].toMap()["text"].toString(), QString());
+
+        // As drawn: no tag and no backtick of a pair is left, and code has the app's code font.
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls
+            import EasyApplication.Gui.Style as EaStyle
+            import edi.app
+            ApplicationWindow {
+                property var given
+                readonly property string codeFont: EaStyle.Fonts.monoFontFamily
+                width: 1000; height: 700; visible: true
+                WhatsNewDialog { onOpened: { days = withNotes(given); showAll = true } }
+            }
+        )", QUrl());
+        QScopedPointer<QObject> window(component.create());
+        QVERIFY2(window, qPrintable(component.errorString()));
+        QVERIFY(window->setProperty("given", values));
+        auto* dialog = window->findChild<QObject*>("whatsNew");
+        QVERIFY(dialog);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QCOMPARE(dialog->property("days").value<QJSValue>().toVariant().toList().size(), 1);
+        auto* notes = dialog->findChild<QQuickItem*>("whatsNew.notes");
+        QVERIFY(notes);
+        QStringList drawn;
+        QString code;
+        QList<QQuickItem*> items{notes};
+        while (!items.isEmpty()) {
+            const QQuickItem* const item = items.takeFirst();
+            items << item->childItems();
+            if (!item->inherits("QQuickText") || !item->property("text").toString().startsWith("- ")) continue;
+            QTextDocument document;
+            document.setMarkdown(item->property("text").toString());
+            drawn << document.toPlainText().split('\n');
+            for (auto block = document.begin(); block.isValid(); block = block.next())
+                for (auto part = block.begin(); !part.atEnd(); ++part)
+                    if (part.fragment().charFormat().fontFamilies().toStringList().contains(window->property("codeFont").toString()))
+                        code += part.fragment().text() + ' ';
+        }
+        QCOMPARE(drawn, (QStringList{"Opens MAUD (.par) and a_b<c> files", "Shows bc and 10-3",
+                                     "One ` alone, <sub>open and <script>alert(1)</script>", "An older note"}));
+        QCOMPARE(code, QStringLiteral(".par a_b<c> "));
     }
     void malformedHistory_data() {
         QTest::addColumn<QByteArray>("content");

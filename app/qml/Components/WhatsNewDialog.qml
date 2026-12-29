@@ -68,6 +68,11 @@ AppDialog {
         return sections;
     }
 
+    // The releases with a change for this app.
+    function withNotes(all) {
+        return Array.from(all).filter(day => day.text !== "" || !day.version);
+    }
+
     // Keeps the newest date as seen, written to the settings file at once.
     function markSeen(date) {
         if (releaseHistory) {
@@ -89,7 +94,7 @@ AppDialog {
 
     // At the first start after an update, once; a first start with no date stored yet takes the newest as seen.
     function showIfUpdated() {
-        const all = ApplicationInfo.changes();
+        const all = withNotes(ApplicationInfo.changes());
         if (all.length === 0)
             return;
         days = all;
@@ -131,7 +136,7 @@ AppDialog {
     contentHeight: Math.min(column.implicitHeight, EaStyle.Sizes.fontPixelSize * 30)
 
     onAboutToShow: {
-        days = updateMode ? DesktopUpdates.availableChanges : ApplicationInfo.changes();
+        days = withNotes(updateMode ? DesktopUpdates.availableChanges : ApplicationInfo.changes());
         seen = lastSeen;
         showAll = false;
     }
@@ -242,7 +247,8 @@ AppDialog {
                             }
 
                             NotesText {
-                                text: section.modelData.notes
+                                // The text's own tags are escaped: this one marks what stood between backticks.
+                                text: section.modelData.notes.replace(/<code>/g, `<span style="font-family:'${EaStyle.Fonts.monoFontFamily}'">`).replace(/<\/code>/g, "</span>")
                             }
                         }
                     }
