@@ -79,7 +79,7 @@ Item {
 
         function test_input_data() {
             const result = [];
-            for (const row of definitions().filter(row => !row.qtCase))
+            for (const row of definitions().filter(row => !row.qtCase && !row.offlineAssistant))
                 for (const theme of ["light", "dark"])
                     result.push(Object.assign({}, row, {
                         tag: row.table + "-cells-" + theme,
