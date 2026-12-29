@@ -729,7 +729,7 @@ public:
             const auto object = iterator.next().captured(2);
             if (!object.contains(QRegularExpression("/Subtype\\s*/Image\\b"))) continue;
             if (object.contains("/DeviceGray")) continue; // alpha masks are not colour figures
-            const int start = object.indexOf("stream"), end = object.lastIndexOf("endstream");
+            const qsizetype start = object.indexOf("stream"), end = object.lastIndexOf("endstream");
             if (start < 0 || end <= start) return {{"error", "Actual PDF image lacks its stream"}};
             auto bytes = object.mid(start + 6, end - start - 6).toLatin1();
             if (bytes.startsWith("\r\n")) bytes.remove(0, 2);

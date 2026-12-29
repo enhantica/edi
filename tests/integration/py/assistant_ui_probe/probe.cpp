@@ -37,6 +37,8 @@
 #include <chrono>
 #include <cstdio>
 #include <type_traits>
+#include <optional>
+#include <utility>
 #include "engine_setup.hpp"
 #include "edi/io.hpp"
 #include "edi/version.hpp"

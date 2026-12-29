@@ -2962,10 +2962,6 @@ private slots:
                                  [](const auto& note) { return note.find("moments depend on") != std::string::npos; });
             return warnings;
         };
-        const auto warning_channels_agree = []<class Report>(const Report& report, const std::vector<std::string>& hints) {
-            if constexpr (requires { report.scale_warnings; }) return report.scale_warnings == hints;
-            return true;
-        };
         if (choice == "adoption-refused") {
             // A live edit after a fit was kept makes the final image fail validation, after its report was assembled.
             std::optional<decltype(edi::project_edi_files(project))> after_edit;
@@ -2984,7 +2980,7 @@ private slots:
             const auto warnings = scale_warnings(report);
             QCOMPARE(warnings.size(), std::size_t{1});
             QVERIFY(warnings.front().find("ceb6_55_360") != std::string::npos);
-            QVERIFY(warning_channels_agree(report, warnings));
+            QCOMPARE(report.scale_warnings, warnings);
             return;
         }
         if (choice == "late-stop") {
@@ -3025,7 +3021,7 @@ private slots:
             QVERIFY(done->sequence->project_restored && !done->result && !done->sequence->result);
             QCOMPARE(edi::project_edi_files(project), before);
             QVERIFY(scale_warnings(*done->sequence).empty());
-            QVERIFY(warning_channels_agree(*done->sequence, {}));
+            QVERIFY(done->sequence->scale_warnings.empty());
             return;
         }
 
@@ -3084,7 +3080,7 @@ private slots:
         }
         QCOMPARE(report.relations_added.size(), choice == "tied" ? std::size_t{1} : std::size_t{0});
         const auto warnings = scale_warnings(report);
-        QVERIFY(warning_channels_agree(report, warnings));
+        QCOMPARE(report.scale_warnings, warnings);
         const bool held = choice != "tied" && choice != "fitted" && choice != "nuclear-only" && choice != "user-constant";
         QCOMPARE(warnings.size(), held ? std::size_t{1} : std::size_t{0});
         if (held) {
