@@ -2852,7 +2852,8 @@ Popup {
         return chain;
     }
     function anchorItem(window) {
-        const shown = item => item && ItemLocator.shown(item) && panel.onCurrentTabs(item);
+        const area = item => panel.framesView(item) ? panel.mainViewOf(item)?.pane ?? null : null;
+        const shown = item => item && (ItemLocator.shown(item) || ItemLocator.shown(area(item))) && panel.onCurrentTabs(item);
         if (shown(panel.revealed) && !panel.current.target.includes("@"))
             return panel.revealed;
         const again = panel.locate(panel.current.target, false);
@@ -2860,6 +2861,14 @@ Popup {
             panel.revealed = again;
             panel.revealedInPopup = panel.popupOf(again) !== null;
             return again;
+        }
+        // A plot without room, in the tab shown: the search above finds in the main view only what is drawn.
+        const view = AppState.mainView as MainView;
+        const held = view?.shown && view.pageKey === panel.current.page && view.displayedItem ? panel.named(view.displayedItem, panel.current.target).find(item => shown(item)) ?? null : null;
+        if (held) {
+            panel.revealed = held;
+            panel.revealedInPopup = false;
+            return held;
         }
         // An entry of the Free menu once the menu has closed (chosen by hand, or closed): the menu's header, which
         // opens it again, so the step keeps its callout. The same for a toolbar's More chart options.
@@ -3027,6 +3036,16 @@ Popup {
     function standsForAll(item) {
         return item.standsForView === true && !panel.ancestors(item).some(ancestor => ancestor !== item && ancestor.standsForView === true);
     }
+    // Whether a step on `item` frames its view: it stands for the view, or it is a part (`partOfView`) with less than half
+    // of it in sight, as in a window too low for it. A view is there once its area is, whether or not its plot is drawn.
+    function framesView(item) {
+        if (panel.standsForAll(item))
+            return true;
+        if (item.partOfView !== true || panel.mainViewOf(item) === null)
+            return false;
+        const seen = ItemLocator.visibleRect(item);
+        return seen.width * seen.height < item.width * item.height / 2 || !ItemLocator.shown(item);
+    }
     // The part of `element`, a part of a view in `main`, whose frame crosses none of the buttons at the bottom left: it ends
     // above them, or, where that takes more than a third of it, starts at their right.
     function clearOfButtons(main, item, element) {
@@ -3055,8 +3074,8 @@ Popup {
         // A view as a whole fills its area, with the tabs, the sidebar and the status bar at its edges: they hold the frame.
         // The Text tab and the report have no main view around them and are their area themselves.
         const main = panel.mainViewOf(item);
-        const standsForAll = panel.standsForAll(item);
-        const area = main ? ItemLocator.visibleRect(main.pane) : standsForAll ? ItemLocator.visibleRect(panel.visualTarget(item)) : null;
+        const framesView = panel.framesView(item);
+        const area = main ? ItemLocator.visibleRect(main.pane) : framesView ? ItemLocator.visibleRect(panel.visualTarget(item)) : null;
         const edges = area ? {
             x: area.x,
             y: area.y,
@@ -3064,7 +3083,7 @@ Popup {
             height: area.height,
             cornerRadius: 0
         } : null;
-        if (standsForAll) {
+        if (framesView) {
             const element = area;
             const frame = panel.frameAround(element, true, 0, edges);
             return {
@@ -3736,11 +3755,13 @@ Popup {
                 rect: r,
                 popup
             });
+        // Last, in a window narrower than the usual card, one as wide as the window: a long text fits below a view only so.
+        const otherWidths = [32, 20, 36, 16].map(size => size * em).concat(width < 28 * em ? [width - em] : []);
         let cardWidth = preferredWidth;
         let position = panel.introducing ? null : panel.choosePlacement(geometry, sides, keepClear, plots, controls, cardWidth, panel.heightAtWidth(cardWidth));
         if (!panel.introducing && panel.draggedStep !== panel.step && (!position || position.covered > 0 || (item && (!position.side || position.tier > 0)))) {
             // Try a taller or shorter card before giving up the fixed arrow. Keep the original font and padding.
-            for (const candidateWidth of [32, 20, 36, 16].map(size => size * em)) {
+            for (const candidateWidth of otherWidths) {
                 if (Math.abs(candidateWidth - preferredWidth) < 1)
                     continue;
                 const candidate = panel.choosePlacement(geometry, sides, keepClear, plots, controls, candidateWidth, panel.heightAtWidth(candidateWidth));
@@ -3763,7 +3784,7 @@ Popup {
                 if (next === 3)
                     firm.push(...panel.listRoom(item));
                 const yielding = panel.yieldingRects(keepClear, controls, next);
-                for (const candidateWidth of [preferredWidth].concat([32, 20, 36, 16].map(size => size * em))) {
+                for (const candidateWidth of [preferredWidth].concat(otherWidths)) {
                     const candidate = panel.choosePlacement(geometry, sides, firm, plots, yielding, candidateWidth, panel.heightAtWidth(candidateWidth));
                     if (candidate?.side && candidate.covered === 0 && (!nearest || candidate.tier < nearest.tier || (candidate.tier === nearest.tier && candidate.overControls < nearest.overControls))) {
                         nearest = candidate;

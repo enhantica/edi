@@ -38,6 +38,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <functional>
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -6082,20 +6083,27 @@ private slots:
         QTest::addColumn<QString>("tab");
         QTest::addColumn<QString>("target");
         QTest::addColumn<bool>("whole");
+        QTest::addColumn<QString>("lesson");
         const QString powder = QStringLiteral("pd-neut-cwl_lbco-hrpt"), scan = QStringLiteral("pd-neut-cwl_cosio-d20_scan-3f"), crystal = QStringLiteral("sc-neut-cwl_tb2ti2o7-heidi");
-        QTest::newRow("Structure") << powder << "structure" << "structure" << "structure.view.plot" << true;
-        QTest::newRow("Pattern") << powder << "analysis" << "pattern" << "chart.view.main" << true;
-        QTest::newRow("Meas vs calc") << powder << "analysis" << "measCalc" << "measCalc.points" << true;
-        QTest::newRow("Meas vs calc of a crystal") << crystal << "analysis" << "measCalc" << "singleCrystal.points" << true;
-        QTest::newRow("Text") << powder << "structure" << "text" << "text.view" << true;
-        QTest::newRow("the report") << powder << "report" << "report" << "report.preview" << true;
-        QTest::newRow("the correlation matrix") << powder << "analysis" << "correlations" << "correlations.grid" << true;
-        QTest::newRow("Stacked") << scan << "analysis" << "stacked" << "scanView.stacked" << true;
-        QTest::newRow("Map") << scan << "analysis" << "map" << "scanView.map" << true;
-        QTest::newRow("Evolution") << scan << "analysis" << "evolution" << "evolution.view" << true;
-        QTest::newRow("Bragg ticks") << powder << "analysis" << "pattern" << "chart.view.bragg" << false;
-        QTest::newRow("the difference curve") << powder << "analysis" << "pattern" << "chart.view.residual" << false;
-        QTest::newRow("a toolbar button") << powder << "analysis" << "pattern" << "chart.toolbar.reset" << false;
+        QTest::newRow("Structure") << powder << "structure" << "structure" << "structure.view.plot" << true << QString();
+        QTest::newRow("Pattern") << powder << "analysis" << "pattern" << "chart.view.main" << true << QString();
+        QTest::newRow("Meas vs calc") << powder << "analysis" << "measCalc" << "measCalc.points" << true << QString();
+        QTest::newRow("Meas vs calc of a crystal") << crystal << "analysis" << "measCalc" << "singleCrystal.points" << true << QString();
+        QTest::newRow("Text") << powder << "structure" << "text" << "text.view" << true << QString();
+        QTest::newRow("the report") << powder << "report" << "report" << "report.preview" << true << QString();
+        QTest::newRow("the correlation matrix") << powder << "analysis" << "correlations" << "correlations.grid" << true << QString();
+        QTest::newRow("Stacked") << scan << "analysis" << "stacked" << "scanView.stacked" << true << QString();
+        QTest::newRow("Map") << scan << "analysis" << "map" << "scanView.map" << true << QString();
+        QTest::newRow("Evolution") << scan << "analysis" << "evolution" << "evolution.view" << true << QString();
+        QTest::newRow("Bragg ticks") << powder << "analysis" << "pattern" << "chart.view.bragg" << false << QString();
+        QTest::newRow("the difference curve") << powder << "analysis" << "pattern" << "chart.view.residual" << false << QString();
+        QTest::newRow("a toolbar button") << powder << "analysis" << "pattern" << "chart.toolbar.reset" << false << QString();
+        // The steps of the lessons themselves, whose plots have no room in the smallest window.
+        QTest::newRow("lesson 3.5") << powder << "analysis" << "correlations" << "correlations.grid" << true << "3.5";
+        QTest::newRow("lesson 4.2") << crystal << "analysis" << "measCalc" << "singleCrystal.points" << true << "4.2";
+        QTest::newRow("lesson 4.2, the difference") << crystal << "analysis" << "pattern" << "chart.view.residual" << false << "4.2";
+        QTest::newRow("lesson 4.3") << "sc-neut-tof_taurine-senju" << "analysis" << "measCalc" << "singleCrystal.points" << true << "4.3";
+        QTest::newRow("lesson 5.6") << "sc-neut-cwl_cosio-heidi" << "analysis" << "measCalc" << "singleCrystal.points" << true << "5.6";
     }
     void aStepOnAWholeViewFramesItsArea() {
         QFETCH(const QString, project);
@@ -6103,6 +6111,7 @@ private slots:
         QFETCH(const QString, tab);
         QFETCH(const QString, target);
         QFETCH(const bool, whole);
+        QFETCH(const QString, lesson);
         QTemporaryDir root;
         const QString folder = root.filePath(QStringLiteral("project"));
         std::filesystem::copy(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/%1/project").arg(project).toStdString(), folder.toStdString(),
@@ -6152,12 +6161,29 @@ private slots:
         QObject* step = panel;
         if (step == nullptr) step = window->findChild<QObject*>(QStringLiteral("tutorialPanel"));
         QVERIFY(step);
-        const QVariantMap card{{"title", "Here"}, {"text", "This view."}, {"page", page}, {text ? "tab" : "mainTab", text ? tab : tab_name}, {"target", target}};
-        QVERIFY(QMetaObject::invokeMethod(step, "start", Q_ARG(QVariant, QVariantMap({{"id", "views"}, {"title", "Views"}, {"steps", QVariantList{card}}}))));
+        QVariantMap card{{"title", "Here"}, {"text", "This view."}, {"page", page}, {text ? "tab" : "mainTab", text ? tab : tab_name}, {"target", target}};
+        if (!lesson.isEmpty()) {
+            QFile file(QStringLiteral(EDI_SOURCE_DIR "/app/tutorials/lessons/%1.json").arg(lesson));
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            card.clear();
+            const auto written = QJsonDocument::fromJson(file.readAll()).toVariant();
+            const std::function<void(const QVariant&)> look = [&](const QVariant& at) {
+                if (at.toMap().value("target") == target) card = at.toMap();
+                for (const QVariant& one : at.toMap()) look(one);
+                for (const QVariant& one : at.toList()) look(one);
+            };
+            look(written);
+            QVERIFY(!card.isEmpty());
+            // The tab the step before it opened, as the app places a lesson's steps.
+            card["mainTab"] = tab_name;
+        }
         const auto outline = [&] { return step->property("outlineBox").value<QQuickItem*>(); };
-        // The matrix and the plot of the points are drawn only where they have room, not in the smallest window.
-        for (const QSize size : {QSize(1440, 900), QSize(360, tab == "correlations" || tab == "measCalc" ? 900 : 640)}) {
+        // In the smallest window the matrix and the plot of the points have no room and are not drawn: their view is framed.
+        // The step is begun in the wide window, kept while the window shrinks, and begun again in the small one.
+        for (const auto& [size, begins] : {std::pair(QSize(1440, 900), true), std::pair(QSize(360, 640), false), std::pair(QSize(360, 640), true)}) {
             window->resize(size.expandedTo(window->minimumSize()));
+            if (begins && window->width() < 400) QTest::qWait(1000);
+            if (begins) QVERIFY(QMetaObject::invokeMethod(step, "start", Q_ARG(QVariant, QVariantMap({{"id", "views"}, {"title", "Views"}, {"steps", QVariantList{card}}}))));
             QTest::qWait(1500);
             const QByteArray where = QByteArray::number(window->width()) + "x" + QByteArray::number(window->height());
             QTRY_VERIFY2_WITH_TIMEOUT(outline() && outline()->isVisible() && outline()->opacity() == 1, where, 10000);
@@ -6176,7 +6202,8 @@ private slots:
             QVERIFY(view);
             QVERIFY(on_screen(tab_name));
             const QRectF main = rect_of(view), tabs = rect_of(on_screen(tab_name));
-            if (whole) {
+            // The difference has no room in the smallest window: its view has the frame.
+            if (whole || (target == "chart.view.residual" && window->width() < 400)) {
                 QCOMPARE(frame.left(), main.left());
                 QCOMPARE(frame.right(), main.right());
                 QCOMPARE(frame.bottom(), main.bottom());
@@ -6195,6 +6222,13 @@ private slots:
             QVariant problem;
             QVERIFY(QMetaObject::invokeMethod(step, "coverageProblem", Q_RETURN_ARG(QVariant, problem)));
             QVERIFY2(problem.toString().isEmpty(), qPrintable(where + ": " + problem.toString()));
+        }
+        if (tab == "measCalc" || tab == "correlations") {
+            // Another tab opened by hand: the frame does not stay around a view the step is not about.
+            press("mainArea.tab.pattern");
+            QTRY_VERIFY_WITH_TIMEOUT(!outline() || !outline()->isVisible() || outline()->opacity() == 0, 10000);
+            QTest::qWait(1000);
+            QVERIFY(!outline() || !outline()->isVisible() || outline()->opacity() == 0);
         }
         if (!report) return;
         // A chart in the report is a part of it, though it stands for its view on its own page.

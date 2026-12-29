@@ -43,7 +43,10 @@ same class kept coming back in lessons not yet looked at.
    at the bottom left (the owner, 2026-12-29): the view fills that area, so all four sides of the line lie just inside its edges
    and cover neither tabs, sidebar nor status bar. The item that stands for its whole view says so (`standsForView`) and
    the main view gives the area (`MainView.pane`). The Text tab and the report fill their pane the same way and are framed
-   as their own area; a figure inside the report is a part. A step on one part of a view keeps the frame around that part,
+   as their own area; a figure inside the report is a part. Such a step is shown once its area is, also in a window so low
+   that the plot in it has no room and is not drawn; a part (`partOfView`) less than half in sight gives its view the frame. In a
+   window narrower than the usual card a long text may take the window's width, so that it fits beside the view. A text
+   about one part (the difference, the ticks, a selector) points at that part. A step on one part of a view keeps the frame around that part,
    held by the same area. Where its line would cross the buttons at the bottom left it ends above them, or starts at their right
    where that would take more than a third of its height. One function gives the frame for every element (`TutorialPanel.frameAround`), and
    the arrow and the card's distance start from the frame. It follows rows and dialogs as they move during layout and
