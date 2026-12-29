@@ -1486,7 +1486,13 @@ private slots:
         const QList<QQuickItem*> titles = cells(table->property("headerItem").value<QQuickItem*>());
         QVERIFY(titles.size() == kinds.size());
         const double edge = ends(titles.at(column)).second;
-        double left = edge, before = 0;
+        // From the widest text of the column before, or its title, to the widest here, or the title.
+        const auto text_end = [&](QQuickItem* cell) {
+            const double padding = cell->property("fullRightPadding").isValid() ? cell->property("fullRightPadding").toDouble() : cell->property("rightPadding").toDouble();
+            const bool text = kinds.at(column - 1).toString() == QLatin1String("short");
+            return cell->mapToItem(table, QPointF(text ? cell->property("leftPadding").toDouble() + cell->property("contentWidth").toDouble() : cell->width() - padding, 0)).x();
+        };
+        double left = ends(titles.at(column)).first, before = text_end(titles.at(column - 1));
         int rows = 0, lists = 0;
         for (int row = 0; row < table->property("count").toInt(); ++row) {
             QQuickItem* item = nullptr;
@@ -1497,10 +1503,7 @@ private slots:
             const auto [start, end] = ends(all.at(column));
             QVERIFY2(std::abs(end - edge) <= 0.5, qPrintable(QString::fromStdString(std::format("row {}: {} under a title that ends at {}", row, end, edge))));
             left = std::min(left, start);
-            QQuickItem* neighbour = all.at(column - 1);
-            const double padding = neighbour->property("fullRightPadding").isValid() ? neighbour->property("fullRightPadding").toDouble() : neighbour->property("rightPadding").toDouble();
-            const bool text = kinds.at(column - 1).toString() == QLatin1String("short");
-            before = std::max(before, neighbour->mapToItem(table, QPointF(text ? neighbour->property("leftPadding").toDouble() + neighbour->property("contentWidth").toDouble() : neighbour->width() - padding, 0)).x());
+            before = std::max(before, text_end(all.at(column - 1)));
             for (QQuickItem* child : all.at(column)->childItems())
                 if (child->isVisible() && child->property("indicator").value<QQuickItem*>() != nullptr) {
                     ++lists;
@@ -1513,7 +1516,8 @@ private slots:
         QVERIFY(rows > 0);
         QCOMPARE(lists, chosen ? rows : 0);
         const double gap = left - before, due = window->property("em").toDouble() * 1.5;
-        QVERIFY2(std::abs(gap - due) <= 1.0, qPrintable(QString::fromStdString(std::format("{} px, due {}", gap, due))));
+        // Each of the two columns is rounded up to whole pixels.
+        QVERIFY2(gap >= due - 0.5 && gap <= due + 2.0, qPrintable(QString::fromStdString(std::format("{} px, due {}", gap, due))));
     }
     // A structure of 1200 atoms, of which the tables read their first, their last and those in view: a number in the middle
     // that needs more room gets it when it is scrolled to, and one typed there once the field is left.
