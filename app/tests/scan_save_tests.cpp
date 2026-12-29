@@ -1044,9 +1044,11 @@ private slots:
                 return input.open(QIODevice::ReadOnly) ? input.readAll() : QByteArray{};
             };
             QCOMPARE(bytes(target), before);
-            QCOMPARE(QDir(root.path()).entryList(QDir::AllEntries | QDir::Hidden |
-                                                   QDir::System | QDir::NoDotAndDotDot),
-                     QStringList{QStringLiteral("target.zip")});
+            if (!stopped)
+                QCOMPARE(QDir(root.path()).entryList(QDir::AllEntries | QDir::Hidden |
+                                                       QDir::System | QDir::NoDotAndDotDot),
+                         QStringList{QStringLiteral("target.zip")});
+            edi::load_project(target.toStdString());  // the original can still be opened after the stop
             QVERIFY(QFile::copy(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/series_two_theta.h5"), kept));
             const QByteArray alreadyKept = bytes(kept);
             QVERIFY_THROWS_EXCEPTION(std::exception, edi::detail::write_project_archive_over(fixture, target.toStdString(), project, *seen, kept.toStdString()));
@@ -1059,6 +1061,9 @@ private slots:
             QVERIFY(bytes(target) != before);
             QCOMPARE(bytes(kept), before);
             edi::load_project(target.toStdString());  // a whole archive
+            const QStringList remaining = QDir(root.path()).entryList(QDir::AllEntries | QDir::Hidden |
+                                                                       QDir::System | QDir::NoDotAndDotDot);
+            QCOMPARE(remaining, (QStringList{QStringLiteral("kept.zip"), QStringLiteral("target.zip")}));
         }
     }
 #endif

@@ -257,6 +257,8 @@ Fixtures.SaveAsReplaceActor {{
         const preserved = preservedFile(name, before, true);
         verify(Session.lastError.includes(preserved),
                "The refusal names the retained earlier archive");
+        verify(Session.lastError.includes("could not check whether the new"),
+               "The message explains that publication could not be verified");
         if ({exchanged}) {{
             Session.closeProject();
             verify(Session.openProject(location(name)),
