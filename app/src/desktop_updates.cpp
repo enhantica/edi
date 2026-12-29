@@ -269,14 +269,9 @@ QList<QUrl> stable_feed_urls() {
     }
     return result;
 }
-QString markdown_plain(QString text) {
-    text = text.toHtmlEscaped();
-    for (const QChar character : QStringLiteral("\\`*_[]!#")) text.replace(character, QStringLiteral("\\") + character);
-    return text;
-}
-// A title as Markdown: `code` between two backticks and the text of a <sub> or <sup> pair are tagged, which the dialog
-// draws (WhatsNewDialog.qml). Everything else is text, as a lone backtick or any other tag.
-QString markdown_title(const QString& title) {
+// A title as HTML, letter for letter: only `code` between two backticks and the text of a <sub> or <sup> pair have a tag,
+// which the dialog draws (WhatsNewDialog.qml).
+QString note_html(const QString& title) {
     static const QRegularExpression drawn(QStringLiteral("`([^`]+)`|<(sub|sup)>([^<>`]+)</\\2>"));
     QString text;
     qsizetype from = 0;
@@ -284,11 +279,11 @@ QString markdown_title(const QString& title) {
         const auto match = found.next();
         const bool code = match.hasCaptured(1);
         const QString tag = code ? QStringLiteral("code") : match.captured(2);
-        text += markdown_plain(title.mid(from, match.capturedStart() - from)) +
-                QStringLiteral("<%1>%2</%1>").arg(tag, markdown_plain(match.captured(code ? 1 : 3)));
+        text += title.mid(from, match.capturedStart() - from).toHtmlEscaped() +
+                QStringLiteral("<%1>%2</%1>").arg(tag, match.captured(code ? 1 : 3).toHtmlEscaped());
         from = match.capturedEnd();
     }
-    return text + markdown_plain(title.mid(from));
+    return text + title.mid(from).toHtmlEscaped();
 }
 // Whether this app shows a change: one that names its interfaces names this app. Older changes name none.
 bool shown_here(const QJsonObject& item) {
@@ -307,7 +302,7 @@ QString change_line(const QJsonObject& item, bool preview) {
     if (title.trimmed().isEmpty() || title.size() > 512 || title.contains('\n') || title.contains('\r') ||
         (!preview && number <= 0))
         return {};
-    return QStringLiteral("- ") + markdown_title(title) + QStringLiteral("\n");
+    return QStringLiteral("- ") + note_html(title) + QStringLiteral("\n");
 }
 // The changes of one release this app shows, under their section headings; empty when none is for this app. No value
 // when there are no changes at all or one is not valid.

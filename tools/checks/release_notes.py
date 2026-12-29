@@ -6,8 +6,10 @@ People read the notes in the app's update window: a line for each thing a user m
 each change of the code. So the file has
 
 - at most 60 lines, blank lines and headings included;
-- at most 160 characters in a note, its tags and interfaces comment not counted;
-- the sections Added, Changed and Fixed only, each once, and no note above the first.
+- at most 160 characters in a note, counted as the release plan does: without its pull request
+  link, tags and interfaces comment;
+- the sections Added, Changed and Fixed only, under the headings the plan knows, each once, and
+  no note above the first.
 
 An empty file is fine: a release leaves it so. The form of a note is tools/release/plan.py's.
 
@@ -18,15 +20,17 @@ It only reports; with --gate it fails.
 
 from __future__ import annotations
 
-import re
 import sys
 from pathlib import Path
 
-NOTES = Path(__file__).resolve().parents[2] / 'docs/release-notes/next.md'
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tools/release'))
+
+from note_sections import SECTION_HEADINGS, SECTION_NAMES  # noqa: E402
+from plan import NOTE_LIMIT, note_text  # noqa: E402
+
+NOTES = ROOT / 'docs/release-notes/next.md'
 MOST_LINES = 60
-MOST_CHARACTERS = 160
-SECTIONS = ('Added', 'Changed', 'Fixed')
-TAGS = re.compile(r'(?: `[a-z-]+`)+ <!-- interfaces: .*-->$')
 
 
 def problems(text: str) -> list[str]:
@@ -38,36 +42,38 @@ def problems(text: str) -> list[str]:
     seen: list[str] = []
     for number, line in enumerate(lines, 1):
         if line.startswith('#'):
-            section = line.lstrip('#').split()[-1:]
-            name = section[0] if section else ''
-            if name not in SECTIONS:
-                found.append(f'line {number}: section {name!r}, only {", ".join(SECTIONS)}')
+            name = SECTION_NAMES.get(line[3:]) if line.startswith('## ') else None
+            if name is None:
+                known = ', '.join(SECTION_HEADINGS.values())
+                found.append(f'line {number}: heading {line!r}, only {known}')
             elif name in seen:
                 found.append(f'line {number}: section {name} again')
-            seen.append(name)
+            seen.append(name or line)
         elif line.startswith('- '):
             if not seen:
                 found.append(f'line {number}: a note above the first section')
-            length = len(TAGS.sub('', line.rstrip())) - len('- ')
-            if length > MOST_CHARACTERS:
-                found.append(f'line {number}: {length} characters, at most {MOST_CHARACTERS}')
+            length = len(note_text(line))
+            if length > NOTE_LIMIT:
+                found.append(f'line {number}: {length} characters, at most {NOTE_LIMIT}')
     return found
 
 
 def self_test() -> None:
     """Each rule on a file that keeps it and on one that breaks it."""
-    tags = ' `desktop` `web` <!-- interfaces: desktop,web -->'
+    link = ' ([#7](https://github.com/enhantica/edi/pull/7))'
+    tags = f'{link} `desktop` `web` <!-- interfaces: desktop,web -->'
     good = '\n\n'.join(
-        f'## {icon} {name}\n\n- {"a" * MOST_CHARACTERS}{tags}'
-        for icon, name in zip('🌱🔄🐞', SECTIONS, strict=True)
+        f'## {heading}\n\n- {"a" * NOTE_LIMIT}{tags}' for heading in SECTION_HEADINGS.values()
     )
+    known = 'only ' + ', '.join(SECTION_HEADINGS.values())
     cases = {
         '': [],
         good: [],
         good + '\n' * 50: [],
         good + '\n' * 51: ['61 lines, at most 60'],
         good.replace('- a', '- aa', 1): ['line 3: 161 characters, at most 160'],
-        good + '\n## ⚠️ Known limits': ["line 12: section 'limits', only Added, Changed, Fixed"],
+        good + '\n## Not Fixed': [f"line 12: heading '## Not Fixed', {known}"],
+        good + '\n### Fixed': [f"line 12: heading '### Fixed', {known}"],
         good + '\n## Fixed': ['line 12: section Fixed again'],
         '- a': ['line 1: a note above the first section'],
     }

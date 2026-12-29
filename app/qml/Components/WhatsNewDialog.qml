@@ -73,6 +73,15 @@ AppDialog {
         return Array.from(all).filter(day => day.text !== "" || !day.version);
     }
 
+    // A release's notes, "- " and a title in HTML on each line (release_changes), as a list. They never pass through a
+    // Markdown reader, which would turn an address into a link and more of the text into formatting.
+    function notesList(lines) {
+        const code = `<span style="font-family:'${EaStyle.Fonts.monoFontFamily}'">`;
+        const gap = Math.round(EaStyle.Sizes.fontPixelSize * 0.45);
+        const items = lines.split("\n").map((line, i) => `<li style="white-space:pre-wrap;margin-top:${i > 0 ? gap : 0}px">${line.slice(2)}</li>`);
+        return `<ul>${items.join("")}</ul>`.replace(/<code>/g, code).replace(/<\/code>/g, "</span>");
+    }
+
     // Keeps the newest date as seen, written to the settings file at once.
     function markSeen(date) {
         if (releaseHistory) {
@@ -247,8 +256,8 @@ AppDialog {
                             }
 
                             NotesText {
-                                // The text's own tags are escaped: this one marks what stood between backticks.
-                                text: section.modelData.notes.replace(/<code>/g, `<span style="font-family:'${EaStyle.Fonts.monoFontFamily}'">`).replace(/<\/code>/g, "</span>")
+                                textFormat: day.modelData.version ? Text.RichText : Text.MarkdownText
+                                text: day.modelData.version ? dialog.notesList(section.modelData.notes) : section.modelData.notes
                             }
                         }
                     }

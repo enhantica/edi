@@ -113,7 +113,7 @@ private slots:
         QCOMPARE(values[1].toMap()["version"].toString(), "2026.11.9");
         QVERIFY(values[0].toMap()["text"].toString().startsWith(QStringLiteral("## 🐞 Fixed\n\n")));
         QVERIFY(!values[0].toMap()["text"].toString().contains("<image>"));
-        QVERIFY(values[0].toMap()["text"].toString().contains("\\[link\\]"));
+        QVERIFY(values[0].toMap()["text"].toString().contains("- &lt;image&gt; [link](url)"));
     }
     void changesListedBySection() {
         // The sections come as Added, Changed, Fixed; one without changes has no heading. 512 characters fit a title.
@@ -146,6 +146,10 @@ private slots:
                                  change("Shows b<sub>c</sub> and 10<sup>-3</sup>", {"desktop"}),
                                  change("One ` alone, <sub>open and <script>alert(1)</script>", all),
                                  change("`project.export` in Python", {"python", "cli-python", "cli-standalone"}),
+                                 change("See https://edi.example/a_b and www.edi.example, or write to help@edi.example", all),
+                                 change("~~Never~~ *more* __than__ [this](https://edi.example)", all),
+                                 change("- 1. Two  spaces &amp; an entity", all),
+                                 change("1. # First", all),
                                  change("A browser tab", {"web"})}},
             {"Changed", QJsonArray{change("Only for scripts", {"python"})}},
             {"Fixed", QJsonArray{QJsonObject{{"title", "An older note"}, {"pull_request", 1}}}}};
@@ -158,13 +162,17 @@ private slots:
         QCOMPARE(values.size(), 2);
         QCOMPARE(values[0].toMap()["text"].toString(),
                  QStringLiteral("## ➕ Added\n\n"
-                                "- Opens MAUD (<code>.par</code>) and <code>a\\_b&lt;c&gt;</code> files\n"
+                                "- Opens MAUD (<code>.par</code>) and <code>a_b&lt;c&gt;</code> files\n"
                                 "- Shows b<sub>c</sub> and 10<sup>-3</sup>\n"
-                                "- One \\` alone, &lt;sub&gt;open and &lt;script&gt;alert(1)&lt;/script&gt;\n\n"
+                                "- One ` alone, &lt;sub&gt;open and &lt;script&gt;alert(1)&lt;/script&gt;\n"
+                                "- See https://edi.example/a_b and www.edi.example, or write to help@edi.example\n"
+                                "- ~~Never~~ *more* __than__ [this](https://edi.example)\n"
+                                "- - 1. Two  spaces &amp;amp; an entity\n"
+                                "- 1. # First\n\n"
                                 "## 🐞 Fixed\n\n- An older note"));
         QCOMPARE(values[1].toMap()["text"].toString(), QString());
 
-        // As drawn: no tag and no backtick of a pair is left, and code has the app's code font.
+        // As drawn: every letter of the rest, no link, code in the app's code font and the indices really lowered and raised.
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
         QQmlComponent component(&engine);
@@ -191,23 +199,40 @@ private slots:
         auto* notes = dialog->findChild<QQuickItem*>("whatsNew.notes");
         QVERIFY(notes);
         QStringList drawn;
-        QString code;
+        QString code, lowered, raised;
         QList<QQuickItem*> items{notes};
         while (!items.isEmpty()) {
-            const QQuickItem* const item = items.takeFirst();
+            QQuickItem* const item = items.takeFirst();
             items << item->childItems();
-            if (!item->inherits("QQuickText") || !item->property("text").toString().startsWith("- ")) continue;
+            if (!item->inherits("QQuickText") || !item->property("text").toString().startsWith("<ul>")) continue;
+            QCOMPARE(item->property("textFormat").toInt(), int(Qt::RichText));
+            for (qreal y = 1; y < item->height(); y += 4)
+                for (qreal x = 1; x < item->width(); x += 4) {
+                    QString link;
+                    QVERIFY(QMetaObject::invokeMethod(item, "linkAt", Q_RETURN_ARG(QString, link), Q_ARG(qreal, x), Q_ARG(qreal, y)));
+                    QCOMPARE(link, QString());
+                }
             QTextDocument document;
-            document.setMarkdown(item->property("text").toString());
+            document.setHtml(item->property("text").toString());
             drawn << document.toPlainText().split('\n');
             for (auto block = document.begin(); block.isValid(); block = block.next())
-                for (auto part = block.begin(); !part.atEnd(); ++part)
-                    if (part.fragment().charFormat().fontFamilies().toStringList().contains(window->property("codeFont").toString()))
+                for (auto part = block.begin(); !part.atEnd(); ++part) {
+                    const auto format = part.fragment().charFormat();
+                    QVERIFY(!format.isAnchor());
+                    if (format.fontFamilies().toStringList().contains(window->property("codeFont").toString()))
                         code += part.fragment().text() + ' ';
+                    if (format.verticalAlignment() == QTextCharFormat::AlignSubScript) lowered += part.fragment().text() + ' ';
+                    if (format.verticalAlignment() == QTextCharFormat::AlignSuperScript) raised += part.fragment().text() + ' ';
+                }
         }
         QCOMPARE(drawn, (QStringList{"Opens MAUD (.par) and a_b<c> files", "Shows bc and 10-3",
-                                     "One ` alone, <sub>open and <script>alert(1)</script>", "An older note"}));
+                                     "One ` alone, <sub>open and <script>alert(1)</script>",
+                                     "See https://edi.example/a_b and www.edi.example, or write to help@edi.example",
+                                     "~~Never~~ *more* __than__ [this](https://edi.example)",
+                                     "- 1. Two  spaces &amp; an entity", "1. # First", "An older note"}));
         QCOMPARE(code, QStringLiteral(".par a_b<c> "));
+        QCOMPARE(lowered, QStringLiteral("c "));
+        QCOMPARE(raised, QStringLiteral("-3 "));
     }
     void malformedHistory_data() {
         QTest::addColumn<QByteArray>("content");
@@ -263,6 +288,20 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!updates.checking(), 3000);
         QVERIFY(updates.available());
         QCOMPARE(updates.availableVersion(), "2026.11.1");
+    }
+    void updateWithoutANoteForThisAppIsOffered() {
+        auto scripts = release("27.1");
+        scripts["notes"] = QJsonObject{
+            {"Added", QJsonArray{QJsonObject{{"title", "Only for scripts"}, {"pull_request", 1}, {"interfaces", QJsonArray{"python"}}}}},
+            {"Changed", QJsonArray{}}, {"Fixed", QJsonArray{}}};
+        FeedServer feed(history({release("26.20"), scripts}));
+        edi_app::DesktopUpdates updates("26.20", QCoreApplication::applicationFilePath(), {feed.url()}, false);
+        updates.checkNow();
+        QTRY_VERIFY_WITH_TIMEOUT(!updates.checking(), 3000);
+        QVERIFY(updates.available());
+        QCOMPARE(updates.availableVersion(), "27.1");
+        QCOMPARE(updates.availableChanges().size(), 1);
+        QCOMPARE(updates.availableChanges().constFirst().text, QString());
     }
     void upToDateStatusIncludesInstalledVersion() {
         FeedServer feed(history({release("2026.11.0")}));

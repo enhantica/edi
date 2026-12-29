@@ -430,6 +430,12 @@ NOTE_LIMIT = 160
 PULL_LINK = re.compile(r' \(\[#[0-9]+\]\(https://github\.com/[\w.-]+/[\w.-]+/pull/[0-9]+\)\)')
 
 
+def note_text(line: str) -> str:
+    """The part of a note's line that counts towards its length."""
+    title = re.sub(r'(?: `[a-z-]+`)+ <!-- interfaces: [a-z,-]+ -->$', '', line[2:])
+    return PULL_LINK.sub('', title).rstrip()
+
+
 def body_problems(body: str) -> list[str]:
     """Why a release body cannot be published: a note repeated or too long.
 
@@ -442,8 +448,7 @@ def body_problems(body: str) -> list[str]:
         if line in seen:
             problems.append(f'repeated note: {line}')
         seen.add(line)
-        title = re.sub(r'(?: `[a-z-]+`)+ <!-- interfaces: [a-z,-]+ -->$', '', line[2:])
-        title = PULL_LINK.sub('', title).rstrip()
+        title = note_text(line)
         if len(title) > NOTE_LIMIT:
             problems.append(f'note longer than {NOTE_LIMIT} characters: {title}')
     return problems
