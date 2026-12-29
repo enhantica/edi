@@ -352682,6 +352682,14 @@ UNMEASURED:awaiting-ci	tests/test_calc_and_fit_records.py::test_the_start_of_a_f
 0.030	tests/test_calibration_writes.py::test_sharing_a_value_another_experiment_refuses_is_refused
 0.090	tests/test_calibration_writes.py::test_sharing_a_zero_first_wavelength_changes_nothing
 UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_a_dry_run_reports_the_fit_and_changes_no_file
+UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_a_kept_run_says_which_correlations_it_left_out[native]
+UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_a_kept_run_says_which_correlations_it_left_out[python]
+UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_a_save_says_when_it_leaves_out_the_correlations[mesur\xe9 0.xy-False-native]
+UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_a_save_says_when_it_leaves_out_the_correlations[mesur\xe9 0.xy-False-python]
+UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_a_save_says_when_it_leaves_out_the_correlations[mesur\xe9 0.xy-True-native]
+UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_a_save_says_when_it_leaves_out_the_correlations[mesur\xe9 0.xy-True-python]
+UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_a_save_says_when_it_leaves_out_the_correlations[p0.xy-False-native]
+UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_a_save_says_when_it_leaves_out_the_correlations[p0.xy-False-python]
 UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_a_scan_fails_only_when_none_of_its_files_was_fitted[0-native]
 UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_a_scan_fails_only_when_none_of_its_files_was_fitted[0-python]
 UNMEASURED:awaiting-candidate-run	tests/test_cli_fit_output.py::test_a_scan_fails_only_when_none_of_its_files_was_fitted[1-native]
