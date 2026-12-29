@@ -352752,6 +352752,7 @@ UNMEASURED:awaiting-candidate-run	tests/test_collection_index_reader.py::test_re
 UNMEASURED:not-completed-in-this-run	tests/test_crystallite_shape_tau_saved_free.py::test_a_freed_size_tau_stays_free_after_a_reopen[cylinder]
 UNMEASURED:not-completed-in-this-run	tests/test_crystallite_shape_tau_saved_free.py::test_a_freed_size_tau_stays_free_after_a_reopen[ellipsoid]
 UNMEASURED:not-completed-in-this-run	tests/test_crystallite_shape_tau_saved_free.py::test_a_freed_size_tau_stays_free_after_a_reopen[prism]
+UNMEASURED:awaiting-candidate-run	tests/test_danmax_start_dataset.py::test_a_start_dataset_is_one_of_the_scans_own_points
 UNMEASURED:awaiting-candidate-run	tests/test_estimate_width_in_other_locale.py::test_a_decimal_width_of_the_background_estimate_is_read
 0.020	tests/test_experiment_cif_blocks.py::test_the_blocks_around_the_measurement_are_passed_over
 UNMEASURED:not-measured-in-this-join	tests/test_experiment_edit_surface.py::test_a_new_experiment_saves_with_a_loaded_instrument
