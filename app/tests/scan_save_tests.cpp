@@ -6896,6 +6896,11 @@ private slots:
             there = true;
             while (!edi::scan_waits_ended()) QThread::msleep(1);
         };
+        // However the test ends, the copying thread is gone before what it uses here.
+        const auto drained = qScopeGuard([] {
+            edi_app::ScanDownloader::settle();
+            edi::set_scan_copy_hook({});
+        });
         edi::set_scan_copy_hook([&, blocks = 0]() mutable {
             if (held.isEmpty()) return;
             QDirIterator files(cache.path(), {held}, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
@@ -6922,7 +6927,7 @@ private slots:
         if (!qEnvironmentVariableIsSet("EDI_TEST_OWN_PROCESS")) {
             const QTemporaryDir cache;
             QVERIFY(QDir(cache.path()).mkpath("views"));
-            const auto lock = held_lock(cache.filePath("views/" + QString::fromStdString(link.digest) + ".lock").toStdString());
+            const auto lock = held_lock(QFileInfo(cache.filePath("views/" + QString::fromStdString(link.digest) + ".lock")).filesystemFilePath());
             QVERIFY(lock != nullptr);
             qputenv("EDI_TEST_CACHE", cache.path().toUtf8());
             const std::optional<QString> wrong = inItsOwnProcess();
@@ -6932,6 +6937,10 @@ private slots:
         }
         edi::online::set_cache_root(qEnvironmentVariable("EDI_TEST_CACHE").toStdString());
         std::atomic<bool> begun{false}, refused{false};
+        const auto drained = qScopeGuard([] {
+            edi_app::stop_worker_reads();
+            QThreadPool::globalInstance()->waitForDone();
+        });
         QThreadPool::globalInstance()->start([&] {  // as a scan is prepared
             begun = true;
             try {

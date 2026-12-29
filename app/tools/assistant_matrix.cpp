@@ -58,6 +58,7 @@
 #include "neutral_formats.hpp"
 #include "project_view_model.hpp"
 #include "row_table_model.hpp"
+#include "online_fetch.hpp"
 #include "run_log.hpp"
 #include "scan_downloader.hpp"
 #include "session.hpp"
@@ -467,6 +468,7 @@ int run(int argc, char** argv) {
     auto* matrix = new MatrixRun(*window);
     QTimer::singleShot(1000, matrix, [matrix] { matrix->start(); });
     const int code = QGuiApplication::exec();
+    stop_worker_reads();  // before the wait, as in the app
     QThreadPool::globalInstance()->clear();
     QThreadPool::globalInstance()->waitForDone();
     return code;

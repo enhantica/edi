@@ -41,6 +41,7 @@
 #include "engine_setup.hpp"
 #include "project_folder_lock.hpp"
 #include "project_view_model.hpp"
+#include "online_fetch.hpp"
 #include "run_log.hpp"
 #include "scan_downloader.hpp"
 #include "neutral_formats.hpp"
@@ -394,6 +395,7 @@ int run(int argc, char** argv) {
     auto* demo = new AssistantDemo(*window);
     QTimer::singleShot(1000, demo, [demo] { demo->start(); });
     const int code = QGuiApplication::exec();
+    stop_worker_reads();  // before the wait, as in the app
     QThreadPool::globalInstance()->clear();
     QThreadPool::globalInstance()->waitForDone();
     return code;
