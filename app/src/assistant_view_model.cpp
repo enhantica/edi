@@ -12496,6 +12496,7 @@ struct AssistantViewModel::State {
             if (!receiver || receiver->state_.get() != this || visible_sequence != run) return;
             if (!native_call || native_call->record != run->record) {
                 // The call retired between steps: the open sequence goes with it, and so do its writes.
+                visible_sequence_tell_open(run);
                 if (run->fit) run->fit->abandonStagedSequence();
                 visible_sequence.reset();
                 // Once the project takes edits again, as every other ending's cleanup.
@@ -12533,6 +12534,7 @@ struct AssistantViewModel::State {
             run->stays = run->phase == VisibleSequence::Phase::Undo && visible_sequence_may_stay(run);
             const bool rejected = run->fit && run->fit->stagedRejected();
             run->phase = VisibleSequence::Phase::Final;
+            visible_sequence_tell_open(run);
             if (run->fit && !run->stays) run->fit->abandonStagedSequence();
             if (visible_sequence == run) visible_sequence.reset();
             if (native_fit == run->fit) native_fit.clear();  // its last step may have failed to start
@@ -12763,6 +12765,10 @@ struct AssistantViewModel::State {
         run->target.reset();
         run->waits = 0;
         visible_sequence_later(run, [this, run] { visible_sequence_next(run); });
+    }
+    // A group given up between two of its fits while its project stays open: those that were shown have their steps too.
+    void visible_sequence_tell_open(const std::shared_ptr<VisibleSequence>& run) {
+        if (const auto row = run->fit && run->project == project ? run->fit->stagedOpenRow() : std::nullopt) visible_sequence_tell(run, *row);
     }
     // One chat step per played stage and closing fit, as the user saw it run.
     void visible_sequence_tell(const std::shared_ptr<VisibleSequence>& run, const edi::FitSequenceStageOutcome& outcome) {

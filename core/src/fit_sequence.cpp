@@ -4264,11 +4264,9 @@ Part<std::string> FitSequenceRun::State::fit_scales(Project& scales, FitSequence
     if (options.shown) silent.on_iteration = callbacks->on_iteration;
     ++run_fits;
     std::string failure;
-    double wss = std::numeric_limits<double>::quiet_NaN();
     try {
         const auto fitted = fit_once(scales, silent, mode, kPhaseIterations);
         const auto& result = fitted.result;
-        wss = fitted.wss;
         count_iterations(result);
         // The question is a part of its group. The scales before a second attempt are not: that has a limit of its own.
         if (reason == "phase_scales") note_fit(result, mode, "first", row);
@@ -4276,7 +4274,11 @@ Part<std::string> FitSequenceRun::State::fit_scales(Project& scales, FitSequence
                                  .stopping_rule = result.stopping_rule});
         if (result.status == FitStatus::CANCELLED || cancelled()) failure = "cancelled";
         else if (result.status == FitStatus::ERROR) failure = "engine_refusal";
-        else if (!std::isfinite(wss)) failure = "non_finite_objective";
+        else if (!std::isfinite(fitted.wss)) failure = "non_finite_objective";
+        if (!failure.empty()) {  // its numbers are of no use, and none is shown
+            row.fits.back().chi_square = std::numeric_limits<double>::quiet_NaN();
+            row.fits.back().rwp.reset();
+        }
     } catch (const std::exception& error) {
         failure = std::string("engine_refusal: ") + error.what();
         row.fits.push_back({.kind = "first"});
@@ -4284,7 +4286,7 @@ Part<std::string> FitSequenceRun::State::fit_scales(Project& scales, FitSequence
     if (!failure.empty()) row.fits.back().kind = "scales";
     row.fits.back().reason = failure.empty() ? std::move(reason) : failure;
     if (options.shown) {
-        trial = std::isfinite(wss) ? std::make_shared<const Project>(scales) : nullptr;
+        trial = failure.empty() ? std::make_shared<const Project>(scales) : nullptr;
         trial_kept = false;
     }
     co_return std::move(failure);
@@ -6139,6 +6141,17 @@ std::optional<FitSequenceInputs> FitSequenceRun::next_inputs() const {
     return inputs;
 }
 
+std::optional<FitSequenceStageOutcome> FitSequenceRun::open_row() const {
+    if (!state_->waiting || !state_->under_way || state_->under_way->fits.empty()) return std::nullopt;
+    auto row = *state_->under_way;
+    const auto& last = row.fits.back();
+    row.status = "rejected";
+    row.reason = last.reason;
+    row.chi_square_after = last.chi_square;
+    row.rwp = last.rwp;
+    return row;
+}
+
 std::string FitSequenceRun::next_name() const { return state_->waiting ? state_->waiting->name : std::string(); }
 
 std::shared_ptr<const Project> FitSequenceRun::trial() const { return state_->trial; }
@@ -6148,7 +6161,7 @@ bool FitSequenceRun::intermediate() const {
            state_->continues;
 }
 
-std::shared_ptr<const Project> FitSequenceRun::returns() const { return state_->waiting ? state_->returns : nullptr; }
+std::shared_ptr<const Project> FitSequenceRun::returns() const { return state_->waiting ? state_->returns : state_->scales_from; }
 
 bool FitSequenceRun::rejected() const { return !state_->trial_kept && !intermediate(); }
 

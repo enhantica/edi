@@ -330,6 +330,7 @@ class FitViewModel : public QObject {
     bool stagedSequenceCancelled() const noexcept { return job_ && job_->sequence_cancelled(); }
     // What its next fit starts from: the boxes, relations and values to show before the press.
     std::optional<edi::FitSequenceInputs> stagedInputs() const { return job_ ? job_->sequence_inputs() : std::nullopt; }
+    std::optional<edi::FitSequenceStageOutcome> stagedOpenRow() const { return job_ ? job_->sequence_open_row() : std::nullopt; }
     const edi::Project* stagedAccepted() const { return job_ ? job_->sequence_accepted() : nullptr; }
     const std::set<std::string>* stagedFree() const { return job_ ? job_->sequence_free() : nullptr; }
     // Asked before a staged fit's result, or the sequence's, is taken: while true it is kept and asked for again.
