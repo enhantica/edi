@@ -357,8 +357,10 @@ struct JudgedWidths {
     WorkStamps stamps;  ///< of the project that took the fit
 };
 /// The widths of a fitted copy judged by the fit's own list, on the thread that fitted it: its stamps are the caller's to
-/// set. None where its pattern is not calculated or the check fails.
-std::shared_ptr<JudgedWidths> judge_fitted_widths(Project& fitted) noexcept;
+/// set. None where its pattern is not calculated, the check fails or `stopped`, asked within the check, says so.
+/// `checking` is told when the widths begin to be evaluated.
+std::shared_ptr<JudgedWidths> judge_fitted_widths(Project& fitted, const CancelCallback& stopped = {},
+                                                  const std::function<void()>& checking = {}) noexcept;
 /// `fit_width_check`, answered by `known` where that was found for the same parameters and nothing the check reads has
 /// changed since, else judged now.
 std::vector<std::string> fit_width_check(Project& fitted, const std::set<std::string>& varied, const JudgedWidths* known);

@@ -63,9 +63,13 @@ a value outside its documented range.
    very case this check is for: they are then placed by a copy of the project with plain widths, and the fitted widths
    are judged at them. After a fit the widths are judged at every measured point of the fitted range too, as a term can
    take them below 0 where the phase has no reflection; a stage is judged at its reflections alone.
-   A single, joint or staged fit judges its widths once, before it hands its result over and off the GUI thread
-   (`edi::judge_fitted_widths`). The marks and the notes take that finding while the parameters it was asked about and
-   everything the calculation reads are the same, and judge again when they are not (ADR-0102).
+   A single, joint or staged fit judges its widths before it hands its result over and off the GUI thread
+   (`edi::judge_fitted_widths`). The marks and the notes take that finding while they ask about the same varied
+   parameters and everything the calculation reads is the same (ADR-0102). They judge for themselves, on the GUI thread,
+   when either differs, when a pattern was not available to the fit, after a refused fit, and when a Stop ended the
+   judging. A Stop pressed meanwhile ends a single or joint fit as one between iterations does: with its partial
+   result, the values it had reached (ADR-0020), or with nothing written back where one of several experiments was
+   fitted alone (ADR-0081).
    A fit the calculation refuses gave no result, so the marks stay those of the result still shown. Where a width is
    why, Messages names it, judged by what that fit was varying, taken as it was admitted; the line goes with the next
    fit or change of the values or the data.

@@ -291,6 +291,10 @@ class FitJob {
     // cancel or the fit's end drops what waits. Null (the default), and the single-thread build, calculate each frame
     // on the fit's thread between iterations. Set it while no fit runs.
     void preview_on(work::Worker* worker);
+    // Test instrumentation, on the worker of a single, joint or staged fit: `hold` is told the fit's token once the
+    // fitting is over and before the widths are judged, `checking` each time that judging begins. None by default; set
+    // it while no fit runs.
+    void set_width_check_seam(std::function<void(const work::CancelToken&)> hold, std::function<void()> checking);
     // Whether a running scan draws each file it fits (Follow).
     void follow(bool on);
     // Whether a followed scan draws every file ("every pattern", edi ADR-0029): each file's pattern waits, once the

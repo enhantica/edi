@@ -6,6 +6,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <exception>
+#include <limits>
 #include <map>
 #include <mutex>
 #include <random>
@@ -22,6 +23,7 @@
 #include "edi/calculation.hpp"
 #include "edi/categories.hpp"
 #include "edi/edit.hpp"
+#include "edi/fittability.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/scan.hpp"
@@ -491,6 +493,42 @@ struct FitJob::State {
             self->hooks.finished(*self->completed);
         }
     }
+    // Set by the owner while no fit runs, called on the worker (set_width_check_seam).
+    std::function<void(const work::CancelToken&)> hold_width_check;
+    std::function<void()> checking_widths;
+    // Worker thread: the fitted copy's widths, unless a Stop ends their judging.
+    static void judge_widths(const std::shared_ptr<State>& self, const work::CancelToken& token, Outcome& outcome,
+                             Project& fitted) {
+        if (self->hold_width_check) self->hold_width_check(token);
+        outcome.widths = judge_fitted_widths(fitted, [&token] { return token.cancelled(); }, self->checking_widths);
+    }
+    // Owner thread: a Stop pressed after the last iteration of a single or joint fit and before its result is taken over.
+    // The fit ends as one stopped between iterations does: with the values it reached, as a stopped fit's partial result
+    // (ADR-0020), and the results files of the fit before. One of several experiments fitted alone writes nothing back
+    // when it is stopped (ADR-0081).
+    static void finish_unless_stopped(const std::shared_ptr<State>& self, const work::CancelToken& token, Outcome& outcome) {
+        if (self->stopped_here(token) && outcome.result && outcome.fitted && outcome.result->status != FitStatus::ERROR &&
+            outcome.result->status != FitStatus::CANCELLED) {
+            FitResultBase& result = *outcome.result;
+            result.status = FitStatus::CANCELLED;
+            result.converged = false;
+            result.stopping_rule = "cancelled";
+            result.stopping_value = std::numeric_limits<double>::quiet_NaN();
+            result.warnings.clear();
+            outcome.write_record = {};
+            if (single_fit_index(self->live)) {
+                const auto unfitted = std::make_shared<WorkSnapshot>(snapshot_for_work(self->live));
+                outcome.fitted = std::shared_ptr<Project>(unfitted, &unfitted->project);
+                outcome.widths.reset();  // judged on values the project does not take
+            } else {
+                FitOutcome ended = result;
+                if (outcome.fitted->experiments.size() == 1) ended.where = outcome.fitted->fitted_dataset;
+                record_outcome(outcome.fitted->fit_result, ended);
+                outcome.fitted->link()->fit_record = self->live.link()->fit_record;
+            }
+        }
+        finish(self, outcome);
+    }
     // Owner thread: a Stop that reached the owner before a sequence's delivery wins, even when the sequence had
     // ended and its last pattern was being calculated: nothing it fitted is adopted.
     static void finish_sequence_unless_stopped(const std::shared_ptr<State>& self, const work::CancelToken& token,
@@ -772,7 +810,7 @@ bool FitJob::start(const Project* scan_template, bool save_patterns) {
                     send_iterate(std::move(*held_iterate));
                 }
                 outcome->fitted = std::shared_ptr<Project>(snapshot, &snapshot->project);
-                if (whole && !outcome->scan && !token.cancelled()) outcome->widths = judge_fitted_widths(snapshot->project);
+                if (whole && !outcome->scan) State::judge_widths(self, token, *outcome, snapshot->project);
                 outcome->write_record = record_later.take();
             } catch (const std::exception& refusal) {
                 outcome->refusal = refusal.what();
@@ -782,6 +820,7 @@ bool FitJob::start(const Project* scan_template, bool save_patterns) {
             self->end_work();
             if (fit_work) self->solver_clock.finish(std::chrono::steady_clock::now());
             if (outcome->scan) outcome->used_starts = starts_used(snapshot->project, starts_before);
+            if (whole && !outcome->scan) return [self, outcome, token] { State::finish_unless_stopped(self, token, *outcome); };
             return [self, outcome] { State::finish(self, *outcome); };
         });
     return true;
@@ -901,7 +940,7 @@ bool FitJob::start_sequence(FitSequenceOptions options, std::function<void(const
                 // experiment outside the fit keeps its background.
                 if (!outcome->sequence->project_restored && !token.cancelled()) {
                     snapshot->project.calculate(DueEstimates::Defer);
-                    outcome->widths = judge_fitted_widths(snapshot->project);
+                    State::judge_widths(self, token, *outcome, snapshot->project);
                 }
                 outcome->fitted = std::shared_ptr<Project>(snapshot, &snapshot->project);
                 outcome->write_record = record_later.take();
@@ -1058,7 +1097,7 @@ bool FitJob::finish_sequence(std::function<void(const FitSequenceStageOutcome&)>
                 // experiment outside the fit keeps its background.
                 if (!outcome->sequence->project_restored && !token.cancelled()) {
                     snapshot->project.calculate(DueEstimates::Defer);
-                    outcome->widths = judge_fitted_widths(snapshot->project);
+                    State::judge_widths(self, token, *outcome, snapshot->project);
                 }
                 outcome->fitted = std::shared_ptr<Project>(snapshot, &snapshot->project);
             } catch (const std::exception& error) {
@@ -1514,6 +1553,11 @@ void FitJob::frame_shown() {
     }
     state_->shown.notify_all();
     State::request_preview(state_);
+}
+
+void FitJob::set_width_check_seam(std::function<void(const work::CancelToken&)> hold, std::function<void()> checking) {
+    state_->hold_width_check = std::move(hold);
+    state_->checking_widths = std::move(checking);
 }
 
 void FitJob::follow(bool on) { state_->following.store(on, std::memory_order_release); }
