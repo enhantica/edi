@@ -20127,24 +20127,6 @@ error = "AssertionError tests/system/py/test_feedback_redesign.py:36"
 issue = "508"
 
 [[test]]
-nodeid = "tests/system/py/test_fittability_app.py::test_analysis_inputs_and_free_controls[test_readonly_descriptors:cutoff]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_fittability_app.py:50"
-issue = "508"
-
-[[test]]
-nodeid = "tests/system/py/test_fittability_app.py::test_analysis_inputs_and_free_controls[test_reasons:constraint]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_fittability_app.py:50"
-issue = "508"
-
-[[test]]
 nodeid = "tests/system/py/test_onboarding_link_routes.py::test_onboarding_links_stay_in_app_or_use_http[about_feedback_stays_in_app]"
 platforms = ["Linux"]
 owner = "slot D"
