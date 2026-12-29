@@ -571,6 +571,22 @@ std::string file_sha256(const std::string& path) {
     return hash.hex();
 }
 
+std::string file_number([[maybe_unused]] const std::string& path) {
+#if defined(_WIN32)
+    const HANDLE file = CreateFileW(fs::path(path).wstring().c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                    nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return {};
+    BY_HANDLE_FILE_INFORMATION known{};
+    const bool read = GetFileInformationByHandle(file, &known) != 0;
+    CloseHandle(file);
+    if (!read) return {};
+    return ' ' + std::to_string(known.dwVolumeSerialNumber) + ':' + std::to_string(known.nFileIndexHigh) + ':' +
+           std::to_string(known.nFileIndexLow);
+#else
+    return {};
+#endif
+}
+
 std::string block_table_text(const BlockTable& table) {
     std::string text = "edi-blocks/1\n" + std::to_string(table.bytes) + ' ' + lower(table.digest) + ' ' +
                        std::to_string(table.block) + '\n';

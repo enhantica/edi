@@ -6382,11 +6382,13 @@ struct SeriesFile {
 };
 
 // Whether the file at `path` has the SHA-256 `digest`. A file whose state has not moved since it was read is not read
-// again; on Windows that state can be a replaced file's too, so a listing reads the file `anew` and its points do not.
+// again. On Windows that state has the file's number but no change time, so a file written over with its size and time
+// kept has it too: a listing reads the file `anew` there, and its points do not.
 bool file_has_digest(const std::string& path, const std::string& digest, bool anew) {
     static std::mutex lock;
     static std::map<std::string, std::pair<std::string, std::string>> known;  // by file: its state and its SHA-256
-    const std::string state = checked_file_state(path);
+    const auto state_now = [&path] { return checked_file_state(path) + online::file_number(path); };
+    const std::string state = state_now();
     if (state.empty() || digest.empty()) return false;
 #ifndef _WIN32
     anew = false;
@@ -6397,7 +6399,7 @@ bool file_has_digest(const std::string& path, const std::string& digest, bool an
         if (found != known.end() && found->second.first == state) return found->second.second == ascii_lower(digest);
     }
     const std::string actual = online::file_sha256(path);
-    if (checked_file_state(path) != state) return false;
+    if (state_now() != state) return false;
     const std::lock_guard held(lock);
     known[path] = {state, actual};
     return actual == ascii_lower(digest);
@@ -10154,12 +10156,16 @@ void set_scan_template_file(Project& project, const std::string& file) {
     // The data are read where the driver reads them (the scan data root of a project whose outputs go
     // elsewhere), and the template then holds measured data: no longer a range or a grid.
     const BraggPdExperiment* series = hdf5_series_experiment(project);
-    const std::string directory =
-        series != nullptr
-            ? series_file(project).path
-            : crysta::resolve_sequential_scan_dir(
-                  project.scan_data_root.empty() ? project.path : project.scan_data_root,
-                  scan_runtime_config(project).data_dir);
+    std::string directory;
+    if (series != nullptr) {
+        const SeriesFile source = series_file(project);
+        (void)nexus::point_index(source.layout, file);  // refuses a name that is not a point of the project's series
+        directory = source.path;
+    } else {
+        directory = crysta::resolve_sequential_scan_dir(
+            project.scan_data_root.empty() ? project.path : project.scan_data_root,
+            scan_runtime_config(project).data_dir);
+    }
     const nexus::ServingScope pin(project.linked_series_file, project.linked_series_serving);  // its own series registration
     PdDataBase data = read_scan_dataset(directory, file, project.experiment().effective_beam_mode(),
                                         experiment_calibration(project.experiment()),

@@ -5022,6 +5022,16 @@ private slots:
             QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(copied), false, true), qPrintable(session.lastError()));
         }
         QCOMPARE(openedPoints(copied), points);
+        {
+            // A start dataset is chosen among the scan's own points only: no other name's prefix is taken for this file.
+            edi::Project chosen = edi::load_project(copied.toStdString());
+            QCOMPARE(chosen.sequential_fit.template_file, std::string("run_1"));
+            QVERIFY_THROWS_EXCEPTION(std::invalid_argument, edi::set_scan_template_file(chosen, "other_1"));
+            QCOMPARE(chosen.sequential_fit.template_file, std::string("run_1"));
+            edi::set_scan_template_file(chosen, "run_0");
+            QCOMPARE(chosen.sequential_fit.template_file, std::string("run_0"));
+            QCOMPARE(edi::scan_datasets(chosen).files, (std::vector<std::string>{"run_0", "run_1"}));
+        }
         const auto replaced = [](const QString& path, const QByteArray& from, const QByteArray& to) {
             QFile file(path);
             if (!file.open(QIODevice::ReadOnly)) return false;
@@ -5038,6 +5048,14 @@ private slots:
         QVERIFY(record.hasNext());
         QVERIFY(replaced(record.next(), "/run.h5", "/spodi.h5"));
         QCOMPARE(openedPoints(copied), points);
+        {
+            // The same where the file has another name than the project's points.
+            edi::Project chosen = edi::load_project(copied.toStdString());
+            for (const char* point : {"other_0", "spodi_0", "run_2"})
+                QVERIFY_THROWS_EXCEPTION(std::invalid_argument, edi::set_scan_template_file(chosen, point));
+            edi::set_scan_template_file(chosen, "run_0");
+            QCOMPARE(edi::scan_datasets(chosen).files, (std::vector<std::string>{"run_0", "run_1"}));
+        }
 
         // A number the file does not hold, and a file that is not the recorded one.
         const QString analysis = copied + QStringLiteral("/analysis/analysis.edi");
@@ -5163,10 +5181,6 @@ private slots:
         }
         std::filesystem::rename(next, other);
         std::filesystem::last_write_time(other, written);
-#ifndef _WIN32  // no change time is read there (ADR-0069): such a file is noticed when the scan is listed again
-        QVERIFY2(read("run_1", digest).startsWith(refused), qPrintable(read("run_1", digest)));
-#endif
-        std::filesystem::last_write_time(other, written + std::chrono::seconds(2));
         QVERIFY2(read("run_1", digest).startsWith(refused), qPrintable(read("run_1", digest)));
     }
 
