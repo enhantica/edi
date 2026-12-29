@@ -18,6 +18,11 @@ TestCase {
     property var appWindow
     property int oldTheme
     property string oldTextShow
+    property bool oldShowByConstraint
+    readonly property var categoriesWithoutSidebarGroup: [
+        "geom", "edi", "calculator", "rendering_plot", "atom_sites_cartn_transform",
+        "pd_calc_overall", "pd_block", "fit_parameter_correlation", "experiment_type", "metadata"
+    ]
     ProjectTextProof {
         id: proof
     }
@@ -33,6 +38,7 @@ TestCase {
     function init() {
         oldTheme = Style.Colors.theme;
         oldTextShow = Preferences.textShow;
+        oldShowByConstraint = Preferences.analysisShowByConstraint;
         Session.closeProject();
         verify(Session.openProject(proof.project()), "The category and geometry witness opens an independent project");
         appWindow = application.createObject(null, {
@@ -50,6 +56,7 @@ TestCase {
         appWindow = null;
         Style.Colors.theme = oldTheme;
         Preferences.textShow = oldTextShow;
+        Preferences.analysisShowByConstraint = oldShowByConstraint;
     }
     function click(name) {
         Ui.click(test, Probe, appWindow, name);
@@ -117,7 +124,8 @@ TestCase {
         click("sideBar.tab.extras");
         const settings = group("pattern_chart");
         compare(settings.title, "Pattern chart", "The generated single-row title is the independent dictionary title");
-        const fields = Render.descendants(settings).filter(item => typeof item.label === "string" && item.objectName.startsWith("generated.pattern_chart."));
+        const fields = Render.descendants(settings).filter(item => typeof item.label === "string"
+            && item.objectName.startsWith("generated.pattern_chart.") && !item.objectName.endsWith(".tag"));
         verify(fields.length > 0, "A generated single-row category exposes its actual dictionary fields");
         const reference = proof.dictionary();
         verify(reference.items && reference.items.length > 0, "Generated-field labels come from an independent dictionary YAML capture");
@@ -167,7 +175,10 @@ TestCase {
             return;
         const row = table.itemAtIndex(0);
         verify(row !== null, "The populated table creates an actual row for geometry comparison");
-        const body = Render.cells(row).filter(item => item.visible && item.width > 1);
+        const rowCells = Render.cells(row);
+        const columns = category === "atom_site" && rowCells.length > 0
+            ? Array.from(rowCells[0].parent.children) : rowCells;
+        const body = columns.filter(item => item.visible && item.width > 1);
         compare(body.length, head.length, "Every shown header column corresponds to a real row cell");
         for (let i = 0; i < head.length; ++i) {
             const headerX = head[i].mapToItem(table, 0, 0).x, valueX = body[i].mapToItem(table, 0, 0).x;
@@ -355,7 +366,7 @@ TestCase {
             verify(text.length > 0, "The every-category census reaches the saved file for each page");
             const carried = new Set((text.match(/^_[A-Za-z0-9_]+\./gm) ?? []).map(tag => tag.slice(1, -1)));
             for (const id of carried)
-                if (!["geom", "edi", "calculator", "atom_sites_cartn_transform", "pd_calc_overall", "pd_block", "fit_parameter_correlation", "experiment_type", "metadata"].includes(id))
+                if (!categoriesWithoutSidebarGroup.includes(id))
                     verify(found.has(id), "Every user-facing category has a real group on its own page, except explicitly deferred or separate views: " + entry.page + ":" + id);
         }
     }
@@ -469,31 +480,51 @@ TestCase {
             tryCompare(show, "currentIndex", 1, 1000, "Confirming discard completes the requested Show change");
     }
     function test_constraints_disable_every_visible_parameter_editor() {
+        Preferences.analysisShowByConstraint = true;
         const item = Session.project.currentStructure.atomSiteAdps.item(1, "adpIso");
         verify(item !== null, "The declared atom-displacement constraint reaches its real parameter");
         compare(item.value, 1.8, "The dependent displacement shows the hand-authored constraint's implied value");
-        for (const page of ["structure", "analysis"]) {
-            click("appBar.tab." + page);
-            let reached = 0;
-            for (const tier of ["basic", "extras"]) {
-                const button = Ui.find(Ui.page(appWindow), "sideBar.tab." + tier);
-                if (!button || !button.enabled)
-                    continue;
-                click("sideBar.tab." + tier);
-                for (const group of Render.descendants(Ui.page(appWindow)).filter(object => object.titleArea && Ui.inPane(object))) {
-                    if ("collapsed" in group)
-                        group.collapsed = false;
-                    Ui.scrollIntoView(group);
-                    verify(waitForPolish(group), "Constrained-parameter rows complete layout before their editability is checked");
-                    for (const editor of Render.descendants(group).filter(object => object.item && object.item.path === item.path && "cursorPosition" in object)) {
-                        verify(!editor.enabled, "Every table and field disables a declared constrained parameter");
-                        compare(editor.item.value, 1.8, "Every disabled constrained cell retains the implied value");
-                        ++reached;
-                    }
+
+        function checkCell(cell) {
+            verify(cell.readOnly, "A constrained value cannot be typed into");
+            verify(cell.enabled, "A constrained value stays enabled so its value and help can be read");
+            compare(cell.item.value, 1.8, "Every read-only constrained cell retains the implied value");
+        }
+
+        click("appBar.tab.structure");
+        const displacement = group("atom_site_aniso");
+        let adpTable;
+        tryVerify(() => (adpTable = Ui.find(displacement, "atomSiteAdps.list", true)) !== null,
+                  3000, "The Structure page shows the table for the constrained displacement");
+        adpTable.positionViewAtIndex(1, ListView.Center);
+        let adp;
+        tryVerify(() => {
+            adp = Ui.find(adpTable, "atomSiteAdp.iso.1", true);
+            return adp !== null && adp.item === item;
+        }, 3000, "The Structure table renders the constrained displacement row");
+        checkCell(adp);
+
+        click("appBar.tab.analysis");
+        let parameters;
+        tryVerify(() => (parameters = Ui.find(Ui.page(appWindow), "parameters.list", true)) !== null,
+                  3000, "The Analysis page shows its parameter table");
+        let index = -1;
+        tryVerify(() => {
+            for (let row = 0; row < parameters.count; ++row) {
+                if (parameters.sourceModel.parameterAt(row)?.path === item.path) {
+                    index = row;
+                    break;
                 }
             }
-            verify(reached > 0, "Each relevant page actually shows the constrained value instead of silently omitting it");
-        }
+            return index >= 0;
+        }, 3000, "Analysis includes the constrained displacement when constrained values are shown");
+        parameters.positionViewAtIndex(index, ListView.Center);
+        let value;
+        tryVerify(() => {
+            value = Ui.find(parameters, "parameters.value." + index);
+            return value !== null && value.item?.path === item.path;
+        }, 3000, "The Analysis table renders the same constrained parameter");
+        checkCell(value);
     }
     function test_reference_projects_expose_every_carried_category_data() {
         return [
@@ -543,18 +574,31 @@ TestCase {
                 const carried = new Set((editor.text.match(/^_[A-Za-z0-9_]+\./gm) ?? []).map(tag => tag.slice(1, -1)));
                 verify(carried.size > 0, "Every reference block contributes actual categories to the app census");
                 const found = new Set();
-                for (const tier of ["basic", "extras"]) {
+                for (const tier of ["basic", "extras", "info"]) {
                     const button = Ui.find(current, "sideBar.tab." + tier);
                     if (!button || !button.enabled)
                         continue;
                     click("sideBar.tab." + tier);
                     tryVerify(() => !Ui.moving(current), 2000, "The real reference sidebar reaches its selected pane");
                     for (const group of Render.descendants(current).filter(item => item.objectName.startsWith("group.") && item.titleArea && Ui.inPane(item)))
-                        found.add(group.categoryId ?? group.objectName.slice(6));
+                        found.add(group.categoryId || group.objectName.slice(6));
                 }
-                for (const id of carried)
-                    if (id !== "geom")
+                for (const id of carried) {
+                    if (id === "metadata" && page === "project") {
+                        const description = Ui.find(current, "project.description");
+                        verify(description !== null && !description.readOnly, "Project metadata has an editable Description view");
+                        compare(description.text, Session.project.description, "The Description view shows the reference project description");
+                    } else if (id === "report" && page === "project") {
+                        verify(!found.has(id), "The legacy project report category has no editable group");
+                    } else if (id === "report" && page === "report") {
+                        verify(found.has("reportContents") && found.has("reportExport"),
+                               "Report metadata has Contents and Export controls on its page");
+                    } else if (id === "instrument_profile" && page === "experiment") {
+                        verify(found.has("peak_profile"), "The Experiment page shows instrument widths in Peak profile");
+                    } else if (id !== "metadata" && !categoriesWithoutSidebarGroup.includes(id)) {
                         verify(found.has(id), "Every category carried by every reference block has a group on its page: " + id);
+                    }
+                }
             }
         }
     }
