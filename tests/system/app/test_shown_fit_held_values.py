@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 from collections import defaultdict
+from decimal import Decimal
 from itertools import pairwise
 
 import pytest
@@ -284,7 +285,7 @@ def observe_fit(folder, example, expected_source, *, show_actions=True):
 
 
 def observe_project_fit(
-    folder, project, subset, expected_source, *, initially_ticked, show_actions=True
+    folder, project, subset, expected_source, *, initially_ticked, show_actions=True, watch=WATCH
 ):
     with shown.shown_fit(folder, project, subset, show_actions=show_actions) as actor:
         verify_app_source(actor, expected_source)
@@ -293,7 +294,7 @@ def observe_project_fit(
             'The desktop project must open with the authored Free-box selection'
         )
         if show_actions:
-            assert native.qml(actor, WATCH), (
+            assert native.qml(actor, watch), (
                 'Observe the original value models, editors and physical Fit and Undo buttons'
             )
         shown.submit(actor)
@@ -741,6 +742,108 @@ def assert_selected_second_attempt(trace, solvers, presses):
     )
 
 
+TABLE_ROWS = r"""
+    function tableRows() {
+        return testAppObjects.snapshot()
+            .filter(cell => /^parameters\.value\.\d+$/.test(cell.objectName)
+                && cell.item && paths.includes(cell.item.path) && exposed(cell)
+                && !cell.activeFocus && cell.contentWidth <= cell.width)
+            .map(cell => ({path: cell.item.path, value: cell.item.value, text: cell.text}));
+    }
+"""
+
+RADIUS = 'experiment.extinction.domain_radius'
+OFFSET = 'experiment.instrument.calib_twotheta_offset'
+TABLE_PATHS = {
+    'sc-neut-cwl_tb2ti2o7-heidi': [RADIUS],
+    'pd-neut-cwl_cosio-d20_2k': [OFFSET],
+}
+
+
+def table_watch(paths):
+    return WATCH.replace(
+        '    function snapshot(kind, details = {}) {',
+        f'    const paths = {json.dumps(paths)};\n'
+        + TABLE_ROWS
+        + '    function snapshot(kind, details = {}) {',
+    ).replace(
+        'Object.assign({values, fields, free: freePaths()}, details)',
+        'Object.assign({values, fields, free: freePaths(), table: tableRows()}, details)',
+    )
+
+
+def assert_table_values(trace, start, stop, path, expected, boundary):
+    cells = [
+        cell
+        for event in trace[start:stop]
+        if event['values'].get(path) == expected
+        for cell in event.get('table', [])
+        if cell['path'] == path
+    ]
+    assert cells, f'The shown Analysis table must expose {path} at {boundary}'
+    for cell in cells:
+        # These fixture cells show decimal numbers, rounded at the displayed digit.
+        text = cell['text'].strip().rstrip('°').strip().replace('\N{MINUS SIGN}', '-')
+        assert re.fullmatch(r'[-+]?\d+(?:\.\d+)?', text), (
+            f'The shown Analysis cell for {path} at {boundary} must contain a decimal value'
+        )
+        shown_value = Decimal(text)
+        half_digit = Decimal(5).scaleb(shown_value.as_tuple().exponent - 1)
+        assert (
+            cell['value'] == expected and abs(shown_value - Decimal(str(expected))) <= half_digit
+        ), (
+            f'The shown Analysis cell for {path} at {boundary} must show the current project '
+            f'value {expected}, observed row {cell["value"]} and text {cell["text"]!r}'
+        )
+
+
+def assert_shown_table_follows_hold_undo_and_second_attempt(trace, solvers, presses, paths):
+    undos = [i for i, row in enumerate(trace) if row['kind'] == 'undo' and row['pointer']]
+    if RADIUS in paths:
+        assert len(presses) == 7 and len(undos) == 4, (
+            'The selected HEiDi run must reach both held continuations and their real Undo clicks'
+        )
+        for trial, rollback in ((1, undos[0]), (5, undos[2])):
+            before_hold, held_fit, next_fit = presses[trial - 1 : trial + 2]
+            result = next(
+                row for row in trace[before_hold:held_fit] if row['kind'] == 'fit-result'
+            )
+            published = solvers[result['solverCount'] - 1]['result'][RADIUS]
+            assert_table_values(trace, before_hold, held_fit + 1, RADIUS, 0, 'the shown hold')
+            assert_table_values(trace, rollback, next_fit, RADIUS, published, 'the restored trial')
+            assert_table_values(
+                trace,
+                rollback,
+                next_fit + 1,
+                RADIUS,
+                trace[0]['values'][RADIUS],
+                'the shown reset',
+            )
+        scale, second, retry = presses[3:6]
+        result = next(row for row in trace[second:retry] if row['kind'] == 'fit-result')
+        assert ', second attempt · ' in result['caption'], (
+            'The fifth HEiDi Fit must be the shown second attempt'
+        )
+        assert_table_values(
+            trace, scale, second + 1, RADIUS, trace[0]['values'][RADIUS], 'the second attempt'
+        )
+    else:
+        assert len(presses) == 6 and len(undos) == 3, (
+            'The selected Co2SiO4 run must reach the second attempt and its real Undo click'
+        )
+        scale, second = presses[2:4]
+        # Instrument is visible before the second attempt. The scale row stays out of view.
+        # assert_selected_second_attempt checks its publication and solver input.
+        assert_table_values(
+            trace,
+            scale,
+            second + 1,
+            OFFSET,
+            trace[0]['values'][OFFSET],
+            'the opening offset before the second attempt',
+        )
+
+
 @pytest.mark.skipif(sys.platform != 'linux', reason='Solver observation uses Linux linking')
 @pytest.mark.parametrize(
     ('example', 'held'),
@@ -765,7 +868,12 @@ def test_held_retry_reaches_fit_without_repeating_shown_steps(
         shutil.copytree(shown.CASES / example / 'project', project)
         subset = None
     trace, solvers, outcome = observe_project_fit(
-        tmp_path, project, subset, checked_editor_observer, initially_ticked=example is not None
+        tmp_path,
+        project,
+        subset,
+        checked_editor_observer,
+        initially_ticked=example is not None,
+        watch=table_watch(TABLE_PATHS[example]) if example in TABLE_PATHS else WATCH,
     )
     presses = [i for i, row in enumerate(trace) if row.get('control') == FIT]
     issues = repeated_retry_steps(trace, presses)
@@ -790,6 +898,10 @@ def test_held_retry_reaches_fit_without_repeating_shown_steps(
     assert_first_held_continuation(trace, solvers, presses[0], presses[1], held)
     if example == 'pd-neut-cwl_cosio-d20_2k':
         assert_selected_second_attempt(trace, solvers, presses)
+    if example in TABLE_PATHS:
+        assert_shown_table_follows_hold_undo_and_second_attempt(
+            trace, solvers, presses, TABLE_PATHS[example]
+        )
     boundaries = trace[presses[1] : presses[2] if len(presses) > 2 else None]
     clicks = [row for row in boundaries if row['kind'] == 'fit' and row['pointer']]
     result = next((row for row in boundaries if row['kind'] == 'fit-result'), None)
