@@ -105,7 +105,7 @@ EaElements.ComboBox {
     property SearchField searchField: null
     readonly property string filter: searchable ? control.folded(searchText) : ""
     // Some entry matches the search, or the box takes it as typed (true while there is none).
-    readonly property bool anyMatch: ApplicationInfo.searchAnyMatch()
+    readonly property bool anyMatch: (options === null || options.textRevision >= 0) && ApplicationInfo.searchAnyMatch()
     signal typedAccepted(string text)
 
     // The form a search compares: lower case, without spaces ("P 1 21/c 1" and "p121/c1" are one).
@@ -221,6 +221,24 @@ EaElements.ComboBox {
         if (typedFilter === filter)
             orderEntries();
     }
+    // The shared list changed while open: the search is made again, and the list is as tall as what it now shows.
+    function followOptions() {
+        if (popupLayout.opening === null)
+            return;
+        if (filter !== "" && typedFilter === filter) {
+            dropOrder();
+            orderEntries();
+        }
+        keepTyping();
+        placePopup(popupLayout.opening);
+        popupLayout.schedule(popupLayout.opening);
+    }
+    Connections {
+        target: control.listOpen ? control.options : null
+        function onTextsChanged() {
+            Qt.callLater(control.followOptions);
+        }
+    }
     onFilterChanged: {
         if (ordered !== null)
             Qt.callLater(control.keepTypedOrder);
@@ -268,7 +286,8 @@ EaElements.ComboBox {
             }
             model: control.model
             delegate: control.delegate
-            items.onChanged: if (ready && !arranging)
+            // A shared list is followed whole (followOptions).
+            items.onChanged: if (ready && !arranging && control.options === null)
                 Qt.callLater(control.reorder)
             // The box connects the clicks of its own model's entries only.
             onCreatedItem: (index, object) => {

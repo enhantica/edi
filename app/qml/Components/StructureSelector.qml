@@ -57,7 +57,7 @@ SearchableComboBox {
         // Whether the entry passes the search, read from the name alone (the text may carry colour).
         readonly property bool matching: structureBox.matches(name)
         // Asked for an entry that shows only.
-        readonly property string refusal: matching ? structureBox.refusalOf(name, entry.model.refusal) : ""
+        readonly property string refusal: matching && structureBox.options.refusalRevision >= 0 ? structureBox.refusalOf(name, structureBox.options.refusalAt(structureBox.options.place(name))) : ""
 
         width: entry.parent !== null ? entry.parent.width : 0
         height: matching ? EaStyle.Sizes.comboBoxHeight : 0

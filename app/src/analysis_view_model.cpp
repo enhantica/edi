@@ -27,6 +27,7 @@
 #include "edi/threading.hpp"
 #include "project_editor.hpp"
 #include "project_view_model.hpp"
+#include "table_work.hpp"
 
 namespace edi_app {
 
@@ -199,6 +200,7 @@ void AliasListModel::sync() {
     for (const edi::NamedParameter& named : edi::named_parameters(project_)) {
         if (view.shown(named.parameter)) names.append(QString::fromStdString(named.unique_name));
     }
+    table_work().names_read += static_cast<std::uint64_t>(names.size());
     if (names == options_->names()) return;
     options_->setNames(names);
     emit parameterNamesChanged();

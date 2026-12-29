@@ -9,8 +9,10 @@
 // parity test holds the two equal.
 
 #include <array>
+#include <cstddef>
 #include <functional>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <type_traits>
@@ -358,6 +360,20 @@ void rekey_sample_broadening(Structure& structure);
 // total-scattering experiment), crysta's reason; empty when it can.
 std::string calc_method_link_refusal(const Project& project, const ExperimentBase& experiment,
                                      const Structure& structure);
+// The same for every structure of the project, each as if its link were enabled: the experiments cross to crysta once,
+// however many structures are asked for. Holds nothing of the project, and answers for it as it was.
+class LinkRefusals {
+   public:
+    LinkRefusals(const Project& project, const ExperimentBase& experiment);
+    // Empty when it can be linked, or when the project holds no such structure.
+    std::string of(const std::string& structure_id) const;
+    // How many structures, experiments and links were gone through to prepare the answers.
+    std::size_t checked() const;
+
+   private:
+    struct Prepared;
+    std::shared_ptr<const Prepared> prepared_;
+};
 // The fitting mode a fit runs: the declared one, else `single` (the Python Analysis.fit dispatch's
 // fall-through for an undeclared mode).
 inline std::string effective_fitting_mode(const Project& project) {

@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <exception>
 #include <optional>
+#include <set>
 
 #include "edi/data_load.hpp"
 #include "edi/display.hpp"
@@ -21,6 +22,7 @@
 #include "parameter_item.hpp"
 #include "parameter_registry.hpp"
 #include "project_editor.hpp"
+#include "table_work.hpp"
 #include "background_input.hpp"
 #include <QPointer>
 
@@ -811,50 +813,30 @@ QString ExcludedRegionListModel::applyRow(const void* key, const QList<QVariant>
 
 // ---- LinkedStructureListModel --------------------------------------------------------------------
 
+namespace {
+edi::LinkRefusals prepared_refusals(const edi::Project& project, const edi::ExperimentBase& experiment) {
+    edi::LinkRefusals refusals(project, experiment);
+    table_work().links_checked += refusals.checked();
+    return refusals;
+}
+}  // namespace
+
 std::string link_refusal(const edi::Project& project, const edi::ExperimentBase& experiment,
                          const std::string& structure_id) {
-    const std::string key = edi::datablock_key(structure_id, "structure");
-    const auto named = [&key](const auto& structure) { return edi::datablock_key(structure->name, "structure") == key; };
-    const auto found = std::find_if(project.structures.begin(), project.structures.end(), named);
-    if (found == project.structures.end()) return {};
-    const auto of_structure = [&key](const auto& link) {
-        return edi::datablock_key(link->structure_id, "structure") == key;
-    };
-    const auto& links = experiment.linked_structures;
-    const bool linked = std::any_of(links.begin(), links.end(), of_structure);
-    const bool enabled = std::any_of(links.begin(), links.end(),
-                                     [&](const auto& link) { return of_structure(link) && link->enabled.get(); });
-    const auto at = std::find_if(project.experiments.begin(), project.experiments.end(),
-                                 [&experiment](const auto& held) { return held.get() == &experiment; });
-    if (!linked || enabled || at == project.experiments.end()) {
-        return edi::calc_method_link_refusal(project, experiment, **found);
-    }
-    try {
-        if (!edi::extracts_intensities(**found)) return {};
-    } catch (const std::exception& error) {
-        return error.what();
-    }
-    // crysta reads enabled links only, so a disabled one is asked of a copy where it is enabled.
-    // The copy is changed through its cloned items, which clang-tidy cannot see.
-    // NOLINTNEXTLINE(performance-unnecessary-copy-initialization)
-    edi::Project copy(project);
-    auto& held = *copy.experiments[static_cast<std::size_t>(std::distance(project.experiments.begin(), at))];
-    for (const auto& link : held.linked_structures) {
-        if (of_structure(link)) link->enabled = true;
-    }
-    const auto structure = std::find_if(copy.structures.begin(), copy.structures.end(), named);
-    return structure == copy.structures.end() ? std::string() : edi::calc_method_link_refusal(copy, held, **structure);
+    return prepared_refusals(project, experiment).of(structure_id);
 }
 
 std::string next_link_target(const edi::Project& project, const edi::ExperimentBase& experiment, std::string& refusal) {
     refusal.clear();
     const auto spelled = [](const std::string& id) { return id.empty() ? std::string("structure") : id; };
+    std::set<std::string> linked;
+    for (const auto& link : experiment.linked_structures) linked.insert(spelled(link->structure_id.value()));
+    std::optional<edi::LinkRefusals> refusals;
     for (const auto& structure : project.structures) {
         const std::string name = spelled(structure->name.value());
-        const bool linked = std::any_of(experiment.linked_structures.begin(), experiment.linked_structures.end(),
-                                        [&](const auto& link) { return spelled(link->structure_id.value()) == name; });
-        if (linked) continue;
-        std::string reason = link_refusal(project, experiment, name);
+        if (linked.contains(name)) continue;
+        if (!refusals) refusals = prepared_refusals(project, experiment);
+        std::string reason = refusals->of(name);
         if (reason.empty()) return name;
         if (refusal.empty()) refusal = std::move(reason);
     }
@@ -946,7 +928,8 @@ LinkedStructureListModel::LinkedStructureListModel(edi::Project& project, edi::E
       editor_(editor),
       registry_(registry),
       options_(new SharedOptions(this, [this](const QString& name) {
-          return QString::fromStdString(link_refusal(project_, experiment_, name.toStdString()));
+          if (!refusals_) refusals_ = prepared_refusals(project_, experiment_);
+          return QString::fromStdString(refusals_->of(name.toStdString()));
       })) {
     sync();
 }
@@ -961,10 +944,12 @@ QStringList structure_keys(const edi::Project& project) {
 
 void LinkedStructureListModel::sync() {
     const QStringList names = structure_keys(project_);
+    table_work().names_read += static_cast<std::uint64_t>(names.size());
     const bool renamed = names != options_->names();
     options_->setNames(names);
     if (renamed) emit structureNamesChanged();
-    // Any edit can change what may be linked; asked again by an open list only.
+    // Any edit can change what may be linked; asked again, once for the whole list, by an open list only.
+    refusals_.reset();
     options_->forgetRefusals();
     // Each link's structure's method, crysta's reading; a link naming no structure of the project is Rietveld.
     const auto method_of = [this](const edi::LinkedStructure& link) {
@@ -1128,6 +1113,7 @@ void PrefOrientListModel::sync() {
     for (const auto& link : experiment_.linked_structures) {
         names.append(QString::fromStdString(link->structure_id.value()));
     }
+    table_work().names_read += static_cast<std::uint64_t>(places.size() + names.size());
     // Before the rows, whose pickers read them.
     if (textured != textured_) {
         textured_ = textured;

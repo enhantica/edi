@@ -14826,46 +14826,101 @@ CalcMethodOutcome select_calc_method(Structure& structure, const std::string& to
     return {};
 }
 
-std::string calc_method_link_refusal(const Project& project, const ExperimentBase& experiment,
-                                     const Structure& structure) {
+struct LinkRefusals::Prepared {
+    struct Held {
+        std::size_t place;
+        std::string method;
+    };
+    // By canonical key; empty where nothing is refused.
+    std::unordered_map<std::string, Held> structures;
+    std::optional<crysta::Project> engine;
+    std::string failure;  // why the project cannot be asked
+    std::size_t checked = 0;
+};
+
+LinkRefusals::LinkRefusals(const Project& project, const ExperimentBase& experiment) {
     // Only Le Bail and Pawley are refused, and only on a single crystal or total scattering: nothing to ask otherwise.
-    const bool powder_bragg = !experiment.reflections.has_value() &&
-                              experiment.experiment_type.effective_scattering_type() == ScatteringTypeEnum::BRAGG;
-    const std::optional<std::size_t> at = structure_place(project, structure);
-    if (powder_bragg || !at) {
-        return {};
+    const auto prepared = std::make_shared<Prepared>();
+    prepared_ = prepared;
+    if (!experiment.reflections.has_value() &&
+        experiment.experiment_type.effective_scattering_type() == ScatteringTypeEnum::BRAGG) {
+        return;
+    }
+    bool extracting = false;
+    for (std::size_t at = 0; at < project.structures.size(); ++at) {
+        const Structure& structure = *project.structures[at];
+        ++prepared->checked;
+        prepared->structures.try_emplace(datablock_key(structure.name, "structure"),
+                                         Prepared::Held{at, structure.calc_method.value()});
+        try {
+            extracting = extracting || extracts_intensities(structure);
+        } catch (const std::exception&) {
+            continue;  // its own entry says so
+        }
+    }
+    if (!extracting) {
+        return;
     }
     try {
-        if (!extracts_intensities(structure)) {
-            return {};
-        }
-        // crysta's offer with the structure linked here: the method it holds is refused when crysta offers Rietveld
-        // alone.
-        const std::string key = datablock_key(structure.name, "structure");
-        const bool linked = std::any_of(experiment.linked_structures.begin(), experiment.linked_structures.end(),
-                                        [&key](const auto& link) {
-                                            return datablock_key(link->structure_id, "structure") == key;
-                                        });
         BuiltExperiments banks;
         banks.reserve(project.experiments.size());
         for (const auto& bank : project.experiments) {
             crysta::BraggPdExperiment& built = build_on_heap(banks, *bank, true);
-            if (bank.get() == &experiment && !linked) {
-                std::vector<crysta::LinkedStructure> links(built.linked_structures.begin(), built.linked_structures.end());
-                links.emplace_back(structure.name.value(), param(Parameter{}, crysta::SCALE, "scale"), true);
-                built.linked_structures.assign(links);
+            prepared->checked += 1 + bank->linked_structures.size();
+            if (bank.get() != &experiment) {
+                continue;
             }
+            // Every structure linked and enabled here: a structure's answer reads its own links alone.
+            std::vector<crysta::LinkedStructure> links(built.linked_structures.begin(), built.linked_structures.end());
+            std::set<std::string> linked;
+            for (std::size_t at = 0; at < links.size(); ++at) {
+                links[at].enabled = true;
+                linked.insert(datablock_key(bank->linked_structures[at]->structure_id, "structure"));
+            }
+            for (const auto& structure : project.structures) {
+                if (!linked.contains(datablock_key(structure->name, "structure"))) {
+                    links.emplace_back(structure->name.value(), param(Parameter{}, crysta::SCALE, "scale"), true);
+                }
+            }
+            built.linked_structures.assign(links);
         }
-        const crysta::Project engine(structure_names(project), experiment_list(banks));
-        const crysta::CalcMethodOptions options = crysta::calc_method_options(engine, engine.structures.at(*at));
-        const crysta::CalcMethod held = crysta::calc_method_of(structure.calc_method.value());
-        if (std::find(options.offered.begin(), options.offered.end(), held) == options.offered.end()) {
+        prepared->engine.emplace(structure_names(project), experiment_list(banks));
+    } catch (const std::exception& error) {
+        prepared->failure = error.what();
+    }
+}
+
+std::string LinkRefusals::of(const std::string& structure_id) const {
+    const auto held = prepared_->structures.find(datablock_key(structure_id, "structure"));
+    if (held == prepared_->structures.end()) {
+        return {};
+    }
+    try {
+        const crysta::CalcMethod method = crysta::calc_method_of(held->second.method);
+        if (!crysta::extracts_intensities(method)) {
+            return {};
+        }
+        if (!prepared_->engine) {
+            return prepared_->failure;
+        }
+        // The method it holds is refused when crysta offers Rietveld alone.
+        const crysta::Project& engine = *prepared_->engine;
+        const crysta::CalcMethodOptions options =
+            crysta::calc_method_options(engine, engine.structures.at(held->second.place));
+        if (std::find(options.offered.begin(), options.offered.end(), method) == options.offered.end()) {
             return options.reason;
         }
     } catch (const std::exception& error) {
         return error.what();
     }
     return {};
+}
+
+std::size_t LinkRefusals::checked() const { return prepared_->checked; }
+
+std::string calc_method_link_refusal(const Project& project, const ExperimentBase& experiment,
+                                     const Structure& structure) {
+    return LinkRefusals(project, experiment).of(structure.name);
 }
 
 CalcMethodOutcome select_calc_method(Project& project, Structure& structure, const std::string& token) {

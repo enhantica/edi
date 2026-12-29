@@ -228,6 +228,57 @@ struct TablePage {
     }
 };
 
+// The tables whose rows pick a parameter or a structure, in a made-up project: `choices` structures and one more of
+// `atoms` sites whose link is off, so its parameters are in the project and not offered. The first `linked` are
+// linked, the first `rows` have a preferred orientation and an alias.
+void make_table_project(const QDir& project, int choices, int atoms, int linked, int rows) {
+    const auto id = [](int at) { return QStringLiteral("s%1").arg(at, 3, 10, QLatin1Char('0')); };
+    const auto write = [&project](const QString& name, const QString& text) {
+        QFile file(project.filePath(name));
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Text));
+        file.write(text.toUtf8());
+    };
+    const auto lines = [&id](const QString& line, int count) {
+        QString text;
+        for (int at = 0; at < count; ++at) text += QString(line).replace(QLatin1Char('@'), id(at)) + QLatin1Char('\n');
+        return text;
+    };
+    const auto structure = [&write](const QString& name, int at, int sites) {
+        QString text = QStringLiteral("data_%1\n\n_edi.schema_version 3\n\n_cell.length_a 3.%2\n_cell.length_b 3.9\n_cell.length_c 4\n"
+                                      "_cell.angle_alpha 90\n_cell.angle_beta 90\n_cell.angle_gamma 90\n\n_space_group.name_h_m \"P 1\"\n\n"
+                                      "loop_\n_atom_site.id\n_atom_site.type_symbol\n_atom_site.fract_x\n_atom_site.fract_y\n_atom_site.fract_z\n"
+                                      "_atom_site.wyckoff_letter\n_atom_site.occupancy\n_atom_site.adp_iso\n_atom_site.adp_type\n")
+                           .arg(name).arg(700 + at);
+        for (int site = 0; site < sites; ++site) text += QStringLiteral("Co%1 Co %2 0 0 a 1 0.5 Biso\n").arg(site).arg(double(site) / sites);
+        write(QStringLiteral("structures/%1.edi").arg(name), text);
+    };
+    QVERIFY(QFile::remove(project.filePath("structures/lbco.edi")));
+    for (int at = 0; at < choices; ++at) structure(id(at), at, 1);
+    structure(QStringLiteral("zz"), 290, atoms);
+    // The delivered experiment with those rows.
+    QFile experiment(project.filePath("experiments/hrpt.edi"));
+    QVERIFY(experiment.open(QIODevice::ReadOnly | QIODevice::Text));
+    QString text = QString::fromUtf8(experiment.readAll());
+    experiment.close();
+    const QString links = QStringLiteral("_linked_structure.structure_id\n_linked_structure.scale\nlbco 9()\n");
+    QVERIFY(text.contains(links));
+    text.replace(links, QStringLiteral("_linked_structure.structure_id\n_linked_structure.scale\n_linked_structure.enabled\n") + lines("@ 1 true", linked) +
+                            QStringLiteral("zz 1 false\n\nloop_\n_preferred_orientation.structure_id\n_preferred_orientation.march_r\n"
+                                           "_preferred_orientation.index_h\n_preferred_orientation.index_k\n_preferred_orientation.index_l\n"
+                                           "_preferred_orientation.march_random_fract\n") + lines("@ 0.8 0 0 1 0", rows));
+    write("experiments/hrpt.edi", text);
+    write("analysis/analysis.edi", QStringLiteral("_edi.schema_version 3\n\n_fitting_mode.type single\n\n_minimizer.type crysta\n\n"
+                                                  "loop_\n_alias.id\n_alias.parameter_unique_name\n") + lines("biso_@ @.atom_site.Co0.adp_iso", rows));
+}
+struct ChoiceTable {
+    const char *page, *tab, *group, *picker;
+};
+constexpr std::array<ChoiceTable, 3> kChoiceTables{{
+    {"analysis", "extras", "group.alias", "alias.parameter.%1"},
+    {"experiment", "basic", "group.linked_structure", "linkedStructure.structureId.%1"},
+    {"experiment", "extras", "group.preferred_orientation", "preferredOrientation.structureId.%1"},
+}};
+
 class ScanSaveTests : public QObject {
     Q_OBJECT
 private slots:
@@ -8555,120 +8606,273 @@ private slots:
         QCOMPARE(built(), std::uint64_t(names.size()));
         QVERIFY2(read() <= slots_walked + names.size(), qPrintable(QString::number(read())));
     }
-    // The tables whose rows pick a parameter or a structure cost the same for each row in a small project and in one of
-    // 200 structures, more than 1000 parameters and 200 rows in each table (ADR-0172): no row goes through the project or
-    // makes a list, and opening one row's list makes one, once.
+    // What each step costs with the same rows on screen (ADR-0172), first in a small project, then with more choices,
+    // then with a larger project behind the same choices: opening a list a second time, on another row, and a change of
+    // a value cost what is on screen; the first opening and a search cost the choices, never the project.
     void tableRowsCostTheSameInALargeProject() {
+        using edi_app::TableWork;
+        enum Step { Unfold, Open, Reopen, Search, ChangeClosed, ChangeOpen, Steps };
         struct Cost {
-            double rows = 0, lookups = 0;
-            std::uint64_t closed_options = 0, open_options = 0, reopened_options = 0, read = 0, parameters = 0;
-            int options = 0;
+            std::array<TableWork, Steps> steps;
+            std::uint64_t parameters = 0, choices = 0;
+            int visible = 0;
         };
-        const auto measure = [](int size, QMap<QString, Cost>& costs) {
-            const auto id = [](int at) { return QStringLiteral("s%1").arg(at, 3, 10, QLatin1Char('0')); };
+        static constexpr std::array kSteps{"unfold", "open", "reopen", "search", "change, closed", "change, open"};
+        const auto less = [](const TableWork& now, const TableWork& then) {
+            return TableWork{now.rows_made - then.rows_made,           now.options_built - then.options_built, now.options_read - then.options_read,
+                             now.texts_measured - then.texts_measured, now.links_checked - then.links_checked, now.name_lookups - then.name_lookups,
+                             now.names_read - then.names_read};
+        };
+        const auto measure = [&less](int choices, int atoms, std::array<Cost, 3>& costs) {
             TablePage page;
-            page.open("pd-neut-cwl_lbco-hrpt", [&](const QDir& project) {
-                const auto write = [&project](const QString& name, const QString& text) {
-                    QFile file(project.filePath(name));
-                    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Text));
-                    file.write(text.toUtf8());
-                };
-                const auto lines = [&](const QString& line) {
-                    QString text;
-                    for (int at = 0; at < size; ++at) text += QString(line).replace(QLatin1Char('@'), id(at)) + QLatin1Char('\n');
-                    return text;
-                };
-                QVERIFY(QFile::remove(project.filePath("structures/lbco.edi")));
-                for (int at = 0; at < size; ++at) {
-                    write(QStringLiteral("structures/%1.edi").arg(id(at)),
-                          QStringLiteral("data_%1\n\n_edi.schema_version 3\n\n_cell.length_a 3.%2\n_cell.length_b 3.9\n_cell.length_c 4\n"
-                                         "_cell.angle_alpha 90\n_cell.angle_beta 90\n_cell.angle_gamma 90\n\n_space_group.name_h_m \"P 1\"\n\n"
-                                         "loop_\n_atom_site.id\n_atom_site.type_symbol\n_atom_site.fract_x\n_atom_site.fract_y\n_atom_site.fract_z\n"
-                                         "_atom_site.wyckoff_letter\n_atom_site.occupancy\n_atom_site.adp_iso\n_atom_site.adp_type\n"
-                                         "Co Co 0 0 0 a 1 0.5 Biso\n").arg(id(at)).arg(700 + at));
-                }
-                // The delivered experiment, with a link and a preferred orientation for each structure.
-                QFile experiment(project.filePath("experiments/hrpt.edi"));
-                QVERIFY(experiment.open(QIODevice::ReadOnly | QIODevice::Text));
-                QString text = QString::fromUtf8(experiment.readAll());
-                experiment.close();
-                const QString link = QStringLiteral("\nlbco 9()\n");
-                QVERIFY(text.contains(link));
-                text.replace(link, QStringLiteral("\n") + lines("@ 1") +
-                                       QStringLiteral("\nloop_\n_preferred_orientation.structure_id\n_preferred_orientation.march_r\n"
-                                                      "_preferred_orientation.index_h\n_preferred_orientation.index_k\n_preferred_orientation.index_l\n"
-                                                      "_preferred_orientation.march_random_fract\n") + lines("@ 0.8 0 0 1 0"));
-                write("experiments/hrpt.edi", text);
-                write("analysis/analysis.edi", QStringLiteral("_edi.schema_version 3\n\n_fitting_mode.type single\n\n_minimizer.type crysta\n\n"
-                                                              "loop_\n_alias.id\n_alias.parameter_unique_name\n") + lines("biso_@ @.atom_site.Co.adp_iso"));
-            });
+            page.open("pd-neut-cwl_lbco-hrpt", [&](const QDir& project) { make_table_project(project, choices, atoms, choices, 12); });
             if (QTest::currentTestFailed()) return;
             edi_app::ProjectViewModel* project = page.session->project();
-            struct Table {
-                const char *page, *tab, *group, *list, *picker;
-                int options;
-            };
-            for (const Table& table : {Table{"analysis", "extras", "group.alias", "aliases.list", "alias.parameter.%1",
-                                             int(project->analysis()->aliases()->parameterNames().size())},
-                                       Table{"experiment", "basic", "group.linked_structure", "linkedStructure.list", "linkedStructure.structureId.%1", size},
-                                       Table{"experiment", "extras", "group.preferred_orientation", "preferredOrientation.list",
-                                             "preferredOrientation.structureId.%1", size}}) {
+            for (std::size_t at = 0; at < kChoiceTables.size(); ++at) {
+                const ChoiceTable& table = kChoiceTables.at(at);
+                Cost& cost = costs.at(at);
                 page.show(table.page, table.tab, table.group);
                 if (QTest::currentTestFailed()) return;
                 QVERIFY(page.shown(table.group)->setProperty("collapsed", true));
                 QTest::qWait(300);
-                Cost cost;
-                cost.parameters = parameter_count(project->project());
-                cost.options = table.options;
-                const edi_app::TableWork before = edi_app::table_work();
-                QVERIFY(page.shown(table.group)->setProperty("collapsed", false));
-                QQuickItem* box = nullptr;
-                QTRY_VERIFY_WITH_TIMEOUT(take(box, page.shown(QString::fromLatin1(table.picker).arg(1))), 20000);
-                QTRY_COMPARE(page.shown(table.list)->property("count").toInt(), size);
-                QTest::qWait(300);
-                const edi_app::TableWork closed = edi_app::table_work();
-                cost.rows = double(closed.rows_made - before.rows_made);
-                cost.lookups = double(closed.name_lookups - before.name_lookups);
-                cost.closed_options = closed.options_built - before.options_built;
-                const auto open_and_close = [&](QQuickItem* of) {
+                TableWork before = edi_app::table_work();
+                const auto taken = [&](Step step) {
+                    QTest::qWait(150);
+                    cost.steps.at(step) = less(edi_app::table_work(), before);
+                    before = edi_app::table_work();
+                };
+                const auto picker = [&](int row) { return page.shown(QString::fromLatin1(table.picker).arg(row)); };
+                const auto open = [&](QQuickItem* of) {
                     QVERIFY(QMetaObject::invokeMethod(page.popup(of), "open"));
                     QTRY_VERIFY(page.popup(of)->property("opened").toBool());
-                    QTest::qWait(100);
+                };
+                const auto close = [&](QQuickItem* of) {
                     QVERIFY(QMetaObject::invokeMethod(page.popup(of), "close"));
                     QTRY_VERIFY(!page.popup(of)->property("visible").toBool());
                 };
-                open_and_close(box);
-                cost.open_options = edi_app::table_work().options_built - closed.options_built;
-                QQuickItem* other = page.shown(QString::fromLatin1(table.picker).arg(2));
+                // The names shown do not change, only a value.
+                const auto change = [&] {
+                    edi_app::ParameterItem* cell = project->parameterNamed(QStringLiteral("s000.cell.length_a"));
+                    QVERIFY(cell);
+                    cell->setValue(cell->value() * 1.001);
+                    QTest::qWait(100);
+                    QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 60000);
+                };
+                QVERIFY(page.shown(table.group)->setProperty("collapsed", false));
+                QQuickItem* box = nullptr;
+                QTRY_VERIFY_WITH_TIMEOUT(take(box, picker(1)), 20000);
+                taken(Unfold);
+                for (int row = 0; row < 12; ++row) cost.visible += picker(row) != nullptr;
+                cost.parameters = parameter_count(project->project());
+                cost.choices = std::uint64_t(box->property("count").toInt());
+                open(box);
+                taken(Open);
+                close(box);
+                QQuickItem* other = picker(2);
                 QVERIFY(other);
-                open_and_close(other);
-                cost.reopened_options = edi_app::table_work().options_built - closed.options_built - cost.open_options;
-                cost.read = edi_app::table_work().names_read - before.names_read;
-                costs[QString::fromLatin1(table.list)] = cost;
+                before = edi_app::table_work();
+                open(other);
+                taken(Reopen);
+                QTest::mouseMove(page.window, QPoint(2, 2));  // an entry under the pointer takes the keyboard from the field
+                QTRY_VERIFY(other->property("searchField").value<QQuickItem*>() && other->property("searchField").value<QQuickItem*>()->hasActiveFocus());
+                QTest::keyClick(page.window, 's');
+                QTRY_COMPARE(other->property("filter").toString(), QStringLiteral("s"));
+                taken(Search);
+                close(other);
+                before = edi_app::table_work();
+                change();
+                taken(ChangeClosed);
+                open(picker(2));
+                QTest::qWait(150);
+                before = edi_app::table_work();
+                change();
+                taken(ChangeOpen);
+                close(picker(2));
             }
         };
-        QMap<QString, Cost> small, large;
-        measure(20, small);
+        std::array<Cost, 3> small, choices, large;
+        measure(20, 1, small);
         if (QTest::currentTestFailed()) return;
-        measure(200, large);
+        measure(100, 1, choices);
         if (QTest::currentTestFailed()) return;
-        QCOMPARE(large.size(), 3);
-        QVERIFY(large.first().parameters > 1000);
-        for (auto [list, cost] : large.asKeyValueRange()) {
-            const Cost& less = small[list];
-            const QByteArray counts = QStringLiteral("%1: rows %2 and %3, lookups %4 and %5, options closed %6 and %7, open %8 and %9, again %10 and %11, names read %12 and %13 of %14 and %15")
-                                          .arg(list).arg(less.rows).arg(cost.rows).arg(less.lookups).arg(cost.lookups).arg(less.closed_options).arg(cost.closed_options)
-                                          .arg(less.open_options).arg(cost.open_options).arg(less.reopened_options).arg(cost.reopened_options)
-                                          .arg(less.read).arg(cost.read).arg(less.parameters).arg(cost.parameters).toUtf8();
-            qInfo("%s", counts.constData());
-            QVERIFY2(less.rows > 0 && cost.rows > 0, counts);
-            QVERIFY2(cost.lookups / cost.rows <= less.lookups / less.rows + 0.5, counts);
-            // At most the row's own entry before a list is opened; then the one list, once.
-            QVERIFY2(double(cost.closed_options) <= cost.rows, counts);
-            QVERIFY2(cost.open_options <= std::uint64_t(cost.options), counts);
-            QVERIFY2(cost.reopened_options <= 30, counts);
-            // The parameters' and the list's own index, each made at most once.
-            QVERIFY2(cost.read <= cost.parameters + std::uint64_t(cost.options), counts);
+        measure(20, 200, large);
+        if (QTest::currentTestFailed()) return;
+        for (std::size_t at = 0; at < kChoiceTables.size(); ++at) {
+            const char* name = kChoiceTables.at(at).group;
+            for (const auto& [kind, cost] : {std::pair{"small", &small.at(at)}, std::pair{"choices", &choices.at(at)}, std::pair{"large", &large.at(at)}})
+                for (std::size_t step = 0; step < Steps; ++step) {
+                    const TableWork& work = cost->steps.at(step);
+                    qInfo("%s %s (%d rows, %d choices, %d parameters) %s: rows %d, built %d, read %d, measured %d, checked %d, lookups %d, names %d", name, kind,
+                          cost->visible, int(cost->choices), int(cost->parameters), kSteps.at(step), int(work.rows_made), int(work.options_built), int(work.options_read),
+                          int(work.texts_measured), int(work.links_checked), int(work.name_lookups), int(work.names_read));
+                }
+            QVERIFY(large.at(at).parameters > 3 * small.at(at).parameters && large.at(at).choices == small.at(at).choices);
+            QVERIFY(choices.at(at).choices > 4 * small.at(at).choices);
+            for (const auto& [structures, cost] : {std::pair{20, &small.at(at)}, std::pair{100, &choices.at(at)}, std::pair{20, &large.at(at)}}) {
+                QCOMPARE(cost->visible, 12);
+                for (std::size_t step = 0; step < Steps; ++step) {
+                    const TableWork& work = cost->steps.at(step);
+                    const QByteArray where = QByteArray(name) + ' ' + kSteps.at(step) + ", " + QByteArray::number(qulonglong(cost->choices)) + " choices, " +
+                                             QByteArray::number(qulonglong(cost->parameters)) + " parameters";
+                    // What the rows made and the entries on screen ask for.
+                    const std::uint64_t seen = 8 * work.rows_made + 150;
+                    const std::uint64_t measured = step != Open ? 0 : cost->choices > 1000 ? 200 : cost->choices;
+                    QVERIFY2(work.texts_measured == measured, where);
+                    QVERIFY2(work.options_read <= seen + measured + (step == Search ? 4 * cost->choices : 0), where);
+                    if (step != Open && step != Search) QVERIFY2(work.options_built <= work.rows_made + 40, where);
+                    QVERIFY2(work.options_built <= cost->choices + work.rows_made + 40, where);
+                    // A change goes through the project's links and names once each, whatever the rows shown.
+                    if (step != Open && step != Search) QVERIFY2(work.name_lookups <= seen + 3 * std::uint64_t(structures), where);
+                    QVERIFY2(work.names_read <= 2 * cost->parameters + 4 * cost->choices, where);
+                    QVERIFY2(work.links_checked == 0, where);  // powder data: nothing is refused
+                }
+            }
+        }
+    }
+    // On a single crystal a Le Bail structure cannot be linked. What says so is prepared once for the open list, however
+    // many entries it shows, and again only after a change; a greyed entry clicked changes nothing.
+    void linkedStructureRefusalsArePreparedOnce() {
+        for (const int choices : {15, 60}) {
+            TablePage page;
+            page.open("sc-neut-cwl_tb2ti2o7-heidi_basic", [choices](const QDir& project) {
+                QFile lbco(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project/structures/lbco.edi"));
+                QVERIFY(lbco.open(QIODevice::ReadOnly | QIODevice::Text));
+                const QString text = QString::fromUtf8(lbco.readAll());
+                for (int at = 0; at < choices; ++at) {
+                    const QString name = QStringLiteral("s%1").arg(at, 3, 10, QLatin1Char('0'));
+                    QFile file(project.filePath(QStringLiteral("structures/%1.edi").arg(name)));
+                    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Text));
+                    file.write(QString(text).replace(QStringLiteral("data_lbco"), QStringLiteral("data_") + name).toUtf8());
+                }
+            }, "experiment", "basic", "group.linked_structure");
+            if (QTest::currentTestFailed()) return;
+            edi_app::ProjectViewModel* project = page.session->project();
+            QVERIFY(page.shown("group.linked_structure")->setProperty("collapsed", false));
+            QQuickItem* box = nullptr;
+            QTRY_VERIFY_WITH_TIMEOUT(take(box, page.shown("linkedStructure.structureId.0")), 20000);
+            QTest::qWait(200);
+            box = page.shown("linkedStructure.structureId.0");
+            // The structures, the experiment and its link.
+            const std::uint64_t once = std::uint64_t(choices) + 3;
+            std::uint64_t before = edi_app::table_work().links_checked;
+            const auto checked = [&before] { return edi_app::table_work().links_checked - before; };
+            QVERIFY(QMetaObject::invokeMethod(page.popup(box), "open"));
+            QTRY_VERIFY(page.popup(box)->property("opened").toBool());
+            QTest::qWait(150);
+            const auto entries = page.entries(box);
+            const auto refused = std::count_if(entries.begin(), entries.end(), [](const auto& entry) {
+                return entry.second->property("refusal").toString().contains(QStringLiteral("a single crystal"));
+            });
+            QVERIFY(refused >= 5);
+            QCOMPARE(checked(), once);
+            page.click(std::find_if(entries.begin(), entries.end(), [](const auto& entry) { return entry.second->property("refusal").toString() != QString(); })->second);
+            QTest::qWait(50);
+            QCOMPARE(box->property("displayText").toString(), QStringLiteral("tb2ti2o7"));
+            QVERIFY(QMetaObject::invokeMethod(page.popup(box), "close"));
+            QTRY_VERIFY(!page.popup(box)->property("visible").toBool());
+            QVERIFY(QMetaObject::invokeMethod(page.popup(box), "open"));
+            QTRY_VERIFY(page.popup(box)->property("opened").toBool());
+            QTest::qWait(150);
+            QCOMPARE(checked(), once);
+            edi_app::ParameterItem* cell = project->parameterNamed(QStringLiteral("s000.cell.length_a"));
+            QVERIFY(cell);
+            before = edi_app::table_work().links_checked;
+            cell->setValue(cell->value() * 1.001);
+            QTest::qWait(150);
+            QVERIFY2(checked() <= once, qPrintable(QStringLiteral("%1 and %2").arg(checked()).arg(once)));
+        }
+    }
+    // A search in an open list follows the list: a structure removed and brought back by Undo while its name is typed
+    // leaves and returns, with the height of the list and what it says when nothing is found, and the entry clicked then
+    // is the one the row takes.
+    void openSearchFollowsTheList() {
+        TablePage page;
+        page.open("pd-neut-cwl_lbco-hrpt", [](const QDir& project) { make_table_project(project, 20, 1, 16, 3); });
+        if (QTest::currentTestFailed()) return;
+        edi_app::ProjectViewModel* project = page.session->project();
+        const std::array<QString, 3> wanted{QStringLiteral("s013.atom_site.Co0.adp_iso"), QStringLiteral("s018"), QStringLiteral("s013")};
+        for (std::size_t at = 0; at < kChoiceTables.size(); ++at) {
+            const ChoiceTable& table = kChoiceTables.at(at);
+            const QString removed = wanted.at(at).left(4), all = QStringLiteral("s01");
+            page.show(table.page, table.tab, table.group);
+            if (QTest::currentTestFailed()) return;
+            QVERIFY(page.shown(table.group)->setProperty("collapsed", false));
+            QPointer<QQuickItem> box;
+            const auto picker = [&] { return page.shown(QString::fromLatin1(table.picker).arg(1)); };
+            QTRY_VERIFY_WITH_TIMEOUT(picker(), 20000);
+            QTest::qWait(200);
+            box = picker();
+            const QString shown = box->property("displayText").toString();
+            const auto field = [&] { return box->property("searchField").value<QQuickItem*>(); };
+            const auto type = [&](const QString& text) {
+                for (const QChar& key : text) QTest::keyClick(page.window, key.toLatin1());
+            };
+            const auto open = [&] {
+                QTest::mouseMove(page.window, QPoint(2, 2));  // an entry under the pointer takes the keyboard from the field
+                QVERIFY(QMetaObject::invokeMethod(page.popup(box), "open"));
+                QTRY_VERIFY(page.popup(box)->property("opened").toBool() && field() && field()->hasActiveFocus());
+            };
+            // Undo makes the rows of a preferred orientation anew, and a list open on one closes with it.
+            const auto undo = [&](const QString& typed) {
+                project->undo();
+                QTest::qWait(200);
+                if (box) return;
+                QTRY_VERIFY(picker());
+                box = picker();
+                open();
+                type(typed);
+            };
+            open();
+            if (QTest::currentTestFailed()) return;
+            const auto names = [&] {
+                QStringList left;
+                if (!box) return left;
+                for (const auto& [index, entry] : page.entries(box)) left.append(entry->property("name").toString());
+                return left;
+            };
+            const auto height = [&] { return page.popup(box)->property("height").toDouble(); };
+            const auto holds = [&](const QString& name) {
+                const QStringList left = names();
+                return std::any_of(left.begin(), left.end(), [&](const QString& entry) { return entry.startsWith(name); });
+            };
+            type(all);
+            QTRY_VERIFY(!names().isEmpty());
+            QTest::qWait(150);
+            const QStringList before = names();
+            const double tall = height();
+            project->removeStructure(project->structureIndex(removed));
+            QTRY_VERIFY(!holds(removed));
+            QTest::qWait(150);
+            QVERIFY(box->property("anyMatch").toBool());
+            QVERIFY(field()->hasActiveFocus());
+            QCOMPARE(field()->property("text").toString(), all);
+            QCOMPARE(box->property("displayText").toString(), shown);
+            if (at != 0) QVERIFY2(height() < tall, qPrintable(QStringLiteral("%1 and %2").arg(height()).arg(tall)));
+            undo(all);
+            QTRY_COMPARE(names(), before);
+            QTRY_COMPARE(height(), tall);
+            QCOMPARE(box->property("displayText").toString(), shown);
+            // Down to that one entry; without it nothing is found, and Undo finds it again.
+            const QString rest = wanted.at(at).mid(3);
+            type(rest);
+            QTRY_COMPARE(names(), QStringList{wanted.at(at)});
+            QTest::qWait(150);
+            const double one = height();
+            project->removeStructure(project->structureIndex(removed));
+            QTRY_VERIFY(!box->property("anyMatch").toBool());
+            QTRY_VERIFY(names().isEmpty());
+            undo(all + rest);
+            QTRY_VERIFY(box->property("anyMatch").toBool());
+            QTRY_COMPARE(names(), QStringList{wanted.at(at)});
+            QTRY_COMPARE(height(), one);
+            page.click(page.entries(box).begin()->second);
+            QTRY_VERIFY(picker() && picker()->property("displayText").toString() == wanted.at(at));
+            box = picker();
+            QTRY_VERIFY(!page.popup(box)->property("visible").toBool());
+            QCOMPARE(box->property("optionName").toString(), wanted.at(at));
+            // Undone, so that the next table's structure can go without an alias naming it.
+            project->undo();
+            QTRY_VERIFY(picker() && picker()->property("displayText").toString() == shown);
         }
     }
     // A choice in the list is the entry clicked, and parameters replaced by others of the same names, as by estimating

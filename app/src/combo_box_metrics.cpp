@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "combo_box_metrics.hpp"
 #include "row_table_model.hpp"
+#include "shared_options.hpp"
+#include "table_work.hpp"
 
 #include <QFontMetricsF>
 #include <QtQml/qqmlinfo.h>
@@ -79,7 +81,10 @@ void ComboBoxMetrics::refresh() {
         dirty_ = false;
         qreal widest = 0.0;
         auto* rows = qobject_cast<RowTableModel*>(model_object_.data());
-        for (int row = 0; control_ && row < sampledCount(); ++row) {
+        // A list the rows of a table share is measured once for all of them.
+        const auto* shared = qobject_cast<const SharedOptions*>(model_object_.data());
+        if (shared) widest = shared->widest(text_role_.toUtf8(), font_, sampledCount());
+        for (int row = 0; control_ && !shared && row < sampledCount(); ++row) {
             QString text;
             if (rows && !text_role_.isEmpty()) {
                 // Measuring a label must not ask a scan view to read that dataset's file.
@@ -89,6 +94,7 @@ void ComboBoxMetrics::refresh() {
                 qmlWarning(this) << "Cannot read the combo box's option text";
                 break;
             }
+            ++table_work().texts_measured;
             widest = std::max(widest, metrics.horizontalAdvance(text));
         }
         if (widest != option_width_) {

@@ -3,6 +3,9 @@
 
 #include "table_work.hpp"
 
+#include <QFontMetricsF>
+
+#include <algorithm>
 #include <utility>
 
 namespace edi_app {
@@ -17,9 +20,14 @@ void SharedOptions::setNames(const QStringList& names) {
     places_.clear();
     indexed_ = false;
     entries_.clear();
+    widths_.clear();
     endResetModel();
     ++revision_;
+    ++text_revision_;
+    ++refusal_revision_;
     emit revisionChanged();
+    emit textsChanged();
+    emit refusalsChanged();
 }
 
 int SharedOptions::place(const QString& name) const {
@@ -37,6 +45,7 @@ int SharedOptions::place(const QString& name) const {
 
 QString SharedOptions::refusalAt(int row) const {
     if (row < 0 || row >= count() || !refusal_) return {};
+    ++table_work().options_read;
     Entry& held = entries_[row];
     if (!held.refusal) {
         ++table_work().options_built;
@@ -45,8 +54,23 @@ QString SharedOptions::refusalAt(int row) const {
     return *held.refusal;
 }
 
-void SharedOptions::announce(int role) {
-    if (!names_.isEmpty()) emit dataChanged(index(0), index(count() - 1), {role});
+qreal SharedOptions::widest(const QByteArray& role, const QFont& font, int sample) const {
+    const QString key = QString::fromUtf8(role) + QLatin1Char('/') + font.key();
+    if (const auto held = widths_.constFind(key); held != widths_.constEnd()) return *held;
+    const QFontMetricsF metrics(font);
+    const int number = roleNames().key(role, Qt::DisplayRole);
+    qreal widest = 0.0;
+    for (int row = 0; row < std::min(sample, count()); ++row) {
+        ++table_work().texts_measured;
+        widest = std::max(widest, metrics.horizontalAdvance(data(index(row), number).toString()));
+    }
+    widths_.insert(key, widest);
+    return widest;
+}
+
+void SharedOptions::textsForgotten() {
+    widths_.clear();
+    ++text_revision_;
 }
 
 void SharedOptions::forgetTexts() {
@@ -56,7 +80,10 @@ void SharedOptions::forgetTexts() {
         held.text.reset();
         held.watch.reset();
     }
-    if (any) announce(TextRole);
+    if (!any) return;
+    textsForgotten();
+    emit dataChanged(index(0), index(count() - 1), {TextRole});
+    emit textsChanged();
 }
 
 void SharedOptions::forgetRefusals() {
@@ -65,7 +92,9 @@ void SharedOptions::forgetRefusals() {
         any = any || held.refusal.has_value();
         held.refusal.reset();
     }
-    if (any) announce(RefusalRole);
+    if (!any) return;
+    ++refusal_revision_;
+    emit refusalsChanged();
 }
 
 void SharedOptions::forget(const QString& name) {
@@ -74,7 +103,9 @@ void SharedOptions::forget(const QString& name) {
     if (held == entries_.end() || !held->text) return;
     held->text.reset();
     held->watch.reset();
+    textsForgotten();
     emit dataChanged(index(row), index(row), {TextRole});
+    emit textsChanged();
 }
 
 QVariant SharedOptions::data(const QModelIndex& index, int role) const {
@@ -82,9 +113,9 @@ QVariant SharedOptions::data(const QModelIndex& index, int role) const {
     const int row = index.row();
     switch (role) {
         case Qt::DisplayRole:
-        case NameRole: return names_.at(row);
-        case RefusalRole: return refusalAt(row);
+        case NameRole: ++table_work().options_read; return names_.at(row);
         case TextRole: {
+            ++table_work().options_read;
             if (!text_) return names_.at(row);
             Entry& held = entries_[row];
             if (!held.text) {
@@ -99,7 +130,7 @@ QVariant SharedOptions::data(const QModelIndex& index, int role) const {
 }
 
 QHash<int, QByteArray> SharedOptions::roleNames() const {
-    return {{NameRole, "name"}, {TextRole, "text"}, {RefusalRole, "refusal"}};
+    return {{NameRole, "name"}, {TextRole, "text"}};
 }
 
 }  // namespace edi_app

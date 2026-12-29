@@ -8,11 +8,13 @@
 #include <QtNumeric>
 #include <QtQml/qqmlregistration.h>
 #include <functional>
+#include <optional>
 #include <utility>
 #include <vector>
 
 #include "edi/categories.hpp"
 #include "edi/model.hpp"
+#include "edi/selectors.hpp"
 #include "option_list_model.hpp"
 #include "parameter_item.hpp"
 #include "entry_table_model.hpp"
@@ -384,7 +386,7 @@ class ExcludedRegionListModel : public EntryTableModel {
 };
 
 // Why a link of the experiment to the structure named `structure_id`, enabled, is refused: crysta's reason for a Le
-// Bail or Pawley structure on a single crystal or a total-scattering experiment (edi::calc_method_link_refusal), empty
+// Bail or Pawley structure on a single crystal or a total-scattering experiment (edi::LinkRefusals), empty
 // when it is not or the project holds no such structure. The structure box, Add linked structure and enabling a link
 // all ask this.
 std::string link_refusal(const edi::Project& project, const edi::ExperimentBase& experiment,
@@ -483,6 +485,7 @@ class LinkedStructureListModel : public RowTableModel {
     ProjectEditor& editor_;
     ParameterRegistry& registry_;
     SharedOptions* options_;
+    std::optional<edi::LinkRefusals> refusals_;  // made when a refusal is first asked for
     bool can_append_ = false;
     bool can_remove_ = false;
     bool extracting_ = false;

@@ -10,28 +10,51 @@
 - **Theme:** app interface
 - **Also under:** none
 - **Binds:** `app/src/shared_options.hpp`, `app/src/table_work.hpp`, `app/qml/Components/SearchableComboBox.qml`,
-  `app/qml/Components/StructureSelector.qml`
-- **Check:** `tableRowsCostTheSameInALargeProject` in `app/tests/scan_save_tests.cpp`
+  `app/qml/Components/StructureSelector.qml`, `core/include/edi/selectors.hpp`
+- **Check:** `tableRowsCostTheSameInALargeProject`, `linkedStructureRefusalsArePreparedOnce` and
+  `openSearchFollowsTheList` in `app/tests/scan_save_tests.cpp`
 - **Replaces:** none
 
 Built for Aliases, Linked structures and Preferred orientations. The other tables follow.
 
 ## Rule
 
-1. The rows of a table share one list of choices, `SharedOptions`. The table's model owns it. No row makes, copies or
-   filters a list of its own.
+1. The rows of a table share one list of choices, `SharedOptions`. The table's model owns it. No row makes, copies,
+   filters or measures a list of its own.
 2. The names in the list are known at once. A row finds its place in them by the list's index, never by a search.
 3. An entry's text, and why it cannot be chosen, are made when they are first asked for and kept until they change. A
-   closed picker asks for its own entry only.
-4. What only one row allows or refuses is said by that row for the entry shown, as Preferred orientations does for its
+   closed picker asks for its own entry's text only. A refusal is no role of the list, as a list reads every role of an
+   entry it touches: a shown entry asks for it by name.
+4. The width of the list is measured when a list first opens, once for a role and a font, for every row.
+5. What the refusals need is prepared once for the whole list when the first one is asked for, as `edi::LinkRefusals`
+   does. No entry converts the project.
+6. What only one row allows or refuses is said by that row for the entry shown, as Preferred orientations does for its
    own structure. It never makes the list again.
-5. A parameter is found by its name through `ProjectViewModel::parameterNamed`. It keeps one index of the project, made
+7. A parameter is found by its name through `ProjectViewModel::parameterNamed`. It keeps one index of the project, made
    again after a change of the project and only when asked.
-6. A change of values keeps the list. A change of names replaces it. A changed text or refusal is announced for its
-   entries.
-7. `table_work()` counts the rows made, the texts and refusals made, the names asked for and the names gone through. Work
-   of these kinds in a new place is counted there. A test compares a small project with a large one: the counts per row
-   stay the same.
+8. A change lets go of what depends on it, and of nothing else:
+
+   | Change | Names and index | Texts | Width | Refusals |
+   |---|---|---|---|---|
+   | a value | kept | kept | kept | asked again for Linked structures |
+   | an entry's label | kept | that entry's | measured again | kept |
+   | parameters replaced under the same names | kept | made again | measured again | kept |
+   | the names, or their order | made again | made again | measured again | asked again |
+
+9. An open list follows each change of its names or texts: the search is made again, and so are the order, the height
+   and the line that nothing was found. The typed text stays. A choice is an entry's name, never its place.
+10. The work a table may do for the same rows on screen:
+
+    | Step | Work |
+    |---|---|
+    | unfolding, scrolling | the rows shown |
+    | first opening, a search | the choices, never the rest of the project |
+    | opening again on any row | the entries shown |
+    | a change of a value | the entries shown, and the project once |
+
+11. `table_work()` counts this where it is done: rows made, entries made, read and measured, links checked, names asked
+    for and gone through. Work of these kinds in a new place is counted there. The test keeps the rows on screen and
+    lets the choices and the project grow apart.
 
 ## Why
 
