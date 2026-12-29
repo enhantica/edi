@@ -613,7 +613,21 @@
       "file": "project.edi",
       "before": "0f2fce88f2dd8956903434153e8f60572b95c4e0be107155f1c70cc802882ff1",
       "after": "3fb1c544cb089c835d895171a7607aeac0f916a7dfd7d8637b66e6c39411077a",
-      "decision": "78b0296ab, simulated NiO example title"
+      "decision": "bb418ccbb and 78b0296ab, NiO example description and simulated title",
+      "live_files": {
+        "analysis/analysis.edi": {
+          "sha256": "8bf977519369a7249c387bd0ff78b071935e039412e0288558cb28972437ccce",
+          "decision": "c41be5565, constrain the moment direction with moment_z = -2 * moment_y"
+        },
+        "experiments/d20.edi": {
+          "sha256": "569ebb6ccbbe1a51a17fe6702da63846dc26bcfda244358d85778fbfd9278952",
+          "decision": "126ad0a49 and 07fb53050, schema six and combined profile with Lorentzian Y = 0.02"
+        },
+        "structures/nio.edi": {
+          "sha256": "b0a82c96a9a447dfd31b0f19f4b1bfa6e50e4a17f9f6aec20850d740e94d67af",
+          "decision": "c41be5565, keep My free and remove the free mark from dependent Mz"
+        }
+      }
     },
     "repo:docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/project": {
       "file": "analysis/analysis.edi",
