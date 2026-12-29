@@ -16898,7 +16898,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "'A refused Estimate leaves no background points' fails with two points at 34.25: regions that leave no usable point, a shown set-up estimates a second time, is refused and keeps the two points of the load. A fault of the app, for 26.22."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:2179"
+error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:2180"
 issue = "498"
 
 [[test]]
@@ -16907,7 +16907,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "'A refused Estimate leaves no background points' fails with two points at 34.25: regions that leave no usable point, a shown set-up estimates a second time, is refused and keeps the two points of the load. A fault of the app, for 26.22."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:2179"
+error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:2180"
 issue = "498"
 
 [[test]]
@@ -16916,7 +16916,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "The assistant's setup steps end in another state than the test expects: rounded saved values, an Estimate that is carried out, a creation that stops half way."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:1968"
+error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:1969"
 issue = "498"
 
 [[test]]
@@ -16925,7 +16925,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "The assistant's setup steps end in another state than the test expects: rounded saved values, an Estimate that is carried out, a creation that stops half way."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:1968"
+error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:1969"
 issue = "498"
 
 [[test]]
@@ -16934,7 +16934,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "The assistant's setup steps end in another state than the test expects: rounded saved values, an Estimate that is carried out, a creation that stops half way."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:1968"
+error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:1969"
 issue = "498"
 
 [[test]]
@@ -16967,7 +16967,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "The assistant's setup steps end in another state than the test expects: rounded saved values, an Estimate that is carried out, a creation that stops half way."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:1115"
+error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:1116"
 issue = "498"
 
 [[test]]
@@ -16976,7 +16976,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "The assistant's setup steps end in another state than the test expects: rounded saved values, an Estimate that is carried out, a creation that stops half way."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:1542"
+error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:1543"
 issue = "498"
 
 [[test]]
@@ -16985,7 +16985,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Reopening a project drops the trailing Return in its saved Description."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:4587"
+error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:4588"
 message_contains = "Reopening the saved Description dropped exactly one trailing Return"
 issue = "pending-description-trailing-return"
 
@@ -16995,7 +16995,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Refreshing diagnostics after the first real read-only inspection loses the original invalid-settings first cause."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:4711"
+error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:4712"
 message_contains = "The successful first read erased the original invalid-settings first cause"
 issue = "pending-prework-settings-first-cause"
 
