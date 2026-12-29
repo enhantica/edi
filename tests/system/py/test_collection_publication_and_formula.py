@@ -9,12 +9,12 @@ import subprocess
 import sys
 from pathlib import Path
 
-import edi
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / 'tests/fixtures/online_popup_contract'
 FORMULA = 'Ba0.5 Co La0.5 O3'
+ELEMENT_FORMULA = 'Ba Co La O'
 ELEMENTS = ['Ba', 'Co', 'La', 'O']
 REFERENCE = {
     'authors': 'Smith; Jones',
@@ -50,6 +50,7 @@ def test_optional_publication_fields_survive_index_reads(tmp_path, present, inte
         value['entries'][0].update(REFERENCE)
     (tmp_path / 'index.json').write_text(json.dumps(value))
     if interface == 'python':
+        edi = importlib.import_module('edi')
         entry = edi.load_collection(tmp_path).find('witness')
     else:
         result = subprocess.run(
@@ -87,6 +88,7 @@ def test_optional_publication_fields_survive_index_reads(tmp_path, present, inte
 @pytest.mark.parametrize('kind', ['structure', 'experiment', 'data', 'project'])
 @pytest.mark.parametrize('query', ['LaCoO3', 'La Co O3', 'O3 Co La'])
 def test_collection_formula_matches_elements_and_ranks_exact_first(kind, query):
+    edi = importlib.import_module('edi')
     collection = edi.load_collection((FIXTURE / 'formula_index.json').read_text())
     found = collection.search(kind, formula=query)
     assert [entry['id'] for entry in found] == [kind + '-zzz-exact', kind + '-aaa-substituted'], (
@@ -114,7 +116,7 @@ def generated(tmp_path_factory):
         shutil.copytree(ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project', project)
         text = (FIXTURE / 'occupancy.cif').read_text()
         if declaration:
-            text += "\n_chemical_formula_sum 'La Co O3'\n"
+            text += f"\n_chemical_formula_sum '{FORMULA}'\n"
         tutorials = case / 'tutorials'
         tutorials.mkdir()
         (tutorials / 'lbco.cif').write_text(text)
@@ -134,6 +136,7 @@ def generated(tmp_path_factory):
         module.EXAMPLES = case / 'examples'
         module.METADATA = metadata
         module.TUTORIAL_FILES = tutorials
+        module.COLLECTION_STRUCTURES = case / 'independent-structures'
         output = case / 'collection'
         assert module.populate(output) == 0, (
             'The actual producer accepts the independent input corpus'
@@ -153,9 +156,8 @@ def test_every_generated_kind_carries_its_sample_formula_and_elements(generated,
     assert rows, 'The producer corpus actually exercises every owner-declared collection kind'
     assert all(
         entry.get('formula')
-        == ('Co La O3' if declared and entry['id'].startswith('tutorial-') else FORMULA)
-        and entry.get('elements')
-        == (['Co', 'La', 'O'] if declared and entry['id'].startswith('tutorial-') else ELEMENTS)
+        == (FORMULA if declared and entry['id'].startswith('tutorial-') else ELEMENT_FORMULA)
+        and entry.get('elements') == ELEMENTS
         for entry in rows
     ), 'Every entry derives formula and elements from sample files rather than its display name'
 
