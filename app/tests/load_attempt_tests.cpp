@@ -10,6 +10,7 @@
 #include <QDir>
 #include <QRegularExpression>
 #include <QScopeGuard>
+#include <QSettings>
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
@@ -374,6 +375,41 @@ struct PickedFolder {
 };
 
 }  // namespace
+
+// The sizes the main window has while it is shown, from its first event on.
+class WindowSizes : public QObject {
+   public:
+    using QObject::QObject;
+    bool eventFilter(QObject* object, QEvent* event) override {
+        const auto* window = qobject_cast<QQuickWindow*>(object);
+        if (window != nullptr && window->property("geometryRestored").isValid()) {
+            if (event->type() == QEvent::Show) ++shows;
+            if (event->type() == QEvent::Show || event->type() == QEvent::Expose) sizes << window->size();
+        }
+        return false;
+    }
+    int shows = 0;
+    QList<QSize> sizes;
+};
+
+// The window kept in the settings, by the base components and by edi; a null rectangle is none.
+void keepWindow(const QRect& base, const QRect& window, const QString& state) {
+    QSettings settings(edi_app::settings_file_path(), QSettings::IniFormat);
+    const auto keep = [&settings](const QString& group, const QRect& at) {
+        settings.remove(group);
+        if (at.isNull()) return;
+        for (const auto& [name, value] : {std::pair{"/x", at.x()}, {"/y", at.y()}, {"/width", at.width()}, {"/height", at.height()}})
+            settings.setValue(group + QLatin1String(name), value);
+    };
+    keep(QStringLiteral("ApplicationWindow.Geometry"), base);
+    keep(QStringLiteral("Window"), window);
+    if (!state.isEmpty()) settings.setValue(QStringLiteral("Window/state"), state);
+}
+QPair<QRect, QString> keptWindow() {
+    const QSettings settings(edi_app::settings_file_path(), QSettings::IniFormat);
+    const auto at = [&settings](const char* name) { return settings.value(QLatin1String("Window/") + QLatin1String(name)); };
+    return {QRect(at("x").toInt(), at("y").toInt(), at("width").toInt(), at("height").toInt()), at("state").toString()};
+}
 
 class LoadAttemptTests : public QObject {
     Q_OBJECT
@@ -7638,6 +7674,143 @@ private slots:
         QCOMPARE(shown(project), opened);
         QVERIFY2(step(false), "the value is typed again");
         QVERIFY2(near(shown(project), share), "after the Redo the fixed source no longer counts");
+    }
+
+    // The window opens once, with the size kept for it, whatever size the base components kept (the maximized one, after
+    // the window was closed maximized), and the kept state goes over that size.
+    void windowOpensWithItsKeptSize_data() {
+        QTest::addColumn<QRect>("kept");
+        QTest::addColumn<QString>("state");
+        QTest::addColumn<QRect>("opens");
+        QTest::addColumn<QRect>("normal");
+        const QRect all(0, 0, 800, 800);  // the offscreen platform's screen; it adds a frame of 2 px
+        const QRect framed(2, 2, 796, 796);
+        const QRect small(40, 30, 620, 560);
+        QTest::newRow("kept by 26.20") << small << QString() << small << small;
+        QTest::newRow("windowed") << small << QStringLiteral("windowed") << small << small;
+        QTest::newRow("maximized") << small << QStringLiteral("maximized") << framed << small;
+        QTest::newRow("full screen") << small << QStringLiteral("fullscreen") << all << small;
+        QTest::newRow("from a larger screen") << QRect(100, 90, 1600, 1200) << QString() << all.translated(2, 2) << all.translated(2, 2);
+        QTest::newRow("from a screen that is gone") << QRect(5000, 4000, 620, 560) << QString() << QRect(90, 120, 620, 560) << QRect(90, 120, 620, 560);
+    }
+    void windowOpensWithItsKeptSize() {
+        QFETCH(QRect, kept);
+        QFETCH(QString, state);
+        QFETCH(QRect, opens);
+        QFETCH(QRect, normal);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        keepWindow(QRect(0, 0, 800, 800), kept, state);
+        const auto forget = qScopeGuard([] { keepWindow({}, {}, {}); });
+        WindowSizes seen;
+        QCoreApplication::instance()->installEventFilter(&seen);
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QCOMPARE(window->geometry(), opens);
+        QCOMPARE(window->contentItem()->size(), QSizeF(opens.size()));
+        // Shown once, and never with another size than the kept one or the one its state gives.
+        QCOMPARE(seen.shows, 1);
+        for (const QSize& size : std::as_const(seen.sizes)) QVERIFY2(size == normal.size() || size == opens.size(), qPrintable(QStringLiteral("%1 x %2").arg(size.width()).arg(size.height())));
+        QCOMPARE(window->visibility(), state == u"maximized" ? QWindow::Maximized : state == u"fullscreen" ? QWindow::FullScreen : QWindow::Windowed);
+        window->showNormal();
+        QTRY_COMPARE(window->geometry(), normal);
+    }
+    // What the next start gets: the last size and place of the window before it was enlarged, also when it was enlarged at
+    // the end of a drag, and that it was enlarged. The enlarged size comes first, the state later.
+    void enlargedWindowKeepsItsOldSize_data() {
+        QTest::addColumn<bool>("full");
+        QTest::addColumn<int>("late");
+        QTest::newRow("maximized") << false << 0;
+        QTest::newRow("maximized, told late") << false << 200;
+        QTest::newRow("full screen") << true << 0;
+        QTest::newRow("full screen, told late") << true << 700;
+    }
+    void enlargedWindowKeepsItsOldSize() {
+        QFETCH(bool, full);
+        QFETCH(int, late);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        keepWindow(QRect(0, 0, 800, 800), QRect(40, 30, 620, 560), {});
+        const auto forget = qScopeGuard([] { keepWindow({}, {}, {}); });
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        for (int x = 50; x <= 150; x += 10) {  // a drag without a pause
+            window->setGeometry(x, 60, 640, 580);
+            QTest::qWait(10);
+        }
+        QPoint origin(150, 60);
+#ifdef Q_OS_WIN
+        // The place is the frame's where the title bar is merged, as the start puts the frame there.
+        if (window->flags().testFlag(Qt::ExpandedClientAreaHint)) origin = window->framePosition();
+#endif
+        const auto enlarged = qMakePair(QRect(origin, QSize(640, 580)), full ? QStringLiteral("fullscreen") : QStringLiteral("maximized"));
+        window->setGeometry(2, 2, 796, 796);  // all of the offscreen platform's screen, with its frame of 2 px
+        QTest::qWait(late);
+        full ? window->showFullScreen() : window->showMaximized();
+        QTRY_COMPARE(keptWindow(), enlarged);
+        window->close();
+        QTest::qWait(800);  // past the settings' own wait
+        QCOMPARE(keptWindow(), enlarged);
+    }
+    // A window that a person made as large as the screen is kept with that size.
+    void windowFillingTheScreenIsKeptAtClosing() {
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        keepWindow(QRect(0, 0, 800, 800), QRect(40, 30, 620, 560), {});
+        const auto forget = qScopeGuard([] { keepWindow({}, {}, {}); });
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->setGeometry(2, 2, 796, 796);
+        QCoreApplication::processEvents();
+        window->close();
+        QTRY_COMPARE(keptWindow().first.size(), QSize(796, 796));
+        QCOMPARE(keptWindow().second, QStringLiteral("windowed"));
+    }
+    // A window as large as the screen, dragged from a larger one, hangs over the edge: its place there is kept.
+    void largeWindowOverTheEdgeKeepsItsPlace() {
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        keepWindow(QRect(0, 0, 800, 800), QRect(40, 30, 620, 560), {});
+        const auto forget = qScopeGuard([] { keepWindow({}, {}, {}); });
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        const QRect dragged(150, 60, 796, 796);
+        window->setGeometry(dragged);
+        QCoreApplication::processEvents();
+        QPoint origin = dragged.topLeft();
+#ifdef Q_OS_WIN
+        if (window->flags().testFlag(Qt::ExpandedClientAreaHint)) origin = window->framePosition();
+#endif
+        window->showMaximized();
+        QTRY_COMPARE(keptWindow(), qMakePair(QRect(origin, dragged.size()), QStringLiteral("maximized")));
+    }
+    // The system may enlarge the window as it shows it: the first picture is drawn before the resize event is handled.
+    void contentFillsTheWindowAtItsFirstPicture() {
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->resize(700, 610);
+        QVERIFY(window->contentItem()->size() != QSizeF(700, 610));  // the resize event waits
+        QExposeEvent expose(QRegion(0, 0, 700, 610));
+        QCoreApplication::sendEvent(window, &expose);
+        QCOMPARE(window->contentItem()->size(), QSizeF(700, 610));
+        QCOMPARE(window->property("contentItem").value<QQuickItem*>()->size(), QSizeF(700, 610));
     }
 
     // A scan made from a fitted experiment holds its first file's data, which that fit did not describe.
