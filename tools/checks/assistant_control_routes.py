@@ -185,11 +185,7 @@ class Tree:
     def __init__(self, root: Path) -> None:
         self.files = {}
         asked = root / ASKED
-        self.asked = (
-            re.findall(r'\bk\w+Item\s*=\s*"([^"]+)"', asked.read_text(encoding='utf-8'))
-            if asked.is_file()
-            else []
-        )
+        self.asked = asked_items(asked.read_text(encoding='utf-8')) if asked.is_file() else []
         for path in sorted((root / QML).rglob('*.qml')):
             tree = self.files[path.stem] = parse(path.read_text(encoding='utf-8'))
             for block in tree.walk():
@@ -267,6 +263,15 @@ class Tree:
                 self.put(child, place, (*seen, block.type), given)
         for child in block.children:
             self.put(child, place, seen, own)
+
+
+def asked_items(text: str) -> list[str]:
+    """The items `essential_values` hands out: the constant of each of its `add` calls."""
+    text = without_comments(text)
+    values = dict(re.findall(r'\b(k\w+Item)\s*=\s*"([^"]+)"', text))
+    body = re.search(r'\bessential_values\([^)]*\) \{\n(.*?)^\}', text, re.DOTALL | re.MULTILINE)
+    added = re.findall(r'\badd\(\s*(k\w+Item)\b', body[1]) if body else []
+    return [values[name] for name in added]
 
 
 def content_maps(text: str) -> dict[str, dict[str, list[str]]]:
