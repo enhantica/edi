@@ -2019,62 +2019,6 @@ setup_error = "AssertionError tests/system/py/test_report_completion.py:31"
 issue = "532"
 
 [[test]]
-nodeid = "tests/system/py/test_scan_accident_paths.py::test_pending_dataset_actions_keep_the_fitted_file_and_newer_scientific_state[start-scan]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Not run in the night of 24 December; the cause is not known."
-expires = 2027-01-15
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_accident_paths.py::test_pending_dataset_actions_keep_the_fitted_file_and_newer_scientific_state[undo]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Not run in the night of 24 December; the cause is not known."
-expires = 2027-01-15
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_accident_paths.py::test_pending_dataset_actions_keep_the_fitted_file_and_newer_scientific_state[value]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Not run in the night of 24 December; the cause is not known."
-expires = 2027-01-15
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_accident_paths.py::test_range_edit_and_save_refuse_collapsed_steps_or_preserve_every_point[collapsed-cw-core]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Not run in the night of 24 December; the cause is not known."
-expires = 2027-01-15
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_accident_paths.py::test_range_edit_and_save_refuse_collapsed_steps_or_preserve_every_point[collapsed-cw-gui]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Not run in the night of 24 December; the cause is not known."
-expires = 2027-01-15
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_accident_paths.py::test_range_edit_and_save_refuse_collapsed_steps_or_preserve_every_point[collapsed-tof-core]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Not run in the night of 24 December; the cause is not known."
-expires = 2027-01-15
-issue = "533"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_accident_paths.py::test_range_edit_and_save_refuse_collapsed_steps_or_preserve_every_point[collapsed-tof-gui]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "Not run in the night of 24 December; the cause is not known."
-expires = 2027-01-15
-issue = "533"
-
-[[test]]
 nodeid = "tests/system/py/test_scan_driver_resume.py::test_callback_runs_after_each_result_is_committed"
 platforms = ["Linux"]
 owner = "slot B"
