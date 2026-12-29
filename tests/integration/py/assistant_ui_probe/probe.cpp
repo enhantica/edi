@@ -553,17 +553,17 @@ edi::FitResultBase observe_solver(Solver&& solve, edi::Project* project,
     QStringList datasets;
     for (const auto& bank : outcome.banks) datasets.append(QString::fromStdString(bank.name));
     if (datasets.isEmpty() && !outcome.where.empty()) datasets.append(QString::fromStdString(outcome.where));
+    const auto number = [](double value) { return std::isfinite(value) ? QVariant(value) : QVariant(); };
     QVariantMap observation{
+        {QStringLiteral("chi_square"), number(outcome.reduced_chi_square)},
+        {QStringLiteral("rwp"), number(outcome.rwp)},
         {QStringLiteral("values"), entry}, {QStringLiteral("provider"), provider},
         {QStringLiteral("result"), native_fit_values(*project)},
         {QStringLiteral("datasets"), datasets},
         {QStringLiteral("iterations"), outcome.iterations},
         {QStringLiteral("descent"), !entry.isEmpty() && outcome.status != edi::FitStatus::CANCELLED}};
     if (control == SolverControl::ReturnedRefusal) {
-        const auto number = [](double value) { return std::isfinite(value) ? QVariant(value) : QVariant(); };
         observation.insert(QStringLiteral("fault"), QStringLiteral("returned-refusal"));
-        observation.insert(QStringLiteral("chi_square"), number(outcome.reduced_chi_square));
-        observation.insert(QStringLiteral("rwp"), number(outcome.rwp));
         observation.insert(QStringLiteral("wss"), number(project->fit_result.objective_value.value_or(
             std::numeric_limits<double>::quiet_NaN())));
         outcome.status = edi::FitStatus::ERROR;
