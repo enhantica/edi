@@ -66,6 +66,10 @@ def test_empty_current_session_uses_normal_create_load_and_current_save(  # noqa
         'Normal Create uses the isolated ordinary OS Documents parent without real-user writes'
     )
     if sys.platform == 'darwin':
+        home = expected_documents.parent.resolve()
+        assert home.parent == actor.folder.resolve() and home in documents.resolve().parents, (
+            'The resolved Documents path stays beneath this actor home before Create'
+        )
         expected_documents.mkdir(exist_ok=True)
     assert documents.is_dir(), 'The isolated Documents parent exists before normal Create'
     project_name = 'e11_native_' + hashlib.sha256(str(tmp_path).encode()).hexdigest()[:16]
