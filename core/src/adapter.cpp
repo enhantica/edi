@@ -8690,7 +8690,7 @@ ScanResultIndex index_scan_results(const Project& project, const ScanDatasets& d
             // A series writes a refused point before its reason: a run that ended in between left only the point.
             for (ScanResultIndex::Row& row : index.rows) {
                 if (!writing && row.termination == "refused" && row.refusal.empty()) {
-                    row.refusal = "the run ended before the reason was written";
+                    row.refusal = kReasonNotWritten;
                 }
             }
             check_series_bank_rows(project, datasets, places, index);

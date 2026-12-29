@@ -11836,6 +11836,7 @@ ScanSummary ProjectViewModel::scanSummary(const QString& run_outcome, double sec
             first = false;
         }
         const QString outcome = scan_session_->outcome(static_cast<int>(index));
+        summary.reason_lost |= rows[index].refusal == edi::kReasonNotWritten;
         const qsizetype rank = severity.indexOf(outcome);
         if (rank >= 0 && (worst.isEmpty() || rank < severity.indexOf(worst))) {
             worst = outcome;

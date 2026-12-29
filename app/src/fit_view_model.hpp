@@ -56,6 +56,7 @@ struct ScanSummary {
     // joint χ², never as files converged or failed.
     bool parametric = false;
     bool cut_row = false;  // the last row of the results is incomplete, so its file has no result
+    bool reason_lost = false;  // the notes do not say why a file was refused
     QString iterations;
     QString joint_chi;
     int files = 0;
@@ -315,6 +316,7 @@ class FitViewModel : public QObject {
     Q_PROPERTY(QStringList changedSinceFit READ changedSinceFit NOTIFY changedSinceFitChanged)
     // A scan's summary (scan projects): `scanFiles` reads "fitted/files", then the ok and fail counts.
     Q_PROPERTY(bool scanSummary READ scanSummary NOTIFY scanSummaryChanged)
+    Q_PROPERTY(bool reasonLost READ reasonLost NOTIFY scanSummaryChanged)
     // The scan's results did not read whole: what is shown is what was last accepted, until a full read succeeds.
     Q_PROPERTY(bool scanRefused READ scanRefused NOTIFY scanRefusedChanged)
     Q_PROPERTY(QString scanFiles READ scanFiles NOTIFY scanFilesChanged)
@@ -399,6 +401,7 @@ class FitViewModel : public QObject {
     const QJsonObject& traceScanCompletion() const { return trace_scan_completion_; }
 #endif
     int scanFitted() const { return scan_.fitted; }
+    bool reasonLost() const { return scan_.reason_lost; }
     int scanTotal() const { return scan_.files; }
     int roundDone() const { return round_done_; }
     // The unique names the last submitted fit was varying, taken as it was admitted; none for a staged fit, whose

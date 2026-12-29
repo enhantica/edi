@@ -6346,6 +6346,27 @@ private slots:
         QCOMPARE(report.fitted, std::size_t{2});
         QCOMPARE(report.refused.size(), std::size_t{1});
         QCOMPARE(report.refused.front().second, std::string("the run ended before the reason was written"));
+        // The status bar names the notes only when they say why.
+        const QString notes = place + QStringLiteral("/analysis/scan-notes.csv");
+        const QString file = QString::fromUtf8(cells[header.indexOf("file_path")]);
+        for (const bool noted : {false, true}) {
+            QVERIFY(write(notes, "file_path,negative_points,skipped_dataset,refusal\n" +
+                                     (noted ? file.toUtf8() + ",0,False,no scale\n" : QByteArray())));
+            QQmlApplicationEngine engine;
+            configure_engine(engine);
+            QQmlComponent bar(&engine);
+            bar.setData("import QtQuick.Controls\nimport edi.app\nApplicationWindow { width: 1400; height: 200; visible: true; StatusBar { width: 1400 } }", QUrl());
+            const QScopedPointer<QObject> window(bar.create());
+            QVERIFY2(window, qPrintable(bar.errorString()));
+            auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+            QVERIFY(session && session->openProject(QUrl::fromLocalFile(place)));
+            QTRY_COMPARE_WITH_TIMEOUT(session->project()->fit()->outcome(), QStringLiteral("refused"), 60000);
+            const auto* state = window->findChild<QObject*>(QStringLiteral("statusBar.fit.outcome"));
+            QVERIFY(state);
+            QCOMPARE(state->property("meaning").toString(),
+                     noted ? QStringLiteral("The fit refused this file (analysis/scan-notes.csv says why); the scan went on")
+                           : QStringLiteral("The fit refused this file, but why was not recorded; the scan went on"));
+        }
         // Only the first result, cut: nothing is finished, so the fit is started and no note names Continue.
         QVERIFY(write(results, whole.left(whole.indexOf('\n') + 40)));
         opened([](ProjectViewModel& project, const auto&) {

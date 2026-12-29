@@ -226,6 +226,9 @@ std::uint64_t scan_row_digest(const std::vector<std::string>& cells) noexcept;
 using ScanPlaces = std::unordered_map<std::string, std::size_t>;
 /// Each dataset's place by its file name.
 ScanPlaces scan_places(const ScanDatasets& datasets);
+/// The refusal of a file whose reason the notes do not hold.
+inline constexpr const char* kReasonNotWritten = "the run ended before the reason was written";
+
 /// Whether a scan state file (results.csv, results-provenance.csv, scan-notes.csv) is there. Absent is allowed; a
 /// path that exists must be a regular file or a link to one. Anything else throws std::invalid_argument, starting
 /// with `label`, rather than reading as no state or as an empty file; crysta applies the same rule. Every reader
