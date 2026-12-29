@@ -180,8 +180,8 @@ def test_sdk_lint_requires_build_rows_on_both_routes():
             'crysta.yml', 'python-full-cache', 155, id='python-cache'
         ),  # job 152940167327, 103.3 min
         pytest.param('ci.yml', 'cli-native', 5, id='floor'),  # job 155847065637, 0.08 min
-        # The wait step allows 21 minutes inside a 23-minute job.
-        pytest.param('installers.yml', 'wait-for-test-feed', 23, id='waiting'),
+        # The wait step allows 22 minutes inside a 30-minute job.
+        pytest.param('installers.yml', 'wait-for-test-feed', 30, id='waiting'),
         # The current release-candidate limit is provisional until the first success.
         pytest.param('ci.yml', 'cif', 90, id='unmeasured'),
     ],
