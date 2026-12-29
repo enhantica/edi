@@ -3046,6 +3046,20 @@ Popup {
         const seen = ItemLocator.visibleRect(item);
         return seen.width * seen.height < item.width * item.height / 2 || !ItemLocator.shown(item);
     }
+    // Whether a step on `item` has the frame on its view though what it names cannot be read there: less than half of that
+    // is in sight, or its plot is lower or narrower than four lines of text. An empty plot is not a matter of room.
+    function lacksRoom(item) {
+        if (!panel.framesView(item) || item.drawsNothing === true)
+            return false;
+        if (!panel.standsForAll(item))
+            return true;
+        const seen = ItemLocator.visibleRect(item), plot = item.plotArea ?? seen;
+        if (Math.min(seen.width, seen.height, plot.width, plot.height) < EaStyle.Sizes.fontPixelSize * 4)
+            return true;
+        // A text is as long as it is: only its pane has to be in sight.
+        const pane = panel.mainViewOf(item)?.pane ?? panel.visualTarget(item);
+        return seen.width * seen.height < Math.min(item.width, pane.width) * Math.min(item.height, pane.height) / 2;
+    }
     // The part of `element`, a part of a view in `main`, whose frame crosses none of the buttons at the bottom left: it ends
     // above them, or, where that takes more than a third of it, starts at their right.
     function clearOfButtons(main, item, element) {
@@ -3556,6 +3570,8 @@ Popup {
     property Item placedTarget: null
     property rect placedTargetRect
     property string targetHelp: ""
+    // The step's view has the frame, but the window is too small for what the step names (lacksRoom).
+    property bool needsRoom: false
     // The step's control is not on screen; the walk of the lessons stops there (DemoDriver).
     property bool targetMissing: false
     // The card lies over controls this step does not use, so that it can point at its target.
@@ -3703,7 +3719,8 @@ Popup {
         panel.placedTarget = item;
         const page = panel.current.page;
         const label = target && !item ? panel.pageLabel(window, page) : "";
-        panel.targetHelp = !target || item ? "" : label && EaGlobals.Vars.appBarCurrentIndex !== panel.pages[page] ? qsTr("Open the %1 page to find this control.").arg(label) : "";
+        panel.needsRoom = item !== null && panel.lacksRoom(item);
+        panel.targetHelp = panel.needsRoom ? qsTr("Make the window larger to see this.") : !target || item ? "" : label && EaGlobals.Vars.appBarCurrentIndex !== panel.pages[page] ? qsTr("Open the %1 page to find this control.").arg(label) : "";
         panel.targetMissing = !!target && !item;
         panel.hideOutline();
 
@@ -3756,7 +3773,7 @@ Popup {
                 popup
             });
         // Last, in a window narrower than the usual card, one as wide as the window: a long text fits below a view only so.
-        const otherWidths = [32, 20, 36, 16].map(size => size * em).concat(width < 28 * em ? [width - em] : []);
+        const otherWidths = [32, 20, 36, 16].map(size => size * em).concat(width < 28 * em ? [width - em, width - em / 2] : []);
         let cardWidth = preferredWidth;
         let position = panel.introducing ? null : panel.choosePlacement(geometry, sides, keepClear, plots, controls, cardWidth, panel.heightAtWidth(cardWidth));
         if (!panel.introducing && panel.draggedStep !== panel.step && (!position || position.covered > 0 || (item && (!position.side || position.tier > 0)))) {
@@ -4582,7 +4599,8 @@ Popup {
     readonly property Column cardBody: Column {
         parent: cardScroll.contentItem
         width: panel.availableWidth
-        spacing: EaStyle.Sizes.fontPixelSize * 0.75
+        // Closer in a small window whose card has a line more, so that a long last step still fits below its view.
+        spacing: EaStyle.Sizes.fontPixelSize * (panel.needsRoom ? 0.5 : 0.75)
 
         // The step's title, and Step N of M at the right of the same line.
         Item {

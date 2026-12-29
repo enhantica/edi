@@ -6232,6 +6232,7 @@ private slots:
         QTest::newRow("a toolbar button") << powder << "analysis" << "pattern" << "chart.toolbar.reset" << false << QString();
         // The steps of the lessons themselves, whose plots have no room in the smallest window.
         QTest::newRow("lesson 3.5") << powder << "analysis" << "correlations" << "correlations.grid" << true << "3.5";
+        QTest::newRow("lesson 3.5, the cell") << powder << "analysis" << "correlations" << "correlations.cell@La.adp_iso|Ba.adp_iso" << false << "3.5";
         QTest::newRow("lesson 4.2") << crystal << "analysis" << "measCalc" << "singleCrystal.points" << true << "4.2";
         QTest::newRow("lesson 4.2, the difference") << crystal << "analysis" << "pattern" << "chart.view.residual" << false << "4.2";
         QTest::newRow("lesson 4.3") << "sc-neut-tof_taurine-senju" << "analysis" << "measCalc" << "singleCrystal.points" << true << "4.3";
@@ -6248,6 +6249,23 @@ private slots:
         const QString folder = root.filePath(QStringLiteral("project"));
         std::filesystem::copy(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/%1/project").arg(project).toStdString(), folder.toStdString(),
                               std::filesystem::copy_options::recursive);
+        const bool cell = target.contains(QLatin1Char('@'));
+        if (cell) {
+            // As the lesson has it here: La and Ba both free, without the constraint that ties them.
+            const auto change = [&folder](const QString& name, const std::function<void(QString&)>& edit) {
+                QFile file(folder + name);
+                QVERIFY(file.open(QIODevice::ReadOnly));
+                QString written = QString::fromUtf8(file.readAll());
+                const QString before = written;
+                edit(written);
+                QVERIFY(written != before);
+                file.close();
+                QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+                file.write(written.toUtf8());
+            };
+            change("/structures/lbco.edi", [](QString& text) { text.replace("a 0.5 0.5 Biso", "a 0.5 0.5() Biso"); });
+            change("/analysis/analysis.edi", [](QString& text) { text.truncate(text.indexOf("loop_\n_constraint.id")); });
+        }
         QQmlApplicationEngine engine;
         configure_engine(engine);
         engine.loadFromModule("edi.app", "Main");
@@ -6288,18 +6306,29 @@ private slots:
         const QString tab_name = text ? "sideBar.tab.text" : report ? "mainArea.report.tab.report" : "mainArea.tab." + tab;
         press(tab_name);
         // The text itself can be wider than its view.
-        QTRY_VERIFY_WITH_TIMEOUT(on_screen(text ? QStringLiteral("text.show") : target), 60000);
+        QString drawn = target;
+        if (cell) {
+            QTRY_VERIFY_WITH_TIMEOUT(on_screen("correlations"), 60000);
+            const QStringList labels = on_screen("correlations")->property("labels").toStringList();
+            const auto place_of = [&labels](const QString& end) { return std::ranges::find_if(labels, [&end](const QString& one) { return one.contains(end); }) - labels.begin(); };
+            const auto la = place_of("La"), ba = place_of("Ba");
+            QVERIFY2(la < labels.size() && ba < labels.size(), qPrintable(labels.join(' ')));
+            drawn = QStringLiteral("correlations.cell.%1.%2").arg(std::max(la, ba)).arg(std::min(la, ba));
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(on_screen(text ? QStringLiteral("text.show") : drawn), 60000);
         auto* panel = item_named(window, QStringLiteral("tutorialPanel"));
         QObject* step = panel;
         if (step == nullptr) step = window->findChild<QObject*>(QStringLiteral("tutorialPanel"));
         QVERIFY(step);
         QVariantMap card{{"title", "Here"}, {"text", "This view."}, {"page", page}, {text ? "tab" : "mainTab", text ? tab : tab_name}, {"target", target}};
+        bool ends = false;
         if (!lesson.isEmpty()) {
             QFile file(QStringLiteral(EDI_SOURCE_DIR "/app/tutorials/lessons/%1.json").arg(lesson));
             QVERIFY(file.open(QIODevice::ReadOnly));
             card.clear();
             const auto written = QJsonDocument::fromJson(file.readAll()).toVariant();
             const std::function<void(const QVariant&)> look = [&](const QVariant& at) {
+                if (at.toMap().contains("target")) ends = at.toMap().value("target") == target;
                 if (at.toMap().value("target") == target) card = at.toMap();
                 for (const QVariant& one : at.toMap()) look(one);
                 for (const QVariant& one : at.toList()) look(one);
@@ -6310,12 +6339,36 @@ private slots:
             card["mainTab"] = tab_name;
         }
         const auto outline = [&] { return step->property("outlineBox").value<QQuickItem*>(); };
+        // How much of the plot itself is drawn, read from its area: at least four lines of text each way and half of it.
+        // A button of the toolbar is in no view that could be too small for it.
+        const bool part_of_none = text || report || target == "chart.toolbar.reset";
+        // A scan's plot comes with its data, after the view.
+        const QString plotted = tab == "stacked" || tab == "map" ? target + ".layer" : drawn;
+        QTRY_VERIFY_WITH_TIMEOUT(part_of_none || on_screen(plotted), 60000);
+        const QPointer<QQuickItem> plot = part_of_none ? nullptr : on_screen(plotted);
+        const auto line_height = [&] { return item_named(window, QStringLiteral("tutorial.text"))->property("font").value<QFont>().pixelSize(); };
+        const auto readable = [&] {
+            if (part_of_none) return true;
+            if (plot.isNull() || !plot->isVisible()) return false;
+            const QVariant inner = plot->property("plotArea");
+            const QRectF all = plot->mapRectToScene(inner.isValid() ? inner.toRectF() : QRectF(QPointF(), plot->size()));
+            const QRectF seen = all & QRectF(QPointF(), window->size());
+            const double least = drawn == target && target != "chart.view.bragg" ? 4 * line_height() : 1;
+            return seen.width() >= least && seen.height() >= least && seen.width() * seen.height() * 2 >= all.width() * all.height();
+        };
+        const auto asks = [&] {
+            const QQuickItem* help = item_named(window, QStringLiteral("tutorial.targetHelp"));
+            return help != nullptr && help->isVisible() && help->property("text").toString() == "Make the window larger to see this.";
+        };
         // In the smallest window the matrix and the plot of the points have no room and are not drawn: their view is framed.
         // The step is begun in the wide window, kept while the window shrinks, and begun again in the small one.
-        for (const auto& [size, begins] : {std::pair(QSize(1440, 900), true), std::pair(QSize(360, 640), false), std::pair(QSize(360, 640), true)}) {
+        // At last the window grows again under the same step.
+        for (const auto& [size, begins] : {std::pair(QSize(1440, 900), true), std::pair(QSize(360, 640), false), std::pair(QSize(360, 640), true), std::pair(QSize(1440, 900), false)}) {
             window->resize(size.expandedTo(window->minimumSize()));
             if (begins && window->width() < 400) QTest::qWait(1000);
-            if (begins) QVERIFY(QMetaObject::invokeMethod(step, "start", Q_ARG(QVariant, QVariantMap({{"id", "views"}, {"title", "Views"}, {"steps", QVariantList{card}}}))));
+            if (begins) QVERIFY(QMetaObject::invokeMethod(step, "start", Q_ARG(QVariant, QVariantMap({{"id", "views"}, {"title", "Views"}, {"steps", QVariantList{card}}, {"completion", QVariantList{"keep"}}}))));
+            // The last step of a lesson also says how to keep its project or close it.
+            if (begins) step->setProperty("temporary", ends);
             QTest::qWait(1500);
             const QByteArray where = QByteArray::number(window->width()) + "x" + QByteArray::number(window->height());
             QTRY_VERIFY2_WITH_TIMEOUT(outline() && outline()->isVisible() && outline()->opacity() == 1, where, 10000);
@@ -6334,8 +6387,13 @@ private slots:
             QVERIFY(view);
             QVERIFY(on_screen(tab_name));
             const QRectF main = rect_of(view), tabs = rect_of(on_screen(tab_name));
+            const bool small = window->width() < 400;
+            // The card says so where the plot cannot be read, as in every step of the lessons here, and nowhere else.
+            QTRY_COMPARE(asks(), !readable());
+            if (!small) QVERIFY2(!asks(), where);
+            if (small && !lesson.isEmpty()) QVERIFY2(asks(), where);
             // The difference has no room in the smallest window: its view has the frame.
-            if (whole || (target == "chart.view.residual" && window->width() < 400)) {
+            if (whole || (small && (target == "chart.view.residual" || cell))) {
                 QCOMPARE(frame.left(), main.left());
                 QCOMPARE(frame.right(), main.right());
                 QCOMPARE(frame.bottom(), main.bottom());
@@ -6355,7 +6413,19 @@ private slots:
             QVERIFY(QMetaObject::invokeMethod(step, "coverageProblem", Q_RETURN_ARG(QVariant, problem)));
             QVERIFY2(problem.toString().isEmpty(), qPrintable(where + ": " + problem.toString()));
         }
+        if (cell) {
+            // The cell out of sight while the rest of the matrix is there.
+            QQuickItem* grid = on_screen("correlations.grid");
+            const double x = grid->x();
+            grid->setX(x - rect_of(plot).right() - 2);
+            QTRY_VERIFY(asks());
+            QVERIFY(grid->isVisible() && rect_of(grid).right() > 100);
+            grid->setX(x);
+            QTRY_VERIFY(!asks());
+        }
         if (tab == "measCalc" || tab == "correlations") {
+            window->resize(QSize(360, 640).expandedTo(window->minimumSize()));
+            QTest::qWait(1500);
             // Another tab opened by hand: the frame does not stay around a view the step is not about.
             press("mainArea.tab.pattern");
             QTRY_VERIFY_WITH_TIMEOUT(!outline() || !outline()->isVisible() || outline()->opacity() == 0, 10000);
