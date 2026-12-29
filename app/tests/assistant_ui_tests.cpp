@@ -11465,7 +11465,9 @@ private slots:
             const auto* chat = session.assistant()->messages();
             int steps = 0;
             for (int row = 0; row < chat->rowCount(); ++row) {
-                const QString said = chat->text(row, "text");
+                // A step's title is its caption.
+                const auto payload = chat->get(row, "payload").toMap();
+                const QString said = payload.value("type") == "fitSequenceStage" ? payload.value("caption").toString() : chat->text(row, "text");
                 qInfo().noquote() << "chat" << chat->text(row, "kind") << chat->text(row, "status") << said.left(300);
                 QVERIFY2(!said.contains("accepted"), qPrintable("A result that was not kept: " + said));
                 if (!said.contains("scales first") || !said.contains(QStringLiteral("χ²"))) continue;
