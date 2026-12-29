@@ -678,7 +678,7 @@ Project scan_point_model(const Project& scan, const ScanDatasets& listing, const
         ExperimentBase& experiment = shown.experiment();
         Edit::scan_view(shown, experiment, std::move(values),
                         read_scan_dataset(listing.directory, file, experiment.effective_beam_mode(),
-                                          experiment_calibration(shown.experiment())),
+                                          experiment_calibration(shown.experiment()), listing.series_digest),
                         std::move(intensities))();
     }
     apply_relations(shown);
