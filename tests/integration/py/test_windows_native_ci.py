@@ -102,8 +102,13 @@ def qualification_steps(job, shard, platform):
         )
         or (
             platform != 'win-64'
-            and step.get('name') in {LINK, SCAN_LINK}
+            and step.get('name') == LINK
             and "env.APP_PLATFORM == 'Linux'" in step['if']
+        )
+        or (
+            platform != 'win-64'
+            and step.get('name') == SCAN_LINK
+            and "(env.APP_PLATFORM == 'Linux' || env.APP_PLATFORM == 'macOS')" in step['if']
         )
         for step in steps
         if step.get('continue-on-error')

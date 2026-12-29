@@ -259,6 +259,11 @@ class Harness(GivenHost):
             existing = prepared
         if existing:
             record_path = Path(existing)
+        elif sys.platform == 'darwin' and os.environ.get('GITHUB_ACTIONS') == 'true':
+            raise RuntimeError(
+                'Scan execution: the Mac app artifact lacks its linked scan host receipt; '
+                'see Link the scan host for the system jobs in the build job'
+            )
         else:
             sdk, source = crysta_reference_prefix(), crysta_reference_source()
             directory = scratch / 'host'

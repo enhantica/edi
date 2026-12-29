@@ -605,7 +605,7 @@ jobs:
           fi
       # The scan tests' observed app, for the system jobs too. Without it they compile a whole app in their set-up.
       - name: Link the scan host for the system jobs
-        if: ${{ !cancelled() && steps.observer.outcome == 'success' && steps.previous-app-verify.outcome != 'success' && env.APP_PLATFORM == 'Linux' }}
+        if: ${{ !cancelled() && steps.observer.outcome == 'success' && steps.previous-app-verify.outcome != 'success' && (env.APP_PLATFORM == 'Linux' || env.APP_PLATFORM == 'macOS') }}
         continue-on-error: true
         timeout-minutes: 30
         run: pixi run -e app --skip-deps scan-host

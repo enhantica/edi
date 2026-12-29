@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -85,6 +86,12 @@ def test_compiled_app_launch_provisions_an_absent_app_prefix(entry, tmp_path, mo
             'prefix': str(cold_root / '.pixi/envs/app'),
         }
     ], 'an existing default prefix cannot impersonate the compiled app environment'
+    if entry == 'scan-host':
+        monkeypatch.setattr(scan, 'sys', SimpleNamespace(platform='darwin'))
+        monkeypatch.setenv('GITHUB_ACTIONS', 'true')
+        with pytest.raises(RuntimeError, match='app artifact lacks its linked scan host receipt'):
+            launch()
+        assert len(records) == 1, 'A Mac system shard cannot fall back to a private app compile'
 
 
 def test_browser_live_progress_refuses_terminal_only_and_idle_reports():

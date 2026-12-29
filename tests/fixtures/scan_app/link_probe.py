@@ -18,6 +18,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -198,8 +199,12 @@ def link_host(app: AppBuild, observed: list[Path], faults: Path) -> tuple[Path, 
         cli.append(pool.submit(app.compile, session, None, fixture / 'cli_transfer_fault.cpp'))
     module, core, own, cli = ([job.result() for job in jobs] for jobs in (module, core, own, cli))
     compiler = next(arg for arg in app.commands[session] if not arg.endswith('ccache'))
-    command = [compiler, '-std=c++20', '-O2', '-fPIC', '-shared', str(FIXTURE / 'io_faults.cpp')]
-    subprocess.run([*command, '-o', str(faults), '-ldl'], check=True)
+    command = [compiler, '-std=c++20', '-O2', '-fPIC', str(FIXTURE / 'io_faults.cpp')]
+    if sys.platform == 'darwin':
+        command += ['-dynamiclib', f'-Wl,-install_name,@loader_path/{faults.name}']
+    else:
+        command += ['-shared', '-ldl']
+    subprocess.run([*command, '-o', str(faults)], check=True)
     host, command_line = app.output / 'scan_app_probe', app.output / 'easydiffraction'
     changed = {MODULE_LIBRARY: app.library(MODULE_LIBRARY, module)}
     changed[CORE_LIBRARY] = app.library(CORE_LIBRARY, core)
@@ -222,7 +227,8 @@ def link_into(root: Path, native: Path, output: Path, sdk: Path, engine_source: 
     app = AppBuild(native, source, output)
     if not same_files(app.sdk, sdk):
         raise RuntimeError('The scan host must use the engine the app was built with')
-    faults = output / 'libscan_io_faults.so'
+    suffix = '.dylib' if sys.platform == 'darwin' else '.so'
+    faults = output / f'libscan_io_faults{suffix}'
     host, command_line = link_host(app, list(observed_object(sdk, output, FIXTURE)), faults)
     package = reference(output, sdk, engine_source)
     receipt = {
