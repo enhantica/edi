@@ -617,4 +617,38 @@ TestCase {
         verify(layer.yMax - Math.max(...peaks) >= pixelSpan,
                "The tallest displayed peak has space for its stroke below the plot's top edge");
     }
+
+    function test_stacked_draws_four_banks_at_the_minimum_bottom_sidebar_height() {
+        // ADR-0103 decision 3 gives the bottom-sidebar layout a minimum of 640 logical pixels.
+        app.width = 800;
+        app.height = 640;
+        tryCompare(app.contentItem, "width", 800, 3000, "The compact window reaches its requested width");
+        tryCompare(app.contentItem, "height", 640, 3000, "The compact window reaches its supported minimum height");
+        Ui.click(test, Probe, app, "appBar.tab.experiment");
+        Ui.waitForWorkflowPage(test, app);
+        const page = Ui.page(app).item;
+        tryCompare(page, "sideBarBelow", true, 3000, "The experiment uses the bottom sidebar");
+        Ui.click(test, Probe, app, "mainArea.tab.stacked");
+        let chart;
+        tryVerify(() => (chart = Render.descendants(page).find(item =>
+                      item.objectName === "scanView.stacked" && item.shown && Ui.rendered(item))),
+                  5000, "The selected tab brings the actual Stacked chart into the viewport");
+        Session.project.patternXAxis = "d_spacing";
+        Session.project.stackedSpacing = "wide";
+        Preferences.patternYScale = "linear";
+        tryCompare(chart.scan, "loaded", 4, 15000, "All four measured banks finish loading");
+        const layer = findChild(chart, "scanView.stacked.layer");
+        verify(layer, "The shown chart owns a real plot layer");
+        tryVerify(() => layer.height > 0 && layer.drawnDatasetCount === 4 &&
+                      [0, 1, 2, 3].every(index => Number.isFinite(layer.peakOf(index))),
+                  15000, "All four banks have drawn traces at the supported minimum window height");
+        app.update();
+        verify(waitForRendering(chart), "The compact Stacked plot reaches a rendered frame");
+        const pixelSpan = (layer.yMax - layer.yMin) / layer.height;
+        const baselines = [0, 1, 2, 3].map(index => layer.rowOf(index));
+        const peaks = [0, 1, 2, 3].map(index => layer.peakOf(index));
+        verify(Math.min(...baselines) - layer.yMin >= pixelSpan &&
+               layer.yMax - Math.max(...peaks) >= pixelSpan,
+               "The compact plot leaves a pixel of clearance at both edges");
+    }
 }
