@@ -144,7 +144,8 @@ built from it was accepted on 2026-11-21.
      ([ADR-0017](0017-app-gui-design.md) §21).
      Where a displacement stands beside other numbers (Atoms in the cell), the number columns narrow in steps, by their
      kind and never by their values: the numbers to the room of 0.005 and the displacement to that of -0.005, then the
-     numbers to 0.05, then the displacement to 0.005, which it keeps.
+     numbers to 0.05, then the displacement to 0.005, which it keeps. No step goes below a column's floor (T5) or its
+     title.
    - **T9** Headers show their whole text, start with a capital letter and align as their content (numbers right, text
      left, controls centred) ± 1 px.
    - **T10** Text a user gave elides in its middle only when its column is at its minimum, keeping at least 10

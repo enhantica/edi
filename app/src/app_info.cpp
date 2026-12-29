@@ -7419,7 +7419,8 @@ void tableKindFloors(const PanelUsageFrame& f, const std::vector<double>& column
 }
 // Where displacements stand beside other numbers, the number columns narrow in steps, each to a width that still holds a
 // short form of a small value before any goes below it: 0.005 in a number and -0.005 in a displacement, then 0.05 in a
-// number, then 0.005 in a displacement, which keeps it while the numbers go down to `least`.
+// number, then 0.005 in a displacement, which keeps it while the numbers go down to `least`. No step goes below `least`:
+// the column's title, its longest text (columnSamples) and its kind's floor.
 void tableNarrowInSteps(const PanelUsageFrame& f, std::vector<double>& widths, const std::vector<bool>& numbers, double room, const std::vector<double>& least,
                         const QJSValue& types, const QString& fallback, int filler) {
     std::vector<bool> displacements(numbers.size(), false);
@@ -7432,7 +7433,7 @@ void tableNarrowInSteps(const PanelUsageFrame& f, std::vector<double>& widths, c
     for (const auto& [number, displacement] : {std::pair(small, negative), std::pair(shorter, negative), std::pair(shorter, small), std::pair(0.0, small)}) {
         std::vector<double> floors(least);
         for (std::size_t index = 0; index < floors.size(); ++index)
-            floors[index] = displacements[index] ? displacement : std::max(least[index], number);
+            floors[index] = std::max(least[index], displacements[index] ? displacement : number);
         const std::vector<double> before(widths);
         tighten_numbers(widths, numbers, room, floors, filler);
         // Whole pixels never take a column below the width of its step.
