@@ -48,12 +48,15 @@ Item {
         property string captureKind: ""
 
         property var savedMeasuredStyle
+        property bool savedFitResults
         function init() {
+            savedFitResults = Preferences.showFitResults;
             savedMeasuredStyle = typeof Preferences.patternMeasuredStyle === "string" ? Preferences.patternMeasuredStyle : null;
             if (savedMeasuredStyle !== null)
                 Preferences.patternMeasuredStyle = "linePoints";
         }
         function cleanup() {
+            Preferences.showFitResults = savedFitResults;
             if (savedMeasuredStyle !== null)
                 Preferences.patternMeasuredStyle = savedMeasuredStyle;
             if (Session.project && Session.project.fit.running) {
@@ -172,17 +175,12 @@ Item {
                     : key === "measured" ? frame.measured.length : frame[key];
             return result;
         }
-        function snapshot(series) {
-            const fit = Session.project.fit, running = fit.running;
-            const revision = seriesRevision;
-            const graph = findChild(chart, "chart.view.main");
-            verify(graph !== null && series.points.length > 0 && series.measured.length > 0,
-                   "The real main graph contains both a calculated and a measured curve");
+        function plotBox(graph, image) {
             const xAxis = findChild(chart, "chart.axis.x"), yAxis = findChild(chart, "chart.axis.y");
             const at = graph.mapToItem(appWindow.contentItem, graph.plotArea.x, graph.plotArea.y);
-            const image = grabImage(appWindow.contentItem), ratio = image.width / appWindow.contentItem.width;
+            const ratio = image.width / appWindow.contentItem.width;
             verify(image.width > 0 && image.height > 0 && graph.plotArea.width > 0 && xAxis.max > xAxis.min && yAxis.max > yAxis.min, "The renderer must expose a real nonempty image and finite plot geometry");
-            const box = {
+            return {
                 x: at.x * ratio,
                 y: at.y * ratio,
                 width: graph.plotArea.width * ratio,
@@ -193,22 +191,30 @@ Item {
                 top: yAxis.max,
                 ratio: ratio
             };
+        }
+        function structureAreas(graph) {
+            return graph.seriesList.filter(series => String(series.objectName).startsWith("chart.series.structure.") &&
+                series.visible && series.opacity > 0 && series.color.a > 0 &&
+                series.upperSeries && series.upperSeries.count > 0 &&
+                series.lowerSeries && series.lowerSeries.count > 0);
+        }
+        function snapshot(series) {
+            const fit = Session.project.fit, running = fit.running;
+            const revision = seriesRevision;
+            const graph = findChild(chart, "chart.view.main");
+            verify(graph !== null && series.points.length > 0 && series.measured.length > 0,
+                   "The real main graph contains both a calculated and a measured curve");
+            const image = grabImage(appWindow.contentItem);
+            const box = plotBox(graph, image);
             const live = graph.seriesList.filter(series => series.visible && series.opacity > 0 && series.color.a > 0);
             const calculated = live.filter(series => series.objectName === "chart.series.calc");
-            const areas = live.filter(series => String(series.objectName).startsWith("chart.series.structure.") && series.upperSeries !== undefined && series.lowerSeries !== undefined && series.upperSeries && series.lowerSeries && series.upperSeries.count > 0 && series.lowerSeries.count > 0);
             const pixels = {
                 image,
                 box,
                 points: series.points,
                 colour: calculatedLine.color,
                 initial: initialPoints,
-                background: chart.colors.chartBackground,
-                areas: areas.map(area => ({
-                            lower: seriesPoints(area.lowerSeries),
-                            upper: seriesPoints(area.upperSeries),
-                            colour: area.color,
-                            opacity: area.opacity
-                        }))
+                background: chart.colors.chartBackground
             };
             if (running !== fit.running || (running && fit.scanFitted >= fit.scanTotal))
                 return null;
@@ -224,6 +230,7 @@ Item {
                 signature: series.signature,
                 measured: series.measured,
                 calculatedCount: calculated.length,
+                structureAreaCount: structureAreas(graph).length,
                 pixels
             };
             if (initialPoints.length === 0)
@@ -234,10 +241,54 @@ Item {
             // Analyze immutable captures after the worker runs; pixel scans must not delay handovers.
             const p = frame.pixels;
             frame.calculation = Drawing.calculatedPixels(p.image, p.box, p.points, p.colour, p.initial, p.background);
-            frame.fills = p.areas.map(area => Drawing.fillPixels(p.image, p.box, area.lower, area.upper, area.colour, area.opacity, p.background));
             p.image.save("sequential-" + captureKind + "-" + (frame.file || "initial") + ".png");
             console.info("SEQUENTIAL_FRAME", JSON.stringify(receipt(frame)));
             return frame;
+        }
+        function checkSettledFills() {
+            const graph = findChild(chart, "chart.view.main");
+            const areas = structureAreas(graph);
+            compare(areas.length, Session.project.structures.count, "The settled chart retains each structure area");
+            verify(areas.length > 0, "The fit fixture supplies a structure area to compare");
+            // The densely sampled measured points cover the fill's interior.
+            // Keep the data and axes while clearing the overplotted ink for
+            // both captures. The window is destroyed after the comparison.
+            findChild(chart, "chart.measured").visible = false;
+            for (const name of ["meas", "calc", "bkg"])
+                findChild(chart, "chart.series." + name).visible = false;
+            for (const area of areas) {
+                const colour = area.color, opacity = area.opacity;
+                const lower = seriesPoints(area.lowerSeries), upper = seriesPoints(area.upperSeries);
+                const series = observeSeries();
+                appWindow.update();
+                verify(waitForRendering(appWindow.contentItem), "The chart must render with the fill enabled");
+                const on = grabImage(appWindow.contentItem), box = plotBox(graph, on);
+                let off;
+                // Empty the fill's geometry and leave its separate outline.
+                // A transparent AreaSeries colour selects Qt's theme colour.
+                area.upperSeries.clear();
+                area.lowerSeries.clear();
+                try {
+                    appWindow.update();
+                    verify(waitForRendering(appWindow.contentItem), "The chart must render without the fill");
+                    off = grabImage(appWindow.contentItem);
+                    compare(area.upperSeries.count, 0, "The off capture has no upper fill edge");
+                    compare(area.lowerSeries.count, 0, "The off capture has no lower fill edge");
+                } finally {
+                    area.upperSeries.replace(upper.map(point => Qt.point(point.x, point.y)));
+                    area.lowerSeries.replace(lower.map(point => Qt.point(point.x, point.y)));
+                }
+                compare([off.width, off.height], [on.width, on.height], "Both captures must use the same physical raster");
+                compare(plotBox(graph, off), box, "Both captures must use the same axes and plot bounds");
+                compare(observeSeries(), series, "The measured and calculated curves must stay fixed between captures");
+                const background = chart.colors.chartBackground;
+                const found = Drawing.fillPixels(on, off, box, lower, upper, colour, opacity, background);
+                const missing = Drawing.fillPixels(off, off, box, lower, upper, colour, opacity, background);
+                console.info("SEQUENTIAL_FILL", area.objectName, JSON.stringify({found, missing}));
+                verify(Drawing.fillVisible(found), "The fill must colour clear interior pixels of the settled area");
+                compare(missing.candidates, found.candidates, "Both comparisons must use the same clear interior pixels");
+                verify(!Drawing.fillVisible(missing), "The rendered control without the fill must fail the same check");
+            }
         }
         function test_pixel_observer_rejects_stale_and_empty_drawing() {
             const box = {
@@ -278,6 +329,7 @@ Item {
             ];
             function image(sample) {
                 return {
+                    width: 100,
                     red: (x, y) => sample(x, y)[0],
                     green: (x, y) => sample(x, y)[1],
                     blue: (x, y) => sample(x, y)[2]
@@ -314,9 +366,10 @@ Item {
                 a: 1
             };
             const filled = image((x, y) => y > 20 && y < 80 ? [255, 216.75, 191.25] : white);
-            verify(Drawing.fillVisible(Drawing.fillPixels(filled, box, lower, upper, fill, 1, background)), "The fill observer must accept coloured interior pixels of a real area");
-            verify(!Drawing.fillVisible(Drawing.fillPixels(image(() => white), box, lower, upper, fill, 1, background)), "An outline or nonempty area object without drawn interior cannot pass");
-            verify(!Drawing.fillVisible(Drawing.fillPixels(filled, box, lower, upper, fill, 0, background)), "An invisible structure area cannot pass from matching unrelated pixels");
+            const blank = image(() => white);
+            verify(Drawing.fillVisible(Drawing.fillPixels(filled, blank, box, lower, upper, fill, 1, background)), "The fill observer must accept coloured interior pixels of a real area");
+            verify(!Drawing.fillVisible(Drawing.fillPixels(blank, blank, box, lower, upper, fill, 1, background)), "A nonempty area without drawn interior cannot pass");
+            verify(!Drawing.fillVisible(Drawing.fillPixels(filled, blank, box, lower, upper, fill, 0, background)), "An invisible structure area cannot pass from matching unrelated pixels");
         }
         function test_drawn_pattern_data() {
             return [
@@ -332,6 +385,8 @@ Item {
         }
         function test_drawn_pattern(data) {
             captureKind = data.kind;
+            if (data.kind === "fills")
+                Preferences.showFitResults = false; // Keep the summary overlay off the paired captures.
             setupScan();
             compare(Preferences.patternYScale, "linear", "The drawing witness uses the ordinary fresh linear axis, with no presentation transform ambiguity");
             appWindow.update();
@@ -402,10 +457,9 @@ Item {
                     verify(Drawing.currentVisible(frame.calculation), "Every drawn calculated-colour pixel must follow the current curve; no stale initial pattern may remain");
                 }
             } else {
-                for (const frame of running) {
-                    compare(frame.fills.length, Session.project.structures.count, "Every linked structure must retain its visible nonempty area during the running fit");
-                    verify(frame.fills.every(fill => Drawing.fillVisible(fill)), "Each running structure curve must draw real coloured interior pixels while its toolbar toggle is on");
-                }
+                for (const frame of running)
+                    compare(frame.structureAreaCount, Session.project.structures.count, "Every linked structure must retain its visible nonempty area during the running fit");
+                checkSettledFills();
             }
         }
     }
