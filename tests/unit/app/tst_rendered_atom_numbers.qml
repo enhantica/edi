@@ -57,16 +57,16 @@ TestCase {
         return error <= place / 2 + floatingNoise;
     }
 
-    function inkProblems(cell, context) {
+    function inkProblems(cell, context, viewport = null) {
         inkMetrics.font = cell.font;
         inkMetrics.text = cell.text;
-        const issues = Ink.problems(cell, cell.text, context);
+        const issues = Ink.problems(cell, cell.text, context, viewport);
         if (inkMetrics.advanceWidth > cell.width + 0.5)
             issues.push(context + ": " + cell.text + " needs " + inkMetrics.advanceWidth + " px in " + cell.width + " px");
         return issues;
     }
 
-    function inspectRows(table, context) {
+    function inspectRows(table, context, viewport = null) {
         let numbers = 0, zeros = 0, zeroCuts = 0, otherCuts = 0, scientific = 0;
         const faults = [];
         const numericColumns = [];
@@ -91,7 +91,10 @@ TestCase {
                 // The raw token comes from the calculated model, before any presentation conversion.
                 const value = Number(cell.token);
                 const where = context + " " + cell.objectName;
-                const ink = inkProblems(cell, where);
+                const ink = inkProblems(cell, where, viewport);
+                const room = cell.width - cell.leftPadding - cell.rightPadding;
+                if (inkMetrics.advanceWidth > room + 0.5 && !ink.length)
+                    ink.push(where + ": " + cell.text + " exceeds the room between the cell margins");
                 if (!roundedAsShown(value, cell.text))
                     faults.push(where + ": model " + cell.token + ", rendered " + cell.text);
                 if (cell.text.includes("×10"))
@@ -116,6 +119,117 @@ TestCase {
                      "scientific", scientific, "faults", faults.length);
         verify(numbers > 0 && zeros > 0, "The measurement reaches calculated values and real zeros at " + context);
         return faults;
+    }
+
+    function leftInTable(cell, table) {
+        return cell.mapToItem(table, 0, 0).x;
+    }
+
+    function checkColumnGeometry(headings, cells, kinds, table, context, faults) {
+        const widths = new Map();
+        for (let column = 0; column < kinds.length; ++column) {
+            const heading = headings[column];
+            const cell = cells[column];
+            const kind = kinds[column];
+            if (Math.abs(leftInTable(heading, table) - leftInTable(cell, table)) > 1 ||
+                Math.abs(heading.width - cell.width) > 1)
+                faults.push(context + ": title and body differ for column " + column);
+            // A name keeps its own text width under T5. Equal widths apply to the numeric kinds.
+            if (!["number", "displacement", "bracketed", "value"].includes(kind))
+                continue;
+            if (widths.has(kind) && Math.abs(widths.get(kind) - cell.width) > 1)
+                faults.push(context + ": " + kind + " columns differ in width, " +
+                            widths.get(kind) + " and " + cell.width + " px at column " + column);
+            if (!widths.has(kind))
+                widths.set(kind, cell.width);
+        }
+    }
+
+    function thumbOnScreen(bar) {
+        const thumb = bar?.contentItem;
+        return thumb && thumb.opacity > 0.05 && bar.opacity > 0.05 && Ui.exposed(thumb);
+    }
+
+    function scrollBarTo(bar, table, fraction, context) {
+        const range = table.contentWidth - table.width;
+        const initial = table.contentX - table.originX;
+        const delta = fraction * range - initial;
+        if (Math.abs(delta) <= 2)
+            return;
+        const thumb = bar.contentItem;
+        const center = thumb.mapToItem(bar, thumb.width / 2, thumb.height / 2);
+        const travel = bar.availableWidth - thumb.width;
+        verify(travel > 0, context + ": the visible horizontal thumb has room to drag");
+        const dx = Math.round(delta * travel / range);
+        mousePress(bar, center.x, center.y, Qt.LeftButton);
+        mouseMove(bar, center.x + dx, center.y);
+        mouseRelease(bar, center.x + dx, center.y, Qt.LeftButton);
+        tryVerify(() => !table.moving && Math.abs(table.contentX - table.originX - fraction * range) < 4,
+                  4000, context + ": moving the real scrollbar reaches " + fraction + " of the row");
+    }
+
+    function inspectScroll(table, width, context, faults) {
+        table.positionViewAtBeginning();
+        let headings, cells;
+        tryVerify(() => {
+            headings = Render.cells(table.headerItem);
+            cells = Render.cells(table.itemAtIndex(0));
+            return headings.length === table.columnKinds.length && cells.length === headings.length;
+        }, 4000, context + ": every declared column has an aligned title and body cell");
+        checkColumnGeometry(headings, cells, table.columnKinds, table, context, faults);
+        const fullRight = Math.max(...headings.map(heading => leftInTable(heading, table) + heading.width)) +
+                          table.contentX - table.originX;
+        const overflows = fullRight > table.width + 1;
+        const bar = table.ScrollBar.horizontal;
+        if (overflows && width > 360)
+            faults.push(context + ": columns exceed the viewport at a desktop width");
+        if (!overflows) {
+            if (thumbOnScreen(bar) || Math.abs(table.contentX - table.originX) > 1)
+                faults.push(context + ": a table that fits retains a visible bar or a sideways offset");
+            if (table.contentWidth > table.width + 1)
+                faults.push(context + ": the table scrolls farther than its columns require");
+            return false;
+        }
+        if (!(bar && bar.policy === ScrollBar.AlwaysOn && bar.interactive)) {
+            faults.push(context + ": wider columns have no visible, interactive horizontal bar at rest");
+            return false;
+        }
+
+        Ui.scrollIntoView(bar);
+        mouseMove(appWindow.contentItem, 4, 4);
+        tryVerify(() => !table.moving && thumbOnScreen(bar), 5000,
+                  context + ": the horizontal thumb is in view while the pointer is elsewhere");
+        const pinned = [cells[0], cells[1], headings[0], headings[1]];
+        const initial = pinned.map(cell => leftInTable(cell, table));
+        const reached = new Set();
+        for (const fraction of [0, 0.25, 0.5, 0.75, 1]) {
+            scrollBarTo(bar, table, fraction, context);
+            verify(waitForRendering(appWindow.contentItem), context + ": the scrolled columns have rendered");
+            checkColumnGeometry(headings, cells, table.columnKinds, table, context, faults);
+            const pinEdge = leftInTable(cells[1], table) + cells[1].width;
+            for (let index = 0; index < pinned.length; ++index) {
+                if (Math.abs(leftInTable(pinned[index], table) - initial[index]) > 1 ||
+                    pinned[index].opacity < 0.9 || !Ui.exposed(pinned[index]))
+                    faults.push(context + ": row number or first column moved or disappeared while scrolling");
+            }
+            for (let column = 0; column < headings.length; ++column) {
+                const left = leftInTable(cells[column], table);
+                const right = left + cells[column].width;
+                const middleCovered = column >= 2 && left < pinEdge - 1;
+                if (middleCovered && (cells[column].opacity > 0.01 || headings[column].opacity > 0.01))
+                    faults.push(context + ": column " + column + " shows under the pinned columns");
+                if (!middleCovered && left >= -1 && right <= table.width + 1 &&
+                    cells[column].opacity > 0.9 && headings[column].opacity > 0.9)
+                    reached.add(column);
+            }
+        }
+        if (reached.size !== headings.length)
+            faults.push(context + ": the real scrollbar exposed only " + reached.size + " of " + headings.length + " columns");
+        mouseMove(appWindow.contentItem, 4, 4);
+        tryVerify(() => !table.moving && !bar.pressed && thumbOnScreen(bar), 4000,
+                  context + ": the horizontal thumb stays visible after the drag and pointer leave");
+        console.info("ATOM-SCROLL", context, "reached", reached.size, "of", headings.length);
+        return true;
     }
 
     function openWindow(path) {
@@ -186,40 +300,56 @@ TestCase {
         return faults;
     }
 
-    function test_expanded_atom_rows_keep_their_rendered_numbers() {
+    function test_expanded_atom_rows_keep_their_rendered_numbers_data() {
+        return [
+            {tag: "LBCO HRPT", project: "pd-neut-cwl_lbco-hrpt"},
+            {tag: "CoSiO D20 2 K", project: "pd-neut-cwl_cosio-d20_2k"},
+            {tag: "Y2O3 SPODI", project: "pd-neut-cwl_y2o3-spodi"},
+            {tag: "YAP SPODI 3 K", project: "pd-neut-cwl_yap-spodi_3k", requireScroll: true}
+        ];
+    }
+
+    function test_expanded_atom_rows_keep_their_rendered_numbers(data) {
         let faults = [];
-        for (const project of ["pd-neut-cwl_lbco-hrpt", "pd-neut-cwl_cosio-d20_2k",
-                               "pd-neut-cwl_y2o3-spodi"]) {
-            openWindow(Probe.repoUrl("docs/user/cli/" + project + "/project"));
-            Ui.click(test, Probe, appWindow, "appBar.tab.structure");
-            Ui.click(test, Probe, appWindow, "sideBar.tab.info");
-            let group;
-            tryVerify(() => (group = Ui.find(Ui.page(appWindow), "group.expanded_atom_site", true)) !== null,
-                      4000, "Structure Info shows the actual Atoms in the cell group");
-            if (group.collapsed)
-                Ui.click(test, Probe, appWindow, "group.expanded_atom_site");
-            Ui.scrollIntoView(group);
-            let table;
-            tryVerify(() => {
-                table = Ui.find(group, "generated.expanded_atom_site.list");
-                return table !== null && table.count > 0;
-            }, 12000, "The generated atom table is populated with calculated rows");
-            if (project === "pd-neut-cwl_y2o3-spodi")
-                verify(table.count >= 48, "The large structure spans multiple virtualized views of calculated rows");
-            for (const width of [1480, 1140, 1024, 913]) {
-                appWindow.width = width;
-                tryCompare(AppSizes, "appWidth", width, 4000, "The actual layout reads the requested width");
-                tryVerify(() => !Ui.moving(Ui.page(appWindow)) && !table.moving,
-                          4000, "The generated table settles before rendered numbers are read");
-                verify(waitForPolish(appWindow.contentItem) && waitForRendering(appWindow.contentItem),
-                       "The width is observed after a production frame");
-                faults = faults.concat(inspectRows(table, project + " at " + width + " px"));
-            }
-            cleanup();
+        openWindow(Probe.repoUrl("docs/user/cli/" + data.project + "/project"));
+        Ui.click(test, Probe, appWindow, "appBar.tab.structure");
+        Ui.click(test, Probe, appWindow, "sideBar.tab.info");
+        let group;
+        tryVerify(() => (group = Ui.find(Ui.page(appWindow), "group.expanded_atom_site", true)) !== null,
+                  4000, "Structure Info shows the actual Atoms in the cell group");
+        if (group.collapsed)
+            Ui.click(test, Probe, appWindow, "group.expanded_atom_site");
+        Ui.scrollIntoView(group);
+        let table;
+        tryVerify(() => {
+            table = Ui.find(group, "generated.expanded_atom_site.list");
+            return table !== null && table.count > 0;
+        }, 12000, "The generated atom table is populated with calculated rows");
+        if (data.project === "pd-neut-cwl_y2o3-spodi")
+            verify(table.count >= 48, "The large structure spans multiple virtualized views of calculated rows");
+        let returningWide = false;
+        for (const width of [1480, 1180, 1140, 1024, 913, 360, 1480]) {
+            appWindow.width = width;
+            tryCompare(AppSizes, "appWidth", width, 4000, "The actual layout reads the requested width");
+            tryVerify(() => !Ui.moving(Ui.page(appWindow)) && !table.moving,
+                      4000, "The generated table settles before rendered numbers are read");
+            verify(waitForPolish(appWindow.contentItem) && waitForRendering(appWindow.contentItem),
+                   "The width is observed after a production frame");
+            const context = data.project + " at " + width + " px" + (returningWide ? " after widening" : "");
+            if (!returningWide)
+                faults = faults.concat(inspectRows(table, context, width === 360 ? table : null));
+            const scrolled = inspectScroll(table, width, context, faults);
+            if (width === 360 && data.requireScroll && !scrolled)
+                faults.push(context + ": the compact YAP table must exercise a working scrollbar");
+            returningWide = width === 360;
         }
-        faults = faults.concat(checkResultAndSignedZero());
         compare(faults.length, 0,
-                "Calculated numbers and zeros fit whole and displayed values agree at their shown precision: "
+                "Calculated numbers fit whole, keep their shown precision and remain reachable: "
                 + faults.slice(0, 12).join("; "));
+    }
+
+    function test_result_percent_count_signed_and_scientific_values_fit() {
+        const faults = checkResultAndSignedZero();
+        compare(faults.length, 0, "The bank result and numeric controls fit as rendered: " + faults.join("; "));
     }
 }
