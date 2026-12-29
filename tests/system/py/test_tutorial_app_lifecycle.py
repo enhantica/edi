@@ -5,7 +5,9 @@ runs the complete actor with its ordinary per-case init and cleanup. Its entire
 cost is recorded on the module; each node checks its own retained outcome.
 """
 
+import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -31,11 +33,27 @@ CASES = [
 ]
 
 
+def current_lesson_case(case):
+    # The same two ownership scenarios now live in the numbered lessons.
+    return case.replace('pd-neut-cwl_lbco_simulation', 'lesson-2.1').replace(
+        'pd-neut-cwl_lbco-hrpt', 'lesson-3.2'
+    )
+
+
 @pytest.fixture(scope='module')
-def lifecycle_observations():
+def lifecycle_observations(tmp_path_factory):
     runner = Path(os.environ.get('EDI_APP_TEST_RUNNER', host.ROOT / 'build/app/app/edi_app_tests'))
     assert runner.is_file(), 'Tutorial lifecycle acceptance requires the real Qt host'
     sources = host.ROOT / 'tests/fixtures/online_sources'
+    collection = shutil.copytree(
+        sources / 'easydiffraction', tmp_path_factory.mktemp('tutorial-lifecycle') / 'collection'
+    )
+    index = collection / 'index.json'
+    document = json.loads(index.read_text())
+    (project,) = [entry for entry in document['entries'] if entry['id'] == 'lbco-hrpt-project']
+    # The Interface tour opens this catalogue key. Keep the archived LBCO project payload.
+    project['id'] = 'pd-neut-cwl_lbco-hrpt'
+    index.write_text(json.dumps(document))
     return subprocess.run(
         [
             str(runner),
@@ -43,14 +61,14 @@ def lifecycle_observations():
             str(host.ROOT / 'tests/unit/app/tst_onboarding_tutorials.qml'),
             '-o',
             '-,txt',
-            *(f'OnboardingTutorials::test_{case}' for case in CASES),
+            *(f'OnboardingTutorials::test_{current_lesson_case(case)}' for case in CASES),
         ],
         env={
             **os.environ,
             'QT_QPA_PLATFORM': 'offscreen',
             'QT_QUICK_BACKEND': 'software',
-            'EDI_ONLINE_SOURCES': ';'.join(
-                f'{name}={(sources / name).as_uri()}' for name in ('cod', 'easydiffraction')
+            'EDI_ONLINE_SOURCES': (
+                f'cod={(sources / "cod").as_uri()};easydiffraction={collection.as_uri()}'
             ),
         },
         capture_output=True,
@@ -62,4 +80,8 @@ def lifecycle_observations():
 
 @pytest.mark.parametrize('case', CASES)
 def test_tutorial_accident_preserves_the_real_user_project(case, lifecycle_observations):
-    check_observation(lifecycle_observations, case, CASES)
+    check_observation(
+        lifecycle_observations,
+        current_lesson_case(case),
+        [current_lesson_case(row) for row in CASES],
+    )
