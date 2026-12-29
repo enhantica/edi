@@ -37,6 +37,10 @@ import ci_shard  # noqa: E402 - beside this script; it imports this module too
 import known_reds  # noqa: E402 - beside this script
 import outcomes  # noqa: E402 - beside this script
 
+from tests.fixtures.online_sources.build_boundary_collection import (
+    build as build_catalogue,  # noqa: E402
+)
+
 CASES = ROOT / 'tests/unit/app'
 FUNCTION = re.compile(r'^(\w+::\w+)\(\)\s*$', re.MULTILINE)
 RESULT = re.compile(r'^(PASS|FAIL!|SKIP|XPASS|BPASS|BFAIL)\s*: \w+::(\w+::\w+)\((.*?)\)(.*)$')
@@ -265,8 +269,11 @@ def invocation(case: Path, folder: Path, command: list[str]) -> tuple[list[str],
             from tests.fixtures.post_release_stability.inputs import generate
 
             environment['EDI_ACCEPTANCE_REFERENCE'] = str(generate(folder / 'stability'))
-    if case.name == 'tst_post_release_stability.qml':
-        source = (ROOT / 'tests/fixtures/online_sources/easydiffraction').as_uri()
+    if case.name in {'tst_e04_t4.qml', 'tst_post_release_stability.qml'}:
+        catalogue = ROOT / 'tests/fixtures/online_sources/easydiffraction'
+        if case.name == 'tst_e04_t4.qml':
+            catalogue = build_catalogue(folder / 'catalogue', include_catalogue=True)
+        source = catalogue.as_uri()
         environment.setdefault('EDI_ONLINE_SOURCES', f'cod={source};easydiffraction={source}')
     linux_capture_ready = environment.get('APP_DISPLAY') and environment.get('QT_QPA_PLATFORM') == 'xcb'
     capture = case.name == 'tst_replaced_data_drawn.qml' and (

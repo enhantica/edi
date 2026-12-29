@@ -637,8 +637,10 @@ TestCase {
         verify(Examples.fixture(Session, "pd-neut-tof_fe_pseudo-voigt"), "idea 26: the intentionally unsupported retained fixture opens");
         verify(Session.loadWarnings.count >= 3, "idea 26 final widening: example has calculator, minimizer and another unsupported-value message");
         Session.closeProject();
-        verify(Examples.bundled(this, Session, "pd-neut-cwl_lbco-hrpt"), "The first-Save check opens a bundled measured example");
-        Examples.waitForOpen(this, Session, "pd-neut-cwl_lbco-hrpt");
+        const id = "pd-neut-cwl_lbco-hrpt";
+        verify(Examples.bundled(this, Session, id), "The first-Save check requests the catalogue's measured HRPT example");
+        Examples.waitForOpen(this, Session, id);
+        verify(Session.project.fit.measured, "The loaded example carries measured data before its first Save");
         verify(Session.needsSaveAs, "final saving feedback: an example's first Save requires Save as");
     }
     function test_messages_status_retains_viewed_messages() {
