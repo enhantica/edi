@@ -26,6 +26,12 @@ SCOPES = [
 ]
 
 
+EXTRA_RECEIPTS = (
+    'open_tooltip_stays_above_when_text_grows',
+    'outdated_fit_tooltip_keeps_result_clickable',
+)
+
+
 @pytest.fixture(scope='module')
 def tooltip_receipts():
     binary = Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))
@@ -67,15 +73,28 @@ def test_every_live_tooltip_uses_the_app_delegate(scope, tooltip_receipts):
         'The complete live-tooltip producer must reach exactly one Qt test summary: ' + output
     )
     passed, failed, skipped, blacklisted = map(int, totals[0])
-    assert passed + failed == len(SCOPES) + 6 and skipped == blacklisted == 0, (
-        'The shared tooltip producer must finish every context and both lifecycle receipts'
-    )
+    assert (
+        passed + failed == len(SCOPES) + len(EXTRA_RECEIPTS) + 6 and skipped == blacklisted == 0
+    ), 'The shared tooltip producer must finish every context and both lifecycle receipts'
     assert 'QFATAL' not in output and (
         run.returncode == 0 if failed == 0 else 1 <= run.returncode <= failed
     ), (
         'The complete live tooltip census exits only with its declared Qt assertion result: '
         + output
     )
+    if scope == 'counterexamples':
+        for name in EXTRA_RECEIPTS:
+            assert (
+                len(
+                    re.findall(
+                        rf'^PASS\s*:\s*(?:edi_app::)?ToolTipStyle::test_{name}\(\)\s*$',
+                        output,
+                        re.MULTILINE,
+                    )
+                )
+                == 1
+            ), 'Each extra tooltip behavior must have its own passing Qt receipt: ' + output
+
     receipt = 'ToolTipStyle::' + (
         'test_' + scope + '()'
         if scope
