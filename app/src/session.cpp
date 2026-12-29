@@ -691,24 +691,37 @@ bool Session::openProjectAt(const QUrl& location, const QString& example) {
 bool Session::copyTree(const QString& source, const QString& target, const QString& linked) {
     const QString shared =
         linked.isEmpty() ? QString() : QDir::cleanPath(QFileInfo(linked).absoluteFilePath()) + u'/';
+    // The copy keeps each name as the folder has it, which a scan's fitted rows and start dataset name: Qt lists an
+    // accented letter in one spelling and writes it in another.
+    const auto kept = [&source](const QString& file) {
+        QString there = source, name;
+        for (const QString& step : file.mid(source.size()).split(QLatin1Char('/'), Qt::SkipEmptyParts)) {
+            there += QLatin1Char('/') + step;
+            name += QLatin1Char('/') + QString::fromStdString(edi::name_on_disk(there.toStdString()));
+        }
+        return name;
+    };
     QDirIterator files(source, QDir::Files, QDirIterator::Subdirectories);
     while (files.hasNext()) {
         const QString file = files.next();
-        const QString destination = target + file.mid(source.size());
-        QDir().mkpath(QFileInfo(destination).absolutePath());
+        const std::filesystem::path destination = (target + kept(file)).toStdString();
+        std::error_code unmade;  // the copy below says that there is no folder
+        std::filesystem::create_directories(destination.parent_path(), unmade);
         // A scan data file is only read: the copy links to it, and copies it only where linking is refused (another
         // file system). Its permissions are the original's, so they are left alone.
         if (!shared.isEmpty() && QDir::cleanPath(QFileInfo(file).absoluteFilePath()).startsWith(shared)) {
             std::error_code error;
-            std::filesystem::create_hard_link(file.toStdString(), destination.toStdString(), error);
+            std::filesystem::create_hard_link(QFileInfo(file).filesystemFilePath(), destination, error);
             if (!error) {
                 continue;
             }
         }
-        if (!QFile::copy(file, destination)) {
+        std::error_code uncopied;
+        if (!std::filesystem::copy_file(QFileInfo(file).filesystemFilePath(), destination, uncopied) || uncopied) {
             return false;
         }
-        QFile::setPermissions(destination, QFile::ReadOwner | QFile::WriteOwner);
+        std::filesystem::permissions(destination, std::filesystem::perms::owner_read | std::filesystem::perms::owner_write,
+                                     uncopied);
     }
     return true;
 }
@@ -1621,8 +1634,15 @@ bool Session::linkedDataMoves(const Staged& staged, const QString& where) {
     const auto differs=[&](const std::string& declared) {
         if(declared.empty())return false;
         const auto file=edi::linked_data_file(stage,declared);
-        return !QDir::cleanPath(QString::fromStdString(file)).startsWith(inside) &&
-            file!=edi::linked_data_file(placedAt,declared);
+        if(QDir::cleanPath(QString::fromStdString(file)).startsWith(inside))return false;
+        const auto placed=edi::linked_data_file(placedAt,declared);
+        if(file==placed)return false;
+        // One place can be spelled in two ways, an accented folder on macOS: where both lead decides.
+        std::error_code error;
+        const auto from=std::filesystem::weakly_canonical(file,error);
+        if(error)return true;
+        const auto to=std::filesystem::weakly_canonical(placed,error);
+        return error || from!=to;
     };
     bool moved=differs(staged.project->sequential_fit.data_dir);
     for(const auto& experiment:staged.project->experiments)
@@ -1869,9 +1889,12 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
             const auto source=QFileInfo(QString::fromStdString(copy->path)).canonicalFilePath();
             if(!source.isEmpty()) {
                 copy->path=source.toStdString();copy->metadata.path=copy->path;
-                const auto relative=QDir(source).relativeFilePath(staged.root);
-                if(relative!=QStringLiteral("..") && !relative.startsWith(QStringLiteral("../")) && !QDir::isAbsolutePath(relative))
-                    copiedScratch=QDir(staged.folder).filePath(relative);
+                // Both as the system resolves them: Qt spells an accented folder in its own way.
+                std::error_code error;
+                const auto relative=std::filesystem::path(staged.root.toStdString()).lexically_relative(
+                    std::filesystem::canonical(copy->path,error));
+                if(!error && !relative.empty() && !relative.is_absolute() && *relative.begin()!="..")
+                    copiedScratch=QDir(staged.folder).filePath(QString::fromStdString(relative.generic_string()));
             }
         }
         // An archive keeps the checksum of each outside file it links, here in the project too, so a later Save or

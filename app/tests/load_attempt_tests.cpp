@@ -5078,6 +5078,131 @@ private slots:
         return QString::fromStdString((copy / "project").string());
     }
 
+    // A scan linked from beside its project, both in a folder with an accented name, keeps its start dataset and its fitted
+    // rows through every way of saving and opening it. The disk holds the accents in one spelling or in the other; the
+    // project may have saved the start dataset in the one a dialog gives.
+    void accentedNamesAreKeptAsTheDiskHasThem_data() {
+        QTest::addColumn<bool>("composed");
+        QTest::newRow("one letter") << true;
+        QTest::newRow("letter and accent") << false;
+    }
+    void accentedNamesAreKeptAsTheDiskHasThem() {
+        QFETCH(bool, composed);
+        namespace fs = std::filesystem;
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const auto spelled = [composed](const QString& name) {
+            return name.normalized(composed ? QString::NormalizationForm_C : QString::NormalizationForm_D);
+        };
+        const QString home = root.filePath(spelled(QStringLiteral("\u00c9tudes")));
+        const QString project = home + QStringLiteral("/project"), data = home + QStringLiteral("/data");
+        // Written by their own bytes: Qt would write its own spelling.
+        QVERIFY(fs::create_directories(data.toStdString()));
+        fs::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project", project.toStdString(),
+                 fs::copy_options::recursive);
+        std::vector<std::string> names;
+        for (const auto& file : fs::directory_iterator((project + QStringLiteral("/experiments/d20_scan")).toStdString()))
+            names.push_back(file.path().filename().string());
+        std::ranges::sort(names);
+        QCOMPARE(names.size(), std::size_t(3));
+        std::vector<std::string> held;
+        for (std::size_t i = 0; i < names.size(); ++i) {
+            held.push_back(spelled(QStringLiteral("mesur\u00e9 %1.dat").arg(i + 1)).toStdString());
+            fs::rename(fs::path(project.toStdString()) / "experiments/d20_scan" / names[i], fs::path(data.toStdString()) / held[i]);
+        }
+        fs::remove(fs::path(project.toStdString()) / "experiments/d20_scan");
+#if defined(__APPLE__)
+        const std::string start = QStringLiteral("mesur\u00e9 2.dat").toStdString();
+#else
+        const std::string start = held[1];
+#endif
+        {
+            QFile analysis(project + QStringLiteral("/analysis/analysis.edi"));
+            QVERIFY(analysis.open(QIODevice::ReadOnly));
+            QByteArray text = analysis.readAll();
+            analysis.close();
+            QCOMPARE(text.count("experiments/d20_scan"), 1);
+            text.replace("experiments/d20_scan", "../data");
+            text.replace("_sequential_fit.reverse", "_sequential_fit.template_file \"" + QByteArray::fromStdString(start) + "\"\n_sequential_fit.reverse");
+            QVERIFY(write(analysis.fileName(), text));
+            QString problem;
+            try {
+                edi::Project fitted = edi::load_project(project.toStdString());
+                // One free parameter: a table of correlations takes no accented file name.
+                for (const auto& slot : edi::named_slots(fitted))
+                    if (slot.parameter->free) edi::set_free(*slot.parameter, false);
+                edi::set_free(fitted.experiment().linked_structure().scale, true);
+                fitted.minimizer_max_iterations = 1;
+                fitted.fit_sequential();
+                edi::save_project(fitted, project.toStdString());
+            } catch (const std::exception& error) {
+                problem = QString::fromUtf8(error.what());
+            }
+            QCOMPARE(problem, QString());
+        }
+        // The scan's files as the disk has them, the start dataset one of them, and every row found.
+        const auto check = [&held](Session& session) {
+            if (session.project() == nullptr) return session.lastError();
+            const edi::Project& opened = session.project()->project();
+            const edi::ScanDatasets datasets = edi::scan_datasets(opened);
+            if (datasets.files != held) return QStringLiteral("other names");
+            if (session.project()->templateIndex() != 1) return QStringLiteral("start dataset %1").arg(session.project()->templateIndex());
+            const edi::ScanResultIndex index = edi::index_scan_results(opened, datasets);
+            if (!index.error.empty()) return QString::fromStdString(index.error);
+            for (const auto& row : index.rows)
+                if (row.offset < 0) return QStringLiteral("a dataset without its row");
+            return QString();
+        };
+        const auto opened = [&](const QString& place, bool as_copy) {
+            Session session(nullptr);
+            const QUrl at = QUrl::fromLocalFile(place);
+            if (!(as_copy ? session.openProjectCopy(at) : session.openProject(at))) return session.lastError();
+            return check(session);
+        };
+        QCOMPARE(opened(project, false), QString());
+        const QString linked = home + QStringLiteral("/linked"), copied = home + QStringLiteral("/copied");
+        const auto save = [](Session& session, const QString& place, const char* mode) {
+            if (!QTest::qWaitFor([&] { return session.project()->readyForEdit(); }, 15000)) return QStringLiteral("not ready");
+            session.setNextSaveData(QString::fromLatin1(mode));
+            return session.saveProjectAs(QUrl::fromLocalFile(place), false, true) ? QString() : QStringLiteral("save: ") + session.lastError();
+        };
+        {
+            Session session(nullptr);
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(project)), qPrintable(session.lastError()));
+            QCOMPARE(save(session, linked, "linked"), QString());
+            QCOMPARE(save(session, copied, "copy"), QString());
+        }
+        QCOMPARE(opened(linked, false), QString());
+        QCOMPARE(opened(copied, false), QString());
+        QCOMPARE(opened(copied, true), QString());
+        // A copy saved into the project's own folder holds nothing of the folder it was staged in.
+        const auto folders = [](const QString& place) { return QDir(place).entryList(QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot, QDir::Name); };
+        const QStringList before = folders(copied);
+        const QString inner = copied + QStringLiteral("/inner");
+        {
+            Session session(nullptr);
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(copied)), qPrintable(session.lastError()));
+            QCOMPARE(save(session, inner, "linked"), QString());
+        }
+        QCOMPARE(folders(inner), before);
+        QCOMPARE(opened(inner, false), QString());
+
+        // Files chosen in a dialog: the start dataset takes the name the scan lists.
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        ProjectViewModel* chosen = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(chosen->readyForEdit(), 15000);
+        loadFolderAsScan(chosen, data, false);
+        QTRY_VERIFY_WITH_TIMEOUT(chosen->dataLoadQuestion().active, 15000);
+        const int load = chosen->startedDataLoad();
+        QVERIFY(chosen->applyDataLoad({}, false, false, false, false));
+        QVERIFY2(wait_for_settled(*chosen, load), qPrintable(chosen->lastError()));
+        QCOMPARE(chosen->project().sequential_fit.template_file, held.front());
+        QCOMPARE(edi::scan_datasets(chosen->project()).files, held);
+    }
+
     // The structure view the project saves is an edit (edi ADR-0149): one step, which Undo takes back with the view.
     void structureViewSettingIsAStep() {
         Session session(nullptr);

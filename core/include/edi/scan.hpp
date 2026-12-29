@@ -58,6 +58,11 @@ struct ScanDatasets {
     bool joint() const { return !experiments.empty(); }
 };
 
+/// The name of `file` as its folder holds it. macOS reaches a file by either spelling of an accented letter, as one
+/// character or as two, and its folder keeps one of them; names taken from the folder are compared with that one. The
+/// name as given when the file is not there, or is a link.
+std::string name_on_disk(const std::string& file);
+
 /// The datasets of `project`'s declared scan (crysta::sequential_scan_files). Throws with the driver's message on
 /// an undeclared scan, a project with no directory, a missing directory or no matching file.
 ScanDatasets scan_datasets(const Project& project);

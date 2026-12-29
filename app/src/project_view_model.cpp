@@ -3203,7 +3203,10 @@ std::optional<QString> copy_scan_files(edi::Project& written, const QString& dir
         const QString started = frames != nullptr
                                     ? frames->value(from).toObject().value(QStringLiteral("sha256")).toString()
                                     : QString();
-        if (!QFile::copy(from, to)) {
+        // Copied by the name as the folder has it, which the fitted rows and the start dataset name: Qt would write an
+        // accented letter in its own spelling.
+        std::error_code uncopied;
+        if (!std::filesystem::copy_file(path, to.toStdString(), uncopied) || uncopied) {
             QDir(target).removeRecursively();
             return ProjectViewModel::tr("%1 could not be copied into the saved project").arg(each);
         }
@@ -3541,7 +3544,7 @@ bool ProjectViewModel::setScanFilePattern(const QString& pattern) {
         }
         // A pattern that leaves the template's file out makes its first file the template, as building a scan does;
         // Undo brings back the pattern and the template together.
-        const std::string& held = next.sequential_fit.template_file;
+        const std::string held = edi::effective_scan_template_file(next, datasets);
         if (!held.empty() && next.experiments.size() == 1 && !datasets.files.empty() &&
             std::find(datasets.files.begin(), datasets.files.end(), held) == datasets.files.end())
             edi::set_scan_template_file(next, datasets.files.front());
@@ -5615,8 +5618,9 @@ bool ProjectViewModel::linkFolderAsScan(const DatasetsLoad& run) {
         attempt.reading(QDir(parent).filePath(names.front()));
         auto read = readDataFile(source, first, first, false);
         attempt.read();
+        // The start dataset by the name the scan's own listing gives it.
         make_scan_of(next, std::move(read.experiment), declared_folder(project.path, parent).toStdString(), pattern.toStdString(),
-                     names.front().toStdString());
+                     edi::name_on_disk(first));
     } catch (const std::exception& problem) {
         return refuse(tr("%1 could not be loaded: %2").arg(names.front(), QString::fromUtf8(problem.what())));
     }
