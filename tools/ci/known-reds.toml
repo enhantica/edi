@@ -21908,95 +21908,6 @@ error = "tests/unit/app/tst_e11_t5_save_numeric_fixed_point.qml(16) () 'Successf
 issue = "498"
 
 [[test]]
-nodeid = "tests/unit/app/tst_local_file_observers.qml::LocalFileObservers::test_actual_owned_path_domains_and_ambient_refusal"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "The part of the run stopped before this file; not run in the night of 24 December."
-expires = 2027-01-15
-error = "tests/unit/app/tst_local_file_observers.qml(20) () Uncaught exception: SettingsProof.text: An absolute local directory URL is required (owned # \u03a9.txt)"
-issue = "498"
-
-[[test]]
-nodeid = "tests/unit/app/tst_online_load.qml::OnlineLoad::test_local_load_replaces_online_load"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "The open dialog does not show the downloaded dataset the test looks for."
-expires = 2027-01-15
-error = "tests/unit/app/OnlineLoadCase.qml(180) () 'The open dialog renders id.#' returned FALSE. ()"
-issue = "498"
-
-[[test]]
-nodeid = "tests/unit/app/tst_project_edit_commit.qml::ProjectEditCommit::test_metadata_commits_on_every_focus_leave"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Return types a line break in the Description field on purpose; the test expects it to commit the text."
-expires = 2027-01-15
-error = "tests/unit/app/tst_project_edit_commit.qml(84) (description-return) Leaving a metadata edit by Tab, Return, another field or the page commits and modifies the project"
-issue = "498"
-
-[[test]]
-nodeid = "tests/unit/app/tst_project_load_messages.qml::ProjectLoadMessages::test_all_routes"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "The part of the run stopped while this file ran."
-expires = 2027-01-15
-error = "tests/unit/app/tst_project_load_messages.qml(30) (zip) Uncaught exception: Cannot read property 'destroy' of undefined"
-issue = "498"
-
-[[test]]
-nodeid = "tests/unit/app/tst_project_load_messages.qml::ProjectLoadMessages::test_failed_archive_decoder_shows_each_real_message"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "The part of the run stopped while this file ran."
-expires = 2027-01-15
-error = "tests/unit/app/tst_project_load_messages.qml(30) () Uncaught exception: Cannot read property 'destroy' of undefined"
-issue = "498"
-
-[[test]]
-nodeid = "tests/unit/app/tst_project_load_messages.qml::ProjectLoadMessages::test_older_save_refusal"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "The part of the run stopped while this file ran."
-expires = 2027-01-15
-error = "tests/unit/app/tst_project_load_messages.qml(30) (chebyshev) Uncaught exception: Cannot read property 'destroy' of undefined"
-issue = "498"
-
-[[test]]
-nodeid = "tests/unit/app/tst_project_text.qml::ProjectText::test_report_asks_for_location"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "The Text page differs from the expected text (line 231), or the part of the run stopped while this file ran."
-expires = 2027-01-15
-issue = "498"
-
-[[test]]
-nodeid = "tests/unit/app/tst_untitled_work.qml::UntitledWork::test_c_cancel_first_save_keeps_work"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "The part of the run stopped while this file ran."
-expires = 2027-01-15
-error = "tests/unit/app/tst_untitled_work.qml(65) () Structure is usable before a project is named"
-issue = "498"
-
-[[test]]
-nodeid = "tests/unit/app/tst_untitled_work.qml::UntitledWork::test_d2_quit_save_names_and_closes"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "The part of the run stopped while this file ran."
-expires = 2027-01-15
-error = "tests/unit/app/tst_untitled_work.qml(65) () Structure is usable before a project is named"
-issue = "498"
-
-[[test]]
-nodeid = "tests/unit/app/tst_untitled_work.qml::UntitledWork::test_d_quit_cancel_and_discard"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "The part of the run stopped while this file ran."
-expires = 2027-01-15
-error = "tests/unit/app/tst_untitled_work.qml(65) () Structure is usable before a project is named"
-issue = "498"
-
-[[test]]
 nodeid = "tests/integration/app/test_assistant_startup_reopen.py::test_automatic_reopen_handoff_settles_with_its_own_cause[archived-words2]"
 platforms = ["macOS"]
 owner = "slot D"
@@ -24155,15 +24066,6 @@ reason = "Native view checks disagree with the rendered controls, geometry, pale
 issue = "508"
 expires = 2027-01-15
 error = "tests/unit/app/tst_data_file_open.qml(295) () 'The refusal explains why this input must be loaded again' returned FALSE. ()"
-
-[[test]]
-nodeid = "tests/unit/app/tst_constraint_undo.qml::ConstraintUndo::test_each_relation_edit"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "The edit of a relation leaves nothing to undo, so the Undo button stays disabled; the test expects one step."
-issue = "498"
-expires = 2027-01-15
-error = "tests/unit/app/UiInteraction.js(218) (constraint-duplicate) 'I#/I#: real input target is enabled and inside the visible viewport: appBar.button.undo' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_c34_t26_equal_gui_writes.qml::C34T26EqualGuiWrites::test_equal_gui_write"

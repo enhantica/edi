@@ -6,6 +6,17 @@ import ReportAcceptance 1.0
 TestCase {
     name: "LocalFileObservers"
     when: windowShown
+    function checkTextRefusal(root, name) {
+        let message = "";
+        try {
+            SettingsProof.text(root, name);
+        } catch (error) {
+            message = error.message;
+        }
+        compare(message, "SettingsProof.text: An absolute local directory URL is required (" + name + ")",
+            "The text observer refuses the root and names the requested file");
+    }
+
     function test_actual_owned_path_domains_and_ambient_refusal() {
         failOnWarning(/.*/);
         const owned = SettingsProof.emptyDirectory();
@@ -17,13 +28,15 @@ TestCase {
         verify(SettingsProof.write(owned, name, expected), "The positive witness is an actual owned file");
         compare(SettingsProof.text(owned, name), expected);
         compare(SettingsProof.text(adapted, name), expected, "A genuine native QString path is explicitly adapted before the typed observer");
-        compare(SettingsProof.text(plain, name), "", "A plain absolute QString is not silently a typed file URL");
-        compare(Object.keys(SettingsProof.fileFacts(plain, name)).length, 0, "Wrong-root refusal cannot be reinterpreted as supported-root absence");
+        checkTextRefusal(plain, name);
+        compare(SettingsProof.fileFacts(plain, name), {"error": "An absolute local directory URL is required"},
+            "The facts observer distinguishes an invalid root from a missing file");
         const facts = SettingsProof.fileFacts(adapted, name);
         verify(facts.exists && facts.regular && facts.readable && facts.bytes > 0 && facts.sha256.length === 64, "Positive bytes retain concrete file admission and hash fields");
         compare(String(SettingsProof.childUrl(owned, name)), String(Session.projectDirectoryUrl(plain + "/" + name)), "Reserved and Unicode filename bytes use the existing local-file encoder");
         const missing = SettingsProof.fileFacts(owned, "absent.txt");
-        compare(Object.keys(missing).length, 3, "Supported-root absence is a precise receipt");
+        compare(Object.keys(missing).length, 4, "Supported-root absence is a precise receipt with its own error");
+        compare(missing.error, "The project file cannot be opened as a regular file");
         compare(missing.exists, false);
         compare(missing.regular, false);
         compare(missing.readable, false);
@@ -32,7 +45,7 @@ TestCase {
         verify(directory.exists === true && directory.regular === false && directory.readable === false, "An existing non-file is distinct from absence and is never opened as content");
         const wrong = Session.projectDirectoryUrl(plain + "/absent-directory");
         verify(SettingsProof.projectBytes(wrong).error !== undefined, "A genuinely absent directory is refused");
-        compare(SettingsProof.text(wrong, name), "", "A missing directory never falls through to ambient CWD");
+        checkTextRefusal(wrong, name);
         compare(String(SettingsProof.copyProject(wrong)), "", "Copy refuses an absent source rather than manufacturing an empty project");
         const proof = SettingsProof.localRootBoundaryProof(owned);
         verify(proof.error === undefined && proof.cwdRestored, "The real ambient escape is scoped and restored on the existing helper owner");

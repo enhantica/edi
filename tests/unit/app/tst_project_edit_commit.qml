@@ -69,9 +69,20 @@ TestCase {
         verify(field !== null, "The test reaches the actual named Project metadata field");
         mouseClick(field, field.width / 2, field.height / 2);
         tryCompare(field, "activeFocus", true, 1000, "Real pointer input focuses the metadata editor");
-        const wanted = data.field === "name" ? "focus_name" : "Focus " + data.field;
-        verify(SettingsProof.type(field, wanted), "Actual window key events replace the focused metadata text");
-        if (data.leave === "tab")
+        const multiline = data.field === "description" && data.leave === "return";
+        const entered = multiline ? "Focusdescription" : data.field === "name" ? "focus_name" : "Focus " + data.field;
+        const wanted = multiline ? "Focus\ndescription" : entered;
+        verify(SettingsProof.type(field, entered), "Actual window key events replace the focused metadata text");
+        if (multiline) {
+            verify(SettingsProof.key(field, Qt.Key_Home), "Home moves to the start of the description line");
+            for (const letter of "Focus")
+                verify(SettingsProof.key(field, Qt.Key_Right), "Right moves through the first word: " + letter);
+            verify(SettingsProof.key(field, Qt.Key_Return), "Return goes through the multiline editor");
+            verify(field.activeFocus, "Return keeps the description editor active");
+            compare(field.text, wanted, "Return inserts a line break without losing either part of the description");
+            compare(Session.project.modified, false, "The multiline draft has not committed while the editor has focus");
+            verify(SettingsProof.key(field, Qt.Key_Tab), "Tab leaves the multiline editor and commits its draft");
+        } else if (data.leave === "tab")
             verify(SettingsProof.key(field, Qt.Key_Tab), "Tab goes through the actual app window's focus navigation");
         else if (data.leave === "return")
             verify(SettingsProof.key(field, Qt.Key_Return), "Return goes through the actual editor's accepted handler");
@@ -93,10 +104,19 @@ TestCase {
         mouseClick(save, save.width / 2, save.height / 2);
         tryCompare(Session.project, "modified", false, 1000, "The real Save button writes and clears the modified state");
         const text = SettingsProof.text(projectUrl, "project.edi");
-        const match = text.match(new RegExp("^_metadata\\." + data.field + "\\s+(.*)$", "m"));
+        const match = multiline
+            ? text.match(/^_metadata\.description[ \t]*\n;\n([^]*?)\n;[ \t]*$/m)
+            : text.match(new RegExp("^_metadata\\." + data.field + "[ \\t]+(.*)$", "m"));
         verify(match !== null, "A save contains the edited metadata item in project.edi");
-        const value = match[1].trim().replace(/^(['"])(.*)\1$/, "$2");
-        compare(value, wanted, "The saved metadata item contains the new user text rather than the old field value");
+        if (multiline) {
+            compare(match[1], "Focus\n\ndescription", "A blank file line preserves the authored paragraph break");
+            Session.closeProject();
+            verify(Session.openProject(projectUrl), "The saved multiline description reopens");
+            compare(Session.project.description, wanted, "The reopened model retains the exact multiline edit");
+        } else {
+            const value = match[1].trim().replace(/^(['"])(.*)\1$/, "$2");
+            compare(value, wanted, "The saved metadata item contains the new user text rather than the old field value");
+        }
     }
 
     function test_app_bar_save_applies_text_and_refuses_a_bad_edit() {
