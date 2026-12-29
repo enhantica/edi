@@ -111,6 +111,12 @@ class FitAgreementModel : public RowTableModel {
     void setRecord(const edi::Project& project);
     void clear();
     QList<AgreementColumn> columns() const { return columns_; }
+    struct Shown {
+        QList<Row> rows;
+        QList<AgreementColumn> columns;
+    };
+    Shown shown() const { return {tableRows(), columns_}; }
+    void show(const Shown& shown);
 
    signals:
     void columnsChanged();
@@ -189,6 +195,16 @@ class FitResultListModel : public RowTableModel {
     // range, from `analysis/results.csv`.
     void setScan(const ScanSummary& summary);
     void clear();
+    // All the window shows, kept over a run that takes nothing over.
+    struct Shown {
+        QList<Row> rows;
+        FitAgreementModel::Shown agreement;
+        QList<FitNoteRow> notes;
+        QString more_notes;
+        QList<FitStepRow> steps;
+    };
+    Shown shown() const { return {tableRows(), agreement_->shown(), notes_, more_notes_, steps_}; }
+    void show(const Shown& shown);
 
    signals:
     void notesChanged();
@@ -957,8 +973,9 @@ class FitViewModel : public QObject {
     struct ShownResult {
         QString iterations, goodness, status, outcome, elapsed;
         bool scan = false;
+        FitResultListModel::Shown results;
     };
-    std::optional<ShownResult> before_run_;  // what the status bar said of the result a run cleared
+    std::optional<ShownResult> before_run_;  // what the status bar and the results window said before a run
     QString record_note_;
     QString shown_note_;  // record_note_ while `status` ends with it
 };

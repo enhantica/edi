@@ -212,6 +212,12 @@ void FitResultListModel::setRecord(const edi::Project& project, const QString& s
     agreement_->setRecord(project);
 }
 
+void FitResultListModel::show(const Shown& shown) {
+    setWords(shown.notes, shown.more_notes, shown.steps);
+    setTableRows(shown.rows);
+    agreement_->show(shown.agreement);
+}
+
 // ---- FitAgreementModel ---------------------------------------------------------------------------
 
 FitAgreementModel::FitAgreementModel(QObject* parent) : RowTableModel({"label", "place", "values"}, parent) {}
@@ -439,6 +445,14 @@ void FitAgreementModel::setRecord(const edi::Project& project) {
         emit columnsChanged();
     }
     setTableRows(rows);
+}
+
+void FitAgreementModel::show(const Shown& shown) {
+    if (shown.columns != columns_) {
+        columns_ = shown.columns;
+        emit columnsChanged();
+    }
+    setTableRows(shown.rows);
 }
 
 void FitAgreementModel::clear() {
@@ -1769,7 +1783,7 @@ bool FitViewModel::showScanStarted() {
 void FitViewModel::rememberShown() {
     // The next step of an Auto fit starts with the rows already cleared, and keeps what was shown before the first.
     if (results_->count() > 0)
-        before_run_ = {iterations_, goodness_of_fit_, status_, outcome_, elapsed_, scanSummary()};
+        before_run_ = {iterations_, goodness_of_fit_, status_, outcome_, elapsed_, scanSummary(), results_->shown()};
 }
 
 void FitViewModel::showRunStarted(bool scan, bool adopting) {
@@ -2164,11 +2178,8 @@ void FitViewModel::showBeforeRun() {
     if (owner_.retired_) return;
     setElapsed(shown.elapsed);
     if (owner_.retired_) return;
-    // These two are said by the run alone, not by the record.
-    if (shown.outcome == QStringLiteral("handedBack") || shown.outcome == QStringLiteral("notPhysical"))
-        results_->setRecord(project_, shown.outcome, shown.status);
-    else
-        results_->setRecord(project_);
+    // Not from the record: a save since the fit can have calculated it again for changed values.
+    results_->show(shown.results);
 }
 
 void FitViewModel::followLinks(const std::function<void(std::shared_ptr<const edi::Project>&)>& follow) {
