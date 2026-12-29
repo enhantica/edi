@@ -49,18 +49,27 @@ TestCase {
     }
     function popup(emptyController = false) {
         tryVerify(() => !Probe.visiblePopups(appWindow).some(item => item.shown !== undefined), 2000, "The previous free menu closes before the header receives new pointer input");
-        const header = Ui.find(Ui.page(appWindow), "parameters.freeHeader", true);
+        const findHeader = () => Ui.find(Ui.page(appWindow), "parameters.freeHeader", true);
+        let header = findHeader();
         verify(header !== null, "The analysis pane owns the Free header");
         Ui.scrollIntoView(header);
+        mouseMove(appWindow.contentItem, 1, 1);
+        tryVerify(() => {
+            header = findHeader();
+            return header && header.pressArea.enabled && Ui.exposed(header.pressArea)
+                && !listRefitting() && !Ui.moving(appWindow.contentItem);
+        }, 2000, "The current Free header waits for the filter and sidebar layout");
         verify(waitForPolish(appWindow.contentItem), "The Free header settles in the exposed sidebar");
+        appWindow.update();
+        verify(waitForRendering(appWindow.contentItem), "The pointer exit reaches a rendered frame before re-entering the free header");
+        header = findHeader();
+        verify(header !== null, "The rendered analysis pane still owns the Free header");
         const area = header.pressArea;
         const point = Ui.clickPoint(area);
         verify(area.enabled && point !== null, "The Free header must have an exposed and enabled pointer target");
         const onLabel = area.mapToItem(header, point.x, point.y);
         verify(onLabel.x >= 0 && onLabel.x < header.width && onLabel.y >= 0 && onLabel.y < header.height,
                "The Free click target lies on its visible label");
-        mouseMove(appWindow.contentItem, 1, 1);
-        verify(waitForRendering(appWindow.contentItem), "The pointer exit reaches a rendered frame before re-entering the free header");
         mouseMove(area, point.x, point.y);
         tryCompare(header, "color", EaStyle.Colors.themeAccent, 2000, "Hover must accent the actual free header");
         if (emptyController) {
@@ -105,6 +114,10 @@ TestCase {
         });
         verify(text.includes("all " + menu.shown.length), "Free and Fixed must show their complete target counts");
         return menu;
+    }
+    function listRefitting() {
+        const list = Ui.control(Probe, appWindow, "parameters.list");
+        return list === null || list.refitting || list.measureRunning;
     }
     function radio(menu, suffix) {
         const item = Ui.find(menu.contentItem, "parameters.freeHeader." + suffix);

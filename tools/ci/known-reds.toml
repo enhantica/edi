@@ -18041,22 +18041,6 @@ error = "AssertionError tests/system/py/test_current_row_input.py:52"
 issue = "505"
 
 [[test]]
-nodeid = "tests/unit/app/tst_free_header.qml::FilteredFreeHeader::test_empty_filter_has_no_batch"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-issue = "505"
-
-[[test]]
-nodeid = "tests/unit/app/tst_free_header.qml::FilteredFreeHeader::test_filtered_batch"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-issue = "505"
-
-[[test]]
 nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_actual_column_geometry"
 platforms = ["Linux"]
 owner = "slot A"
@@ -23033,24 +23017,6 @@ reason = "Native view checks disagree with the rendered controls, geometry, pale
 issue = "508"
 expires = 2027-01-15
 error = "tests/unit/app/tst_feedback_redesign.qml(300) (offline) The only editable single-line fields are optional contact details"
-
-[[test]]
-nodeid = "tests/unit/app/tst_current_row_accent.qml::CurrentRowAccent::test_selection_background_and_hover"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-issue = "505"
-expires = 2027-01-15
-error = "tests/unit/app/tst_current_row_accent.qml(88) (parameters-dark) Uncaught exception: Cannot read property 'duplicateStructure' of null"
-
-[[test]]
-nodeid = "tests/unit/app/tst_current_row_accent.qml::CurrentRowAccent::test_move_matches_tab_animation"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-issue = "505"
-expires = 2027-01-15
-error = "tests/unit/app/tst_current_row_accent.qml(88) (parameters-dark) Uncaught exception: Cannot read property 'duplicateStructure' of null"
 
 [[test]]
 nodeid = "tests/unit/app/tst_fit_table_polish.qml::FitTablePolish::test_summary_width"
