@@ -29,6 +29,13 @@ struct OperationFetch {
     edi_app::FetchDone done;
 };
 std::vector<OperationFetch> operationFetches;
+struct QueryTransportWitness {
+    QObject* owner;
+    QString base;
+    std::weak_ptr<int> pending;
+    std::shared_ptr<int> delivered = std::make_shared<int>(0);
+};
+QueryTransportWitness* realQueryTransport = nullptr;
 }  // namespace
 // Only references from copied app objects are redirected; these delegate to real Qt.
 extern "C" bool operation_file_open(QFile* file, QIODeviceBase::OpenMode mode) {
@@ -95,6 +102,21 @@ void fetch_from(QObject* owner, QNetworkAccessManager*& manager, const QStringLi
     if (holdOperationFetch && (path != "index.json" || holdOperationIndex || remote)) {
         need(!bases.isEmpty(), "A held file belongs to an actually indexed collection source");
         operationFetches.push_back({joined_url(bases.front(), path), done});
+        return;
+    }
+    if (realQueryTransport && owner == realQueryTransport->owner && path == "index.json" &&
+        bases == QStringList{realQueryTransport->base}) {
+        const auto pending = std::make_shared<int>(0);
+        realQueryTransport->pending = pending;
+        transaction_real_fetch_from(
+            owner, manager, bases, path, limit,
+            [done, pending, delivered = realQueryTransport->delivered](const QByteArray& bytes,
+                                                                      const QString& error,
+                                                                      bool unreachable) {
+                ++*delivered;
+                done(bytes, error, unreachable);
+            },
+            progress, stop);
         return;
     }
     if (remote) {
