@@ -3078,7 +3078,7 @@ Cu Cu 0 0 0 1 0.3 Biso
 
         magnetic_link->scale.value = wrong_scale;
         const bool prove_moment_exception = choice == "nuclear-unticked";
-        moment->crystalaxis_y.value = prove_moment_exception ? 1.03 * true_y / std::sqrt(3.) : 0.62;
+        moment->crystalaxis_y.value = prove_moment_exception ? 1.03 * true_y / std::numbers::sqrt3 : 0.62;
         edi::complete_relations(project);
         const std::string user_expression = "magnetic_scale = nuclear_scale * 0.046875";
         if (aliases) {
@@ -3104,7 +3104,7 @@ Cu Cu 0 0 0 1 0.3 Biso
             QCOMPARE(magnetic_link->scale.value.get(), wrong_scale);
             QCOMPARE(project.aliases.size(), initial_aliases);
             QCOMPARE(project.constraints.size(), initial_rules);
-            QVERIFY(std::abs(fitted_moment() - true_moment / std::sqrt(3.0)) < 0.02);
+            QVERIFY(std::abs(fitted_moment() - true_moment / std::numbers::sqrt3) < 0.02);
             return;
         }
 
@@ -3162,7 +3162,7 @@ Cu Cu 0 0 0 1 0.3 Biso
         QCOMPARE(magnetic_link->scale.dependence, expected_dependence);
         if (magnetic_held || user_relation) {
             QVERIFY(std::abs(magnetic_link->scale.value.get() - wrong_scale) < 1e-12);
-            QVERIFY(std::abs(fitted_moment() - true_moment / std::sqrt(3.0)) < 0.02);
+            QVERIFY(std::abs(fitted_moment() - true_moment / std::numbers::sqrt3) < 0.02);
             QVERIFY(report.relations_added.empty());
             QCOMPARE(project.aliases.size(), initial_aliases);
             QCOMPARE(project.constraints.size(), initial_rules);
@@ -3683,7 +3683,7 @@ Cu Cu 0 0 0 1 0.3 Biso
             const double start = objective.sum(objective.opened);
             const double end = objective.sum(edi::capture_pattern(tied, i));
             const double ratio = end / start;
-            QVERIFY2(std::abs(ratio - (wants_tie(i) ? 1.0199 : 1.0201)) < 1e-8, qPrintable(QString::number(ratio, 'g', 12)));
+            QVERIFY2(std::abs(ratio - (wants_tie(i) ? 1.0199 : 1.0201)) < 1e-8, qPrintable(QString::number(ratio)));
             start_sums.push_back(start);
             pooled_opening += start;
             pooled_tied += end;
