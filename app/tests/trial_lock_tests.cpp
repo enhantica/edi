@@ -688,11 +688,25 @@ private slots:
         }
 
         auto* outcome = item("statusBar.fit.outcome");
-        auto* results_dialog = view->findChild<QObject*>(QStringLiteral("statusBar.fitResults"));
-        const auto results_table_is_shown = [results_dialog](qsizetype count) {
-            const auto* content = results_dialog->property("contentItem").value<QQuickItem*>();
-            const auto* table = content ? content->findChild<QQuickItem*>(QStringLiteral("fit.results.list")) : nullptr;
-            return table && table->isVisible() && table->property("count").toInt() == count;
+        const auto results_dialogs = view->findChildren<QObject*>(QRegularExpression(QStringLiteral(R"(^(statusBar\.fitResults|fit\.results)$)")));
+        const auto visible_results = [&results_dialogs] {
+            QList<QObject*> visible;
+            for (auto* dialog : results_dialogs)
+                if (dialog->property("visible").toBool()) visible.append(dialog);
+            return visible;
+        };
+        const auto results_table_is_shown = [](const QObject& dialog, qsizetype count) {
+            const auto* content = dialog.property("contentItem").value<QQuickItem*>();
+            if (!content) return false;
+            // A popup can reparent its items visually without also changing their QObject parents.
+            QList<QQuickItem*> pending = content->childItems();
+            while (!pending.isEmpty()) {
+                const auto* child = pending.takeLast();
+                if (child->objectName() == QStringLiteral("fit.results.list") && child->isVisible())
+                    return child->property("count").toInt() == count;
+                pending.append(child->childItems());
+            }
+            return false;
         };
         const auto snapshot_rows = [](const RowTableModel& model) {
             QList<QVariantList> rows;
@@ -707,35 +721,42 @@ private slots:
         };
         bool outcome_was_visible = false;
         QString outcome_before, meaning_before;
+        const QString elapsed_before = fit->elapsed();
         QList<QVariantList> result_rows_before, agreement_rows_before;
         bool outdated_before = false;
         if (check_restored_results) {
-            QVERIFY(outcome && results_dialog);
+            QVERIFY(outcome && !results_dialogs.isEmpty());
             outcome_was_visible = outcome->isVisible();
             QCOMPARE(outcome_was_visible, !without_record);
+            QCOMPARE(elapsed_before.isEmpty(), without_record);
             outcome_before = outcome->property("valueText").toString();
             meaning_before = outcome->property("meaning").toString();
             if (outcome_was_visible) {
                 QCOMPARE(outcome_before == QStringLiteral("Outdated"), outdated);
                 QVERIFY(clickable(outcome) && outcome->property("clickable").toBool());
                 click(outcome);
+                QTRY_VERIFY2_WITH_TIMEOUT(!visible_results().isEmpty(), "No Fit Results dialog opened before Fit", 10000);
+                QVERIFY2(visible_results().size() == 1, "More than one Fit Results dialog opened before Fit");
+                auto* results_dialog = visible_results().constFirst();
                 QTRY_VERIFY_WITH_TIMEOUT(results_dialog->property("opened").toBool(), 10000);
                 auto* shown = results_dialog->property("results").value<FitResultListModel*>();
                 QVERIFY2(shown && shown->count() > 0, "The earlier result opens with rows before pressing Fit");
                 result_rows_before = snapshot_rows(*shown);
                 agreement_rows_before = snapshot_rows(*shown->agreement());
-                QTRY_VERIFY_WITH_TIMEOUT(results_table_is_shown(result_rows_before.size()), 10000);
+                QTRY_VERIFY_WITH_TIMEOUT(results_table_is_shown(*results_dialog, result_rows_before.size()), 10000);
+                QCOMPARE(visible_results().size(), 1);
                 outdated_before = results_dialog->property("outdated").toBool();
                 QCOMPARE(outdated_before, outdated);
                 QVERIFY(QMetaObject::invokeMethod(results_dialog, "close"));
-                QTRY_VERIFY_WITH_TIMEOUT(!results_dialog->property("visible").toBool(), 10000);
+                QTRY_VERIFY_WITH_TIMEOUT(visible_results().isEmpty(), 10000);
             } else {
                 QCOMPARE(fit->results()->count(), 0);
             }
         }
         const auto check_result_view = [&] {
-            QVERIFY2(!results_dialog->property("visible").toBool(), "Stop opens no new Fit Results dialog");
+            QVERIFY2(visible_results().isEmpty(), "Stop opens no new Fit Results dialog");
             QCOMPARE(outcome->isVisible(), outcome_was_visible);
+            QCOMPARE(fit->elapsed(), elapsed_before);
             if (!outcome_was_visible) {
                 QVERIFY(fit->outcome().isEmpty());
                 QVERIFY(!outcome->property("clickable").toBool());
@@ -749,15 +770,19 @@ private slots:
                      "The status bar must not say it kept the stopped fit");
             QVERIFY2(clickable(outcome) && outcome->property("clickable").toBool(), "The previous outcome still opens Fit Results");
             click(outcome);
+            QTRY_VERIFY2_WITH_TIMEOUT(!visible_results().isEmpty(), "No Fit Results dialog reopened after Stop", 10000);
+            QVERIFY2(visible_results().size() == 1, "More than one Fit Results dialog reopened after Stop");
+            auto* results_dialog = visible_results().constFirst();
             QTRY_VERIFY_WITH_TIMEOUT(results_dialog->property("opened").toBool(), 10000);
             auto* shown = results_dialog->property("results").value<FitResultListModel*>();
             QVERIFY(shown);
             QCOMPARE(snapshot_rows(*shown), result_rows_before);
             QCOMPARE(snapshot_rows(*shown->agreement()), agreement_rows_before);
-            QTRY_VERIFY_WITH_TIMEOUT(results_table_is_shown(result_rows_before.size()), 10000);
+            QTRY_VERIFY_WITH_TIMEOUT(results_table_is_shown(*results_dialog, result_rows_before.size()), 10000);
+            QCOMPARE(visible_results().size(), 1);
             QCOMPARE(results_dialog->property("outdated").toBool(), outdated_before);
             QVERIFY(QMetaObject::invokeMethod(results_dialog, "close"));
-            QTRY_VERIFY_WITH_TIMEOUT(!results_dialog->property("visible").toBool(), 10000);
+            QTRY_VERIFY_WITH_TIMEOUT(visible_results().isEmpty(), 10000);
         };
 
         const auto start_values = scales(project.project());
