@@ -40,18 +40,10 @@ def write_json(root, relative, document):
     writable(root, relative).write_text(json.dumps(document, indent=2) + '\n')
 
 
-def control_rows(registry):
-    by_id = {row['id']: row for row in registry['projects']}
-    for row in by_id.values():
-        if 'user-facing' in row:
-            row['user-facing'] = row['id'] in CASES
-    return by_id
-
-
 def complete_metadata_tree(destination):
     root = overlay(ROOT, destination)
     registry = yaml.safe_load((ROOT / 'docs/user/cli/projects.yml').read_text())
-    by_id = control_rows(registry)
+    by_id = {row['id']: row for row in registry['projects']}
     manifest = json.loads((ROOT / 'app/tutorials/manifest.json').read_text())
     metadata = json.loads((ROOT / 'app/examples/metadata.json').read_text())
     commit = subprocess.check_output(
