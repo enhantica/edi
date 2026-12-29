@@ -3829,6 +3829,8 @@ void ProjectViewModel::publishFilledData() {
         experiment->capturePattern();
     }
     if (retired_) return;
+    report_->refresh();  // a series' template may have been given its data, which no edit records
+    if (retired_) return;
     preview_->recalculate();
     if (retired_) return;
     syncLoadState();
@@ -12151,7 +12153,6 @@ bool ProjectViewModel::scanEnded(edi::FitStatus status, double seconds, const QS
     unwritten_outcome_ = wrote ? std::nullopt : std::optional(final_outcome);
     showScanResults();
     if (retired_) return false;
-    scan_report_revision_ = model_revision_;
     report_->refresh();
     return !retired_;
 }
@@ -17059,7 +17060,8 @@ void ProjectViewModel::makeTextsLater() {
                     if (!identity.empty()) {
                         self->identityMemoFor(self->project_.get()) = IdentityMemo{self->project_.get(), stamps, std::move(identity)};
                     }
-                    if (self->model_revision_ == self->scan_report_revision_) self->invalidateTexts();
+                    // A series' report is made from its template and results, not from the dataset shown.
+                    if (self->scan_template_ && !self->report_->behind()) self->invalidateTexts();
                     else self->refreshTextsAndReport();
                 } catch (...) {
                 }

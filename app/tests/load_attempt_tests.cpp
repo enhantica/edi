@@ -80,6 +80,7 @@
 #include "online_sources.hpp"
 #include "file_places.hpp"
 #include "project_view_model.hpp"
+#include "report_view_model.hpp"
 #include "load_wait.hpp"
 #include "measured_data.hpp"
 #include "neutral_formats.hpp"
@@ -13637,6 +13638,59 @@ private slots:
             QCOMPARE(clicks.size(), 1);  // on the box, none on the row
             QCOMPARE(box->property("currentIndex").toInt(), 0);
         }
+    }
+
+    // The texts of the dataset a series shows are made after its calculation, off the GUI thread. The report is made
+    // from the series' template, so they leave it as it is: a save whose figures are being taken meanwhile goes on.
+    void seriesReportKeepsItsFigures_data() {
+        QTest::addColumn<bool>("opened");
+        QTest::newRow("opened") << true;
+        QTest::newRow("another dataset") << false;
+    }
+    void seriesReportKeepsItsFigures() {
+        QFETCH(bool, opened);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const std::string copy = root.filePath(QStringLiteral("series")).toStdString();
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f", copy,
+                              std::filesystem::copy_options::recursive);
+        ProjectViewModel model(edi::load_project(copy + "/project"), nullptr);
+        ReportViewModel* report = model.report();
+        report->setActive(true);
+        const auto textsMade = [&model] { return model.saved_files_.has_value() && model.structure_text_pending_.empty(); };
+        if (!opened) {
+            QTRY_VERIFY_WITH_TIMEOUT(!model.calculating() && textsMade(), 60000);
+            QVERIFY(model.viewDataset(model.currentExperimentIndex() == 0 ? 1 : 0));
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(model.calculating(), 60000);
+        // The figures are asked for as the calculation ends: the texts' answer needs the event loop, so it comes later.
+        bool asked = false;
+        connect(&model, &ProjectViewModel::calculatingChanged, report, [&] {
+            if (asked || model.calculating()) return;
+            asked = true;
+            model.saved_files_.reset();
+            report->prepareSave();
+            QImage figure(4, 4, QImage::Format_ARGB32);
+            figure.fill(Qt::white);
+            report->setFigure(QStringLiteral("pattern-0"), figure);
+        }, Qt::QueuedConnection);
+        QTRY_VERIFY_WITH_TIMEOUT(asked && textsMade(), 60000);
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit(), 60000);
+        QSignalSpy refused(report, &ReportViewModel::saveFailed);
+        QSignalSpy saved(report, &ReportViewModel::saved);
+        report->saveReport(QStringLiteral("sans-serif"));
+        QTRY_VERIFY_WITH_TIMEOUT(saved.count() + refused.count() > 0, 60000);
+        QVERIFY2(refused.isEmpty(), refused.isEmpty() ? "" : qPrintable(refused.at(0).at(0).toString()));
+
+        // A change made while the figures are taken is still refused: they show the report from before it.
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit() && !model.calculating(), 60000);
+        report->prepareSave();
+        report->setFigure(QStringLiteral("pattern-0"), QImage(4, 4, QImage::Format_ARGB32));
+        model.setTitle(QStringLiteral("Changed meanwhile"));
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit() && !model.calculating(), 60000);
+        report->saveReport(QStringLiteral("sans-serif"));
+        QTRY_COMPARE_WITH_TIMEOUT(refused.count(), 1, 60000);
+        QVERIFY(refused.at(0).at(0).toString().contains(QStringLiteral("changed while its figures were taken")));
     }
 };
 

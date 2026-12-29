@@ -169,6 +169,8 @@ class ReportViewModel : public QObject {
     }
     bool active() const { return active_; }
     void setActive(bool active);
+    // Whether an edit or new scan results came since the report last marked itself stale; showing a dataset is neither.
+    bool behind() const { return input() != marked_input_; }
     QString colourScheme() const { return colour_scheme_; }
     void setColourScheme(const QString& scheme);
     bool calculating() const;
@@ -379,8 +381,9 @@ class ReportViewModel : public QObject {
     QString colour_scheme_ = QStringLiteral("main");
     // The model, rebuilt on a read when a change arrived while the page was hidden (`dirty_`).
     mutable bool dirty_ = true;
-    // The project revision and the scan results' end a hidden report last marked itself stale for.
-    std::pair<qint64, qint64> hidden_input_{-1, -1};
+    // The project revision and the scan results' end the report last marked itself stale for.
+    std::pair<qint64, qint64> marked_input_{-1, -1};
+    std::pair<qint64, qint64> input() const;
     mutable edi::ReportModel report_;
     mutable std::string json_;  // the last whole report's JSON: a rebuild that writes the same announces nothing
     mutable std::size_t shown_sections_ = 0;  // how many sections of a report not whole yet are shown

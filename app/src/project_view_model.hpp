@@ -723,7 +723,6 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void makeSpellingLater();
     bool view_calculation_ = false;
     std::uint64_t texts_request_ = 0;
-    std::uint64_t scan_report_revision_ = 0;
     std::uint64_t spelling_request_ = 0;
     // A fit's publication: its values change, not which categories a file holds, so the generated groups are found
     // again off the GUI thread, as the spelling is.
