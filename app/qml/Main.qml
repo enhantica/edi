@@ -390,7 +390,7 @@ EaComponents.ApplicationWindow {
     readonly property var pageLoaders: [projectLoader, structureLoader, experimentLoader, analysisLoader, reportLoader]
     // The pages move to another one: the list they lie in is not yet where its current page is.
     readonly property bool pagesSlide: {
-        const list = projectLoader.SwipeView.view ? projectLoader.SwipeView.view.contentItem : null;
+        const list = projectLoader.SwipeView.view ? projectLoader.SwipeView.view.contentItem as ListView : null;
         return list !== null && list.currentItem !== null && Math.abs(list.contentX - list.currentItem.x) >= 1;
     }
     // The page being opened is not there yet: it loads, or waits for the one before it.
