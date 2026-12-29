@@ -23,6 +23,8 @@ def test_cancelled_query_cannot_publish_from_its_index_continuation(
         'A cancelled preparation or search emits no late query UI publication'
     )
     assert row['writes'] == 0, 'A cancelled index continuation writes no request-owned files'
+    if entry == 'prepare' and ending == 'success':
+        assert row['lateCallbacks'] == 0, 'The real transport does not deliver a cancelled reply'
 
 
 @pytest.mark.parametrize('order', ['old-first', 'new-first'])

@@ -14670,24 +14670,6 @@ error = "AssertionError tests/system/py/test_sealed_publication_contract.py:53"
 issue = "496"
 
 [[test]]
-nodeid = "tests/system/py/test_query_operation_ownership.py::test_cancelled_query_cannot_publish_from_its_index_continuation[success-cancel-prepare]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Fetch, query and operation lifetimes: waiters that never settle, late publications after cancel, listeners during a held step."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_query_operation_ownership.py:22"
-issue = "497"
-
-[[test]]
-nodeid = "tests/system/py/test_query_operation_ownership.py::test_cancelled_query_cannot_publish_from_its_index_continuation[success-reset-prepare]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Fetch, query and operation lifetimes: waiters that never settle, late publications after cancel, listeners during a held step."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_query_operation_ownership.py:22"
-issue = "497"
-
-[[test]]
 nodeid = "tests/system/py/test_c13_t12_compatibility.py::test_frozen_project_bytes_or_named_identity_only_difference[docs/user/cli/pd-neut-cwl_cosio-d20_scan-324f/project]"
 platforms = ["Linux"]
 owner = "slot C"
