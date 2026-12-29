@@ -476,8 +476,13 @@ QVariantMap native_fit_values(edi::Project& project) {
 
 namespace {
 std::atomic<bool> trace_solver{false};
+std::atomic<int> active_solvers{0};
 std::mutex solver_mutex;
 QVariantList solver_calls;
+enum class SolverControl { None, Refuse, Error, Hold };
+SolverControl next_solver = SolverControl::None;
+bool solver_held = false;
+std::condition_variable solver_release;
 using SolverEntry = edi::FitResultBase(edi::Project*, const edi::IterationCallback&,
                                        const edi::PreambleCallback&, const edi::CancelCallback&);
 }
@@ -494,6 +499,35 @@ edi::FitResultBase observe_solver(SolverEntry& solve, edi::Project* project,
                                   const edi::PreambleCallback& preamble,
                                   const edi::CancelCallback& cancel) {
     if (!trace_solver.load()) return solve(project, iteration, preamble, cancel);
+    ++active_solvers;
+    const auto leaving = qScopeGuard([] { --active_solvers; });
+    SolverControl control;
+    {
+        std::unique_lock lock(solver_mutex);
+        control = std::exchange(next_solver, SolverControl::None);
+        if (control == SolverControl::Hold) {
+            solver_held = true;
+            if (!solver_release.wait_for(lock, std::chrono::seconds(30), [] { return !solver_held; })) {
+                solver_held = false;
+                throw std::runtime_error("test did not release the phase solver");
+            }
+        }
+        if (control == SolverControl::Refuse || control == SolverControl::Error) {
+            const auto fault = control == SolverControl::Refuse ? QStringLiteral("refusal") : QStringLiteral("error");
+            solver_calls.append(QVariantMap{
+                {QStringLiteral("values"), native_fit_values(*project)},
+                {QStringLiteral("provider"), QVariantMap{}},
+                {QStringLiteral("result"), native_fit_values(*project)},
+                {QStringLiteral("iterations"), 0},
+                {QStringLiteral("fault"), fault},
+                {QStringLiteral("descent"), false}});
+            if (control == SolverControl::Refuse) throw std::runtime_error("test phase solver refusal");
+            edi::FitResultBase error;
+            error.status = edi::FitStatus::ERROR;
+            error.stopping_rule = "test_phase_solver_error";
+            return error;
+        }
+    }
     QVariantMap entry;
     auto outcome = solve(project, iteration, [&](const edi::FitPreamble& start) {
         entry = native_fit_values(*project);
@@ -502,11 +536,16 @@ edi::FitResultBase observe_solver(SolverEntry& solve, edi::Project* project,
     QVariantMap provider;
     for (const auto& [path, value] : outcome.start)
         provider.insert(QString::fromStdString(path), value);
+    QStringList datasets;
+    for (const auto& bank : outcome.banks) datasets.append(QString::fromStdString(bank.name));
+    if (datasets.isEmpty() && !outcome.where.empty()) datasets.append(QString::fromStdString(outcome.where));
     std::lock_guard lock(solver_mutex);
     solver_calls.append(QVariantMap{
         {QStringLiteral("values"), entry}, {QStringLiteral("provider"), provider},
         {QStringLiteral("result"), native_fit_values(*project)},
-        {QStringLiteral("iterations"), outcome.iterations}});
+        {QStringLiteral("datasets"), datasets},
+        {QStringLiteral("iterations"), outcome.iterations},
+        {QStringLiteral("descent"), !entry.isEmpty() && outcome.status != edi::FitStatus::CANCELLED}});
     return outcome;
 }
 }
@@ -568,6 +607,7 @@ public:
 #if defined(__linux__)
         std::lock_guard lock(solver_mutex);
         solver_calls.clear();
+        next_solver = SolverControl::None;
         trace_solver.store(true);
         return true;
 #else
@@ -582,6 +622,61 @@ public:
 #else
         return {};
 #endif
+    }
+
+    Q_INVOKABLE bool nextSolverControl(const QString& mode) const {
+#if defined(__linux__)
+        std::lock_guard lock(solver_mutex);
+        if (!trace_solver.load() || next_solver != SolverControl::None || solver_held) return false;
+        if (mode == "refusal") next_solver = SolverControl::Refuse;
+        else if (mode == "error") next_solver = SolverControl::Error;
+        else if (mode == "hold") next_solver = SolverControl::Hold;
+        else return false;
+        return true;
+#else
+        Q_UNUSED(mode);
+        return false;
+#endif
+    }
+
+    Q_INVOKABLE bool solverHeld() const {
+#if defined(__linux__)
+        std::lock_guard lock(solver_mutex);
+        return solver_held;
+#else
+        return false;
+#endif
+    }
+
+    Q_INVOKABLE bool solverActive() const {
+#if defined(__linux__)
+        return active_solvers.load() != 0;
+#else
+        return false;
+#endif
+    }
+
+    Q_INVOKABLE void releaseSolver() const {
+#if defined(__linux__)
+        std::lock_guard lock(solver_mutex);
+        solver_held = false;
+        solver_release.notify_all();
+#endif
+    }
+
+    Q_INVOKABLE QVariantList shownFitChat() const {
+        auto* assistant = session_ ? session_->assistant() : nullptr;
+        QVariantList rows;
+        if (assistant == nullptr) return rows;
+        auto* model = assistant->messages();
+        for (int i = 0; i < model->rowCount(); ++i) {
+            if (model->text(i, "kind") == "user") rows.clear();
+            const auto payload = model->get(i, "payload").toJsonObject();
+            const auto type = payload.value("type").toString();
+            if (type == "fitSequenceStage" || type == "fitSequenceReport")
+                rows.append(payload.toVariantMap());
+        }
+        return rows;
     }
 
     Q_INVOKABLE QVariantList snapshot() const {
