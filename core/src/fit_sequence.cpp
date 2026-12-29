@@ -1025,8 +1025,15 @@ void leave_last_fit_out(FitSequenceStageOutcome& row) {
     last.stopping_rule.clear();
 }
 
+// The sentences on magnetic scales belong to the end the report tells of: another end takes them back.
+void drop_scale_warnings(FitSequenceReport& report) {
+    std::erase_if(report.hints, [&](const auto& hint) { return contains(report.scale_warnings, hint); });
+    report.scale_warnings.clear();
+}
+
 // Takes the fitted result out of a report whose project was put back; the stages keep their rows.
 void clear_result(FitSequenceReport& report) {
+    drop_scale_warnings(report);
     report.result.reset();
     report.parameters.clear();
     report.moments.clear();
@@ -3745,6 +3752,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         report.status = status;
         report.reason = reason;
         report.project_restored = true;
+        drop_scale_warnings(report);
         report.relations_added.clear();
         // Why nothing was kept, and the last trial's agreement, whenever a stage ran; a Stop reports neither.
         if (status != "cancelled" && !report.stages.empty()) {
@@ -5940,7 +5948,10 @@ void FitSequenceRun::State::warn_of_held_scales(Project& project, const std::set
         std::vector<std::string> held;
         std::size_t scales = 0;
         for (const auto& entry : entries) {
-            if (!phase_scale(entry) || entry.row_label != name || !in_scope(project, entry, experiments)) continue;
+            // A link without a name takes the only structure; X-rays do not see moments.
+            const auto bank = std::ranges::find_if(experiments, [&](const auto* experiment) { return experiment->name.value() == entry.block_name; });
+            if (!phase_scale(entry) || bank == experiments.end() || xray_bank(**bank) || !detail::takes_structure(project, **bank, name) ||
+                (entry.row_label != name && !(entry.row_label.empty() && project.structures.size() == 1))) continue;
             ++scales;
             // A scale the run set to 0 has its own sentence.
             const bool gone = entry.parameter->value.get() == 0 && starts.at(entry.path) != 0;
