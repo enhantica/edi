@@ -11534,6 +11534,9 @@ private slots:
         // The fit after that of the scales: stopped while it runs, and once it ended.
         QTest::newRow("Stop, the next fit running") << "the next fit running" << "Stop";
         QTest::newRow("Stop, after the next fit") << "after the next fit" << "Stop";
+        // A new chat on the same project, before the next step looks whether its fit is still wanted.
+        QTest::newRow("New session") << "before its Undo" << "New session";
+        QTest::newRow("Stop, then New session") << "before its Undo" << "Stop, New session";
     }
     void shownScaleFitEndsEarly() {
         QFETCH(QString, moment);
@@ -11546,7 +11549,8 @@ private slots:
         const QString first = cli + "pd-neut-cwl_yap-spodi_3k/project", next = cli + "pd-neut-tof_si-sepd/project";
         const bool running = moment.endsWith("running"), between = moment == "between two scales";
         const int last = moment.contains("next fit") ? 2 : 1;  // the fit it ends at
-        bool left = false, inTime = false;
+        const bool cleared = action.endsWith("New session");
+        bool left = false, inTime = false, waited = false;
         int fits = 0, ends = 0, undone = 0;
         QElapsedTimer since;
         QObject observer;
@@ -11578,7 +11582,19 @@ private slots:
                 left = true;
                 QMetaObject::invokeMethod(&observer, [&, model, fit, undo] {
                     inTime = fit->running() == running && fits == last && undone == int(between || last == 2) && model->fitHoldsProject();
-                    if (action == "Stop") session.assistant()->cancel();
+                    if (action.startsWith("Stop")) session.assistant()->cancel();
+                    if (cleared) {
+                        auto* assistant = session.assistant();
+                        QTimer::singleShot(action.startsWith("Stop") ? 50 : 0, assistant, [assistant] { assistant->clearHistory(); });
+                        // The new chat is ready while the old fit still holds the project.
+                        auto* ready = new QTimer(&observer);
+                        connect(ready, &QTimer::timeout, &observer, [&, assistant, model, ready] {
+                            if (assistant->messages()->rowCount() > 0 || assistant->state() != "idle" || !assistant->draftAdmissionReady()) return;
+                            waited = model->fitHoldsProject();
+                            ready->stop();
+                        });
+                        ready->start(5);
+                    } else if (action == "Stop") {}
                     else if (action == "Close") session.closeProject();
                     else if (action == "Hide") undo->setVisible(false);
                     else if (action == "Edit") {
@@ -11644,7 +11660,11 @@ private slots:
                 if (last == 1) QVERIFY2(!said.contains("accepted"), qPrintable("A result that was not kept: " + said));
                 clicks << said;
             }
-            const bool stays = action != "Close" && action != "Open";
+            if (cleared) {
+                QVERIFY2(waited, "The new chat must be ready before the old fit has gone back");
+                QCOMPARE(chat->rowCount(), 0);
+            }
+            const bool stays = action != "Close" && action != "Open" && !cleared;
             QCOMPARE(reports.size(), stays ? 1 : 0);
             if (stays) {
                 // Every fit that ended has its step and its row, with the same numbers; so has the one that was stopped, without any.
