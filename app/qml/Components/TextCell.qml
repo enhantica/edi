@@ -66,7 +66,7 @@ EaComponents.ListViewTextInput {
     onTypingChanged: refit()
     // Copied, such a number is whole.
     Keys.onPressed: event => {
-        if (readOnly && numeric && selectedText !== "" && event.matches(StandardKey.Copy)) {
+        if (readOnly && fitted && selectedText !== "" && event.matches(StandardKey.Copy)) {
             ApplicationInfo.copyText(fullText);
             event.accepted = true;
         }
@@ -213,7 +213,7 @@ EaComponents.ListViewTextInput {
     // The base owns the ordinary popup (edi ADR-0076 point 6): a cut name whole, and a number as the file writes it,
     // or in full, where the cell cannot be clicked into; a click into any other shows every digit.
     fullText: !numeric || (uid !== "" && !displayed) ? written : NumberText.plainFull(displayNumber)
-    shortened: shown !== written || cut || overflows
+    shortened: shown !== written || waiting || cut || overflows
     fullTextOnHover: cut || readOnly
     onValueChanged: ApplicationInfo.editorValueChanged(ApplicationInfo.TextCellEditor)
     // Qt emits editingFinished and then accepted for the SAME Return. Commit
