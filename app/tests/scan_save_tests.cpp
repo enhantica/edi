@@ -7964,7 +7964,7 @@ private slots:
     // The same scan's patterns saved while its last file downloads. A server that never answers holds up no close and no
     // quit: before, during and after that last read, asked for by the save itself or by the read ahead, they end within
     // seconds and leave a folder with every pattern or none, the whole one once it takes its name. A file that is refused
-    // is told beside the others' patterns.
+    // is told beside the others' patterns. Nor does a chart that reads the scan's files hold up either.
     void onlineScanCopiedWhileItsFilesDownload_data() {
         QTest::addColumn<bool>("differs");
         QTest::addColumn<bool>("fitted");
@@ -7978,12 +7978,14 @@ private slots:
                                        "as the folder is named"})
                 QTest::addRow("patterns, %s %s", way, moment)
                     << false << false << QStringLiteral("%1 %2").arg(QLatin1String(way), QLatin1String(moment));
+        for (const char* way : {"close", "quit"}) QTest::addRow("chart, %s while it reads", way) << false << false << QStringLiteral("%1 chart").arg(QLatin1String(way));
     }
     void onlineScanCopiedWhileItsFilesDownload() {
         QFETCH(bool, differs);
         QFETCH(bool, fitted);
         QFETCH(QString, patterns);
         const bool leaves = !patterns.isEmpty() && patterns != QLatin1String("refused");
+        const bool chart = patterns.endsWith(QLatin1String("chart"));  // only the newest file comes, and a chart wants them all
         if (const auto wrong = leaves ? inItsOwnProcess() : std::nullopt) {
             QVERIFY2(wrong->isEmpty(), qPrintable(*wrong));
             return;
@@ -8055,14 +8057,14 @@ private slots:
                 const auto found = files.find(name);
                 if (found == files.end()) return done({}, QStringLiteral("no such file"), false);
                 // The last file is not to be had until its patterns are read, so the save is the one that asks for it.
-                if (!patterns.isEmpty() && !patterns.endsWith(QLatin1String("read ahead")) && name == late && !writing) return done({}, QStringLiteral("not yet"), true);
+                if (!patterns.isEmpty() && !chart && !patterns.endsWith(QLatin1String("read ahead")) && name == late && !writing) return done({}, QStringLiteral("not yet"), true);
                 QByteArray content = found->second;
                 if (differs && name == late) content.replace(content.indexOf('1'), 1, "2");
                 const auto answer = [&served, name, content, done] {
                     served << name;
                     done(content, {}, false);
                 };
-                if (holding && name == late) waiting.emplace_back(answer);
+                if (holding && (chart ? name != points.back() : name == late)) waiting.emplace_back(answer);
                 else answer();
             });
         });
@@ -8079,6 +8081,20 @@ private slots:
             QTRY_VERIFY_WITH_TIMEOUT(project->fit()->available(), 60000);
             project->fit()->start();
             QTRY_VERIFY_WITH_TIMEOUT(!project->fit()->running() && project->fit()->scanFitted() == rows, 200000);
+        }
+        if (chart) {
+            const int view = 0;
+            auto* rowsRead = project->scanViews();
+            rowsRead->setWanted(true);
+            rowsRead->setShown(&view, true);
+            rowsRead->request(&view, {0, 1, 2});
+            // One file's request is out, and the chart's reader waits for that file or asks for the other.
+            QTRY_VERIFY_WITH_TIMEOUT(!waiting.empty() && rowsRead->pending() > 0 && !project->calculating(), 60000);
+            QTest::qWait(500);
+            QVERIFY(rowsRead->pending() > 0 && QThreadPool::globalInstance()->activeThreadCount() > 0);
+            const qint64 took = leave(owned, patterns.startsWith(QLatin1String("quit")));
+            QVERIFY2(took < 5000, qPrintable(QStringLiteral("%1 ms").arg(took)));
+            return;
         }
         project->setIncludeDataOnSave(QStringLiteral("all"));
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
