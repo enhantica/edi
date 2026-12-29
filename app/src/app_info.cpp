@@ -13680,8 +13680,7 @@ void fit_on_screen(QWindow& window) {
 bool fills_its_screen(const QWindow& window) {
     const QRect frame = window.frameGeometry();
     const auto* there = QGuiApplication::screenAt(frame.center());
-    const QSize room = (there != nullptr ? there : window.screen())->availableGeometry().size();
-    return frame.width() >= room.width() && frame.height() >= room.height();
+    return frame.contains((there != nullptr ? there : window.screen())->availableGeometry());
 }
 }  // namespace
 

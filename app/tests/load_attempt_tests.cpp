@@ -7155,6 +7155,27 @@ private slots:
         QTRY_COMPARE(keptWindow().first.size(), QSize(796, 796));
         QCOMPARE(keptWindow().second, QStringLiteral("windowed"));
     }
+    // A window as large as the screen, dragged from a larger one, hangs over the edge: its place there is kept.
+    void largeWindowOverTheEdgeKeepsItsPlace() {
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        keepWindow(QRect(0, 0, 800, 800), QRect(40, 30, 620, 560), {});
+        const auto forget = qScopeGuard([] { keepWindow({}, {}, {}); });
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        const QRect dragged(150, 60, 796, 796);
+        window->setGeometry(dragged);
+        QCoreApplication::processEvents();
+        QPoint origin = dragged.topLeft();
+#ifdef Q_OS_WIN
+        if (window->flags().testFlag(Qt::ExpandedClientAreaHint)) origin = window->framePosition();
+#endif
+        window->showMaximized();
+        QTRY_COMPARE(keptWindow(), qMakePair(QRect(origin, dragged.size()), QStringLiteral("maximized")));
+    }
     // The system may enlarge the window as it shows it: the first picture is drawn before the resize event is handled.
     void contentFillsTheWindowAtItsFirstPicture() {
         QQmlApplicationEngine engine;
