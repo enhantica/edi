@@ -1286,7 +1286,7 @@ private slots:
     void aGeneratedRatioWrittenWholeIsInPercent() {
         const std::string text = "data_analysis\n\n_fit_result.success true\n_fit_result.iterations 17\n_fit_result.prof_wr_factor 1\n"
                                  "_fit_result.prof_r_factor 0.1432\n\nloop_\n_fit_result_bank.experiment_id\n_fit_result_bank.n_data_points\n"
-                                 "_fit_result_bank.prof_r_factor\n_fit_result_bank.chi_square\nfirst 1 1 8\nsecond 1234567 0.1432 7.89\n";
+                                 "_fit_result_bank.prof_r_factor\n_fit_result_bank.prof_wr_factor\n_fit_result_bank.chi_square\nfirst 1 1 0 8\nsecond 1234567 0.1432 -0 7.89\n";
         edi_app::BlockText block([&text] { return text; }, nullptr);
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
@@ -1317,6 +1317,9 @@ private slots:
         QCOMPARE(cell("n_data_points", 0), QStringLiteral("1"));
         QCOMPARE(shown(QStringLiteral("generated.fit_result_bank.n_data_points.1"), "value"), QStringLiteral("1234567"));
         QCOMPARE(cell("chi_square", 0).toDouble(), 8.0);
+        // An exact zero keeps its item's decimals where they fit, and has no sign.
+        QCOMPARE(cell("prof_wr_factor", 0), QStringLiteral("0.00"));
+        QCOMPARE(cell("prof_wr_factor", 1), QStringLiteral("0.00"));
         QCOMPARE(shown(QStringLiteral("generated.fit_result.prof_wr_factor"), "fieldValue"), QStringLiteral("100.00"));
         QCOMPARE(shown(QStringLiteral("generated.fit_result.prof_r_factor"), "fieldValue"), QStringLiteral("14.32"));
         QCOMPARE(shown(QStringLiteral("generated.fit_result.iterations"), "fieldValue"), QStringLiteral("17"));
@@ -4451,25 +4454,38 @@ private slots:
             if (text.toDouble() == 0.0 && !text.isEmpty()) ++zeros;
         }
         QVERIFY(zeros > 0);
-        // In a narrower window every number of the table is still whole.
+        // In a narrower window every number of the table is still whole: the cells of its number columns, by the kinds
+        // the table declares, each text as it is drawn. The named cells must be among them, with the text given.
+        const auto wholeNumbers = [&](const QStringList& named, QString* problem) {
+            QQuickItem* table = shown("generated.expanded_atom_site.list");
+            if (table == nullptr || table->width() > 500) return *problem = "the table is not there or not narrow yet", false;
+            const QVariantList kinds = table->property("columnKinds").toList();
+            QHash<QString, QString> texts;
+            QStringList cut;
+            for (QQuickItem* first : all([](QQuickItem* item) { return item->objectName().startsWith("generated.expanded_atom_site.id."); })) {
+                const auto cells = first->parentItem()->childItems();
+                for (qsizetype column = 1; column < cells.size() && column < kinds.size(); ++column) {
+                    QQuickItem* cell = cells[column];
+                    if (kinds[column].toString() != "number" && kinds[column].toString() != "displacement") continue;
+                    const QString text = cell->property("text").toString();
+                    texts.insert(cell->objectName(), text);
+                    const double room = cell->width() - cell->property("leftPadding").toDouble() - cell->property("rightPadding").toDouble();
+                    const double width = QFontMetricsF(cell->property("font").value<QFont>()).horizontalAdvance(text);
+                    if (std::max(width, cell->property("contentWidth").toDouble()) > room + 0.5) cut.append(cell->objectName() + ": " + text);
+                }
+            }
+            for (const QString& want : named) {
+                const QString name = "generated.expanded_atom_site." + want.section('=', 0, 0);
+                if (texts.value(name) != want.section('=', 1)) cut.append(want + " shows " + texts.value(name, "nothing"));
+            }
+            *problem = cut.join(", ");
+            return cut.isEmpty();
+        };
+        QString problem;
         const QSize wide = window->size();
         const double before = atoms->width();
         window->resize(1024, wide.height());
-        QTRY_VERIFY_WITH_TIMEOUT(atoms->width() < before, 20000);
-        QStringList cut{QStringLiteral("not read")};
-        QTRY_VERIFY2_WITH_TIMEOUT([&] {
-            cut.clear();
-            const auto cells = all([](QQuickItem* item) { return item->objectName().startsWith("generated.expanded_atom_site.") && item->property("contentWidth").isValid(); });
-            for (QQuickItem* cell : cells) {
-                const QString text = cell->property("text").toString();
-                const double room = cell->width() - cell->property("leftPadding").toDouble() - cell->property("rightPadding").toDouble();
-                bool number = false;
-                text.toDouble(&number);
-                if (number && cell->property("contentWidth").toDouble() > room + 0.5)
-                    cut.append(cell->objectName() + ": " + text);
-            }
-            return !cells.isEmpty() && cut.isEmpty();
-        }(), qPrintable(cut.join(", ")), 20000);
+        QTRY_VERIFY2_WITH_TIMEOUT(wholeNumbers({"fract_x.0=0.00", "cartn_z.0=0.00", "u_iso.0=0.006"}, &problem), qPrintable(problem), 20000);
         window->resize(wide);
         QTRY_VERIFY_WITH_TIMEOUT(atoms->width() >= before, 20000);
 
@@ -4526,6 +4542,14 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(take(reflections, shown("reflections.list")) && reflections->property("count").toInt() > 0, 20000);
         QVERIFY(reflections->property("readOnly").toBool());
         QVERIFY(barFades(reflections));
+
+        // A small coordinate (0.00333) keeps a digit of its own in the same narrow table.
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/project"))), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 30000);
+        window->resize(1024, wide.height());
+        openInfo("appBar.tab.structure", "group.structures");
+        expand("group.expanded_atom_site");
+        QTRY_VERIFY2_WITH_TIMEOUT(wholeNumbers({"fract_z.7=0.003"}, &problem), qPrintable(problem), 20000);
     }
     // A table the app makes reserves each parameter's column for a full value with its uncertainty, by its kind: the values
     // of a fit and an edit move no column and none is cut. Where the room is too little a value is drawn smaller, whole.
