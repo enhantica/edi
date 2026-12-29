@@ -48,6 +48,7 @@
 #include <map>
 #include <memory>
 #include <numbers>
+#include <string_view>
 #include <tuple>
 #include <utility>
 #include "edi/display.hpp"
@@ -109,6 +110,12 @@ static QString powderLabel() { return QString::fromStdString(edi::option_label("
 #ifndef __EMSCRIPTEN__  // the browser build runs none of the tests that ask for it
 static QString wavelengthLabel() { return QString::fromStdString(edi::label("instrument.setup_wavelength")); }
 #endif
+
+static bool orderedFitStep(std::string_view kind, bool sharedFirstStep, bool sameStage, int number, int previous) {
+    if (sharedFirstStep) return sameStage && number == previous;
+    if (kind != "first" && number == previous) return sameStage;
+    return number == previous + 1;
+}
 
 // Keeps what a retried check found, for the steps after it, without an assignment inside the check.
 template <class T, class U>
@@ -7581,7 +7588,9 @@ private slots:
         QStringList ends;             // what the status bar says of each fit's result
         QList<qsizetype> endClicks;    // position of the Fit press when each result was shown
         int named = 0, lastNumber = 0;
-        QString lastStage;
+        QString lastStage, lastGroup;
+        std::string lastKind;
+        QList<qsizetype> sharedFirstSteps;
         QStringList barTexts, steps, tableRows;  // what the status bar, the chat's steps and its table say of each click
         // Each button the pointer pressed, how often, and how often its own clicked() followed.
         struct Pressed {
@@ -7816,12 +7825,20 @@ private slots:
                     const int number = match.captured(1).toInt();
                     const auto stage = match.captured(2);
                     const auto expected = words.find(inputs->name);
-                    const bool ordered = inputs->kind != "first" && number == lastNumber ? stage == lastStage : number == lastNumber + 1;
+                    const bool sharedFirstStep = inputs->kind == "first" && lastKind == "scales" &&
+                                                 name == lastGroup && lastNumber == 1 && barTexts.size() == 1;
+                    const bool ordered = orderedFitStep(inputs->kind, sharedFirstStep, stage == lastStage, number, lastNumber);
                     bool said = match.hasMatch() && (expected == words.end() || stage.startsWith(expected->second)) &&
                                 fit->stepText().contains(QString::fromUtf8(" · retry")) == (inputs->kind == "retry") &&
                                 fit->stepText().contains(" held") == (inputs->kind == "retry" && !inputs->held.empty());
+                    if (sharedFirstStep) {
+                        said = said && !barTexts.isEmpty() && fit->stepText() != barTexts.constLast();
+                        sharedFirstSteps << barTexts.size();
+                    }
                     lastNumber = number;
                     lastStage = stage;
+                    lastGroup = name;
+                    lastKind = inputs->kind;
                     barTexts << fit->stepText();
                     // One dataset is named; several are said to be fitted together, with their number when some are left out.
                     const auto all = model->assistantProject()->experiments.size();
@@ -8115,6 +8132,8 @@ private slots:
             for (qsizetype i = 0; i < barTexts.size(); ++i)
                 QVERIFY2(barTexts.at(i).startsWith(tableRows.at(i)) && steps.at(i).startsWith(tableRows.at(i)),
                          qPrintable(barTexts.at(i) + " / " + steps.at(i) + " / " + tableRows.at(i)));
+            for (const auto i : sharedFirstSteps)
+                QVERIFY2(steps.at(i) != steps.at(i - 1), "The scale Fit and its group need distinct Step 1 texts");
         }
         QVERIFY2(unnamed.isEmpty(), qPrintable("Fits the status bar numbers or names incorrectly: " + unnamed.join(", ")));
     }

@@ -31,6 +31,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_link_options(assistant_real_owner_probe PRIVATE
             "LINKER:--wrap=_ZN3edi7Project${_entry}ERKSt8functionIFvRKNS_15IterationRecordEEERKS1_IFvRKNS_11FitPreambleEEERKS1_IFbvEE")
     endforeach()
+    target_link_options(assistant_real_owner_probe PRIVATE
+        "LINKER:--wrap=_ZN3edi6detail29fit_experiments_independentlyERNS_7ProjectERKSt8functionIFvRKNS_15IterationRecordEEERKS3_IFvRKNS_11FitPreambleEEERKS3_IFbvEESt8optionalImENS0_19IndependentProgressE")
 endif()
 
 add_executable(assistant_research_probe research.cpp "${_edi_test_build_commit_cpp}"
