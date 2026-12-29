@@ -15,6 +15,8 @@ import yaml
 from tests.fixtures.native_process import environment_bash
 
 STORE_ACTION = './.github/actions/store'
+CRYSTA_SDK_CACHE_PREFIX = 'ccache3-crysta-sdk-'
+RETIRED_CRYSTA_CACHE_PREFIX = 'ccache2-crysta-'
 ARCHIVE_PRODUCERS = ('build-linux', 'build-macos')
 ARCHIVE_OUTPUTS = ('app_archive', 'moc_archive')
 
@@ -265,6 +267,23 @@ def download_attempts(steps):
 
 def unwrap_expression(value):
     return str(value).strip().removeprefix('${{').removesuffix('}}').strip()
+
+
+def render_workflow_string(value, event, *, bindings):
+    """Expand workflow string expressions against an explicit replay context."""
+
+    def resolve(match):
+        atom = match[1].strip()
+        result = (
+            bindings[atom]
+            if atom in bindings
+            else expression_value(atom, event, bindings=bindings)
+        )
+        return str(result).lower() if isinstance(result, bool) else str(result)
+
+    rendered = re.sub(r'\$\{\{(.*?)\}\}', resolve, value, flags=re.DOTALL)
+    assert '${{' not in rendered, 'A replayed workflow string must resolve every expression'
+    return rendered
 
 
 def macos_plan_outputs(replay_app_from=''):

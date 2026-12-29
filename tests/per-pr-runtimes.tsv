@@ -252287,6 +252287,11 @@ UNMEASURED:awaiting-ci	tests/system/py/test_ci_cadence.py::test_the_linux_step_c
 3.690	tests/system/py/test_ci_source_workflows.py::test_actual_compiler_restore_rejects_foreign_cache_family[native]
 3.520	tests/system/py/test_ci_source_workflows.py::test_actual_compiler_restore_rejects_foreign_cache_family[pages-wasm]
 3.600	tests/system/py/test_ci_source_workflows.py::test_actual_compiler_restore_rejects_foreign_cache_family[sdk]
+0.300	tests/system/py/test_ci_source_workflows.py::test_actual_compiler_restore_rejects_retired_crysta_prefixes
+0.010	tests/system/py/test_ci_source_workflows.py::test_compiler_cache_replay_refuses_an_unresolved_drop_expression
+0.680	tests/system/py/test_ci_source_workflows.py::test_compiler_cache_save_needs_the_mark_only_when_trimming[keep]
+0.510	tests/system/py/test_ci_source_workflows.py::test_compiler_cache_save_needs_the_mark_only_when_trimming[trim]
+1.270	tests/system/py/test_ci_source_workflows.py::test_compiler_cache_save_skips_a_manifest_without_results
 3.580	tests/system/py/test_ci_source_workflows.py::test_existing_publisher_rejects_an_unchecked_path[accessibility]
 3.680	tests/system/py/test_ci_source_workflows.py::test_existing_publisher_rejects_an_unchecked_path[durations]
 3.650	tests/system/py/test_ci_source_workflows.py::test_existing_publisher_rejects_an_unchecked_path[installer-pages]
