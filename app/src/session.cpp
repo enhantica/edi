@@ -1732,7 +1732,12 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
         return false;
     }catch(const std::exception& refusal) {if(current())setLastError(QString::fromUtf8(refusal.what()));return false;}
     if(!current())return false; // The file commit is real; never decorate a successor.
-    if(copy){setLastError({});return current();}
+    if(copy) {
+        setLastError({});
+        // The project takes nothing of a copy, so what the copy left out is said here.
+        if(current() && !staged.scan.unsaved.isEmpty())emit target->message(staged.scan.unsaved);
+        return current();
+    }
     edi::remember_project_files(target->project(),where.toStdString());
     if(!adoptFresh(target.data(),staged,where,zip,current))return false;
     setLastError({});if(!current())return false;
@@ -1877,6 +1882,7 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
         // An archive keeps the checksum of each outside file it links, here in the project too, so a later Save or
         // report written back keeps the file first written rather than what is there then (edi ADR-0069).
         if (archive) edi::record_linked_file_digests(*copy);
+        const edi::UnsavedCorrelations unsaved;
         edi::save_project_as(*copy, staged.folder.toStdString(), migratedResults);
         if(!copiedScratch.isEmpty() && QFileInfo::exists(copiedScratch) && !QDir().rmdir(copiedScratch))
             throw edi::IoError("cannot remove the native save's copied empty staging directory");
@@ -1901,8 +1907,7 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
         edi::EngineWarningReading reading;  // said once the save is published, and never for one that failed
         edi::adopt_saved_project(*copy, staged.folder.toStdString(), &migratedResults, &fitRecords);
         for (const std::string& warning : reading.take()) staged.scan.warnings << QString::fromStdString(warning);
-        if (const std::string note = edi::unsaved_correlations_note(*copy); !note.empty())
-            staged.scan.warnings << QString::fromStdString(note);
+        staged.scan.unsaved = QString::fromStdString(unsaved.note());
         staged.project = std::move(copy);
     } catch (const std::exception& refusal) {
         if (!staged.root.isEmpty()) {
@@ -4180,6 +4185,7 @@ void Session::saveWebProjectInto(const SaveOperation& operation, const WebPlace&
                 } else {
                     emit webSaved(to.kind);
                     if (current()) noteWebProjectSaved(to.name, fingerprint, generation, tutorialOwnsSave);
+                    if (current() && !staged.scan.unsaved.isEmpty()) emit project_->message(staged.scan.unsaved);
                 }
             }
             if (!copy) {
@@ -4280,11 +4286,14 @@ void Session::downloadWebProjectWith(const SaveOperation& operation, const QJSVa
     const QPointer<Session> receiver(this);
     const auto generation = project_generation_;
     // Said and recorded once the browser's save chooser has the archive: a declined click downloads nothing.
-    const auto handed = [receiver, name, fingerprint, generation, tutorialOwnsSave](bool given) {
+    const auto handed = [receiver, name, fingerprint, generation, tutorialOwnsSave,
+                         unsaved = staged.scan.unsaved](bool given) {
         if (!given || !receiver) return;
         emit receiver->webDownloaded(name, receiver->web_from_file_);
         if (receiver && receiver->project_generation_ == generation)
             receiver->noteWebProjectSaved(name, fingerprint, generation, tutorialOwnsSave);
+        if (receiver && receiver->project_generation_ == generation && receiver->project_ && !unsaved.isEmpty())
+            emit receiver->project_->message(unsaved);
     };
     if (!WebFiles::download(archive, name, handed)) {
         emit webSaveFailed(tr("The browser could not download %1").arg(name));

@@ -639,12 +639,14 @@ def _fit_and_keep(
             if args.dry:
                 record.write(outcome)
                 return
-            project._save_fitted(outcome, args.overwrite)
+            unsaved = project._save_fitted(outcome, args.overwrite)
             record.write(outcome)
             if args.staged is None and not project.location.is_dir():
                 # A project opened from one file works in an unpacked folder: the file is written
                 # again from that folder, with the results files in it.
-                project._save_silent(args.overwrite, True)
+                unsaved = project._save_silent(args.overwrite, True)
+            if unsaved:
+                warnings.append(unsaved)
             if args.report == 'human':
                 # Said once it is true; a new output is in place only when the run is settled.
                 where = args.output if args.staged is not None else project.location

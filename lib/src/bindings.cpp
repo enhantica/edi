@@ -1569,9 +1569,8 @@ static void warn_python(const std::string& message) {
 }
 
 // After a save, never before its last step: Python can be set to raise a warning as an error.
-static void warn_unsaved_correlations(const edi::Project& saved) {
-    const std::string note = edi::unsaved_correlations_note(saved);
-    if (!note.empty()) warn_python(note);
+static void warn_unsaved(const edi::UnsavedCorrelations& left_out) {
+    if (!left_out.note().empty()) warn_python(left_out.note());
 }
 
 // What the reader did with the uncertainties of the file at `path`, as core reads it; nothing for an empty note.
@@ -7671,6 +7670,7 @@ NB_MODULE(_edi, m) {
                 // over).
                 nb::module_::import_("builtins").attr("print")(
                     "Saving project to '" + utf8_text(directory) + "'");
+                const edi::UnsavedCorrelations left_out;
                 // A path ending in .h5 or .zip saves the project as that one file (ADR-0052, ADR-0130). It then
                 // works from a temporary folder, as a project loaded from that file does, and save() rewrites it.
                 std::string suffix = directory.extension().string();
@@ -7682,7 +7682,7 @@ NB_MODULE(_edi, m) {
                 } else {
                     save_to_new_folder(self, directory);
                 }
-                warn_unsaved_correlations(self);
+                warn_unsaved(left_out);
             },
             "directory"_a,
             "Write the project out as a .edi project directory and remember it (inverse of "
@@ -7698,7 +7698,6 @@ NB_MODULE(_edi, m) {
                 warn_unfitted_edits(self);
                 save_archive_then_adopt(self, archive_stage(),
                                         core_path(std::filesystem::absolute(archive)), true);
-                warn_unsaved_correlations(self);
             },
             "archive"_a,
             "Internal: Save As one .zip or .h5 file at a name nothing holds; refuses, writing nothing there, when "
@@ -7812,6 +7811,7 @@ NB_MODULE(_edi, m) {
                         "this project has no directory yet (never loaded or saved): use "
                         "save_as(directory) first");
                 }
+                const edi::UnsavedCorrelations left_out;
                 try {
                     if (!self.archive.empty()) {
                         resave_archive(self, overwrite, edi::kOverwriteCommand,
@@ -7824,25 +7824,27 @@ NB_MODULE(_edi, m) {
                     throw edi::IoError(
                         edi::keep_fit_beside(self, self.archive.empty() ? self.path : self.archive, refusal));
                 }
-                warn_unsaved_correlations(self);
+                return left_out.note();
             },
             "overwrite"_a = false, "fitted"_a = false,
             "Internal: write the project back silently (the machine channel's save). With `fitted`, a save refused "
-            "for another program's changes keeps the project in a new folder beside its own.")
+            "for another program's changes keeps the project in a new folder beside its own. Returns what it left out, "
+            "for the command to say.")
         .def(
             "_save_fitted",
             [](edi::Project& self, edi::FitResultBase& outcome, bool overwrite) {
+                const edi::UnsavedCorrelations left_out;
                 try {
                     save_project_advancing_last_modified(self, self.path, overwrite, edi::kOverwriteCommand);
                 } catch (const edi::ChangedElsewhere& refusal) {
                     throw edi::IoError(edi::keep_fit_beside(self, self.path, refusal));
                 }
                 (void)edi::take_saved_outcome(self, outcome);
-                warn_unsaved_correlations(self);
+                return left_out.note();
             },
             "outcome"_a, "overwrite"_a = false,
             "Internal: write a fitted project folder back silently; `outcome` takes how the fit ended at the values the "
-            "files hold. The commands report the fit after it.")
+            "files hold. The commands report the fit after it. Returns what it left out, for the command to say.")
         .def(
             "save",
             [](edi::Project& self, bool overwrite) {
@@ -7856,6 +7858,7 @@ NB_MODULE(_edi, m) {
                 warn_unfitted_edits(self);
                 nb::module_::import_("builtins").attr("print")(
                     "Saving project to '" + python_path_text(self.archive.empty() ? self.path : self.archive) + "'");
+                const edi::UnsavedCorrelations left_out;
                 // review-32 F2 +: advance before the write, roll back on failure.
                 // A project opened from a .zip or .h5: the archive is rewritten from a copy of the folder it works in,
                 // and the project takes the saved state only once the archive is written (edi ADR-0052).
@@ -7866,7 +7869,7 @@ NB_MODULE(_edi, m) {
                 } else {
                     save_project_advancing_last_modified(self, self.path, overwrite, advice);
                 }
-                warn_unsaved_correlations(self);
+                warn_unsaved(left_out);
             },
             nb::kw_only(), "overwrite"_a = false,
             "Write the project back to where it is: the directory it was loaded from or last saved to, or the "

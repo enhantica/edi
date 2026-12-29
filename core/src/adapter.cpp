@@ -5821,21 +5821,6 @@ bool correlation_file_written(const std::string& file) {
 }
 }  // namespace
 
-std::string unsaved_correlations_note(const Project& project) {
-    const auto unwritten = [](const auto& row) {
-        return !row->file_path.value().empty() && !correlation_file_written(row->file_path.value());
-    };
-    if (std::ranges::none_of(project.fit_result.correlations, unwritten)) return {};
-    // A scan saves its start dataset's correlations only (ADR-0034), so only those are missed.
-    const std::string start = effective_scan_template_file(project);
-    if (std::ranges::none_of(project.fit_result.correlations,
-                             [&](const auto& row) { return unwritten(row) && row->file_path.value() == start; }))
-        return {};
-    return "The correlations of '" + start +
-           "' were not saved: a project can save them only for a file name in plain ASCII. To keep them, rename the file and "
-           "fit again.";
-}
-
 std::string effective_scan_template_file(const Project& scan) {
     if (!scan.sequential_fit.template_file.empty()) {
         return scan.sequential_fit.template_file;
@@ -10445,9 +10430,31 @@ std::optional<std::vector<std::string>> calculation_warned(const Project& model)
     return out;
 }
 
+// What a save says when `left_out` holds the start dataset, the only one whose correlations are saved: the declared one,
+// else the first file crysta lists.
+std::string unsaved_note(const Project& model, const crysta::Project& written, const std::set<std::string>& left_out) {
+    if (left_out.empty()) return {};
+    std::string start = written.sequential_fit.template_file;
+    if (start.empty() && written.sequential_fit.declared()) {
+        try {
+            const auto listed =
+                crysta::sequential_scan_files(written.sequential_fit, written.path, written.scan_data_root);
+            if (!listed.names.empty()) start = listed.names.front();
+        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) no listing, so no start dataset to save
+        }
+    }
+    if (!left_out.contains(start)) return {};
+    const bool series = hdf5_series_experiment(model) != nullptr, joint = model.experiments.size() > 1;
+    return "The fit was saved without the correlations of \"" + start + "\": " +
+           (joint ? "the names of its files have" : series ? "the name of its file has" : "its file name has") +
+           " characters the project cannot store in that table. To keep them, " +
+           (joint ? "rename the matching files" : series ? "rename the file, load it again" : "rename the file") +
+           " and fit again.";
+}
+
 void with_saved_project(const Project& model, const std::function<void(crysta::Project&)>& use,
                         const std::string* source = nullptr,
-                        const std::function<void(crysta::Project&)>& settle = {}) {
+                        const std::function<void(crysta::Project&)>& settle = {}, std::string* unsaved = nullptr) {
     BuiltExperiments built_experiments;
     built_experiments.reserve(model.experiments.size());
     for (const auto& e_item : model.experiments) {
@@ -10505,6 +10512,7 @@ void with_saved_project(const Project& model, const std::function<void(crysta::P
     cproject.minimizer_moments_near_zero = model.minimizer_moments_near_zero;
     cproject.minimizer_type = model.minimizer_type;
     // The last fit's result rides the save (crysta writes `_fit_result` iff one is held).
+    std::set<std::string> left_out;  // the files whose correlations the table cannot name
     {
         const FitResultRecord& from = model.fit_result;
         crysta::FitResultRecord& to = cproject.fit_result;
@@ -10539,8 +10547,11 @@ void with_saved_project(const Project& model, const std::function<void(crysta::P
         rows.reserve(from.correlations.size());
         for (const auto& row : from.correlations) {
             // crysta refuses a file name its table cannot hold, and a pair without its file would count as the project's
-            // own: such pairs are left out, and the save says so (unsaved_correlations_note).
-            if (!row->file_path.value().empty() && !correlation_file_written(row->file_path.value())) continue;
+            // own: such pairs are left out, and the save says so (UnsavedCorrelations).
+            if (!row->file_path.value().empty() && !correlation_file_written(row->file_path.value())) {
+                left_out.insert(row->file_path.value());
+                continue;
+            }
             crysta::FitParameterCorrelation& copy = rows.emplace_back();
             copy.id = row->id.value();
             copy.source_kind = row->source_kind.value();
@@ -10574,6 +10585,7 @@ void with_saved_project(const Project& model, const std::function<void(crysta::P
         cproject.path = *source;
         cproject.scan_data_root = std::string();
     }
+    if (unsaved != nullptr) *unsaved = unsaved_note(model, cproject, left_out);
     // The project identity rides the delegated save. Copy the persisted metadata fields
     // across (the two ProjectMetadata mirrors are distinct C++ types; `path` is engine
     // bookkeeping the record never carries) and ENGAGE persistence — crysta's writer then merges
@@ -10935,6 +10947,7 @@ std::string scan_file_text(const Project& model, const std::string& text, SavedS
 
 void save_project_via_crysta(const Project& model, const std::string& directory, const std::string* source,
                              std::vector<std::string>* migrated_results, SaveFor purpose) {
+    std::string unsaved;
     // crysta::save_project does the write: staging, atomic publish and fail-closed validation are its own.
     with_saved_project(
         model,
@@ -10966,7 +10979,10 @@ void save_project_via_crysta(const Project& model, const std::string& directory,
                     structure.space_group.modify([](crysta::SpaceGroup& group) { group.declared = false; });
                 }
             }
-        });
+        },
+        &unsaved);
+    // A text only shown, or written from another folder first, is no save to tell of.
+    if (purpose == SaveFor::Project && source == nullptr) UnsavedCorrelations::say(std::move(unsaved));
 }
 
 namespace online {
@@ -14493,6 +14509,18 @@ void start_engine_warnings(std::uint64_t scope) {
     const std::lock_guard<std::mutex> lock(engine_warnings_mutex);
     engine_warnings_from = scope;
     std::erase_if(engine_warnings, [scope](const EngineWarning& warning) { return warning.scope < scope; });
+}
+
+namespace {
+thread_local UnsavedCorrelations* unsaved_correlations = nullptr;
+}
+
+UnsavedCorrelations::UnsavedCorrelations() : outer_(std::exchange(unsaved_correlations, this)) {}
+
+UnsavedCorrelations::~UnsavedCorrelations() { unsaved_correlations = outer_; }
+
+void UnsavedCorrelations::say(std::string note) {
+    if (unsaved_correlations != nullptr) unsaved_correlations->note_ = std::move(note);
 }
 
 EngineWarningReading::EngineWarningReading() : outer_(std::exchange(engine_warnings_read, &held_)) {}

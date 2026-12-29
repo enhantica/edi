@@ -425,6 +425,7 @@ std::string fit(const std::string& source, const std::string& output, bool dry, 
 
     const std::string kind = edi::fit_kind(project);
     edi::apply_cores_for_mode(kind);  // only when --cores was given
+    std::string unsaved;  // what the save left out, said once the result is where the command says it is
     const auto result = [&] {
         try {
             // The fit's results files are written once the project is saved, so a refused save changes no file.
@@ -433,9 +434,9 @@ std::string fit(const std::string& source, const std::string& output, bool dry, 
             end_row();
             // Saved before it is reported: the values the files round can change how the fit ended.
             if (!dry) {
+                const edi::UnsavedCorrelations left_out;
                 edi::save_fitted_project(project, fitted, overwrite);
-                if (const std::string note = edi::unsaved_correlations_note(project); !note.empty())
-                    std::cerr << "edi fit: warning: " << note << '\n';
+                unsaved = left_out.note();
             }
             if (const auto write_record = record_later.take()) fitted.results_problem = write_record(fitted);
             return fitted;
@@ -477,6 +478,7 @@ std::string fit(const std::string& source, const std::string& output, bool dry, 
     // the exit code stays. A cancelled fit kept no value.
     if ((!human || scan) && result.status != edi::FitStatus::CANCELLED)
         for (const auto& warning : result.warnings) std::cerr << "edi fit: warning: " << warning.message << '\n';
+    if (!unsaved.empty()) std::cerr << "edi fit: warning: " << unsaved << '\n';
     return unfitted;
 }
 

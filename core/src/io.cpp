@@ -9720,9 +9720,11 @@ std::string keep_fit_beside(const Project& project, const std::string& place, co
         }
         try {
             Project copy = project;
+            const UnsavedCorrelations left_out;
             save_project_as(copy, beside.string());
             return refusal.found() + " The fitted project is kept in " + beside.string() +
-                   ". To save it over the changed files instead, run the fit again with --overwrite";
+                   ". To save it over the changed files instead, run the fit again with --overwrite" +
+                   (left_out.note().empty() ? std::string() : ". " + left_out.note());
         } catch (const std::exception& failed) {
             fs::remove_all(beside, error);
             problem = failed.what();

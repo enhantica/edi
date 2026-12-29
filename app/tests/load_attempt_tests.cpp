@@ -4901,7 +4901,7 @@ private slots:
     }
 
     // A fitted scan is saved whatever its files are called. The start dataset's correlations are saved when the table can
-    // hold its name; otherwise they are left out, which is said once, and stay in the open project.
+    // hold its name; otherwise they are left out, which every save says once, and stay in the open project.
     void aFittedScanIsSavedWhateverItsFilesAreCalled_data() {
         QTest::addColumn<QString>("name");
         QTest::addColumn<bool>("declared");
@@ -4965,7 +4965,7 @@ private slots:
             QSignalSpy told(project, &ProjectViewModel::message);
             const auto notes = [&told] {
                 return std::ranges::count_if(told, [](const QList<QVariant>& each) {
-                    return each.first().toString().startsWith(QStringLiteral("The correlations of"));
+                    return each.first().toString().startsWith(QStringLiteral("The fit was saved without the correlations of"));
                 });
             };
             project->fit()->start();
@@ -4981,11 +4981,15 @@ private slots:
             QVERIFY2(session.save(), qPrintable(session.lastError()));
             QTRY_VERIFY_WITH_TIMEOUT(settled() && !project->modified(), 60000);
             QCOMPARE(notes(), kept ? 0 : 1);
+            int saves = 1;
+            QVERIFY2(session.save(), qPrintable(session.lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+            QCOMPARE(notes(), kept ? 0 : ++saves);
             for (const QString& to : {copied, archive}) {
                 QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(to), to == archive, true), qPrintable(session.lastError()));
                 QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+                QCOMPARE(notes(), kept ? 0 : ++saves);
             }
-            QCOMPARE(notes(), kept ? 0 : 1);
             QVERIFY(pairs(project) == fitted);
             scale = scaleOf(project);
         }
@@ -4999,6 +5003,66 @@ private slots:
             const edi::ScanResultIndex index = edi::index_scan_results(project, edi::scan_datasets(project));
             QCOMPARE(QString::fromStdString(index.error), QString());
             QCOMPARE(std::ranges::count_if(index.rows, [](const auto& row) { return row.offset >= 0; }), alone ? 0 : 3);
+        }
+    }
+
+    // A save tells only of correlations it would have written. In a scan of joint fits those are of a declared start
+    // point: without one no point's are saved, whatever its files are called.
+    void aJointScansSaveTellsWhatItLeftOut() {
+        const std::filesystem::path wish = EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project/data";
+        for (const std::string name : {"plain", "\u00e9"}) {
+            QTemporaryDir root;
+            QVERIFY(root.isValid());
+            const std::filesystem::path place = std::filesystem::path(root.path().toStdString()) / "project";
+            std::filesystem::copy(EDI_SOURCE_DIR "/tests/fixtures/app_cases/evolution_joint", place,
+                                  std::filesystem::copy_options::recursive);
+            std::filesystem::create_directory(place / "data");
+            for (const std::string bank : {"_wish_1_10.xye", "_wish_2_9.xye"}) {
+                int point = 0;
+                for (const auto& file : std::filesystem::directory_iterator(wish)) {
+                    if (point == 2 || !file.path().filename().string().ends_with(bank)) continue;
+                    const std::string to = place.string() + "/data/" + name + std::to_string(++point) + bank;
+                    QVERIFY(QFile::copy(QString::fromStdString(file.path().string()), QString::fromStdString(to)));
+                }
+                QCOMPARE(point, 2);
+            }
+            edi::Project project = edi::load_project(place.string());
+            project.sequential_fit.data_dir = "data";
+            const std::vector<std::string> points = edi::scan_datasets(project).files;
+            QCOMPARE(points.size(), 2U);
+            std::vector<edi::ItemVec<edi::FitParameterCorrelation>::Ptr> rows;
+            for (const std::string& point : points) {
+                edi::FitParameterCorrelation pair;
+                pair.id = std::to_string(rows.size() + 1);
+                pair.source_kind = "deterministic";
+                pair.parameter_unique_name_i = "wish_1_10.scale";
+                pair.parameter_unique_name_j = "wish_2_9.scale";
+                pair.correlation = 0.5;
+                pair.file_path = point;
+                rows.push_back(std::make_shared<edi::FitParameterCorrelation>(pair));
+            }
+            project.fit_result.correlations.assign(std::move(rows));
+            for (const bool declared : {false, true}) {
+                project.sequential_fit.template_file = declared ? points.at(1) : std::string();
+                const std::filesystem::path to = place.parent_path() / (declared ? "declared" : "implicit");
+                std::string note;
+                {
+                    const edi::UnsavedCorrelations left_out;
+                    edi::save_project(project, to.string());
+                    note = left_out.note();
+                }
+                QFile saved(QString::fromStdString((to / "analysis" / "analysis.edi").string()));
+                QVERIFY(saved.open(QIODevice::ReadOnly));
+                QCOMPARE(saved.readAll().contains("_fit_parameter_correlation.id"), declared && name == "plain");
+                QCOMPARE(QString::fromStdString(note), !declared || name == "plain" ? QString() : QString::fromStdString(
+                    "The fit was saved without the correlations of \"" + points.at(1) + "\": the names of its files have "
+                    "characters the project cannot store in that table. To keep them, rename the matching files and fit "
+                    "again."));
+                // The copy kept beside a project changed meanwhile tells it with where it is.
+                const std::string beside = edi::keep_fit_beside(project, to.string(), edi::ChangedElsewhere("Changed.", ""));
+                QVERIFY(beside.find("is kept in") != std::string::npos);
+                QCOMPARE(beside.find("without the correlations") != std::string::npos, !note.empty());
+            }
         }
     }
 

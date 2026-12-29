@@ -524,6 +524,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         bool includedData = false;  // the staged save included linked data
         QString included;           // the linked scan folder whose files it copied in, if it did
         QStringList warnings;       // what the engine warned of on the rounded values and not before the save
+        QString unsaved;            // the correlations the save left out (edi::UnsavedCorrelations), said by each save
     };
     // A processed scan's results written into the staged project's directory, and what the project will read there read
     // into `scan`, before the save is published. Why not, or empty.
