@@ -11405,14 +11405,16 @@ private slots:
         const bool running = moment.endsWith("running"), between = moment == "between two scales";
         const int last = moment.contains("next fit") ? 2 : 1;  // the fit it ends at
         bool left = false, inTime = false;
-        int fits = 0, undone = 0;
+        int fits = 0, ends = 0, undone = 0;
         QElapsedTimer since;
         QObject observer;
         QStringList before;
         QString edited;
         const auto count = [&](edi_app::FitViewModel* fit) {
-            // The end of a stopped Auto fit runs too, but fits nothing.
-            connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&fits, fit] { fits += fit->running() && !fit->stagedSequenceFinished(); });
+            // The end of a stopped Auto fit runs too, but fits nothing: the sequence is closed then.
+            connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, fit] {
+                if (fit->running()) ++(left && !fit->stagedSequenceOpen() ? ends : fits);
+            });
         };
         const auto scalesOf = [](edi::Project& project) {
             std::vector<double> values;
@@ -11484,6 +11486,7 @@ private slots:
             // Longer than every pause of a shown step.
             QTest::qWait(4000);
             QCOMPARE(fits, last);
+            QCOMPARE(ends, int(running && action == "Stop"));
             const auto* chat = session.assistant()->messages();
             QStringList clicks, reports;  // the fits as steps of the chat, and the report cards
             for (int row = 0; row < chat->rowCount(); ++row) {
