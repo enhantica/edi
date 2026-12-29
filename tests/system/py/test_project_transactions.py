@@ -8,6 +8,7 @@ import json
 import math
 import os
 import re
+import shlex
 import shutil
 import struct
 import subprocess
@@ -139,6 +140,60 @@ def observe(observer, group, tmp_path, source=None):
     rows = json.loads(result.stdout.splitlines()[-1])
     assert rows, 'A completed transaction group must contain actual observations'
     return rows
+
+
+def test_legacy_ceb6_irrep_numbers_open_with_published_names_and_a_clean_project(
+    observer, tmp_path
+):
+    example = ROOT / 'docs/user/cli/pd-neut-cwl_ceb6-d20/project'
+    source = tmp_path / 'legacy'
+    shutil.copytree(example, source)
+    structure = source / 'structures/ceb6_55_360.edi'
+    # ISODISTORT on the published CeB6 structure (2026-12-28) names the two modes mSM3 and mS3.
+    labels = [
+        'Pm-3m[1/4,1/4,0]mSM3(a,0)[Ce:a:mag]m1(a)',
+        'Pm-3m[1/4,1/4,1/2]mS3(0,a)[Ce:a:mag]m1(a)',
+    ]
+    old_structure = structure.read_bytes()
+    for label, published, internal in zip(
+        labels, ['mSM3', 'mS3'], ['m[1/4,1/4,0]~2', 'm[1/4,1/4,1/2]~2'], strict=True
+    ):
+        old_structure = old_structure.replace(
+            label.encode(), label.replace(published, internal).encode()
+        )
+    assert hashlib.sha256(old_structure).hexdigest() == (
+        'c4c2411c705e3afb4ef859124ae90c0581f1edad420d2056ceef4fe137c1ef08'
+    ), 'Opening starts from the original CeB6 structure bytes with both internal numbers'
+    structure.write_bytes(old_structure)
+
+    (opened,) = observe(observer, 'legacy-irrep-names', tmp_path, source)
+    modes = opened['modes']
+    assert [mode['id'] for mode in modes] == ['1', '2'], 'Opening preserves the two saved mode IDs'
+    assert [mode['label'] for mode in modes] == labels, (
+        'The model retains both published mode labels'
+    )
+    assert [mode['irrep'] for mode in modes] == ['mΣ3(a,0)', 'mS3(0,a)'], (
+        'The Irrep column shows the published names in app notation'
+    )
+    assert [mode['amplitude'] for mode in modes] == pytest.approx([-0.56569, -0.56569]), (
+        'The displayed parameters retain the original signed CeB6 amplitudes'
+    )
+    assert not opened['modified'], 'Adopting published labels during Open leaves the project clean'
+    assert opened['bytesUnchanged'] and structure.read_bytes() == old_structure, (
+        'Opening and saving to another folder leave the original legacy structure bytes intact'
+    )
+
+    _, mode_header, body = opened['savedStructure'].partition('_iso_magneticmode_value\n')
+    assert mode_header, 'The saved structure contains its magnetic mode amplitude loop'
+    mode_lines = body.strip().split('\n\n', 1)[0].splitlines()
+    saved_modes = [shlex.split(line) for line in mode_lines]
+    assert [(number, label) for number, label, _ in saved_modes] == list(
+        zip(['1', '2'], labels, strict=True)
+    ), 'An explicit save writes both IDs with their published labels'
+    assert [float(value.partition('(')[0]) for _, _, value in saved_modes] == pytest.approx([
+        -0.56569,
+        -0.56569,
+    ]), 'Saving the published names preserves both signed amplitudes'
 
 
 def test_repeated_save_keeps_the_order_declared_in_the_project_record(observer, tmp_path):

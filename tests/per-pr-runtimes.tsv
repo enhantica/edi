@@ -345172,6 +345172,7 @@ UNMEASURED:awaiting-ci	tests/system/py/test_project_transactions.py::test_late_b
 0.170	tests/system/py/test_project_transactions.py::test_late_moving_save_answer_cannot_change_a_replacement_project[new-False-zip]
 0.160	tests/system/py/test_project_transactions.py::test_late_moving_save_answer_cannot_change_a_replacement_project[new-True-folder]
 0.180	tests/system/py/test_project_transactions.py::test_late_moving_save_answer_cannot_change_a_replacement_project[new-True-zip]
+UNMEASURED:paired-app-sdk-runtime-pending	tests/system/py/test_project_transactions.py::test_legacy_ceb6_irrep_numbers_open_with_published_names_and_a_clean_project
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_live_iterate_replaces_saved_scan_cells_as_a_unit[followed]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_transactions.py::test_live_iterate_replaces_saved_scan_cells_as_a_unit[worker]
 0.000	tests/system/py/test_project_transactions.py::test_missing_transaction_observer_receipt_fails_in_ci

@@ -591,6 +591,12 @@
   },
   "claim": "REGRESSION PIN: committed input bytes, with the historical witness retained; second-save equality is the serialization invariant.",
   "reviewed_edits": {
+    "repo:docs/user/cli/pd-neut-cwl_ceb6-d20/project": {
+      "file": "structures/ceb6_55_360.edi",
+      "before": "c4c2411c705e3afb4ef859124ae90c0581f1edad420d2056ceef4fe137c1ef08",
+      "after": "d50ef2b421ac61b4a403bfa2d3c1dadf7d2fa7d3c442b040eeb82acab2f1480c",
+      "decision": "The two CeB6 mode labels adopt the ISODISTORT names mSM3 and mS3"
+    },
     "repo:docs/user/cli/pd-neut-cwl_cosio-d20_2k/project": {
       "file": "project.edi",
       "before": "eccdcf0e86a1801524f44a5abe2b7201bab88d9d19517e1e3af88cd9ef5b5555",

@@ -1507,6 +1507,42 @@ QJsonObject datasetSave(const QString& source, const QStringList& spec) {
             {"stillSaving", stillSaving}, {"editRefusal", editRefusal},
             {"sessionError", session.lastError()}};
 }
+QJsonObject legacyIrrepNames(const QString& source) {
+    browser = false;
+    const QString relative = "/structures/ceb6_55_360.edi";
+    const auto read = [](const QString& path) {
+        QFile file(path);
+        need(file.open(QIODevice::ReadOnly), "The CeB6 structure file is readable");
+        return file.readAll();
+    };
+    const auto before = read(source + relative);
+    Session session(nullptr);
+    need(session.openProject(QUrl::fromLocalFile(source)), "The older CeB6 project opens");
+    settle(session);
+    auto* project = session.project();
+    QJsonArray rows;
+    for (int structure = 0; structure < project->structures()->count(); ++structure) {
+        auto* modes = project->structureAt(structure)->symmetryModes();
+        for (int row = 0; row < modes->rowCount(); ++row) {
+            auto* amplitude = qobject_cast<ParameterItem*>(modes->item(row, "amplitudeItem"));
+            need(amplitude, "Each displayed CeB6 mode has its saved amplitude parameter");
+            rows.append(QJsonObject{{"id", modes->text(row, "modeNumber")},
+                                    {"irrep", modes->text(row, "irrep")},
+                                    {"label", modes->text(row, "fullName")},
+                                    {"amplitude", amplitude->value()}});
+        }
+    }
+    const bool modified = project->modified();
+    const bool bytesUnchanged = read(source + relative) == before;
+    QTemporaryDir output;
+    const QString saved = output.filePath("saved");
+    need(session.saveProjectAs(QUrl::fromLocalFile(saved), false, false),
+         "An explicit Save As writes the opened CeB6 project");
+    return {{"modes", rows},
+            {"modified", modified},
+            {"bytesUnchanged", bytesUnchanged},
+            {"savedStructure", QString::fromUtf8(read(saved + relative))}};
+}
 QJsonObject exactFields(const QString& source) {
     QTemporaryDir temp;
     browser = false;
@@ -2292,6 +2328,8 @@ int main(int argc, char** argv) {
             rows.append(recoverFitScopeTwice(source));
         else if (group.startsWith("dataset-save/"))
             rows.append(datasetSave(source, group.split('/')));
+        else if (group == "legacy-irrep-names")
+            rows.append(legacyIrrepNames(source));
         else if (group == "exact-fields")
             rows.append(exactFields(source));
         else if (group == "mixed-desktop" || group == "mixed-web")
