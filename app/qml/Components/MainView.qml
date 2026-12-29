@@ -492,9 +492,12 @@ EaComponents.MainContent {
     }
     // That area for the item that stands for its whole view (`standsForView`: a view's plot, never one of its panels, tools
     // or cells), else null.
-    function paneOf(item: Item): Item {
-        return item?.standsForView === true ? viewPane : null;
+    function standsForAll(item: Item): bool {
+        return item?.standsForView === true;
     }
+    readonly property Item pane: viewPane
+    // The buttons at the bottom left, over the views: the frame around a part of a view keeps clear of them.
+    readonly property list<Item> cornerButtons: [saveImage, saveData]
     // The tabs' view (the base's SwipeView, the main area's second child, anchored under the tab bar) starts below the
     // selector.
     Binding {
@@ -533,6 +536,7 @@ EaComponents.MainContent {
 
     // The shown pattern's numbers or the shown structure, beside Save image (edi ADR-0145).
     SaveDataButton {
+        id: saveData
         objectName: "mainArea.saveDataRow"
         anchors.left: saveImage.right
         anchors.bottom: saveImage.bottom

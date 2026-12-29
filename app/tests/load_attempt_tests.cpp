@@ -6138,7 +6138,7 @@ private slots:
         QObject* step = panel;
         if (step == nullptr) step = window->findChild<QObject*>(QStringLiteral("tutorialPanel"));
         QVERIFY(step);
-        const QVariantMap card{{"title", "Here"}, {"text", "This view."}, {"page", page}, {"target", target}};
+        const QVariantMap card{{"title", "Here"}, {"text", "This view."}, {"page", page}, {"mainTab", "mainArea.tab." + tab}, {"target", target}};
         QVERIFY(QMetaObject::invokeMethod(step, "start", Q_ARG(QVariant, QVariantMap({{"id", "views"}, {"title", "Views"}, {"steps", QVariantList{card}}}))));
         const auto outline = [&] { return step->property("outlineBox").value<QQuickItem*>(); };
         for (const QSize size : {QSize(1440, 900), QSize(360, 640)}) {
