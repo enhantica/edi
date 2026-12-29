@@ -7489,6 +7489,53 @@ private slots:
 #endif
     }
 
+    // A project text given as a bare `.` or `?` is missing, so a save never makes it the quoted text "."; a text that is
+    // a dot stays quoted.
+    void aMissingProjectTextStaysBare_data() {
+        QTest::addColumn<QString>("given");
+        QTest::addColumn<QString>("written");
+        QTest::addColumn<QString>("text");
+        QTest::newRow("not applicable") << "." << "?" << "";
+        QTest::newRow("unknown") << "?" << "?" << "";
+        QTest::newRow("a text that is a dot") << "\".\"" << "\".\"" << ".";
+        QTest::newRow("a text that is a question mark") << "\"?\"" << "\"?\"" << "?";
+        QTest::newRow("a name") << "\"A. Author\"" << "\"A. Author\"" << "A. Author";
+    }
+    void aMissingProjectTextStaysBare() {
+        QFETCH(QString, given);
+        QFETCH(QString, written);
+        QFETCH(QString, text);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const auto quiet = edi::WarningSink([](const std::string&) {});
+        const QString folder = root.filePath(QStringLiteral("project")), path = folder + QStringLiteral("/project.edi");
+        edi::save_project(edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project", quiet), folder.toStdString());
+        const QStringList tags{QStringLiteral("_metadata.title"), QStringLiteral("_metadata.description"), QStringLiteral("_metadata.authors")};
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QStringList lines;
+        for (const QString& line : QString::fromUtf8(file.readAll()).split(u'\n'))
+            if (!line.startsWith(QStringLiteral("_metadata.")) || line.startsWith(QStringLiteral("_metadata.name"))) lines << line;
+        file.close();
+        for (const QString& tag : tags) lines.insert(2, tag + u' ' + given);
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write(lines.join(u'\n').toUtf8()) > 0);
+        file.close();
+        for (int save = 0; save < 2; ++save) {
+            edi::Project project = edi::load_project(folder.toStdString(), quiet);
+            for (const std::string& read : {project.metadata.title, project.metadata.description, project.metadata.authors})
+                QCOMPARE(QString::fromStdString(read), text);
+            edi::save_project_in_place(project);
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            const QStringList saved = QString::fromUtf8(file.readAll()).split(u'\n');
+            file.close();
+            for (const QString& tag : tags) {
+                const QStringList found = saved.filter(QRegularExpression(u'^' + QRegularExpression::escape(tag) + u' '));
+                QCOMPARE(found.size(), 1);
+                QCOMPARE(found.first().mid(tag.size()).trimmed(), written);
+            }
+        }
+    }
+
     // Rewrites one byte of `path` with the same size and puts its modification time back: only the change time moves.
     static bool rewriteKeepingTime(const QString& path) {
         QFile file(path);
