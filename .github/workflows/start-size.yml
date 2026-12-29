@@ -60,8 +60,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p build/released && cd build/released
-          run=$(gh run list -R "$GITHUB_REPOSITORY" -w installers.yml -b start-size -L 10 --json databaseId,status,headSha \
-            --jq '[.[]|select(.status=="completed")][0]|select(.)|"\(.databaseId) \(.headSha)"')
+          run=$(gh run list -R "$GITHUB_REPOSITORY" -w installers.yml -L 40 --json databaseId,status,headSha,headBranch \
+            --jq '[.[]|select(.status=="completed" and (.headBranch|IN("start-size","start-size-joined")))][0]|select(.)|"\(.databaseId) \(.headSha)"')
           read -r run commit <<< "$run" || true
           if [ -n "$run" ]; then
             echo "the app of installer run $run at $commit"
