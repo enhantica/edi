@@ -124,6 +124,7 @@ TestCase {
     }
     function init() {
         gateTurnSelector = Turn.begin(test, Probe);
+        failOnWarning(Qt.platform.pluginName === "offscreen" ? /\A(?!This plugin does not support raise\(\)\z)[\s\S]*\z/ : /.*/);
         // The rows that place a single card leave their lesson running for the next one of them.
         if (!placementRow() && placementTutorial !== "") {
             endLesson();
