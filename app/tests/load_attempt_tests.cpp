@@ -14201,12 +14201,14 @@ private slots:
             const auto part = [&] { return !loader->childItems().isEmpty() && !finished(loader); };
             QElapsedTimer waited;
             waited.start();
-            for (int step = 1, seen = 0; seen < pieces && waited.elapsed() < 30000; ++step) {
+            int seen = 0;
+            for (int step = 1; seen < pieces && waited.elapsed() < 30000; ++step) {
                 std::atomic<bool> on = false;
                 building.incubateWhile(&on);
                 if (step % 20 == 0) QCoreApplication::processEvents();
                 if (part()) ++seen;
             }
+            QCOMPARE(seen, pieces);
             QCoreApplication::processEvents();
             QVERIFY(part());
             const QPointer<QQuickItem> unfinished = loader->childItems().constFirst();
