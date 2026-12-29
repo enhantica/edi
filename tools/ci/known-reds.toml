@@ -19380,79 +19380,7 @@ error = "tests/unit/app/tst_saved_image_alpha.qml(104) (structure-chart) 'The ac
 issue = "507"
 
 [[test]]
-nodeid = "tests/system/py/test_c14_t4_page_migration.py::test_page_migration_executes_unchanged_reference_pins[pd-neut-cwl_LBCO_basic]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c14_t4_page_migration.py:25"
-issue = "508"
-
-[[test]]
-nodeid = "tests/system/py/test_c14_t4_page_migration.py::test_page_migration_executes_unchanged_reference_pins[pd-neut-cwl_LaB6_11B]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c14_t4_page_migration.py:25"
-issue = "508"
-
-[[test]]
-nodeid = "tests/system/py/test_c14_t4_page_migration.py::test_page_migration_executes_unchanged_reference_pins[pd-neut-cwl_LaB6_absorption]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c14_t4_page_migration.py:25"
-issue = "508"
-
-[[test]]
-nodeid = "tests/system/py/test_c14_t4_page_migration.py::test_page_migration_executes_unchanged_reference_pins[pd-neut-cwl_LaB6_basic]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c14_t4_page_migration.py:25"
-issue = "508"
-
-[[test]]
 nodeid = "tests/system/py/test_c14_t4_page_migration.py::test_page_migration_executes_unchanged_reference_pins[pd-neut-cwl_LaB6_fcj-asymmetry]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c14_t4_page_migration.py:25"
-issue = "508"
-
-[[test]]
-nodeid = "tests/system/py/test_c14_t4_page_migration.py::test_page_migration_executes_unchanged_reference_pins[pd-neut-cwl_PbSO4_basic]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c14_t4_page_migration.py:25"
-issue = "508"
-
-[[test]]
-nodeid = "tests/system/py/test_c14_t4_page_migration.py::test_page_migration_executes_unchanged_reference_pins[pd-neut-cwl_PbSO4_beba-asymmetry]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c14_t4_page_migration.py:25"
-issue = "508"
-
-[[test]]
-nodeid = "tests/system/py/test_c14_t4_page_migration.py::test_page_migration_executes_unchanged_reference_pins[pd-neut-cwl_Y2O3_isotropic-adp]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c14_t4_page_migration.py:25"
-issue = "508"
-
-[[test]]
-nodeid = "tests/system/py/test_c14_t4_page_migration.py::test_page_migration_executes_unchanged_reference_pins[pd-neut-tof_Fe_pseudo-voigt]"
 platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
@@ -19476,42 +19404,6 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_feedback_endpoint.py:46"
-issue = "508"
-
-[[test]]
-nodeid = "tests/system/py/test_feedback_redesign.py::test_redesigned_feedback_in_the_real_application[submission_keeps_text_on_failure_and_thanks_on_success:created-auto]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_feedback_redesign.py:36"
-issue = "508"
-
-[[test]]
-nodeid = "tests/system/py/test_feedback_redesign.py::test_redesigned_feedback_in_the_real_application[submission_keeps_text_on_failure_and_thanks_on_success:created]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_feedback_redesign.py:36"
-issue = "508"
-
-[[test]]
-nodeid = "tests/system/py/test_feedback_redesign.py::test_redesigned_feedback_in_the_real_application[submission_keeps_text_on_failure_and_thanks_on_success:limited]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_feedback_redesign.py:36"
-issue = "508"
-
-[[test]]
-nodeid = "tests/system/py/test_feedback_redesign.py::test_redesigned_feedback_in_the_real_application[submission_keeps_text_on_failure_and_thanks_on_success:offline]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_feedback_redesign.py:36"
 issue = "508"
 
 [[test]]
@@ -23802,46 +23694,6 @@ reason = "Tutorial and lesson pages: command-line lessons, display tables, filte
 issue = "500"
 expires = 2027-01-15
 error = "tests/unit/app/tst_onboarding_tutorials.qml(379) (replace) 'The accident reaches an unmodified tutorial over a modified user project' returned FALSE. ()"
-
-[[test]]
-nodeid = "tests/unit/app/tst_post_release_stability.qml::PostReleaseStability::test_a_series_survive_hover_and_analysis_switch"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/unit/app/tst_post_release_stability.qml::PostReleaseStability::test_b_broken_relation_is_a_reportable_popup"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/unit/app/tst_post_release_stability.qml::PostReleaseStability::test_c_typing_with_attachment_remains_responsive"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/unit/app/tst_post_release_stability.qml::PostReleaseStability::test_d_asymmetric_unit_keeps_cobalt_sites"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/unit/app/tst_post_release_stability.qml::PostReleaseStability::test_e_magnetic_cif_menu_and_drop"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
 
 [[test]]
 nodeid = "tests/system/py/test_project_page_readiness.py::test_tab_availability_improves_the_committed_opening_baseline[cold-project.edi]"

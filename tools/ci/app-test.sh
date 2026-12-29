@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-3-Clause
 # Run the app's Qt Quick Test tier against the built app runner. The desktop launcher stages
-# the two native fixture sets where needed. A selected QML file keeps its normal runner arguments.
+# native fixtures where needed. A selected QML file keeps its normal runner arguments.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 ROOT="$(pwd)"

@@ -250,7 +250,7 @@ def shown(unit: Unit) -> str:
 
 
 def invocation(case: Path, folder: Path, command: list[str]) -> tuple[list[str], dict, bool]:
-    """Prepare independently authored inputs for the two files that need them."""
+    """Prepare independently authored inputs for files that need them."""
     environment = os.environ.copy()
     if not environment.get('EDI_ACCEPTANCE_REFERENCE'):
         if case.name == 'tst_magnetic_structure_type.qml':
@@ -261,6 +261,13 @@ def invocation(case: Path, folder: Path, command: list[str]) -> tuple[list[str],
             from tests.fixtures.untitled_work.inputs import generate
 
             environment['EDI_ACCEPTANCE_REFERENCE'] = str(generate(folder / 'replacement'))
+        elif case.name == 'tst_post_release_stability.qml':
+            from tests.fixtures.post_release_stability.inputs import generate
+
+            environment['EDI_ACCEPTANCE_REFERENCE'] = str(generate(folder / 'stability'))
+    if case.name == 'tst_post_release_stability.qml':
+        source = (ROOT / 'tests/fixtures/online_sources/easydiffraction').as_uri()
+        environment.setdefault('EDI_ONLINE_SOURCES', f'cod={source};easydiffraction={source}')
     capture = (case.name == 'tst_replaced_data_drawn.qml' and sys.platform == 'linux'
                and not (environment.get('APP_DISPLAY') and environment.get('QT_QPA_PLATFORM') == 'xcb'))
     if capture:

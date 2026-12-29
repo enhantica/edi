@@ -286,20 +286,21 @@ TestCase {
             submitted = body;
         };
         const send = one(form, "feedback.send");
-        press(send);
-        compare(calls, 1, "One actual Send invokes only the injected transport");
-        compare(submitted.text, text, "Send accepts the multiline message without a type or a subject");
-        const obsolete = Probe.objectsWithProperty(form, "objectName").filter(item =>
+        const controls = Render.descendants(form.contentItem);
+        const obsolete = controls.filter(item =>
             ["feedback.kind", "feedback.subject"].includes(item.objectName));
         compare(obsolete.length, 0, "The feedback form has no type chooser or optional subject");
-        const visibleChoosers = Probe.objectsWithProperty(form.contentItem, "popup").filter(item =>
-            typeof item.currentIndex === "number" && Ui.rendered(item));
+        const visibleChoosers = controls.filter(item =>
+            item.popup !== undefined && typeof item.currentIndex === "number" && item.visible);
         compare(visibleChoosers.length, 0, "Renaming the feedback type chooser cannot keep it in the dialog");
-        const editableLines = Probe.objectsWithProperty(form.contentItem, "echoMode").filter(item =>
-            item.readOnly === false && Ui.rendered(item));
+        const editableLines = controls.filter(item =>
+            typeof item.echoMode === "number" && item.readOnly === false && item.visible);
         compare(editableLines.map(item => item.objectName).sort(),
             ["feedback.affiliation", "feedback.email", "feedback.name"],
             "The only editable single-line fields are optional contact details");
+        press(send);
+        compare(calls, 1, "One actual Send invokes only the injected transport");
+        compare(submitted.text, text, "Send accepts the multiline message without a type or a subject");
         verify(!Object.prototype.hasOwnProperty.call(submitted, "subject"), "The feedback form sends the message without a separate subject");
         compare(send.enabled, false, "The form prevents duplicate Send while the injected request is pending");
         completed(data.status);
