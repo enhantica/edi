@@ -5960,8 +5960,8 @@ private slots:
         QVERIFY(project->carriedBytesDiffer(receipt, stage, {}, true).contains(QStringLiteral("run.h5 changed")));
     }
 
-    // A file the save wrote is known by its name as the folder lists it. macOS holds an accented name in one of two
-    // spellings; elsewhere the two are different files, and the one the save did not write is refused.
+    // A file the save wrote is known by either spelling of its accented name where the file system takes both for one
+    // file, as macOS does. Elsewhere they are two files, and the one the save did not write is refused.
     void aWrittenFileIsKnownByItsAccentedName() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
@@ -5987,6 +5987,9 @@ private slots:
         QCOMPARE(project->carriedBytesDiffer(receipt, stage, {resolved}, true), QString());
 #else
         QVERIFY(project->carriedBytesDiffer(receipt, stage, {resolved}, true).contains(refusal));
+        QVERIFY(QFile::copy(source, stage + u'/' + resolved));
+        QVERIFY(project->carriedBytesDiffer(receipt, stage, {resolved}, true).contains(refusal));
+        QCOMPARE(project->carriedBytesDiffer(receipt, stage, {name, resolved}, true), QString());
 #endif
     }
 

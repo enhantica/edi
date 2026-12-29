@@ -2411,14 +2411,16 @@ QString file_sha256(const QString& path) {
     return QString::fromLatin1(hash.result().toHex());
 }
 
-// `path` as a folder's listing spells it. macOS stores an accented letter as two characters, which a path the system
-// resolved keeps, while Qt lists it as one. Elsewhere the two spellings are two files.
-QString as_listed(const QString& path) {
-#if defined(__APPLE__)
-    return path.normalized(QString::NormalizationForm_C);
-#else
-    return path;
-#endif
+// Whether `place` in `folder` is the file listed there as `relative`: the same name, or another spelling of its accented
+// letters with which the file system reaches that same file. macOS often stores such a letter as two characters, while Qt
+// lists it as one. A disk that keeps the two spellings as two files answers no.
+bool listed_as(const QString& folder, const QString& relative, const QString& place) {
+    if (relative == place) return true;
+    if (relative.normalized(QString::NormalizationForm_C) != place.normalized(QString::NormalizationForm_C)) return false;
+    std::error_code error;
+    const bool same = std::filesystem::equivalent(QFileInfo(QDir(folder).filePath(relative)).filesystemFilePath(),
+                                                  QDir(folder).filePath(place).toStdString(), error);
+    return same && !error;
 }
 
 // Every entry a save carries from `root`: each regular file and each link, a link to a folder included, without
@@ -2629,7 +2631,7 @@ QString ProjectViewModel::linkedInputsKey(bool wholeTree, QJsonObject* frames) c
         // A scan whose datasets are all in one HDF5 file is the same: the file can be gigabytes, so it is named with its
         // size and the time it last changed.
         if (project.sequential_fit.declared() && !experiment->data_member.empty()) {
-            scanFiles.insert(as_listed(path));
+            scanFiles.insert(path);
             QJsonObject entry = series_file_state(path);
             entry.insert(QStringLiteral("carried"), !outside_project(base, path));
             linked.insert(path, entry);
@@ -2639,14 +2641,19 @@ QString ProjectViewModel::linkedInputsKey(bool wholeTree, QJsonObject* frames) c
     }
     // A scan's folder or file inside the project is carried as a plain copy: named in the key with its size only.
     const QString scanFolder = scan_session_ != nullptr && project.sequential_fit.declared()
-                                   ? as_listed(QDir::cleanPath(QString::fromStdString(scan_session_->datasets().directory)))
+                                   ? QDir::cleanPath(QString::fromStdString(scan_session_->datasets().directory))
                                    : QString();
     if (wholeTree && !base.empty()) {
         const QString root = QString::fromStdString(base);
         walk_carried(root, [&](const QString& file, const QString& relative) {
+            if (tree.contains(relative)) {  // two spellings of one name, on a disk that keeps them apart
+                QJsonObject entry = tree.value(relative).toObject();
+                entry.insert(QStringLiteral("twice"), true);
+                tree.insert(relative, entry);
+                return;
+            }
             const QString clean = QDir::cleanPath(file);
-            const QString listed = as_listed(clean);
-            if ((scanFiles.contains(listed) || (!scanFolder.isEmpty() && listed.startsWith(scanFolder + QLatin1Char('/')))) &&
+            if ((scanFiles.contains(clean) || (!scanFolder.isEmpty() && clean.startsWith(scanFolder + QLatin1Char('/')))) &&
                 !QFileInfo(file).isSymLink()) {
                 tree.insert(relative, QJsonObject{{QStringLiteral("scan_file"), true},
                                                   {QStringLiteral("size"), static_cast<double>(QFileInfo(file).size())}});
@@ -2704,7 +2711,7 @@ QString ProjectViewModel::carriedBytesDiffer(const QString& receipt, const QStri
     const QJsonObject tree = parsed.object().value(QStringLiteral("tree")).toObject();
     QSet<QString> generated;
     try {
-        for (const auto& [name, text] : savedFiles()) generated.insert(as_listed(QString::fromStdString(name)));
+        for (const auto& [name, text] : savedFiles()) generated.insert(QString::fromStdString(name));
     } catch (const std::exception&) {
     }
     const QString record = QStringLiteral("project.edi");
@@ -2713,8 +2720,7 @@ QString ProjectViewModel::carriedBytesDiffer(const QString& receipt, const QStri
         if (!copiedTree && (generated.contains(relative) || edi::save_regenerates(relative.toStdString()) ||
                             relative == QLatin1String("reports/report.edi")))
             return true;
-        return std::any_of(written.begin(), written.end(), [&relative](const QString& place) {
-            const QString prefix = as_listed(place);
+        return std::any_of(written.begin(), written.end(), [&relative](const QString& prefix) {
             return relative == prefix || relative.startsWith(prefix + QLatin1Char('/'));
         });
     };
@@ -2770,11 +2776,19 @@ QString ProjectViewModel::carriedBytesDiffer(const QString& receipt, const QStri
         if (file_sha256(copied) != hash) return changedText.arg(relative);
     }
     QString extra;
+    QSet<QString> seen;
     walk_carried(root.path(), [&](const QString& copied, const QString& relative) {
-        if (!extra.isEmpty() || tree.contains(relative) || regenerated(relative) || written_by_system(stagedFolder, relative))
+        if (!extra.isEmpty()) return;
+        // A second file listed by the same name, on a disk that keeps two spellings of it apart, is one nobody planned.
+        const bool again = seen.contains(relative) && !tree.value(relative).toObject().contains(QStringLiteral("twice"));
+        seen.insert(relative);
+        if (!again && (tree.contains(relative) || regenerated(relative) || written_by_system(stagedFolder, relative) ||
+                       std::any_of(written.begin(), written.end(), [&](const QString& place) {
+                           return listed_as(stagedFolder, relative, place);
+                       })))
             return;
         // A project without a record gets one from the save, holding nothing but the save's own fields.
-        if (relative == record && !QFileInfo(copied).isSymLink() &&
+        if (!again && relative == record && !QFileInfo(copied).isSymLink() &&
             carried_record_sha256(copied) == carried_text_sha256({}))
             return;
         extra = relative;
