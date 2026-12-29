@@ -148,7 +148,10 @@ TestCase {
         const equal = ["atom_site", "atom_site_aniso"].includes(category);
         const scientific = head.filter(item => category === "atom_site" ? /^atom_site\.(fract_[xyz]|occupancy)$/.test(item.uid ?? "") : /^atom_site_aniso\./.test(item.uid ?? ""));
         if (equal) {
-            verify(scientific.length >= 2, "The equal-width exceptions reach their scientific numeric columns");
+            if (category === "atom_site_aniso")
+                compare(scientific.length, 6, "All six anisotropic components keep a numeric column");
+            else
+                verify(scientific.length >= 2, "The atom site table reaches its equal-width scientific columns");
             const widths = scientific.map(item => item.width);
             verify(Math.max.apply(null, widths) - Math.min.apply(null, widths) < 1, "Atom-site and displacement tables retain equal-width scientific columns");
         }
