@@ -4628,12 +4628,11 @@ private slots:
             QCOMPARE(widths(), before);
         }
         cell("calib_d_to_tof_offset", 0)->setFocus(false);
-        // A table with too little room: each number in the first of its forms that fits, in the same font, the whole of it
-        // in the cell while it is edited and none on hover, as a click shows it. A power of ten is a form only where it is narrower: -1.8×10⁴ is not.
-        std::map<int, QStringList> forms{{0, {"-18000(5100)", "-18000"}},
-                                         {1, {"9300(1600)", "9300"}},
-                                         {2, {"-3700(1500)", "-3700"}},
-                                         {6, {"-3774.98", "-3775.0", "-3775"}}};
+        // Keep the most precise form that fits, in the same font. Editing restores the full value.
+        std::map<int, QStringList> forms{{0, {"-18000(5100)", "-18000", "-1.8×10⁴", "-2×10⁴"}},
+                                         {1, {"9300(1600)", "9300", "9.3×10³", "9×10³"}},
+                                         {2, {"-3700(1500)", "-3700", "-3.7×10³", "-4×10³"}},
+                                         {6, {"-3774.98", "-3775.0", "-3775", "-3.8×10³", "-4×10³"}}};
         const auto wrong = [&] {
             QStringList all;
             for (const auto& [at, written] : forms) {
@@ -4642,7 +4641,11 @@ private slots:
                 const QFontMetricsF metrics(one->property("font").value<QFont>());
                 const double room = one->width() - one->property("leftPadding").toDouble() - one->property("rightPadding").toDouble();
                 const auto fits = std::ranges::find_if(written, [&](const QString& form) { return metrics.horizontalAdvance(form) <= room + 0.01; });
-                const QString due = fits != written.end() ? *fits : written.last();
+                if (fits == written.end()) {
+                    all.append(QStringLiteral("No whole form of %1 fits in %2 px").arg(written.first()).arg(room));
+                    continue;
+                }
+                const QString& due = *fits;
                 const bool shorter = due != written.first();
                 if (one->property("text").toString() != due || one->property("font").value<QFont>().pixelSize() != size ||
                     one->property("fullText").toString() != written.first() ||
@@ -4677,7 +4680,7 @@ private slots:
         QCOMPARE(session->project()->applyText(block->file(), block->withOutputs(text)), QString());
         QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 30000);
         QTRY_COMPARE_WITH_TIMEOUT(cell("calib_d_to_tof_offset", 0)->property("fullText").toString(), QStringLiteral("0.00000012367(67)"), 20000);
-        forms[2] = {"0.00000012367(67)", "0.00000012367", "0.0000001237", "0.000000124", "0.00000012", "1.2×10⁻⁷"};
+        forms[2] = {"0.00000012367(67)", "0.00000012367", "0.0000001237", "0.000000124", "0.00000012", "1.2×10⁻⁷", "1×10⁻⁷"};
         narrowed({350, 430, 520});
         if (QTest::currentTestFailed()) return;
         QVERIFY2(met.contains("1.2×10⁻⁷"), qPrintable(QStringList(met.values()).join(", ")));
