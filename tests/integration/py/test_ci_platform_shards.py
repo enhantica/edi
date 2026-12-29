@@ -374,13 +374,15 @@ def test_edi_every_platform_has_its_own_report(tmp_path):
         )
 
 
-def _run_report(step, row, environment, jobs, summary, monkeypatch, *, linux_parts):
+def _run_report(step, row, environment, jobs, summary, monkeypatch, *, test_parts):
     # Bash assembles the actual arguments, including the cadence-specific checks.
     command = 'python3() { printf "%s\\0" "$@"; }\n' + _render(step['run'], row)
     bindings = {
         '${{ needs.changes.outputs.mode }}': 'full',
         '${{ needs.changes.outputs.test_cadence }}': 'night',
-        '${{ needs.changes.outputs.shards_linux }}': json.dumps(linux_parts),
+        '${{ needs.changes.outputs.shards_linux }}': json.dumps(test_parts),
+        '${{ needs.changes.outputs.macos_cadence }}': 'platform',
+        '${{ needs.changes.outputs.shards_macos }}': json.dumps(test_parts),
         '${{ github.token }}': 'offline-report-fixture',
     }
     env = {key: bindings.get(value, value) for key, value in environment.items()}
@@ -479,9 +481,14 @@ def test_edi_reports_receive_every_shard_and_static_failure(platform, tmp_path, 
         {'name': name, 'run_attempt': 3, 'conclusion': 'success', 'steps': []} for name in names
     )
     summary = tmp_path / f'{platform}.md'
-    linux_parts = (
-        [part['shard'] for _, _, _, part in roles['tests']] if platform == 'Linux' else []
-    )
+    test_parts = [part['shard'] for _, _, _, part in roles['tests'] if 'shard' in part]
+    if platform == 'macOS':
+        assert step['env']['MACOS_CADENCE'] == '${{ needs.changes.outputs.macos_cadence }}', (
+            'The Mac report uses the Mac test cadence selected by the changes job'
+        )
+        assert step['env']['MACOS_TEST_SHARDS'] == '${{ needs.changes.outputs.shards_macos }}', (
+            'The Mac report receives the Mac matrix output from the changes job'
+        )
     report_status = _run_report(
         step,
         row,
@@ -489,7 +496,7 @@ def test_edi_reports_receive_every_shard_and_static_failure(platform, tmp_path, 
         api_jobs,
         summary,
         monkeypatch,
-        linux_parts=linux_parts,
+        test_parts=test_parts,
     )
     assert report_status == 1, f'{platform} report must fail when its test or static checks fail'
     contents = summary.read_text(encoding='utf-8')
