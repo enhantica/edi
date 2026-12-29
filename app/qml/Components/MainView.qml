@@ -482,6 +482,17 @@ EaComponents.MainContent {
         }
     }
 
+    // The area a view fills: all below the tabs, down to the status bar, with the selector, the view's toolbar and the
+    // buttons at the bottom left. A tutorial step on a view as a whole frames this.
+    Item {
+        id: viewPane
+        objectName: "mainArea.viewPane"
+        anchors.fill: parent
+        anchors.topMargin: view.children.length > 1 ? view.children[1].y - blockSelector.reservedHeight : 0
+    }
+    readonly property Item pane: viewPane
+    // The buttons at the bottom left, over the views: the frame around a part of a view keeps clear of them.
+    readonly property list<Item> cornerButtons: [saveImage, saveData]
     // The tabs' view (the base's SwipeView, the main area's second child, anchored under the tab bar) starts below the
     // selector.
     Binding {
@@ -520,6 +531,7 @@ EaComponents.MainContent {
 
     // The shown pattern's numbers or the shown structure, beside Save image (edi ADR-0145).
     SaveDataButton {
+        id: saveData
         objectName: "mainArea.saveDataRow"
         anchors.left: saveImage.right
         anchors.bottom: saveImage.bottom

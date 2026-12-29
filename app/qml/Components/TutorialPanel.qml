@@ -2852,7 +2852,8 @@ Popup {
         return chain;
     }
     function anchorItem(window) {
-        const shown = item => item && ItemLocator.shown(item) && panel.onCurrentTabs(item);
+        const area = item => panel.framesView(item) ? panel.mainViewOf(item)?.pane ?? null : null;
+        const shown = item => item && (ItemLocator.shown(item) || ItemLocator.shown(area(item))) && panel.onCurrentTabs(item);
         if (shown(panel.revealed) && !panel.current.target.includes("@"))
             return panel.revealed;
         const again = panel.locate(panel.current.target, false);
@@ -2860,6 +2861,14 @@ Popup {
             panel.revealed = again;
             panel.revealedInPopup = panel.popupOf(again) !== null;
             return again;
+        }
+        // A plot without room, in the tab shown: the search above finds in the main view only what is drawn.
+        const view = AppState.mainView as MainView;
+        const held = view?.shown && view.pageKey === panel.current.page && view.displayedItem ? panel.named(view.displayedItem, panel.current.target).find(item => shown(item)) ?? null : null;
+        if (held) {
+            panel.revealed = held;
+            panel.revealedInPopup = false;
+            return held;
         }
         // An entry of the Free menu once the menu has closed (chosen by hand, or closed): the menu's header, which
         // opens it again, so the step keeps its callout. The same for a toolbar's More chart options.
@@ -3014,9 +3023,75 @@ Popup {
     property Item framedItem: null
     property bool framedBox: false
 
+    // The main view `item` is in, else null: the same chart in a report has none.
+    function mainViewOf(item) {
+        for (let at = item.parent; at; at = at.parent) {
+            if (at instanceof MainView)
+                return at as MainView;
+        }
+        return null;
+    }
+    // Whether `item` stands for its view as a whole: it says so (`standsForView`) and is in no other such view, as a figure
+    // of the report is.
+    function standsForAll(item) {
+        return item.standsForView === true && !panel.ancestors(item).some(ancestor => ancestor !== item && ancestor.standsForView === true);
+    }
+    // Whether a step on `item` frames its view: it stands for the view, or it is a part (`partOfView`) with less than half
+    // of it in sight, as in a window too low for it. A view is there once its area is, whether or not its plot is drawn.
+    function framesView(item) {
+        if (panel.standsForAll(item))
+            return true;
+        if (item.partOfView !== true || panel.mainViewOf(item) === null)
+            return false;
+        const seen = ItemLocator.visibleRect(item);
+        return seen.width * seen.height < item.width * item.height / 2 || !ItemLocator.shown(item);
+    }
+    // The part of `element`, a part of a view in `main`, whose frame crosses none of the buttons at the bottom left: it ends
+    // above them, or, where that takes more than a third of it, starts at their right.
+    function clearOfButtons(main, item, element) {
+        const out = panel.frameLine + (panel.framedBox ? panel.boxClearance : panel.textClearance);
+        for (const button of main.cornerButtons) {
+            if (!ItemLocator.shown(button) || panel.isWithin(item, button))
+                continue;
+            const box = ItemLocator.visibleRect(button);
+            const right = element.x + element.width, bottom = element.y + element.height;
+            const apart = right + out <= box.x || element.x - out >= box.x + box.width || bottom + out <= box.y || element.y - out >= box.y + box.height;
+            const around = element.x <= box.x && right >= box.x + box.width && element.y <= box.y && bottom >= box.y + box.height;
+            if (apart || around)
+                continue;
+            const height = Math.floor(box.y) - out - element.y, left = Math.ceil(box.x + box.width) + out;
+            if (height >= element.height * 2 / 3)
+                element = Qt.rect(element.x, element.y, element.width, height);
+            else if (left < right)
+                element = Qt.rect(left, element.y, right - left, element.height);
+        }
+        return element;
+    }
+
     // `element`: the visible part of what the step shows; `rect`: the frame around it, which the arrow touches and the card
     // keeps its distance from.
     function targetGeometry(item) {
+        // A view as a whole fills its area, with the tabs, the sidebar and the status bar at its edges: they hold the frame.
+        // The Text tab and the report have no main view around them and are their area themselves.
+        const main = panel.mainViewOf(item);
+        const framesView = panel.framesView(item);
+        const area = main ? ItemLocator.visibleRect(main.pane) : framesView ? ItemLocator.visibleRect(panel.visualTarget(item)) : null;
+        const edges = area ? {
+            x: area.x,
+            y: area.y,
+            width: area.width,
+            height: area.height,
+            cornerRadius: 0
+        } : null;
+        if (framesView) {
+            const element = area;
+            const frame = panel.frameAround(element, true, 0, edges);
+            return {
+                element,
+                rect: frame.rect,
+                frame
+            };
+        }
         const visual = panel.visualTarget(item);
         const box = visual instanceof Rectangle ? visual : panel.ownBox(visual);
         if (panel.framedItem !== visual) {
@@ -3043,7 +3118,11 @@ Popup {
             if (right > left)
                 element = Qt.rect(left, element.y, right - left, element.height);
         }
-        const frame = panel.frameAround(element, panel.framedBox, box instanceof Rectangle ? box.radius : 0, {
+        // A part of a view is held by the view's area too.
+        const inView = main !== null && menu === null && element.y >= area.y - 1 && element.y < area.y + area.height;
+        if (inView)
+            element = panel.clearOfButtons(main, item, element);
+        const frame = panel.frameAround(element, panel.framedBox, box instanceof Rectangle ? box.radius : 0, inView ? edges : {
             x: menu?.x ?? 0,
             y: menu?.y ?? 0,
             width: menu?.width ?? Overlay.overlay.width,
@@ -3676,11 +3755,13 @@ Popup {
                 rect: r,
                 popup
             });
+        // Last, in a window narrower than the usual card, one as wide as the window: a long text fits below a view only so.
+        const otherWidths = [32, 20, 36, 16].map(size => size * em).concat(width < 28 * em ? [width - em] : []);
         let cardWidth = preferredWidth;
         let position = panel.introducing ? null : panel.choosePlacement(geometry, sides, keepClear, plots, controls, cardWidth, panel.heightAtWidth(cardWidth));
         if (!panel.introducing && panel.draggedStep !== panel.step && (!position || position.covered > 0 || (item && (!position.side || position.tier > 0)))) {
             // Try a taller or shorter card before giving up the fixed arrow. Keep the original font and padding.
-            for (const candidateWidth of [32, 20, 36, 16].map(size => size * em)) {
+            for (const candidateWidth of otherWidths) {
                 if (Math.abs(candidateWidth - preferredWidth) < 1)
                     continue;
                 const candidate = panel.choosePlacement(geometry, sides, keepClear, plots, controls, candidateWidth, panel.heightAtWidth(candidateWidth));
@@ -3703,7 +3784,7 @@ Popup {
                 if (next === 3)
                     firm.push(...panel.listRoom(item));
                 const yielding = panel.yieldingRects(keepClear, controls, next);
-                for (const candidateWidth of [preferredWidth].concat([32, 20, 36, 16].map(size => size * em))) {
+                for (const candidateWidth of [preferredWidth].concat(otherWidths)) {
                     const candidate = panel.choosePlacement(geometry, sides, firm, plots, yielding, candidateWidth, panel.heightAtWidth(candidateWidth));
                     if (candidate?.side && candidate.covered === 0 && (!nearest || candidate.tier < nearest.tier || (candidate.tier === nearest.tier && candidate.overControls < nearest.overControls))) {
                         nearest = candidate;

@@ -166,6 +166,8 @@ EaComponents.ListView {
     // column): its row numbers stay at the left edge, over their row's own background, while it scrolls (the owner,
     // 2026-11-30, item (i)).
     property bool scrollsInSidebar: false
+    // The current row's marker stays with its number.
+    markerX: EaStyle.Sizes.borderThickness + (scrollsInSidebar ? contentX - originX : 0)
     // Such a table narrows its number columns before it scrolls, as far as the shortest whole forms of its own numbers, a
     // kind's columns equal (Atom sites, Atomic displacement): `columnNumbers` gives a column's text in a row, by the
     // column's index.
@@ -391,6 +393,14 @@ EaComponents.ListView {
             anchors.fill: parent
             anchors.leftMargin: -gap
             z: -1
+            // As the rest of the row under the pointer.
+            Rectangle {
+                readonly property Rectangle tint: (parent.row as TableRow)?.tint ?? null
+                anchors.fill: parent
+                visible: tint !== null
+                color: tint?.color ?? "transparent"
+                opacity: tint?.opacity ?? 0
+            }
             // Under the kept cell's own content, over the cells scrolled beneath it.
             MouseArea {
                 anchors.fill: parent

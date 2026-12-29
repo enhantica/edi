@@ -60,8 +60,8 @@ Grid {
         }
         delegate: ParameterField {
             required property var model
-            readonly property bool used: model.usedByProfile
 
+            used: model.usedByProfile
             objectName: `${grid.prefix}.${model.name}`
             item: model.parameter
             visible: used

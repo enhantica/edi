@@ -134,6 +134,8 @@ Item {
     }
 
     objectName: "scanView." + mode
+    // A tutorial step on it is about the whole view (TutorialPanel.standsForAll).
+    readonly property bool standsForView: true
 
     // Shown once: the datasets are read from then on, for either view.
     onShownChanged: ApplicationInfo.scanViewLifecycle(0)
