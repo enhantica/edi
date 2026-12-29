@@ -72,15 +72,18 @@ def test_cwl_width_row_combines_uvw_xyz_and_keeps_mixing_and_tof_separate():
     )
     peak = source('qml/Pages/Experiment/PeakGroup.qml')
     assert re.search(
-        r'fields:[^\n]*peakOther[^\n]*\n\s*prefix: "peak_profile"\n'
-        r'\s*sharedColumns: group\.gridColumns',
+        r'\bParameterGrid\s*\{[^{}]*'
+        r'fields:\s*group\.experiment\s*\?\s*group\.experiment\.peakOther\s*:\s*null\s*'
+        r'prefix:\s*"peak_profile"\s*[^{}]*\}',
         peak,
     ), 'Mixing must appear in its own profile grid'
     assert re.search(
-        r'fields:[^\n]*peakGaussian[^\n]*\n\s*prefix: "instrument_profile"\n'
-        r'\s*sharedColumns:[^\n]*group\.gridColumns',
+        r'\bdelegate:\s*ParameterGrid\s*\{[^{}]*'
+        r'fields:[^\n]*\[group\.experiment\.peakGaussian,[^\n]*\]\[index\][^\n]*\n'
+        r'\s*prefix:\s*"instrument_profile"\s*'
+        r'sharedColumns:\s*index\s*===\s*2\s*&&\s*fieldCount\s*>\s*6\s*\?\s*4\s*:\s*6\s*\}',
         peak,
-    ), 'The instrument width row must consume the shared six-column grid'
+    ), 'The width row must request six columns, with the wider TOF pulse row sized separately'
 
 
 def test_profile_instrument_display_places_each_beams_widths_before_asymmetry():
@@ -97,12 +100,13 @@ def test_profile_instrument_display_places_each_beams_widths_before_asymmetry():
         f'starts("{prefix}")' in exponentials.group(1) for prefix in ('rise_', 'decay_')
     ), 'The TOF rising and falling exponentials remain in a separate family'
     peak = source('qml/Pages/Experiment/PeakGroup.qml')
-    assert re.search(r'gridColumns: AppSizes.fieldColumns\(6,\s*6,', peak), (
-        'The instrument width grid admits the six TOF sigma and gamma fields on one line'
-    )
     assert re.search(
-        r'\[group\.experiment\.peakGaussian,.*peakBackToBack,.*peakAsymmetry\]', peak
-    ), 'The Instrument shows the width families before the asymmetry families'
+        r'\bRepeater\s*\{\s*model:\s*group\.experiment\s*\?\s*4\s*:\s*0\s*'
+        r'delegate:\s*ParameterGrid\s*\{[^{}]*fields:[^\n]*'
+        r'\[group\.experiment\.peakGaussian,\s*group\.experiment\.peakLorentzian,\s*'
+        r'group\.experiment\.peakBackToBack,\s*group\.experiment\.peakAsymmetry\]\[index\]',
+        peak,
+    ), 'The Instrument gives the width, TOF pulse and asymmetry families separate grids in order'
 
 
 @pytest.mark.parametrize(

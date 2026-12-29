@@ -753,8 +753,8 @@ private slots:
         int power = 0;
         if (times >= 0) {
             QString raised = text.mid(times + 3).replace(QString::fromUtf8("⁻"), QStringLiteral("-"));
-            const QString small = QString::fromUtf8("⁰¹²³⁴⁵⁶⁷⁸⁹");
-            for (int digit = 0; digit < 10; ++digit) raised.replace(small.at(digit), QString::number(digit));
+            const QString superscriptDigits = QString::fromUtf8("⁰¹²³⁴⁵⁶⁷⁸⁹");
+            for (int digit = 0; digit < 10; ++digit) raised.replace(superscriptDigits.at(digit), QString::number(digit));
             bool whole = false;
             power = raised.toInt(&whole);
             if (!whole) return false;
@@ -805,9 +805,9 @@ private slots:
         int power = zero ? 0 : int(std::floor(std::log10(std::abs(item->value()))));
         int first = int(std::round(std::abs(item->value()) / std::pow(10.0, power)));
         if (first == 10) first = 1, ++power;
-        const QString small = QString::fromUtf8("⁰¹²³⁴⁵⁶⁷⁸⁹");
+        const QString superscriptDigits = QString::fromUtf8("⁰¹²³⁴⁵⁶⁷⁸⁹");
         QString shortest = (item->value() < 0 ? QStringLiteral("-") : QString()) + QChar(u'0' + first) + QString::fromUtf8(power < 0 ? "×10⁻" : "×10");
-        for (const QChar digit : QString::number(std::abs(power))) shortest += small.at(digit.digitValue());
+        for (const QChar digit : QString::number(std::abs(power))) shortest += superscriptDigits.at(digit.digitValue());
         if (zero) shortest = QStringLiteral("0");
         if (left + QFontMetricsF(font).horizontalAdvance(shortest) + cell->property("markWidth").toReal() <= end - 1)
             return where + QStringLiteral("mark gone with room for it");
@@ -3716,7 +3716,7 @@ private:
         }
         auto project = edi::load_project(dir.path().toStdString());
         QCOMPARE(project.experiments.size(), std::size_t{2});
-        const auto near = [](double value, double expected) { return std::abs(value - expected) <= 1e-9 * expected; };
+        const auto matchesExpected = [](double value, double expected) { return std::abs(value - expected) <= 1e-9 * expected; };
         const double rwp_start = std::sqrt(start / squares), rwp_end = std::sqrt(end / squares);
         int starts = 0;
         std::vector<edi::IterationRecord> steps;
@@ -3733,8 +3733,8 @@ private:
             QCOMPARE(preamble.n_free, directions);
             QCOMPARE(preamble.pre_fit.degrees_of_freedom, degrees);
             QCOMPARE(preamble.pre_fit.observation_weight, squares);
-            QVERIFY2(near(preamble.pre_fit.rwp, rwp_start), "Both banks contribute to starting Rwp");
-            QVERIFY2(near(preamble.pre_fit.reduced_chi_square, start / degrees), "The pooled start uses the first trial's free directions");
+            QVERIFY2(matchesExpected(preamble.pre_fit.rwp, rwp_start), "Both banks contribute to starting Rwp");
+            QVERIFY2(matchesExpected(preamble.pre_fit.reduced_chi_square, start / degrees), "The pooled start uses the first trial's free directions");
         };
         callbacks.on_iteration = [&](const edi::IterationRecord& record) { steps.push_back(record); };
         edi::FitSequenceOptions options;
@@ -3742,21 +3742,21 @@ private:
         const edi::FitSequenceReport report = edi::run_fit_sequence(project, options, callbacks);
         QCOMPARE(starts, 1);
         QVERIFY(!steps.empty());
-        if (!exact) QVERIFY2(near(steps.front().rwp, rwp_start), "The flat bank still counts when it cannot improve");
-        QVERIFY(near(steps.back().rwp, rwp_end));
-        QVERIFY(report.rwp.has_value() && near(*report.rwp, rwp_end));
-        QVERIFY(project.fit_result.prof_wr_factor.has_value() && near(*project.fit_result.prof_wr_factor, rwp_end));
+        if (!exact) QVERIFY2(matchesExpected(steps.front().rwp, rwp_start), "The flat bank still counts when it cannot improve");
+        QVERIFY(matchesExpected(steps.back().rwp, rwp_end));
+        QVERIFY(report.rwp.has_value() && matchesExpected(*report.rwp, rwp_end));
+        QVERIFY(project.fit_result.prof_wr_factor.has_value() && matchesExpected(*project.fit_result.prof_wr_factor, rwp_end));
         const QJsonObject json = QJsonDocument::fromJson(QByteArray::fromStdString(edi::fit_sequence_report_json(report))).object();
-        QVERIFY(near(json.value("rwp").toDouble(), rwp_end));
+        QVERIFY(matchesExpected(json.value("rwp").toDouble(), rwp_end));
         if (exact) {
             // ADR-0124: all eight observations contribute, and only the rough bank's constant varies.
             QCOMPARE(report.n_points, std::size_t{8});
             QCOMPARE(report.n_free, std::size_t{1});
             QCOMPARE(json.value("degrees_of_freedom").toDouble(), 7.0);
-            QVERIFY2(near(report.reduced_chi_square, end / 7.0), "The exact bank contributes four degrees of freedom");
+            QVERIFY2(matchesExpected(report.reduced_chi_square, end / 7.0), "The exact bank contributes four degrees of freedom");
             for (const auto& step : steps) {
                 QCOMPARE(step.degrees_of_freedom, 7.0);
-                QVERIFY2(near(step.observation_weight, squares), "The exact bank contributes its measured squares");
+                QVERIFY2(matchesExpected(step.observation_weight, squares), "The exact bank contributes its measured squares");
             }
         }
         QVERIFY(QString::fromStdString(edi::fit_sequence_report_text(report))
@@ -9623,7 +9623,7 @@ private slots:
         const auto settled = [](ProjectViewModel* project) {
             return !project->fit()->running() && !project->calculating() && project->readyForEdit();
         };
-        const auto near = [](double value, double other) { return std::abs(value - other) <= 0.06 * other; };
+        const auto matchesExpected = [](double value, double other) { return std::abs(value - other) <= 0.06 * other; };
 
         const QString saved = root.filePath(QStringLiteral("saved"));
         double fitted = 0.0;
@@ -9647,7 +9647,7 @@ private slots:
         ProjectViewModel* project = session.project();
         QTRY_VERIFY2_WITH_TIMEOUT(settled(project), "the opened project is ready", 60000);
         const double opened = shown(project);
-        QVERIFY2(near(opened, fitted), qPrintable(QStringLiteral("opened with %1, the fit gave %2").arg(opened).arg(fitted)));
+        QVERIFY2(matchesExpected(opened, fitted), qPrintable(QStringLiteral("opened with %1, the fit gave %2").arg(opened).arg(fitted)));
         const auto edit = [&](const std::string& name, double value) {
             const QString refused = project->assign_parameter_value(parameter(project, name), value);
             return QTest::qWaitFor([&] { return settled(project); }, 60000) ? refused : QStringLiteral("not ready after the edit");
@@ -9667,12 +9667,12 @@ private slots:
         const double source = parameter(project, "lbco.atom_site.La.adp_iso").value.get();
         QCOMPARE(edit("lbco.atom_site.La.adp_iso", source + 0.5), QString());
         const double share = parameter(project, "lbco.atom_site.O.adp_iso").uncertainty.get().number().value_or(0.0) / 2.0;
-        QVERIFY2(share > 0.0 && !near(share, opened), "the share of the other source differs from the whole");
-        QVERIFY2(near(shown(project), share), "with another value the fixed source no longer counts");
+        QVERIFY2(share > 0.0 && !matchesExpected(share, opened), "the share of the other source differs from the whole");
+        QVERIFY2(matchesExpected(shown(project), share), "with another value the fixed source no longer counts");
         QVERIFY2(step(true), "the value is undone");
         QCOMPARE(shown(project), opened);
         QVERIFY2(step(false), "the value is typed again");
-        QVERIFY2(near(shown(project), share), "after the Redo the fixed source no longer counts");
+        QVERIFY2(matchesExpected(shown(project), share), "after the Redo the fixed source no longer counts");
     }
 
     // The window opens once, with the size kept for it, whatever size the base components kept (the maximized one, after
@@ -9684,11 +9684,11 @@ private slots:
         QTest::addColumn<QRect>("normal");
         const QRect all(0, 0, 800, 800);  // the offscreen platform's screen; it adds a frame of 2 px
         const QRect framed(2, 2, 796, 796);
-        const QRect small(40, 30, 620, 560);
-        QTest::newRow("kept by 26.20") << small << QString() << small << small;
-        QTest::newRow("windowed") << small << QStringLiteral("windowed") << small << small;
-        QTest::newRow("maximized") << small << QStringLiteral("maximized") << framed << small;
-        QTest::newRow("full screen") << small << QStringLiteral("fullscreen") << all << small;
+        const QRect normalWindow(40, 30, 620, 560);
+        QTest::newRow("kept by 26.20") << normalWindow << QString() << normalWindow << normalWindow;
+        QTest::newRow("windowed") << normalWindow << QStringLiteral("windowed") << normalWindow << normalWindow;
+        QTest::newRow("maximized") << normalWindow << QStringLiteral("maximized") << framed << normalWindow;
+        QTest::newRow("full screen") << normalWindow << QStringLiteral("fullscreen") << all << normalWindow;
         QTest::newRow("from a larger screen") << QRect(100, 90, 1600, 1200) << QString() << all.translated(2, 2) << all.translated(2, 2);
         QTest::newRow("from a screen that is gone") << QRect(5000, 4000, 620, 560) << QString() << QRect(90, 120, 620, 560) << QRect(90, 120, 620, 560);
     }
