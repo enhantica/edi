@@ -20,6 +20,17 @@ def dataset_host(tmp_path_factory):
         yield host
 
 
+@pytest.fixture(scope='module')
+def dataset_save_host(tmp_path_factory):
+    with run_online_host(
+        tmp_path_factory.mktemp('dataset-save'),
+        failure_entries=False,
+        offline_http=True,
+        session_type='DatasetLoadSession',
+    ) as host:
+        yield host
+
+
 def inputs(host, folder, count, total_bytes=None):
     folder.mkdir()
     files, rows = [], []
@@ -111,14 +122,22 @@ def test_included_external_scan_reopens_without_the_source_folder(dataset_host, 
 @pytest.mark.parametrize(
     ('count', 'size'), [(20, None), (21, None), (2, 50 * 1024 * 1024), (2, 50 * 1024 * 1024 + 1)]
 )
-def test_include_data_on_save_follows_copy_defaults(dataset_host, tmp_path, count, size):
-    inputs(dataset_host, tmp_path / 'external-data', count, size)
-    dataset_host.check('save_policy')
+def test_include_data_on_save_follows_copy_defaults(dataset_save_host, tmp_path, count, size):
+    inputs(dataset_save_host, tmp_path / 'external-data', count, size)
+    dataset_save_host.check('save_policy')
 
 
 @pytest.mark.parametrize('size', [100 * 1024 * 1024 - 1, 100 * 1024 * 1024, 100 * 1024 * 1024 + 1])
-def test_large_save_warning_boundary_and_choices(dataset_host, tmp_path, size):
-    record = inputs(dataset_host, tmp_path / 'external-data', 2, size)
+def test_large_save_warning_boundary_and_choices(dataset_save_host, tmp_path, size):
+    record = inputs(dataset_save_host, tmp_path / 'external-data', 2)
     record['warning'] = True
-    (dataset_host.mailbox / 'datasets.json').write_text(json.dumps(record))
-    dataset_host.check('save_policy')
+    (dataset_save_host.mailbox / 'datasets.json').write_text(json.dumps(record))
+    dataset_save_host.check('save_policy')
+    receipt = json.loads((dataset_save_host.mailbox / 'save-plan.json').read_text())
+    # The warning counts generated and carried bytes as well as the linked measurements.
+    assert 0 < receipt['bytes'] < size, 'The fixture can reach the limit with one carried file'
+    with (Path(receipt['path']) / 'padding.bin').open('xb') as padding:
+        padding.truncate(size - receipt['bytes'])
+    receipt['target'] = size
+    (dataset_save_host.mailbox / 'save-plan.json').write_text(json.dumps(receipt))
+    dataset_save_host.check('save_warning')
