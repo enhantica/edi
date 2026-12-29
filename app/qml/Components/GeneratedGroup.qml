@@ -146,17 +146,13 @@ Column {
                 defaultInfoText: qsTr("No rows")
                 sourceModel: categoryData.loop ? categoryData.rows : null
                 // Its columns by kind (the shared column model, DataTable.columnKinds; ADR-0103 decision 4): a parameter's
-                // value, which the file writes with its uncertainty, a bracketed number, any other a number, a choice a
+                // value, which the file writes with its uncertainty, a bracketed number, any other a number, a calculated Uiso
+                // a displacement as in the Atomic displacement table, a choice a
                 // fixed text, a flag (true, false) a short one; a parameter's name and any other value (a symmetry
                 // operation, a site's label, an ID) is a name: its own text's width, left, never cut while there is room.
                 // Its texts sit in one list per row, so it is measured from its rows.
-                readonly property var dataKinds: categoryData.cells.map(cell => group.showsNumber(cell.name, cell.kind) ? (cell.parameter && !categoryData.output ? "bracketed" : "number") : cell.kind === "choice" || cell.kind === "readout" ? "text" : cell.kind === "flag" ? "short" : "name")
+                readonly property var dataKinds: categoryData.cells.map(cell => group.showsNumber(cell.name, cell.kind) ? (cell.parameter && !categoryData.output ? "bracketed" : categoryData.output && cell.name === "u_iso" ? "displacement" : "number") : cell.kind === "choice" || cell.kind === "readout" ? "text" : cell.kind === "flag" ? "short" : "name")
                 columnKinds: ["index"].concat(dataKinds)
-                // A displacement (0.0063) needs more room than an equal share of a narrow table gives it.
-                readonly property int displacement: categoryData.output ? categoryData.cells.findIndex(cell => cell.name === "u_iso") : -1
-                columnSamples: displacement < 0 ? ({}) : ({
-                        [displacement + 1]: "0.0000"
-                    })
 
                 header: EaComponents.ListViewHeader {
                     EaComponents.ListViewLabel {
@@ -172,7 +168,7 @@ Column {
                             readonly property string units: categoryData.units[index] ?? ""
                             readonly property string description: categoryData.descriptions[index] ?? ""
                             // Aligned as its column's content: numbers right, text left.
-                            horizontalAlignment: ["number", "bracketed"].includes(table.dataKinds[index]) ? Text.AlignRight : Text.AlignLeft
+                            horizontalAlignment: ["number", "bracketed", "displacement"].includes(table.dataKinds[index]) ? Text.AlignRight : Text.AlignLeft
                             // The label alone, as every table header; its units and what it holds are its tooltip.
                             // A name with an index draws it below the line (FactorText).
                             readonly property string title: modelData
@@ -290,8 +286,7 @@ Column {
                                     // A parameter's value as the file writes it: free, and without the mark that alone says so.
                                     readonly property bool free: modelData.parameter && !categoryData.output && categoryData.isFree(token)
                                     readonly property string cellText: free ? categoryData.withoutFreeMark(token) : token
-                                    // A calculated zero is shown as written, 0: with its item's decimals a narrow column cuts it.
-                                    readonly property bool isNumber: !parameterValue && group.showsNumber(modelData.name, modelData.kind) && cellText !== "" && isFinite(Number(cellText)) && !(categoryData.output && (categoryData.isCount(modelData.column) || Number(cellText) === 0))
+                                    readonly property bool isNumber: !parameterValue && group.showsNumber(modelData.name, modelData.kind) && cellText !== "" && isFinite(Number(cellText)) && !(categoryData.output && categoryData.isCount(modelData.column))
 
                                     objectName: `generated.${group.categoryId}.${modelData.name}.${row.index}`
                                     horizontalAlignment: Text.AlignHCenter
