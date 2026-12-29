@@ -109,8 +109,8 @@ TEST_CASE("Parameter table explains undefined and large uncertainties under the 
     const auto legend = table.substr(start, table.find('\n', start) - start);
     check_contains(legend, "peak broadening W (first.xye)", "The earlier dataset names its own width");
     check_contains(legend, "peak broadening W (last.xye)", "The final dataset names its own width");
-    check_contains(legend, "phase sample Scale", "The shared scale is named with its phase");
-    CHECK_MESSAGE(legend.find("Scale (") == std::string::npos,
+    check_contains(legend, "phase sample scale", "The shared scale is named with its phase and dictionary label");
+    CHECK_MESSAGE(legend.find("phase sample scale (") == std::string::npos,
                   "A shared scale is not attributed to either dataset");
     CHECK_MESSAGE(legend.ends_with(". The data cannot separate them, so 3 of them must be fixed."),
                   "The same series legend counts both dataset widths and the shared scale");
