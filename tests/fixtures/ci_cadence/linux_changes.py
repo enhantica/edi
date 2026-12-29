@@ -135,7 +135,25 @@ CHANGES = {
                     "steps.shard.outputs.assistant == 'true'",
                     (
                         "steps.shard.outputs.assistant == 'true' || "
-                        "steps.shard.outputs.assistant_ui == 'true'"
+                        "steps.shard.outputs.assistant_ui == 'true' || "
+                        "steps.shard.outputs.assistant_ui_slow == 'true'"
+                    ),
+                )
+            ],
+        },
+        # ADR-0147: both tests report even when audio capture fails first.
+        ('test-linux', 'Voice input recogniser, request owner and Unicode install path'): {
+            'command': [
+                (
+                    (
+                        'pixi run -e app --skip-deps app-test-audio-capture\n'
+                        'pixi run -e app --skip-deps app-test-voice'
+                    ),
+                    (
+                        'status=0\n'
+                        'pixi run -e app --skip-deps app-test-audio-capture || status=1\n'
+                        'pixi run -e app --skip-deps app-test-voice || status=1\n'
+                        'exit $status'
                     ),
                 )
             ],
@@ -192,6 +210,9 @@ CHANGES = {
     },
 }
 
+# Reviewed additions that are required on the accepted Linux routes.
+REQUIRED_TASK_CHANGES = {'app-test-assistant-lifetime'}
+
 # Tasks the accepted steps call. Each change names the reviewed command it replaces.
 TASKS = {
     'app-test-assistant-lifetime': [
@@ -203,12 +224,24 @@ TASKS = {
             ),
         ),
     ],
-    # The wrapper retains the Qt selection, gives three shown rows their measured
-    # watchdogs and returns nonzero on any failure. The following pytest stays required.
+    # ADR-0147: the native UI and provider checks run independently and either failure stays red.
     'app-test-assistant-ui': [
         (
-            'QT_QPA_PLATFORM=offscreen build/app/app/edi_assistant_ui_tests',
-            'bash tools/ci/app-test-assistant-ui.sh build/app/app/edi_assistant_ui_tests',
+            (
+                'bash tools/ci/app-test-target.sh edi_assistant_ui_tests '
+                'app/edi_assistant_ui_tests && '
+                'QT_QPA_PLATFORM=offscreen build/app/app/edi_assistant_ui_tests && '
+                'python -m pytest tests/integration/app/test_provider_runtime.py '
+                'tests/system/app/test_claude_account_journey.py --noconftest -o addopts= -q'
+            ),
+            (
+                'bash tools/ci/run-each.sh '
+                "'bash tools/ci/app-test-target.sh edi_assistant_ui_tests "
+                'app/edi_assistant_ui_tests && '
+                "bash tools/ci/app-test-assistant-ui.sh build/app/app/edi_assistant_ui_tests' "
+                "'python -m pytest tests/integration/app/test_provider_runtime.py "
+                "tests/system/app/test_claude_account_journey.py --noconftest -o addopts= -q'"
+            ),
         ),
     ],
     'cli-projects': [
@@ -244,6 +277,15 @@ TASKS = {
 # Work that left an accepted step and has its own step now: workflow, job, step and command.
 OWN_STEPS = [
     ('ci.yml', 'two-threads-linux', TWO_THREADS, 'pixi run --skip-deps tsan-worker'),
+    (
+        'ci.yml',
+        'test-linux',
+        'Check the slow shown Auto fit cases',
+        (
+            'pixi run -e app --skip-deps bash tools/ci/app-test-assistant-ui.sh '
+            'build/app/app/edi_assistant_ui_tests'
+        ),
+    ),
     (
         'ci.yml',
         'test-linux',

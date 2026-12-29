@@ -291,6 +291,8 @@ def assert_core_failure_reporting(core):
         )
         assert 'if' not in required[0], 'The core tier retains its full event-selected scope'
     optional = [step for step in core['steps'] if step.get('continue-on-error')]
+    if system:
+        optional.remove(require_system_preparation_reporting(core['steps'], required[0]))
     allowed = {
         'Print the machine': 'machine.sh',
         'Print the machine after the build': 'machine.sh',
@@ -305,6 +307,54 @@ def assert_core_failure_reporting(core):
             'app-test-assistant-ui' in step.get('run', '') and not step.get('continue-on-error')
             for step in core['steps']
         ), 'The transfer witness leaves the required assistant UI suite in path'
+
+
+def require_system_preparation_reporting(steps, tests):
+    sources = [step for step in steps if step.get('id') == 'deps-sources']
+    assert len(sources) == 1, 'Each system shard has a single source preparation step'
+    source = sources[0]
+    assert (
+        source.get('run') == 'pixi run --skip-deps python tools/ci/fetch_deps_sources.py'
+        and source.get('continue-on-error') is True
+        and 'if' not in source
+    ), 'System jobs attempt source preparation and still test if it fails'
+    notice = [
+        step
+        for step in steps
+        if step.get('name') == 'Go on without the pinned sources if they were not fetched'
+    ]
+    failure = [step for step in steps if step.get('name') == 'The pinned sources were fetched']
+    assert len(notice) == len(failure) == 1, (
+        'A failed source preparation both marks the missing input and leaves a red job result'
+    )
+    notice, failure = notice[0], failure[0]
+    assert steps.index(source) < steps.index(notice) < steps.index(tests) < steps.index(failure), (
+        'System tests run after the missing-input notice and before the hard preparation failure'
+    )
+    assert (
+        not tests.get('continue-on-error')
+        and not notice.get('continue-on-error')
+        and not failure.get('continue-on-error')
+        and failure.get('run', '').strip().splitlines()[-1:] == ['exit 1']
+        and 'build/ci/_deps' in notice.get('run', '')
+        and 'EDI_NOT_PREPARED=' in notice.get('run', '')
+        and '$GITHUB_ENV' in notice.get('run', '')
+    ), 'The preparation notice reaches pytest and the restored failure cannot be turned green'
+    for outcome in ('success', 'failure', 'skipped'):
+        outputs = {('deps-sources', 'outcome'): outcome, ('deps-sources', 'conclusion'): 'success'}
+        for earlier in ('success', 'failure'):
+            for cancelled in (False, True):
+                context = {
+                    'outputs': outputs,
+                    'states': {'earlier': earlier},
+                    'cancelled': cancelled,
+                }
+                assert all(
+                    active(step, 'workflow_dispatch', **context)
+                    == (outcome == 'failure' and not cancelled)
+                    for step in (notice, failure)
+                ), 'Both preparation handlers use the raw failure even after a later test failure'
+    return source
 
 
 @pytest.mark.parametrize('event', ['pull_request', 'push', 'schedule', 'workflow_dispatch'])
@@ -472,6 +522,23 @@ def test_red_core_reporting_refuses_success_conversion_and_run_cancel_escapes(es
             damaged.setdefault('strategy', {})['fail-fast'] = True
         with pytest.raises(AssertionError):
             assert_core_failure_reporting(damaged)
+
+        if escape == 'optional-step' and name in SYSTEM_JOBS.values():
+            for change in ('omit', 'optional', 'conclusion'):
+                damaged = copy.deepcopy(core)
+                verdict = next(
+                    step
+                    for step in damaged['steps']
+                    if step.get('name') == 'The pinned sources were fetched'
+                )
+                if change == 'omit':
+                    damaged['steps'].remove(verdict)
+                elif change == 'optional':
+                    verdict['continue-on-error'] = True
+                else:
+                    verdict['if'] = verdict['if'].replace('.outcome', '.conclusion')
+                with pytest.raises(AssertionError):
+                    assert_core_failure_reporting(damaged)
 
 
 @pytest.mark.parametrize('failed_task', ['cpp-test', 'core-tests', 'system-tests-part'])

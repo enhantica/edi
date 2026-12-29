@@ -129,6 +129,8 @@ def require_public_job(job, name, platform, data):
         expected_needs.add(SDK_JOB)
     if name == 'system' and platform == 'linux-64':
         expected_needs.update({'wheel-linux', 'wheelhouse-linux', 'docs'})
+    if macos_system:
+        expected_needs.add(TEST_JOBS[platform])
     assert set(needs or []) == expected_needs, (
         'Native jobs require their own producer and declared source and lint checks'
     )
@@ -145,10 +147,7 @@ def require_public_job(job, name, platform, data):
     assert_public_job_routes(job, name, platform, data, macos_system)
     if macos_system:
         full = ci_route(data, 'workflow_dispatch', bindings={'inputs.macos_full': True})
-        for result in ('success', 'failure', 'skipped', 'cancelled'):
-            assert active(job, 'workflow_dispatch', **full, states={producer: result}) is (
-                result == 'success'
-            ), 'macOS system needs its successful build on the full run'
+        require_macos_system_after_app(job, full, producer)
     assert job.get('environment') == 'crysta-source', (
         'Public native builds must use the protected source environment'
     )
@@ -161,6 +160,26 @@ def require_public_job(job, name, platform, data):
     assert job.get('env', {}).get('CRYSTA_SOURCE_SHA') == (
         '${{ needs.changes.outputs.crysta_sha }}'
     ), 'Each native consumer retains the workflow-resolved engine source identity'
+
+
+def require_macos_system_after_app(job, full, producer):
+    earlier_app = TEST_JOBS['osx-arm64']
+    assert earlier_app in job.get('needs', ()), (
+        'Mac system and CIF jobs wait until the app test matrix has finished'
+    )
+    for archive in ('success', 'failure', 'skipped'):
+        route = {
+            **full,
+            'bindings': {**full['bindings'], f'needs.{producer}.outputs.app_archive': archive},
+        }
+        for app_tests in ('success', 'failure', 'skipped', 'cancelled'):
+            states = {producer: 'failure', earlier_app: app_tests}
+            assert active(job, 'workflow_dispatch', **route, states=states) is (
+                archive == 'success'
+            ), 'The full Mac system and CIF jobs need their archive even when app tests fail'
+            assert not active(job, 'workflow_dispatch', **route, states=states, cancelled=True), (
+                'The Mac system and CIF jobs stop when the run is cancelled'
+            )
 
 
 def assert_public_job_routes(job, name, platform, data, macos_system):

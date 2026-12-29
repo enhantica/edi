@@ -73,6 +73,7 @@ def test_actual_slow_driver_refuses_pr_leaks(tmp_path, defect):
     shutil.copyfile(
         ROOT / 'tools/ci/slow-seeded-series.sh', work / 'tools/ci/slow-seeded-series.sh'
     )
+    shutil.copyfile(ROOT / 'tools/ci/outcomes.py', work / 'tools/ci/outcomes.py')
     shutil.copyfile(ROOT / 'pyproject.toml', work / 'pyproject.toml')
     policy = json.loads((ROOT / 'tests/test-groups.json').read_text())
     group = policy['groups'][GROUP]
@@ -108,6 +109,7 @@ def test_actual_slow_driver_refuses_pr_leaks(tmp_path, defect):
             **os.environ,
             'PATH': str(executable) + os.pathsep + os.environ['PATH'],
             'BOUNDARY': str(recorder),
+            'EDI_JOB_DEADLINE': '',
         },
         capture_output=True,
         text=True,
@@ -118,6 +120,23 @@ def test_actual_slow_driver_refuses_pr_leaks(tmp_path, defect):
         assert run.returncode == 23, 'The real slow driver must propagate pytest failure'
         assert json.loads(recorder.read_text()) == ['-m', 'pytest', *SLOW_PATHS, '-q'], (
             'The slow driver executes exactly its declared scientific files'
+        )
+        recorder.unlink()
+        late = subprocess.run(
+            ['/bin/bash', str(work / 'tools/ci/slow-seeded-series.sh'), GROUP],
+            env={
+                **os.environ,
+                'PATH': str(executable) + os.pathsep + os.environ['PATH'],
+                'BOUNDARY': str(recorder),
+                'EDI_JOB_DEADLINE': '0',
+            },
+            capture_output=True,
+            text=True,
+            timeout=3,
+            check=False,
+        )
+        assert late.returncode == 1 and 'not run:' in late.stdout and not recorder.exists(), (
+            'A late job reports the seeded tests as not run and stays red without invoking pytest'
         )
     else:
         assert run.returncode != 0, (
@@ -181,6 +200,23 @@ def test_slow_ci_steps_are_schedule_or_manual_only():
         'system-macos': 'system',
         'cif-macos': 'cif',
     }, 'Only the system tier runs the slow fits; the other jobs share its steps and skip them'
+    for name in ('system', 'system-macos'):
+        steps = jobs[name]['steps']
+        order = [
+            next(i for i, step in enumerate(steps) if step.get('name') == title)
+            for title in (
+                'Tests (declared group, system part)',
+                "Keep the part's durations",
+                "Keep every test's outcome",
+                'Seeded series (slow cadence)',
+            )
+        ]
+        assert order == sorted(order), (
+            'System results are uploaded before the optional time budget for seeded fits begins'
+        )
+        assert not steps[order[-1]].get('continue-on-error'), (
+            'A failed or unstarted seeded series must keep the system job red'
+        )
     bad = copy.deepcopy(actual)
     key = next(iter(bad))
     bad[key] = (bad[key][0], '${{ true }}')
