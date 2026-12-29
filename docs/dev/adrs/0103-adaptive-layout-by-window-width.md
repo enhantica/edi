@@ -116,7 +116,8 @@ built from it was accepted on 2026-11-21.
      columns stay equal. Kinds with room to spare give it first, and the table scrolls only when the limits together pass
      the panel. The limits are held: another model sets them afresh, and after that a kind only gains, when a number no
      longer fits it, and only at rest, a second after the last change with no field in use, no slider held, no calculation
-     and no fit running. They read the model, at most 200 rows of more than 1000.
+     and no fit running. Of more than 200 rows the first and last 100 and those in view are read, the latter again a
+     second after a scroll: a row further down asks for its room when it is seen.
      The work to find the widths never grows with the rows (the owner, 2026-12-10: a scan of 44 000 patterns froze the
      window after its load):
      - a number, unit, mark or control column reads no row, but for the limits above;
@@ -158,6 +159,7 @@ built from it was accepted on 2026-11-21.
    - **T11** The row-number column shows at every width.
    - **T12** The vertical scroll bar shows exactly when the content is taller than the view, and the sideways one exactly
      when the columns are wider than it, at rest too: nothing else says that there are more columns to the right.
+     That bar has a strip of its own, 12 px below the rows, by which the table is higher.
 
    Only the Analysis parameter table (Change, Max, Min, Start, then the unit) and the results of Load online (decision
    2) drop columns, whole ones by their priority; every other table keeps its columns, each number column as wide as its widest value at the table's font
@@ -168,11 +170,12 @@ built from it was accepted on 2026-11-21.
    pixel window (rule 1 below outranks the fit); and the powder Reflections table on Info, whose size and strain
    columns pass the panel at the default sidebar width (the owner, 2026-12-12); and Atomic displacement, once its seven
    number columns are at the shortest whole form of their own numbers and still pass the panel: its
-   row number and atom stay in view; and Atom sites the same way. The scrolling of these two is
-   our decision under the owner's table rules, for a number that fits in no other way (rule 1 below); the owner's words
-   (2026-12-29) are that a mark gives way and a number stays whole. Both Reflections
+   row number and atom stay in view; and Atom sites the same way. The columns of one kind stay equal there and the table
+   scrolls (the owner, 2026-12-29, over unequal columns that would all show); a mark gives way and a number stays whole
+   (the owner, 2026-12-29). Both Reflections
    tables keep the Miller indices in view beside the row numbers. A column even partly under the kept ones is
-   not shown and takes no input.
+   not shown and takes no input; one the right edge cuts is not shown either, as a piece of a number reads as another, and
+   comes into view when it takes the focus.
    This replaces ADR-0029's content fitting: its shared header and cell widths and alignments stay.
 
    **When rules conflict** the higher wins: (1) nothing the app wrote is cut, numbers, headers and fixed labels;

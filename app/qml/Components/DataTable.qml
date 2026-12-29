@@ -58,7 +58,7 @@ EaComponents.ListView {
     // The height the column gives the table (0 until it does), its header included, and the rows that is, a part of the
     // last one included; roomRows is that count rounded up.
     property real givenHeight: 0
-    readonly property real roomShown: roomColumn !== null && givenHeight > 0 ? rowsFor(Math.min(givenHeight, fullHeight) - _headerHeight) : 0
+    readonly property real roomShown: roomColumn !== null && givenHeight > 0 ? rowsFor(Math.min(givenHeight, fullHeight) - _headerHeight - barRoom) : 0
     readonly property int roomRows: Math.ceil(roomShown)
     // Rows of another height than the table's (tableRowHeight, a list's least row: an example's description takes as
     // many lines as it needs): what each has over it, by its row. A row says each height it takes (noteRowHeight), and
@@ -130,9 +130,9 @@ EaComponents.ListView {
         return Math.max(1, count);
     }
     // The table's height with all its rows, and with `rows` of them at most.
-    readonly property real fullHeight: count === 0 ? 2 * EaStyle.Sizes.tableRowHeight : _headerHeight + rowsHeight(count)
+    readonly property real fullHeight: count === 0 ? 2 * EaStyle.Sizes.tableRowHeight : _headerHeight + rowsHeight(count) + barRoom
     function heightFor(rows: real): real {
-        return count === 0 ? fullHeight : _headerHeight + rowsHeight(Math.min(rows, count));
+        return count === 0 ? fullHeight : _headerHeight + rowsHeight(Math.min(rows, count)) + barRoom;
     }
     onFullHeightChanged: roomColumn?.heightsChanged()
     // T7, one rule for every sidebar table (ADR-0103; ADR-0017 §3): the column alone gives it its height, from the heights
@@ -175,6 +175,9 @@ EaComponents.ListView {
     // afresh, and after that a column only gains, when a number no longer fits, and only at rest, a second after the last
     // change with no field in use, no slider held, no calculation and no fit. An edit or a fit that fits moves nothing.
     property var numberNeeds: ({})
+    // The rows read are all of a short model, else its first and last and those in view, which are read again once a scroll
+    // has come to rest: a row further down asks for its room when it is seen.
+    readonly property int numbersAtOnce: 200
     property bool numbersFresh: true
     property bool numbersStale: true
     onSourceModelChanged: {
@@ -191,25 +194,44 @@ EaComponents.ListView {
         const project = Session.project;
         return project !== null && (project.calculating || project.adjusting || project.fit !== null && project.fit.running) || table.Window.activeFocusItem instanceof TextInput;
     }
+    function numberRows(): var {
+        if (count <= numbersAtOnce)
+            return Array.from({
+                length: count
+            }, (row, index) => index);
+        const rows = [];
+        const top = indexAt(contentX + 1, contentY + _headerHeight + 1);
+        const end = Math.min(count, top + numbersAtOnce, top + Math.ceil(height / tableRowHeight) + 1);
+        for (let row = top; row >= 0 && row < end; ++row)
+            rows.push(row);
+        if (numbersStale)
+            for (let row = 0; row < numbersAtOnce / 2; ++row)
+                rows.push(row, count - 1 - row);
+        return rows;
+    }
+    property bool numbersScrolled: false
     function readNumbers(): void {
-        if (!columnFitLife.alive || !narrowsFirst || !numbersStale || !visible)
+        if (!columnFitLife.alive || !narrowsFirst || !numbersStale && !numbersScrolled || !visible)
             return;
         if (!numbersFresh && numbersHeld()) {
             numbersLater.restart();
             return;
         }
         const needs = numbersFresh ? {} : Object.assign({}, numberNeeds);
+        const rows = numberRows();
         for (const column in columnNumbers) {
             const textOf = columnNumbers[column];
-            const widest = ApplicationInfo.widestOfRows(count, row => {
-                const text = textOf(row);
-                return text === "" ? 0 : NumberText.shortestWidth(text, boldMetrics);
-            });
+            const texts = new Set(rows.map(row => textOf(row)));
+            let widest = 0;
+            for (const text of texts)
+                if (text !== "")
+                    widest = Math.max(widest, NumberText.shortestWidth(text, boldMetrics));
             needs[column] = Math.max(needs[column] ?? 0, Math.ceil(widest) + 1 + 2 * AppSizes.tableCellMargin);
         }
         // A table without rows yet is read again with its first ones.
         numbersFresh = numbersFresh && count === 0;
         numbersStale = false;
+        numbersScrolled = false;
         if (JSON.stringify(needs) !== JSON.stringify(numberNeeds))
             numberNeeds = needs;
     }
@@ -247,7 +269,8 @@ EaComponents.ListView {
             });
         }
         // A column even partly under them is not shown and takes no input, and keeps its place: the rest of its title or
-        // number would read as another one. New cells (a structure's column) as well.
+        // number would read as another one. New cells (a structure's column) as well. One the right edge cuts is not shown
+        // either, unless it is wider than the room, or being edited; focused, it is brought into view.
         const last = cells.children[pinnedColumns - 1];
         const followed = new Set();
         const follow = () => {
@@ -256,8 +279,13 @@ EaComponents.ListView {
                     continue;
                 followed.add(cell);
                 const clear = () => cell.x + 0.01 >= last.x + last.width + table.contentX - table.originX;
-                cell.opacity = Qt.binding(() => clear() ? 1 : 0);
+                const whole = () => cell.x + cell.width <= table.width + table.contentX - table.originX + 0.01 || cell.width > table.width - last.x - last.width;
+                cell.opacity = Qt.binding(() => clear() && (whole() || cell.activeFocus) ? 1 : 0);
                 cell.enabled = Qt.binding(clear);
+                cell.activeFocusChanged.connect(() => {
+                    if (cell.activeFocus && !whole())
+                        table.contentX = Math.max(table.originX, table.originX + cell.x + cell.width + table.rowPadding - table.width);
+                });
             }
         };
         follow();
@@ -281,14 +309,14 @@ EaComponents.ListView {
     // rule, all of them or whole rows and half the next, the cue that it scrolls (owner, 2026-11-29: the app's tables
     // end on a half row). shownHeight is the height that takes, for the dialog's layout.
     property real roomHeight: -1
-    readonly property real roomRowsShown: roomHeight >= 0 ? rowsIn(Math.max(0, roomHeight - _headerHeight)) : 0
-    readonly property real shownHeight: count === 0 ? 2 * tableRowHeight : rowsHeight(roomHeight >= 0 ? roomRowsShown : visibleRowCount) + _headerHeight
+    readonly property real roomRowsShown: roomHeight >= 0 ? rowsIn(Math.max(0, roomHeight - _headerHeight - barRoom)) : 0
+    readonly property real shownHeight: count === 0 ? 2 * tableRowHeight : (roomHeight >= 0 ? rowsHeight(roomRowsShown) + barRoom : rowsHeight(visibleRowCount)) + _headerHeight
     maxRowCountShow: roomColumn && roomShown > 0 ? Math.floor(roomShown) : roomHeight >= 0 ? Math.floor(roomRowsShown) : EaStyle.Sizes.tableMaxRowCountShow
-    // Counted in the table's rows: its own rows' heights, where they are another (rowExtras).
-    visibleRowCount: roomColumn && givenHeight > 0 ? (Math.min(givenHeight, fullHeight) - _headerHeight) / tableRowHeight : roomHeight >= 0 ? rowsHeight(roomRowsShown) / tableRowHeight : hasMoreRows ? maxRowCountShow : count
+    // Counted in the table's rows: its own rows' heights, where they are another (rowExtras), and the sideways bar's strip.
+    visibleRowCount: roomColumn && givenHeight > 0 ? (Math.min(givenHeight, fullHeight) - _headerHeight) / tableRowHeight : roomHeight >= 0 ? (rowsHeight(roomRowsShown) + barRoom) / tableRowHeight : (hasMoreRows ? maxRowCountShow : count) + barRoom / tableRowHeight
     // Shown only while its rows overflow the height it was given (a dialog may size a table past the row cap):
     // AsNeeded showed a bar for seconds after any move, rows that fit included (the owner, 2026-11-23).
-    scrollBarPolicy: contentHeight > height + 0.5 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+    scrollBarPolicy: contentHeight > height - barRoom + 0.5 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
     // The row-number column fits the widest number in the bold the current row's number takes, measured again when
     // the font changes (a web font arriving after the first layout).
     // From the row count alone: a measuring pass advances modelRevision while rows that read this are made.
@@ -389,8 +417,41 @@ EaComponents.ListView {
     // Shown all the time the columns are wider than the table, as the vertical one is while the rows are taller: at rest it
     // is the only sign of more columns to the right.
     ScrollBar.horizontal: EaElements.ScrollBar {
+        // Over its strip.
+        z: 1
         policy: table.scrollsSideways ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
         interactive: table.scrollBarInteractive
+    }
+    // The bar's own strip below the rows, as high as the bar under the pointer: the table is that much higher, so no row
+    // moves when it comes, and the last row scrolls clear of it.
+    readonly property real barRoom: scrollsSideways && count > 0 ? 12 : 0
+    bottomMargin: barRoom
+    Rectangle {
+        objectName: "table.barStrip"
+        parent: table
+        z: 0.5
+        visible: table.barRoom > 0
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: table.barRoom
+        color: EaStyle.Colors.themeBackground
+        // A row passing under the strip takes no press through it.
+        MouseArea {
+            anchors.fill: parent
+        }
+    }
+    Binding {
+        target: table.ScrollBar.vertical
+        property: "bottomPadding"
+        value: table.barRoom
+        when: table.barRoom > 0
+    }
+    Binding {
+        target: table.ScrollBar.vertical
+        property: "bottomInset"
+        value: table.barRoom
+        when: table.barRoom > 0
     }
     // A table of values the user does not edit (calculated, or read from a file): its rows take no hover tint and its
     // value cells (CellLabel, NumberLabel) the grey of a cell shown, not edited, so editable tables stand out.
@@ -746,7 +807,7 @@ EaComponents.ListView {
         if (moving || dragging || flicking)
             return;
         const top = originY;
-        const bottom = count <= maxRowCountShow ? top : Math.max(top, originY + contentHeight - height);
+        const bottom = count <= maxRowCountShow ? top : Math.max(top, originY + contentHeight + barRoom - height);
         if (contentY < top - 0.5 || contentY > bottom + 0.5)
             contentY = Math.min(Math.max(contentY, top), bottom);
     }
@@ -767,7 +828,13 @@ EaComponents.ListView {
     }
     // The header stays at the top of the view, over the rows scrolled under it. A scroll set while the view was laying
     // out could leave it where the previous scroll put it, with a slice of an earlier row above it.
-    onContentYChanged: Qt.callLater(keepHeaderOnTop)
+    onContentYChanged: {
+        Qt.callLater(keepHeaderOnTop);
+        if (narrowsFirst && count > numbersAtOnce) {
+            numbersScrolled = true;
+            numbersLater.restart();
+        }
+    }
     function keepHeaderOnTop() {
         if (headerItem && headerPositioning === ListView.OverlayHeader && Math.abs(headerItem.y - contentY) >= 0.5)
             headerItem.y = contentY;

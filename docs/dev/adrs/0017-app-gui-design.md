@@ -1557,8 +1557,8 @@ where two would be cut; a zero loses decimals, at last down to 0, and a percent 
 2026-12-10, now every table cell's). Where not even that has room beside the value's mark, the mark gives way and the
 number stays whole, in the mark's colour; hovering still says what ties the value (the owner, 2026-12-29,
 `NumberText.besideMark`). No cell draws a cut number: the columns of Atom sites and Atomic displacement never get
-narrower than their shortest form, and the table scrolls sideways instead, our decision under the owner's table rules
-([ADR-0103](0103-adaptive-layout-by-window-width.md), T5). A small number its uncertainty leaves only zeros of (-0.0000)
+narrower than their shortest form, and the table scrolls sideways instead (the owner, 2026-12-29,
+[ADR-0103](0103-adaptive-layout-by-window-width.md), T5). A small number its uncertainty leaves only zeros of (-0.0000)
 stays as written: any other digit would be one its rule did not give. A value
 with its uncertainty in brackets, as a table made from the dictionary shows a parameter, first loses the brackets. A cell
 that can be clicked into shows every digit and the uncertainty on a click, and its hover text is the help alone;

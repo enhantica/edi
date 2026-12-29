@@ -8585,9 +8585,11 @@ bool ApplicationInfo::tableRevealRow(int index) const {
         const auto before = panelUsageContextRead(f, "contentY"); panelUsageContextWrite(f, "contentY", viewArithmetic(f, before, viewArithmetic(f, header, top, 0), 0));
     } else {
         const auto end = panelUsageAdd(f, top, panelUsageRead(f, row, "height"));
-        if (assistantRelation(f, end, panelUsageContextRead(f, "height"), 1)) {
+        // The sideways bar's strip is no room for a row.
+        const auto bottom = viewArithmetic(f, panelUsageContextRead(f, "height"), panelUsageContextRead(f, "barRoom"), 0);
+        if (assistantRelation(f, end, bottom, 1)) {
             const auto before = panelUsageContextRead(f, "contentY"), actual = panelUsageAdd(f, top, panelUsageRead(f, row, "height"));
-            const auto delta = viewArithmetic(f, actual, panelUsageContextRead(f, "height"), 0); panelUsageContextWrite(f, "contentY", panelUsageAdd(f, before, delta));
+            const auto delta = viewArithmetic(f, actual, bottom, 0); panelUsageContextWrite(f, "contentY", panelUsageAdd(f, before, delta));
         }
     }
     panelUsageGlobalCall(f, "forceLayout", {});
