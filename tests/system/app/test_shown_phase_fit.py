@@ -18,10 +18,19 @@ pytestmark = pytest.mark.skipif(
 
 BEER = 'pd-neut-tof_ferrite-austenite-beer_joint'
 BANKS = ('expt_n2', 'expt_s2')
+BEER_SCALES = (
+    'experiments[expt_n2].linked_structures[ferrite].scale',
+    'experiments[expt_n2].linked_structures[austenite].scale',
+    'experiments[expt_s2].linked_structures[ferrite].scale',
+    'experiments[expt_s2].linked_structures[austenite].scale',
+)
+BEER_GROUP = 'profile.cell'
+BEER_GROUP_TITLE = 'Step 1: Scale, peak broadening σ₁²'
 CELL = 'structures[ferrite].cell.length_a'
 TERMINAL_BANK = 'heidi_55k'
 TERMINAL_SCALE = 'experiments[heidi_55k].linked_structures[cosio_55k].scale'
 TERMINAL_SITE = 'structures[cosio_55k].atom_sites[Co2].fract_x'
+TERMINAL_EDITS = (TERMINAL_SCALE, TERMINAL_SITE)
 SOLVERS = 'testAppObjects.solverCalls()'
 CHAT = 'testAppObjects.shownFitChat()'
 FIT = values.FIT
@@ -33,11 +42,7 @@ app_source = values.expected_app_source
 def joint_givens():
     return {
         'subset': [
-            *(
-                f'experiments[{bank}].linked_structures[{phase}].scale'
-                for bank in BANKS
-                for phase in ('ferrite', 'austenite')
-            ),
+            *BEER_SCALES,
             *(
                 f'experiments[{bank}].instrument_profile.broad_gauss_sigma_{term}'
                 for bank in BANKS
@@ -71,11 +76,7 @@ def phase_givens(*, held=False):
     return {
         'subset': [
             CELL,
-            *(
-                f'experiments[{bank}].linked_structures[{phase}].scale'
-                for bank in BANKS
-                for phase in ('ferrite', 'austenite')
-            ),
+            *BEER_SCALES,
         ]
     }
 
@@ -83,7 +84,8 @@ def phase_givens(*, held=False):
 def phase_watch(mode=''):
     script = values.WATCH.replace(
         'property var log }',
-        'property var log; property bool phase; property bool result; property bool published }',
+        'property var log; property var record; property bool phase; '
+        'property bool result; property bool published }',
     ).replace(
         "property bool interrupted }', fit);",
         "property bool interrupted }', window.contentItem);",
@@ -93,6 +95,7 @@ def phase_watch(mode=''):
         f'    const mode = {json.dumps(mode)};\n'
         f'    const terminalScale = {json.dumps(TERMINAL_SCALE)};\n'
         """
+    watch.record = () => snapshot('settled', {solverCount: testAppObjects.solverCalls().length});
     const arm = () => {
         if (pressed !== fit.objectName || watch.phase) return;
         const input = testAppObjects.pendingFit();
@@ -150,12 +153,17 @@ def reach_phase_boundary(actor, expression):
     shown.await_playback(actor, arrived)
 
 
+def settled_trace(actor):
+    native.qml(actor, f'({values.LOG.removesuffix(".log")}.record(), true)')
+    return values.read_trace(actor)
+
+
 def finish(actor, folder):
     outcome = shown.settle(actor)
     shown.await_playback(
         actor, lambda host: host.command('messages_probe')['ui']['state'] == 'idle'
     )
-    trace = values.read_trace(actor)
+    trace = settled_trace(actor)
     solvers = native.qml(actor, SOLVERS)
     chat = native.qml(actor, CHAT)
     (folder / 'phase-observations.json').write_text(
@@ -175,6 +183,80 @@ def delivered_fits(trace):
 
 def texts(chat):
     return [row for row in chat if row['type'] == 'fitSequenceStage']
+
+
+def table_steps(chat):
+    return [
+        line[2:-2].split(' | ')
+        for card in chat
+        if card['type'] == 'fitSequenceReport'
+        for line in card['report_tables'].splitlines()
+        if re.match(r'^\| Step \d+:', line)
+    ]
+
+
+def fit_heading(trace, start, stop, bank='joint'):
+    result = next((row for row in trace[start:stop] if row['kind'] == 'fit-result'), None)
+    assert result is not None, 'The actual Fit must publish its own status-bar caption'
+    return result['caption'].rsplit(' · ', 1)[0].removesuffix(f' · {bank}')
+
+
+def assert_opening_pair(trace, presses, chat):
+    scale, group = presses[:2]
+    fourth_boundary = presses[2]
+    assert (
+        trace[scale]['input']['stage'] == trace[group]['input']['stage'] == BEER_GROUP
+        and trace[scale]['input']['kind'] == 'scales'
+        and trace[group]['input']['kind'] == 'first'
+        and phase_press(trace) == scale + 1
+    ), 'The first two Beer clicks must be the authored scale Fit and its group Fit'
+    headings = [f'{BEER_GROUP_TITLE} · scales first', BEER_GROUP_TITLE]
+    assert [
+        fit_heading(trace, scale, group),
+        fit_heading(trace, group, fourth_boundary),
+    ] == headings, 'The two original Fit captions must share Step 1 with distinct headings'
+    actual = table_steps(chat)
+    assert [row[0] for row in actual[:2]] == headings, (
+        'The visible table must distinguish the authored opening scale and group Fits'
+    )
+
+
+def delivered_undo(trace, start, stop, expected):
+    delivered = [
+        i for i in range(start, stop) if trace[i]['kind'] == 'undo' and trace[i]['pointer']
+    ]
+    assert len(delivered) == 1, 'The observed Fit must have one delivered Undo of its own'
+    undo = trace[delivered[0]]
+    differences = values.changed(expected['values'], undo['values'])
+    assert not differences and undo['free'] == expected['free'], (
+        f'The delivered Undo must publish the exact Fit checkpoint. Changed values '
+        f'{sorted(differences)}, expected Free {expected["free"]}, observed Free {undo["free"]}'
+    )
+    return delivered[0]
+
+
+def assert_scale_transfer(trace, scale, group, solvers, attempts):
+    undo = delivered_undo(trace, scale + 1, group, trace[scale])
+    measured = solvers[attempts[0]]['result']
+    following = solvers[attempts[1]]
+    writes = values.transitions(trace[undo : group + 1])
+    for path in BEER_SCALES:
+        edits = [undo + i for i, changed in writes.items() if path in changed]
+        assert len(edits) == 1 and edits[0] < group, (
+            f'Between Undo and the group Fit there must be exactly one authored edit of {path}'
+        )
+        edit = edits[0]
+        prior_fields = next(row['fields'] for row in reversed(trace[undo:edit]) if 'fields' in row)
+        assert values.shown_editor_write(trace, edit, group, path, prior_fields), (
+            f'The selected {path} number must be delivered and displayed by its original editor'
+        )
+        number = measured[path]
+        assert (
+            trace[edit]['values'][path] == number
+            and trace[group]['values'][path] == number
+            and following['values'][path] == number
+            and following['provider'][path] == number
+        ), f'{path} must carry the measured phase result through the editor to the next solver'
 
 
 def assert_measured_fit_count(trace, solvers, chat, report):
@@ -457,6 +539,12 @@ def test_joint_phase_fit_has_one_click_text_and_report_row_per_solver_attempt(
         'The joint example must run the shown phase screen and report both original measured banks'
     )
     attempts = assert_measured_fit_count(trace, solvers, chat, report)
+    presses = [i for i, row in enumerate(trace) if row.get('control') == FIT]
+    assert len(presses) >= 3, (
+        'The canonical Beer sequence must include the opening pair and groups'
+    )
+    assert_opening_pair(trace, presses, chat)
+    assert_scale_transfer(trace, presses[0], presses[1], solvers, attempts)
     assert any(set(solvers[i]['datasets']) == set(BANKS) for i in attempts), (
         'The joint fixture must send both original measured banks to a real solver attempt'
     )
@@ -516,7 +604,8 @@ def test_finished_scale_fit_keeps_its_rows_when_stop_interrupts_scale_edits(tmp_
                 Math.abs(field.number - now[field.path]) <=
                     1e-10 * Math.max(1, Math.abs(field.number))));
             if (!shown) return null;
-            return {{written, later, solverCount: press.solverCount}};
+            return {{written, later, solverCount: press.solverCount,
+                     callsAtStop: testAppObjects.solverCalls().length}};
         }})())"""
         name = 'assistant.stopVisibleAction'
         try:
@@ -538,33 +627,68 @@ def test_finished_scale_fit_keeps_its_rows_when_stop_interrupts_scale_edits(tmp_
         shown.await_playback(
             actor, lambda host: host.command('messages_probe')['ui']['state'] == 'idle'
         )
-        trace = values.read_trace(actor)
+        shown.await_playback(
+            actor, lambda host: native.qml(host, '!testAppObjects.solverActive()')
+        )
+        trace = settled_trace(actor)
         outcome = shown.playback_reply(actor)
         chat = native.qml(actor, CHAT)
+        solvers = native.qml(actor, SOLVERS)
         (tmp_path / 'phase-stop-between-edits.json').write_text(
-            json.dumps({'trace': trace, 'receipt': receipt, 'chat': chat, 'outcome': outcome}),
+            json.dumps({
+                'trace': trace,
+                'receipt': receipt,
+                'chat': chat,
+                'outcome': outcome,
+                'solvers': solvers,
+            }),
             encoding='utf-8',
         )
     assert receipt['written'] and receipt['later'] and len(delivered_fits(trace)) == 1, (
         'The original Stop must land after a visible scale edit and before another edit or Fit'
     )
-    rows = [row for row in texts(chat) if 'scales first' in row.get('caption', '')]
-    table_rows = [
-        line
-        for card in chat
-        if card['type'] == 'fitSequenceReport'
-        for line in card['report_tables'].splitlines()
-        if line.startswith('| Step 1:') and 'scales first' in line
-    ]
-    assert len(rows) == len(table_rows) == 1, (
-        'A finished scale Fit keeps its single chat step and visible report row when the user '
-        f'stops between its post-Undo edits. Observed {len(rows)} steps and {len(table_rows)} rows'
+    assert_stopped_phase_fit(trace, solvers, chat, receipt)
+
+
+def assert_stopped_phase_fit(trace, solvers, chat, receipt):
+    phase = phase_press(trace)
+    assert phase is not None, 'The stopped request must contain the delivered phase Fit'
+    heading = fit_heading(trace, phase, len(trace))
+    assert trace[phase - 1]['solverCount'] == receipt['solverCount'], (
+        'The retained rows must refer to the solver of the delivered scale Fit'
+    )
+    measured = solvers[receipt['solverCount']]
+    assert measured['descent'] and measured['chi_square'] is not None, (
+        'The observed scale Fit must carry a measured trial chi-square'
+    )
+    captions = [row['caption'].partition(' · χ² ') for row in texts(chat)]
+    table = table_steps(chat)
+    chat_headings = [title for title, _, _ in captions]
+    report_headings = [row[0] for row in table]
+    assert chat_headings == report_headings == [heading], (
+        'The finished scale Fit keeps its observed caption in its own chat and visible report rows'
+    )
+    score = f'{measured["chi_square"]:.2f}'
+    rwp = f'{100 * measured["rwp"]:.2f}'
+    row = table[0]
+    assert (
+        re.findall(r'\d+\.\d+', captions[0][2].partition(' (')[0])[-1:] == [score]
+        and re.findall(r'\d+\.\d+', row[2])[-1:] == [score]
+        and re.findall(r'\d+\.\d+', row[3]) == [rwp]
+        and row[4] == str(measured['iterations'])
+    ), 'The chat and report must carry the measured χ², with Rwp and iterations in the report'
+    assert (
+        trace[-1]['kind'] == 'settled'
+        and trace[-1]['values'] == trace[0]['values']
+        and trace[-1]['free'] == trace[0]['free']
+    ), 'After Stop settles, every opening value and Free box must be restored'
+    assert len(solvers) == receipt['callsAtStop'] == trace[-1]['solverCount'], (
+        'No solver may start after the real Stop press, including a solver that is cancelled'
     )
 
 
 def test_returned_phase_refusal_never_shows_trial_values_or_agreement(tmp_path, app_source):
-    project = beer_project(tmp_path)
-    with shown.shown_fit(tmp_path, project, None) as actor:
+    with shown.shown_fit(tmp_path, beer_project(tmp_path), None) as actor:
         prepare(actor, app_source, phase_givens(), banks=BANKS, mode='returned-refusal')
         trace, solvers, chat, report = finish(actor, tmp_path)
     marked = phase_press(trace)
@@ -603,25 +727,65 @@ def test_returned_phase_refusal_never_shows_trial_values_or_agreement(tmp_path, 
         for row in trace[marked:boundary]
         if row['values'][path] != press['values'][path]
     }
+    assert_refusal_row(trace, marked, boundary, chat, fit, ordinal)
+    assert ordinal + 1 < len(attempts), 'The refused phase Fit must be followed by a real solver'
+    next_press = next(i for i in range(boundary + 1, len(trace)) if trace[i].get('control') == FIT)
+    assert_refused_scale_checkpoint(
+        trace, press, marked, next_press, solvers[attempts[ordinal + 1]], moved
+    )
     assert (
         not published
         and fit.get('chi_square') is None
         and fit.get('rwp') is None
         and 'χ²' not in caption
+        and not any(re.search(r'\d', cell) for cell in table_steps(chat)[ordinal][2:4])
     ), (
         'A refused returned status must show neither its trial values nor its agreement. '
         f'Changed fields {sorted(published)}, report row {fit}, chat {caption}'
     )
 
 
+def assert_refused_scale_checkpoint(trace, press, start, next_press, solver, scales):
+    undo = delivered_undo(trace, start, next_press, press)
+    assert all(
+        row['values'].get(path) == press['values'][path]
+        for row in trace[undo : next_press + 1]
+        for path in scales
+    ), 'The live project must not take any refused scale after Undo or at the next Fit'
+    assert all(
+        solver['values'].get(path) == press['values'][path]
+        and solver['provider'].get(path) == press['values'][path]
+        for path in scales
+    ), 'The next actual solver must start with the pre-refusal scales'
+
+
+def assert_refusal_row(trace, start, stop, chat, fit, ordinal, bank='joint'):
+    title = fit_heading(trace, start, stop, bank=bank)
+    cards = texts(chat)
+    rows = table_steps(chat)
+    assert ordinal < len(cards) and ordinal < len(rows), (
+        'The delivered refused Fit must have its own chat and visible report entries'
+    )
+    caption = cards[ordinal]['caption']
+    row = rows[ordinal]
+    assert (
+        fit['kind'] == 'scales'
+        and fit['stage'] == trace[start - 1]['input']['stage']
+        and fit['reason'].startswith('engine_refusal')
+        and caption.partition(' (')[0].partition(' · χ² ')[0] == title
+        and 'the fit could not run' in caption
+        and row[0] == title
+        and 'the fit could not run' in row[-1]
+    ), f'The refusal must be attached to its own scale Fit: {title}'
+
+
 def test_terminal_scale_refusal_undo_restores_the_actual_click(tmp_path, app_source):
     project = values.unchecked_project(tmp_path, 'sc-neut-cwl_cosio-heidi')
-    terms = [TERMINAL_SCALE, TERMINAL_SITE]
     with shown.shown_fit(tmp_path, project, None) as actor:
-        prepare(actor, app_source, {'subset': terms}, mode='terminal-refusal')
+        prepare(actor, app_source, {'subset': TERMINAL_EDITS}, mode='terminal-refusal')
         trace, solvers, chat, report = finish(actor, tmp_path)
         actor.until(lambda row: not row['ui']['project']['calculating'])
-        restored = native.qml(actor, 'testAppObjects.fitValues()')
+        trace = settled_trace(actor)
     marked = phase_press(trace)
     assert marked is not None and trace[marked]['armed'], (
         f'Reach the independent second-attempt scale Fit on {TERMINAL_BANK}'
@@ -636,21 +800,63 @@ def test_terminal_scale_refusal_undo_restores_the_actual_click(tmp_path, app_sou
     assert len([row for row in trace[marked:] if row['kind'] == 'fit' and row['pointer']]) == 1, (
         'The refusal must be the last Fit so its Undo has no following Fit target'
     )
-    keeps = [
-        row['values'] for row in trace[:marked] if row.get('caption', '').endswith(' · accepted')
+    presses = [i for i, row in enumerate(trace[:marked]) if row.get('control') == FIT]
+    assert len(presses) == 3 and presses[-1] == marked - 1, (
+        'The third HEiDi Fit must be the refused scale Fit after the first group result'
+    )
+    kept_fit, refused_fit = presses[1:]
+    kept_caption = [
+        row['caption'] for row in trace[kept_fit:refused_fit] if row['kind'] == 'fit-result'
     ]
-    assert keeps and any(keeps[-1][path] != press['values'][path] for path in terms), (
-        'The earlier shown accepted fit and the terminal Fit click must have different values'
+    kept = values.fit_publication(trace, solvers, kept_fit, refused_fit)
+    assert (
+        kept is not None and len(kept_caption) == 1 and kept_caption[0].endswith(' · accepted')
+    ), 'The second HEiDi Fit must publish the measured kept result on screen'
+    assert_refusal_row(
+        trace,
+        marked,
+        len(trace),
+        chat,
+        report['fits'][-1],
+        len(report['fits']) - 1,
+        bank=TERMINAL_BANK,
     )
-    assert report['fits'][-1]['reason'].startswith('engine_refusal') and texts(chat), (
-        'The report must include the final engine refusal of the independent scales'
+    assert_terminal_undo(trace, marked, press, kept)
+
+
+def assert_terminal_undo(trace, marked, press, kept):
+    undo = delivered_undo(trace, marked, len(trace), press)
+    restored = trace[undo:]
+    free = [set(row['free']) for row in restored if 'free' in row]
+    clicks = [row for row in restored if row['kind'] == 'free-click']
+    assert (
+        len(clicks) == 1
+        and clicks[0]['path'] == TERMINAL_SITE
+        and re.fullmatch(r'parameters\.free\.\d+', clicks[0]['control'])
+        and clicks[0]['before'] is False
+        and clicks[0]['after'] is True
+        and [after for before, after in pairwise(free) if after != before]
+        == [set(press['free']) | {TERMINAL_SITE}]
+    ), 'After Undo, only the delivered Co2 x Free click may restore its selection'
+    remaining = set(TERMINAL_EDITS)
+    assert values.changed(press['values'], kept) == remaining, (
+        'Only the authored scale and site may differ between the kept result and terminal click'
     )
-    undos = [row for row in trace[marked:] if row['kind'] == 'undo' and row['pointer']]
-    changes = {
-        path: (before, restored.get(path))
-        for path, before in press['values'].items()
-        if restored.get(path) != before
-    }
-    assert len(undos) == 1 and restored == press['values'], (
-        f'The final real Undo must restore the whole refused Fit click. Changed values {changes}'
+    before = []
+    for relative, paths in values.transitions(restored).items():
+        edit = undo + relative
+        row = trace[edit]
+        for path in sorted(paths):
+            assert path in remaining and row['values'].get(path) == kept[path], (
+                f'Only authored values may change to the kept result after the terminal Undo. '
+                f'Unexpected write to {path}: {row["values"].get(path)}'
+            )
+            assert values.shown_editor_write(trace, edit, len(trace), path, before), (
+                f'The kept {path} number must be set and shown in its original open editor'
+            )
+            remaining.remove(path)
+        before = row.get('fields', before)
+    assert not remaining and trace[-1]['kind'] == 'settled' and trace[-1]['values'] == kept, (
+        f'The terminal refusal must settle to the exact kept result after its shown edits. '
+        f'Missing edits {sorted(remaining)}'
     )

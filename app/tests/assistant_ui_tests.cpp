@@ -8151,6 +8151,15 @@ private slots:
                          qPrintable(barTexts.at(i) + " / " + steps.at(i) + " / " + tableRows.at(i)));
             for (const auto i : sharedFirstSteps)
                 QVERIFY2(steps.at(i) != steps.at(i - 1), "The scale Fit and its group need distinct Step 1 texts");
+            if (fixture == "two datasets") {
+                QVERIFY2(sharedFirstSteps == QList<qsizetype>{1} && fitGroups.value(0) == "profile.cell" &&
+                         fitGroups.value(1) == "profile.cell",
+                         "The authored opening scale Fit and its profile group must both be Step 1");
+                const auto groupTitle = QStringLiteral("Step 1: Scale, peak broadening σ₁²");
+                QVERIFY2(tableRows.value(0) == groupTitle + QStringLiteral(" · scales first") &&
+                         tableRows.value(1) == groupTitle,
+                         "The visible fit table must distinguish the opening scale Fit from its group");
+            }
         }
         QVERIFY2(unnamed.isEmpty(), qPrintable("Fits the status bar numbers or names incorrectly: " + unnamed.join(", ")));
     }
