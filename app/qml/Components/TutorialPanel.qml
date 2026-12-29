@@ -3019,7 +3019,11 @@ Popup {
                 rect: element,
                 frame: null
             };
-        if (!panel.framedBox && (visual instanceof T.AbstractButton || visual instanceof T.ComboBox || visual instanceof TextInput || visual instanceof Text)) {
+        // A control with a tick or a circle beside its text is framed whole, and so is a row as wide as its menu: the card's
+        // arrow reaches it from outside the menu, over no other row.
+        const popup = panel.popupOf(visual);
+        const whole = (visual as T.AbstractButton)?.indicator?.visible || popup && element.width >= ItemLocator.visibleRect(popup).width - 2;
+        if (!panel.framedBox && !whole && (visual instanceof T.AbstractButton || visual instanceof T.ComboBox || visual instanceof TextInput || visual instanceof Text)) {
             const span = panel.drawnSpan(visual, null);
             const left = span ? Math.max(element.x, span.left) : 0, right = span ? Math.min(element.x + element.width, span.right) : 0;
             if (right > left)
