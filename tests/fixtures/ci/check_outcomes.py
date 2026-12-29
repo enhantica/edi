@@ -795,20 +795,21 @@ def test_a_crash_costs_only_the_function_it_came_in(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize(
     ('platform', 'limits'),
-    [('Linux', [15, 15, 6, 10, 10, 2]), ('macOS', [45, 45, 6, 45, 10, 2])],
+    [('Linux', [15, 15, 6, 10, 10, 10, 2]), ('macOS', [45, 45, 6, 45, 45, 10, 2])],
 )
 def test_a_named_setup_has_its_own_limit_and_the_others_keep_theirs(monkeypatch, platform, limits):
     long = 'tests/integration/app/test_e04_t1_runtime_escapes.py'
     projects = 'tests/integration/app/test_e04_t1_projects.py'
     chart = 'tests/integration/app/test_shared_pattern_chart.py'
     scan = 'tests/system/py/test_scan_app_execution.py'
+    accidents = 'tests/system/py/test_scan_accident_paths.py'
     other = 'tests/integration/app/test_other.py'
     monkeypatch.delenv('EDI_SETUP_MINUTES', raising=False)
     monkeypatch.setenv('EDI_OUTCOME_PLATFORM', platform)
     monkeypatch.setattr(outcomes, 'SHORT_SETUP', {chart, 'listed.py'})
     found = [
         outcomes.setup_minutes(f'{path}::test_a')
-        for path in (long, projects, chart, scan, other, 'listed.py')
+        for path in (long, projects, chart, scan, accidents, other, 'listed.py')
     ]
     assert found == limits, 'Only the named set-ups may differ from the common limits'
     assert all(

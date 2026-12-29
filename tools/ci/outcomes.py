@@ -66,9 +66,10 @@ LONG_SETUP = {
 LONG_SETUP_MACOS = {
     'tests/integration/app/test_e04_t1_projects.py': 45,
     'tests/integration/app/test_e04_t1_runtime_escapes.py': 45,
-    # The private scan host compiles 1619 steps in the Mac system part. The Linux
-    # link and bindings alone took 22m20s in job 161733154431.
+    # Either scan file may be the first consumer of the same session-scoped build.
+    # The Mac build has 1619 steps. The Linux link alone took 22m20s in job 161733154431.
     'tests/system/py/test_scan_app_execution.py': 45,
+    'tests/system/py/test_scan_accident_paths.py': 45,
 }
 CHECKS = Path(__file__).with_name('browser-checks.json')
 DURATIONS = Path(__file__).with_name('app-durations.json')
