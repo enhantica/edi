@@ -39,8 +39,6 @@ Item {
     readonly property bool imageCropsToolbar: true
 
     objectName: "singleCrystal.chart"
-    // A tutorial step on it is about the whole view (MainView.standsForAll).
-    readonly property bool standsForView: true
 
     property ExperimentViewModel experiment: null
     property list<ExperimentViewModel> stackedExperiments: []
@@ -552,6 +550,8 @@ Item {
             id: layer
 
             objectName: "singleCrystal.points"
+            // A tutorial step on it is about the whole view (TutorialPanel.standsForAll).
+            readonly property bool standsForView: true
             visible: !chart.stacked && !(chart.experiment && chart.hiddenRows.includes(chart.experiment.name))
             anchors.fill: parent
             color: AppColors.experiment(0, chart.colors.isDarkPalette)

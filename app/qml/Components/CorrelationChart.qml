@@ -358,7 +358,7 @@ Item {
             id: grid
 
             objectName: "correlations.grid"
-            // A tutorial step on it is about the whole view (MainView.standsForAll).
+            // A tutorial step on it is about the whole view (TutorialPanel.standsForAll).
             readonly property bool standsForView: true
             x: Math.round(area.rowLabelWidth + (area.gridWidth - area.side) / 2)
             y: Math.round((area.height - area.side - (chart.namesShown ? area.columnLabelHeight : 0)) / 2)

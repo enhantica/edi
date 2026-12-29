@@ -3022,6 +3022,11 @@ Popup {
         }
         return null;
     }
+    // Whether `item` stands for its view as a whole: it says so (`standsForView`) and is in no other such view, as a figure
+    // of the report is.
+    function standsForAll(item) {
+        return item.standsForView === true && !panel.ancestors(item).some(ancestor => ancestor !== item && ancestor.standsForView === true);
+    }
     // The part of `element`, a part of a view in `main`, whose frame crosses none of the buttons at the bottom left: it ends
     // above them, or, where that takes more than a third of it, starts at their right.
     function clearOfButtons(main, item, element) {
@@ -3048,8 +3053,10 @@ Popup {
     // keeps its distance from.
     function targetGeometry(item) {
         // A view as a whole fills its area, with the tabs, the sidebar and the status bar at its edges: they hold the frame.
+        // The Text tab and the report have no main view around them and are their area themselves.
         const main = panel.mainViewOf(item);
-        const area = main ? ItemLocator.visibleRect(main.pane) : null;
+        const standsForAll = panel.standsForAll(item);
+        const area = main ? ItemLocator.visibleRect(main.pane) : standsForAll ? ItemLocator.visibleRect(panel.visualTarget(item)) : null;
         const edges = area ? {
             x: area.x,
             y: area.y,
@@ -3057,7 +3064,7 @@ Popup {
             height: area.height,
             cornerRadius: 0
         } : null;
-        if (main?.standsForAll(item)) {
+        if (standsForAll) {
             const element = area;
             const frame = panel.frameAround(element, true, 0, edges);
             return {
@@ -3093,7 +3100,7 @@ Popup {
                 element = Qt.rect(left, element.y, right - left, element.height);
         }
         // A part of a view is held by the view's area too.
-        const inView = area !== null && menu === null && element.y >= area.y - 1 && element.y < area.y + area.height;
+        const inView = main !== null && menu === null && element.y >= area.y - 1 && element.y < area.y + area.height;
         if (inView)
             element = panel.clearOfButtons(main, item, element);
         const frame = panel.frameAround(element, panel.framedBox, box instanceof Rectangle ? box.radius : 0, inView ? edges : {

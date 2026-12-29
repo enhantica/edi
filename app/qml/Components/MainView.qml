@@ -490,11 +490,6 @@ EaComponents.MainContent {
         anchors.fill: parent
         anchors.topMargin: view.children.length > 1 ? view.children[1].y - blockSelector.reservedHeight : 0
     }
-    // That area for the item that stands for its whole view (`standsForView`: a view's plot, never one of its panels, tools
-    // or cells), else null.
-    function standsForAll(item: Item): bool {
-        return item?.standsForView === true;
-    }
     readonly property Item pane: viewPane
     // The buttons at the bottom left, over the views: the frame around a part of a view keeps clear of them.
     readonly property list<Item> cornerButtons: [saveImage, saveData]
