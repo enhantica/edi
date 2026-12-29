@@ -2930,15 +2930,106 @@ Popup {
         return name;
     }
 
-    function targetGeometry(item) {
-        const visual = panel.visualTarget(item);
-        const frame = visual instanceof Rectangle ? visual : panel.boxOf(visual);
-        let rect = ItemLocator.visibleRect(visual);
-        if (item.objectName !== panel.current.target && item.collapsible !== undefined)
-            rect = Qt.rect(rect.x, rect.y, rect.width, Math.min(rect.height, EaStyle.Sizes.fontPixelSize * 2.5));
+    // Whether a rectangle draws a box of its own, rather than only holding a text or an icon.
+    function hasBox(frame) {
+        return frame instanceof Rectangle && (frame.color.a > 0 || frame.border.width > 0 && frame.border.color.a > 0);
+    }
+
+    // The part of a control without a box that its texts and icons take across: a table cell is wider than its number.
+    function drawnSpan(item, span) {
+        if (!item.visible || item.opacity === 0)
+            return span;
+        if ((item instanceof Text || item instanceof TextInput) && item.text !== "" && item.contentWidth > 0) {
+            const free = item.width - item.leftPadding - item.rightPadding - item.contentWidth;
+            const alignment = item.effectiveHorizontalAlignment;
+            const start = item.leftPadding + (free <= 0 || alignment === Text.AlignLeft || alignment === Text.AlignJustify ? 0 : alignment === Text.AlignRight ? free : free / 2);
+            const left = item.mapToItem(Overlay.overlay, start, 0).x;
+            const right = item.mapToItem(Overlay.overlay, start + item.contentWidth, 0).x;
+            span = span ? {
+                left: Math.min(span.left, left),
+                right: Math.max(span.right, right)
+            } : {
+                left,
+                right
+            };
+        }
+        for (const child of item.children)
+            span = panel.drawnSpan(child, span);
+        return span;
+    }
+
+    // The frame around what a step shows, the same rule for every element (edi ADR-0120): completely outside it, close to
+    // an element with a box of its own, with more room around one that is only text or icons, its corners concentric with
+    // the element's.
+    readonly property int frameLine: 2
+    readonly property int boxClearance: 1
+    readonly property int textClearance: 4
+    readonly property int textFrameRadius: 5
+    function frameAround(element, boxed, radius) {
+        const out = panel.frameLine + (boxed ? panel.boxClearance : panel.textClearance);
+        const left = Math.floor(element.x) - out, top = Math.floor(element.y) - out;
+        const right = Math.ceil(element.x + element.width) + out, bottom = Math.ceil(element.y + element.height) + out;
+        return panel.heldInWindow(left, top, right, bottom, boxed ? radius + out : panel.textFrameRadius);
+    }
+    // At the window's border a side without room stops there and is drawn whole, over the element's outermost pixels; the
+    // other sides stay outside. In a rounded corner of the window the frame takes that rounding.
+    function heldInWindow(left, top, right, bottom, radius) {
+        const width = Overlay.overlay.width, height = Overlay.overlay.height;
+        const atLeft = left <= 0, atTop = top <= 0, atRight = right >= width, atBottom = bottom >= height;
+        const rect = Qt.rect(Math.max(0, left), Math.max(0, top), 0, 0);
+        rect.width = Math.min(width, right) - rect.x;
+        rect.height = Math.min(height, bottom) - rect.y;
+        const own = Math.min(radius, rect.width / 2, rect.height / 2);
+        const corner = held => held && panel.windowCornerRadius > 0 ? panel.windowCornerRadius : own;
         return {
             rect,
-            radius: frame instanceof Rectangle ? frame.radius : 0
+            atLeft,
+            atTop,
+            atRight,
+            atBottom,
+            topLeft: corner(atLeft && atTop),
+            topRight: corner(atRight && atTop),
+            bottomLeft: corner(atLeft && atBottom),
+            bottomRight: corner(atRight && atBottom)
+        };
+    }
+    // How round the system draws the corners of a window that does not fill the screen.
+    property real windowCornerRadius: Overlay.overlay?.Window.window?.visibility !== Window.Windowed ? 0 : Qt.platform.os === "osx" ? 10 : Qt.platform.os === "windows" ? 8 : 0
+
+    // The element last framed and whether it has a box, settled once: a button that is only text gets a tint under the
+    // pointer, and its frame must not move for that.
+    property Item framedItem: null
+    property bool framedBox: false
+
+    // `element`: the visible part of what the step shows; `rect`: the frame around it, which the arrow touches and the card
+    // keeps its distance from.
+    function targetGeometry(item) {
+        const visual = panel.visualTarget(item);
+        const box = visual instanceof Rectangle ? visual : panel.boxOf(visual);
+        if (panel.framedItem !== visual) {
+            panel.framedItem = visual;
+            panel.framedBox = panel.hasBox(box);
+        }
+        let element = ItemLocator.visibleRect(visual);
+        if (item.objectName !== panel.current.target && item.collapsible !== undefined)
+            element = Qt.rect(element.x, element.y, element.width, Math.min(element.height, EaStyle.Sizes.fontPixelSize * 2.5));
+        if (element.width <= 0 || element.height <= 0)
+            return {
+                element,
+                rect: element,
+                frame: null
+            };
+        if (!panel.framedBox && (visual instanceof T.AbstractButton || visual instanceof T.ComboBox || visual instanceof TextInput || visual instanceof Text)) {
+            const span = panel.drawnSpan(visual, null);
+            const left = span ? Math.max(element.x, span.left) : 0, right = span ? Math.min(element.x + element.width, span.right) : 0;
+            if (right > left)
+                element = Qt.rect(left, element.y, right - left, element.height);
+        }
+        const frame = panel.frameAround(element, panel.framedBox, box instanceof Rectangle ? box.radius : 0);
+        return {
+            element,
+            rect: frame.rect,
+            frame
         };
     }
 
@@ -3449,11 +3540,16 @@ Popup {
         }
         const geometry = panel.targetGeometry(panel.placedTarget);
         const r = geometry.rect;
+        const e = geometry.element, f = geometry.frame;
         const o = ItemLocator.sceneRect(panel.outlineBox);
         const past = (value, wanted) => Math.abs(value - wanted) > 0.75;
         const problems = covered;
-        if (past(o.x, r.x + 2) || past(o.y, r.y + 2) || past(o.width, r.width - 4) || past(o.height, r.height - 4) || past(panel.outlineBox.radius, Math.min(geometry.radius, o.width / 2, o.height / 2)))
+        const box = panel.outlineBox;
+        if (!f || past(o.x, r.x) || past(o.y, r.y) || past(o.width, r.width) || past(o.height, r.height) || past(box.topLeftRadius, f.topLeft) || past(box.topRightRadius, f.topRight) || past(box.bottomLeftRadius, f.bottomLeft) || past(box.bottomRightRadius, f.bottomRight))
             problems.push(`the outline does not match ${panel.current.target}`);
+        const line = box.border.width;
+        if (f && (!f.atLeft && o.x + line > e.x || !f.atTop && o.y + line > e.y || !f.atRight && o.x + o.width - line < e.x + e.width || !f.atBottom && o.y + o.height - line < e.y + e.height))
+            problems.push(`the outline lies over ${panel.current.target}`);
         for (const content of panel.placedTarget.tutorialContents ?? [panel.placedTarget.tutorialContent]) {
             if (!content)
                 continue;
@@ -3510,9 +3606,10 @@ Popup {
 
         const geometry = item ? panel.targetGeometry(item) : {
             rect: Qt.rect(width / 2, height / 2, 0, 0),
-            radius: 0
+            element: Qt.rect(width / 2, height / 2, 0, 0),
+            frame: null
         };
-        const r = geometry.rect;
+        const r = geometry.rect, e = geometry.element;
         panel.placedTargetRect = r;
         const popup = item ? panel.popupOf(item) : null;
         const dialogRect = popup ? ItemLocator.visibleRect(popup) : null;
@@ -3529,7 +3626,7 @@ Popup {
         // Charts live in a view beside the workflow content item. Use the view that actually draws on screen.
         const main = view?.shown && view.pageKey === activePage ? view : ItemLocator.find(window, `workflow.${activePage}.mainContent`);
         const sidebarRect = sidebar ? ItemLocator.visibleRect(sidebar) : Qt.rect(0, 0, 0, 0);
-        const withinSidebar = r.x >= sidebarRect.x - 1 && r.x + r.width <= sidebarRect.x + sidebarRect.width + 1 && r.y >= sidebarRect.y - 1 && r.y + r.height <= sidebarRect.y + sidebarRect.height + 1;
+        const withinSidebar = e.x >= sidebarRect.x - 1 && e.x + e.width <= sidebarRect.x + sidebarRect.width + 1 && e.y >= sidebarRect.y - 1 && e.y + e.height <= sidebarRect.y + sidebarRect.height + 1;
         const inSidebar = item && sidebarRect.width > 0 && (panel.isWithin(item, sidebar) || withinSidebar);
         let sides = [];
         if (item) {
@@ -3622,24 +3719,28 @@ Popup {
         panel.anchored = !item || Boolean(position);
         panel.placedWidth = cardWidth;
         panel.placedOrigin = position ? Qt.point(position.x, position.y) : Qt.point(Math.max(0, (width - cardWidth) / 2), Math.max(0, (height - panel.heightAtWidth(cardWidth)) / 2));
-        panel.side = position?.covered === 0 && item && r.width > 4 && r.height > 4 && !panel.cardMoved ? position.side : "";
+        panel.side = position?.covered === 0 && item && e.width > 4 && e.height > 4 && !panel.cardMoved ? position.side : "";
         if (panel.side !== "") {
             panel.arrowAnchor = position.anchor;
             panel.arrowOffset = position.offset;
         }
-        if (!item || r.width <= 4 || r.height <= 4)
+        if (!item || e.width <= 4 || e.height <= 4)
             return;
         const parent = popup ?? Overlay.overlay;
         if (panel.outlineBox === null)
             panel.outlineBox = outlineComponent.createObject(parent);
         else if (panel.outlineBox.parent !== parent)
             panel.outlineBox.parent = parent;
-        const start = Overlay.overlay.mapToItem(parent, r.x + 2, r.y + 2);
+        const start = Overlay.overlay.mapToItem(parent, r.x, r.y);
+        const frame = geometry.frame;
         panel.outlineBox.x = start.x;
         panel.outlineBox.y = start.y;
-        panel.outlineBox.width = r.width - 4;
-        panel.outlineBox.height = r.height - 4;
-        panel.outlineBox.radius = Math.min(geometry.radius, (r.width - 4) / 2, (r.height - 4) / 2);
+        panel.outlineBox.width = r.width;
+        panel.outlineBox.height = r.height;
+        panel.outlineBox.topLeftRadius = frame.topLeft;
+        panel.outlineBox.topRightRadius = frame.topRight;
+        panel.outlineBox.bottomLeftRadius = frame.bottomLeft;
+        panel.outlineBox.bottomRightRadius = frame.bottomRight;
         panel.outlineBox.visible = true;
     }
 
@@ -4284,7 +4385,7 @@ Popup {
             visible: false
             z: 1000
             color: "transparent"
-            border.width: 2
+            border.width: panel.frameLine
             border.color: AppColors.calloutBorder
 
             function pulse() {
