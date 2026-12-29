@@ -66,8 +66,8 @@ class LivePreview {
     // `apply` for an Undo that puts an earlier state back: its calculation leaves a background estimate that was due then
     // due, so the state comes back as it was. The next edit's calculation runs it.
     void restore(const Edit& edit, bool* applied, Edit::AppliedResult* result);
-    // `apply` for an edit that more are about to follow, as when the assistant types several values: a request as every
-    // other, whose calculation is not started. The next request that is not held starts one for them all, or resume().
+    // `apply` for an edit of a shown fit, judged by its next fit: a request as every other, whose calculation is not
+    // started. The next request that is not held starts one for them all, or resume().
     void apply_held(const Edit& edit, bool* applied, Edit::AppliedResult* result);
     // Starts the calculation a held edit is still owed, if any.
     void resume();

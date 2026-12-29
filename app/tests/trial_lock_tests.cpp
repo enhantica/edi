@@ -5452,12 +5452,14 @@ private slots:
         const auto& peak = project.assistantProject()->experiments[0]->peak;
         return {peak.broad_gauss_u->value.get(), peak.broad_gauss_v->value.get(), peak.broad_gauss_w->value.get()};
     }
-    // A shown Auto fit types the values its next fit starts from, here the three width terms at zero, with which no pattern
-    // can be calculated. That fit decides about them: none goes back before it, however soon a calculation could end. A
-    // change the user makes meanwhile is judged at once, and the whole fit is one Undo.
+    // A shown Auto fit types the values its next fit starts from, here width terms with which no pattern can be calculated.
+    // That fit decides about them: none goes back before it, however soon a calculation could end. What the fit leaves at
+    // its end is calculated and judged as any other change, and so is a change the user made meanwhile, once the fit's
+    // values have gone back.
     void valuesOfAShownFitWaitForItsNextStep_data() {
         QTest::addColumn<QString>("then");
-        for (const char* then : {"kept", "taken back", "the user's change"}) QTest::newRow(then) << then;
+        for (const char* then : {"kept", "taken back", "left behind", "the user's change", "the user's wrong change"})
+            QTest::newRow(then) << then;
     }
     void valuesOfAShownFitWaitForItsNextStep() {
         QFETCH(QString, then);
@@ -5465,10 +5467,14 @@ private slots:
         const auto decided = [&] { return !project.calculating() && !project.editUndecided() && project.readyForEdit(); };
         QTRY_VERIFY_WITH_TIMEOUT(decided(), 60000);
         const auto before = widths(project);
-        QStringList told;
-        connect(&project, &ProjectViewModel::assistantChangeTakenBack, this, [&](const QString&, const QString& reason) { told << reason; });
-        project.fit()->starting_.before = std::make_shared<edi::Project>(*project.assistantProject());
-        project.openShownFit({});
+        setWidth(project, 'w', 0.3, false);
+        QTRY_VERIFY_WITH_TIMEOUT(decided(), 30000);
+        project.undo();
+        QTRY_VERIFY_WITH_TIMEOUT(decided(), 30000);
+        QCOMPARE(widths(project), before);
+        QVERIFY(project.canRedo() && !project.canUndo());
+        const auto cell = [&] { return project.assistantProject()->structures[0]->cell.length_a.value.get(); };
+        const double side = cell();
         std::array<double, 3> now = before;
         const auto type = [&](char term, double value) {
             setWidth(project, term, value);
@@ -5476,82 +5482,57 @@ private slots:
             workerDone(project);
             QCOMPARE(widths(project), now);
         };
-        type('v', 0);
-        if (QTest::currentTestFailed()) return;
-        type('u', 0);
-        if (QTest::currentTestFailed()) return;
-        if (then == "the user's change") {
-            setWidth(project, 'w', -5, false);
-            QCOMPARE(widths(project)[2], -5.0);
-            QTRY_VERIFY_WITH_TIMEOUT(decided(), 30000);
-            QCOMPARE(widths(project), now);
-            project.endShownFit(false);
+        QStringList told;
+        connect(&project, &ProjectViewModel::assistantChangeTakenBack, this, [&](const QString&, const QString& reason) { told << reason; });
+        bool ended = false;
+        project.fit()->starting_.before = std::make_shared<edi::Project>(*project.assistantProject());
+        project.openShownFit([&] {
+            // The user takes over: the fit ends once that edit is through, here after all the worker had to do.
+            QMetaObject::invokeMethod(&project, [&] {
+                workerDone(project);
+                setWidth(project, 'v', before[1]);
+                project.endShownFit(true);
+                ended = true;
+            }, Qt::QueuedConnection);
+        });
+        if (then.startsWith("the user's")) {
+            const bool wrong = then.contains("wrong");
+            type('v', -0.9);
+            if (QTest::currentTestFailed()) return;
+            if (wrong) setWidth(project, 'w', -5, false);
+            else project.parameterNamed("lbco.cell.length_a")->setValue(3.9);
+            QCOMPARE(project.lastError(), QString());
+            QTRY_VERIFY_WITH_TIMEOUT(ended && decided(), 30000);
+            QCOMPARE(widths(project), before);
+            QCOMPARE(cell(), wrong ? side : 3.9);
+            QVERIFY2(told.isEmpty(), qPrintable(told.join('\n')));
+            QVERIFY(project.assistantProject()->experiments[0]->computed_current());
+            QCOMPARE(project.canUndo(), !wrong);
+            if (!wrong) project.undo();
+            QCOMPARE(cell(), side);
             return;
         }
-        type('w', 0);
-        if (QTest::currentTestFailed()) return;
-        const bool kept = then == "kept";
-        type('w', kept ? 0.2 : before[2]);
-        if (QTest::currentTestFailed()) return;
-        if (!kept) {
-            type('u', before[0]);
-            type('v', before[1]);
+        for (const char term : {'v', 'u', 'w'}) {
+            type(term, 0);
             if (QTest::currentTestFailed()) return;
         }
-        project.endShownFit(!kept);
+        if (then == "kept") type('w', 0.2);
+        if (then == "taken back")
+            for (const char term : {'w', 'u', 'v'}) type(term, before[static_cast<std::size_t>(term - 'u')]);
+        if (QTest::currentTestFailed()) return;
+        project.endShownFit(then == "taken back");
         QTRY_VERIFY_WITH_TIMEOUT(decided(), 30000);
-        QCOMPARE(widths(project), now);
-        QVERIFY2(told.isEmpty(), qPrintable(told.join('\n')));
         QVERIFY(project.assistantProject()->experiments[0]->computed_current());
-        QCOMPARE(project.canUndo(), kept);
-        if (kept) project.undo();
+        if (then == "left behind") QVERIFY2(told.size() == 1 && told.front().contains("Caglioti"), qPrintable(told.join('\n')));
+        else QVERIFY2(told.isEmpty(), qPrintable(told.join('\n')));
+        if (then == "kept") {
+            QCOMPARE(widths(project), now);
+            QVERIFY(project.canUndo() && !project.canRedo());
+            project.undo();
+            QTRY_VERIFY_WITH_TIMEOUT(decided(), 30000);
+        } else QVERIFY(project.canRedo());
         QCOMPARE(widths(project), before);
         QVERIFY(!project.canUndo());
-    }
-    // Outside a fit, values the assistant sets one after another in view have one calculation, asked for by the last of them
-    // or by the end of their step before that. It is judged as any other.
-    void valuesSetTogetherAreCalculatedOnce_data() {
-        QTest::addColumn<double>("last");
-        QTest::addColumn<bool>("stays");
-        QTest::newRow("calculable") << 0.2 << true;
-        QTest::newRow("not calculable") << 0.05 << false;
-        QTest::newRow("ended before the last") << 0.0 << false;
-    }
-    void valuesSetTogetherAreCalculatedOnce() {
-        QFETCH(double, last);
-        QFETCH(bool, stays);
-        edi::Project start = lbcoProject(std::nullopt);
-        start.experiments[0]->peak.broad_gauss_u->value = 0.08;
-        start.experiments[0]->peak.broad_gauss_v->value = -0.1;
-        start.experiments[0]->peak.broad_gauss_w->value = 0.1;
-        ProjectViewModel project(start, nullptr);
-        const auto decided = [&] { return !project.calculating() && !project.editUndecided() && project.readyForEdit(); };
-        QTRY_VERIFY_WITH_TIMEOUT(decided(), 60000);
-        int calculated = 0, told = 0;
-        connect(&project, &ProjectViewModel::calculationFinished, this, [&] { ++calculated; });
-        connect(&project, &ProjectViewModel::assistantChangeTakenBack, this, [&] { ++told; });
-        const auto type = [&](char term, double value, bool follows) {
-            const auto& peak = project.assistantProject()->experiments[0]->peak;
-            const auto input = project.prepareWidgetValue(term == 'u' ? *peak.broad_gauss_u : term == 'v' ? *peak.broad_gauss_v : *peak.broad_gauss_w, value);
-            input->follows = follows;
-            setWidth(project, term, value);
-            project.finishWidgetInput(input);
-            QVERIFY(input->outcome.applied);
-        };
-        type('u', 0.3, true);
-        type('v', -0.4, true);
-        workerDone(project);
-        if (QTest::currentTestFailed()) return;
-        QCOMPARE(widths(project), (std::array{0.3, -0.4, 0.1}));
-        QCOMPARE(calculated, 0);
-        QVERIFY(project.calculating());  // the pattern on screen is not the one of these values
-        if (last != 0) type('w', last, false);
-        else project.resumeCalculation();
-        QTRY_VERIFY_WITH_TIMEOUT(decided(), 30000);
-        QCOMPARE(widths(project), stays ? (std::array{0.3, -0.4, last}) : (std::array{0.3, -0.1, 0.1}));
-        QCOMPARE(told > 0, !stays);
-        if (stays) QCOMPARE(calculated, 1);
-        QVERIFY(project.assistantProject()->experiments[0]->computed_current());
     }
 };
 }

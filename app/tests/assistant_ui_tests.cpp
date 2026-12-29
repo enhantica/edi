@@ -8870,6 +8870,9 @@ private slots:
         QTest::newRow("the field is covered") << "covered";
         QTest::newRow("closed by the user's Escape") << "escape";
         QTest::newRow("closed by the user's press") << "press";
+#if defined(Q_OS_LINUX)
+        QTest::newRow("the connection is lost") << "lost";
+#endif
     }
     void shownHeldValueChangesInItsOpenField() {
         QFETCH(QString, edit);
@@ -8896,9 +8899,12 @@ private slots:
         qint64 stood = -1;
         bool pointed = false;
         int fits = 0;  // begun after the value was set
+        bool lost = false;
+        QPointer<edi_app::ProjectViewModel> project_model;
         QObject observer;
         const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
             auto* model = session.project();
+            project_model = model;
             unfreeAll(*model);
             // The project's own term each time: a fit's result can put another one in its place.
             const auto held = [model] {
@@ -8956,6 +8962,9 @@ private slots:
                 if (const auto file = qEnvironmentVariable("EDI_HELD_VALUE_PICTURE"); !file.isEmpty()) root->grabWindow().save(file);
                 QTimer::singleShot(0, assistant, [&, model, held, assistant, root] {
                     if (edit.isEmpty()) assistant->cancel();
+#if defined(Q_OS_LINUX)
+                    else if (edit == "lost") lost = endLocalPeer();
+#endif
                     else if (edit == "escape") QTest::keyClick(root, Qt::Key_Escape);
                     else if (edit == "press") QTest::mouseClick(root, Qt::LeftButton, {}, namedItem(root->contentItem(), "statusBar.fit.button")->mapToScene({-200, 5}).toPoint());
                     else if (edit == "gone") {
@@ -8989,7 +8998,8 @@ private slots:
         QList<QJsonObject> out;
         toolAnswers(project, storage.filePath("held"),
                     {QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", QJsonObject{{"purpose", "Fit the model with Auto fit"}}}}},
-                    true, out, watch, settled, 300000);
+                    true, out, watch, settled, 300000, {QStringLiteral("idle")},
+                    edit == "lost" ? std::function<bool()>([&] { return lost && project_model && !project_model->fitHoldsProject(); }) : nullptr);
         if (QTest::currentTestFailed()) return;
         qInfo().noquote() << "held:" << changed << "in" << field << "open for" << stood << "ms, pointer on it:" << pointed << "then reads" << reads;
         QVERIFY2(!changed.isEmpty(), "The fit holds Lorentzian Y at zero");
@@ -9011,110 +9021,6 @@ private slots:
         const QString said = out.isEmpty() ? QString() : out.front().value("message").toString();
         if (edit == "gone") QVERIFY2(said.contains("did not show the new value"), qPrintable(said));
         if (edit == "covered") QVERIFY2(said.contains(field + " did not answer within"), qPrintable(said));
-    }
-
-    // Several values set in view, one after another: the project between two of them may be one that cannot be calculated
-    // (here the width terms U, V and W, whose variance is below zero until W is in). Only the last one decides: with all of
-    // them in, every value stays. Where that cannot be calculated either, or the step is stopped before it, the change goes
-    // back and the reason is told. A change the user makes meanwhile is judged at once, on its own.
-    void shownValuesAreJudgedTogether_data() {
-        QTest::addColumn<double>("w");
-        QTest::addColumn<QString>("meanwhile");
-        QTest::newRow("calculable once all are in") << 0.2 << "";
-        QTest::newRow("not calculable at the end") << 0.05 << "";
-        QTest::newRow("stopped part way") << 0.2 << "stop";
-        QTest::newRow("the user's own change part way") << 0.2 << "edit";
-    }
-    void shownValuesAreJudgedTogether() {
-        QFETCH(double, w);
-        QFETCH(QString, meanwhile);
-        QTemporaryDir storage;
-        QVERIFY(storage.isValid());
-        qputenv("EDI_UI_RECORD_RESULTS", "1");
-        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
-        const QString prefix = QStringLiteral("broad_gauss_");
-        const auto widths = [prefix](edi::Project& live) {
-            QMap<QString, double> found;
-            for (const auto& entry : edi::parameter_entries(live))
-                if (const QString path = QString::fromStdString(entry.path); entry.parameter && path.contains(prefix))
-                    found.insert(path.right(1), entry.parameter->value.get());
-            return found;
-        };
-        const QString project = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
-        edi::Project start = edi::load_project(project.toStdString());
-        const auto before = widths(start);
-        const QMap<QString, double> wanted{{"u", 0.3}, {"v", -0.4}, {"w", w}};
-        QCOMPARE(before.keys(), wanted.keys());
-        QJsonArray values;
-        QString last;
-        for (const auto& [name, value] : wanted.asKeyValueRange())
-            for (const auto& entry : edi::parameter_entries(start))
-                if (const QString path = QString::fromStdString(entry.path); entry.parameter && path.endsWith(prefix + name)) {
-                    values.append(QJsonObject{{"path", path}, {"value", value}});
-                    for (const auto& slot : edi::named_slots(start))
-                        if (slot.parameter == entry.parameter) last = QString::fromStdString(slot.unique_name);
-                }
-        QCOMPARE(values.size(), 3);
-        QMap<QString, double> after, undone;
-        QStringList seen;  // each state of U, V and W
-        QStringList reasons;
-        bool acted = false;  // the user has acted
-        const auto spell = [](const QMap<QString, double>& now) { return QStringLiteral("%1 %2 %3").arg(now["u"]).arg(now["v"]).arg(now["w"]); };
-        QObject observer;
-        const ToolRunHook watch = [&](QQuickWindow&, edi_app::Session& session) {
-            auto* model = session.project();
-            connect(model, &edi_app::ProjectViewModel::assistantChangeTakenBack, &observer, [&](const QString&, const QString& why) { reasons << why; });
-            auto* sample = new QTimer(&observer);
-            connect(sample, &QTimer::timeout, &observer, [&, model, assistant = session.assistant()] {
-                if (!model->assistantProject()) return;
-                const auto now = widths(*model->assistantProject());
-                if (seen.isEmpty() || seen.back() != spell(now)) seen << spell(now);
-                if (meanwhile.isEmpty() || acted || now["u"] != 0.3 || now["w"] != before["w"]) return;
-                if (meanwhile == "stop" && now["v"] == -0.4) {
-                    acted = true;
-                    assistant->cancel();
-                } else if (meanwhile == "edit" && now["v"] == before["v"]) {
-                    acted = true;
-                    model->parameterNamed(last)->setValue(-5);
-                }
-            });
-            sample->start(2);
-        };
-        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
-            auto* model = session.project();
-            QTRY_VERIFY_WITH_TIMEOUT(!model->calculating() && !model->fitHoldsProject(), 30000);
-            QTRY_VERIFY_WITH_TIMEOUT(!model->calculating() && model->readyForEdit(), 30000);  // a refused change went back
-            after = widths(*model->assistantProject());
-            if (meanwhile.isEmpty() && w > 0.1) {
-                for (int step = 0; step < 3 && model->canUndo(); ++step) model->undo();
-                undone = widths(*model->assistantProject());
-            }
-        };
-        QList<QJsonObject> out;
-        toolAnswers(project, storage.filePath("widths"),
-                    {QJsonObject{{"tool", "set_parameters"}, {"arguments", QJsonObject{{"values", values}}}}}, true, out, watch, settled, 120000);
-        if (QTest::currentTestFailed()) return;
-        const auto said = out.isEmpty() ? QByteArray() : QJsonDocument(out.front()).toJson(QJsonDocument::Compact);
-        qInfo().noquote() << "states:" << seen << "taken back:" << reasons << "answer:" << said;
-        QVERIFY2(4 * after["u"] * after["w"] >= after["v"] * after["v"], qPrintable(spell(after)));
-        if (meanwhile == "edit") {
-            QVERIFY2(acted, "The user's change comes after the first value");
-            const auto wrong = seen.indexOf(QRegularExpression(".* -5"));
-            QVERIFY2(wrong > 0 && seen.size() > wrong + 1, "It was made");
-            QVERIFY2(seen.at(wrong + 1).endsWith(' ' + QString::number(before["w"])), qPrintable(seen.join(" | ")));
-            return;
-        }
-        if (meanwhile == "stop") {
-            QVERIFY(acted);
-            QVERIFY2(after["v"] == before["v"] && after["w"] == before["w"], qPrintable(spell(after)));
-        } else if (w > 0.1) {
-            QCOMPARE(out.size(), 1);
-            QVERIFY2(after == wanted, said.constData());
-            QVERIFY2(out.front().value("complete").toBool() && !out.front().contains("change_taken_back"), said.constData());
-            QCOMPARE(undone, before);  // each value one Undo
-        } else {
-            QVERIFY2(after != wanted && reasons.join(' ').contains("Caglioti"), said.constData());
-        }
     }
 
     // A shown standard fit stopped, or refused, part way: the live project gets back the free flags and relations it
