@@ -20880,7 +20880,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_project_category_tables.qml(470) () 'Each relevant page actually shows the constrained value instead of silently omitting it' returned FALSE. ()"
+error = "tests/unit/app/tst_project_category_tables.qml(492) () 'Each relevant page actually shows the constrained value instead of silently omitting it' returned FALSE. ()"
 issue = "508"
 
 [[test]]
