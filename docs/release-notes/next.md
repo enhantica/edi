@@ -114,6 +114,7 @@
 
 ## 🐞 Fixed
 
+- edi no longer sometimes quits when you open a project during a lesson. `desktop` <!-- interfaces: desktop -->
 - A project saved after a fit keeps its calculated pattern and can be fitted again. In some projects with several experiments rounded peak widths prevented both. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A value far smaller than its uncertainty is saved with two digits of its own, such as `-0.00010(2000)`, and no longer with a decimal in the brackets. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A project saved by a newer version is refused with a message that says so. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
