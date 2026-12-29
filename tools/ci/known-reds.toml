@@ -18035,10 +18035,43 @@ issue = "504"
 nodeid = "tests/system/py/test_current_row_input.py::test_every_production_table_has_a_real_input_case"
 platforms = ["Linux"]
 owner = "slot A"
-reason = "25 older tables have no test with real input yet; for 26.22."
+reason = "The Assistant model, effort and session tables still need real input cases."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:52"
+error = "AssertionError tests/system/py/test_current_row_input.py:91"
 issue = "505"
+
+[[test]]
+nodeid = "tests/unit/app/tst_current_row_catalogue.qml::CurrentRowCatalogue::test_click_marks_instrument_bank"
+platforms = ["Linux"]
+owner = "slot A"
+reason = "The instrument-bank chooser receives the click on the second row, but the current-row marker stays absent. Fix planned for 27.2."
+expires = 2027-01-15
+error = "tests/unit/app/tst_current_row_catalogue.qml(308) () A click on the second row must move the current-row marker"
+message_contains = "Actual   (): -1"
+issue = "505"
+single_failure = true
+
+[[test]]
+nodeid = "tests/unit/app/tst_current_row_catalogue.qml::CurrentRowCatalogue::test_click_marks_bond_rule"
+platforms = ["Linux"]
+owner = "slot A"
+reason = "Bond rules receives the click on the second row, but the current-row marker stays absent. Fix planned for 27.2."
+expires = 2027-01-15
+error = "tests/unit/app/tst_current_row_catalogue.qml(308) () A click on the second row must move the current-row marker"
+message_contains = "Actual   (): -1"
+issue = "505"
+single_failure = true
+
+[[test]]
+nodeid = "tests/unit/app/tst_current_row_catalogue.qml::CurrentRowCatalogue::test_click_marks_bond"
+platforms = ["Linux"]
+owner = "slot A"
+reason = "Bonds receives the click on the second row, but the current-row marker stays absent. Fix planned for 27.2."
+expires = 2027-01-15
+error = "tests/unit/app/tst_current_row_catalogue.qml(308) () A click on the second row must move the current-row marker"
+message_contains = "Actual   (): -1"
+issue = "505"
+single_failure = true
 
 [[test]]
 nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_actual_column_geometry"

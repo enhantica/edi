@@ -8,6 +8,7 @@ import ReportAcceptance 1.0
 import EasyApplication.Gui.Style as Style
 import "ExampleProjects.js" as Examples
 import "RenderedTable.js" as Render
+import "CurrentRowColumns.js" as Columns
 import "UiInteraction.js" as Ui
 
 Item {
@@ -72,10 +73,13 @@ Item {
             Style.Colors.theme = theme;
         }
 
+        function definitions() {
+            return JSON.parse(SettingsProof.text(Qt.resolvedUrl("../../fixtures/current_row_input/"), "additional.json"));
+        }
+
         function test_input_data() {
-            const rows = JSON.parse(SettingsProof.text(Qt.resolvedUrl("../../fixtures/current_row_input/"), "additional.json"));
             const result = [];
-            for (const row of rows)
+            for (const row of definitions().filter(row => !row.qtCase))
                 for (const theme of ["light", "dark"])
                     result.push(Object.assign({}, row, {
                         tag: row.table + "-cells-" + theme,
@@ -167,7 +171,14 @@ Item {
         }
 
         function openTable(data) {
-            if (data.table === "magnetic.sites.list") {
+            if (data.table === "instrumentBanks.list") {
+                const project = Session.project;
+                const file = ApplicationInfo.localPath(Probe.repoUrl("tests/fixtures/instrument_banks/four_banks.irf"));
+                const blocks = project.instrumentBlocks(project.currentExperimentGroup);
+                const plan = project.planInstrumentLoad(file, blocks);
+                verify(!plan.error && plan.banks.length > 1, "The real instrument plan has several destination banks");
+                owner.openFor(file, plan);
+            } else if (data.table === "magnetic.sites.list") {
                 sendClick(owner);
                 popup = owner.popup;
             } else if (data.table === "onlineLoad.results") {
@@ -278,8 +289,41 @@ Item {
                 2000, "The marked row number becomes bold in the accent colour");
         }
 
+        function checkNumberColumns() {
+            for (const index of [0, 1]) {
+                const row = table.itemAtIndex(index);
+                verify(row !== null, "The real row is laid out before checking its numeric cells");
+                compare(Columns.numericErrors(table, row).join("; "), "",
+                    "Every visible numeric editor is under its own column in " + table.objectName);
+            }
+        }
+
+        function checkRowClick(tableName) {
+            const data = definitions().find(row => row.table === tableName);
+            verify(data && data.qtCase, "The click has a separately collected table case");
+            prepare(data);
+            checkNumberColumns();
+            sendClick(cell(1));
+            compare(table.currentIndex, 1, "The production view received the click on the second row");
+            tryCompare(table, "markerRow", 1, 2000, "A click on the second row must move the current-row marker");
+            marked(1);
+        }
+
+        function test_click_marks_instrument_bank() {
+            checkRowClick("instrumentBanks.list");
+        }
+
+        function test_click_marks_bond_rule() {
+            checkRowClick("geom.bondRules");
+        }
+
+        function test_click_marks_bond() {
+            checkRowClick("geom.bonds");
+        }
+
         function test_input(data) {
             prepare(data);
+            checkNumberColumns();
             if (data.table === "onlineLoad.results") {
                 OnlineHttpFixture.clear();
                 for (const index of [1, 0, 1]) {
@@ -353,6 +397,9 @@ Item {
             marked(1);
             if (data.table === "propagationVectors.list") {
                 const vector = findChild(table.itemAtIndex(0), "propagationVector.vector.0");
+                verify(vector !== null, "The first row has its named vector editor");
+                compare(Columns.namedError(table, vector, "parent_propagation_vector.kxkykz"), "",
+                    "The vector editor appears under its own heading before real input");
                 sendClick(vector);
                 marked(0);
                 tryVerify(() => Render.descendants(vector).some(item => item.activeFocus && item.cursorVisible),

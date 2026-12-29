@@ -47,8 +47,12 @@ CASES += [
     for theme in ('light', 'dark')
 ]
 ADDITIONAL_CASES = {
-    f'{row["table"]}-cells-{theme}' for row in ADDITIONAL for theme in ('light', 'dark')
+    f'{row["table"]}-cells-{theme}'
+    for row in ADDITIONAL
+    if 'qtCase' not in row
+    for theme in ('light', 'dark')
 }
+DIRECT_CASES = [row for row in ADDITIONAL if 'qtCase' in row]
 CASES += sorted(ADDITIONAL_CASES)
 
 
@@ -60,9 +64,19 @@ def test_every_production_table_has_a_real_input_case():
     covered = Counter(row['path'] for row in CATALOGUE)
     covered.update(APP_INPUT_CASES.keys())
     covered.update(row['path'] for row in ADDITIONAL)
-    assert len(CASES) == len(set(CASES)) and len(ADDITIONAL_CASES) == 2 * len(ADDITIONAL), (
-        'Every production table, input path and theme has one distinct runtime witness'
-    )
+    assert len(CASES) == len(set(CASES)) and len(ADDITIONAL_CASES) == 2 * (
+        len(ADDITIONAL) - len(DIRECT_CASES)
+    ), 'Every production table, input path and theme has one distinct runtime witness'
+    direct_ids = {row['qtCase'] for row in DIRECT_CASES}
+    assert len(direct_ids) == len(DIRECT_CASES), 'Each direct click has a distinct Qt case'
+    actor = (ROOT / 'tests/unit/app/tst_current_row_catalogue.qml').read_text()
+    for row in DIRECT_CASES:
+        entry = re.escape(row['qtCase'])
+        table = re.escape(row['table'])
+        assert re.search(rf'function {entry}\(\)\s*\{{\s*checkRowClick\("{table}"\);', actor), (
+            'The independently collected Qt case must click the declared real table: '
+            + row['table']
+        )
     declarations = [(row['path'], row['source']) for row in ADDITIONAL]
     assert len(set(declarations)) == len(declarations), (
         'Each additional case identifies a distinct production table declaration'
