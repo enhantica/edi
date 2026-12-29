@@ -55,13 +55,22 @@ EaComponents.ListViewTextInput {
     property bool whole: false
     function refit() {
         ApplicationInfo.textCellRefit();
-        if (whole && numeric && !activeFocus)
+        if (whole && numeric && !typing)
             shownValue = NumberText.measured(NumberText.compact(written), displayNumber);
     }
     onRoomChanged: refit()
     onWrittenChanged: refit()
-    // A number shows by the rule for numbers, and as written while it is edited.
-    onActiveFocusChanged: refit()
+    // A number shows by the rule for numbers, and as written while it is edited. One that takes no edit stays fitted to its
+    // column in focus too, as all its digits, cut, would read as another number.
+    readonly property bool typing: activeFocus && !readOnly
+    onTypingChanged: refit()
+    // Copied, such a number is whole.
+    Keys.onPressed: event => {
+        if (readOnly && numeric && selectedText !== "" && event.matches(StandardKey.Copy)) {
+            ApplicationInfo.copyText(fullText);
+            event.accepted = true;
+        }
+    }
     onNumericChanged: refit()
     Component.onCompleted: refit()
     // Existing row declarations supply their actual delegate/model/index. The
@@ -120,7 +129,7 @@ EaComponents.ListViewTextInput {
     // A number wider than its cell shows fewer digits, then two digits times a power of ten, while it is not edited,
     // never a smaller font (NumberText.rowValue, in the refit; ADR-0017 §21); so does one a page wrote as text in a cell
     // that shows a value.
-    readonly property bool fitted: !activeFocus && (numeric || showsNumber && NumberText.isNumber(shown))
+    readonly property bool fitted: !typing && (numeric || showsNumber && NumberText.isNumber(shown))
     // A parameter's value as text, as the file writes it, with its uncertainty in brackets: a number to its column.
     property bool parameterValue: false
     font.pixelSize: EaStyle.Sizes.fontPixelSize
@@ -149,7 +158,10 @@ EaComponents.ListViewTextInput {
     // A text too long for its cell (a name in a narrow table) keeps both its ends and a middle ellipsis while it is not
     // edited; the input, which can only cut it, then shows nothing.
     readonly property bool cut: !fitted && !activeFocus && shown !== "" && metrics.advanceWidth(shown) > room + 0.5
-    color: cut ? "transparent" : inkColor
+    // In a column that widens to its numbers, one it is still too narrow for shows nothing until then.
+    property bool waitsForWidth: false
+    readonly property bool waiting: waitsForWidth && fitted && room > 0 && metrics.advanceWidth(shown) > room + 0.5
+    color: cut || waiting ? "transparent" : inkColor
     Loader {
         anchors.fill: parent
         active: cell.cut
