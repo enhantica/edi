@@ -1,11 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-3-Clause
-# Run the app's Qt Quick Test tier (tests/unit/app, the tests lane's cases) with the runner `app-build`
-# built. No Python and no build at test runtime: the expectations are committed files
-# (tests/fixtures/e04_t1/reference and tests/fixtures/e04_t2), read by the runner itself, so the tier
-# carries over to a build with no Python (the WASM app, E07); a changed expectation is a reviewed diff.
-# Arguments go to the runner (-input, -o, a test function name). Refuses a missing runner, and a
-# vacuous run: no case files, or a run that executed no case.
+# Run the app's Qt Quick Test tier against the built app runner. The desktop launcher stages
+# the two native fixture sets where needed. A selected QML file keeps its normal runner arguments.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 ROOT="$(pwd)"
@@ -20,22 +16,33 @@ if ! compgen -G "tests/unit/app/tst_*.qml" > /dev/null; then
 fi
 mkdir -p "$ROOT/build/app"
 log="$ROOT/build/app/app-test.log"
-# CI runs the tier one file at a time, in parts, and keeps each function's outcome (tools/ci/qt_tier.py).
-if [ "$#" -eq 0 ] && [ -n "${EDI_OUTCOMES:-}" ]; then
-    exec python3 tools/ci/qt_tier.py "$runner" --part "${EDI_APP_TEST_PART:-1/1}"
+# Both the ordinary tier and CI run files separately so each can receive its own fixtures.
+command=(python3 tools/ci/qt_tier.py "$runner")
+if [ "$#" -eq 0 ]; then
+    command+=(--part "${EDI_APP_TEST_PART:-1/1}")
+    if [ -n "${EDI_OUTCOMES:-}" ]; then
+        exec "${command[@]}"
+    fi
+else
+    command+=(--direct "$@")
 fi
 set +e
-"$runner" "$@" 2>&1 | tee "$log"
+"${command[@]}" 2>&1 | tee "$log"
 status=${PIPESTATUS[0]}
 set -e
-# Non-vacuity from Qt Test's own summary lines ("Totals: P passed, F failed, S skipped, ...").
-ran=$(grep -oE '^Totals: [0-9]+ passed, [0-9]+ failed' "$log" | awk '{n += $2 + $4} END {print n + 0}')
-if [ "$ran" -lt 1 ]; then
-    echo "app-test: the runner executed no case - a green run that asserted nothing" >&2
-    exit 1
-fi
 if [ "$status" -ne 0 ]; then
     echo "app-test: edi_app_tests exited $status" >&2
     exit "$status"
 fi
-echo "app-test: $ran app case(s) green"
+if [ "$#" -ne 0 ]; then
+    read -r ran skipped < <(awk '
+        /^(PASS|FAIL!)[[:space:]]*:/ && !/::(initTestCase|cleanupTestCase)\(/ { ++ran }
+        /^SKIP[[:space:]]*:/ { ++skipped }
+        END { print ran+0, skipped+0 }
+    ' "$log")
+    if [ "$ran" -lt 1 ]; then
+        echo "app-test: no case executed ($skipped not run)"
+        exit 1
+    fi
+    echo "app-test: $ran app case(s) passed, $skipped not run"
+fi

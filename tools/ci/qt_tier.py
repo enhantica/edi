@@ -261,7 +261,8 @@ def invocation(case: Path, folder: Path, command: list[str]) -> tuple[list[str],
             from tests.fixtures.untitled_work.inputs import generate
 
             environment['EDI_ACCEPTANCE_REFERENCE'] = str(generate(folder / 'replacement'))
-    capture = case.name == 'tst_replaced_data_drawn.qml' and sys.platform == 'linux'
+    capture = (case.name == 'tst_replaced_data_drawn.qml' and sys.platform == 'linux'
+               and not (environment.get('APP_DISPLAY') and environment.get('QT_QPA_PLATFORM') == 'xcb'))
     if capture:
         environment.pop('QT_QPA_PLATFORM', None)
         environment.pop('QT_QUICK_BACKEND', None)
@@ -278,13 +279,24 @@ def run_invocation(command: list[str], environment: dict, capture: bool, stop: f
     with subprocess.Popen(command, env=environment, start_new_session=True) as process:
         try:
             return process.wait(timeout=stop)
-        except subprocess.TimeoutExpired:
+        except (subprocess.TimeoutExpired, KeyboardInterrupt):
             try:
                 os.killpg(process.pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
             process.wait()
             raise
+
+
+def direct(runner: str, arguments: list[str]) -> int:
+    """Keep the chosen Qt arguments while giving a selected native file its own environment."""
+    command = [runner, *arguments]
+    if '-input' not in arguments or arguments.index('-input') + 1 == len(arguments):
+        return subprocess.run(command, check=False).returncode
+    case = Path(arguments[arguments.index('-input') + 1])
+    with tempfile.TemporaryDirectory() as folder:
+        command, environment, capture = invocation(case, Path(folder), command)
+        return run_invocation(command, environment, capture, None)
 
 
 def execute(
@@ -390,9 +402,12 @@ def run(runner: str, unit: Unit, target: outcomes.Writer | None, known: dict) ->
     while batches:
         batch = batches.pop(0)
         done, out_of_time, crashed = execute(runner, case, batch, limit)
-        well = well and not crashed
+        well = well and not crashed and not out_of_time
         if target:
             record(target, case, done)
+        for function, (outcome, message, _) in done.items():
+            if outcome == 'skipped' and case.name == 'tst_replaced_data_drawn.qml':
+                print(f'qt-tier: NOT RUN {name(case, function)} {message.splitlines()[0]}', flush=True)
         found |= done
         if out_of_time:
             break
@@ -417,6 +432,7 @@ def main() -> int:
     parser.add_argument('runner', nargs='?')
     parser.add_argument('--part', default='1/1')
     parser.add_argument('--list', dest='target')
+    parser.add_argument('--direct', nargs=argparse.REMAINDER, help="pass the remaining options to one Qt runner")
     parser.add_argument(
         '--python-files', action='store_true', help="print the group's pytest files"
     )
@@ -429,6 +445,8 @@ def main() -> int:
         return 0
     if not args.runner:
         parser.error('name the test runner')
+    if args.direct is not None:
+        return direct(args.runner, args.direct)
     files = cases()
     if not files:
         raise SystemExit('qt-tier: no tst_*.qml file')
@@ -443,7 +461,8 @@ def main() -> int:
     target = outcomes.writer(f'qt {args.part}')
     ran, failed = 0, []
     platform = outcomes.platform()
-    known = {test: red for test, red in known_reds.read().items() if platform in red.platforms}
+    known = ({test: red for test, red in known_reds.read().items() if platform in red.platforms}
+             if target is not None else {})
     for unit in split(files, measured(platform), n, before(platform, n))[k - 1]:
         left = outcomes.seconds_left()
         if left is not None and left <= 0:

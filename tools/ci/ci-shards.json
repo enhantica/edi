@@ -81,7 +81,8 @@
   },
   "qt_data_rows": {
     "tst_tutorial_navigation.qml": "tests/fixtures/tutorial_cases/short_walks.json",
-    "tst_scan_axis_sync.qml": "tests/fixtures/scan_views/axis_sync_rows.json"
+    "tst_scan_axis_sync.qml": "tests/fixtures/scan_views/axis_sync_rows.json",
+    "tst_replaced_data_drawn.qml": "tests/fixtures/untitled_work/hover_rows.json"
   },
   "qt_file_pieces": {
     "tst_report_deferred_save.qml": 4,
