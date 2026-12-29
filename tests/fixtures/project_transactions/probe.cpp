@@ -414,11 +414,14 @@ void publishExample(const QString& folder, const QString& source) {
                                           {"entries", QJsonArray{entry}}})
                     .toJson());
 }
-bool openRealExample(Session& session) {
-    QSignalSpy finished(&session, SIGNAL(exampleOpenFinished(QString, bool)));
-    if (!session.openExample(kExample)) return false;
+bool openRealExample(Session& session, bool aside = false) {
+    QSignalSpy finished(&session, &Session::exampleOpenFinished);
+    const bool started = aside ? session.openExampleAside(kExample) : session.openExample(kExample);
+    if (!started) return false;
     if (finished.isEmpty()) finished.wait(20000);
-    return !finished.isEmpty() && finished.first().at(1).toBool();
+    need(finished.size() == 1 && finished.first().at(0).toString() == kExample,
+         "The requested example reports exactly one terminal result");
+    return finished.first().at(1).toBool();
 }
 QJsonObject overlap(const QString& source, const QString& first, const QString& second,
                     bool newerFirst, bool edit, bool replacement,
@@ -1756,8 +1759,7 @@ QJsonObject tutorialOwnership(const QString& source, const QStringList& spec) {
         input = archive;
     }
     if (route == "desktop-example")
-        need(session.openExample("pd-neut-cwl_cosio-d20"),
-             "The user's actual bundled example opens");
+        need(openRealExample(session), "The user's actual bundled example opens");
     else
         need(session.openProject(QUrl::fromLocalFile(input)),
              "The user's actual saved project opens");
@@ -1785,7 +1787,7 @@ QJsonObject tutorialOwnership(const QString& source, const QStringList& spec) {
             const bool entered =
                 entry == "new"
                     ? session.createProjectAside("tutorial-only", "Temporary written simulation")
-                    : session.openExampleAside("pd-neut-cwl_cosio-d20");
+                    : openRealExample(session, true);
             need(entered, "The first tutorial opens before its explicit Keep choice");
             tutorialSettled(session);
             session.dropProjectSetAside();
@@ -1819,7 +1821,7 @@ QJsonObject tutorialOwnership(const QString& source, const QStringList& spec) {
     auto enter = [&] {
         const bool accepted = entry == "new" ? session.createProjectAside(
                                                    "tutorial-only", "Temporary written simulation")
-                                             : session.openExampleAside("pd-neut-cwl_cosio-d20");
+                                             : openRealExample(session, true);
         tutorialSettled(session);
         return accepted;
     };
@@ -1835,7 +1837,7 @@ QJsonObject tutorialOwnership(const QString& source, const QStringList& spec) {
         original->description() == "User's unsaved description before opening Tutorials" &&
         original->modified();
     if (accident == "restart") enter();
-    if (accident == "reopen-example") session.openExample("pd-neut-cwl_cosio-d20");
+    if (accident == "reopen-example") openRealExample(session);
     turn();
     const bool aliveBeforeChoice = !original.isNull();
     const bool bytesBeforeChoice = image(originalPath) == bytes;
