@@ -142,6 +142,7 @@ EaComponents.MainContent {
     // A shown view slides to the new tab as the sidebar does (the owner, 2026-11-17); only a hidden one is put on it
     // at once, and again when it shows (onShownChanged).
     onTabIndexChanged: {
+        restingTab = -1;
         if (!view.shown)
             Qt.callLater(showCurrentPage);
         else
@@ -160,14 +161,27 @@ EaComponents.MainContent {
     // tab's page whenever the view shows, or the tab changes while it is hidden.
     // A resize keeps the pages' list at its old offset in pixels, another page at the new width, and a relayout through
     // a zero width (the sidebar moving under the main view) can move the pages' own index: the tab bar holds the
-    // user's choice, and the list is put back on its page once the size has settled.
-    onWidthChanged: Qt.callLater(showCurrentPage)
-    onHeightChanged: Qt.callLater(showCurrentPage)
+    // user's choice. The list may take its new layout later than this view, so its place is checked before each frame
+    // is drawn, after all layout; never during a slide, which only a resize ends.
+    property int restingTab: -1
+    onWidthChanged: restingTab = tabIndex
+    Connections {
+        target: view.shown ? view.Window.window : null
+        function onAfterAnimating() {
+            const pages = view.restingTab === view.tabIndex ? view.pagesView : null;
+            const page = pages ? pages.itemAt(view.tabIndex) : null;
+            if (page && (pages.currentIndex !== view.tabIndex || Math.abs(page.x - (pages.contentItem as ListView).contentX) > 0.5))
+                view.showCurrentPage();
+        }
+    }
     function showCurrentPage() {
+        restingTab = tabIndex;
         const pages = view.pagesView;
         const list = pages ? pages.contentItem as ListView : null;
-        if (list && view.tabIndex >= 0)
+        if (list && view.tabIndex >= 0) {
+            pages.setCurrentIndex(view.tabIndex);
             list.positionViewAtIndex(view.tabIndex, ListView.Beginning);
+        }
     }
 
     Connections {

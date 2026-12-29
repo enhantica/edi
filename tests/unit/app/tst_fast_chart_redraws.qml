@@ -675,6 +675,121 @@ Item {
             verify(Math.abs((left + right) / 2 - (availableLeft + availableRight) / 2) <= 1,
                    "The toolbar is centred in its part of the full selector span: " + JSON.stringify({left, right, availableLeft, availableRight}));
         }
+        Component {
+            id: delayedViewportWidth
+            Binding {
+                required property Item viewport
+                required property real heldWidth
+                target: viewport
+                property: "anchors.rightMargin"
+                value: viewport.parent.width - heldWidth
+            }
+        }
+        function test_selected_main_pane_survives_resize_data() {
+            return [
+                {tag: "pattern-jump", tab: "pattern", pane: "chart", step: 0},
+                {tag: "pattern-steps", tab: "pattern", pane: "chart", step: 60},
+                {tag: "last-tab-jump", tab: "evolution", pane: "evolution", step: 0},
+                {tag: "last-tab-steps", tab: "evolution", pane: "evolution", step: 60},
+                {tag: "late-layout-pattern", tab: "pattern", pane: "chart", step: 0, lateLayout: true},
+                {tag: "late-layout-last-tab", tab: "evolution", pane: "evolution", step: 0, lateLayout: true}
+            ];
+        }
+        function paneCoversViewport(pane, viewport) {
+            if (!pane || viewport.width <= 0 || viewport.height <= 0)
+                return false;
+            for (let item = pane; item && item !== viewport; item = item.parent) {
+                if (!item.visible || item.opacity < 0.99)
+                    return false;
+                const origin = item.mapToItem(viewport, 0, 0);
+                if ((item === pane || item.clip) && (origin.x > 1 || origin.x + item.width < viewport.width - 1 ||
+                        origin.y > viewport.height / 2 || origin.y + item.height < viewport.height / 2))
+                    return false;
+            }
+            return true;
+        }
+        function test_selected_main_pane_survives_resize(data) {
+            open("stacked");
+            chart.destroy();
+            chart = null;
+
+            const win = window();
+            win.width = 1800;
+            win.height = 900;
+            Ui.click(test, Probe, win, "appBar.tab.analysis");
+            tryVerify(() => pageBody("analysis") && pageBody("analysis").current, 3000,
+                      "The actual Analysis page is ready for selecting a chart");
+            const body = pageBody("analysis");
+            const view = body.pageViewItem;
+            verify(view && view.pagesView, "Analysis exposes its actual main-area viewport");
+            const tabs = Array.from(view.tabs).filter(tab => tab.visible && tab.enabled);
+            const tab = tabs.find(item => item.objectName === "mainArea.tab." + data.tab);
+            verify(tab, "The committed scan offers the requested Analysis tab");
+            if (data.tab === "evolution")
+                compare(tab, tabs[tabs.length - 1], "Evolution is the last available Analysis tab");
+            if (!tab.checked)
+                Ui.click(test, Probe, win, tab.objectName);
+            tryCompare(tab, "checked", true, 2000, "A pointer selects the requested chart before resize");
+
+            const viewport = view.pagesView;
+            const expected = findChild(view, data.pane);
+            const structure = findChild(view, "structure.view");
+            verify(expected && structure, "Analysis has both the selected chart and the competing Structure pane");
+            tryVerify(() => paneCoversViewport(expected, viewport), 2500,
+                      "The selected chart fills the main viewport before resizing");
+
+            const wide = win.width;
+            const narrow = 360;
+            verify(!body.sideBarBelow && wide > narrow, "The initial wide window has its sidebar alongside the chart");
+
+            const observations = [];
+            for (const end of [narrow, wide]) {
+                const before = viewport.width;
+                // Delay only the inner layout. The selected tab and the viewport's scroll state
+                // remain under the control of the production MainView throughout the resize.
+                const delayed = data.lateLayout ? delayedViewportWidth.createObject(view, {
+                    viewport: viewport, heldWidth: before
+                }) : null;
+                verify(!data.lateLayout || delayed, "The late-layout witness holds only the nested viewport width");
+                if (data.step) {
+                    const direction = end > win.width ? 1 : -1;
+                    const start = win.width;
+                    for (let width = start + direction * data.step;
+                         direction * (end - width) > 0; width += direction * data.step) {
+                        win.width = width;
+                        wait(16);
+                    }
+                }
+                win.width = end;
+                tryCompare(win, "width", end, 2000, "The native window reaches the requested width");
+                tryCompare(body, "sideBarBelow", end === narrow, 2000,
+                           "The sidebar moves beneath the chart at the compact width and beside it again when wide");
+                if (delayed) {
+                    tryVerify(() => Math.abs(view.width - before) > 1, 2000,
+                              "The outer view accepts the resize before its delayed viewport");
+                    win.update();
+                    verify(waitForRendering(win.contentItem), "The outer resize has a frame before the inner layout catches up");
+                    compare(viewport.width, before, "The inner viewport kept its old width through that frame");
+                    delayed.when = false;
+                    delayed.destroy();
+                    tryVerify(() => Math.abs(viewport.width - view.width) < 1, 2000,
+                              "The delayed viewport adopts its final width without changing the tab");
+                }
+                // Let the resize and any in-flight tab transition finish before judging the pane.
+                wait(500);
+                verify(waitForPolish(win.contentItem), "The resized workflow window completes its layout");
+                win.update();
+                verify(waitForRendering(win.contentItem), "The resized workflow window presents a completed frame");
+                observations.push({
+                    width: win.width, selected: tab.checked,
+                    viewportWidth: viewport.width, chartLeft: expected.mapToItem(viewport, 0, 0).x,
+                    chart: paneCoversViewport(expected, viewport),
+                    structure: paneCoversViewport(structure, viewport)
+                });
+            }
+            verify(observations.every(frame => frame.selected && frame.chart && !frame.structure),
+                   "The selected chart fills the main viewport after narrowing and widening: " + JSON.stringify(observations));
+        }
         function test_cache_and_pacing_data() {
             return ["stacked", "map"].map(mode => ({
                         tag: mode,
