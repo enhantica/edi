@@ -61,7 +61,13 @@ def start(app, plugins, out, act, pictures=None):
             while time.time() * 1000 - began < 7000 and process.poll() is None:
                 at = int(time.time() * 1000 - began)
                 subprocess.run(
-                    ['screencapture', '-x', '-t', 'jpg', str(pictures / f'{at:05d}.jpg')],
+                    [
+                        'screencapture',
+                        '-x',
+                        '-t',
+                        'jpg',
+                        str(pictures / f'{at:05d}.jpg'),
+                    ],
                     check=False,
                 )
         try:
@@ -153,7 +159,12 @@ def apart(lines):
 
 
 def summary(name, lines):
-    """The first picture on the screen against the settled one."""
+    """The first picture on the screen against the settled one, and the size after the state was given up."""
+    after = next((line for line in reversed(lines) if line['what'] == 'closing'), None)
+    shown = next((line['t'] for line in lines if line['what'] == 'show event'), 0)
+    lines = [
+        line for line in lines if line['t'] < shown + 4400
+    ]  # the probe acts 4500 ms after the show
     frames = [line for line in lines if line['what'] == 'frame']
     on_screen = {line['frame']: line['t'] for line in lines if line['what'] == 'frame on screen'}
     seen = [line for line in frames if line['frame'] in on_screen]
@@ -162,7 +173,11 @@ def summary(name, lines):
     first, last = seen[0], seen[-1]
 
     def sizes(line):
-        return line['window'][2:], line.get('content', [0, 0, 0, 0])[2:], line.get('drawn pixels')
+        return (
+            line['window'][2:],
+            line.get('content', [0, 0, 0, 0])[2:],
+            line.get('drawn pixels'),
+        )
 
     total, most = apart(lines)
     settled = next(line for line in seen if sizes(line) == sizes(last))
@@ -174,12 +189,16 @@ def summary(name, lines):
     return (
         f'{name:<38} {size(first["window"]):>10} {size(first.get("content")):>10} {size(first.get("drawn pixels")):>10} '
         f'{size(last["window"]):>10} {size(last.get("content")):>10} {size(last.get("drawn pixels")):>10} '
-        f'{began:>7.0f} {on_screen[settled["frame"]] - began:>8.0f} {held:>6.0f}  {total:>6.0f} {f"{most[0]},{most[1]}":>9}  {VISIBILITY[last["visibility"]]}'
+        f'{began:>7.0f} {on_screen[settled["frame"]] - began:>8.0f} {held:>6.0f}  {total:>6.0f} {f"{most[0]},{most[1]}":>9}  {VISIBILITY[last["visibility"]]:<11} {size(after["window"]) if after else "-"}'
     )
 
 
 def main():
-    app, plugins, output = sys.argv[1], Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
+    app, plugins, output = (
+        sys.argv[1],
+        Path(sys.argv[2]).resolve(),
+        Path(sys.argv[3]).resolve(),
+    )
     rounds = int(sys.argv[4]) if len(sys.argv) > 4 else 2
     output.mkdir(parents=True, exist_ok=True)
     kept, table, unread = settings_file(), [], 0
@@ -193,7 +212,11 @@ def main():
                 print(f'\n== {name}: left as\n{compact(left[-1]) if left else "nothing"}')
                 print(f'  kept: {kept_sizes(kept)}')
             pictures = output / f'{number}-pictures' if round_ == 1 else None
-            lines, code = start(app, plugins, output / f'{number}-{round_}.jsonl', '', pictures)
+            # The last start gives up its state after the measurement: the size the window goes back to.
+            act_after = 'normal' if round_ == rounds else ''
+            lines, code = start(
+                app, plugins, output / f'{number}-{round_}.jsonl', act_after, pictures
+            )
             print(f'\n== {name}, start {round_}, ended with {code}', flush=True)
             shown = next((line['t'] for line in lines if line['what'] == 'show event'), 0)
             for line in lines:
@@ -207,7 +230,7 @@ def main():
     )
     print(
         f'{"":<38} {"window":>10} {"content":>10} {"drawn px":>10} {"window":>10} {"content":>10} {"drawn px":>10} '
-        f'{"first":>7} {"settled":>8} {"held":>6} {"apart":>6} {"by px":>9}'
+        f'{"first":>7} {"settled":>8} {"held":>6} {"apart":>6} {"by px":>9}  state       closed as'
     )
     print('\n'.join(table))
     return int(unread > 0)

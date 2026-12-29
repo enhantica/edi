@@ -172,6 +172,7 @@ class Probe : public QObject {
         if (act == "fill") window_->setGeometry(room.marginsRemoved(edge));
         if (act == "screen") window_->setGeometry(window_->screen()->geometry());
         if (act == "maximize") window_->showMaximized();
+        if (act == "normal") window_->showNormal();
         if (act == "nearly") {
             window_->setGeometry(room.marginsRemoved(edge).adjusted(0, 0, -27, -24));
             QTimer::singleShot(1000, window_.get(), &QWindow::showMaximized);
