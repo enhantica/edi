@@ -2847,12 +2847,15 @@ private slots:
     void autofitReportsWhatTheMagneticMomentsDependOn_data() {
         QTest::addColumn<QString>("choice");
         for (const char* row : {"unticked", "held", "nuclear-alias", "ambiguous-parent", "shared-phase", "shared-held-in-both",
-                                "tied", "fitted", "nuclear-only"})
+                                "disabled-bank", "xray-bank", "unnamed-link", "tied", "user-constant", "fitted", "nuclear-only",
+                                "adoption-refused", "late-stop"})
             QTest::newRow(row) << QString::fromLatin1(row);
     }
     void autofitReportsWhatTheMagneticMomentsDependOn() {
         QFETCH(QString, choice);
         const bool shared_held = choice == "shared-held-in-both";
+        const bool fit_other = choice == "shared-phase";
+        const bool ignored_bank = choice == "disabled-bank" || choice == "xray-bank";
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         auto project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_ceb6-d20/project");
@@ -2890,11 +2893,18 @@ private slots:
         } else if (choice == "nuclear-only") {
             d20.linked_structures.erase_at(1);
             project.structures.erase_at(1);
+        } else if (choice == "unnamed-link") {
+            d20.linked_structures.erase_at(0);
+            project.structures.erase_at(0);
+            magnetic_link->structure_id = "";
+            QVERIFY(magnetic_link->structure_id.value().empty());
         }
         std::shared_ptr<edi::BraggPdExperiment> other;
-        if (choice == "shared-phase" || shared_held) {
+        if (fit_other || shared_held || ignored_bank) {
             other = std::make_shared<edi::BraggPdExperiment>(d20);
             other->name = "other_bank";
+            if (choice == "disabled-bank") other->linked_structures[1]->enabled = false;
+            if (choice == "xray-bank") other->experiment_type.radiation_probe = edi::RadiationProbeEnum::XRAY;
             project.experiments.push_back(other);
             project.fitting_mode = "joint";
         }
@@ -2916,7 +2926,7 @@ private slots:
         if (choice == "nuclear-alias" || choice == "tied") nuclear_scale.value = 0.87 * nuclear_truth;
         if (choice == "tied") magnetic_scale.value = nuclear_scale.value.get() * factor;
         if (choice == "fitted") magnetic_scale.value = 0.8 * entered_magnetic_scale;
-        if (other && !shared_held) other->linked_structures[1]->scale.value = 0.8 * entered_magnetic_scale;
+        if (fit_other) other->linked_structures[1]->scale.value = 0.8 * entered_magnetic_scale;
 
         std::map<const edi::Parameter*, std::string> paths;
         for (const auto& entry : edi::parameter_entries(project))
@@ -2925,20 +2935,99 @@ private slots:
                 paths.emplace(entry.parameter, entry.path);
             }
         using edi::assistant::detail::prepare_relation_append;
-        if (choice == "nuclear-alias" || choice == "fitted" || other) {
-            auto& aliased = other ? other->linked_structures[0]->scale : nuclear_scale;
+        if (choice == "nuclear-alias" || choice == "fitted" || fit_other) {
+            auto& aliased = fit_other ? other->linked_structures[0]->scale : nuclear_scale;
             prepare_relation_append(project, {{"nuclear_scale", paths.at(&aliased)}}, {})();
+        }
+        if (choice == "user-constant") {
+            prepare_relation_append(project, {{"user_scale", paths.at(&magnetic_scale)}},
+                                    {{"fixed_magnetic_scale", "user_scale = " + edi::detail::relation_number(entered_magnetic_scale), true}})();
+            edi::complete_relations(project);
+            QCOMPARE(magnetic_scale.dependence, edi::Dependence::Constrained);
         }
         edi::FitSequenceOptions options;
         options.subset = {paths.at(&background)};
         if (choice == "nuclear-alias" || choice == "tied") options.subset.push_back(paths.at(&nuclear_scale));
         if (choice == "held" || choice == "tied" || choice == "fitted") options.subset.push_back(paths.at(&magnetic_scale));
         if (choice == "held") options.fixed = {paths.at(&magnetic_scale)};
-        if (other && !shared_held) options.subset.push_back(paths.at(&other->linked_structures[1]->scale));
+        if (fit_other) options.subset.push_back(paths.at(&other->linked_structures[1]->scale));
         for (const auto& entry : edi::parameter_entries(project))
             if (entry.parameter)
                 entry.parameter->free = std::ranges::find(options.subset, entry.path) != options.subset.end() &&
                                         std::ranges::find(options.fixed, entry.path) == options.fixed.end();
+
+        const auto scale_warnings = [](const edi::FitSequenceReport& report) {
+            std::vector<std::string> warnings;
+            std::ranges::copy_if(report.hints, std::back_inserter(warnings),
+                                 [](const auto& note) { return note.find("moments depend on") != std::string::npos; });
+            return warnings;
+        };
+        const auto warning_channels_agree = []<class Report>(const Report& report, const std::vector<std::string>& hints) {
+            if constexpr (requires { report.scale_warnings; }) return report.scale_warnings == hints;
+            return true;
+        };
+        if (choice == "adoption-refused") {
+            // A live edit after a fit was kept makes the final image fail validation, after its report was assembled.
+            std::optional<decltype(edi::project_edi_files(project))> after_edit;
+            edi::FitSequenceCallbacks callbacks;
+            callbacks.on_stage = [&](const edi::FitSequenceStageOutcome& stage) {
+                if (after_edit || (stage.status != "accepted" && stage.status != "reduced")) return;
+                d20.name = "renamed_after_fit";
+                after_edit = edi::project_edi_files(project);
+            };
+            const auto report = edi::run_fit_sequence(project, options, callbacks);
+            QVERIFY(after_edit.has_value());
+            QCOMPARE(report.status, std::string("refused"));
+            QCOMPARE(report.reason, std::string("internal_error: The fitted experiments do not match"));
+            QVERIFY(report.project_restored && !report.result);
+            QCOMPARE(edi::project_edi_files(project), *after_edit);
+            const auto warnings = scale_warnings(report);
+            QCOMPARE(warnings.size(), std::size_t{1});
+            QVERIFY(warnings.front().find("ceb6_55_360") != std::string::npos);
+            QVERIFY(warning_channels_agree(report, warnings));
+            return;
+        }
+        if (choice == "late-stop") {
+            auto reference = project;
+            const auto completed = edi::run_fit_sequence(reference, options);
+            QCOMPARE(completed.status, std::string("completed"));
+            QVERIFY(completed.result);
+            QCOMPARE(scale_warnings(completed).size(), std::size_t{1});
+
+            const auto before = edi::project_edi_files(project);
+            QObject owner;
+            std::atomic<bool> worker_ended = false, delivery_held = false;
+            edi::work::Delivery final_delivery;
+            edi::work::Seams seams;
+            seams.trace = [&](const edi::work::Event& event) {
+                if (event.kind == edi::work::EventKind::Finished) worker_ended = true;
+            };
+            edi::work::Worker worker([&](edi::work::Delivery delivery) {
+                if (worker_ended.exchange(false)) {
+                    final_delivery = std::move(delivery);
+                    delivery_held = true;
+                } else {
+                    QMetaObject::invokeMethod(&owner, std::move(delivery), Qt::QueuedConnection);
+                }
+            }, seams);
+            std::optional<edi::FitReport> done;
+            edi::FitJob::Hooks hooks;
+            hooks.finished = [&](const edi::FitReport& report) { done = report; };
+            edi::FitJob job(project, worker, std::move(hooks));
+            QVERIFY(job.start_sequence(options));
+            QTRY_VERIFY_WITH_TIMEOUT(delivery_held.load(), 15000);
+            QVERIFY(job.running() && !done.has_value());
+            job.cancel();
+            std::exchange(final_delivery, {})();
+            QVERIFY(done && done->sequence);
+            QCOMPARE(done->status, edi::FitStatus::CANCELLED);
+            QCOMPARE(done->sequence->status, std::string("cancelled"));
+            QVERIFY(done->sequence->project_restored && !done->result && !done->sequence->result);
+            QCOMPARE(edi::project_edi_files(project), before);
+            QVERIFY(scale_warnings(*done->sequence).empty());
+            QVERIFY(warning_channels_agree(*done->sequence, {}));
+            return;
+        }
 
         // Plain Fit has no sequence warnings. Give it the same free directions and the same physical tie (only
         // in the tie control), then compare the start figures and the adopted model and relation declarations.
@@ -2994,17 +3083,16 @@ private slots:
             QCOMPARE(report.relations[i].enabled, wanted.enabled.get());
         }
         QCOMPARE(report.relations_added.size(), choice == "tied" ? std::size_t{1} : std::size_t{0});
-        std::vector<std::string> warnings;
-        std::ranges::copy_if(report.hints, std::back_inserter(warnings),
-                             [](const auto& note) { return note.find("moments depend on") != std::string::npos; });
-        const bool held = choice != "tied" && choice != "fitted" && choice != "nuclear-only";
+        const auto warnings = scale_warnings(report);
+        QVERIFY(warning_channels_agree(report, warnings));
+        const bool held = choice != "tied" && choice != "fitted" && choice != "nuclear-only" && choice != "user-constant";
         QCOMPARE(warnings.size(), held ? std::size_t{1} : std::size_t{0});
         if (held) {
             QCOMPARE(magnetic_scale.value.get(), entered_magnetic_scale);
             const auto& warning = warnings.front();
             QVERIFY(warning.find("ceb6_55_360") != std::string::npos);
             if (other) {
-                QVERIFY(warning.find("d20") != std::string::npos);
+                QCOMPARE(warning.find("d20") != std::string::npos, !ignored_bank);
                 QCOMPARE(warning.find("other_bank") != std::string::npos, shared_held);
             }
         }
