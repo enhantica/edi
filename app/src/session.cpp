@@ -43,6 +43,7 @@
 #include <filesystem>
 
 #include "app_info.hpp"
+#include "engine_setup.hpp"
 #include "web_files.hpp"
 #include "web_storage.hpp"
 #include "edi/display.hpp"
@@ -3668,7 +3669,12 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
         }
     }
     if(!current())return false;
-    emit projectAboutToChange();if(!current())return false;
+    // The engine this session belongs to (configure_engine). Its unfinished pages go also when a handler has started
+    // another replacement; this one goes on only if it is still the current one after that.
+    const QPointer<QObject> engine(parent());
+    emit projectAboutToChange();
+    leave_unfinished_pages(engine);
+    if(!current())return false;
 #if EDI_APP_ASSISTANT
     // The open project is retired by now, so there is no way back to it. No Stop comes in between: from its retirement
     // to here nothing returns to the event loop, which would deliver the press.

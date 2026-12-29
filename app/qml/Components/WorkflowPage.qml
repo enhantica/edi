@@ -54,6 +54,21 @@ EaComponents.ContentPage {
     // Extra and Text.
     property Component infoItem: null
     property bool infoEnabled: extrasEnabled
+    // For a page that stays when another project replaces the open one: a tab still being built lets go of what it had
+    // and is built anew once the next project is there, so nothing half-built sees that project (edi ADR-0052).
+    property bool extrasLeft: false
+    property bool infoLeft: false
+    property bool textLeft: false
+    function leaveUnfinishedTabs() {
+        extrasLeft = extrasLeft || extrasLoader.status === Loader.Loading;
+        infoLeft = infoLeft || infoLoader.status === Loader.Loading;
+        textLeft = textLeft || textLoader.status === Loader.Loading;
+    }
+    function buildLeftTabs() {
+        extrasLeft = false;
+        infoLeft = false;
+        textLeft = false;
+    }
     property Component textItem: null
     // Tools (owner, 2026-11-28, sidebar tabs by role): groups that act on the project but edit no `.edi` category, such
     // as the k-vector search or the magnetic symmetry analysis. Main and Extra hold only category groups, Settings only
@@ -443,6 +458,7 @@ EaComponents.ContentPage {
                 id: extrasLoader
                 objectName: "sideBar.content.extras"
                 opacity: SwipeView.isCurrentItem ? 1 : 0
+                active: !page.extrasLeft
                 sourceComponent: page.extrasItem === null ? inviteNote : page.extrasEnabled ? page.extrasItem : waitingNote
             },
             Loader {
@@ -450,6 +466,7 @@ EaComponents.ContentPage {
                 // Found by ValueField: a read-only value on Info shows as plain, selectable text (edi ADR-0118).
                 objectName: "sideBar.content.info"
                 opacity: SwipeView.isCurrentItem ? 1 : 0
+                active: !page.infoLeft
                 sourceComponent: page.infoItem === null ? inviteNote : page.infoEnabled ? page.infoItem : waitingNote
                 readonly property Flickable groups: item as Flickable
 
@@ -465,7 +482,7 @@ EaComponents.ContentPage {
                 id: textLoader
                 objectName: "sideBar.content.text"
                 opacity: SwipeView.isCurrentItem ? 1 : 0
-                active: SwipeView.isCurrentItem || page.textDirty
+                active: !page.textLeft && (SwipeView.isCurrentItem || page.textDirty)
                 sourceComponent: page.textItem === null ? inviteNote : page.textEnabled ? page.textItem : waitingNote
                 onItemChanged: ApplicationInfo.workflowTextItemChanged()
             },

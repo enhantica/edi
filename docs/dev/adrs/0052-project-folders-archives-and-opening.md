@@ -435,11 +435,19 @@ too. With such steps forced on Linux, a `Connections` of a page had lost a handl
 completed, and the app crashed in the same call as at Start on macOS. Qt 6.11.3 checks for the missing function
 (QTBUG-148459), which leaves the page without its handler.
 
-The controller therefore holds collections back while one of the five workflow Loaders is loading. It reads their state
-at each turn of its timer, so a page that is finished, fails or is let go ends the hold in the same way. A hold also
-ends after 30 s, or once the engine's memory passes 512 MB, and that preparation then holds nothing more. The next
-project's pages start with limits of their own. Whatever else is built in slices (figures of the Report, rows of a list)
-does not hold collections back, so scrolling never waits for one to be finished at once.
+The controller therefore holds collections back while one of the five workflow Loaders is loading. It reads their
+state at each turn of its timer, so a page that is finished, fails or is let go ends the hold in the same way. A hold
+also ends after 30 s, or once the engine's memory passes 512 MB, and that preparation then holds nothing more. The
+next project's pages start with limits of their own. The Project page stays when the project is replaced; if it is
+still loading then, the hold goes on without a gap. Whatever else is built in slices (figures of the Report, rows of a
+list) does not hold collections back, so scrolling never waits for one to be finished at once.
+
+A page let go before it was finished is deleted once every page has let go of the project and before the next one is
+announced, not in a handler of that signal: Qt ends the program when an object is deleted while a handler of its own
+runs. Left to the event loop, its bindings could still reach a part of the engine that is already freed. The same
+holds for a tab of the Project page, which stays: an Extra, Info or Text tab still being built lets go of what it had
+and is built anew for the next project, or for none. A button that opens or closes a project does so on the next turn
+of the event loop, never in its own handler.
 
 A collection that is running when a hold begins is finished first, in one go. Afterwards collections go on in steps, with
 both of the engine's marks as they were. Running every collection in one go was tried and dropped: it stopped the window
