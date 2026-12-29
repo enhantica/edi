@@ -1733,7 +1733,7 @@ TestCase {
             "_refln.f_m_perp_squared_calc",
             "_refln.f_squared_total_calc",
             "_refln.two_theta",
-            "1 cosio 4.78739 0.104441 0 0 1 0 0 29.25 42.125 22.8194",
+            "1 cosio 4.78739 0.104441 0 0 1 0 0 1234.56 42.125 22.8194",
             ""
         ].join("\n");
         verify(SettingsProof.write(project, file, input) && Session.openProject(project),
@@ -1750,7 +1750,18 @@ TestCase {
         const cells = Array.from(table.itemAtIndex(0).contentRowData).filter(cell => typeof cell.text === "string" && cell.visible);
         compare(cells[1].text.trim(), "0 0 1", "The table reads the carried nuclear-forbidden reflection");
         compare(Number(cells[index].full), 42.125, "The rendered total comes from the saved cell");
-        compare(cells[index].number, "42.125", "The total uses the dictionary's three-decimal style");
+        compare(cells[index].text, "42.125", "The total shows the dictionary's three-decimal style");
+        const magnetic = cells[index - 1];
+        compare(magnetic.objectName, "reflection.fMPerpSquared.0", "The carried factor sits under its own heading");
+        verify(Ui.exposed(magnetic), "The carried magnetic factor is exposed in the viewport");
+        compare(Number(magnetic.full), 1234.56, "The magnetic factor comes from its own saved cell");
+        appWindow.update();
+        verify(waitForRendering(table, 5000), "The carried reflection reaches a rendered frame");
+        const ink = createTemporaryObject(reflectionTextMetrics, test, {font: magnetic.font, text: "1234.56"});
+        const room = magnetic.width - magnetic.leftPadding - magnetic.rightPadding;
+        verify(ink && ink.advanceWidth <= room && !magnetic.truncated,
+               "The longer spelling would fit, so column fitting cannot mask the rounding check");
+        compare(magnetic.text, "1230", "The drawn carried magnetic factor rounds to three significant digits");
     }
     function test_fitted_experiment_saves_magnetic_squared_factors() {
         const project = openMagneticFitExample();

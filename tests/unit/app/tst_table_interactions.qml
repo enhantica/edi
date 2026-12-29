@@ -59,6 +59,7 @@ Item {
     Component { id: atomSitesGroup; AtomSitesGroup {} }
     Component { id: adpGroup; AtomSiteAdpGroup {} }
     TestCase {
+        id: test
         name: "TableInteractions"
         when: windowShown
         property var savedRecentPaths
@@ -111,11 +112,11 @@ Item {
             tryCompare(table, "count", 2);
             const missingCell = Ui.find(group, "recentProjects.status.0");
             const foundCell = Ui.find(group, "recentProjects.status.1");
-            compare(foundCell.icon, "check-circle", "Found uses the fit-family check icon");
+            compare(foundCell.icon, "ed:fit-converged", "Found uses the fit-family check icon");
             compare(foundCell.iconColor, String(EaStyle.Colors.green), "Found is green");
             compare(foundCell.toolTip, "Found", "The availability word is the icon tooltip");
-            verify(["exclamation-circle", "exclamation-triangle"].includes(missingCell.icon), "Missing uses a warning icon");
-            verify([String(EaStyle.Colors.red), String(EaStyle.Colors.orange)].includes(missingCell.iconColor), "Missing is red or amber");
+            compare(missingCell.icon, "ed:messages", "Missing uses the messages icon");
+            compare(missingCell.iconColor, String(EaStyle.Colors.red), "Missing is red");
             compare(missingCell.toolTip, "Missing", "Missing remains named in the icon tooltip");
             verify(!Ui.text(foundCell).includes("Found") && !Ui.text(missingCell).includes("Missing"), "Availability words are tooltips rather than visible column text");
             clickNamed(group, "recentProjects.path.0");
@@ -138,6 +139,7 @@ Item {
         }
         function test_measured_table_hide_detach_and_reattach() {
             verify(Examples.bundled(this, Session, "pd-neut-cwl_cosio-d20"), Session.lastError);
+            Examples.waitForOpen(this, Session, "pd-neut-cwl_cosio-d20");
             const group = createTemporaryObject(rangeComponent, surface, {
                 experiment: Session.project.currentExperiment
             });
@@ -209,10 +211,7 @@ Item {
             const popup = Ui.parameterPopup(this, cell);
             const mouseFocusedCell = cell.activeFocus || cell.manualEditing;
             const editor = Ui.parameterValue(this, cell, popup);
-            const docs = findChild(popup.contentItem, cell.objectName + ".popup.docs");
-            verify(docs !== null && docs.enabled && Ui.exposed(docs),
-                   "The full parameter popup exposes its enabled documentation link");
-            compare(docs.text, data.fileName, "The popup link names the complete independently authored .edi parameter");
+            verifyPopupPath(cell, popup, data.fileName);
             const words = Ui.text(popup.contentItem).split(/\s+/);
             verify(words.includes("Min") && words.includes("Max"), "The popup contains both parameter bounds");
             const free = findChild(popup.contentItem, cell.objectName + ".popup.free");
@@ -234,6 +233,15 @@ Item {
             }
             if (!valuePreserved || cell.item.value !== data.value) faults.push("inspection changed the authored value");
             compare(faults, [], "The pointer route and Escape preserve the full popup contract");
+        }
+
+        function verifyPopupPath(control, popup, fileName) {
+            const docs = Ui.parameterPopupItem(test, control, popup, "docs");
+            verify(docs && docs.enabled && Ui.exposed(docs) && Ui.text(docs).split(/\s+/).includes("docs"),
+                   "The popup exposes its enabled documentation link");
+            const path = Ui.parameterPopupItem(test, control, popup, "path");
+            verify(path && Ui.exposed(path) && !path.truncated, "The popup displays the parameter path in full");
+            compare(path.text, fileName, "The visible path names the independently authored .edi parameter");
         }
 
         function test_parameter_menus_data() {
@@ -307,11 +315,10 @@ Item {
             compare(control.canFit, parameter.fittable || parameter.free, "The menu follows the native fittability or existing free flag");
             verify(control.Overlay.overlay !== null, "The supported parameter popup has its real window overlay");
             function inspect(popup) {
-                const docs = Ui.parameterPopupItem(test, control, popup, "docs");
-                verify(docs && docs.enabled && Ui.exposed(docs), "The popup exposes its live documentation link");
-                compare(docs.text, "structure.cell.length_a", "The popup names the same saved lattice parameter");
+                verifyPopupPath(control, popup, "structure.cell.length_a");
                 const editor = Ui.parameterValue(test, control, popup);
-                compare(editor.parameter.units, "Å", "The shared Value input retains the actual lattice unit");
+                compare(editor.item, parameter, "The shared Value input retains the original typed parameter");
+                compare(editor.units, "Å", "The shared Value input retains the actual lattice unit");
                 const su = Ui.parameterPopupItem(test, control, popup, "su");
                 verify(su && Ui.exposed(su) && !su.enabled, "The popup displays s.u. in its dedicated disabled input");
                 compare(su.text, parameter.fileSu, "The s.u. input preserves the independently supplied uncertainty");

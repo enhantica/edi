@@ -46,15 +46,16 @@ Item {
             const parent = createTemporaryObject(holder, surface);
             const item = createTemporaryObject(status, parent, {framed, clickable});
             verify(item !== null && waitForPolish(item), "The shared production status item reaches its real Qt window");
-            compare(item.focusPolicy, Qt.NoFocus, "Accessibility does not add a keyboard or input focus proxy");
-            compare(item.activeFocusOnTab, false, "The original status Control remains outside ordinary Tab focus");
+            compare(item.focusPolicy, clickable ? Qt.StrongFocus : Qt.NoFocus,
+                    "Only a clickable status item offers ordinary keyboard focus");
+            compare(item.activeFocusOnTab, clickable, "Tab reaches only the clickable status item");
             clicked.target = item;
             verify(clicked.valid, "The observer watches the actual original clicked signal");
             clicked.clear();
             return item;
         }
         function live(item, name) {
-            compare(item.focusPolicy, Qt.NoFocus, "A live accessibility action preserves original Control focus policy");
+            compare(item.focusPolicy, Qt.StrongFocus, "A live accessibility action keeps ordinary keyboard access");
             compare(item.Accessible.role, Accessible.Button, "A clickable status item declares a Button role");
             const facts = StatusAccessibilityProof.observe(item);
             verify(facts.valid && facts.button && facts.press && facts.focusable && !facts.disabled && !facts.invisible,
@@ -115,14 +116,15 @@ Item {
             verify(hiddenFacts.valid, "Inherited hiding preserves the actual native interface");
             compare(item.Accessible.role, Accessible.NoRole, "Inherited hiding retires the root Button role");
             compare(item.Accessible.focusable, false, "Inherited hiding clears attached focusable metadata");
-            verify(!hiddenFacts.button && !hiddenFacts.press && !hiddenFacts.focusable,
-                "Inherited hiding retires native Button, advertised Press and focusability");
+            verify(!hiddenFacts.button && !hiddenFacts.press,
+                "Inherited hiding retires native Button and advertised Press");
             attempt(id);
             compare(clicked.count, 2, "A hidden current item refuses cached native Press");
             item.parent.visible = true;
             live(item, "Continue");
             attempt(id);
             compare(clicked.count, 3, "Restoring the live owner restores exactly one working action");
+            compare(hiddenFacts.focusable, false, "The hidden native action is no longer focusable");
         }
         function test_passive_unframed_value_never_advertises_press() {
             const item = createAction(false, false);

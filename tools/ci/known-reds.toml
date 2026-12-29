@@ -19642,51 +19642,6 @@ single_failure = true
 issue = "508"
 
 [[test]]
-nodeid = "tests/unit/app/tst_e04_t5.qml::E04T5Symmetry::test_analysis_contains_exact_independent_set"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t5.qml(154) (sc-neut-cwl_cosio-heidi) ' gate # independent symmetry oracle resolves' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e04_t5.qml::E04T5Symmetry::test_analysis_mode_follows_selector"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t5.qml(228) (independent) ' gate # joint table carries every experiment' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e04_t5.qml::E04T5Symmetry::test_app_freedom_and_implied_values"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t5.qml(122) (sc-neut-tof_taurine-unknown_basic)  gate # dependent vary control is disabled"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e04_t5.qml::E04T5Symmetry::test_count_consumers_follow_selection"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t5.qml(240) (independent-from-#)  F# count oracle names exact experiment input"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e04_t5.qml::E04T5Symmetry::test_reference_is_total"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t5.qml(84) (sc-neut-cwl_cosio-heidi) ' gate # crysta supplies cell and positional freedom' returned FALSE. ()"
-issue = "508"
-
-[[test]]
 nodeid = "tests/unit/app/tst_e04_t9.qml::E04T9PatternChart::test_pointer_ranges_and_scaled_axis_labels"
 platforms = ["Linux"]
 owner = "slot D"
@@ -19801,6 +19756,16 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
 error = "tests/unit/app/tst_magnetic_preview.qml(559) () Moment table layout follows the approved forms: Cartesian headers do not use U+#: , ID, Ion, Mx (x ‖ a), My, Mz (z ‖ c*), |M|, Symmetry"
+issue = "508"
+
+[[test]]
+nodeid = "tests/unit/app/tst_magnetic_preview.qml::MagneticPreview::test_reflection_table_reads_the_stored_total"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Experiment Info displays the carried calculated magnetic factor with six significant digits where the table rule requires three."
+expires = 2027-01-15
+error = "tests/unit/app/tst_magnetic_preview.qml(1764) () The drawn carried magnetic factor rounds to three significant digits"
+single_failure = true
 issue = "508"
 
 [[test]]
@@ -20130,46 +20095,10 @@ issue = "508"
 nodeid = "tests/unit/app/tst_status_accessibility.qml::StatusAccessibilityBoundary::test_live_name_description_and_shared_clicked"
 platforms = ["Linux"]
 owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+reason = "A hidden status action retires Press and Button, but Qt still marks its native interface focusable."
 expires = 2027-01-15
-error = "tests/unit/app/tst_status_accessibility.qml(49) (unframed) Accessibility does not add a keyboard or input focus proxy"
 issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_status_accessibility.qml::StatusAccessibilityBoundary::test_passive_unframed_value_never_advertises_press"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_status_accessibility.qml(57) () A live accessibility action preserves original Control focus policy"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_status_accessibility.qml::StatusAccessibilityBoundary::test_pending_delete_stays_live_before_ordinary_unwind"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_status_accessibility.qml(49) () Accessibility does not add a keyboard or input focus proxy"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_status_accessibility.qml::StatusAccessibilityBoundary::test_public_retirement_refuses_pending_delete_press"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_status_accessibility.qml(49) () Accessibility does not add a keyboard or input focus proxy"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_status_accessibility.qml::StatusAccessibilityBoundary::test_reentry_disconnects_press_and_destroyed_identity_cannot_dispatch"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_status_accessibility.qml(49) () Accessibility does not add a keyboard or input focus proxy"
-issue = "508"
+error = "tests/unit/app/tst_status_accessibility.qml(127) (unframed) The hidden native action is no longer focusable"
 
 [[test]]
 nodeid = "tests/unit/app/tst_structure_bonds_and_types.qml::StructureBondsAndTypes::test_active_probe_types_and_element_colour_regression_pin"
@@ -22971,40 +22900,13 @@ expires = 2027-01-15
 error = "tests/unit/app/UiInteraction.js(238) (structure) I#/I#: real input selects the requested tab: appBar.tab.structure"
 
 [[test]]
-nodeid = "tests/unit/app/tst_table_interactions.qml::TableInteractions::test_recent_open_missing_and_remove_use_real_input"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-error = "tests/unit/app/tst_table_interactions.qml(114) () Found uses the fit-family check icon"
-
-[[test]]
-nodeid = "tests/unit/app/tst_table_interactions.qml::TableInteractions::test_measured_table_hide_detach_and_reattach"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-error = "tests/unit/app/tst_table_interactions.qml(142) () Uncaught exception: Cannot read property 'currentExperiment' of null"
-
-[[test]]
-nodeid = "tests/unit/app/tst_table_interactions.qml::TableInteractions::test_parameter_number_opens_full_popup"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-error = "tests/unit/app/tst_table_interactions.qml(215) (atomic-displacement) The popup link names the complete independently authored .edi parameter"
-
-[[test]]
 nodeid = "tests/unit/app/tst_table_interactions.qml::TableInteractions::test_parameter_menus"
 platforms = ["Linux"]
 owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
+reason = "With the numeric editor read-only in this fixture, the popup still exposes a Free checkbox."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_interactions.qml(310) (parameter-field) Uncaught exception: test is not defined"
+error = "tests/unit/app/tst_table_interactions.qml(336) (parameter-field) 'Read-only inspection cannot expose an editable Free toggle' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_simulation_parameter_filters.qml::SimulationParameterFilters::test_filters_remain_usable_without_measurements"
@@ -23177,31 +23079,7 @@ expires = 2027-01-15
 error = "tests/unit/app/tst_e04_t2.qml(253) () A plain numeric field follows the same value spelling as file/Text"
 
 [[test]]
-nodeid = "tests/unit/app/tst_project_category_tables.qml::ProjectCategoryTables::test_dictionary_field_and_header_capitalisation_census"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-
-[[test]]
 nodeid = "tests/unit/app/tst_project_category_tables.qml::ProjectCategoryTables::test_tables_use_one_layout_rule_in_both_themes"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/unit/app/tst_project_category_tables.qml::ProjectCategoryTables::test_numeric_table_census_draws_full_cells_at_default_width"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/unit/app/tst_project_category_tables.qml::ProjectCategoryTables::test_dirty_text_navigation"
 platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
