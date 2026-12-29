@@ -30,6 +30,8 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = Path('app/src/assistant_view_model.cpp')
 ROUTES = Path('app/src/assistant_control_routes.hpp')
 CATEGORIES = Path('app/src/category_list_model.cpp')
+# The values a new experiment is asked for: EssentialFields names a field after each.
+ASKED = Path('core/src/data_load.cpp')
 QML = Path('app/qml')
 TABS = {'basicItem': 'basic', 'extrasItem': 'extras'}
 TIERS = {'basic': 'Basic', 'extras': 'Extras'}
@@ -182,8 +184,21 @@ class Tree:
 
     def __init__(self, root: Path) -> None:
         self.files = {}
+        asked = root / ASKED
+        self.asked = (
+            re.findall(r'\bk\w+Item\s*=\s*"([^"]+)"', asked.read_text(encoding='utf-8'))
+            if asked.is_file()
+            else []
+        )
         for path in sorted((root / QML).rglob('*.qml')):
-            self.files[path.stem] = parse(path.read_text(encoding='utf-8'))
+            tree = self.files[path.stem] = parse(path.read_text(encoding='utf-8'))
+            for block in tree.walk():
+                if block.type == 'EssentialFields':
+                    block.names += [
+                        f'{prefix}.{item}'
+                        for prefix in re.findall(r'\bprefix\s*:\s*"([^"]+)"', block.text)
+                        for item in self.asked
+                    ]
         self.tiers, self.parts = category_tiers((root / CATEGORIES).read_text(encoding='utf-8'))
         self.places: dict[str, set[Place]] = {}
         self.names = {
