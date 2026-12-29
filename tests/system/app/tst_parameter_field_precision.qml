@@ -5,7 +5,9 @@ import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
+import TooltipAcceptance 1.0
 import "../../unit/app/TooltipSettings.js" as Tooltips
+import "../../unit/app/RenderedTable.js" as Render
 import "../../unit/app/UiInteraction.js" as Ui
 
 TestCase {
@@ -42,8 +44,7 @@ TestCase {
 
     function page(name) {
         Ui.click(test, Probe, app, "appBar.tab." + name);
-        tryVerify(() => Ui.page(app).current && !Ui.moving(app.contentItem), 5000,
-                  "The parameter page finishes entering its viewport: " + name);
+        Ui.waitForWorkflowPage(test, app);
         Ui.click(test, Probe, app, "sideBar.tab.basic");
         return Ui.page(app);
     }
@@ -67,6 +68,10 @@ TestCase {
         let cell;
         tryVerify(() => (cell = Ui.find(list, "parameters.value." + index, true)) !== null,
                   2000, "The matching live table cell finishes layout");
+        const heading = Render.cells(list.headerItem)[3];
+        compare(heading?.text, "Value", "The fourth Analysis column is Value");
+        verify(Math.abs(heading.mapToItem(list, 0, 0).x - cell.mapToItem(list, 0, 0).x) < 1,
+               "The exact parameter's cell is under Value");
         return cell;
     }
 
@@ -83,12 +88,21 @@ TestCase {
         return expected;
     }
 
-    function checkAfterEdit(control, full, shown) {
+    function checkAfterEdit(control, full, pageField) {
         app.contentItem.forceActiveFocus();
         tryCompare(control, "activeFocus", false, 2000, "Hover checks the real input after it leaves editing focus");
         Ui.scrollIntoView(control);
-        tryVerify(() => Ui.numericText(control.text) === shown, 2000,
-                  "The edited value is abbreviated again in the idle control");
+        // ADR-0152 clears the old s.u.; ADR-0017 §21 keeps every digit of a page value that fits.
+        tryCompare(control.item, "hasUncertainty", false, 2000, "The edited value no longer carries its old s.u.");
+        const rendered = control.text;
+        verify(/^\d+(\.\d+)?$/.test(rendered), "The fixture's idle value is a whole plain decimal: " + rendered);
+        const decimals = rendered.split(".")[1]?.length ?? 0;
+        compare(Number(rendered), Number(Number(full).toFixed(decimals)),
+                "The displayed decimal rounds the exact edited value at the digits shown");
+        if (pageField && control.fullMetrics.advanceWidth(full) <= control.room)
+            compare(rendered, full, "A page field with enough room shows the full edited value");
+        if (!pageField)
+            verify(rendered.replace(".", "").length <= 6, "A table cell without s.u. shows at most six digits");
         verify(control.fullMetrics.advanceWidth(control.text) < control.room &&
                control.font.pixelSize === control.fullMetrics.font.pixelSize,
                "The shortened display fits at its normal size with room to spare");
@@ -105,11 +119,16 @@ TestCase {
         compare(Tooltips.level(Preferences), "Off", "Hover texts are disabled at None");
         const point = Ui.clickPoint(control);
         verify(point !== null, "The parameter has an exposed pointer target");
-        mouseMove(app.contentItem, 10, app.contentItem.height / 2);
-        mouseMove(control, point.x, point.y);
-        tryCompare(control, "hovered", true, 2000, "The pointer reaches the real parameter control");
-        verify(!SettingsProof.tooltipObjects(control).some(tip => tip.visible &&
-                  SettingsProof.tooltipOwnedBy(tip, control)), "The parameter's hover text stays closed at None");
+        verify(TooltipClock.movePointer(app.contentItem, 10, app.contentItem.height / 2),
+               "The pointer leaves the tested control");
+        verify(TooltipClock.movePointer(control, point.x, point.y),
+               "The ordinary window receives the move onto the tested control");
+        const owned = () => SettingsProof.tooltipObjects(control).filter(tip =>
+            SettingsProof.tooltipOwnedBy(tip, control) && typeof tip.requested === "boolean");
+        tryVerify(() => owned().some(tip => tip.requested && tip.text !== ""),
+                  2000, "The real hover requests this parameter's actual help text");
+        verify(owned().every(tip => !tip.visible && !tip.opened),
+               "The requested parameter help stays closed at None");
     }
 
     function test_display_and_full_precision_data() {
@@ -164,8 +183,7 @@ TestCase {
         field.forceActiveFocus(Qt.TabFocusReason);
         tryCompare(field, "text", data.full, 2000, "The focused page field starts editing from the original full value");
         const edited = editOneDigit(field, item, data.full);
-        const shortened = data.hasSu ? Number(Number(edited).toFixed(8)) : data.noSu;
-        checkAfterEdit(field, edited, shortened);
+        checkAfterEdit(field, edited, true);
         project.undo();
         tryCompare(item, "value", Number(data.full), 2000, "One Undo restores the exact page-field value");
 
@@ -189,6 +207,6 @@ TestCase {
         if (editPopup.opened)
             editPopup.close();
         tryCompare(editPopup, "opened", false, 2000, "The edit popup closes before checking the idle table cell");
-        checkAfterEdit(cell, edited, shortened);
+        checkAfterEdit(cell, edited, false);
     }
 }

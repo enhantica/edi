@@ -19398,15 +19398,6 @@ error = "AssertionError tests/system/app/test_release_application_behavior.py:14
 issue = "508"
 
 [[test]]
-nodeid = "tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_titles_follow_rows_hidden_by_the_structure_link]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/app/test_release_application_behavior.py:147"
-issue = "508"
-
-[[test]]
 nodeid = "tests/system/py/test_c14_t4_page_migration.py::test_page_migration_executes_unchanged_reference_pins[pd-neut-cwl_LBCO_basic]"
 platforms = ["Linux"]
 owner = "slot D"

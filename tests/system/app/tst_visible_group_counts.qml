@@ -4,6 +4,7 @@ import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
+import "../../unit/app/RenderedTable.js" as Render
 import "../../unit/app/UiInteraction.js" as Ui
 
 TestCase {
@@ -27,10 +28,11 @@ TestCase {
 
     function page(name, tab) {
         Ui.click(test, Probe, app, "appBar.tab." + name);
-        tryVerify(() => Ui.page(app).current && !Ui.moving(app.contentItem), 5000,
-                  "The actual workflow page has reached the viewport: " + name);
+        Ui.waitForWorkflowPage(test, app);
         Ui.click(test, Probe, app, "sideBar.tab." + tab);
-        return Ui.page(app);
+        const selected = Ui.page(app).item;
+        verify(selected && selected.current, "The selected workflow page is loaded and current: " + name);
+        return selected;
     }
 
     function changeLink(enabled) {
@@ -40,6 +42,21 @@ TestCase {
         verify(cell !== null, "The original LBCO link remains in the link table");
         const toggle = Ui.find(experiment, "linkedStructure.enabled.0", true);
         verify(toggle !== null && toggle.on !== enabled, "The checkbox starts in the opposite link state");
+        const table = Ui.find(experiment, "linkedStructure.list", true);
+        verify(table && table.headerItem, "The links are in the visible headed table");
+        const headings = Render.cells(table.headerItem);
+        compare(headings[2]?.uid, "linked_structure.structure_id", "The third column is Structure");
+        const row = table.itemAtIndex(0);
+        verify(row !== null, "The authored link is the first visible row");
+        tryVerify(() => row.styledCells?.children.length === 9, 2000,
+                  "All nine columns, including the spare block, are laid out");
+        const columns = row.styledCells.children;
+        verify(Render.descendants(columns[2]).includes(cell) && Render.descendants(columns[7]).includes(toggle),
+               "The link and its Enable control stand in their prescribed columns");
+        for (const column of [2, 7])
+            verify(Math.abs(headings[column].mapToItem(table, 0, 0).x - columns[column].mapToItem(table, 0, 0).x) < 1,
+                   "The prescribed control column aligns with its heading: " + (column + 1));
+        compare(cell.structureId, "lbco", "The first link belongs to the authored LBCO structure");
         Ui.click(test, Probe, app, toggle.objectName);
         tryCompare(toggle, "on", enabled, 2500, "The link's actual checkbox changes the active structure state");
     }
@@ -76,12 +93,12 @@ TestCase {
             analysis = analysis.replace("biso_Ba lbco.atom_site.Ba.adp_iso\n",
                 "biso_Ba lbco.atom_site.Ba.adp_iso\nbackground_first hrpt.background.1.intensity\n" +
                 "background_second hrpt.background.2.intensity\n");
-            analysis += 'background_second "background_second = background_first"\n';
+            analysis += '\nbackground_second "background_second = background_first"\n';
         }
         analysis += "\nloop_\n_fit_parameter.id\n_fit_parameter.start_value\n_fit_parameter.start_uncertainty\n" +
-                    "lbco.cell.length_a 3.89 0.001\n";
+                    "structure.cell.length_a 3.89 0.001\n";
         if (data.remaining)
-            analysis += "hrpt.background.1.intensity 160 1\n";
+            analysis += "hrpt.background.1 160 1\n";
         verify(SettingsProof.write(location, relative, analysis), "The project receives the authored fit-start state");
         verify(Session.openProject(location), "The owner's ordinary project opens with its authored rows");
         app = application.createObject(null);
@@ -95,7 +112,7 @@ TestCase {
             {category: "constraint", table: "constraints.list", tab: "extras", title: "Constraints",
              rows: ["biso_Ba"], remaining: ["background_second"]},
             {category: "fit_parameter", table: "fitStart.list", tab: "info",
-             rows: ["lbco.cell.length_a"], remaining: ["hrpt.background.1.intensity"]}
+             rows: ["structure.cell.length_a"], remaining: ["hrpt.background.1"]}
         ];
         const failures = [];
         let first = true;
