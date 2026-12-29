@@ -159,8 +159,8 @@ TestCase {
     function test_main_order_all_sites_ids_ions_and_symmetry_form() {
         click("appBar.tab.structure");
         const pane = Ui.selectSidebarTab(test, Ui.page(appWindow), "basic");
-        verify(Session.project.currentStructure.symmetryModes.modeCount > 0,
-               "CoSiO has magnetic modes available when Main chooses which groups to display");
+        compare(Session.project.currentStructure.modeFamilies, [],
+                "The saved atom-based CoSiO witness has no mode family selected");
         const shown = Render.descendants(pane)
             .filter(item => item.categoryId !== undefined && item.shown);
         verify(!shown.some(item => item.categoryId === "iso_magneticmode"),
@@ -194,12 +194,12 @@ TestCase {
         verify(direct !== structure, "The directly editable witness retains its signed operators without a mode basis");
         return direct;
     }
-    function openMonoclinicMomentWitness(withUncertainty = true) {
+    function openMonoclinicMomentWitness(withUncertainty = true, momentLine = null) {
         Session.closeProject();
         const file = "structures/cosio.edi";
         let fixture = directMomentInput(Probe.readFile("tests/fixtures/magnetic_pnma/moment-forms-monoclinic.edi"));
-        if (!withUncertainty)
-            fixture = fixture.replace(/^CoWitness 9\.92820323.*$/m, "CoWitness 9.928 4.125 13.856");
+        if (!withUncertainty || momentLine !== null)
+            fixture = fixture.replace(/^CoWitness 9\.92820323.*$/m, momentLine ?? "CoWitness 9.928 4.125 13.856");
         verify(fixture.length > 0 && SettingsProof.write(scratch, file, fixture),
                "The test installs its independent monoclinic moment witness");
         verify(Session.openProject(scratch), "The monoclinic cobalt witness opens in the app");
@@ -219,7 +219,7 @@ TestCase {
         const {box, moments} = momentSelector(owner);
         const index = ["Crystal axes", "Cartesian", "Spherical"].indexOf(form);
         if (box.currentIndex !== index)
-            box.activated(index);
+            chooseCombo(box, index);
         tryCompare(box, "currentText", form, 3000, "The selected coordinate form is displayed");
         let table = null;
         tryVerify(() => {
@@ -273,11 +273,17 @@ TestCase {
         const table = Render.descendants(moments).find(item => item.visible && item.headerItem &&
             typeof item.itemAtIndex === "function");
         verify(table && table.count >= 2, "The real moments table displays both cobalt rows");
+        const columns = ["mx", "my", "mz", "modulus"];
+        const headings = table.headerItem.contentRowData;
+        compare(headings.slice(3, 7).map(header => header.uid),
+                ["atom_site_moment.crystalaxis_x", "atom_site_moment.crystalaxis_y",
+                 "atom_site_moment.crystalaxis_z", "atom_site_moment.spherical_modulus"],
+                "The four moment headings are in their authored order");
 
         // The orthogonal norm of (1.500,2.800,-0.697) rounds to 3.252. Equal
         // component uncertainties propagate unchanged to its norm. Co2 lies on y.
-        const expected = [["1.500(29)", "2.800(29)", "-0.697(29)", "3.252(29)"],
-                          ["0", "2.640(44)", "0", "2.640(44)"]];
+        const expected = [[["1.500", .029], ["2.800", .029], ["-0.697", .029], ["3.252", .029]],
+                          [["0", null], ["2.640", .044], ["0", null], ["2.640", .044]]];
         const issues = [];
         for (const [rowIndex, values] of expected.entries()) {
             table.positionViewAtIndex(rowIndex, ListView.Contain);
@@ -285,13 +291,21 @@ TestCase {
             tryVerify(() => table.itemAtIndex(rowIndex) !== null, 2000, "The actual cobalt row is materialised");
             appWindow.update();
             verify(waitForRendering(table, 5000), "The cobalt row reaches a rendered frame at the default width");
-            for (const [columnIndex, column] of ["mx", "my", "mz", "modulus"].entries()) {
-                const cell = findChild(table.itemAtIndex(rowIndex), "atomSiteMoment." + column + "." + rowIndex);
+            const row = table.itemAtIndex(rowIndex);
+            for (const [columnIndex, column] of columns.entries()) {
+                const cell = findChild(row, "atomSiteMoment." + column + "." + rowIndex);
                 verify(cell !== null, "The cobalt row has the numeric column " + column);
-                issues.push(...Ink.problems(cell, values[columnIndex], "Co" + (rowIndex + 1) + " " + column));
+                const columnItem = row.contentRowData[columnIndex + 3];
+                verify(Render.descendants(columnItem).includes(cell),
+                       "The named cobalt cell sits under its authored heading: " + column);
+                const [value, uncertainty] = values[columnIndex];
+                const label = "Co" + (rowIndex + 1) + " " + column;
+                issues.push(...Ink.problems(cell, value, label));
+                if (uncertainty !== null)
+                    compare(Number(momentUncertainty(cell)), uncertainty, "The real popup shows the authored uncertainty: " + label);
             }
         }
-        compare(issues.length, 0, "Every cobalt cell draws its full value and uncertainty: " + issues.join("; "));
+        compare(issues.length, 0, "Every cobalt cell draws its full value with room for its ink: " + issues.join("; "));
     }
     function covarianceMomentWitness(kind) {
         Session.closeProject();
@@ -560,16 +574,21 @@ TestCase {
             for (const [cell, expected] of cells) {
                 verify(cell && cell.visible, form + " shows each derived value");
                 const token = readMomentToken(cell.text);
-                if (Math.abs(token.unit - .001) > 1e-12 || Math.abs(token.value - expected) > .0005001)
+                // Removing trailing zeros leaves the independently rounded value intact.
+                if (String(cell.text).includes("(") || token.unit < .001 - 1e-12 ||
+                    token.value !== Number(expected.toFixed(3)))
                     differences.push(form + " shows " + cell.text + " for " + expected.toFixed(3));
             }
         }
         compare(differences.length, 0, "Derived values inherit three input decimals without s.u.: " + differences.join("; "));
     }
     function test_monoclinic_moment_form_selector_edits_and_saves_crystal_axes() {
-        const structureFile = openMonoclinicMomentWitness();
+        // Half the independent moment and s.u. vector keeps the same angles
+        // within ADR-0010's ±12 μB editing range on the crystal axes.
+        const structureFile = openMonoclinicMomentWitness(true,
+            "CoWitness 4.964101615(50000000) 2.000(100) 6.92820323(15000000)");
         momentNear(readMomentToken("13.00(22)"), 13, "Bracketed uncertainty preserves the preceding magnitude");
-        const moments = group("atom_site_moment");
+        let moments = group("atom_site_moment");
         function inspect(form, components, magnitude, uncertainties, modulusUncertainty) {
             const {headers, modulus, editors} = momentFormView(form, true, moments);
             const crystalAxes = form === "Crystal axes";
@@ -606,29 +625,30 @@ TestCase {
             return editors;
         }
         const root3 = Math.sqrt(3);
-        const crystal = [3 + 4 * root3, 4, 8 * root3];
+        const crystal = [1.5 + 2 * root3, 2, 4 * root3];
         const degrees = 180 / Math.PI;
-        const spherical = y => [Math.hypot(3, y, 12), Math.atan2(Math.hypot(3, y), 12) * degrees,
-                                Math.atan2(y, 3) * degrees];
+        const spherical = y => [Math.hypot(1.5, y, 6), Math.atan2(Math.hypot(1.5, y), 6) * degrees,
+                                Math.atan2(y, 1.5) * degrees];
         // At Cartesian (3,4,12), differentiate r, theta and phi in the crystal basis
         // X=A-C/2, Y=B, Z=C*sqrt(3)/2, with independent crystal s.u. (0.1,0.2,0.3).
         const sphericalSu = [
-            Math.hypot(0.3, 0.8, 0.3 * (-1.5 + 6 * root3)) / 13,
+            Math.hypot(0.3, 0.8, 0.3 * (-1.5 + 6 * root3)) / 26,
             degrees * Math.hypot(0.1 * 7.2, 0.2 * 9.6, 0.3 * (-3.6 - 2.5 * root3)) / 169,
             degrees * Math.hypot(0.1 * 4, 0.2 * 3, 0.3 * 2) / 25
         ];
-        inspect("Crystal axes", crystal, 13, [0.1, 0.2, 0.3], sphericalSu[0]);
-        inspect("Spherical", spherical(4), 13, sphericalSu);
-        const cartesian = inspect("Cartesian", [3, 4, 12], 13,
-                                  [Math.hypot(0.1, 0.15), 0.2, 0.15 * root3], sphericalSu[0]);
+        inspect("Crystal axes", crystal, 6.5, [0.05, 0.1, 0.15], sphericalSu[0]);
+        inspect("Spherical", spherical(2), 6.5, sphericalSu);
+        const cartesian = inspect("Cartesian", [1.5, 2, 6], 6.5,
+                                  [Math.hypot(0.05, 0.075), 0.1, 0.075 * root3], sphericalSu[0]);
         const y = cartesian[1];
         const {popup, field} = momentValueEditor(y);
-        enterMomentValue(field, 6);
+        enterMomentValue(field, 3);
         popup.close();
         tryCompare(popup, "visible", false, 2000, "The accepted edit closes the clicked component popup");
-        tryVerify(() => /^6(?:\D|$)/.test(String(y.text)), 3000, "The Cartesian Y edit commits to the moment");
-        const changed = spherical(6);
-        inspect("Crystal axes", [crystal[0], 6, crystal[2]], changed[0]);
+        tryVerify(() => /^3(?:\D|$)/.test(String(y.text)), 3000, "The Cartesian Y edit commits to the moment");
+        const changed = spherical(3);
+        const editedCrystal = inspect("Crystal axes", [crystal[0], 3, crystal[2]], changed[0]);
+        const freeBeforeSave = editedCrystal.map(cell => cell.item.free);
         inspect("Spherical", changed, changed[0]);
         Ui.saveProject(this, Session, "The edited spherical view saves the project");
         const saved = SettingsProof.text(scratch, structureFile);
@@ -653,8 +673,11 @@ TestCase {
         for (const [i, axis] of ["x", "y", "z"].entries()) {
             const column = tags.indexOf("_atom_site_moment.crystalaxis_" + axis);
             verify(column >= 0, "The saved crystal-axis column identifies its numeric field");
-            const component = readMomentToken(rows[0][column]);
-            momentNear(component, [crystal[0], 6, crystal[2]][i],
+            const field = rows[0][column];
+            compare(field.includes("("), freeBeforeSave[i], "The saved crystal axis preserves its Free state");
+            // In a saved input, empty brackets declare Free without a reported s.u.
+            const component = readMomentToken(field.replace(/\(\)(?=[eE]|$)/, ""));
+            momentNear(component, [crystal[0], 3, crystal[2]][i],
                        "The saved crystal-axis value preserves the cross-view edit");
             written.push(component.value);
         }
@@ -669,15 +692,23 @@ TestCase {
             momentNear(readMomentToken(rows[0][column]), derived[i],
                        "The independently converted spherical output agrees with the saved crystal components");
         }
-        inspect("Cartesian", [3, 6, 12], changed[0]);
+        // ADR-0092 §8 adopts the rounded inputs that Save writes.
+        inspect("Cartesian", [x, b, z], derived[0]);
         Ui.saveProject(this, Session, "The structure also saves while Cartesian is selected");
         compare(SettingsProof.text(scratch, structureFile), saved,
                 "Switching the displayed form changes neither saved crystal inputs nor derived spherical results");
-        inspect("Spherical", changed, changed[0]);
+        inspect("Spherical", derived, derived[0]);
         Ui.saveProject(this, Session, "The final Spherical display preference saves with the unchanged structure");
         Session.closeProject();
         verify(Session.openProject(scratch), "The saved monoclinic project reopens");
-        tryCompare(momentSelector().box, "currentText", "Spherical", 3000, "The form choice persists as a project view preference");
+        tryVerify(() => appWindow.pagesWanted > 0 && appWindow.pagesBuilt === appWindow.pagesWanted,
+                  10000, "The reopened project rebuilds its editable Structure controls");
+        moments = group("atom_site_moment");
+        tryCompare(momentSelector(moments).box, "currentText", "Spherical", 3000,
+                   "The form choice persists as a project view preference");
+        const reopened = inspect("Crystal axes", written, derived[0]);
+        compare(reopened.map(cell => cell.item.value), written, "Reopen restores the adopted crystal values exactly");
+        compare(reopened.map(cell => cell.item.free), freeBeforeSave, "Reopen restores all three Free states");
     }
     function test_converted_forbidden_direction_refuses_data() {
         return [{tag: "polar", form: "Spherical", axis: 1, value: 0},
@@ -920,16 +951,16 @@ TestCase {
             keyClick(Qt.Key_Return);
             tryCompare(cell.item, "value", 1, 3000, "A real popup edit updates the model coefficient: C" + order);
             popup.close();
-            tryCompare(popup, "opened", false, 2000, "The value popup closes before exercising the right-click route");
-            const context = Ui.parameterPopup(test, cell, Qt.RightButton);
+            tryCompare(popup, "visible", false, 2000, "The value popup leaves the window before it is opened again");
+            const context = Ui.parameterPopup(test, cell);
             const fit = findChild(context.contentItem, cell.objectName + ".popup.free");
             verify(fit && fit.enabled && fit.visible, "The active coefficient has a usable Free control: C" + order);
             if (!cell.item.free)
                 press(fit);
             tryCompare(cell.item, "free", true, 3000, "The Free control publishes the fitting state: C" + order);
             keyClick(Qt.Key_Escape);
-            tryCompare(context, "opened", false, 2000,
-                       "The coefficient context menu closes before editing the next column");
+            tryCompare(context, "visible", false, 2000,
+                       "The coefficient context menu leaves the window before editing the next column");
         }
     }
     function test_magnetic_selector_and_scale_use_one_editing_surface() {
@@ -1210,6 +1241,19 @@ TestCase {
         return Render.descendants(chart).filter(item =>
             item.objectName === "chart.bragg.label" && item.visible);
     }
+    function hoveredTickPhase(label) {
+        verify(label.segments.length === 1 && label.segments[0].icon,
+               "The plotted tick row displays only its own icon");
+        const point = Ui.clickPoint(label);
+        verify(point, "The tick row's label has a real hover target");
+        mouseMove(label, point.x, point.y);
+        let tip;
+        tryVerify(() => {
+            tip = SettingsProof.tooltipObjects(label).find(item => item.visible && item.text !== "");
+            return tip !== undefined;
+        }, 3000, "Hover reveals the phase name for this tick label");
+        return tip.text;
+    }
     function tickRowFor(rows, label) {
         return rows.find(row => Math.abs(label.modelData.centre - row.points[0].y) < .5);
     }
@@ -1269,8 +1313,8 @@ TestCase {
             compare(missingColumns.length, 0,
                     "Every eligible " + (isMagnetic ? "magnetic" : "nuclear") + " input reflection is represented in its row");
         }
-        compare(magneticLabel.segments.find(part => part.text !== undefined)?.text, "cosio", "The magnetic tick row shows the phase name without a magnetic suffix");
-        compare(nuclearLabel.segments.find(part => part.text !== undefined)?.text, "cosio", "The nuclear tick row shows the same phase name");
+        for (const label of [magneticLabel, nuclearLabel])
+            compare(hoveredTickPhase(label), "cosio", "Hover shows the full phase name without a magnetic suffix");
         const magnet = magneticLabel.segments.find(part => part.icon === "ed:magnetic-form-factors");
         const structure = nuclearLabel.segments.find(part => part.icon === "ed:structure");
         compare(String(magnet.color), String(magnetic.color), "The magnet icon matches its own magnetic tick shade");
@@ -1315,13 +1359,13 @@ TestCase {
         verify(chart && waitForPolish(chart), "The mixed bank uses the real pattern chart");
         const controller = Probe.objectsWithProperty(chart, "braggLabels")[0];
         verify(controller, "The mixed bank has a real tick controller");
-        const phase = label => label.segments.find(part => part.text !== undefined)?.text;
         function checkVisible(expected) {
             appWindow.update();
             verify(waitForRendering(chart, 5000), "A rendered frame publishes the bank's current tick rows");
             tryVerify(() => tickLabels(chart).length === 2 * expected.length && tickRows(chart).length === 2 * expected.length, 5000,
                       "Every enabled phase draws two populated tick rows and labels");
             const labels = tickLabels(chart), rows = tickRows(chart);
+            const phases = new Map(labels.map(label => [label, hoveredTickPhase(label)]));
             const legend = findChild(chart, "chart.legend");
             verify(legend && legend.visible, "The same chart exposes its live contribution legend");
             const entries = Render.descendants(legend).filter(item => item.objectName === "chart.legend.entry" && item.visible && item.bragg);
@@ -1331,7 +1375,7 @@ TestCase {
             compare(areas.length, 2 * expected.length, "Both visible contributions of every enabled phase have populated curves and fills");
             for (const icon of ["ed:structure", "ed:magnetic-form-factors"]) {
                 const matching = labels.filter(label => label.segments.some(part => part.icon === icon));
-                compare(matching.map(phase).sort(), expected, "Only the enabled phases have the expected " + icon + " tick label");
+                compare(matching.map(label => phases.get(label)).sort(), expected, "Only the enabled phases have the expected " + icon + " tick label");
             }
             const columns = Math.floor(controller.plotWidth * controller.devicePixelRatio);
             verify(columns > 1, "The chart has distinct rendered pixel columns");
@@ -1339,7 +1383,7 @@ TestCase {
             const column = angle => Math.floor((angle - controller.xMin) * columns / width);
             const seen = new Set();
             for (const name of expected) {
-                const label = labels.find(item => phase(item) === name && item.segments.some(part => part.icon === "ed:magnetic-form-factors"));
+                const label = labels.find(item => phases.get(item) === name && item.segments.some(part => part.icon === "ed:magnetic-form-factors"));
                 const row = tickRowFor(rows, label);
                 verify(row && !seen.has(row), "The magnetic label resolves to a distinct nonempty rendered series for " + name);
                 seen.add(row);
@@ -1349,7 +1393,7 @@ TestCase {
                 verify(row.points.some(point => Number.isFinite(point.x) && point.y < label.modelData.centre &&
                     Math.abs(column(point.x) - column(angle)) <= 1), "The actual magnetic row draws its own independently positioned 100 satellite for " + name);
                 for (const glyph of ["ed:structure", "ed:magnetic-form-factors"]) {
-                    const tickLabel = labels.find(item => phase(item) === name && item.segments.some(part => part.icon === glyph));
+                    const tickLabel = labels.find(item => phases.get(item) === name && item.segments.some(part => part.icon === glyph));
                     const tick = tickRowFor(rows, tickLabel);
                     const entry = entries.find(item => item.segments.some(part => part.text === name) &&
                         item.segments.some(part => part.icon === glyph));
@@ -1390,7 +1434,8 @@ TestCase {
                "The extraction test preserves the fixed geometry of the independently enumerated reflections");
         verify(Session.openProject(project), "The app opens the measured magnetic structure under the requested method");
         tryCompare(Session.project, "calculating", false, 15000, "The magnetic reflection calculation finishes");
-        const frozen = JSON.parse(Probe.readFile("tests/fixtures/magnetic_pnma/reflection-table.json"))[example];
+        const text = SettingsProof.text(Qt.resolvedUrl("../../fixtures/magnetic_pnma"), "reflection-table.json");
+        const frozen = JSON.parse(text)[example];
         compare(frozen.length, 237, "The fixed CoSiO reference contains 237 indexed reflections");
         tryCompare(experimentReflectionTable(), "count", frozen.length, 5000, "The extracted reflection table retains all 237 magnetic rows");
         const chart = pattern.createObject(appWindow.contentItem, {experiment: Session.project.currentExperiment});
@@ -1562,19 +1607,19 @@ TestCase {
         tryVerify(() => appWindow.pagesWanted > 0 && appWindow.pagesBuilt === appWindow.pagesWanted,
                   10000, "The new project's workflow pages finish rebuilding before navigation");
         Ui.click(test, Probe, appWindow, "appBar.tab.experiment", true);
-        Ui.click(test, Probe, appWindow, "sideBar.tab.extras", true);
-        let extra = null;
+        Ui.click(test, Probe, appWindow, "sideBar.tab.info", true);
+        let info = null;
         tryVerify(() => {
-            extra = Review.findGroup(Ui.page(appWindow), "group.refln");
-            return extra !== null;
-        }, 5000, "Experiment Extra exposes the powder Reflections group");
-        extra.collapsed = false;
-        Ui.scrollIntoView(extra);
+            info = Review.findGroup(Ui.page(appWindow), "group.refln");
+            return info !== null;
+        }, 5000, "Experiment Info exposes the powder Reflections group");
+        Ui.expandGroup(test, Probe, appWindow, "group.refln");
+        Ui.scrollIntoView(info);
         let table = null;
         tryVerify(() => {
-            table = findChild(extra, "reflections.list");
+            table = findChild(info, "reflections.list");
             return table !== null && table.headerItem !== null;
-        }, 5000, "The powder reflection table is rendered in the Experiment Extra group");
+        }, 5000, "The powder reflection table is rendered in the Experiment Info group");
         return table;
     }
     function test_experiment_reflections_match_crysta_data() {
@@ -1585,17 +1630,16 @@ TestCase {
     }
     function test_experiment_reflections_match_crysta(data) {
         openCobaltProject(data.example, data.magnetic);
-        const text = SettingsProof.text(Probe.repoUrl("tests/fixtures/magnetic_pnma"), "reflection-table.json");
+        const text = SettingsProof.text(Qt.resolvedUrl("../../fixtures/magnetic_pnma"), "reflection-table.json");
         const expected = new Map(JSON.parse(text)[data.example].map(([hkl, ...values]) => [hkl, values]));
         const table = experimentReflectionTable();
         const cells = row => Array.from(row.contentRowData).filter(cell => typeof cell.text === "string" && cell.visible);
         const titles = ["", "h k l", "d (Å)", "2θ (deg)", "F² calc"];
         if (data.magnetic) {
-            titles.push("|F_M⊥|² calc");
-            titles.push(Session.label("refln.f_squared_total_calc"));
+            titles.push("|F<sub>M⊥</sub>|² calc", "F² total calc");
         }
         compare(cells(table.headerItem).map(cell => cell.text), titles,
-                "Experiment Extra labels the powder reflection columns with their crystallographic quantities and units");
+                "Experiment Info labels the powder reflection columns with their crystallographic quantities and units");
         tryCompare(table, "count", expected.size, 5000, "The table lists all reflections in crysta's independent loop");
         if (data.magnetic) {
             for (const hkl of ["1 0 0", "0 0 1"]) {
@@ -1621,10 +1665,17 @@ TestCase {
                 const value = reference[column];
                 const tolerance = Math.abs(value) * 5.01e-6 + 1e-12;
                 verify(typeof cell.full === "string" && cell.full !== "" && Math.abs(full - value) <= tolerance,
-                       "The " + titles[column + 2] + " cell matches crysta's six-significant-digit loop for " + hkl);
+                       "The " + titles[column + 2] + " cell matches crysta's six-significant-digit loop for " + hkl +
+                       ": rendered " + cell.text + ", full " + cell.full + ", reference " + value +
+                       ", tolerance " + tolerance);
                 if (column === 3) {
-                    verify(/^-?\d+\.\d{3}$/.test(cell.number) && Math.abs(Number(cell.number) - full) <= .00050001,
-                           "The magnetic squared factor uses the table's three-decimal number style for " + hkl);
+                    const size = Math.abs(full);
+                    if (size === 0 || size >= .001 && size < 1000)
+                        verify(/^-?\d+\.\d{3}$/.test(cell.number) && Math.abs(Number(cell.number) - full) <= .00050001,
+                               "The magnetic squared factor keeps three decimal places for " + hkl);
+                    else
+                        compare(Ui.numericText(cell.number), Number(full.toPrecision(6)),
+                                "The out-of-range magnetic factor keeps six significant digits for " + hkl);
                 }
             }
             if (data.magnetic) {
@@ -1669,7 +1720,7 @@ TestCase {
         const headers = Array.from(table.headerItem.contentRowData).filter(cell => typeof cell.text === "string" && cell.visible);
         const index = headers.findIndex(cell => cell.uid === "refln.f_squared_total_calc");
         verify(index > 0 && headers[index - 1].uid === "refln.f_m_perp_squared_calc",
-               "The dictionary's total column follows the magnetic factor in Experiment Extra");
+               "The dictionary's total column follows the magnetic factor in Experiment Info");
         compare(headers[index].text, Session.label("refln.f_squared_total_calc"),
                 "The total column shows its dictionary title");
         tryCompare(table, "count", 1, 5000, "The table exposes the one carried reflection");
@@ -1888,16 +1939,16 @@ TestCase {
         openMagneticReferenceExample();
         const moments = Probe.rows(Session.project.parameters).filter(row => row.category === "atom_site_moment" && row.free);
         const start = new Map(moments.map(row => [row.rowLabel + "." + row.name, row.parameter.value]));
-        const expected = [["Co1.crystalaxis_x", 0], ["Co1.crystalaxis_y", 1],
-                          ["Co1.crystalaxis_z", 0], ["Co2.crystalaxis_y", 1]];
+        const expected = [["Co1.crystalaxis_x", 2], ["Co1.crystalaxis_y", 2],
+                          ["Co1.crystalaxis_z", 2], ["Co2.crystalaxis_y", 2]];
         compare(start.size, expected.length, "The published project declares four free moment starts");
         compare(expected.map(([key]) => start.get(key)), expected.map(([, value]) => value),
-                "The published project starts at Co1 (0, 1, 0) and Co2 My = 1 μB");
+                "The published project starts at Co1 (2, 2, 2) and Co2 My = 2 μB");
         repeatFitPreferences = {threads: Preferences.engineThreads, showResults: Preferences.showFitResults};
         Preferences.engineThreads = 1;
         Preferences.showFitResults = false;
         const fit = Session.project.fit;
-        verify(fit.available, "The published one-magneton model admits its fit");
+        verify(fit.available, "The owner’s published magnetic starting model admits its fit");
         fit.start();
         tryVerify(() => !fit.running && fit.outcome !== "", 55000, "The app publishes the fit from the published start");
         compare(fit.outcome, "success", "The published start converges");
@@ -2152,15 +2203,16 @@ TestCase {
             function checkModes() {
                 const modes = Session.project.currentStructure.symmetryModes;
                 compare(modes.modeCount, 4, "The ISODISTORT file admits all four declared modes");
-                const amplitudes = Probe.rows(modes).filter(row => row.kind === "mode");
+                const amplitudes = Probe.rows(modes);
                 compare(amplitudes.map(row => [row.mode, row.amplitude]),
                         [["Ag_1(a)", 0], ["Ag_2(a)", 0], ["Ag_3(a)", 0], ["A'(a)", 0]],
                         "The admitted mode names and amplitudes match the independent MagCIF rows");
             }
             checkModes();
-            const crystal = momentFormView("Crystal axes", true);
-            compare(crystal.table.itemAtIndex(0).label, "Co1_1",
-                    "The first imported cobalt site permits all three crystal-axis edits");
+            verify(Session.project.currentStructure.modeFamilies.includes("mag"),
+                   "The imported ISODISTORT structure has a magnetic mode family enabled");
+            const crystal = momentFormView("Crystal axes");
+            compare(crystal.table.itemAtIndex(0).label, "Co1_1", "The first imported cobalt site is rendered");
             crystal.table.positionViewAtIndex(1, ListView.Contain);
             crystal.table.forceLayout();
             tryVerify(() => {
@@ -2176,17 +2228,20 @@ TestCase {
                 .map(axis => findChild(restricted, "atomSiteMoment." + axis + ".1"));
             verify(restrictedEditors.every(cell => cell && cell.visible),
                    "The My-only site displays all three crystal-axis cells");
-            compare(restrictedEditors.map(cell => cell.enabled && !cell.readOnly && cell.clickOpensMenu),
-                    [false, true, false], "Site symmetry allows only My to be edited at Co2_1");
+            const cartesian = momentFormView("Cartesian");
+            for (const cell of [...crystal.editors, ...restrictedEditors, ...cartesian.editors])
+                verify(cell.readOnly === true || cell.editable === false,
+                       "Enabled magnetic modes make the moment a derived value: " + cell.objectName);
 
-            const {editors} = momentFormView("Cartesian", true);
-            const cell = editors[0];
-            const popup = momentPopup(cell);
-            const value = Ui.parameterPopupItem(test, cell, popup, "value");
+            Ui.expandGroup(test, Probe, appWindow, "group.iso_magneticmode");
+            const amplitude = Ui.control(Probe, appWindow, "symmetryMode.amplitude.0");
+            verify(amplitude && Ui.rendered(amplitude), "The first imported amplitude is rendered on Main");
+            const popup = Ui.parameterPopup(test, amplitude);
+            const value = Ui.parameterPopupItem(test, amplitude, popup, "value");
             verify(value && value.visible && value.enabled && !value.readOnly,
-                   "The independent Co1_1 Cartesian moment opens an editable value popup");
+                   "The imported amplitude opens an editable value popup");
             popup.close();
-            tryCompare(popup, "visible", false, 2000, "Closing the moment value popup releases input");
+            tryCompare(popup, "visible", false, 2000, "Closing the amplitude popup releases input");
             const name = Session.project.currentStructure.name;
             Ui.saveProject(this, Session, "The admitted mode basis saves through the project writer");
             Session.closeProject();

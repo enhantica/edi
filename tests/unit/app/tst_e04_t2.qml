@@ -111,13 +111,14 @@ TestCase {
     }
     function test_cutoff_in_extras_peak() {
         open(); pane("experiment", "basic");
-        const basic = group("peak");
+        const basic = group("peak_profile");
         verify(Review.find(basic, "peak_profile.cutoff_widths") === null,
-               "note 5: Basic peak does not display cutoff_fwhm");
+               "note 5: Main Peak profile does not display the cutoff");
         pane("experiment", "extras");
-        const extra = group("peak");
+        const extra = group("peak_profile");
         const cutoff = Review.find(extra, "peak_profile.cutoff_widths");
-        verify(cutoff !== null && !cutoff.readOnly, "note 5: Extras peak exposes editable cutoff_fwhm");
+        verify(cutoff !== null && cutoff.visible && cutoff.enabled && !cutoff.readOnly,
+               "note 5: Extras Peak cutoff exposes the editable cutoff");
     }
     function test_analysis_groups_fixed_and_untitled_data() {
         return [{tag: "parameters", group: "parameters"}, {tag: "fitting", group: "fitting"}];
@@ -125,7 +126,14 @@ TestCase {
     function test_analysis_groups_fixed_and_untitled(data) {
         open(); pane("analysis", "basic");
         const box = Review.findGroup(Ui.page(appWindow), "group." + data.group);
-        verify(box !== null, "note 8: Analysis retains the requested group content");
+        if (data.group === "fitting") {
+            compare(box, null, "Analysis has no separate fitting group under its parameters");
+            const statusFit = Ui.control(Probe, appWindow, "statusBar.fit.button");
+            verify(statusFit && Ui.rendered(statusFit),
+                   "The visible status bar contains the fitting control");
+            return;
+        }
+        verify(box !== null, "note 8: Analysis retains the parameter controls");
         compare(box.title, "", "note 8: original Analysis groups have no title");
         compare(box.collapsible, false, "note 8: original Analysis groups cannot fold");
         compare(box.collapsed, false, "note 8: Analysis content stays expanded");
@@ -197,16 +205,16 @@ TestCase {
         const box = group("minimizer");
         const field = Review.find(box, "minimizer.chiSquareTolerance");
         verify(field !== null && field.text.trim() !== "", "note 10: tolerance displays the effective default");
-        // Producer include/crysta/fit.hpp kDefaultChiSquareTolerance; no value in this fixture.
-        compare(Number(field.text), 1e-6, "note 10: absent override uses independent crysta default 1e-6");
+        // Crysta kDefaultChiSquareTolerance since 7a8c0db0b; no value in this fixture.
+        compare(Number(field.text), 1e-4, "note 10: absent override uses the declared Crysta default 1e-4");
     }
     function test_explicit_tolerance_override() {
-        open("docs/user/cli/pd-neut-tof_si-sepd_start-2/project");
+        open("docs/user/cli/pd-neut-cwl_yap-spodi_3k/project");
         pane("analysis", "extras");
         const field = Review.find(group("minimizer"), "minimizer.chiSquareTolerance");
         verify(field !== null, "note 10: explicit project tolerance has a rendered field");
-        // This committed analysis.edi declares 1e-4: it is an override, not the producer default.
-        compare(Number(field.text), 1e-4, "note 10: declared project override replaces the producer default");
+        // The YAP file declares 1e-8, distinct from the current Crysta default.
+        compare(Number(field.text), 1e-8, "note 10: declared project override replaces the producer default");
         Session.project.analysis.chiSquareTolerance = 0.0025;
         tryCompare(field, "text", "0.0025", 2000, "note 10: explicit nondefault tolerance is displayed");
     }

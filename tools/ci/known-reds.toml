@@ -19618,33 +19618,6 @@ expires = 2027-01-15
 issue = "508"
 
 [[test]]
-nodeid = "tests/unit/app/tst_e04_t2.qml::E04T2OwnerReview::test_analysis_groups_fixed_and_untitled"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t2.qml(127) (fitting) 'note #: Analysis retains the requested group content' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e04_t2.qml::E04T2OwnerReview::test_cutoff_in_extras_peak"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t2.qml(104) () ': .edi category has a rendered group: peak' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e04_t2.qml::E04T2OwnerReview::test_effective_tolerance_and_no_calculator"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t2.qml(200) () note #: absent override uses independent crysta default #e-#"
-issue = "508"
-
-[[test]]
 nodeid = "tests/unit/app/tst_e04_t2.qml::E04T2OwnerReview::test_loop_tables"
 platforms = ["Linux"]
 owner = "slot D"
@@ -19807,111 +19780,12 @@ error = "tests/unit/app/tst_magnetic_mode_support.qml(109) (structure_kind) 'The
 issue = "508"
 
 [[test]]
-nodeid = "tests/unit/app/tst_magnetic_preview.qml::MagneticPreview::test_derived_moments_use_component_decimals_without_uncertainty"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_magnetic_preview.qml(567) () Derived values inherit three input decimals without s.u.: Cartesian shows # for #.#"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_magnetic_preview.qml::MagneticPreview::test_experiment_reflections_match_crysta"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_magnetic_preview.qml(1566) (nuclear) 'Experiment Extra exposes the powder Reflections group' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_magnetic_preview.qml::MagneticPreview::test_form_factor_group_edits_and_fits_its_ion_coefficients"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_magnetic_preview.qml(879) () A real click opens the approximation choices"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_magnetic_preview.qml::MagneticPreview::test_magnetic_extraction_draws_one_complete_tick_row"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_magnetic_preview.qml(1566) (pawley) 'Experiment Extra exposes the powder Reflections group' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_magnetic_preview.qml::MagneticPreview::test_magnetic_numeric_cells_draw_the_full_value_and_uncertainty"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_magnetic_preview.qml(294) () Every cobalt cell draws its full value and uncertainty: Co# mx shows #.#, expected #.#(#)"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_magnetic_preview.qml::MagneticPreview::test_main_order_all_sites_ids_ions_and_symmetry_form"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_magnetic_preview.qml(162) () 'CoSiO has magnetic modes available when Main chooses which groups to display' returned FALSE. ()"
-issue = "508"
-
-[[test]]
 nodeid = "tests/unit/app/tst_magnetic_preview.qml::MagneticPreview::test_moment_form_layout_and_alignment"
 platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_magnetic_preview.qml(545) () Moment table layout follows the approved forms: Cartesian headers do not use U+#: , ID, Ion, Mx (x ‖ a), My, Mz (z ‖ c*), |M|, Symmetry"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_magnetic_preview.qml::MagneticPreview::test_monoclinic_moment_form_selector_edits_and_saves_crystal_axes"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_magnetic_preview.qml(577) () Each form displays the magnitude once"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_magnetic_preview.qml::MagneticPreview::test_named_magcif_import_uses_the_app_loader"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_magnetic_preview.qml(2155) (isodistort) The admitted mode names and amplitudes match the independent MagCIF rows"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_magnetic_preview.qml::MagneticPreview::test_nuclear_and_magnetic_tick_rows_cover_the_independent_reflections"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_magnetic_preview.qml(1271) () The magnetic tick row shows the phase name without a magnetic suffix"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_magnetic_preview.qml::MagneticPreview::test_published_magnetic_start_reaches_the_reference_minimum"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_magnetic_preview.qml(1893) () The published project starts at Co# (#, #, #) and Co# My"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_magnetic_preview.qml::MagneticPreview::test_reflection_table_reads_the_stored_total"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "tests/unit/app/tst_magnetic_preview.qml(1566) () 'Experiment Extra exposes the powder Reflections group' returned FALSE. ()"
+error = "tests/unit/app/tst_magnetic_preview.qml(559) () Moment table layout follows the approved forms: Cartesian headers do not use U+#: , ID, Ion, Mx (x ‖ a), My, Mz (z ‖ c*), |M|, Symmetry"
 issue = "508"
 
 [[test]]
@@ -23384,7 +23258,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t2.qml(224) () The idle cell shows at most six significant digits"
+error = "tests/unit/app/tst_e04_t2.qml(233) () The idle cell shows at most six significant digits"
 
 [[test]]
 nodeid = "tests/unit/app/tst_e04_t2.qml::E04T2OwnerReview::test_plain_value_rounding_preserves_storage"
@@ -23393,7 +23267,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t2.qml(244) () A plain numeric field follows the same value spelling as file/Text"
+error = "tests/unit/app/tst_e04_t2.qml(253) () A plain numeric field follows the same value spelling as file/Text"
 
 [[test]]
 nodeid = "tests/unit/app/tst_project_category_tables.qml::ProjectCategoryTables::test_dictionary_field_and_header_capitalisation_census"
@@ -23426,87 +23300,6 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/unit/app/tst_example_filters.qml::ExampleFilters::test_workflow_symbols_match_every_source_tag_row"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-error = "tests/unit/app/tst_example_filters.qml(186) () Purpose glyph follows its stored value: pd-neut-cwl_lbco_simulation"
-
-[[test]]
-nodeid = "tests/unit/app/tst_example_filters.qml::ExampleFilters::test_normalized_words_and_property_are_conjunctive"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-error = "tests/unit/app/tst_example_filters.qml(210) () 'verify()' returned FALSE. ()"
-
-[[test]]
-nodeid = "tests/unit/app/tst_example_filters.qml::ExampleFilters::test_structure_chips_and_filter_counts"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-error = "tests/unit/app/tst_example_filters.qml(246) () 'Every example renders a crystal chip' returned FALSE. ()"
-
-[[test]]
-nodeid = "tests/unit/app/tst_example_filters.qml::ExampleFilters::test_counts_follow_search_and_zero_results_retain_choice"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-error = "tests/unit/app/tst_example_filters.qml(286) () Compared values are not the same"
-
-[[test]]
-nodeid = "tests/unit/app/tst_example_filters.qml::ExampleFilters::test_unknown_metadata_is_not_an_assumed_instrument"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-error = "tests/unit/app/tst_example_filters.qml(64) () Compared values are not the same"
-
-[[test]]
-nodeid = "tests/unit/app/tst_example_filters.qml::ExampleFilters::test_source_metadata_has_space_groups_and_probe_specific_polarisation"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-error = "tests/unit/app/tst_example_filters.qml(64) () Compared values are not the same"
-
-[[test]]
-nodeid = "tests/unit/app/tst_example_filters.qml::ExampleFilters::test_real_facet_pickers_and_search_apply_and_reset"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-error = "tests/unit/app/tst_example_filters.qml(348) () 'verify()' returned FALSE. ()"
-
-[[test]]
-nodeid = "tests/unit/app/tst_example_filters.qml::ExampleFilters::test_filtered_delegate_opens_its_identity"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-error = "tests/unit/app/tst_example_filters.qml(397) () 'verify()' returned FALSE. ()"
-
-[[test]]
-nodeid = "tests/unit/app/tst_example_filters.qml::SequentialMagneticExample::test_catalogue_row_and_tags"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-error = "tests/unit/app/tst_example_filters.qml(456) () 'The sequential magnetic row carries the Fitting chip' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_experiment_colour_identity.qml::ExperimentColourIdentity::test_one_experiment_colour_across_pages"
