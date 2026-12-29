@@ -215,6 +215,18 @@ REQUIRED_TASK_CHANGES = {'app-test-assistant-lifetime'}
 
 # Tasks the accepted steps call. Each change names the reviewed command it replaces.
 TASKS = {
+    'app-test-scan-save': [
+        (
+            (
+                'QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software '
+                'build/app/app/edi_scan_save_tests'
+            ),
+            (
+                'QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software '
+                'python tools/ci/scan_save_outcomes.py build/app/app/edi_scan_save_tests'
+            ),
+        ),
+    ],
     'app-test-assistant-lifetime': [
         (
             'tests/fixtures/assistant_fixes/check_process_lifetime.py --noconftest',
