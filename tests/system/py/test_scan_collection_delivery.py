@@ -411,11 +411,12 @@ def expected_bundle(count):
         if line.startswith('_sequential_fit.') and len(shlex.split(line)) == 2
     )
     if count in {155, 73}:
+        data = (
+            base.parent / 'scan' if count == 73 else base / declaration['_sequential_fit.data_dir']
+        )
         inventory = {
             path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-            for path in (base / declaration['_sequential_fit.data_dir']).glob(
-                declaration['_sequential_fit.file_pattern']
-            )
+            for path in data.glob(declaration['_sequential_fit.file_pattern'])
             if path.is_file()
         }
         assert len(inventory) == count, 'The selected scan retains every owner-declared dataset'
@@ -472,21 +473,28 @@ def downloaded_control(tmp_path_factory):
     return collection, metadata_file
 
 
-def downloaded_inputs(collection, project_id):
+def collection_files(collection, entry_id, kind):
     index = json.loads((collection / 'index.json').read_text())
     entries = [
-        entry
-        for entry in index['entries']
-        if entry['id'] == project_id and entry['kind'] == 'project'
+        entry for entry in index['entries'] if entry['id'] == entry_id and entry['kind'] == kind
     ]
-    assert len(entries) == 1, (
-        'Downloaded examples: the selected project has one collection identity'
-    )
-    file = entries[0]['files'][0]
+    assert len(entries) == 1, 'Downloaded examples: the selected entry has one collection identity'
+    return entries[0]['files']
+
+
+def checked_payload(collection, file):
     payload = (collection / file['path']).read_bytes()
     assert (
         hashlib.sha256(payload).hexdigest() == file['sha256'] and len(payload) == file['bytes']
-    ), 'Downloaded examples: the index claims must identify the actual archive bytes'
+    ), 'Downloaded examples: the index claims must identify the actual file bytes'
+    return payload
+
+
+def downloaded_inputs(collection, project_id):
+    files = collection_files(collection, project_id, 'project')
+    assert len(files) == 1, 'Downloaded examples: each project has exactly one archive'
+    file = files[0]
+    checked_payload(collection, file)
     with zipfile.ZipFile(collection / file['path']) as archive:
         names = [entry.filename for entry in archive.infolist() if not entry.is_dir()]
         assert len(names) == len(set(names)), (
@@ -506,10 +514,41 @@ def downloaded_inputs(collection, project_id):
 
 def assert_downloaded_scan(collection, count):
     project_id = {155: 'pd-neut-cwl_cosio-d20_scan', 73: 'pd-xray-cwl_latp-bm01_scan'}[count]
-    assert downloaded_inputs(collection, project_id) == expected_bundle(count), (
-        'Downloaded examples: the archive retains every selected dataset, filename, '
-        'checksum and opening metadata block'
+    expected = expected_bundle(count)
+    project = downloaded_inputs(collection, project_id)
+    if count == 155:
+        assert project == expected, (
+            'Downloaded examples: the archive retains every embedded dataset and metadata block'
+        )
+        return
+    assert project == {
+        path: digest for path, digest in expected.items() if path.endswith('.edi')
+    }, 'Downloaded examples: the linked project retains exactly the opening metadata blocks'
+    datasets = {
+        path.rsplit('/', 1)[1]: digest
+        for path, digest in expected.items()
+        if path.endswith('.dat')
+    }
+    records = collection_files(collection, project_id + '-scan-files', 'data')
+    names = sorted(datasets)
+    directory = f'data/{project_id}-scan-files/'
+    assert [file['path'] for file in records] == [directory + name for name in names], (
+        'Downloaded examples: the linked data lists every authored filename in bytewise order'
     )
+    for file, name in zip(records, names, strict=True):
+        assert hashlib.sha256(checked_payload(collection, file)).hexdigest() == datasets[name], (
+            'Downloaded examples: each linked dataset retains the authored bytes'
+        )
+    archives = collection_files(collection, project_id + '-scan', 'data')
+    assert len(archives) == 1, 'Downloaded examples: the separate scan has exactly one archive'
+    checked_payload(collection, archives[0])
+    with zipfile.ZipFile(collection / archives[0]['path']) as archive:
+        assert archive.namelist() == names, (
+            'Downloaded examples: the scan archive retains every authored filename in order'
+        )
+        assert all(
+            hashlib.sha256(archive.read(name)).hexdigest() == datasets[name] for name in names
+        ), 'Downloaded examples: the scan archive retains the authored dataset bytes'
 
 
 def rewrite_download(collection, project_id, transform):
