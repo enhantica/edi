@@ -19460,15 +19460,6 @@ error = "AssertionError tests/system/py/test_simulation_parameter_filters.py:61"
 issue = "508"
 
 [[test]]
-nodeid = "tests/system/py/test_structure_description_workflow.py::test_structure_description_through_real_controls[create_structure_is_atom_based]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_structure_description_workflow.py:44"
-issue = "508"
-
-[[test]]
 nodeid = "tests/system/py/test_structure_description_workflow.py::test_structure_description_through_real_controls[legacy_saved_project_regression_pin_retains_bytes]"
 platforms = ["Linux"]
 owner = "slot D"
@@ -19479,24 +19470,6 @@ issue = "508"
 
 [[test]]
 nodeid = "tests/system/py/test_structure_description_workflow.py::test_structure_description_through_real_controls[magnetic_structure_bytes_survive_save_and_reload]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_structure_description_workflow.py:44"
-issue = "508"
-
-[[test]]
-nodeid = "tests/system/py/test_structure_description_workflow.py::test_structure_description_through_real_controls[moments_appear_and_disappear_via_atom_site_input]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_structure_description_workflow.py:44"
-issue = "508"
-
-[[test]]
-nodeid = "tests/system/py/test_structure_description_workflow.py::test_structure_description_through_real_controls[type_column_is_disabled_after_name]"
 platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
@@ -19592,54 +19565,6 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
 error = "tests/unit/app/tst_e04_t10.qml(94) () ' I# buttons follow the reference order inside the view's top band' returned FALSE. ()"
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e04_t10_drawn.qml::E04T10StructureDrawn::test_animated_view_endpoint"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e04_t10_drawn.qml::E04T10StructureDrawn::test_animated_view_retarget"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e04_t10_drawn.qml::E04T10StructureDrawn::test_instance_readback_and_drag_retains_buffers"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e04_t10_drawn.qml::E04T10StructureDrawn::test_real_edit_to_synchronised_sphere_frame"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e04_t10_drawn.qml::E04T10StructureDrawn::test_shared_site_hover_uses_hit_surface"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-issue = "508"
-
-[[test]]
-nodeid = "tests/unit/app/tst_e04_t10_drawn.qml::E04T10StructureDrawn::test_update_frame_measurement"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
 issue = "508"
 
 [[test]]
@@ -22796,15 +22721,6 @@ error = "AssertionError tests/system/py/test_project_page_readiness.py:171"
 issue = "533"
 
 [[test]]
-nodeid = "tests/unit/app/tst_feedback_redesign.qml::FeedbackRedesign::test_submission_keeps_text_on_failure_and_thanks_on_success"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-error = "tests/unit/app/tst_feedback_redesign.qml(300) (offline) The only editable single-line fields are optional contact details"
-
-[[test]]
 nodeid = "tests/unit/app/tst_current_row_accent.qml::CurrentRowAccent::test_selection_background_and_hover"
 platforms = ["Linux"]
 owner = "slot A"
@@ -23730,33 +23646,6 @@ reason = "Native view checks disagree with the rendered controls, geometry, pale
 issue = "508"
 expires = 2027-01-15
 error = "tests/unit/app/tst_c34_t26_equal_gui_writes.qml(86) (parameter editor control) ' I#: equal GUI input write must stale categories before recalculation: parameter' returned FALSE. ()"
-
-[[test]]
-nodeid = "tests/unit/app/tst_structure_description.qml::StructureDescription::test_type_column_is_disabled_after_name"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-error = "tests/unit/app/tst_structure_description.qml(123) () 'The read-only Type column immediately follows Name' returned FALSE. ()"
-
-[[test]]
-nodeid = "tests/unit/app/tst_structure_description.qml::StructureDescription::test_create_structure_is_atom_based"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-error = "tests/unit/app/tst_structure_description.qml(182) () Create structure adds one structure through its real button"
-
-[[test]]
-nodeid = "tests/unit/app/tst_structure_description.qml::StructureDescription::test_moments_appear_and_disappear_via_atom_site_input"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-error = "tests/unit/app/tst_structure_description.qml(89) () Moments remains present for a structure without magnetic sites"
 
 [[test]]
 nodeid = "tests/unit/app/tst_structure_description.qml::StructureDescription::test_magnetic_structure_bytes_survive_save_and_reload"

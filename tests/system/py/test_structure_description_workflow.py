@@ -1,4 +1,4 @@
-"""Observe read-only model descriptions and native atom-site moment creation."""
+"""Observe the Structures columns and edit moments through the native controls."""
 
 import os
 import subprocess
@@ -12,9 +12,9 @@ ROOT = Path(__file__).resolve().parents[3]
 @pytest.mark.parametrize(
     'case',
     [
-        'type_column_is_disabled_after_name',
+        'structure_columns_follow_name',
         'create_structure_is_atom_based',
-        'moments_appear_and_disappear_via_atom_site_input',
+        'moment_controls_follow_magnetic_type',
         'legacy_saved_project_regression_pin_retains_bytes',
         'magnetic_structure_bytes_survive_save_and_reload',
     ],

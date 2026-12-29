@@ -13,13 +13,7 @@ Item {
     height: 900
     readonly property url fullReference: Qt.resolvedUrl("../../fixtures/legacy_structure_project/project")
     readonly property url uiReference: Qt.resolvedUrl("../../fixtures/legacy_structure_project/compact-project")
-    function projectChanges(reference, output) {
-        const before = SettingsProof.projectBytes(reference), after = SettingsProof.projectBytes(output);
-        if (before.error || after.error || Object.keys(before).length === 0)
-            return ["unreadable project"];
-        const expected = Object.keys(before), actual = Object.keys(after);
-        return actual.filter(name => !expected.includes(name)).map(name => "added " + name).concat(expected.filter(name => !actual.includes(name)).map(name => "removed " + name)).concat(expected.filter(name => actual.includes(name) && before[name] !== after[name]).map(name => "changed " + name));
-    }
+    readonly property url magneticReference: Qt.resolvedUrl("../../fixtures/magnetic_pnma/app-project")
     TestCase {
         id: test
         name: "StructureDescription"
@@ -36,14 +30,17 @@ Item {
                 visible: true
             }
         }
-        TextMetrics {
-            id: nameInk
-        }
-
         function init() {
-            scratch = SettingsProof.copyProject(surface.uiReference);
-            verify(Session.openProject(scratch), "Structure description opens the pre-feature saved nonmagnetic cobalt project");
-            tryCompare(Session.project, "calculating", false, 15000, "The nonmagnetic input finishes calculating before UI input");
+            openFixture(surface.uiReference);
+        }
+        function openFixture(reference) {
+            if (page) {
+                page.destroy();
+                Session.closeProject();
+            }
+            scratch = SettingsProof.copyProject(reference);
+            verify(Session.openProject(scratch), "The Structure test opens its independently saved project");
+            tryCompare(Session.project, "calculating", false, 15000, "The input finishes calculating before UI input");
             page = pageFactory.createObject(test, {
                 width: test.width,
                 height: test.height
@@ -113,116 +110,135 @@ Item {
             mouseClick(entry, entry.width / 2, entry.height / 2);
             tryCompare(combo.popup, "visible", false, 1000, "Selecting an ion dismisses the real popup");
         }
-        function checkTypeColumn(interact = false) {
-            expand("group.structures");
-            const table = findChild(page, "structures.list");
-            verify(table !== null && table.count > 0, "The actual Structures table has model rows to inspect");
-            const headers = Render.cells(table.headerItem).filter(item => item.visible && item.width > 0);
-            const name = headers.findIndex(item => item.text === "Name");
-            const type = headers.findIndex(item => item.text === "Type");
-            verify(name >= 0 && type === name + 1, "The read-only Type column immediately follows Name");
-            for (let row = 0; row < table.count; ++row) {
-                table.positionViewAtIndex(row, ListView.Contain);
-                table.forceLayout();
-                tryVerify(() => table.itemAtIndex(row) !== null, 1000, "Each actual Structures row is materialized");
-                const cell = Render.cells(table.itemAtIndex(row))[type];
-                verify(cell !== undefined && cell.visible, "Each structure has a visible Type cell");
-                compare(cell.text, "Atom-based", "Every current structure is described as Atom-based");
-                verify(!cell.enabled, "A structure's Type is shown disabled because it cannot be edited");
-                const nameCell = findChild(table.itemAtIndex(row), "structures.name." + row);
-                verify(nameCell !== null, "Each Type follows its actual structure-name cell");
-                tryVerify(() => {
-                    nameInk.font = headers[name].font;
-                    nameInk.text = headers[name].text;
-                    let widestEnd = headers[name].mapToItem(table, headers[name].leftPadding + nameInk.advanceWidth, 0).x;
-                    for (let other = 0; other < table.count; ++other) {
-                        const otherRow = table.itemAtIndex(other);
-                        const otherName = otherRow ? findChild(otherRow, "structures.name." + other) : null;
-                        if (!otherName)
-                            return false;
-                        nameInk.font = otherName.font;
-                        nameInk.text = String(otherName.value);
-                        widestEnd = Math.max(widestEnd, otherName.mapToItem(table, otherName.leftPadding + nameInk.advanceWidth, 0).x);
-                    }
-                    const typeStart = cell.mapToItem(table, cell.leftPadding, 0).x;
-                    return typeStart >= widestEnd && typeStart - widestEnd <= 2 * nameCell.font.pixelSize;
-                }, 2000, "Type follows the widest Name entry and leaves spare width after Type");
-                verify(Render.descendants(cell).every(item => typeof item.currentIndex !== "number" && (typeof item.selectAll !== "function" || item.readOnly === true)), "The Type cell has no editable field or description selector");
-                if (interact) {
-                    Ui.scrollIntoView(cell);
-                    const point = Ui.clickPoint(cell);
-                    verify(point !== null, "The actual Type cell has a visible pointer target");
-                    const priorName = String(nameCell.value);
-                    mouseDoubleClickSequence(cell, point.x, point.y);
-                    verify(SettingsProof.key(cell, Qt.Key_M), "The Type cell's actual window receives an edit key");
-                    verify(SettingsProof.key(cell, Qt.Key_Return), "The Type cell's actual window receives Return");
-                    compare(cell.text, "Atom-based", "Pointer and keyboard input cannot edit a structure's Type");
-                    compare(String(nameCell.value), priorName, "Input over the disabled Type cell also preserves the structure name");
-                    compare(Probe.visiblePopups(page).length, 0, "Interacting with the disabled Type cell opens no model-choice popup");
-                }
-            }
-            const selectors = Render.descendants(page).filter(item => item.visible && typeof item.textAt === "function" && Array.from({
-                    length: item.count
-                }, (_, i) => item.textAt(i)).some(text => ["Atom sites", "Symmetry modes", "Atom-based", "Mode-based"].includes(text)));
-            compare(selectors.length, 0, "Structure description is shown only in the read-only column");
-            return table;
+        function structureCells(index, token) {
+            const table = findChild(expand("group.structures"), "structures.list");
+            verify(table && table.count > index, "The Structures table has the requested actual row");
+            table.positionViewAtIndex(index, ListView.Contain);
+            table.forceLayout();
+            tryVerify(() => table.itemAtIndex(index)?.styledCells, 2000, "The requested Structures row finishes column layout");
+            const headers = Render.cells(table.headerItem);
+            const row = table.itemAtIndex(index);
+            const cells = row.styledCells.children.filter(item => item.visible && item.width > 0);
+            const columns = ["Name", "Structure", "Calculation", "Modes"];
+            compare(headers.length, 7, "The table has exactly two leading, four named and one trailing column");
+            compare(cells.length, headers.length, "Every heading has exactly one visible cell below it");
+            compare(headers.slice(2, 6).map(item => item.text), columns,
+                "The four named headings follow the two leading columns in order");
+            compare(cells.slice(2, 6).map(item => item.objectName),
+                ["name", "structure", "calculation", "modes"].map(column => "structures." + column + "." + index),
+                "Each real description control is under its own named heading");
+            for (let column = 2; column < 6; ++column)
+                verify(Math.abs(cells[column].mapToItem(table, 0, 0).x - headers[column].mapToItem(table, 0, 0).x) < 1,
+                    "The heading and its cell share the same column origin: " + columns[column - 2]);
+            compare(cells[3].token, token, "The row names the expected crystallographic structure kind");
+            compare(cells[4].token, "rietveld", "The atom-based example uses Rietveld calculation");
+            compare(cells[5].checkedTokens, [], "The atom-based row has no symmetry-mode family enabled");
+            return cells.slice(2, 6);
         }
-        function test_type_column_is_disabled_after_name() {
-            checkTypeColumn(true);
-            verify(Session.save(), "The project read by the new Type and moments controls saves through the public operation");
-            tryCompare(Session.project, "saving", false, 10000, "The unchanged UI project save finishes before byte comparison");
-            const changes = surface.projectChanges(surface.uiReference, scratch);
-            verify(changes.length === 0, "Reading the new controls preserves the old saved project outside its two clock fields: " + changes.join(", "));
+        function openMenu(cell) {
+            click(cell);
+            const menu = findChild(cell, cell.objectName + ".menu");
+            verify(menu, "The labeled cell owns the requested menu");
+            tryCompare(menu, "opened", true, 2000, "A real press opens the cell's own menu");
+            return menu;
+        }
+        function test_structure_columns_follow_name() {
+            const before = SettingsProof.projectBytes(scratch);
+            const current = Session.project.currentStructure;
+            const cells = structureCells(0, "crystal");
+            const prior = cells.map(cell => [cell.value ?? null, cell.token ?? null, cell.checkedTokens ?? null]);
+            for (const cell of cells.slice(1)) {
+                const menu = openMenu(cell);
+                verify(SettingsProof.key(cell, Qt.Key_Escape), "A physical Escape reaches the opened menu");
+                tryCompare(menu, "visible", false, 2000, "Escape closes the opened menu without making a choice");
+            }
+            compare(structureCells(0, "crystal").map(cell => [cell.value ?? null, cell.token ?? null, cell.checkedTokens ?? null]),
+                prior, "Inspecting the available choices preserves the name and all description values");
+            compare(Session.project.currentStructure, current, "Inspecting a row does not replace its structure");
+            compare(Session.project.modified, false, "Opening and dismissing menus makes no project edit");
+            compare(SettingsProof.projectBytes(scratch), before, "Inspecting menus changes no on-disk project member");
         }
         function test_create_structure_is_atom_based() {
             expand("group.structures");
             const table = findChild(page, "structures.list"), count = table.count;
             verify(count > 0, "The real Create action starts from the existing saved structure");
             click("structures.create");
-            tryCompare(table, "count", count + 1, 3000, "Create structure adds one structure through its real button");
-            checkTypeColumn();
-            moments();
+            const dialog = findChild(page, "structures.createDialog");
+            verify(dialog, "The real Create action exposes its named dialog");
+            tryCompare(dialog, "opened", true, 2000, "The Create dialog opens through the button");
+            compare(table.count, count, "Opening the Create dialog makes no structure yet");
+            click(findChild(dialog, "structures.createDialog.create"));
+            tryCompare(table, "count", count + 1, 3000, "Confirming the dialog adds exactly one structure");
+            tryCompare(dialog, "visible", false, 2000, "The accepted dialog closes fully");
+            const index = Session.project.currentStructureIndex;
+            compare(index, count, "The newly created structure is the current last row");
+            structureCells(index, "crystal");
+            verify(Session.project.currentStructure.atomSites.count > 0, "The new Crystal has real atom sites");
+            compare(magneticGroups().length, 0, "A fresh Crystal shows no magnetic groups");
+            compare(groups().filter(item => item.categoryId === "atom_site_moment").length, 0,
+                "A fresh Crystal shows no Moments group");
         }
-        function test_moments_appear_and_disappear_via_atom_site_input() {
-            compare(magneticGroups().length, 0, "A structure without moments hides the magnetic groups");
-            let group = moments();
-            let table = findChild(group, "atomSiteMoments.list");
-            verify(table !== null && table.count > 0, "Moments lists the actual nonmagnetic atom sites");
-            for (let row = 0; row < table.count; ++row) {
-                const ion = findChild(table.itemAtIndex(row), "atomSiteMoment.ion." + row);
-                verify(ion !== null, "Every nonmagnetic site retains its magnetic choice");
-                compare(ion.currentText, "none", "Every site starts explicitly at none");
-                const component = findChild(table.itemAtIndex(row), "atomSiteMoment.mx." + row);
-                verify(component !== null && !component.enabled, "A site without a moment has a greyed moment component");
+        function ion(row) {
+            const table = findChild(moments(), "atomSiteMoments.list");
+            verify(table && row < table.count, "The real Moments table has the requested atom-site row");
+            return findChild(table.itemAtIndex(row), "atomSiteMoment.ion." + row);
+        }
+        function setIon(row, value) {
+            choose(ion(row), value);
+            tryVerify(() => ion(row)?.currentText === value, 3000, "The actual moment selector publishes the new ion");
+        }
+        function test_moment_controls_follow_magnetic_type() {
+            compare(magneticGroups().length, 0, "A Crystal hides the magnetic groups");
+            compare(groups().filter(item => item.categoryId === "atom_site_moment").length, 0,
+                "A Crystal hides the Moments group");
+            openFixture(surface.magneticReference);
+            verify(magneticGroups().some(item => item.categoryId === "space_group_magn"),
+                "A Magnetic structure shows its magnetic space group");
+            const table = findChild(moments(), "atomSiteMoments.list");
+            verify(table && table.count === 6, "The saved magnetic fixture contains its six independently authored sites");
+            for (const [index, label] of ["Co1_1", "Co2_1"].entries()) {
+                const cell = findChild(table.itemAtIndex(index), "atomSiteMoment.label." + index);
+                verify(cell && cell.value === label, "The magnetic control acts on the authored cobalt site " + label);
             }
-            choose(findChild(table.itemAtIndex(0), "atomSiteMoment.ion.0"), "Co2+");
-            tryVerify(() => magneticGroups().length > 0, 3000, "An atom-site magnetic choice reveals the magnetic groups");
-            table = findChild(moments(), "atomSiteMoments.list");
-            const siteCount = table.count;
-            for (let row = 0; row < siteCount; ++row) {
-                group = moments();
-                table = findChild(group, "atomSiteMoments.list");
-                const choice = findChild(table.itemAtIndex(row), "atomSiteMoment.ion." + row);
-                verify(choice !== null, "Every site remains reachable while removing its moment");
-                if (choice.currentText !== "none") {
-                    choose(choice, "none");
-                    tryVerify(() => {
-                        const currentTable = findChild(page, "atomSiteMoments.list");
-                        const fresh = currentTable && findChild(currentTable.itemAtIndex(row), "atomSiteMoment.ion." + row);
-                        return fresh && fresh.currentText === "none";
-                    }, 3000, "Removing a site's moment is reflected in its real selector");
-                }
+            setIon(0, "none");
+            tryVerify(() => {
+                const first = findChild(table.itemAtIndex(0), "atomSiteMoment.mx.0");
+                return first && first.active === false && first.item === null;
+            }, 2000, "A site without a moment exposes no editable x component");
+            setIon(0, "Co2+");
+            tryVerify(() => {
+                const restored = findChild(table.itemAtIndex(0), "atomSiteMoment.mx.0");
+                return restored && restored.active === true && restored.item !== null;
+            }, 2000, "Restoring the ion enables that site's real moment component");
+            for (let row = 0; row < table.count; ++row) {
+                const selector = ion(row);
+                verify(selector, "Every site retains its real moment selector");
+                if (selector.currentText !== "none")
+                    setIon(row, "none");
             }
             tryCompare(Session.project, "calculating", false, 15000, "Removing the last moment finishes its calculation");
-            tryVerify(() => magneticGroups().length === 0, 3000, "Removing every moment hides the magnetic groups again");
-            moments();
+            verify(magneticGroups().some(item => item.categoryId === "space_group_magn"),
+                "Removing moments does not change the structure's declared Magnetic kind");
+            const menu = openMenu(structureCells(0, "magnetic")[1]);
+            const crystal = Array.from({length: menu.count}, (_, index) => menu.itemAt(index))
+                .find(item => item.objectName === "structures.structure.0.option.crystal");
+            verify(crystal, "The Magnetic row offers the Crystal choice");
+            click(crystal);
+            const confirm = findChild(page, "structures.typeDialog.confirm");
+            verify(confirm, "Changing structure kind requires its real confirmation");
+            tryCompare(confirm, "opened", true, 2000);
+            click(confirm.standardButton(Dialog.Ok) ?? confirm.standardButton(Dialog.Yes));
+            tryCompare(Session.project.currentStructure, "magnetic", false, 3000);
+            tryVerify(() => magneticGroups().length === 0 &&
+                !groups().some(item => item.categoryId === "atom_site_moment"), 3000,
+                "Choosing Crystal hides the magnetic groups and Moments");
         }
         function test_magnetic_structure_bytes_survive_save_and_reload() {
-            const table = findChild(moments(), "atomSiteMoments.list");
-            verify(table !== null && table.count > 0, "Magnetic persistence starts from an actual atom site");
-            choose(findChild(table.itemAtIndex(0), "atomSiteMoment.ion.0"), "Co2+");
-            tryVerify(() => magneticGroups().length > 0, 3000, "The magnetic persistence witness has a moment created by real input");
-            checkTypeColumn();
+            openFixture(surface.magneticReference);
+            setIon(0, "none");
+            setIon(0, "Co2+");
+            verify(magneticGroups().some(item => item.categoryId === "space_group_magn"),
+                "The real edit is on a structure with a visible magnetic space group");
             tryCompare(Session.project, "calculating", false, 15000, "The new moment finishes calculating before saving");
             verify(Session.save(), "The public Save operation writes the magnetic structure created by real input");
             tryCompare(Session.project, "modified", false, 10000, "The magnetic save finishes before observing the saved bytes");
@@ -235,7 +251,11 @@ Item {
             verify(Session.openProject(scratch), "The saved magnetic structure reopens through the real loader");
             tryCompare(Session.project, "calculating", false, 15000, "The reopened magnetic structure finishes calculating");
             verify(Session.save(), "The reopened magnetic structure saves through the real session");
-            verify(SettingsProof.fileObservation(scratch, "structures/cosio.edi").base64 === before.base64, "The complete saved magnetic structure is byte-identical after reload and save");
+            const after = SettingsProof.fileObservation(scratch, "structures/cosio.edi");
+            const lines = before.text.split("\n"), saved = after.text.split("\n");
+            const first = lines.findIndex((line, index) => line !== saved[index]);
+            verify(after.base64 === before.base64, "The complete saved magnetic structure is byte-identical after reload and save; " +
+                "first difference at line " + (first + 1) + ": " + JSON.stringify(lines[first]) + " became " + JSON.stringify(saved[first]));
         }
     }
     TestCase {
