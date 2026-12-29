@@ -812,8 +812,10 @@ const edi::FitSequencePlan* FitViewModel::beginStagedSequence(
     // without its data is refused in the plan.
     if (!job_ || job_->running() || job_->sequence_begun() || running_ || waiting_for_data_ || native_completion_)
         return nullptr;
+    ShownResult shown = shownResult();
     const auto* plan = job_->begin_sequence(std::move(options));
     if (!plan) return nullptr;
+    before_run_ = std::move(shown);
     staged_fit_ended_ = std::move(fit_ended);
     staged_finishing_ = false;
     staged_rows_ = false;
@@ -1780,10 +1782,23 @@ bool FitViewModel::showScanStarted() {
     return !owner_.retired_;
 }
 
+FitViewModel::ShownResult FitViewModel::shownResult() const {
+    return {iterations_, goodness_of_fit_, status_, outcome_, elapsed_, scanSummary(), results_->shown()};
+}
+
+void FitViewModel::showResult(const ShownResult& shown) {
+    setProgress(shown.iterations, shown.goodness, shown.status, shown.outcome);
+    if (owner_.retired_) return;
+    setElapsed(shown.elapsed);
+    if (owner_.retired_) return;
+    // Not from the record: a save since the fit can have calculated it again for changed values.
+    results_->show(shown.results);
+}
+
 void FitViewModel::rememberShown() {
-    // The next step of an Auto fit starts with the rows already cleared, and keeps what was shown before the first.
-    if (results_->count() > 0)
-        before_run_ = {iterations_, goodness_of_fit_, status_, outcome_, elapsed_, scanSummary(), results_->shown()};
+    // Every fit, whatever is shown: also nothing, or a failure. The steps of a shown Auto fit keep what was there
+    // before the first (beginStagedSequence).
+    if (!job_ || !job_->sequence_begun()) before_run_ = shownResult();
 }
 
 void FitViewModel::showRunStarted(bool scan, bool adopting) {
@@ -2043,6 +2058,8 @@ bool FitViewModel::undo() {
 void FitViewModel::markCandidate(quint64 owner) noexcept {
     if (!accepted_fit_ || restoring_ || manual_since_accepted_) return;  // disarmed until the next accepted fit
     if (candidate_ && candidate_owner_ != owner) { dropCandidate(); return; }  // another session's edit
+    if (!candidate_)
+        accepted_shown_ = running_ || (job_ && job_->sequence_begun()) ? before_run_ : std::optional(shownResult());
     candidate_ = true;
     candidate_owner_ = owner;
 }
@@ -2102,7 +2119,10 @@ bool FitViewModel::restoreAccepted(quint64 owner) {
     candidate_ = stop_rollback_ = false;
     dropTrialHistory();
     manual_since_accepted_ = false;
-    showRestoredRecord();
+    // What was shown when the trial opened. Nothing then, with a fit recorded, means the trial's own edit cleared it.
+    if (accepted_shown_ && !accepted_shown_->scan && !accepted_shown_->outcome.isEmpty())
+        showResult(ShownResult(*accepted_shown_));
+    else showRestoredRecord();
     // cppcheck-suppress identicalConditionAfterEarlyExit ; the calls above can delete it
     if (!self || owner_.retired_) return true;
     owner_.showTrialRecord();
@@ -2169,17 +2189,8 @@ void FitViewModel::showBeforeRun() {
         showScan(ScanSummary(scan_), true);
         return;
     }
-    if (!before_run_ || !edi::recorded_fit(project_).held()) {
-        showRestoredRecord();
-        return;
-    }
-    const ShownResult shown = *before_run_;
-    setProgress(shown.iterations, shown.goodness, shown.status, shown.outcome);
-    if (owner_.retired_) return;
-    setElapsed(shown.elapsed);
-    if (owner_.retired_) return;
-    // Not from the record: a save since the fit can have calculated it again for changed values.
-    results_->show(shown.results);
+    if (before_run_) showResult(ShownResult(*before_run_));
+    else showRestoredRecord();
 }
 
 void FitViewModel::followLinks(const std::function<void(std::shared_ptr<const edi::Project>&)>& follow) {

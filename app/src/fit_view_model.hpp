@@ -700,6 +700,13 @@ class FitViewModel : public QObject {
     bool showScanStarted();
     // The run the job has just taken, in the status bar and the results; it ends early once the project is replaced.
     void showRunStarted(bool scan, bool adopting);
+    struct ShownResult {
+        QString iterations, goodness, status, outcome, elapsed;
+        bool scan = false;
+        FitResultListModel::Shown results;
+    };
+    ShownResult shownResult() const;
+    void showResult(const ShownResult& shown);
     void rememberShown();
     void startImpl(std::uint64_t attempt, std::optional<edi::FitSequenceOptions> sequence);
     void refuse(const QString& why);
@@ -970,12 +977,8 @@ class FitViewModel : public QObject {
     double chi_before_ = 0.0;
     std::vector<edi::FitValueWarning> value_warnings_;  // of the last fit adopted, for Messages
     QString unavailable_reason_, iterations_, elapsed_, goodness_of_fit_, status_, outcome_;
-    struct ShownResult {
-        QString iterations, goodness, status, outcome, elapsed;
-        bool scan = false;
-        FitResultListModel::Shown results;
-    };
     std::optional<ShownResult> before_run_;  // what the status bar and the results window said before a run
+    std::optional<ShownResult> accepted_shown_;  // the same as the trial opened
     QString record_note_;
     QString shown_note_;  // record_note_ while `status` ends with it
 };
