@@ -1425,6 +1425,137 @@ private slots:
         press(title);
         QTRY_VERIFY(sorted() != order);
     }
+    // Each row of parameter fields takes the columns its own widest unit leaves room for: the shortest form of a free
+    // value, in bold with a sign and two raised digits, stands whole beside the unit of every field, with every model a
+    // selector offers (edi ADR-0017 section 5). The rows of the Peak profile group stay on one grid.
+    void aRowOfFieldsHoldsItsNumbers_data() {
+        QTest::addColumn<QString>("project");
+        for (const char* const name : {"pd-neut-cwl_lamn-3t2", "pd-neut-tof_lamn-pol-str", "pd-neut-tof_si-sepd_ikeda-carpenter", "sc-neut-cwl_cosio-heidi"}) QTest::newRow(name) << name;
+    }
+    void aRowOfFieldsHoldsItsNumbers() {
+        QFETCH(const QString, project);
+        QTemporaryDir root;
+        const QString folder = root.filePath(QStringLiteral("project"));
+        std::filesystem::copy(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/%1/project").arg(project).toStdString(), folder.toStdString(), std::filesystem::copy_options::recursive);
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(folder)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls
+            import EasyApplication.Gui.Style as EaStyle
+            import edi.app
+            ApplicationWindow {
+                id: win
+                width: 760; height: 1100; visible: true; color: EaStyle.Colors.contentBackground
+                readonly property var experiment: Session.project.currentExperiment
+                readonly property real normal: AppSizes.sideBarDefaultFull
+                function side(width) { EaStyle.Sizes.sideBarWidth = width; }
+                function widthOf(text) { return AppSizes.autoBold.advanceWidth(text); }
+                Column {
+                    x: EaStyle.Sizes.fontPixelSize; y: x; spacing: x
+                    InstrumentGroup { experiment: win.experiment }
+                    PeakGroup { experiment: win.experiment }
+                    ExtinctionGroup { experiment: win.experiment }
+                    AbsorptionGroup { experiment: win.experiment }
+                    SurfaceRoughnessGroup { experiment: win.experiment }
+                }
+            }
+        )", QUrl());
+        const std::unique_ptr<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(holder.get());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        const auto width_of = [&](const QString& text) {
+            QVariant width;
+            QMetaObject::invokeMethod(window, "widthOf", Q_RETURN_ARG(QVariant, width), Q_ARG(QVariant, text));
+            return width.toReal();
+        };
+        const auto fields = [window] {
+            QList<QQuickItem*> all{window->contentItem()}, found;
+            for (qsizetype at = 0; at < all.size(); ++at) {
+                if (!all.at(at)->isVisible()) continue;
+                all += all.at(at)->childItems();
+                if (all.at(at)->property("pageValue").isValid() && all.at(at)->property("item").value<ParameterItem*>() != nullptr) found.append(all.at(at));
+            }
+            return found;
+        };
+        const auto room_of = [](const QQuickItem* field) { return field->width() - field->property("leftPadding").toReal() - field->property("unitsSpace").toReal() + field->property("unitsGap").toReal(); };
+        const auto left_of = [](const QQuickItem* field) { return field->mapToScene(QPointF()).x(); };
+        QSet<QString> units;
+        const auto check = [&](const QString& with) {
+            // The full sidebar, the one a window of 1440 has, and the smallest.
+            for (const qreal side : {window->property("normal").toReal(), 644.0, 360.0}) {
+                QMetaObject::invokeMethod(window, "side", Q_ARG(QVariant, side));
+                QTest::qWait(60);
+                for (const QQuickItem* field : fields()) {
+                    units.insert(field->property("units").toString());
+                    for (const char* const number : {"-0.000", "-8×10⁻¹⁰", "-8×10⁻¹²"})
+                        QVERIFY2(width_of(QString::fromUtf8(number)) <= room_of(field) + 0.01,
+                                 qPrintable(QStringLiteral("%1 at %2 with %3: %4 beside %5 needs %6, has %7").arg(field->objectName()).arg(side).arg(with, QString::fromUtf8(number), field->property("units").toString()).arg(width_of(QString::fromUtf8(number))).arg(room_of(field))));
+                }
+            }
+        };
+        check(QStringLiteral("the project's models"));
+        if (QTest::currentTestFailed()) return;
+        const bool stephens = project.contains("lamn-3t2");
+        if (stephens) {
+            // The strain coefficients three to a row where the other rows of the group stand in six, on edges of the same
+            // grid; two at the minimum width.
+            QMetaObject::invokeMethod(window, "side", Q_ARG(QVariant, 644));
+            QTest::qWait(60);
+            QSet<int> six, strain;
+            QQuickItem* first = nullptr;
+            for (QQuickItem* const field : fields()) {
+                const QString name = field->objectName();
+                if (name.startsWith("instrument_profile.")) six.insert(qRound(left_of(field)));
+                if (!name.contains(".strain.") || !field->property("units").toString().contains(QStringLiteral("Å⁻⁴"))) continue;
+                strain.insert(qRound(left_of(field)));
+                if (first == nullptr) first = field;
+            }
+            QVERIFY(first);
+            QCOMPARE(six.size(), 6);
+            QCOMPARE(strain.size(), 3);
+            for (const int edge : strain) QVERIFY2(std::ranges::any_of(six, [&](int one) { return std::abs(one - edge) <= 1; }), qPrintable(QString::number(edge)));
+            // A small strain a fit left, and a peak width as small and negative: whole beside their units.
+            QQuickItem* const width = item_named(window, QStringLiteral("instrument_profile.broad_gauss_v"));
+            QVERIFY(width);
+            for (const auto& [field, value] : {std::pair{first, 3.452e-10}, std::pair{width, -8.1234e-5}}) {
+                auto* item = field->property("item").value<ParameterItem*>();
+                const auto rests = [&] { return session->project()->readyForEdit() && !session->project()->calculating(); };
+                QTRY_VERIFY_WITH_TIMEOUT(rests(), 60000);
+                item->setProperty("value", value);
+                item->setProperty("free", true);
+                QTRY_VERIFY_WITH_TIMEOUT(rests() && item->property("free").toBool(), 60000);
+                QVERIFY2(std::abs(item->property("value").toDouble() - value) < 1e-3 * std::abs(value), qPrintable(item->property("lastError").toString()));
+                for (const qreal side : {window->property("normal").toReal(), 644.0, 360.0}) {
+                    QMetaObject::invokeMethod(window, "side", Q_ARG(QVariant, side));
+                    QTest::qWait(60);
+                    const QString text = field->property("text").toString();
+                    QVERIFY2(value < 0 ? text.startsWith(QLatin1String("-8")) || text.startsWith(QLatin1String("-0.00008")) : text.startsWith(QLatin1Char('3')), qPrintable(text));
+                    QVERIFY2(field->property("contentWidth").toReal() <= field->width() - field->property("leftPadding").toReal() - field->property("rightPadding").toReal() + 0.05,
+                             qPrintable(QStringLiteral("%1 at %2").arg(text).arg(side)));
+                }
+            }
+        }
+        ExperimentViewModel* const experiment = session->project()->currentExperiment();
+        for (const auto& [chosen, options] : {std::pair{"strainModel", "strainModelOptions"}, std::pair{"sizeModel", "sizeModelOptions"}, std::pair{"extinctionType", "extinctionTypeOptions"},
+                                              std::pair{"absorptionType", "absorptionTypeOptions"}, std::pair{"surfaceRoughnessType", "surfaceRoughnessTypeOptions"}, std::pair{"peakType", "peakTypeOptions"}}) {
+            auto* list = experiment->property(options).value<OptionListModel*>();
+            for (int row = 0; list != nullptr && row < list->property("count").toInt(); ++row) {
+                if (!list->isEnabled(list->tokenAt(row))) continue;
+                experiment->setProperty(chosen, list->tokenAt(row));
+                QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+                check(QStringLiteral("%1 %2").arg(chosen, list->tokenAt(row)));
+                if (QTest::currentTestFailed()) return;
+            }
+        }
+        QVERIFY(units.size() > 1);
+    }
+
     // A structure of 1200 atoms, of which the tables read their first, their last and those in view: a number in the middle
     // that needs more room gets it when it is scrolled to, and one typed there once the field is left.
     void aRowFarDownGetsItsRoom_data() {

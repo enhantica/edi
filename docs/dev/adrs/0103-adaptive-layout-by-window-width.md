@@ -281,6 +281,10 @@ built from it was accepted on 2026-11-21.
      field per row does not fit. No value is cut. All the field rows of one group share one grid: the same column count,
      column width and x positions to the pixel, so every field stands under the one above it (S/L and D/L under U and
      V), and a short row never stretches its fields to fill (the owner, 2026-11-23, "one grid per group").
+     The room a field needs is that of its own unit: a row whose widest unit leaves the shortest form of a free value (bold,
+     a sign, a power of ten with two raised digits) no room takes every second or third edge of the same grid. The strain
+     coefficients (10⁻¹² Å⁻⁴) stand three in a row under rows of six (the owner, 2026-12-29). The gap before the unit
+     gives way to a number that is still too wide.
    - **F2** A click on any parameter, a table cell or a field, opens its popup within 100 ms, at the cell or field.
    - **F3** The popup is one row under its titles: Full name, the parameter's `.edi` name (W10) as a link to its
      documentation; Value, the value input with its unit inside; s.u.; Min and Max; and Free. The s.u., Min and Max are

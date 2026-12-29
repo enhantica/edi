@@ -117,11 +117,18 @@ QtObject {
         font.family: EaStyle.Fonts.fontFamily
         font.pixelSize: EaStyle.Sizes.fontPixelSize
     }
-    // A parameter field's least readable width: a value at four significant digits with its sign, the row's widest
-    // unit, the field's paddings. A row of fields keeps every field at least this wide, wrapping into even rows (six
+    readonly property FontMetrics autoUnits: FontMetrics {
+        font.family: EaStyle.Fonts.fontFamily
+        font.pixelSize: EaStyle.Sizes.textMinorPixelSize
+    }
+    // A parameter field's least readable width beside its unit: a value at four significant digits with its sign, or the
+    // shortest form of a very small one, free and so in bold, whichever is wider, and the field's paddings
+    // (ParamTextField), without the gap before the unit, which gives way to such a number. The power's three raised signs
+    // are measured as the ones PT Sans has, so the columns are the same on every system. A row of fields keeps every field at least this wide, wrapping into even rows (six
     // as three and three) rather than cropping a number (the owner, 2026-11-23, "field rows reduce precision, then wrap").
     function fieldMinimumFor(unit: string): real {
-        return fieldWidthFor("-0.000", unit);
+        const small = autoBold.advanceWidth("-8×10¹¹¹") + autoUnits.advanceWidth(unit) + EaStyle.Sizes.fontPixelSize * 1.25 + 1;
+        return Math.max(fieldWidthFor("-0.000", unit), Math.ceil(small));
     }
     // The width that shows `text` whole beside its unit.
     function fieldWidthFor(text: string, unit: string): real {
@@ -132,7 +139,16 @@ QtObject {
     function fieldColumns(count: int, most: int, width: real, spacing: real, unit: string): int {
         return fieldColumnsOf(count, most, width, spacing, fieldMinimumFor(unit));
     }
-    // The same for fields that need at least `least`.
+    // The columns of a row in a group whose rows share `shared` columns: all of them where each field is at least `least`
+    // wide, else every second or third edge of the same grid, so the rows still stand in line (one field a row at the
+    // narrowest).
+    function alignedColumns(shared: int, width: real, spacing: real, least: real): int {
+        for (let columns = shared; columns > 1; --columns)
+            if (shared % columns === 0 && (width - (columns - 1) * spacing) / columns >= least)
+                return columns;
+        return 1;
+    }
+    // The same as fieldColumns for fields that need at least `least`.
     function fieldColumnsOf(count: int, most: int, width: real, spacing: real, least: real): int {
         const fits = columns => (width - (columns - 1) * spacing) / columns >= least;
         if (fits(most))

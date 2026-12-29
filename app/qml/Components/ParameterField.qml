@@ -49,6 +49,11 @@ EaElements.ParamTextField {
     readonly property var fitted: opensPopup && item !== null ? NumberText.besideMark(item, written ? item.fileSavedValue : NumberText.full(item.value), width - leftPadding - unitsSpace - badgeSpace, badgeSpace, fullMetrics) : null
     readonly property bool marked: fitted === null || fitted.marked
     markSpace: marked ? badgeSpace : 0
+    // Then the gap before the unit, for a number whose shortest form is still wider: it is never cut.
+    unitsGiven: {
+        const over = fitted === null ? 0 : fullMetrics.advanceWidth(fitted.text) - (width - leftPadding - unitsSpace - markSpace);
+        return over > 0.01 ? Math.min(unitsGap, over + 0.25) : 0;
+    }
     ValueMark {
         id: mark
         badge: field.valueBadge
