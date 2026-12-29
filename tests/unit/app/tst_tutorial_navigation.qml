@@ -2345,10 +2345,10 @@ TestCase {
                         dimensions = size;
                     fuzzyCompare(size[0], dimensions[0], 1, "The pointer base is equal in all four directions");
                     fuzzyCompare(size[1], dimensions[1], 1, "The pointer length is equal in all four directions");
-                    // The outline lies 2 px inside the target.
-                    verify(!pointer.intersects({x: box.x + 2, y: box.y + 2, width: box.width - 4, height: box.height - 4}), "No painted pointer pixels enter the target rectangle in any direction");
-                    const gap = Geometry.pointDistance(pointer.tip, box);
-                    verify(gap <= tipReach(steps[index].target), "The tip touches its target's edge: " + JSON.stringify({step: steps[index].target, gap: gap}));
+                    const frame = targetFrame();
+                    verify(!pointer.intersects(box), "No painted pointer pixels enter the target rectangle in any direction");
+                    const gap = Geometry.pointDistance(pointer.tip, frame);
+                    verify(gap <= 2, "The tip touches the painted frame's edge: " + JSON.stringify({step: steps[index].target, gap: gap}));
                     if (separation === null)
                         separation = gap;
                     fuzzyCompare(gap, separation, 2, "All four pointer directions preserve the same small target gap");
@@ -2527,9 +2527,10 @@ TestCase {
         tryCompare(panel, "visible", false, 2000, "The strip's Stop ends the same tutorial as the callout");
         verify(!statusItems().some(item => Ui.rendered(item) && Render.texts(item).some(label => label.text === progressText)), "The tutorial status strip disappears after Stop and after the last step");
     }
-    // ADR-0120: the tip lies within 2 px of the control's edge. A status-bar button is drawn up to 4 px outside its item.
-    function tipReach(name) {
-        return name.startsWith("statusBar.") ? 4 : 2;
+    function targetFrame() {
+        verify(panel.outlineBox?.visible, "A targeted instruction draws a visible frame");
+        compare(panel.outlineBox.border.width, 2, "The target frame has a two-pixel line");
+        return Geometry.rect(panel.outlineBox, app.contentItem);
     }
     function test_all_lesson_pointers_keep_one_size_and_touch_the_target_data() {
         return ["interface", "lesson-2.1", "lesson-3.2"].map(lesson => ({
@@ -2558,13 +2559,12 @@ TestCase {
                 size = dims;
             fuzzyCompare(dims[0], size[0], 1, "Every step keeps the same pointer thickness regardless of placement side");
             fuzzyCompare(dims[1], size[1], 1, "Every step keeps the same pointer length instead of stretching a wedge: " + JSON.stringify({step: step.target, box: pointer.box, card: body, target: target}));
-            // The outline lies 2 px inside the target.
-            const inner = {x: target.x + 2, y: target.y + 2, width: target.width - 4, height: target.height - 4};
-            verify(Geometry.pointDistance(pointer.tip, target) <= tipReach(step.target), "The painted tip touches the target's edge: " + JSON.stringify({step: step.target, tip: pointer.tip, target: target}));
-            verify(!pointer.intersects(inner), "The pointer never enters the target rectangle");
+            const frame = targetFrame();
+            verify(Geometry.pointDistance(pointer.tip, frame) <= 2, "The painted tip touches the frame's edge: " + JSON.stringify({step: step.target, tip: pointer.tip, frame: frame}));
+            verify(!pointer.intersects(target), "The pointer never enters the target rectangle");
             compare(Geometry.overlap(body, target), 0, "A callout never overlaps the target it describes: " + JSON.stringify({step: step.target, card: body, target: target}));
             verify(body.x >= 0 && body.y >= 0 && body.x + body.width <= app.contentItem.width && body.y + body.height <= app.contentItem.height, "The complete callout stays inside the application window");
-            const distance = Geometry.distance(body, target);
+            const distance = Geometry.distance(body, frame);
             if (gap === null)
                 gap = distance;
             verify(distance <= 2 * one(panel, "tutorial.text").font.pixelSize, "The callout uses a small gap beside its target");
