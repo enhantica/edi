@@ -17460,15 +17460,6 @@ error = "tests/unit/app/tst_uncertainty_overflow.qml(419) (report) 'The landscap
 issue = "508"
 
 [[test]]
-nodeid = "tests/integration/app/test_e04_t1_runtime_escapes.py::test_existing_project_receipts_cover_every_registered_example[pd-neut-cwl_nio-d20_synthetic]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "The build of the examples host runs past its ten minutes, so the check itself never runs."
-expires = 2027-01-15
-setup_error = "Failed tests/integration/app/test_e04_t1_runtime_escapes.py:93"
-issue = "509"
-
-[[test]]
 nodeid = "tests/system/py/test_chart_fonts_browser.py::test_web_ticks_and_titles_share_the_app_font[correlations]"
 platforms = ["Linux"]
 owner = "slot C"
