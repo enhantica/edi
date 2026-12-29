@@ -207,7 +207,9 @@ every `results.csv` point having all its experiment rows, a cut last row left ou
 leaves such a row: one without its line break, whatever its cells look like, or with too few cells. crysta gives edi the
 test, so both decide alike. Its point counts as not fitted, the fit results say that the row is incomplete
 while the fit button reads Continue, and Continue fits it. The same holds for `scan-notes.csv`: a refused point whose
-note was lost says that the run ended before the reason was written, and the status bar does not name the notes then. Any other damage refuses the file. A live point event carries both files'
+note was lost says that the run ended before the reason was written, a skipped point of a series that lacks the note of
+one of its files beside a cut note counts as not fitted, and the status bar does not name the notes when a reason is
+missing. Any other damage refuses the file. A live point event carries both files'
 row offsets, so each new row is read from the end of its file. Reset fits sets both files aside together and has no Undo
 (ADR-0149).
 

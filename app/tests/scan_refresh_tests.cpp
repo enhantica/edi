@@ -420,6 +420,28 @@ class ScanRefreshTests : public QObject {
         write("scan-notes.csv", "file_path,negative_points,skipped_dataset,refusal\nexperiments/sc");
         QVERIFY2(index().error.empty(), index().error.c_str());
         QCOMPARE(index().fitted, all);
+
+        // The last point was skipped, and the run ended while it noted that for a later bank: the point is still to be
+        // fitted. One noted for every bank stays skipped beside a cut note of another point.
+        const auto series = edi::load_project(copy, edi::ProjectLoadMode::Construction);
+        const edi::ScanDatasets datasets = edi::scan_datasets(series);
+        std::string last;
+        for (const std::string& file : datasets.point_files[all - 1])
+            last += series.sequential_fit.data_dir + "/" + file + ",0,True,\n";
+        const std::string head = "file_path,negative_points,skipped_dataset,refusal\n";
+        const std::string point = "\n" + points.substr(before.size(), points.find(',', before.size()) - before.size() + 1);
+        write("results.csv", before);
+        write("results_experiments.csv", banks.substr(0, banks.find(point) + 1));
+        for (const auto& [text, skipped] : {std::pair{last, 1}, {last.substr(0, last.size() - 4), 0},
+                                            {last.substr(0, last.find('\n') + 9), 0}, {last + last.substr(0, 9), 1}}) {
+            write("scan-notes.csv", head + text);
+            QVERIFY2(index().error.empty(), index().error.c_str());
+            QCOMPARE(index().fitted, all - 1);
+            QCOMPARE(static_cast<int>(index().skipped), skipped);
+            QCOMPARE(index().rows[all - 1].skipped, skipped == 1);
+        }
+        write("results.csv", points);
+        write("results_experiments.csv", banks);
         write("scan-notes.csv", "file_path,negative_points,skipped_dataset,refusal\na,1\nb,1,False,\n");
         QVERIFY(!index().error.empty());
     }

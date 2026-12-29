@@ -8375,8 +8375,11 @@ std::int64_t read_scan_notes(const Project& project, const ScanPlaces& places, S
     // A point of a series of joint fits is noted once per file it names.
     const bool joint = project.sequential_fit.joint();
     std::set<std::string> noted_files;
+    std::map<std::size_t, std::ptrdiff_t> notes_of;  // how many of a point's files are noted
+    bool cut = false;
     while (std::getline(input, line)) {
-        if (crysta::last_row_cut(input, line, 4)) {
+        cut = crysta::last_row_cut(input, line, 4);
+        if (cut) {
             break;  // being written, or cut: crysta notes that file again
         }
         if (input.eof()) {
@@ -8411,6 +8414,7 @@ std::int64_t read_scan_notes(const Project& project, const ScanPlaces& places, S
         if (joint && !noted_files.insert(cells[0]).second) {
             refuse("'" + cells[0] + "' is named twice");
         }
+        ++notes_of[found->second];
         row.noted = true;
         row.negative_points = static_cast<std::size_t>(std::stoull(count));
         row.refusal = cells[3];
@@ -8423,6 +8427,15 @@ std::int64_t read_scan_notes(const Project& project, const ScanPlaces& places, S
     }
     if (input.bad()) {
         refuse("it could not be read to its end");
+    }
+    // Beside a cut note, a point that has no row and not every note of its files is still to be fitted, as crysta takes
+    // it. `places` names a point by its key and by each of its files.
+    for (const auto& [place, notes] : notes_of) {
+        if (!cut || !joint || writing || index.rows[place].offset >= 0) continue;
+        if (std::ranges::count(places, place, &ScanPlaces::value_type::second) - 1 > notes) {
+            if (index.rows[place].skipped) --index.skipped;
+            index.rows[place] = {};
+        }
     }
     return end;
 }
