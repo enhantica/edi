@@ -91,6 +91,11 @@ TestCase {
                     // IUCr 99 keeps two uncertainty digits and rounds the value to the same place.
                     return Object.assign({}, row, {decimals: 1 - Math.floor(Math.log10(Number(token[1])))});
                 }
+                if (block.name === "cosio" && key(row) === "atom_site/Co2/fract_z" &&
+                    ["pd-neut-cwl_cosio-d20_scan-162f", "pd-neut-cwl_cosio-d20_scan-324f"].includes(data.tag)) {
+                    // Both structure files give an s.u. of 0.001875… (0.0019 to two digits).
+                    return Object.assign({}, row, {decimals: 4});
+                }
                 // These two inputs declare z_Al1 = z_Ti1 in analysis/analysis.edi.
                 if ((data.tag === "pd-xray-cwl_latp-bm01_scan" || data.tag === "pd-xray-cwl_latp_scan-4f") &&
                     block.name === "latp" && key(row) === "atom_site/Al1/fract_z") {
