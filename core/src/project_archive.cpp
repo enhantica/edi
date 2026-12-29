@@ -810,7 +810,9 @@ static std::shared_ptr<const ProjectFiles> write_project_archive_impl(const std:
     if (error) {
         // A network drive can report a failure after it replaced the file, so the second name stays.
         fs::remove(staged, error);
-        throw IoError("cannot write " + archive + (seen == nullptr ? "" : "; the earlier file is kept as " + kept));
+        throw IoError(seen == nullptr ? "cannot write " + archive
+                                      : "edi could not check whether the new " + archive +
+                                            " was written. The earlier file is kept as " + kept + ".");
     }
     flush_name(target);
     return written;

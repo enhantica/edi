@@ -1089,7 +1089,8 @@ private slots:
                     try {
                         edi::detail::write_project_archive_over(fixture, target.toStdString(), project, *seen, kept.toStdString());
                     } catch (const std::exception& refusal) {
-                        ::_exit(QByteArray(refusal.what()).contains(kept.toUtf8()) ? 3 : 4);
+                        const QByteArray said = refusal.what();  // the new file may be there
+                        ::_exit(said.contains("kept as " + kept.toUtf8()) && !said.contains("cannot write") ? 3 : 4);
                     }
                     ::_exit(0);
                 }
