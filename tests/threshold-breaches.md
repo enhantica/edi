@@ -41,8 +41,8 @@ then meets the 5 s bound. The runtimes were measured serially by
 | `unit/py` | 117 | 0.1 s | **0** | — | 1.170 s | 0 |
 | `unit/cpp` | 45 | 0.1 s | **1** | — | 0.341 s | 0 |
 | `integration` | 103 | 1.0 s | **163** | — | 21.630 s | 0 |
-| `system` | 77 | 5.0 s | **67** | — | 135.570 s | 0 |
-| **total** | **342** | | **231** | | | **0** |
+| `system` | 77 | 5.0 s | **69** | — | 135.570 s | 0 |
+| **total** | **342** | | **233** | | | **0** |
 
 Measured-count columns retain the dated corpus above; listed breach counts include
 the exact-archive exception below.
@@ -450,3 +450,10 @@ The Linux outcome records include setup, call and teardown. The tests lane ran u
 - 225.189 s — `tests/system/app/test_shown_phase_fit.py::test_joint_phase_fit_has_one_click_text_and_report_row_per_solver_attempt`
 - 48.288 s — `tests/system/app/test_shown_phase_fit.py::test_one_enabled_phase_needs_no_phase_screen[nuclear-only]`
 - 52.434 s — `tests/system/app/test_shown_phase_fit.py::test_one_enabled_phase_needs_no_phase_screen[magnetic-only]`
+
+## Original assistant draft restart guards on Linux
+
+The retained desktop app at `02c923f73` runs the real Send and restart paths. The two guards ran serially. Times include setup, call and teardown.
+
+- 13.910 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_original_draft_restart_preserves_only_unsent_input[unacknowledged-killed-observation]`
+- 14.219 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_original_draft_restart_preserves_only_unsent_input[unacknowledged-quit]`

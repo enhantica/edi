@@ -11921,17 +11921,23 @@ def _capture_exact_cache_manifest(actor, label):
     return manifest
 
 
-def _finish_genuine_restart_sources(actor, manifest):
-    # Destroy the actual ordinary engine/Session first, so last-session settings
-    # come from its original teardown owner, not a manually authored setting.
+def _finish_genuine_restart_sources(actor, manifest, *, kill=False):
+    # Capture actual settings after retirement. SIGKILL exercises the last
+    # published settings without calling any of the app's teardown handlers.
     first_account = qml(actor, 'Session.assistant.account')
     before = actor.command('inspect')
     identity = before['test_settings']
     provider_source = actor.trace.with_suffix('.provider-state.json')
-    actor.command('destroy')
-    assert not actor.last['ui']['alive'], (
-        'Restart source settings are captured after actual ordinary Session/engine teardown'
-    )
+    if kill:
+        actor.process.kill()
+        assert actor.process.wait(timeout=_MAIN_OBSERVATION_SECONDS) == -signal.SIGKILL, (
+            'The original app host must end by SIGKILL before the restart snapshots are read'
+        )
+    else:
+        actor.command('destroy')
+        assert not actor.last['ui']['alive'], (
+            'Restart source settings are captured after actual ordinary Session/engine teardown'
+        )
     settings_source = Path(identity['path'])
     folder = manifest.parent
     saved_settings = folder / 'settings' / settings_source.name
@@ -11966,7 +11972,7 @@ def _finish_genuine_restart_sources(actor, manifest):
             {
                 'pid': actor.process.pid,
                 'exit': actor.process.returncode,
-                'ordinary_engine_destroyed': True,
+                'ordinary_engine_destroyed': not kill,
             },
             indent=2,
         )
@@ -21734,6 +21740,170 @@ def _watch_original_thread_draft_restore(actor):
     return control_expression('e11.thread-draft-restore') + '.events'
 
 
+@contextlib.contextmanager
+def _observed_original_draft_restart(tmp_path, monkeypatch, sources):
+    account_reply = {}
+
+    def prepare_peer(folder, config):
+        account_reply.update(
+            _original_fixture_fifo_reply(
+                folder,
+                'draft-observer',
+                result={
+                    'account': {
+                        'type': 'chatgpt',
+                        'email': 'integration@example.invalid',
+                        'planType': 'plus',
+                    },
+                    'requiresOpenaiAuth': False,
+                },
+            )
+        )
+        config['fixture_account_read_response'] = account_reply
+
+    restored = _start_exact_original_fixture_restart(
+        tmp_path, monkeypatch, sources, [], prepare_peer=prepare_peer
+    )
+    try:
+        events = _watch_original_thread_draft_restore(restored)
+        assert not _session_wire(restored, 'thread/resume'), (
+            'The draft receipt binds before the original thread can resume'
+        )
+        ready = Path(account_reply['ready'])
+        restored.until(lambda _value: ready.is_file())
+        request = json.loads(ready.read_text(encoding='utf-8'))
+        # Only the first account reply is gated. The real resume helper uses
+        # its ordinary replies once the read-only app signal observer is armed.
+        _session_configure(restored, fixture_account_read_response=None)
+        _release_original_usage_reply(
+            restored, account_reply, request['request_id'], method='account/read'
+        )
+        yield restored, events
+    finally:
+        _close_explicit_restart_actor(restored)
+
+
+def _lose_draft_runtime_permanently(actor):
+    refusal = 'The original helper account is unavailable for the rest of this app session.'
+    account_reply = _original_usage_fifo_reply(
+        actor, 'draft-quit-disconnected', error={'code': -32000, 'message': refusal}
+    )
+    _session_configure(actor, fixture_account_read_response=account_reply)
+    fault = actor.command('close_owned_transport_write')['reply']
+    assert fault['original_vm_child'] and fault['public_close_write_channel_invoked'], (
+        'The current owned runtime loses its actual transport before ordinary Quit'
+    )
+    ready = Path(account_reply['ready'])
+    actor.until(lambda row: not row['ui']['connected'] and ready.is_file())
+    request = json.loads(ready.read_text(encoding='utf-8'))
+    _release_original_usage_reply(
+        actor, account_reply, request['request_id'], method='account/read'
+    )
+    trace = actor.trace.with_suffix('.sent.jsonl')
+
+    def offline_after_refusal(row):
+        return (
+            not row['ui']['connected']
+            and row['ui']['state'] != 'connecting'
+            and any(
+                reply.get('id') == request['request_id'] and 'error' in reply
+                for reply in map(json.loads, trace.read_text().splitlines())
+            )
+        )
+
+    actor.until(offline_after_refusal)
+
+
+@pytest.mark.parametrize(
+    ('draft_kind', 'end'),
+    [
+        pytest.param('sent', 'kill', id='sent-killed'),
+        pytest.param('sent', 'offline-quit', id='sent-disconnected-quit'),
+        pytest.param('unsent', 'offline-quit', id='unsent-disconnected-quit'),
+        pytest.param('unacknowledged', 'quit', id='unacknowledged-quit'),
+        pytest.param('unacknowledged', 'kill', id='unacknowledged-killed-observation'),
+    ],
+)
+def test_original_draft_restart_preserves_only_unsent_input(  # noqa: PLR0915
+    main_actor, tmp_path, monkeypatch, record_property, draft_kind, end
+):
+    actor = main_actor([[]])
+    _session_configure(
+        actor, session_fixture={'threads': [], 'page_size': 12}, observe_context_continuity=True
+    )
+    if draft_kind == 'unacknowledged':
+        _session_configure(actor, fixture_unacked_start_hold=str(actor.folder / 'hold-start-ack'))
+    actor.connect()
+    if _unique_input_control(actor.last, 'home.start') is not None:
+        actor.command('click', name='home.start')
+
+    sent = 'This original message belongs in conversation history once.'
+    waiting = 'Keep this unsent draft exactly:  two spaces.'
+    _type_original_draft(actor, sent)
+    actor.until(lambda row: _unique_input_control(row, 'assistant.send', fully=True) is not None)
+    actor.command('click', name='assistant.send')
+    if draft_kind == 'unacknowledged':
+        actor.until(
+            lambda _row: len(_session_state(actor).get('actual_unacked_requests', [])) == 1
+        )
+        (received,) = _session_state(actor)['actual_unacked_requests']
+        assert _session_wire(actor, 'turn/start') == [received], (
+            'The original Send crosses the owned provider wire while its start reply is held'
+        )
+        assert _draft_text(actor) == sent, (
+            'The live composer still owns the original unacknowledged text before ending'
+        )
+    else:
+        _session_completed(actor, 1)
+        actor.until(lambda _row: _draft_text(actor) == '')  # noqa: PLC1901 - Require an empty editor.
+    thread = _session_state(actor)['inputs'][0]['threadId']
+    if draft_kind == 'unsent':
+        _type_original_draft(actor, waiting)
+    if end == 'offline-quit':
+        _lose_draft_runtime_permanently(actor)
+    actor.until(lambda _row: any(path.is_file() for path in _archive_candidates(actor)))
+    manifest = _capture_exact_cache_manifest(actor, 'original-draft-before-end')
+    if end != 'kill':
+        qml(actor, 'window.close()')
+        assert qml(actor, 'visible') is False, (
+            'The ordinary close request closes the original Main window before Session teardown'
+        )
+    sources = _finish_genuine_restart_sources(actor, manifest, kill=end == 'kill')
+
+    if draft_kind == 'unacknowledged' and end == 'kill':
+        restored = _start_exact_original_fixture_restart(tmp_path, monkeypatch, sources, [])
+        try:
+            stored = _saved_original_thread_draft(restored, sources['settings_source'], thread)
+            record_property('unacknowledged_killed_saved_draft', repr(stored))
+        finally:
+            _close_explicit_restart_actor(restored)
+        return
+
+    with _observed_original_draft_restart(tmp_path, monkeypatch, sources) as (restored, events):
+        stored = _saved_original_thread_draft(restored, sources['settings_source'], thread)
+
+        def observed(_row):
+            return any(event['thread'] == thread for event in qml(restored, events))
+
+        restored.until(observed)
+        if draft_kind != 'unacknowledged':
+            _ordinary_expose_automatically_restored_composer(restored, sent)
+            rows = restored.command('inspect')['ui']['messages']
+            assert [row['text'] for row in rows if row['kind'] == 'user'] == [sent], (
+                'Exactly one copy of the original sent message remains in reopened history'
+            )
+        resumes = _session_wire(restored, 'thread/resume')
+        assert [row['params']['threadId'] for row in resumes] == [thread] and not _session_wire(
+            restored, 'turn/start'
+        ), 'The genuine restart resumes the original thread without submitting a new turn'
+        expected = {'sent': '', 'unsent': waiting, 'unacknowledged': sent}[draft_kind]
+        box = _draft_text(restored)
+        assert stored == box == expected, (
+            'The saved thread draft and reopened composer retain exactly the unsent text. '
+            f'Saved={stored!r}, reopened={box!r}, expected={expected!r}'
+        )
+
+
 def test_original_close_restart_keeps_repeated_pending_edits_separate_from_consumed_inputs_and_unapproved_scope(  # noqa: E501, PLR0914, PLR0915
     main_actor, tmp_path, monkeypatch
 ):
@@ -21801,44 +21971,12 @@ def test_original_close_restart_keeps_repeated_pending_edits_separate_from_consu
     }
     restart_sources = _finish_genuine_restart_sources(actor, cache)
     draft_receipt['closing_exit_code'] = actor.process.returncode
-    account_reply = {}
-
-    def prepare_peer(folder, config):
-        account_reply.update(
-            _original_fixture_fifo_reply(
-                folder,
-                'draft-observer',
-                result={
-                    'account': {
-                        'type': 'chatgpt',
-                        'email': 'integration@example.invalid',
-                        'planType': 'plus',
-                    },
-                    'requiresOpenaiAuth': False,
-                },
-            )
-        )
-        config['fixture_account_read_response'] = account_reply
-
-    restored = _start_exact_original_fixture_restart(
-        tmp_path, monkeypatch, restart_sources, [], prepare_peer=prepare_peer
-    )
-    try:
-        events = _watch_original_thread_draft_restore(restored)
-        assert not _session_wire(restored, 'thread/resume'), (
-            'The draft receipt binds before the original thread can resume'
-        )
+    with _observed_original_draft_restart(tmp_path, monkeypatch, restart_sources) as (
+        restored,
+        events,
+    ):
         draft_receipt['saved_after_teardown'] = _saved_original_thread_draft(
             restored, restart_sources['settings_source'], thread
-        )
-        ready = Path(account_reply['ready'])
-        restored.until(lambda _value: ready.is_file())
-        request = json.loads(ready.read_text(encoding='utf-8'))
-        # The first reply was captured. Any subsequent helper reads go through
-        # the ordinary fixture, including the helper that resumes the thread.
-        _session_configure(restored, fixture_account_read_response=None)
-        _release_original_usage_reply(
-            restored, account_reply, request['request_id'], method='account/read'
         )
 
         def original_restore_observed(value):
@@ -21931,8 +22069,6 @@ def test_original_close_restart_keeps_repeated_pending_edits_separate_from_consu
             'View restoration of original thread/history is not fresh Share approval for its '
             'unsubmitted pending files'
         )
-    finally:
-        _close_explicit_restart_actor(restored)
 
 
 @pytest.mark.parametrize('retirement', ['new_clear', 'different_account', 'project_replacement'])
