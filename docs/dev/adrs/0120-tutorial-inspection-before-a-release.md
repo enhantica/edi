@@ -33,9 +33,11 @@ same class kept coming back in lessons not yet looked at.
    card must resolve to a visible element. The outline is a 2 px line completely outside its element (the owner,
    2026-12-29, replacing 2 px in): 1 px clear of an element that draws a box, and 4 px clear of one that is only text
    or icons, across no wider than its text and icons, unless it draws a tick or a circle beside its text or is a row
-   as wide as its menu, which is framed whole. Its corners are concentric with the element's. At the border of the
-   window a side without room stops there and is drawn whole, over the outermost 2 px of the element, while the other
-   sides stay outside; in a rounded window corner it takes that rounding. An element cut by its scrolling area is
+   as wide as its menu, which is framed whole. A box is one the element always draws, not one that shows under the
+   pointer. Its corners are concentric with the element's. At the border of the window, or of the open menu a row is in,
+   a side without room stops there and is drawn whole, over the outermost 2 px of the element, while the other
+   sides stay outside; its corners are square, but in a rounded window corner it takes that rounding. An element cut by
+   its scrolling area is
    framed around its visible part. One function gives the frame for every element (`TutorialPanel.frameAround`), and
    the arrow and the card's distance start from the frame. It follows rows and dialogs as they move during layout and
    leaves content readable. The walk also checks that the

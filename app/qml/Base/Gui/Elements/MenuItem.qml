@@ -115,6 +115,8 @@ T.MenuItem {
         }
     }
 
+    // Drawn under the pointer only, so not a box of its own.
+    readonly property bool backgroundAtRest: false
     background: Rectangle {
         implicitWidth: 200
         //height: 20//control.height
