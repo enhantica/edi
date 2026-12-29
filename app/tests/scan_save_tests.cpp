@@ -968,12 +968,15 @@ private slots:
             QVERIFY(file.seek(0));
             QCOMPARE(file.readAll(), QByteArray("the only copy"));
             QVERIFY(QFileInfo(target).size() == 13);
+            const auto remaining = QDir(root.path()).entryList(QDir::AllEntries | QDir::Hidden |
+                                                               QDir::System | QDir::NoDotAndDotDot);
             // What it says it wrote is what is there.
             const auto written = edi::detail::write_project_archive_over(fixture, target.toStdString(), project, *seen);
             const auto now = edi::read_project_files(target.toStdString());
             QVERIFY(written && written->place == now->place && written->one_file && written->digests == now->digests);
             QVERIFY(QFileInfo(target).size() > 600);
             edi::load_project(target.toStdString());  // a whole archive
+            QCOMPARE(remaining, QStringList{QStringLiteral("target.zip")});
         }
     }
 #endif
