@@ -97,10 +97,11 @@ TestCase {
         press(button(popup, /^Save$/), "The real file chooser enables Save for the entered name");
         return picker;
     }
-    function decision() {
+    function decision(pickerOnly = false) {
         return Probe.objectsWithProperty(app, "title").find(item =>
             item.visible && typeof item.accept === "function" && typeof item.reject === "function" &&
-            item.objectName !== "save.overwrite" && /replace|overwrite/i.test(item.title));
+            (!pickerOnly || item.objectName !== "save.overwrite") &&
+            /replace|overwrite|save over/i.test(item.title));
     }
     function newNameQuestion() {
         tryVerify(() => decision() || finished.count > 0 || Session.lastError !== "", 3000,
@@ -196,7 +197,10 @@ TestCase {
         compare(Session.lastError, "", "A confirmed existing regular archive saves without a refusal");
         compare(finished.count, 1, "The single confirmation leads to exactly one Save As outcome");
         compare(finished.signalArguments[0][0], true, "The save reports the verified publication as successful");
-        verify(bytes(name) !== old, "A confirmed save actually changes the file at the chosen path");
+        const written = bytes(name);
+        verify(written !== old, "A confirmed save actually changes the file at the chosen path");
+        verify(written.startsWith(data.suffix === "h5" ? "iUhERg0KGgo" : "UEsD"),
+               "The new file has the independently recognised signature of the chosen archive format");
         verifyReopens(name, expected);
     }
     function test_tutorial_cannot_replace_data() {
@@ -235,8 +239,8 @@ TestCase {
                   "The Save As of the current place reaches its actual Save outcome");
         // Some native pickers ask before returning the pathname. That answer must
         // never stand in for Save's check of the archive the project opened.
-        if (decision())
-            press(button(decision(), /^(Yes|Replace|Overwrite)$/i), "Approve the native chooser's same-name question");
+        if (outsideQuestion.count === 0 && decision(true))
+            press(button(decision(true), /^(Yes|Replace|Overwrite)$/i), "Approve the native chooser's same-name question");
         if (data.external) {
             tryCompare(outsideQuestion, "count", 1, 3000, "Save As at the current place checks for outside changes as Save does");
             compare(bytes(name), before, "The outside edit remains while Save asks for its own answer");
