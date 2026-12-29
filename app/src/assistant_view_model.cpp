@@ -4778,6 +4778,7 @@ struct AssistantViewModel::State {
         QList<QPointer<QObject>> told_dialogs;
         quint64 breaks = 0;     // shown_clock.changes() when the step under way, or its pointer, last set off
         QPointer<ProjectViewModel> project;  // holds Save until the sequence's last cleanup; notes its writes
+        std::shared_ptr<edi::FitSequenceReport> left;  // given up between two fits: its report, told after the cleanup
     };
     std::shared_ptr<VisibleSequence> visible_sequence;
     // A run_fit that ended without an accepted fit, held while its trial goes back with a click on Undo.
@@ -11268,6 +11269,26 @@ struct AssistantViewModel::State {
         facts["notes"] = notes;
         facts["steps"] = steps;
     }
+    // The report of an Auto fit in the call's result and as a card in the chat.
+    void sequence_report_card(Object& result, const edi::FitSequenceReport& sequence, bool adopted) {
+        auto facts = QJsonDocument::fromJson(QByteArray::fromStdString(edi::fit_sequence_report_json(sequence))).object();
+        if (const edi::Project* fitted = project->assistantProject()) add_notes_and_steps(facts, *fitted, sequence);
+        result["report"] = facts;
+        result["report_table"] = QString::fromStdString(edi::fit_sequence_report_text(sequence));
+        // The chat shows the same numbers as tables, after the steps.
+        if (const auto* registry = widget_parameter_registry(); registry && !sequence.stages.empty()) {
+            const auto caption = QObject::tr("Fit report");
+            const auto stopped = sequence.status == "cancelled" ? QObject::tr("Auto fit was stopped before its end.") + QStringLiteral("\n\n") : QString();
+            result["report_tables"] = stopped + FitViewModel::stagedTables(sequence, registry->items());
+            // Only a fit the project took has values on the Report page.
+            if (adopted && sequence.result)
+                result["result_key"] = FitViewModel::resultKeyOf(project->assistantProject()->fit_result);
+            result["report_shown"] = generic_present(public_row(QStringLiteral("activity"), caption,
+                {{"type", "fitSequenceReport"}, {"caption", caption}, {"report_tables", result.value("report_tables")}, {"result_key", result.value("result_key")}},
+                // A run that kept a value without a physical meaning did not complete.
+                QString::fromLatin1(sequence.status == "not_physical" ? "failed" : "completed")), false);
+        }
+    }
     void native_fit_finished(const edi::FitReport& report, bool presented, const NativeCall& original) noexcept {
         const auto completion_scope = native_settlement_scope(original);
         const QPointer<AssistantViewModel> receiver(&owner);
@@ -11320,23 +11341,8 @@ struct AssistantViewModel::State {
             if (!report.refusal.empty()) result["message"] = bounded_error(QString::fromStdString(report.refusal));
             // The standard sequence's report, numbers from the fit records, the same for every provider (ADR-0124).
             if (report.sequence) {
-                auto facts = QJsonDocument::fromJson(QByteArray::fromStdString(edi::fit_sequence_report_json(*report.sequence))).object();
-                if (const edi::Project* fitted = project->assistantProject()) add_notes_and_steps(facts, *fitted, *report.sequence);
-                result["report"] = facts;
-                result["report_table"] = QString::fromStdString(edi::fit_sequence_report_text(*report.sequence));
-                // The chat shows the same numbers as tables, after the steps.
-                if (const auto* registry = widget_parameter_registry(); registry && !report.sequence->stages.empty()) {
-                    const auto caption = QObject::tr("Fit report");
-                    result["report_tables"] = FitViewModel::stagedTables(*report.sequence, registry->items());
-                    // Only a fit the project took has values on the Report page.
-                    if (adopted && report.sequence->result)
-                        result["result_key"] = FitViewModel::resultKeyOf(project->assistantProject()->fit_result);
-                    result["report_shown"] = generic_present(public_row(QStringLiteral("activity"), caption,
-                        {{"type", "fitSequenceReport"}, {"caption", caption}, {"report_tables", result.value("report_tables")}, {"result_key", result.value("result_key")}},
-                        // A run that kept a value without a physical meaning did not complete.
-                        QString::fromLatin1(report.sequence->status == "not_physical" ? "failed" : "completed")), false);
-                    if (!original_call()) return;
-                }
+                sequence_report_card(result, *report.sequence, adopted);
+                if (!original_call()) return;
             }
             // A stopped fit's partial result is not accepted, so no fit details describe it.
             if(!report.scan && !report.sequence && presented && report.adopted() && report.result && report.status!=edi::FitStatus::CANCELLED)
@@ -12501,7 +12507,7 @@ struct AssistantViewModel::State {
                 if (run->fit) run->fit->abandonStagedSequence();
                 visible_sequence.reset();
                 // Once the project takes edits again, as every other ending's cleanup.
-                try { visible_sequence_restore_then(run, [](bool) {}); } catch (...) { (void)visible_sequence_rollback(run); }
+                try { visible_sequence_restore_then(run, [this, run](bool) { Object told; visible_sequence_report_left(run, told); }); } catch (...) { (void)visible_sequence_rollback(run); }
                 return;
             }
             try {
@@ -12541,10 +12547,11 @@ struct AssistantViewModel::State {
             if (native_fit == run->fit) native_fit.clear();  // its last step may have failed to start
             const auto record = run->record;
             visible_sequence_restore_then(run, [this, run, record, reason, rejected](bool restored) {
-                if (!native_call || native_call->record != record) return;
                 try {
-                    auto said = reason.isEmpty() ? QStringLiteral("A visible step of Auto fit did not complete") : reason;
                     Object outcome{{"status", "refused"}, {"stages", run->stages}, {"restored", restored}};
+                    visible_sequence_report_left(run, outcome);
+                    if (!native_call || native_call->record != record) return;
+                    auto said = reason.isEmpty() ? QStringLiteral("A visible step of Auto fit did not complete") : reason;
                     if (run->stays) {
                         if (!said.endsWith(QLatin1Char('.'))) said += QLatin1Char('.');
                         said += QLatin1Char(' ') + (rejected ? QObject::tr("The rejected trial is still on the project.")
@@ -12769,7 +12776,16 @@ struct AssistantViewModel::State {
     }
     // A group given up between two of its fits while its project stays open: those that were shown have their steps too.
     void visible_sequence_tell_open(const std::shared_ptr<VisibleSequence>& run) {
-        if (const auto row = run->fit && run->project == project ? run->fit->stagedOpenRow() : std::nullopt) visible_sequence_tell(run, *row);
+        if (!run->fit || run->project != project) return;
+        run->left = run->fit->stagedLeftReport();
+        if (const auto row = run->fit->stagedOpenRow()) visible_sequence_tell(run, *row);
+    }
+    // And its report, as at any other end, once the values are back.
+    void visible_sequence_report_left(const std::shared_ptr<VisibleSequence>& run, Object& outcome) {
+        const auto left = std::exchange(run->left, nullptr);
+        if (!left || !project || run->project != project) return;
+        left->project_restored = !run->stays;
+        sequence_report_card(outcome, *left, false);
     }
     // One chat step per played stage and closing fit, as the user saw it run.
     void visible_sequence_tell(const std::shared_ptr<VisibleSequence>& run, const edi::FitSequenceStageOutcome& outcome) {

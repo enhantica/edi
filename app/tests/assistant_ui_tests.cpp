@@ -11529,6 +11529,11 @@ private slots:
         for (const QString moment : {"running", "before its Undo", "between two scales"})
             for (const QString action : {"Stop", "Close", "Open"}) QTest::addRow("%s, %s", qPrintable(action), qPrintable(moment)) << moment << action;
         QTest::newRow("no Undo button") << "before its Undo" << "Hide";
+        QTest::newRow("a covered field, between two scales") << "between two scales" << "Cover";
+        QTest::newRow("an edit, between two scales") << "between two scales" << "Edit";
+        // The fit after that of the scales: stopped while it runs, and once it ended.
+        QTest::newRow("Stop, the next fit running") << "the next fit running" << "Stop";
+        QTest::newRow("Stop, after the next fit") << "after the next fit" << "Stop";
     }
     void shownScaleFitEndsEarly() {
         QFETCH(QString, moment);
@@ -11539,28 +11544,30 @@ private slots:
         const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
         const QString cli = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/");
         const QString first = cli + "pd-neut-cwl_yap-spodi_3k/project", next = cli + "pd-neut-tof_si-sepd/project";
-        const bool running = moment == "running", between = moment == "between two scales";
+        const bool running = moment.endsWith("running"), between = moment == "between two scales";
+        const int last = moment.contains("next fit") ? 2 : 1;  // the fit it ends at
         bool left = false, inTime = false;
         int fits = 0, undone = 0;
         QElapsedTimer since;
         QObject observer;
         QStringList before;
+        QString edited;
         const auto count = [&](edi_app::FitViewModel* fit) {
             // The end of a stopped Auto fit runs too, but fits nothing.
             connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&fits, fit] { fits += fit->running() && !fit->stagedSequenceFinished(); });
         };
-        // The scales now, or none before the Undo.
-        const auto scales = [&](edi::Project& project) {
+        const auto scalesOf = [](edi::Project& project) {
             std::vector<double> values;
             for (const auto& entry : edi::parameter_entries(project))
-                if (undone == 1 && entry.parameter && entry.path.starts_with("experiment.linked_structures[") && entry.path.ends_with("].scale"))
+                if (entry.parameter && entry.path.starts_with("experiment.linked_structures[") && entry.path.ends_with("].scale"))
                     values.push_back(entry.parameter->value.get());
             return values;
         };
-        std::vector<double> back;
+        std::vector<double> back, first_scales;  // after the Undo, and before the fit
         const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
             auto* model = session.project();
             before = stagedState(*model->assistantProject());
+            first_scales = scalesOf(*model->assistantProject());
             auto* undo = namedItem(window.contentItem(), "appBar.button.undo");
             QVERIFY(undo);
             auto* fit = model->fit();
@@ -11568,10 +11575,24 @@ private slots:
             const auto leave = [&, model, fit, undo] {
                 left = true;
                 QMetaObject::invokeMethod(&observer, [&, model, fit, undo] {
-                    inTime = fit->running() == running && fits == 1 && undone == int(between) && model->fitHoldsProject();
+                    inTime = fit->running() == running && fits == last && undone == int(between || last == 2) && model->fitHoldsProject();
                     if (action == "Stop") session.assistant()->cancel();
                     else if (action == "Close") session.closeProject();
                     else if (action == "Hide") undo->setVisible(false);
+                    else if (action == "Edit") {
+                        for (const auto& slot : edi::named_slots(*model->assistantProject()))
+                            if (edited.isEmpty() && slot.unique_name.ends_with(".cell.length_a")) edited = QString::fromStdString(slot.unique_name);
+                        model->parameterNamed(edited)->setValue(model->parameterNamed(edited)->value() + 0.001);
+                    } else if (action == "Cover") {
+                        QQmlComponent area(qmlEngine(&window));
+                        area.setData("import QtQuick\nMouseArea { acceptedButtons: Qt.AllButtons }", QUrl());
+                        auto* cover = qobject_cast<QQuickItem*>(area.create());
+                        QVERIFY2(cover, qPrintable(area.errorString()));
+                        cover->setParent(window.contentItem());
+                        cover->setParentItem(window.contentItem());
+                        cover->setSize(window.size());
+                        cover->setZ(1e7);
+                    }
                     else QVERIFY2(session.openProject(QUrl::fromLocalFile(next)), qPrintable(session.lastError()));
                     if (action == "Open") count(session.project()->fit());
                     since.start();
@@ -11582,13 +11603,13 @@ private slots:
             connect(undo, SIGNAL(clicked()), clicked, SLOT(start()));
             connect(clicked, &QTimer::timeout, &observer, [&, model] {
                 ++undone;
-                back = scales(*model->assistantProject());
+                back = scalesOf(*model->assistantProject());
             });
             if (between) {
                 auto* look = new QTimer(&observer);
                 connect(look, &QTimer::timeout, &observer, [&, look, model, leave] {
                     if (left) return look->stop();
-                    const auto now = scales(*model->assistantProject());
+                    const auto now = undone == 1 ? scalesOf(*model->assistantProject()) : back;
                     int set = 0;
                     for (std::size_t i = 0; i < now.size() && i < back.size(); ++i) set += now[i] != back[i];
                     if (set == 1 && now.size() == 2) leave();
@@ -11596,7 +11617,7 @@ private slots:
                 look->start(5);
             } else
                 connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, fit, leave] {
-                    if (!left && fit->running() == running && fit->stagedText().contains("scales first")) leave();
+                    if (!left && fits == last && fit->running() == running && (last == 2 || fit->stagedText().contains("scales first"))) leave();
                 });
         };
         const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
@@ -11604,27 +11625,59 @@ private slots:
             QTRY_COMPARE_WITH_TIMEOUT(session.assistant()->state(), QStringLiteral("idle"), 60000);
             // Longer than every pause of a shown step.
             QTest::qWait(4000);
-            QCOMPARE(fits, 1);
+            QCOMPARE(fits, last);
             const auto* chat = session.assistant()->messages();
-            int steps = 0;
+            QStringList clicks, reports;  // the fits as steps of the chat, and the report cards
             for (int row = 0; row < chat->rowCount(); ++row) {
                 // A step's title is its caption.
                 const auto payload = chat->get(row, "payload").toMap();
                 const QString said = payload.value("type") == "fitSequenceStage" ? payload.value("caption").toString() : chat->text(row, "text");
                 qInfo().noquote() << "chat" << chat->text(row, "kind") << chat->text(row, "status") << said.left(300);
-                QVERIFY2(!said.contains("accepted"), qPrintable("A result that was not kept: " + said));
-                if (!said.contains("scales first") || !said.contains(QStringLiteral("χ²"))) continue;
-                ++steps;
-                QVERIFY2(said.contains("rejected"), qPrintable(said));
+                if (payload.value("type") == "fitSequenceReport") {
+                    QCOMPARE(payload.value("caption").toString(), QStringLiteral("Fit report"));
+                    reports << payload.value("report_tables").toString();
+                }
+                if (payload.value("type") != "fitSequenceStage") continue;
+                if (last == 1) QVERIFY2(!said.contains("accepted"), qPrintable("A result that was not kept: " + said));
+                clicks << said;
             }
-            QCOMPARE(steps, !running && (action == "Stop" || action == "Hide") ? 1 : 0);
+            const bool stays = action != "Close" && action != "Open";
+            QCOMPARE(reports.size(), stays ? 1 : 0);
+            if (stays) {
+                // Every fit that ended has its step and its row, with the same numbers; so has the one that was stopped, without any.
+                static const QRegularExpression number(QStringLiteral("χ² ([^()]+) \\("));
+                QStringList rows;
+                for (const auto& line : reports.front().section(QStringLiteral("| --- |\n"), 1).section(QStringLiteral("\n\n"), 0, 0).split('\n', Qt::SkipEmptyParts))
+                    if (line.startsWith("| ")) rows << line;
+                qInfo().noquote() << "report" << reports.front();
+                QCOMPARE(clicks.size(), last);
+                QCOMPARE(rows.size(), last);
+                QVERIFY(clicks.front().contains("scales first") && rows.front().contains("scales first"));
+                int ended = 0;
+                for (int at = 0; at < last; ++at) {
+                    const auto told = number.match(clicks.at(at));
+                    if (!told.hasMatch()) continue;
+                    ++ended;
+                    QVERIFY2(rows.at(at).contains("| " + told.captured(1) + " |"), qPrintable(clicks.at(at) + " <> " + rows.at(at)));
+                }
+                QCOMPARE(ended, running ? last - 1 : last);
+                QVERIFY2(reports.front().startsWith("Auto fit was stopped before its end."), qPrintable(reports.front()));
+            }
             QCOMPARE(session.hasProject(), action != "Close");
-            if (action == "Close" || action == "Hide") return;
+            if (action == "Close" || action == "Hide") return;  // without its Undo the trial stays
             auto* model = session.project();
             QTRY_VERIFY_WITH_TIMEOUT(!model->calculating() && model->viewSettled(), 30000);
             const auto now = stagedState(*model->assistantProject());
             auto fresh = edi::load_project(next.toStdString());
-            const auto wanted = action == "Stop" ? before : stagedState(fresh);
+            if (action == "Edit") {
+                // All is back but the user's own value.
+                const auto differ = stagedDifference(before, now);
+                qInfo().noquote() << "edited" << edited << differ;
+                QVERIFY(now != before && !model->fit()->stagedSequenceOpen());
+                QCOMPARE(scalesOf(*model->assistantProject()), first_scales);
+                return;
+            }
+            const auto wanted = action == "Open" ? stagedState(fresh) : before;
             QVERIFY2(now == wanted, qPrintable(stagedDifference(wanted, now)));
             QVERIFY(!model->fit()->running() && !model->fitHoldsProject() && !model->fit()->stagedSequenceOpen());
             if (action == "Open") QVERIFY(!model->modified() && !model->canUndo());
