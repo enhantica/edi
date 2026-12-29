@@ -23061,15 +23061,6 @@ error = "StopIteration tests/system/py/test_catalogue_check_escapes.py:309"
 issue = "529"
 
 [[test]]
-nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-6.5-20]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "The evolution chart needs the lesson's fitted scan, whose data files are not in the repository."
-issue = "493"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
-
-[[test]]
 nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-6.6-2]"
 platforms = ["Linux"]
 owner = "slot A"
@@ -23080,33 +23071,6 @@ error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
 
 [[test]]
 nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-6.6-3]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
-issue = "493"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-6.6-12]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
-issue = "493"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-6.6-16]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
-issue = "493"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-6.6-17]"
 platforms = ["Linux"]
 owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
@@ -23178,15 +23142,6 @@ expires = 2027-01-15
 error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
 
 [[test]]
-nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-7.1-4]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
-issue = "493"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
-
-[[test]]
 nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-7.1-5]"
 platforms = ["Linux"]
 owner = "slot A"
@@ -23233,15 +23188,6 @@ error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
 
 [[test]]
 nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-7.2-3]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
-issue = "493"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-7.2-9]"
 platforms = ["Linux"]
 owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
@@ -23517,60 +23463,6 @@ expires = 2027-01-15
 
 [[test]]
 nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-6.1-21]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
-issue = "493"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-6.5-20]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "The evolution chart needs the lesson's fitted scan, whose data files are not in the repository."
-issue = "493"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-6.6-12]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
-issue = "493"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-6.6-16]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
-issue = "493"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-6.6-17]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
-issue = "493"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-7.1-4]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
-issue = "493"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
-
-[[test]]
-nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-7.2-9]"
 platforms = ["Linux"]
 owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
