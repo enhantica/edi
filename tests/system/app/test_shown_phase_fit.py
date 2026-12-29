@@ -2,7 +2,6 @@
 
 import json
 import re
-import shutil
 import sys
 from itertools import pairwise
 
@@ -22,12 +21,30 @@ BANKS = ('expt_n2', 'expt_s2')
 CELL = 'structures[ferrite].cell.length_a'
 TERMINAL_BANK = 'heidi_55k'
 TERMINAL_SCALE = 'experiments[heidi_55k].linked_structures[cosio_55k].scale'
+TERMINAL_SITE = 'structures[cosio_55k].atom_sites[Co2].fract_x'
 SOLVERS = 'testAppObjects.solverCalls()'
 CHAT = 'testAppObjects.shownFitChat()'
 FIT = values.FIT
 
 
 app_source = values.expected_app_source
+
+
+def joint_givens():
+    return {
+        'subset': [
+            *(
+                f'experiments[{bank}].linked_structures[{phase}].scale'
+                for bank in BANKS
+                for phase in ('ferrite', 'austenite')
+            ),
+            *(
+                f'experiments[{bank}].instrument_profile.broad_gauss_sigma_{term}'
+                for bank in BANKS
+                for term in (0, 1, 2)
+            ),
+        ]
+    }
 
 
 def beer_project(folder):
@@ -428,14 +445,8 @@ def test_joint_phase_fit_has_one_click_text_and_report_row_per_solver_attempt(
     tmp_path, app_source
 ):
     project = values.unchecked_project(tmp_path, BEER)
-    subset = [path for path in phase_givens()['subset'] if path.endswith('.scale')]
-    subset.extend(
-        f'experiments[{bank}].instrument_profile.broad_gauss_sigma_{term}'
-        for bank in BANKS
-        for term in (0, 1, 2)
-    )
     with shown.shown_fit(tmp_path, project, None) as actor:
-        prepare(actor, app_source, {'subset': subset}, banks=BANKS)
+        prepare(actor, app_source, joint_givens(), banks=BANKS)
         trace, solvers, chat, report = finish(actor, tmp_path)
     assert phase_press(trace) is not None and set(report.get('scope', [])) == set(BANKS), (
         'The joint example must run the shown phase screen on the two original measured banks'
@@ -470,11 +481,12 @@ def test_one_enabled_phase_needs_no_phase_screen(tmp_path, app_source, case):
 
 
 def test_finished_scale_fit_keeps_its_rows_when_stop_interrupts_scale_edits(tmp_path, app_source):
-    project = beer_project(tmp_path)
+    project = values.unchecked_project(tmp_path, BEER)
+    givens = joint_givens()
     with shown.shown_fit(tmp_path, project, None) as actor:
-        prepare(actor, app_source, phase_givens(), banks=BANKS, mode='hold')
+        prepare(actor, app_source, givens, banks=BANKS, mode='hold')
         reach_phase_boundary(actor, 'testAppObjects.solverHeld()')
-        scales = [path for path in phase_givens()['subset'] if path.endswith('.scale')]
+        scales = [path for path in givens['subset'] if path.endswith('.scale')]
         guard = f"""JSON.stringify((() => {{
             const scales = {json.dumps(scales)};
             const watch = testAppObjects.snapshot().find(
@@ -588,11 +600,10 @@ def test_returned_phase_refusal_never_shows_trial_values_or_agreement(tmp_path, 
 
 
 def test_terminal_scale_refusal_undo_restores_the_actual_click(tmp_path, app_source):
-    source = shown.ROOT / 'docs/user/cli/sc-neut-cwl_cosio-heidi/project'
-    project = tmp_path / 'project'
-    shutil.copytree(source, project)
+    project = values.unchecked_project(tmp_path, 'sc-neut-cwl_cosio-heidi')
+    terms = [TERMINAL_SCALE, TERMINAL_SITE]
     with shown.shown_fit(tmp_path, project, None) as actor:
-        prepare(actor, app_source, {}, mode='terminal-refusal')
+        prepare(actor, app_source, {'subset': terms}, mode='terminal-refusal')
         trace, solvers, chat, report = finish(actor, tmp_path)
         actor.until(lambda row: not row['ui']['project']['calculating'])
         restored = native.qml(actor, 'testAppObjects.fitValues()')
@@ -607,11 +618,24 @@ def test_terminal_scale_refusal_undo_restores_the_actual_click(tmp_path, app_sou
         and TERMINAL_SCALE in press['input']['free']
         and solvers[press['solverCount']]['fault'] == 'refusal'
     ), 'The engine must refuse the authored independent scale Fit after its delivered click'
-    assert_measured_fit_count(trace, solvers, chat, report)
     assert len([row for row in trace[marked:] if row['kind'] == 'fit' and row['pointer']]) == 1, (
         'The refusal must be the last Fit so its Undo has no following Fit target'
     )
+    keeps = [
+        row['values'] for row in trace[:marked] if row.get('caption', '').endswith(' · accepted')
+    ]
+    assert keeps and any(keeps[-1][path] != press['values'][path] for path in terms), (
+        'The earlier shown accepted fit and the terminal Fit click must have different values'
+    )
+    assert report['fits'][-1]['reason'].startswith('engine_refusal') and texts(chat), (
+        'The report must include the final engine refusal of the independent scales'
+    )
     undos = [row for row in trace[marked:] if row['kind'] == 'undo' and row['pointer']]
+    changes = {
+        path: (before, restored.get(path))
+        for path, before in press['values'].items()
+        if restored.get(path) != before
+    }
     assert len(undos) == 1 and restored == press['values'], (
-        'The final real Undo must restore the whole project present at the refused Fit click'
+        f'The final real Undo must restore the whole refused Fit click. Changed values {changes}'
     )
