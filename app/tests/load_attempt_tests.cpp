@@ -10,6 +10,7 @@
 #include <QDir>
 #include <QRegularExpression>
 #include <QScopeGuard>
+#include <QSettings>
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
@@ -378,6 +379,41 @@ struct PickedFolder {
 
 }  // namespace
 
+// The sizes the main window has while it is shown, from its first event on.
+class WindowSizes : public QObject {
+   public:
+    using QObject::QObject;
+    bool eventFilter(QObject* object, QEvent* event) override {
+        const auto* window = qobject_cast<QQuickWindow*>(object);
+        if (window != nullptr && window->property("geometryRestored").isValid()) {
+            if (event->type() == QEvent::Show) ++shows;
+            if (event->type() == QEvent::Show || event->type() == QEvent::Expose) sizes << window->size();
+        }
+        return false;
+    }
+    int shows = 0;
+    QList<QSize> sizes;
+};
+
+// The window kept in the settings, by the base components and by edi; a null rectangle is none.
+void keepWindow(const QRect& base, const QRect& window, const QString& state) {
+    QSettings settings(edi_app::settings_file_path(), QSettings::IniFormat);
+    const auto keep = [&settings](const QString& group, const QRect& at) {
+        settings.remove(group);
+        if (at.isNull()) return;
+        for (const auto& [name, value] : {std::pair{"/x", at.x()}, {"/y", at.y()}, {"/width", at.width()}, {"/height", at.height()}})
+            settings.setValue(group + QLatin1String(name), value);
+    };
+    keep(QStringLiteral("ApplicationWindow.Geometry"), base);
+    keep(QStringLiteral("Window"), window);
+    if (!state.isEmpty()) settings.setValue(QStringLiteral("Window/state"), state);
+}
+QPair<QRect, QString> keptWindow() {
+    const QSettings settings(edi_app::settings_file_path(), QSettings::IniFormat);
+    const auto at = [&settings](const char* name) { return settings.value(QLatin1String("Window/") + QLatin1String(name)); };
+    return {QRect(at("x").toInt(), at("y").toInt(), at("width").toInt(), at("height").toInt()), at("state").toString()};
+}
+
 class LoadAttemptTests : public QObject {
     Q_OBJECT
     QTemporaryDir collection_;
@@ -718,8 +754,8 @@ private slots:
         int power = 0;
         if (times >= 0) {
             QString raised = text.mid(times + 3).replace(QString::fromUtf8("⁻"), QStringLiteral("-"));
-            const QString small = QString::fromUtf8("⁰¹²³⁴⁵⁶⁷⁸⁹");
-            for (int digit = 0; digit < 10; ++digit) raised.replace(small.at(digit), QString::number(digit));
+            const QString superscriptDigits = QString::fromUtf8("⁰¹²³⁴⁵⁶⁷⁸⁹");
+            for (int digit = 0; digit < 10; ++digit) raised.replace(superscriptDigits.at(digit), QString::number(digit));
             bool whole = false;
             power = raised.toInt(&whole);
             if (!whole) return false;
@@ -770,9 +806,9 @@ private slots:
         int power = zero ? 0 : int(std::floor(std::log10(std::abs(item->value()))));
         int first = int(std::round(std::abs(item->value()) / std::pow(10.0, power)));
         if (first == 10) first = 1, ++power;
-        const QString small = QString::fromUtf8("⁰¹²³⁴⁵⁶⁷⁸⁹");
+        const QString superscriptDigits = QString::fromUtf8("⁰¹²³⁴⁵⁶⁷⁸⁹");
         QString shortest = (item->value() < 0 ? QStringLiteral("-") : QString()) + QChar(u'0' + first) + QString::fromUtf8(power < 0 ? "×10⁻" : "×10");
-        for (const QChar digit : QString::number(std::abs(power))) shortest += small.at(digit.digitValue());
+        for (const QChar digit : QString::number(std::abs(power))) shortest += superscriptDigits.at(digit.digitValue());
         if (zero) shortest = QStringLiteral("0");
         if (left + QFontMetricsF(font).horizontalAdvance(shortest) + cell->property("markWidth").toReal() <= end - 1)
             return where + QStringLiteral("mark gone with room for it");
@@ -3681,7 +3717,7 @@ private:
         }
         auto project = edi::load_project(dir.path().toStdString());
         QCOMPARE(project.experiments.size(), std::size_t{2});
-        const auto near = [](double value, double expected) { return std::abs(value - expected) <= 1e-9 * expected; };
+        const auto matchesExpected = [](double value, double expected) { return std::abs(value - expected) <= 1e-9 * expected; };
         const double rwp_start = std::sqrt(start / squares), rwp_end = std::sqrt(end / squares);
         int starts = 0;
         std::vector<edi::IterationRecord> steps;
@@ -3698,8 +3734,8 @@ private:
             QCOMPARE(preamble.n_free, directions);
             QCOMPARE(preamble.pre_fit.degrees_of_freedom, degrees);
             QCOMPARE(preamble.pre_fit.observation_weight, squares);
-            QVERIFY2(near(preamble.pre_fit.rwp, rwp_start), "Both banks contribute to starting Rwp");
-            QVERIFY2(near(preamble.pre_fit.reduced_chi_square, start / degrees), "The pooled start uses the first trial's free directions");
+            QVERIFY2(matchesExpected(preamble.pre_fit.rwp, rwp_start), "Both banks contribute to starting Rwp");
+            QVERIFY2(matchesExpected(preamble.pre_fit.reduced_chi_square, start / degrees), "The pooled start uses the first trial's free directions");
         };
         callbacks.on_iteration = [&](const edi::IterationRecord& record) { steps.push_back(record); };
         edi::FitSequenceOptions options;
@@ -3707,21 +3743,21 @@ private:
         const edi::FitSequenceReport report = edi::run_fit_sequence(project, options, callbacks);
         QCOMPARE(starts, 1);
         QVERIFY(!steps.empty());
-        if (!exact) QVERIFY2(near(steps.front().rwp, rwp_start), "The flat bank still counts when it cannot improve");
-        QVERIFY(near(steps.back().rwp, rwp_end));
-        QVERIFY(report.rwp.has_value() && near(*report.rwp, rwp_end));
-        QVERIFY(project.fit_result.prof_wr_factor.has_value() && near(*project.fit_result.prof_wr_factor, rwp_end));
+        if (!exact) QVERIFY2(matchesExpected(steps.front().rwp, rwp_start), "The flat bank still counts when it cannot improve");
+        QVERIFY(matchesExpected(steps.back().rwp, rwp_end));
+        QVERIFY(report.rwp.has_value() && matchesExpected(*report.rwp, rwp_end));
+        QVERIFY(project.fit_result.prof_wr_factor.has_value() && matchesExpected(*project.fit_result.prof_wr_factor, rwp_end));
         const QJsonObject json = QJsonDocument::fromJson(QByteArray::fromStdString(edi::fit_sequence_report_json(report))).object();
-        QVERIFY(near(json.value("rwp").toDouble(), rwp_end));
+        QVERIFY(matchesExpected(json.value("rwp").toDouble(), rwp_end));
         if (exact) {
             // ADR-0124: all eight observations contribute, and only the rough bank's constant varies.
             QCOMPARE(report.n_points, std::size_t{8});
             QCOMPARE(report.n_free, std::size_t{1});
             QCOMPARE(json.value("degrees_of_freedom").toDouble(), 7.0);
-            QVERIFY2(near(report.reduced_chi_square, end / 7.0), "The exact bank contributes four degrees of freedom");
+            QVERIFY2(matchesExpected(report.reduced_chi_square, end / 7.0), "The exact bank contributes four degrees of freedom");
             for (const auto& step : steps) {
                 QCOMPARE(step.degrees_of_freedom, 7.0);
-                QVERIFY2(near(step.observation_weight, squares), "The exact bank contributes its measured squares");
+                QVERIFY2(matchesExpected(step.observation_weight, squares), "The exact bank contributes its measured squares");
             }
         }
         QVERIFY(QString::fromStdString(edi::fit_sequence_report_text(report))
@@ -9621,7 +9657,7 @@ private slots:
         const auto settled = [](ProjectViewModel* project) {
             return !project->fit()->running() && !project->calculating() && project->readyForEdit();
         };
-        const auto near = [](double value, double other) { return std::abs(value - other) <= 0.06 * other; };
+        const auto matchesExpected = [](double value, double other) { return std::abs(value - other) <= 0.06 * other; };
 
         const QString saved = root.filePath(QStringLiteral("saved"));
         double fitted = 0.0;
@@ -9645,7 +9681,7 @@ private slots:
         ProjectViewModel* project = session.project();
         QTRY_VERIFY2_WITH_TIMEOUT(settled(project), "the opened project is ready", 60000);
         const double opened = shown(project);
-        QVERIFY2(near(opened, fitted), qPrintable(QStringLiteral("opened with %1, the fit gave %2").arg(opened).arg(fitted)));
+        QVERIFY2(matchesExpected(opened, fitted), qPrintable(QStringLiteral("opened with %1, the fit gave %2").arg(opened).arg(fitted)));
         const auto edit = [&](const std::string& name, double value) {
             const QString refused = project->assign_parameter_value(parameter(project, name), value);
             return QTest::qWaitFor([&] { return settled(project); }, 60000) ? refused : QStringLiteral("not ready after the edit");
@@ -9665,12 +9701,140 @@ private slots:
         const double source = parameter(project, "lbco.atom_site.La.adp_iso").value.get();
         QCOMPARE(edit("lbco.atom_site.La.adp_iso", source + 0.5), QString());
         const double share = parameter(project, "lbco.atom_site.O.adp_iso").uncertainty.get().number().value_or(0.0) / 2.0;
-        QVERIFY2(share > 0.0 && !near(share, opened), "the share of the other source differs from the whole");
-        QVERIFY2(near(shown(project), share), "with another value the fixed source no longer counts");
+        QVERIFY2(share > 0.0 && !matchesExpected(share, opened), "the share of the other source differs from the whole");
+        QVERIFY2(matchesExpected(shown(project), share), "with another value the fixed source no longer counts");
         QVERIFY2(step(true), "the value is undone");
         QCOMPARE(shown(project), opened);
         QVERIFY2(step(false), "the value is typed again");
-        QVERIFY2(near(shown(project), share), "after the Redo the fixed source no longer counts");
+        QVERIFY2(matchesExpected(shown(project), share), "after the Redo the fixed source no longer counts");
+    }
+
+    // The window opens once, with the size kept for it, whatever size the base components kept (the maximized one, after
+    // the window was closed maximized), and the kept state goes over that size.
+    void windowOpensWithItsKeptSize_data() {
+        QTest::addColumn<QRect>("kept");
+        QTest::addColumn<QString>("state");
+        QTest::addColumn<QRect>("opens");
+        QTest::addColumn<QRect>("normal");
+        const QRect all(0, 0, 800, 800);  // the offscreen platform's screen; it adds a frame of 2 px
+        const QRect framed(2, 2, 796, 796);
+        const QRect normalWindow(40, 30, 620, 560);
+        QTest::newRow("kept by 26.20") << normalWindow << QString() << normalWindow << normalWindow;
+        QTest::newRow("windowed") << normalWindow << QStringLiteral("windowed") << normalWindow << normalWindow;
+        QTest::newRow("maximized") << normalWindow << QStringLiteral("maximized") << framed << normalWindow;
+        QTest::newRow("full screen") << normalWindow << QStringLiteral("fullscreen") << all << normalWindow;
+        QTest::newRow("from a larger screen") << QRect(100, 90, 1600, 1200) << QString() << all.translated(2, 2) << all.translated(2, 2);
+        QTest::newRow("from a screen that is gone") << QRect(5000, 4000, 620, 560) << QString() << QRect(90, 120, 620, 560) << QRect(90, 120, 620, 560);
+    }
+    void windowOpensWithItsKeptSize() {
+        QFETCH(QRect, kept);
+        QFETCH(QString, state);
+        QFETCH(QRect, opens);
+        QFETCH(QRect, normal);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        keepWindow(QRect(0, 0, 800, 800), kept, state);
+        const auto forget = qScopeGuard([] { keepWindow({}, {}, {}); });
+        WindowSizes seen;
+        QCoreApplication::instance()->installEventFilter(&seen);
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QCOMPARE(window->geometry(), opens);
+        QCOMPARE(window->contentItem()->size(), QSizeF(opens.size()));
+        // Shown once, and never with another size than the kept one or the one its state gives.
+        QCOMPARE(seen.shows, 1);
+        for (const QSize& size : std::as_const(seen.sizes)) QVERIFY2(size == normal.size() || size == opens.size(), qPrintable(QStringLiteral("%1 x %2").arg(size.width()).arg(size.height())));
+        QCOMPARE(window->visibility(), state == u"maximized" ? QWindow::Maximized : state == u"fullscreen" ? QWindow::FullScreen : QWindow::Windowed);
+        window->showNormal();
+        QTRY_COMPARE(window->geometry(), normal);
+    }
+    // What the next start gets: the last size and place of the window before it was enlarged, also when it was enlarged at
+    // the end of a drag, and that it was enlarged. The enlarged size comes first, the state later.
+    void enlargedWindowKeepsItsOldSize_data() {
+        QTest::addColumn<bool>("full");
+        QTest::addColumn<int>("late");
+        QTest::newRow("maximized") << false << 0;
+        QTest::newRow("maximized, told late") << false << 200;
+        QTest::newRow("full screen") << true << 0;
+        QTest::newRow("full screen, told late") << true << 700;
+    }
+    void enlargedWindowKeepsItsOldSize() {
+        QFETCH(bool, full);
+        QFETCH(int, late);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        keepWindow(QRect(0, 0, 800, 800), QRect(40, 30, 620, 560), {});
+        const auto forget = qScopeGuard([] { keepWindow({}, {}, {}); });
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        for (int x = 50; x <= 150; x += 10) {  // a drag without a pause
+            window->setGeometry(x, 60, 640, 580);
+            QTest::qWait(10);
+        }
+        const auto enlarged = qMakePair(QRect(150, 60, 640, 580), full ? QStringLiteral("fullscreen") : QStringLiteral("maximized"));
+        window->setGeometry(2, 2, 796, 796);  // all of the offscreen platform's screen, with its frame of 2 px
+        QTest::qWait(late);
+        full ? window->showFullScreen() : window->showMaximized();
+        QTRY_COMPARE(keptWindow(), enlarged);
+        window->close();
+        QTest::qWait(800);  // past the settings' own wait
+        QCOMPARE(keptWindow(), enlarged);
+    }
+    // A window that a person made as large as the screen is kept with that size.
+    void windowFillingTheScreenIsKeptAtClosing() {
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        keepWindow(QRect(0, 0, 800, 800), QRect(40, 30, 620, 560), {});
+        const auto forget = qScopeGuard([] { keepWindow({}, {}, {}); });
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->setGeometry(2, 2, 796, 796);
+        QCoreApplication::processEvents();
+        window->close();
+        QTRY_COMPARE(keptWindow().first.size(), QSize(796, 796));
+        QCOMPARE(keptWindow().second, QStringLiteral("windowed"));
+    }
+    // A window as large as the screen, dragged from a larger one, hangs over the edge: its place there is kept.
+    void largeWindowOverTheEdgeKeepsItsPlace() {
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        keepWindow(QRect(0, 0, 800, 800), QRect(40, 30, 620, 560), {});
+        const auto forget = qScopeGuard([] { keepWindow({}, {}, {}); });
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        const QRect dragged(150, 60, 796, 796);
+        window->setGeometry(dragged);
+        QCoreApplication::processEvents();
+        window->showMaximized();
+        QTRY_COMPARE(keptWindow(), qMakePair(dragged, QStringLiteral("maximized")));
+    }
+    // The system may enlarge the window as it shows it: the first picture is drawn before the resize event is handled.
+    void contentFillsTheWindowAtItsFirstPicture() {
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->resize(700, 610);
+        QVERIFY(window->contentItem()->size() != QSizeF(700, 610));  // the resize event waits
+        QExposeEvent expose(QRegion(0, 0, 700, 610));
+        QCoreApplication::sendEvent(window, &expose);
+        QCOMPARE(window->contentItem()->size(), QSizeF(700, 610));
+        QCOMPARE(window->property("contentItem").value<QQuickItem*>()->size(), QSizeF(700, 610));
     }
 
     // A scan made from a fitted experiment holds its first file's data, which that fit did not describe.

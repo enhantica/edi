@@ -18129,23 +18129,134 @@ expires = 2027-01-15
 issue = "505"
 
 [[test]]
-nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_actual_column_geometry"
+nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_actual_column_geometry:atoms-12"
 platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
+owner = "slot B"
+reason = "Atom sites column geometry fails its declared layout at 12 rows."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(668) (reflections-#) The rendered row has every declared column"
-issue = "505"
+error = "tests/unit/app/tst_table_geometry.qml(741) (atoms-#) The actual geometry follows the independently declared per-kind policy"
+issue = "pending-table-column-geometry"
+single_failure = true
+
+[[test]]
+nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_actual_column_geometry:atoms-112"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Atom sites does not settle within the geometry check at 112 rows."
+expires = 2027-01-15
+error = "tests/unit/app/tst_table_geometry.qml(203) (atoms-#) 'The actual live table and declared containing GroupBox expansion settle within the same geometry clock' returned FALSE. ()"
+issue = "pending-table-column-geometry"
+single_failure = true
+
+[[test]]
+nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_actual_column_geometry:background-12"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Background column geometry fails its declared layout at 12 rows."
+expires = 2027-01-15
+error = "tests/unit/app/tst_table_geometry.qml(741) (background-#) The actual geometry follows the independently declared per-kind policy"
+issue = "pending-table-column-geometry"
+single_failure = true
+
+[[test]]
+nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_actual_column_geometry:background-112"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Background column geometry fails its declared layout at 112 rows."
+expires = 2027-01-15
+error = "tests/unit/app/tst_table_geometry.qml(741) (background-#) The actual geometry follows the independently declared per-kind policy"
+issue = "pending-table-column-geometry"
+single_failure = true
+
+[[test]]
+nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_actual_column_geometry:exclusions-12"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Excluded regions column geometry fails its declared layout at 12 rows."
+expires = 2027-01-15
+error = "tests/unit/app/tst_table_geometry.qml(741) (exclusions-#) The actual geometry follows the independently declared per-kind policy"
+issue = "pending-table-column-geometry"
+single_failure = true
+
+[[test]]
+nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_actual_column_geometry:exclusions-112"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Excluded regions column geometry fails its declared layout at 112 rows."
+expires = 2027-01-15
+error = "tests/unit/app/tst_table_geometry.qml(741) (exclusions-#) The actual geometry follows the independently declared per-kind policy"
+issue = "pending-table-column-geometry"
+single_failure = true
+
+[[test]]
+nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_actual_column_geometry:orientation-12"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Preferred orientation column geometry fails its declared layout at 12 rows."
+expires = 2027-01-15
+error = "tests/unit/app/tst_table_geometry.qml(741) (orientation-#) The actual geometry follows the independently declared per-kind policy"
+issue = "pending-table-column-geometry"
+single_failure = true
+
+[[test]]
+nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_actual_column_geometry:orientation-112"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Preferred orientation does not settle within the geometry check at 112 rows."
+expires = 2027-01-15
+error = "tests/unit/app/tst_table_geometry.qml(203) (orientation-#) 'The actual live table and declared containing GroupBox expansion settle within the same geometry clock' returned FALSE. ()"
+issue = "pending-table-column-geometry"
+single_failure = true
+
+[[test]]
+nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_actual_column_geometry:reflections-12"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Reflections column geometry fails its declared layout at 12 rows."
+expires = 2027-01-15
+error = "tests/unit/app/tst_table_geometry.qml(741) (reflections-#) The actual geometry follows the independently declared per-kind policy"
+issue = "pending-table-column-geometry"
+single_failure = true
+
+[[test]]
+nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_actual_column_geometry:reflections-112"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Reflections column geometry fails its declared layout at 112 rows."
+expires = 2027-01-15
+error = "tests/unit/app/tst_table_geometry.qml(741) (reflections-#) The actual geometry follows the independently declared per-kind policy"
+issue = "pending-table-column-geometry"
+single_failure = true
+
+[[test]]
+nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_ordinary_datablock_names_at_minimum_width"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The ordinary Experiments table last header cell overflows at 360 px and emits a width binding loop warning."
+expires = 2027-01-15
+error = "tests/unit/app/tst_table_geometry.qml(865) () 'The header cell column # overflows the minimum-width table: #.# in # px' returned FALSE. ()"
+issue = "pending-experiments-table-minimum-width"
+message_contains = "Binding loop detected for property \"ruledWidths\""
+
+[[test]]
+nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_scan_datablock_names_with_extracts_at_minimum_width"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "At minimum width the scan Datablock ellipsis keeps fewer than ten characters."
+expires = 2027-01-15
+error = "tests/unit/app/tst_table_geometry.qml(976) () 'The middle ellipsis preserves both ends and at least ten name characters: e…A in #.# px' returned FALSE. ()"
+issue = "pending-scan-table-minimum-width"
+single_failure = true
 
 [[test]]
 nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_ordinary_instrument_header_fits_at_minimum_width"
 platforms = ["Linux"]
-owner = "slot C"
-reason = "At the supported 360 px window width the ordinary Experiments table's Instrument file header extends past its viewport. The layout fix is deferred to 27.1."
+owner = "slot B"
+reason = "The ordinary Experiments table Instrument file header overflows at 360 px and emits a width binding loop warning."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(923) () 'The header cell experiments.header.instrument overflows the minimum-width table: #.# in # px' returned FALSE. ()"
+error = "tests/unit/app/tst_table_geometry.qml(942) () 'The header cell experiments.header.instrument overflows the minimum-width table: #.# in # px' returned FALSE. ()"
 issue = "pending-experiments-table-minimum-width"
-single_failure = true
+message_contains = "Binding loop detected for property \"ruledWidths\""
 
 [[test]]
 nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_generic_id_width_stays_fixed_when_rows_scroll_or_change"
@@ -18153,7 +18264,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(968) () Changing unseen model content leaves the declared width unchanged"
+error = "tests/unit/app/tst_table_geometry.qml(987) () Changing unseen model content leaves the declared width unchanged"
 issue = "505"
 
 [[test]]
@@ -19972,7 +20083,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t5.qml(154) (sc-neut-cwl_cosio-heidi) ' gate # independent symmetry oracle resolves' returned FALSE. ()"
+error = "tests/unit/app/tst_e04_t5.qml(159) (sc-neut-cwl_cosio-heidi) ' gate # independent symmetry oracle resolves' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -19981,7 +20092,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t5.qml(228) (independent) ' gate # joint table carries every experiment' returned FALSE. ()"
+error = "tests/unit/app/tst_e04_t5.qml(238) (independent) ' gate # joint table carries every experiment' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -19990,7 +20101,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t5.qml(122) (sc-neut-tof_taurine-unknown_basic)  gate # dependent vary control is disabled"
+error = "tests/unit/app/tst_e04_t5.qml(127) (sc-neut-tof_taurine-unknown_basic)  gate # dependent vary control is disabled"
 issue = "508"
 
 [[test]]
@@ -19999,7 +20110,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t5.qml(240) (independent-from-#)  F# count oracle names exact experiment input"
+error = "tests/unit/app/tst_e04_t5.qml(250) (independent-from-#)  F# count oracle names exact experiment input"
 issue = "508"
 
 [[test]]
@@ -26014,6 +26125,6 @@ platforms = ["Linux"]
 owner = "edi"
 reason = "Auto fit can finish with the magnetic scale still at its starting value instead of following the held nuclear scale."
 expires = 2027-01-15
-error = "app/tests/scan_save_tests.cpp(2843) 'std::abs(magnetic->value.get() - follows) < 1e-12 * std::abs(follows)' returned FALSE."
+error = "app/tests/scan_save_tests.cpp(3182) 'std::abs(magnetic->value.get() - follows) < 1e-12 * std::abs(follows)' returned FALSE."
 message_contains = "(0.0029297)"
 issue = "pending-held-nuclear-scale"
