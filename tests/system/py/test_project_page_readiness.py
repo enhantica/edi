@@ -182,8 +182,11 @@ def test_opening_progress_counts_actual_pages_in_the_status_bar(opening_receipts
         bar = snap['bars'][0]
         # ADR-0052 reserves the first third for the Example download.
         expected = (1 + 2 * count / 5) / 3 if route == 'example' else count / 5
-        assert bar['indeterminate'] or abs(bar['fraction'] - expected) < 1e-9, (
-            'An estimated opening bar counts actual pages; an unknown estimate stays indeterminate'
+        assert not bar['indeterminate'], (
+            'The opening bar is determinate in every frame with a known page count'
+        )
+        assert abs(bar['fraction'] - expected) < 1e-9, (
+            'The opening bar fraction matches the completed pages in the same frame'
         )
     assert counts == sorted(counts) and len(set(counts)) > 1, (
         'Visible opening progress advances monotonically through real page completions'
