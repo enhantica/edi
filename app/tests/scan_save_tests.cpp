@@ -792,6 +792,8 @@ private slots:
             row("bytes", "notes.txt", file);
             row("bytes", "target", file);
             row("folder", "target.zip", QStringLiteral("This folder already exists. Choose a new name."));
+            row("stopped-before", "target.zip",
+                QStringLiteral("A save was stopped here. Open this project to get it back, or choose a new name."));
 #if defined(Q_OS_UNIX)
             row("link", "target.zip", QStringLiteral("This name belongs to a link. Choose a new name."));
 #endif
@@ -829,10 +831,15 @@ private slots:
         const std::string fixture = EDI_SOURCE_DIR "/tests/fixtures/correlations/polynomial-1";
         const QString source = places.filePath(QStringLiteral("source.zip")), target = places.filePath(name);
         const QString other = places.filePath(QStringLiteral("other"));
+        const QString holderName = '.' + name + QStringLiteral(".crysta-save-1");
+        const QDir holder(places.filePath(holderName));
+        const QString journal = holder.filePath(QStringLiteral("journal"));
+        const QByteArray stoppedJournal = "crysta-folder-swap\nswapping\n" + name.toUtf8() + '\n';
+        QMap<QString, QByteArray> previous;
         edi::write_project_archive(fixture, source.toStdString());
         if (!QStringList{"bytes", "archive", "beside", "in its folder", "counts", "folder", "link", "own", "new", "appeared"}.contains(there))
             edi::write_project_archive(fixture, target.toStdString());
-        const QString beside = places.filePath(QStringLiteral(".target.zip.crysta-save-1"));
+        const QString beside = holder.path();
         const auto archive = [&](std::vector<std::pair<std::string, std::string>> members) {
             for (const std::string& member : edi::project_archive_members(fixture))
                 if (there != u"archive") members.emplace_back("mine/" + member, bytes(QString::fromStdString(fixture + '/' + member)).toStdString());
@@ -844,6 +851,16 @@ private slots:
         if (there == u"archive") QVERIFY(archive({{"run/counts.xye", "1 2 3"}, {"run/notes/project.edi", "notes"}}));
         if (there == u"beside") QVERIFY(archive({{"counts.xye", "1 2 3"}}));
         if (there == u"counts") QVERIFY(QFile::copy(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/series_two_theta.h5"), target));
+        if (there == u"stopped-before") {
+            const QDir input(QString::fromStdString(fixture));
+            for (const QString& member : {QStringLiteral("project.edi"), QStringLiteral("structures/phase.edi"),
+                                          QStringLiteral("experiments/bank.edi"), QStringLiteral("analysis/analysis.edi")}) {
+                const QString path = holder.filePath(QStringLiteral("previous/") + member);
+                QVERIFY(QDir().mkpath(QFileInfo(path).absolutePath()) && QFile::copy(input.filePath(member), path));
+                previous.insert(path, bytes(path));
+            }
+            QVERIFY(put(journal, stoppedJournal) && edi::stopped_save_beside(target.toStdString()));
+        }
         if (there == u"folder") QVERIFY(QDir().mkpath(target) && put(target + "/notes.txt", "notes"));
         if (there == u"link") QVERIFY(put(other, "linked") && QFile::link(other, target));
         const QByteArray before = bytes(target);
@@ -875,7 +892,14 @@ private slots:
         if (there == u"unreadable") QVERIFY(::chmod(QFile::encodeName(target).constData(), 0600) == 0);
 #endif
         // No draft is left beside the file.
-        const QStringList known{QStringLiteral("source.zip"), name, QStringLiteral("other"), QFileInfo(beside).fileName()};
+        const QStringList known{QStringLiteral("source.zip"), name, QStringLiteral("other"), holderName};
+        if (there == u"stopped-before") {
+            QCOMPARE(bytes(journal), stoppedJournal);
+            for (auto file = previous.cbegin(); file != previous.cend(); ++file)
+                QCOMPARE(bytes(file.key()), file.value());
+            QVERIFY2(bytes(target) == before,
+                     "Confirming an archive name cannot overwrite the file beside a stopped save");
+        }
         for (const QString& entry : places.entryList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot))
             QVERIFY2(known.contains(entry), qPrintable(entry));
         if (!refusal.isEmpty()) {
