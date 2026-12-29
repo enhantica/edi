@@ -935,6 +935,7 @@ QString FitViewModel::stagedName(int number, const std::string& stage, int part,
 QString FitViewModel::stagedClick(const QString& name, const std::string& kind, const std::vector<std::string>& held,
                                   const std::vector<std::string>& subset, const QList<ParameterItem*>& items) {
     QString note;
+    if (kind == "scales") note = tr("scales first");
     if (kind == "retry") note = held.empty() ? tr("retry") : tr("retry, %1 held").arg(staged_held(held, items));
     if (const auto freed = staged_words(subset, items, false); !freed.isEmpty()) note += (note.isEmpty() ? QString() : QStringLiteral(" · ")) + freed;
     return note.isEmpty() ? name : name + QStringLiteral(" · ") + note;
@@ -945,14 +946,15 @@ QString FitViewModel::stagedClick(const QString& name, const std::string& kind, 
 QList<FitViewModel::StagedClick> FitViewModel::stagedClicks(int number, const edi::FitSequenceStageOutcome& outcome, const QList<ParameterItem*>& items) {
     const auto name = stagedName(number, outcome.name, outcome.part, outcome.added.empty() ? outcome.tried : outcome.added, items);
     QList<StagedClick> clicks;
+    const auto scales = [](const auto& fit) { return fit.reason == "phase_scales" || fit.reason == "scales_first"; };
     const auto subset = [&](std::size_t click) { return click < outcome.subsets.size() ? outcome.subsets[click] : std::vector<std::string>(); };
     for (std::size_t i = 0; i + 1 < outcome.fits.size(); ++i) {
         const auto& fit = outcome.fits[i];
         const auto trial = !std::isfinite(fit.chi_square) ? QString()
                            : std::isfinite(outcome.chi_square_before) ? tr("%1 kept, trial %2").arg(chi(outcome.chi_square_before), chi(fit.chi_square))
                                                                       : tr("trial %1").arg(chi(fit.chi_square));
-        clicks.append({stagedClick(name, fit.kind, fit.held, subset(i), items), trial,
-                       fit.reason.empty() ? tr("continued") : fit.reason == "phase_scales" ? staged_said(fit.reason, items) : tr("rejected: %1").arg(staged_said(fit.reason, items)), fit.rwp, fit.iterations, false});
+        clicks.append({stagedClick(name, scales(fit) ? "scales" : fit.kind, fit.held, subset(i), items), trial,
+                       fit.reason.empty() ? tr("continued") : scales(fit) ? staged_said(fit.reason, items) : tr("rejected: %1").arg(staged_said(fit.reason, items)), fit.rwp, fit.iterations, false});
     }
     auto ended = QString::fromStdString(outcome.status).replace(QLatin1Char('_'), QLatin1Char(' '));
     const auto* last = outcome.fits.empty() ? nullptr : &outcome.fits.back();
@@ -972,7 +974,7 @@ QList<FitViewModel::StagedClick> FitViewModel::stagedClicks(int number, const ed
     if (!last && outcome.undone && std::isfinite(outcome.chi_square_trial)) ended += tr(", undone trial %1").arg(chi(outcome.chi_square_trial));
     if (outcome.status != "accepted" && !outcome.reason.empty()) ended += QStringLiteral(": ") + staged_said(outcome.reason, items);
     if (outcome.many_iterations) ended += QStringLiteral("; ") + tr("anomaly: more iterations than a step should need");
-    clicks.append({last ? stagedClick(name, last->kind, last->held, subset(outcome.fits.size() - 1), items) : name, stagedChange(outcome), ended,
+    clicks.append({last ? stagedClick(name, scales(*last) ? "scales" : last->kind, last->held, subset(outcome.fits.size() - 1), items) : name, stagedChange(outcome), ended,
                    outcome.rwp, last ? last->iterations : outcome.iterations, true});
     return clicks;
 }

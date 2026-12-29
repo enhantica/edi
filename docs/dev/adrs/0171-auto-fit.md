@@ -33,7 +33,8 @@ squares, χ²ᵣ is χ² / (N − P).
 6. A background the project has is the user's; more than one point for ten data points, or a point without data, is
    held. A missing one is estimated, and fitted unless boxes are ticked.
 7. A phase's cell is fitted once its scale is above 3 s.u. One whose scale goes below zero is held at 0 with its
-   cell and atoms, named, and asked again at the end.
+   cell and atoms, named, and asked again at the end. Of several phases, a fit of the scales and the background first
+   tells which ones the data show; the groups begin from its scales. Shown, it has its own click and Undo.
 8. Ties: atoms on one site share one isotropic B. S/L and D/L are one value; two different ones stay, or with both
    ticked S/L is fitted. A magnetic-only phase has scale_mag = scale_nuc (V_nuc / V_mag)², from the phase of its parent
    space group. User ties stay. With only the magnetic tie left, the run completes without a fit.

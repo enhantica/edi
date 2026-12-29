@@ -1909,23 +1909,16 @@ private slots:
         QTest::addColumn<bool>("undoes");
         QTest::addColumn<QStringList>("known");  // what differs today, no more and no less
         const QStringList none;
-        // The scales of several phases are fitted after the click, before the fit itself.
-        const auto scale = [](const char* fit, const char* experiment, const char* phase) {
-            return QStringLiteral("%1: experiment%2.linked_structures[%3].scale").arg(fit, experiment, phase);
-        };
-        QTest::newRow("sc-neut-cwl_cosio-heidi")
-            << false << true << true
-            << QStringList{scale("fit 1, structure.scale first", "s[heidi_2k5]", "cosio_2k5"), scale("fit 1, structure.scale first", "s[heidi_300k]", "cosio_300k"),
-                           scale("fit 1, structure.scale first", "s[heidi_55k]", "cosio_55k")};
+        QTest::newRow("sc-neut-cwl_cosio-heidi") << false << true << true << none;
         QTest::newRow("pd-neut-cwl_lbco-hrpt") << false << true << false << none;
         QTest::newRow("pd-neut-cwl_cosio-d20_2k") << false << true << true << none;
         QTest::newRow("pd-neut-cwl_y2o3-spodi") << false << true << true << none;
         QTest::newRow("pd-neut-tof_si-sepd") << false << true << true << none;
         QTest::newRow("pd-neut-cwl_pbso4_beba-asymmetry") << true << true << true << none;
-        QTest::newRow("pd-neut-cwl_yap-spodi_3k")
-            << true << true << true
-            << QStringList{scale("fit 1, first_fit first", "", "Al2O3"), scale("fit 1, first_fit first", "", "YAlO3"),
-                           scale("fit 2, structure.scale first", "", "Al2O3"), scale("fit 2, structure.scale first", "", "YAlO3")};
+        QTest::newRow("pd-neut-cwl_yap-spodi_3k") << true << true << true << none;
+        QTest::newRow("pd-neut-tof_ferrite-austenite-beer") << false << true << true << none;
+        // The user keeps the scale of one phase.
+        QTest::newRow("pd-neut-tof_ferrite-austenite-beer, ferrite held") << true << true << true << none;
         // A chosen Lorentzian width that starts positive and that the second try holds at zero.
         QTest::newRow("pd-neut-cwl_lamn-3t2") << true << true << true << none;
     }
@@ -1938,11 +1931,15 @@ private slots:
         QFETCH(QStringList, known);
         QTemporaryDir project_dir;
         QVERIFY(project_dir.isValid());
-        auto live = edi::load_project(std::string(EDI_SOURCE_DIR "/docs/user/cli/") + QTest::currentDataTag() + "/project");
+        const auto name = QString::fromUtf8(QTest::currentDataTag()).section(QStringLiteral(", "), 0, 0).toStdString();
+        auto live = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/" + name + "/project");
         live.path = project_dir.path().toStdString();
         live.metadata.path = live.path;
         if (!ticked)
             for (const auto& slot : edi::named_slots(live)) slot.parameter->free = false;
+        if (std::string(QTest::currentDataTag()).ends_with("ferrite held"))
+            for (const auto& entry : edi::parameter_entries(live))
+                if (entry.parameter && entry.path.ends_with("linked_structures[ferrite].scale")) entry.parameter->free = false;
         edi::Parameter* width = nullptr;
         if (QTest::currentDataTag() == std::string("pd-neut-cwl_lamn-3t2")) {
             for (const auto& entry : edi::parameter_entries(live))
@@ -1954,8 +1951,19 @@ private slots:
         // The app has the pattern, and with it an automatic background, before any fit.
         auto pattern = edi::snapshot_for_work(live);
         edi::publish(live, edi::calculate(pattern, edi::work::CancelToken{}));
+        auto quiet = live;
+        const auto told = edi::run_fit_sequence(quiet, {});
         const auto screen = edi_test::play_staged_fit(live, {});
         QCOMPARE(screen.report.status, std::string("completed"));
+        // Shown or not, the same end. Of ticked boxes the shown run fits its way back to the first attempt, close to the same.
+        QVERIFY(std::abs(screen.report.reduced_chi_square - told.reduced_chi_square) <= (ticked ? 1e-6 * told.reduced_chi_square : 0.0));
+        for (std::size_t i = 0; !ticked && i < std::max(told.stages.size(), screen.report.stages.size()); ++i) {
+            const auto& one = told.stages.at(i);
+            const auto& other = screen.report.stages.at(i);
+            QCOMPARE(other.name, one.name);
+            QCOMPARE(other.fits.size(), one.fits.size());
+            for (std::size_t j = 0; j < one.fits.size(); ++j) QVERIFY(other.fits[j].chi_square == one.fits[j].chi_square);
+        }
         QStringList differs;
         for (const auto& line : screen.unexplained) {
             QString row = QString::fromStdString(line);

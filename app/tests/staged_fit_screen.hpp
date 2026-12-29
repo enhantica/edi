@@ -4,9 +4,9 @@
 
 // Plays an Auto fit as the desktop shows it, on the project alone: the fit's result, Undo, the boxes and relations, the
 // values set in their fields, Fit. What the solver really began from must be what the project showed at the click: a value
-// or a Free box that differs changed with nothing shown. Only a term the fit holds may be set, and an Undo changes no term
-// to a value no fit showed. After every step the app asks for the next one from the beginning, the Undo first, and so does
-// this: steps that take each other back never reach the click.
+// or a Free box that differs changed with nothing shown. Only a term the fit holds may be set, or one to a value a fit
+// showed, and an Undo changes no term to a value no fit showed. After every step the app asks for the next one from the
+// beginning, the Undo first, and so does this: steps that take each other back never reach the click.
 
 #include <algorithm>
 #include <array>
@@ -106,7 +106,7 @@ inline StagedFitScreen play_staged_fit(edi::Project& live, const edi::FitSequenc
         const std::string fit = "fit " + std::to_string(screen.fits + 1) + ", " + inputs->name + " " + inputs->kind;
         if (const auto values = job.sequence_values(); !values.empty()) {
             for (const auto& [path, value] : values)
-                if (inputs->free.contains(path)) screen.unexplained.push_back(fit + ": " + path + " is set and fitted");
+                if (inputs->free.contains(path) && !seen[path].contains(value)) screen.unexplained.push_back(fit + ": " + path + " is set and fitted");
             std::vector<std::pair<edi::Parameter*, double>> fields;
             for (const auto& entry : edi::parameter_entries(live))
                 for (const auto& [path, value] : values)

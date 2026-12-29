@@ -255,7 +255,7 @@ std::string fit_sequence_missing_data(const Project& project, const FitSequenceO
 /// What one fit of the sequence starts from: the values, the relations and the parameters it varies.
 struct FitSequenceInputs {
     std::string name;                  ///< its group, or `first_fit`, `everything` or `weak_terms`
-    std::string kind;                  ///< `first` or `retry`
+    std::string kind;                  ///< `first`, `retry`, or `scales`: a fit of these alone, to begin the next from
     std::string mode;                  ///< `single`, `joint` or `independent`
     std::vector<std::string> experiments;  ///< those it fits
     std::set<std::string> free;        ///< paths, those earlier stages keep free included, a tied one left out
