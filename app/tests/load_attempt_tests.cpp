@@ -4228,7 +4228,7 @@ private slots:
         QTest::addColumn<bool>("dark");
         for (const bool dark : {false, true}) {
             const char* const theme = dark ? ", dark" : "";
-            for (const char* const name : {"button", "field", "combo", "scrolled", "progress"}) QTest::addRow("%s%s", name, theme) << name << true << "" << dark;
+            for (const char* const name : {"button", "field", "combo", "scrolled", "progress", "table"}) QTest::addRow("%s%s", name, theme) << name << true << "" << dark;
             for (const char* const name : {"cell", "word", "icon", "ok", "row", "choice"}) QTest::addRow("%s%s", name, theme) << name << false << "" << dark;
             for (const char* const at : {"left", "top", "right", "bottom", "left top", "right bottom"})
                 QTest::addRow("at the %s%s", at, theme) << "edge" << true << at << dark;
@@ -4248,6 +4248,7 @@ private slots:
             import QtQuick.Controls
             import EasyApplication.Gui.Style as EaStyle
             import EasyApplication.Gui.Elements as EaElements
+            import EasyApplication.Gui.Components as EaComponents
             import edi.app
             ApplicationWindow {
                 id: win
@@ -4273,6 +4274,10 @@ private slots:
                 Text { objectName: "framed.icon"; x: 60; y: 390; text: "\uf013"; color: "slategrey"; font.family: EaStyle.Fonts.iconsFamily; font.pixelSize: 18 }
                 Button { id: button; visible: false }
                 FitProgressBar { objectName: "framed.progress"; x: 640; y: 60; width: 180; height: 18; fraction: 0.4; text: "12/30" }
+                DataTable { objectName: "framed.table"; x: 640; y: 180; width: 190; columnKinds: ["index", "text"]; sourceModel: ["Chi-square", "Points"]
+                    header: EaComponents.ListViewHeader { EaComponents.ListViewLabel {} EaComponents.ListViewLabel { text: "Result" } }
+                    delegate: TableRow { id: line; required property string modelData
+                        EaComponents.ListViewLabel { text: line.index + 1 } EaComponents.ListViewLabel { text: line.modelData } } }
                 EaElements.MenuItem { objectName: "framed.choice"; x: 640; y: 120; width: 180; height: 30; text: "Rename"; hoverEnabled: true }
                 Flickable { x: 60; y: 450; width: 180; height: 60; contentHeight: 200; clip: true; contentY: 30
                     Rectangle { objectName: "framed.scrolled"; y: 60; width: 180; height: 90; color: "slategrey" } }
@@ -4358,7 +4363,7 @@ private slots:
         const QRect frame = outline()->mapRectToScene(outline()->boundingRect()).toAlignedRect();
         QVERIFY2(window->contentItem()->boundingRect().toRect().contains(frame), "the frame leaves the window");
         const auto background = item->property("background").value<QQuickItem*>();
-        const qreal radius = name == "progress" ? item->height() / 2 : boxed ? (background != nullptr ? background : item)->property("radius").toReal() : 0;
+        const qreal radius = name == "table" ? 0 : name == "progress" ? item->height() / 2 : boxed ? (background != nullptr ? background : item)->property("radius").toReal() : 0;
         // The menu holds the frame of its row as the window does.
         auto* const menu = window->property("menu").value<QObject*>()->property("contentItem").value<QQuickItem*>()->parentItem();
         const QRect held = name == "row" ? menu->mapRectToScene(QRectF(QPointF(), menu->size())).toAlignedRect() : QRect(QPoint(), window->size());

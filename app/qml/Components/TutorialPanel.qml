@@ -2900,10 +2900,10 @@ Popup {
         return null;
     }
     function visualTarget(item) {
-        if (item.objectName.startsWith("parameters.row.") || item instanceof DataTable || item instanceof Grid)
-            return item;
         if (item.tutorialFrame && ItemLocator.shown(item.tutorialFrame))
             return item.tutorialFrame;
+        if (item.objectName.startsWith("parameters.row.") || item instanceof DataTable || item instanceof Grid)
+            return item;
         if (item instanceof T.CheckBox || item instanceof T.Switch)
             return ItemLocator.shown(item.indicator) ? item.indicator : item;
         if (item instanceof T.ToolButton || (item instanceof T.AbstractButton && item.fontIcon && !item.text))
