@@ -41,8 +41,8 @@ then meets the 5 s bound. The runtimes were measured serially by
 | `unit/py` | 117 | 0.1 s | **0** | — | 1.170 s | 0 |
 | `unit/cpp` | 45 | 0.1 s | **1** | — | 0.341 s | 0 |
 | `integration` | 103 | 1.0 s | **163** | — | 21.630 s | 0 |
-| `system` | 77 | 5.0 s | **75** | — | 135.570 s | 0 |
-| **total** | **342** | | **239** | | | **0** |
+| `system` | 77 | 5.0 s | **81** | — | 135.570 s | 0 |
+| **total** | **342** | | **245** | | | **0** |
 
 Measured-count columns retain the dated corpus above; listed breach counts include
 the exact-archive exception below.
@@ -463,3 +463,14 @@ The stamped Linux app at `a6f11fc5c` provides these setup, call and teardown tim
 - 29.861 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_original_offline_account_switch_preserves_departed_draft_at_quit`
 - 35.012 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_original_offline_clear_retires_draft_owner_before_quit`
 - 29.704 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_original_offline_project_handoff_preserves_departed_draft_at_quit`
+
+## Assistant draft replacement and the first editor input after reopening
+
+The unmodified Linux replay on `a6f11fc5c` measures setup, call and teardown.
+
+- 43.046 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_actual_auto_restart_first_send_keeps_original_thread_history_and_inputs_without_manual_connect`
+- 21.310 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_actual_no_project_auto_restart_first_send_keeps_original_conversation_without_manual_connect`
+- 28.419 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_original_offline_quit_preserves_the_order_of_drafts_from_two_writers[saved-before-loss]`
+- 28.697 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_viewed_transcript_survives_only_owned_approved_restart_before_real_account_readiness[account-mismatch]`
+- 29.460 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_viewed_transcript_survives_only_owned_approved_restart_before_real_account_readiness[ready]`
+- 27.975 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_viewed_transcript_survives_only_owned_approved_restart_before_real_account_readiness[transport-failure]`

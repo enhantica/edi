@@ -9073,6 +9073,17 @@ def _type_original_draft(actor, text):
     )
 
 
+def _type_original_restart_followup(actor, text):
+    editor = '(' + _scene_control_expression('assistant.composer') + ').text'
+    before_click = qml(actor, editor)
+    actor.command('click', name='assistant.composer')
+    before_typing = qml(actor, editor)
+    print(f'Composer before replacing text: {before_typing!r}')
+    actor.command('manual_key', key='select_all')
+    actor.command('manual_text', text=text)
+    return before_click, before_typing
+
+
 def test_explicit_clear_clears_only_captured_draft_and_preserves_account_and_project(
     main_actor, tmp_path
 ):
@@ -16512,8 +16523,7 @@ def test_actual_auto_restart_first_send_keeps_original_thread_history_and_inputs
         auto = _session_wire(restored)
         startup = restored.command('inspect')['ui']
         followup_text = 'Continue the same original task by reading the original attached file.'
-        restored.command('click', name='assistant.composer')
-        restored.command('manual_text', text=followup_text)
+        _type_original_restart_followup(restored, followup_text)
         assert (
             qml(restored, '(' + _scene_control_expression('assistant.composer') + ').text')
             == followup_text
@@ -16950,8 +16960,7 @@ def test_actual_no_project_auto_restart_first_send_keeps_original_conversation_w
             'substitute project'
         )
         followup_text = 'What was my earlier message in this same ordinary conversation?'
-        restored.command('click', name='assistant.composer')
-        restored.command('manual_text', text=followup_text)
+        _type_original_restart_followup(restored, followup_text)
         assert (
             qml(restored, '(' + _scene_control_expression('assistant.composer') + ').text')
             == followup_text
@@ -22363,6 +22372,88 @@ def test_original_offline_project_handoff_preserves_departed_draft_at_quit(
         _close_explicit_restart_actor(restored)
 
 
+def _save_original_draft_from_second_program(actor, tmp_path, monkeypatch, thread, first, newer):
+    # The probe isolates its settings per process. Let the second real program
+    # restore the original bytes and save normally, then publish its byte-exact
+    # INI back to the first program's isolated settings path.
+    settings = Path(actor.last['test_settings']['path'])
+    root = tmp_path / 'second-program'
+    root.mkdir()
+    backend_source = root / 'original-provider-state.json'
+    shutil.copyfile(actor.trace.with_suffix('.provider-state.json'), backend_source)
+    snapshot = {
+        'application_name': actor.last['test_settings']['application_name'],
+        'settings_source': str(settings),
+        'cache_manifest': str(_capture_exact_cache_manifest(actor, 'second-program-draft')),
+        'backend_source': str(backend_source),
+        'actual_inputs': _session_state(actor)['inputs'],
+    }
+    with monkeypatch.context() as environment:
+        second = _start_exact_original_fixture_restart(root, environment, snapshot, [])
+        try:
+            second.connect()
+            if _unique_input_control(second.last, 'home.start') is not None:
+                _click_original_draft_action(second, 'home.start')
+            second.until(lambda row: row['ui']['connected'] and _draft_text(second) == first)
+            assert second.process.pid != actor.process.pid and [
+                row['params']['threadId'] for row in _session_wire(second, 'thread/resume')
+            ] == [thread], 'A second real program opens exactly the original draft conversation'
+            _type_original_draft(second, newer)
+            saved = _quit_after_original_offline_draft_action(second, 'connected-save-by-second')
+        finally:
+            if second.process.poll() is None:
+                _close_explicit_restart_actor(second)
+
+    content = Path(saved['settings_source']).read_bytes()
+    replacement = settings.with_name('edi-second-program-save.ini')
+    replacement.write_bytes(content)
+    replacement.replace(settings)
+    assert (
+        settings.read_bytes() == content and _live_original_thread_draft(actor, thread) == newer
+    ), 'The first program reads the exact newer draft from the real second program save'
+
+
+@pytest.mark.parametrize(
+    'second_save', [False, True], ids=['saved-before-loss', 'saved-after-loss']
+)
+def test_original_offline_quit_preserves_the_order_of_drafts_from_two_writers(
+    main_actor, tmp_path, monkeypatch, second_save
+):
+    actor = main_actor([[], []])
+    _session_configure(
+        actor, session_fixture={'threads': [], 'page_size': 12}, observe_context_continuity=True
+    )
+    prior = 'This older draft was already saved before the connection was lost.'
+    local = 'This unsent text belongs to the first program still open.'
+    newer = 'This newer text was saved by the second program after the loss.'
+    thread = _persist_original_draft_before_connection_loss(actor, prior)
+    _type_original_draft(actor, local)
+    _lose_draft_runtime_permanently(actor)
+    assert _live_original_thread_draft(actor, thread) == prior, (
+        'The saved record at the loss contains exactly the earlier independently saved text'
+    )
+    if second_save:
+        _save_original_draft_from_second_program(
+            actor, tmp_path, monkeypatch, thread, prior, newer
+        )
+    assert not actor.last['ui']['connected'] and _draft_text(actor) == local, (
+        'The first program stays disconnected and retains its own nonempty draft until Quit'
+    )
+    sources = _quit_after_original_offline_draft_action(actor, 'first-program-offline-quit')
+    expected = newer + '\n\n' + local if second_save else local
+    with _observed_original_draft_restart(tmp_path, monkeypatch, sources) as (restored, events):
+        stored = _saved_original_thread_draft(restored, sources['settings_source'], thread)
+        restored.until(
+            lambda _row: any(event['thread'] == thread for event in qml(restored, events))
+        )
+        box = _draft_text(restored)
+        assert stored == box == expected, (
+            'Quit replaces a pre-loss draft and preserves a second program save made after loss '
+            'before appending the first program text exactly once. '
+            f'Second save={second_save}, saved={stored!r}, reopened={box!r}, expected={expected!r}'
+        )
+
+
 def test_original_close_restart_keeps_repeated_pending_edits_separate_from_consumed_inputs_and_unapproved_scope(  # noqa: E501, PLR0914, PLR0915
     main_actor, tmp_path, monkeypatch
 ):
@@ -25240,10 +25331,9 @@ def _held_view_arm_send(actor, tmp_path, facts, outcome):
         'Use this newly selected literal file after the same conversation becomes ready.'
     )
     drafts = facts['draft_before_typing']
-    drafts['before_composer_click'] = _draft_text(actor)
-    actor.command('click', name='assistant.composer')
-    drafts['after_click_before_typing'] = _draft_text(actor)
-    actor.command('manual_text', text=facts['text'])
+    drafts['before_composer_click'], drafts['after_click_before_typing'] = (
+        _type_original_restart_followup(actor, facts['text'])
+    )
     before = _held_view_retain(actor, facts, 'before')['scene']
     assert before['draft'] == facts['text'] and before['connected'], (
         'One physical composer edit reaches the actually connected restored owner before Send. '
