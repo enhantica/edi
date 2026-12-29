@@ -15,8 +15,10 @@ TestCase {
     property var app
     property url root
     property url destination
+    property url preparedSource
     property url source
     property string description: "The complete incoming project, not the displaced one"
+    property alias outcome: finished
     Component { id: application; Main { visible: true; width: 1100; height: 740 } }
     SignalSpy { id: outsideQuestion; target: Session; signalName: "saveOverwriteNeeded" }
     SignalSpy { id: refused; target: Session; signalName: "refused" }
@@ -30,7 +32,9 @@ TestCase {
 
     function init() {
         root = String(destination) === "" ? SettingsProof.emptyDirectory() : destination;
-        source = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/correlations/polynomial-1"));
+        source = String(preparedSource) === ""
+            ? SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/correlations/polynomial-1"))
+            : preparedSource;
         app = createTemporaryObject(application, null);
         verify(app && Session.openProject(source), "The save starts from a real independently authored project");
         outsideQuestion.clear();

@@ -965,11 +965,16 @@ private slots:
     // A full disk, or a program stopped in the middle of the new archive, leaves the earlier file.
     void anUnfinishedReplacementKeepsTheFile() {
         const std::string fixture = EDI_SOURCE_DIR "/tests/fixtures/correlations/polynomial-1";
+        const std::string earlier = EDI_SOURCE_DIR "/tests/fixtures/loop_parameter_ids/line-segment";
         for (const bool stopped : {false, true}) {
             const QTemporaryDir root;
             const QString target = root.filePath(QStringLiteral("target.zip"));
+            edi::write_project_archive(earlier, target.toStdString());
             QFile file(target);
-            QVERIFY(file.open(QIODevice::ReadWrite) && file.write("the only copy") > 0 && file.flush());
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            const QByteArray before = file.readAll();
+            QVERIFY(before.startsWith("PK"));
+            file.close();
             const edi::Project project = edi::load_project(fixture);
             const auto seen = edi::read_project_files(target.toStdString());
             const pid_t child = ::fork();
@@ -989,16 +994,18 @@ private slots:
             QVERIFY(child > 0 && ::waitpid(child, &ended, 0) == child);
             QVERIFY(WIFEXITED(ended));
             QCOMPARE(WEXITSTATUS(ended), stopped ? 4 : 3);
-            QVERIFY(file.seek(0));
-            QCOMPARE(file.readAll(), QByteArray("the only copy"));
-            QVERIFY(QFileInfo(target).size() == 13);
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            QCOMPARE(file.readAll(), before);
+            file.close();
             const auto remaining = QDir(root.path()).entryList(QDir::AllEntries | QDir::Hidden |
                                                                QDir::System | QDir::NoDotAndDotDot);
             // What it says it wrote is what is there.
             const auto written = edi::detail::write_project_archive_over(fixture, target.toStdString(), project, *seen);
             const auto now = edi::read_project_files(target.toStdString());
-            QVERIFY(written && written->place == now->place && written->one_file && written->digests == now->digests);
+            QVERIFY(written && now && written->place == now->place && written->one_file && written->digests == now->digests);
             QVERIFY(QFileInfo(target).size() > 600);
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            QVERIFY(file.readAll() != before);
             edi::load_project(target.toStdString());  // a whole archive
             QCOMPARE(remaining, QStringList{QStringLiteral("target.zip")});
         }
@@ -1181,9 +1188,6 @@ private slots:
                     session.setNextSaveData(choice);
                     QVERIFY2(!saveAsConfirmed(session, QUrl::fromLocalFile(target), archive, copy), qPrintable(target));
                     QVERIFY2(!session.lastError().isEmpty(), "The refusal must tell the user why the save did not happen");
-                    const QFileInfo named(target);
-                    if (named.isFile() && !named.isSymLink() && named.suffix() == u"h5")
-                        QVERIFY2(session.lastError().contains(QStringLiteral("measured data")), qPrintable(session.lastError()));
                     QCOMPARE(QFileInfo(session.projectLocation()).canonicalFilePath(), QFileInfo(place).canonicalFilePath());
                     QVERIFY(session.project() == project && project->modified() && project->hasLinkedData());
                     QCOMPARE(entries(), originalEntries);

@@ -1,14 +1,19 @@
-"""A declined native archive exchange preserves the actual destination."""
+"""Save As only replaces the eligible project file the user confirmed."""
 
 import json
 import os
+import shutil
+import stat
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
+from time import monotonic, sleep
 
 import edi
 import pytest
 
+from tests.fixtures.online_links.project import scan_project, write_members
 from tests.fixtures.project_output import command_publication
 from tests.system.py.test_command_publication import magnetic_command
 
@@ -16,6 +21,196 @@ command_fault = command_publication.command_fault
 
 ROOT = Path(__file__).resolve().parents[3]
 OLD = ROOT / 'tests/fixtures/loop_parameter_ids/line-segment'
+NEXUS = ROOT / 'tests/fixtures/online_links/public_replay.h5'
+PLAIN_HDF5 = ROOT / 'tests/fixtures/project_archive/plain-counts.h5'
+REPLACEMENT_ACTOR = json.dumps((ROOT / 'tests/fixtures/app_cases').as_uri())
+
+
+def linked_reader(folder, target, first_count):
+    shutil.copytree(OLD, folder)
+    record = folder / 'experiments/bank.edi'
+    original = record.read_text(encoding='utf-8')
+    header = original.split('loop_\n_data.two_theta', maxsplit=1)[0]
+    record.write_text(
+        header + f"_data_source.path '{os.path.relpath(target, folder)}'\n",
+        encoding='utf-8',
+    )
+    measured = edi.Project.load(folder).experiments[0].data.intensity_meas
+    assert measured[0] == pytest.approx(first_count), 'The linked project reads the selected file'
+    return original
+
+
+def protected_destination(kind, tmp_path):
+    destination = tmp_path / 'destination'
+    destination.mkdir()
+    project = tmp_path / 'working'
+    suffix = 'zip' if kind in {'other-zip', 'damaged-zip', 'unreadable'} else 'h5'
+    target = destination / f'occupied.{suffix}'
+    original = ''
+    if kind in {'other-zip', 'damaged-zip', 'unreadable'}:
+        if kind == 'other-zip':
+            with zipfile.ZipFile(target, 'w') as archive:
+                archive.writestr('records/counts.csv', 'x,y\n40,17\n44,9\n')
+        else:
+            edi.Project.load(OLD).save_as(target)
+    elif kind in {'damaged-hdf5', 'project-in-use'}:
+        edi.Project.load(OLD).save_as(target)
+    elif kind == 'raw-hdf5':
+        shutil.copyfile(PLAIN_HDF5, target)
+    elif kind != 'new-scan-member':
+        shutil.copyfile(NEXUS, target)
+
+    if kind.startswith('damaged-'):
+        full = target.read_bytes()
+        target.write_bytes(full[: len(full) // 2])
+    elif kind == 'counts-referenced-elsewhere':
+        linked_reader(tmp_path / 'other-project', target, 1321.0)
+    elif kind == 'project-in-use':
+        assert edi.Project.load(target).name, 'The protected HDF5 is a readable Edi project'
+        linked_reader(project, target, 5.048484848484849)
+    elif kind == 'former-measurement':
+        original = linked_reader(project, target, 1321.0)
+    elif kind == 'new-scan-member':
+        members = scan_project(project)
+        write_members(project, members)
+        shutil.move(project / 'scans/d20', destination / 'scan')
+        analysis = project / 'analysis/analysis.edi'
+        analysis.write_text(
+            analysis.read_text(encoding='utf-8').replace('scans/d20', '../destination/scan'),
+            encoding='utf-8',
+        )
+        destination /= 'scan'
+        target = destination / 'occupied.h5'
+    return destination, target, project, original
+
+
+@pytest.mark.parametrize(
+    'kind',
+    [
+        'raw-nexus',
+        'raw-hdf5',
+        'counts-referenced-elsewhere',
+        'new-scan-member',
+        'other-zip',
+        'damaged-zip',
+        'damaged-hdf5',
+        'unreadable',
+        'former-measurement',
+        'project-in-use',
+    ],
+)
+@pytest.mark.parametrize('copy', [False, True], ids=['move', 'copy'])
+def test_confirmed_save_as_preserves_an_ineligible_file(tmp_path, kind, copy):
+    if kind == 'unreadable' and (os.name == 'nt' or os.geteuid() == 0):
+        pytest.skip('The permission control requires an unprivileged POSIX app process')
+    host = Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))
+    assert host.is_file(), 'The real archive chooser requires the native application host'
+    destination, target, project, original = protected_destination(kind, tmp_path)
+    new_member = kind == 'new-scan-member'
+    new_counts = '40 17.5 0.7\n44 9.2 1.3\n48 4.5 2.25\n'
+    expected = new_counts.encode() if new_member else target.read_bytes()
+    names = {path.name for path in destination.iterdir()} | {target.name}
+    old_identity = target.stat() if target.exists() else None
+    actor = tmp_path / 'tst_archive_eligibility.qml'
+    request = {
+        'kind': kind,
+        'name': target.name,
+        'newCounts': new_counts,
+        'original': original,
+        'firstCount': 5.048484848484849 if kind == 'project-in-use' else 1321.0,
+        'suffix': target.suffix[1:],
+        'copy': copy,
+    }
+    actor.write_text(
+        f"""import QtQuick
+import {REPLACEMENT_ACTOR} as Fixtures
+Fixtures.SaveAsEligibilityActor {{
+    destination: {json.dumps(destination.as_uri())}
+    preparedSource: {json.dumps(project.as_uri() if project.is_dir() else '')}
+    request: {json.dumps(request)}
+}}
+""",
+        encoding='utf-8',
+    )
+    if kind == 'unreadable':
+        target.chmod(0)
+    try:
+        result = subprocess.run(
+            [host, '-input', actor, '-o', '-,txt', 'SaveAsEligibility::test_ineligible_archive'],
+            capture_output=True, encoding='utf-8', errors='replace', timeout=35, check=False,
+            env={**os.environ, 'QT_QPA_PLATFORM': 'offscreen', 'QT_QUICK_BACKEND': 'software'},
+        )
+        if kind == 'unreadable':
+            assert stat.S_IMODE(target.stat().st_mode) == 0, (
+                'The save keeps the unreadable file and its mode'
+            )
+    finally:
+        if kind == 'unreadable' and target.exists():
+            target.chmod(stat.S_IMODE(old_identity.st_mode))
+    found_names = {entry.name for entry in destination.iterdir()}
+    assert target.read_bytes() == expected and found_names == names, (
+        'The destination and all of its neighboring names survive the refused save'
+    )
+    if old_identity is not None:
+        after = target.stat()
+        assert (after.st_dev, after.st_ino) == (old_identity.st_dev, old_identity.st_ino), (
+            'The original file remains at the destination'
+        )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_edi_archive_replaced_while_its_question_is_open(tmp_path):
+    host = Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))
+    assert host.is_file(), 'The real archive chooser requires the native application host'
+    destination = tmp_path / 'destination'
+    destination.mkdir()
+    target = destination / 'occupied.zip'
+    incoming = tmp_path / 'incoming.zip'
+    project = edi.Project.load(OLD)
+    project.metadata.description = 'The project originally named in the question'
+    project.save_as(target)
+    project.metadata.description = 'The newer project installed by the other program'
+    project.save_as(incoming)
+    expected = incoming.read_bytes()
+    request = {'name': target.name, 'suffix': 'zip', 'mailbox': tmp_path.as_uri()}
+    actor = tmp_path / 'tst_archive_race.qml'
+    actor.write_text(
+        f"""import QtQuick
+import {REPLACEMENT_ACTOR} as Fixtures
+Fixtures.SaveAsEligibilityActor {{
+    destination: {json.dumps(destination.as_uri())}
+    request: {json.dumps(request)}
+}}
+""",
+        encoding='utf-8',
+    )
+    log = tmp_path / 'output.log'
+    replaced = tmp_path / 'replaced'
+    with log.open('wb') as output, subprocess.Popen(
+        [host, '-input', actor, '-o', '-,txt', 'SaveAsEligibility::test_replaced_edi_archive'],
+        stdout=output, stderr=subprocess.STDOUT,
+        env={**os.environ, 'QT_QPA_PLATFORM': 'offscreen', 'QT_QUICK_BACKEND': 'software'},
+    ) as app:
+        deadline = monotonic() + 15
+        try:
+            while app.poll() is None and monotonic() < deadline:
+                if (tmp_path / 'asked').is_file():
+                    incoming.replace(target)
+                    replaced.write_text('The different project is now at the chosen path')
+                    break
+                sleep(0.02)
+            status = app.wait(timeout=10)
+        finally:
+            if app.poll() is None:
+                app.kill()
+    receipt = log.read_text(encoding='utf-8', errors='replace')
+    assert replaced.is_file(), (
+        'The real app question must precede the external replacement:\n' + receipt
+    )
+    assert target.read_bytes() == expected and list(destination.iterdir()) == [target], (
+        'The newer Edi archive survives the old confirmation with no staging left beside it'
+    )
+    assert status == 0, receipt
 
 
 @pytest.mark.parametrize('suffix', ['zip', 'h5'])
@@ -29,13 +224,12 @@ def test_confirmed_save_as_cleans_up_after_failed_exchange(tmp_path, command_fau
     before = target.read_bytes()
     receipt = tmp_path / 'move'
     actor = tmp_path / 'tst_archive_exchange.qml'
-    fixture_import = json.dumps((ROOT / 'tests/fixtures/app_cases').as_uri())
     directory = json.dumps(destination.as_uri())
     archive_format = json.dumps(suffix)
     actor.write_text(
         f"""import QtQuick
 import edi.app
-import {fixture_import} as Fixtures
+import {REPLACEMENT_ACTOR} as Fixtures
 Fixtures.SaveAsReplaceActor {{
     destination: {directory}
     function test_failed_exchange() {{
@@ -46,9 +240,9 @@ Fixtures.SaveAsReplaceActor {{
         const confirm = newNameQuestion();
         press(button(confirm, /^(Yes|Replace|Overwrite)$/i), "Replace starts the write");
         tryVerify(() => !picker.visible && !decision() && !Session.saveGoesOn() &&
-                  finished.count > 0, 5000, "The failed exchange settles");
-        compare(finished.count, 1, "The failed exchange ends exactly once");
-        compare(finished.signalArguments[0][0], false, "The failed exchange reports failure");
+                  outcome.count > 0, 5000, "The failed exchange settles");
+        compare(outcome.count, 1, "The failed exchange ends exactly once");
+        compare(outcome.signalArguments[0][0], false, "The failed exchange reports failure");
         verify(Session.project.modified, "The edit stays available after an exchange failure");
         compare(bytes(name), before, "A failed exchange leaves the old archive byte for byte");
         allLeft(name);
