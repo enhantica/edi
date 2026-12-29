@@ -1362,6 +1362,45 @@ private slots:
             QCOMPARE(shown.toString(), expected);
         }
     }
+    // Only digits in brackets directly behind a number are its uncertainty; any other text with brackets stays whole in a
+    // column too narrow for it.
+    void textWithBracketsStaysWhole_data() {
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<QString>("narrow");
+        QTest::addColumn<bool>("number");
+        QTest::newRow("title with a unit") << "field (T)" << "field (T)" << false;
+        QTest::newRow("angle with a unit") << "beta (deg)" << "beta (deg)" << false;
+        QTest::newRow("site") << "Fe (1)" << "Fe (1)" << false;
+        QTest::newRow("space group") << "P2(1)/c" << "P2(1)/c" << false;
+        QTest::newRow("file name") << "scan(2).xye" << "scan(2).xye" << false;
+        QTest::newRow("number and a count") << "12 (3)" << "12 (3)" << false;
+        QTest::newRow("uncertainty") << "5.43(12)" << "5.4" << true;
+        QTest::newRow("uncertainty with a point") << "105.4(1.2)" << "105" << true;
+        QTest::newRow("small value") << "-0.00010(2000)" << "-0.00010" << true;
+        QTest::newRow("power of ten") << QStringLiteral("1.2(3)×10⁻⁵") << QStringLiteral("1.2×10⁻⁵") << true;
+    }
+    void textWithBracketsStaysWhole() {
+        QFETCH(QString, text);
+        QFETCH(QString, narrow);
+        QFETCH(bool, number);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick; import EasyApplication.Gui.Style as EaStyle; import edi.app; QtObject {"
+                          "property FontMetrics metrics: FontMetrics { font.family: EaStyle.Fonts.fontFamily; "
+                          "font.pixelSize: EaStyle.Sizes.fontPixelSize }"
+                          "function narrow(text, shown) { return NumberText.rowValue(NumberText.numberOf(text), text, "
+                          "NumberText.renderedWidth(shown, metrics) - (shown === text ? 5 : -0.5), metrics) }"
+                          "function number(text) { return NumberText.isNumber(text) && !isNaN(NumberText.numberOf(text)) } }", QUrl());
+        const std::unique_ptr<QObject> made(component.create());
+        QVERIFY2(made, qPrintable(component.errorString()));
+        QVariant shown;
+        QVERIFY(QMetaObject::invokeMethod(made.get(), "narrow", Q_RETURN_ARG(QVariant, shown), Q_ARG(QVariant, text),
+                                          Q_ARG(QVariant, narrow)));
+        QCOMPARE(shown.toString(), narrow);
+        QVERIFY(QMetaObject::invokeMethod(made.get(), "number", Q_RETURN_ARG(QVariant, shown), Q_ARG(QVariant, text)));
+        QCOMPARE(shown.toBool(), number);
+    }
     // After a fit a field row keeps its font, and the popup's editor shows the value as the .edi writes it, rounded by
     // its s.u.; opening and leaving it writes nothing, so the stored value keeps every digit (the owner, 2026-12-10).
     // A structure imported from a Crystal report keeps its identity, and a save writes its cell with every digit, also
