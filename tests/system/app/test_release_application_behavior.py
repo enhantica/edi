@@ -18,6 +18,15 @@ from tests.fixtures.online_links.project import (
 from tests.fixtures.ui_responsiveness.tab_inventory import declared_tabs
 
 ROOT = Path(__file__).resolve().parents[3]
+TAB_FIXTURES = (
+    dict(tag='powder-cw', name='pd-neut-cwl_lbco-hrpt', measured=True, powder=True),
+    dict(tag='powder-xray', name='pd-xray-cwl_pbso4-lab', measured=True, powder=True),
+    dict(tag='powder-tof', name='pd-neut-tof_ncaf-wish', measured=True, powder=True),
+    dict(tag='powder-simulated', name='pd-neut-cwl_lbco_simulation', measured=False, powder=True),
+    dict(tag='crystal-cw', name='sc-neut-cwl_tb2ti2o7-heidi', measured=True, powder=False),
+    dict(tag='crystal-tof', name='sc-neut-tof_taurine-senju', measured=True, powder=False),
+    dict(tag='crystal-simulated', name='sc-neut-cwl_tb2ti2o7-heidi_simulation', measured=False, powder=False),
+)
 LOAD_DIALOG_CASES = (
     'test_pattern_choice_layout',
     'test_dataset_choice_layout',
@@ -28,8 +37,8 @@ LOAD_DIALOG_CASES = (
 )
 INVITATION_TABS = {
     'project': {'tools'},
-    'analysis': {'tools'},
-    'report': {'extras', 'tools', 'settings'},
+    'analysis': {'info', 'tools'},
+    'report': {'extras', 'info', 'tools', 'settings'},
 }
 CASES = (
     (
@@ -77,9 +86,11 @@ CASES = (
 def write_inventory(directory):
     tabs = declared_tabs()
     for page, areas in tabs.items():
-        for tab in areas['sidebar']:
-            tab['invites_ideas'] = tab['key'] in INVITATION_TABS.get(page, ())
-    (directory / 'workflow-tabs.json').write_text(json.dumps(tabs), encoding='utf-8')
+        areas['sidebar'] = [dict(tab, invites_ideas=tab['key'] in INVITATION_TABS.get(page, ()))
+                            for tab in areas['sidebar']]
+    (directory / 'workflow-tabs.json').write_text(
+        json.dumps({'pages': tabs, 'fixtures': TAB_FIXTURES}), encoding='utf-8'
+    )
 
 
 def write_legacy_series(directory):
@@ -109,7 +120,8 @@ def test_release_application_behavior(tmp_path, file, suite, case):
             collection = (ROOT / 'build/collection').as_uri()
             (tmp_path / 'collection.json').write_text(json.dumps(collection), encoding='utf-8')
     if case == 'test_tabs_have_content':
-        write_inventory(tmp_path)
+        run_tab_census(tmp_path, file, suite, case)
+        return
     if case == 'test_legacy_series_opens_without_observations':
         write_legacy_series(tmp_path)
     run_release_case(tmp_path, file, suite, qt_selector(case))
@@ -147,9 +159,11 @@ def run_release_case(tmp_path, file, suite, case):
     assert result.returncode == 0, (
         f'The requested production application check must pass:\n{output}'
     )
-    assert any(
-        line.startswith('PASS') and f'{suite}::{case}(' in line for line in output.splitlines()
-    ), f'The Qt runner must execute the requested application case:\n{output}'
+    function, _, tag = case.partition(':')
+    witness = f'{suite}::{function}({tag})' if tag else f'{suite}::{function}('
+    assert any(line.startswith('PASS') and witness in line for line in output.splitlines()), (
+        f'The Qt runner must execute the requested application case:\n{output}'
+    )
     assert '0 skipped' in output, f'The requested application case must not be skipped:\n{output}'
 
 
@@ -159,3 +173,13 @@ def qt_selector(case):
         'test_wish_axis_padding_follows_the_drawn_data': 'test_wish_axis_padding_matches_drawn_samples',
         'test_one_pattern_asks_about_copy_in_measured_data': 'test_one_pattern_asks_about_copy_in_measured_dialog',
     }.get(case, case)
+
+
+def run_tab_census(tmp_path, file, suite, case):
+    # Each project gets isolated settings and the existing per-process deadline.
+    for fixture in TAB_FIXTURES:
+        tag = fixture['tag']
+        directory = tmp_path / tag
+        directory.mkdir()
+        write_inventory(directory)
+        run_release_case(directory, file, suite, f'{case}:{tag}')

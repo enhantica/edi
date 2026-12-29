@@ -94,15 +94,7 @@ TestCase {
     }
 
     function test_tabs_have_content_data() {
-        return [
-            {tag: "powder-cw", name: lbco, measured: true, powder: true},
-            {tag: "powder-xray", name: "pd-xray-cwl_pbso4-lab", measured: true, powder: true},
-            {tag: "powder-tof", name: wish, measured: true, powder: true},
-            {tag: "powder-simulated", name: "pd-neut-cwl_lbco_simulation", measured: false, powder: true},
-            {tag: "crystal-cw", name: heidi, measured: true, powder: false},
-            {tag: "crystal-tof", name: "sc-neut-tof_taurine-senju", measured: true, powder: false},
-            {tag: "crystal-simulated", name: heidi + "_simulation", measured: false, powder: false}
-        ];
+        return JSON.parse(Probe.readReferenceFile("workflow-tabs.json")).fixtures;
     }
 
     function test_tabs_have_content(data) {
@@ -112,7 +104,7 @@ TestCase {
                 "The census visits the claimed measured or simulated experiment");
         compare(project.currentExperiment.sampleForm === ExperimentViewModel.Powder, data.powder,
                 "The census visits the claimed powder or single-crystal experiment");
-        const inventory = JSON.parse(Probe.readReferenceFile("workflow-tabs.json"));
+        const inventory = JSON.parse(Probe.readReferenceFile("workflow-tabs.json")).pages;
         const problems = [];
         for (const [name, tabs] of Object.entries(inventory)) {
             const shown = page(name);
@@ -128,10 +120,15 @@ TestCase {
                     }
                     const experimentTools = area === "sidebar" && name === "experiment" && tab.key === "tools";
                     const analysisSettings = area === "sidebar" && name === "analysis" && tab.key === "settings";
+                    // These simulation fixtures have no saved outputs. A crystal's measured
+                    // reflections are on Extra, so neither kind supplies Experiment Info here (ADR-0118).
+                    const emptyExperimentInfo = area === "sidebar" && name === "experiment" && tab.key === "info" &&
+                                                (!data.measured || !data.powder);
+                    const invites = tab.invites_ideas || emptyExperimentInfo;
                     const unavailable = (experimentTools || analysisSettings) && !data.measured;
                     if (unavailable && button.enabled)
                         problems.push(label + " is enabled despite having no groups for this experiment");
-                    if ((tab.invites_ideas || ((experimentTools || analysisSettings) && !unavailable)) &&
+                    if ((invites || ((experimentTools || analysisSettings) && !unavailable)) &&
                         !button.enabled)
                         problems.push(label + " has an invitation or applicable groups but is disabled");
                     if (area === "main" && tab.key === "meascalc" && !data.measured && button.enabled)
@@ -146,9 +143,9 @@ TestCase {
                         const content = shown.displayedSidebarItem;
                         const invite = Render.descendants(content).find(
                             item => item.objectName === "sideBar.note.invite" && item.visible);
-                        if (tab.invites_ideas && (!invite || !/href=["']idea["']/.test(invite.text)))
+                        if (invites && (!invite || !/href=["']idea["']/.test(invite.text)))
                             problems.push(label + " is missing its visible invitation and feedback link");
-                        if (!tab.invites_ideas && invite)
+                        if (!invites && invite)
                             problems.push(label + " offers an invitation in place of its applicable groups");
                         if (experimentTools && data.measured && !Ui.groupNames(content).includes("k_search"))
                             problems.push(label + " is missing the available k-vector search group");

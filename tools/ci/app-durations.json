@@ -2987,7 +2987,7 @@
       "tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_reopen_preserves_first_loaded_axis]": 19.46,
       "tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_single_crystal_bars_start_at_zero]": 8.57,
       "tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_supported_series_keeps_axis]": 12.24,
-      "tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_tabs_have_content]": 71.99,
+      "tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_tabs_have_content]": 207.02,
       "tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_titles_follow_rows_hidden_by_the_structure_link]": 0.33,
       "tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_wish_axis_padding_follows_the_drawn_data]": 0.27,
       "tests/system/app/test_rendered_caption_capitalisation.py::test_actual_rendered_captions_follow_the_capitalisation_rule[analysis-basic]": 1.88,

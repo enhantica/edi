@@ -19385,16 +19385,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "AssertionError tests/system/app/test_release_application_behavior.py:147"
-issue = "508"
-
-[[test]]
-nodeid = "tests/system/app/test_release_application_behavior.py::test_release_application_behavior[test_tabs_have_content]"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-expires = 2027-01-15
-error = "AssertionError tests/system/app/test_release_application_behavior.py:147"
+error = "AssertionError tests/system/app/test_release_application_behavior.py:159"
 issue = "508"
 
 [[test]]
