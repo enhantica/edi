@@ -41,8 +41,8 @@ then meets the 5 s bound. The runtimes were measured serially by
 | `unit/py` | 117 | 0.1 s | **0** | — | 1.170 s | 0 |
 | `unit/cpp` | 45 | 0.1 s | **1** | — | 0.341 s | 0 |
 | `integration` | 103 | 1.0 s | **163** | — | 21.630 s | 0 |
-| `system` | 77 | 5.0 s | **72** | — | 135.570 s | 0 |
-| **total** | **342** | | **236** | | | **0** |
+| `system` | 77 | 5.0 s | **77** | — | 135.570 s | 0 |
+| **total** | **342** | | **241** | | | **0** |
 
 Measured-count columns retain the dated corpus above; listed breach counts include
 the exact-archive exception below.
@@ -461,3 +461,14 @@ The five cases ran serially. Times include setup, call and teardown.
 - 13.425 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_original_draft_restart_preserves_only_unsent_input[unacknowledged-killed]`
 - 14.760 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_original_draft_restart_preserves_only_unsent_input[unacknowledged-quit]`
 - 21.889 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_original_draft_restart_preserves_only_unsent_input[unsent-disconnected-quit]`
+
+## Assistant draft ownership after acknowledgement or disconnect
+
+The stamped desktop app at `02c923f73` provides the passing Linux measurements. Times include
+setup, call and teardown.
+
+- 22.135 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_original_draft_crash_preserves_the_published_composer[returned-follow-up]`
+- 24.354 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_original_draft_crash_preserves_the_published_composer[same-text-edit]`
+- 19.911 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_original_draft_crash_preserves_the_published_composer[stop-before-ack]`
+- 31.239 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_original_offline_account_switch_preserves_departed_draft_at_crash`
+- 41.248 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_original_offline_clear_retires_draft_owner_before_quit`
