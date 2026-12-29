@@ -5960,6 +5960,36 @@ private slots:
         QVERIFY(project->carriedBytesDiffer(receipt, stage, {}, true).contains(QStringLiteral("run.h5 changed")));
     }
 
+    // A file the save wrote is known by its name as the folder lists it. macOS holds an accented name in one of two
+    // spellings; elsewhere the two are different files, and the one the save did not write is refused.
+    void aWrittenFileIsKnownByItsAccentedName() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString source = root.filePath(QStringLiteral("run.h5"));
+        QVERIFY(QFile::copy(QStringLiteral(EDI_SOURCE_DIR "/app/tests/fixtures/series_3_patterns.h5"), source));
+        edi_app::Session session(nullptr);
+        QCOMPARE(openWithSeries(session, source, false), QString());
+        const QString saved = root.filePath(QStringLiteral("saved"));
+        QVERIFY2(session.saveAs(QUrl::fromLocalFile(saved)), qPrintable(session.lastError()));
+        auto* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        const QString receipt = project->linkedInputsKey(true);
+        const QString stage = root.filePath(QStringLiteral("stage"));
+        QCOMPARE(project->copyFolderAs(saved, stage), QString());
+        const QString name = QStringLiteral("scans/new/s\u00e9ries 1.h5");
+        QVERIFY(QDir(stage).mkpath(QStringLiteral("scans/new")) && QFile::copy(source, stage + u'/' + name));
+        const QString refusal = QStringLiteral("was not in the project when the save was planned");
+        QVERIFY(project->carriedBytesDiffer(receipt, stage, {}, true).contains(refusal));
+        QCOMPARE(project->carriedBytesDiffer(receipt, stage, {name}, true), QString());
+        const QString resolved = name.normalized(QString::NormalizationForm_D);
+        QVERIFY(resolved != name);
+#if defined(__APPLE__)
+        QCOMPARE(project->carriedBytesDiffer(receipt, stage, {resolved}, true), QString());
+#else
+        QVERIFY(project->carriedBytesDiffer(receipt, stage, {resolved}, true).contains(refusal));
+#endif
+    }
+
     // Rewrites one byte of `path` with the same size and puts its modification time back: only the change time moves.
     static bool rewriteKeepingTime(const QString& path) {
         QFile file(path);

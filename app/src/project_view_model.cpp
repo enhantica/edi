@@ -2411,6 +2411,16 @@ QString file_sha256(const QString& path) {
     return QString::fromLatin1(hash.result().toHex());
 }
 
+// `path` as a folder's listing spells it. macOS stores an accented letter as two characters, which a path the system
+// resolved keeps, while Qt lists it as one. Elsewhere the two spellings are two files.
+QString as_listed(const QString& path) {
+#if defined(__APPLE__)
+    return path.normalized(QString::NormalizationForm_C);
+#else
+    return path;
+#endif
+}
+
 // Every entry a save carries from `root`: each regular file and each link, a link to a folder included, without
 // entering a linked folder (the writer carries the link, never what it reaches).
 void walk_carried(const QString& root, const std::function<void(const QString&, const QString&)>& visit) {
@@ -2619,7 +2629,7 @@ QString ProjectViewModel::linkedInputsKey(bool wholeTree, QJsonObject* frames) c
         // A scan whose datasets are all in one HDF5 file is the same: the file can be gigabytes, so it is named with its
         // size and the time it last changed.
         if (project.sequential_fit.declared() && !experiment->data_member.empty()) {
-            scanFiles.insert(path);
+            scanFiles.insert(as_listed(path));
             QJsonObject entry = series_file_state(path);
             entry.insert(QStringLiteral("carried"), !outside_project(base, path));
             linked.insert(path, entry);
@@ -2629,13 +2639,14 @@ QString ProjectViewModel::linkedInputsKey(bool wholeTree, QJsonObject* frames) c
     }
     // A scan's folder or file inside the project is carried as a plain copy: named in the key with its size only.
     const QString scanFolder = scan_session_ != nullptr && project.sequential_fit.declared()
-                                   ? QDir::cleanPath(QString::fromStdString(scan_session_->datasets().directory))
+                                   ? as_listed(QDir::cleanPath(QString::fromStdString(scan_session_->datasets().directory)))
                                    : QString();
     if (wholeTree && !base.empty()) {
         const QString root = QString::fromStdString(base);
         walk_carried(root, [&](const QString& file, const QString& relative) {
             const QString clean = QDir::cleanPath(file);
-            if ((scanFiles.contains(clean) || (!scanFolder.isEmpty() && clean.startsWith(scanFolder + QLatin1Char('/')))) &&
+            const QString listed = as_listed(clean);
+            if ((scanFiles.contains(listed) || (!scanFolder.isEmpty() && listed.startsWith(scanFolder + QLatin1Char('/')))) &&
                 !QFileInfo(file).isSymLink()) {
                 tree.insert(relative, QJsonObject{{QStringLiteral("scan_file"), true},
                                                   {QStringLiteral("size"), static_cast<double>(QFileInfo(file).size())}});
@@ -2693,7 +2704,7 @@ QString ProjectViewModel::carriedBytesDiffer(const QString& receipt, const QStri
     const QJsonObject tree = parsed.object().value(QStringLiteral("tree")).toObject();
     QSet<QString> generated;
     try {
-        for (const auto& [name, text] : savedFiles()) generated.insert(QString::fromStdString(name));
+        for (const auto& [name, text] : savedFiles()) generated.insert(as_listed(QString::fromStdString(name)));
     } catch (const std::exception&) {
     }
     const QString record = QStringLiteral("project.edi");
@@ -2702,7 +2713,8 @@ QString ProjectViewModel::carriedBytesDiffer(const QString& receipt, const QStri
         if (!copiedTree && (generated.contains(relative) || edi::save_regenerates(relative.toStdString()) ||
                             relative == QLatin1String("reports/report.edi")))
             return true;
-        return std::any_of(written.begin(), written.end(), [&relative](const QString& prefix) {
+        return std::any_of(written.begin(), written.end(), [&relative](const QString& place) {
+            const QString prefix = as_listed(place);
             return relative == prefix || relative.startsWith(prefix + QLatin1Char('/'));
         });
     };
