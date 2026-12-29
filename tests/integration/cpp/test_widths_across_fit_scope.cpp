@@ -112,11 +112,13 @@ TEST_CASE("consecutive joint and single fits judge widths on their own datasets"
             project.fitting_mode = joint ? "joint" : "single";
             project.single_fit_experiment = joint ? "" : "good";
             const auto outcome = joint ? project.fit_joint(edi::IterationCallback{}) : project.fit();
-            REQUIRE_MESSAGE(outcome.status == edi::FitStatus::DONE || outcome.status == edi::FitStatus::NO_STEP,
+            CAPTURE(static_cast<int>(outcome.status));
+            REQUIRE_MESSAGE((outcome.status == edi::FitStatus::DONE || outcome.status == edi::FitStatus::NO_STEP),
                             "The requested scope supplies its own completed fit");
-            REQUIRE_MESSAGE(outcome.start.size() == 1 && edi::varied_by_fit(project) == varied,
-                            "Both solver records name the original single varied direction");
-            REQUIRE_MESSAGE(joint ? outcome.banks.size() == 2 : outcome.where == "good",
+            REQUIRE_MESSAGE(outcome.start.size() == 1, "The solver starts with one varied direction");
+            REQUIRE_MESSAGE(edi::varied_by_fit(project) == varied,
+                            "Both solver records name the original varied direction");
+            REQUIRE_MESSAGE((joint ? outcome.banks.size() == 2 : outcome.where == "good"),
                             "Joint measures two banks and the single fit uses its own bank");
             project.calculate();
             auto current = edi::judge_fitted_widths(project);
