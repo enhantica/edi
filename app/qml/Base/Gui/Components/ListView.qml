@@ -342,8 +342,12 @@ ListView {
         }
     }
 
+    // The box a tutorial step frames: the border below.
+    readonly property Item tutorialFrame: tableBorder
+
     // Table border, z above all content.
     Rectangle {
+        id: tableBorder
         parent: listView
         z: 4
         anchors.fill: parent
