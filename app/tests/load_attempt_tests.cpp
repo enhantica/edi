@@ -1033,6 +1033,61 @@ private slots:
         QTest::qWait(1500);
         QCOMPARE(widths(), gained);
     }
+    // In the app's window, where that table scrolls, a fit moves no column, from its start until it is at rest again.
+    void aFitMovesNoColumnOfAScrollingTable() {
+        QTemporaryDir root;
+        const QString folder = root.filePath(QStringLiteral("project"));
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_anisotropic-adp/project", folder.toStdString(),
+                              std::filesystem::copy_options::recursive);
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        window->resize(1024, 1500);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(folder)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        auto* preferences = engine.singletonInstance<QObject*>("edi.app", "Preferences");
+        QVERIFY(preferences);
+        preferences->setProperty("autoCollapse", false);
+        QQuickItem* tab = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((tab = item_named(window, QStringLiteral("appBar.tab.report"))) != nullptr && tab->isEnabled(), 60000);
+        tab = item_named(window, QStringLiteral("appBar.tab.structure"));
+        QVERIFY(tab);
+        QTest::mouseClick(window, Qt::LeftButton, {}, tab->mapToScene(QPointF(tab->width() / 2, tab->height() / 2)).toPoint());
+        // A folded group makes its table once it is opened.
+        const auto opened = [&]() -> QQuickItem* {
+            QList<QQuickItem*> all{window->contentItem()};
+            for (qsizetype at = 0; at < all.size(); ++at) {
+                all += all.at(at)->childItems();
+                if (all.at(at)->isVisible() && all.at(at)->property("collapsible").toBool() && all.at(at)->property("collapsed").toBool())
+                    all.at(at)->setProperty("collapsed", false);
+            }
+            return item_named(window, QStringLiteral("atomSiteAdps.list"));
+        };
+        QQuickItem* table = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((table = opened()) != nullptr, 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(table->isVisible() && table->property("drawn").toBool() && table->property("scrollsSideways").toBool(), 20000);
+        const auto widths = [&] { return table->property("columnWidths").value<QJSValue>().toVariant().toList(); };
+        QTest::qWait(1500);
+        const QVariantList before = widths();
+        QCOMPARE(before.size(), 10);
+        FitViewModel* fit = session->project()->fit();
+        QTRY_VERIFY2_WITH_TIMEOUT(fit->available(), qPrintable(fit->unavailableReason()), 20000);
+        QSignalSpy running(fit, &FitViewModel::runningChanged);
+        bool moved = false;
+        fit->start();
+        QTRY_VERIFY_WITH_TIMEOUT(!running.isEmpty(), 20000);
+        QElapsedTimer since;
+        for (since.start(); (fit->running() || since.elapsed() < 3000) && since.elapsed() < 30000; QTest::qWait(10)) moved = moved || widths() != before;
+        QVERIFY(!moved);
+        if (fit->running()) fit->cancel();
+        QTRY_VERIFY_WITH_TIMEOUT(!fit->running(), 60000);
+    }
     // The same in the app's own window, from the smallest it opens at to the normal sidebar: the displacements, the
     // cell's fields with their marks and units, and the parameter table with a fit's negative change.
     void numbersStayWholeInTheWindow_data() {
