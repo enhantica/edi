@@ -14267,51 +14267,6 @@ error = "AssertionError tests/system/py/test_onboarding_extra_tables.py:59"
 issue = "495"
 
 [[test]]
-nodeid = "tests/system/py/test_pattern_physical_axes.py::test_pattern_x_values_follow_independent_relations[native-tof]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Qt app actor cases fail inside edi_app_tests: element colours, legends, charts, report, dictionary, onboarding, scan updates and tooltips."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_pattern_physical_axes.py:32"
-issue = "495"
-
-[[test]]
-nodeid = "tests/system/py/test_pattern_physical_axes.py::test_pattern_x_values_follow_independent_relations[q-cw]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Qt app actor cases fail inside edi_app_tests: element colours, legends, charts, report, dictionary, onboarding, scan updates and tooltips."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_pattern_physical_axes.py:32"
-issue = "495"
-
-[[test]]
-nodeid = "tests/system/py/test_pattern_physical_axes.py::test_pattern_x_values_follow_independent_relations[q-tof]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Qt app actor cases fail inside edi_app_tests: element colours, legends, charts, report, dictionary, onboarding, scan updates and tooltips."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_pattern_physical_axes.py:32"
-issue = "495"
-
-[[test]]
-nodeid = "tests/system/py/test_pattern_physical_axes.py::test_pattern_x_values_follow_independent_relations[sine-cw]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Qt app actor cases fail inside edi_app_tests: element colours, legends, charts, report, dictionary, onboarding, scan updates and tooltips."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_pattern_physical_axes.py:32"
-issue = "495"
-
-[[test]]
-nodeid = "tests/system/py/test_pattern_physical_axes.py::test_pattern_x_values_follow_independent_relations[sine-tof]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Qt app actor cases fail inside edi_app_tests: element colours, legends, charts, report, dictionary, onboarding, scan updates and tooltips."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_pattern_physical_axes.py:32"
-issue = "495"
-
-[[test]]
 nodeid = "tests/system/py/test_project_tooltip_style.py::test_every_live_tooltip_uses_the_app_delegate[experiment]"
 platforms = ["Linux"]
 owner = "slot C"
