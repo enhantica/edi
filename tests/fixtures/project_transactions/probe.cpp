@@ -1837,7 +1837,16 @@ QJsonObject tutorialOwnership(const QString& source, const QStringList& spec) {
         original->description() == "User's unsaved description before opening Tutorials" &&
         original->modified();
     if (accident == "restart") enter();
-    if (accident == "reopen-example") openRealExample(session);
+    bool reopened = false;
+    bool reopenedElsewhere = false;
+    if (accident == "reopen-example") {
+        const QString temporaryPath = temporary ? temporary->path() : QString{};
+        reopened = openRealExample(session);
+        auto* current = session.project();
+        reopenedElsewhere = reopened && current && current != original && current != temporary &&
+                            !current->path().isEmpty() && current->path() != originalPath &&
+                            current->path() != temporaryPath;
+    }
     turn();
     const bool aliveBeforeChoice = !original.isNull();
     const bool bytesBeforeChoice = image(originalPath) == bytes;
@@ -1879,6 +1888,8 @@ QJsonObject tutorialOwnership(const QString& source, const QStringList& spec) {
             {"editDuring", editDuring},
             {"aliveBeforeChoice", aliveBeforeChoice},
             {"bytesBeforeChoice", bytesBeforeChoice},
+            {"reopened", reopened},
+            {"reopenedElsewhere", reopenedElsewhere},
             {"restored", restored},
             {"editAfter", editAfter},
             {"filesAfter", filesAfter},

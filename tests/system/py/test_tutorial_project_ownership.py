@@ -137,6 +137,9 @@ def test_examples_reopening_the_original_example_cannot_reuse_its_extraction_fol
 ):
     # Accident: Examples reopens the user's original bundled example during a tutorial.
     row = observe(tutorial_observer, tmp_path, 'desktop-example', entry, 'stop', 'reopen-example')
+    assert row['reopened'] and row['reopenedElsewhere'], (
+        'The same example opens a second time in a fresh extraction directory before Stop'
+    )
     preserved_until_choice(row)
     restored_with_destination(row)
 
