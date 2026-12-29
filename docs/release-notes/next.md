@@ -270,3 +270,4 @@
 - The approximations of a magnetic form factor are named Spin only, Dipole and Extended, each with its sum in the list and its meaning on hover. `desktop` `web` <!-- interfaces: desktop,web -->
 - An index stands below the line in table titles, field titles, parameter names and the HTML report: R<sub>wp</sub>, B<sub>iso</sub>, H<sub>G</sub>. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - The tables Magnetic moments and Magnetic form factors head their columns with the symbol alone (Mx, |M|, θ, C₂), with the full name on hover. `desktop` `web` <!-- interfaces: desktop,web -->
+- The fit results name what the data do not determine with its row, such as the background point at 165°, and say what to do. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->

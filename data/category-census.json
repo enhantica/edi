@@ -8692,6 +8692,11 @@
       "not_storage": "a fit report"
     },
     {
+      "member": "FitResultBase::background_positions",
+      "type": "std::map<std::string, double>",
+      "not_storage": "a fit report"
+    },
+    {
       "member": "FitResultBase::limit_columns",
       "type": "std::vector<std::vector<std::string>>",
       "not_storage": "a fit report"
@@ -9155,6 +9160,11 @@
       "member": "FitResultRecord::rank_undetermined",
       "type": "std::vector<std::string>",
       "not_storage": "those the rank could not tell apart, not saved"
+    },
+    {
+      "member": "FitResultRecord::rank_without_data",
+      "type": "std::vector<std::pair<std::string, std::optional<double>>>",
+      "not_storage": "those of them no used data point depended on, with where each stood, not saved"
     },
     {
       "member": "FitResultRecord::rank_deficiency",

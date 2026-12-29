@@ -860,21 +860,30 @@ private:
             return parameter.fitted && parameter.su_cell == kUndefinedSu;
         });
         if (undefined) {
-            // Told apart among all undetermined parameters, as the app's fit results name them.
-            std::vector<ListedName> names;
-            std::vector<bool> by_rank;
-            for (const ReportParameter& parameter : model_.parameters) {
-                if (!parameter.su_rank && !(parameter.fitted && parameter.su_cell == kUndefinedSu)) continue;
-                const bool atom = parameter.category.starts_with("atom_site") && !parameter.entry.empty();
-                names.push_back({(atom ? parameter.entry + " " : std::string()) + parameter.label, parameter.entry, parameter.label, parameter.datablock});
-                by_rank.push_back(parameter.su_rank);
+            out_ += "<li><span class=\"term\">" + std::string(kUndefinedSu) + "</span>" + std::string(kUndefinedSuNote);
+            // The sentences the app's fit results have; a report saved before they were in it has the names alone.
+            std::vector<std::string> notes = model_.rank_notes;
+            if (notes.empty()) {
+                std::vector<UndeterminedParameter> unnamed;
+                for (const ReportParameter& parameter : model_.parameters) {
+                    if (!parameter.su_rank && !(parameter.fitted && parameter.su_cell == kUndefinedSu)) continue;
+                    const bool atom = parameter.category.starts_with("atom_site");
+                    UndeterminedParameter& one = unnamed.emplace_back();
+                    // An earlier report labels every size or strain coefficient "Value"; its full name has the basis,
+                    // before the last dot.
+                    std::string label = parameter.label;
+                    if (parameter.category == microstructure::kSizeCoefficientCategory || parameter.category == microstructure::kStrainCoefficientCategory) {
+                        const std::string path = parameter.unique_name.substr(0, parameter.unique_name.rfind('.'));
+                        if (const auto dot = path.rfind('.'); dot != std::string::npos) label = path.substr(dot + 1);
+                    }
+                    one.term = {parameter.unique_name, parameter.category, parameter.name, label, parameter.entry, parameter.datablock, !atom, {}, {}};
+                    one.by_rank = parameter.su_rank;
+                }
+                notes = rank_notes(undetermined_names(unnamed), model_.rank_deficiency);
             }
-            const std::vector<std::string> told = told_apart(names);
-            std::vector<std::string> ranked;
-            for (std::size_t k = 0; k < told.size(); ++k)
-                if (by_rank[k]) ranked.push_back(told[k]);
-            out_ += "<li><span class=\"term\">" + std::string(kUndefinedSu) + "</span>" + std::string(kUndefinedSuNote) +
-                    (ranked.empty() ? std::string() : "; where the fit's rank shows it: " + escaped(rank_text(ranked, model_.rank_deficiency))) + "</li>\n";
+            if (!notes.empty()) out_ += "; where the fit's rank shows it:";
+            for (const std::string& note : notes) out_ += " " + escaped(note);
+            out_ += "</li>\n";
         }
         const bool flagged = std::any_of(model_.parameters.begin(), model_.parameters.end(), [](const auto& parameter) {
             return parameter.fitted && (parameter.su_poor || !parameter.su_partner.empty());

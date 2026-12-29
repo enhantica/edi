@@ -91,7 +91,7 @@ std::string change_percent(double current, double previous);
 inline constexpr std::string_view kUndefinedSu = "undetermined";
 inline constexpr std::string_view kUndefinedSuNote = "the fit gave it no usable standard uncertainty (none, or zero)";
 // What to do about the `names` parameters the fit's rank names (su_rank_undetermined), the same on every surface: "the
-// data cannot separate them: 4 of them must be fixed". `directions` is the fit's rank deficiency, how many combinations
+// data cannot separate them, so 4 of them must be fixed". `directions` is the fit's rank deficiency, how many combinations
 // of them the data leave open; without it the text says at least one. crysta names the parameters and counts the
 // combinations, but does not say which parameters belong to one combination.
 std::string rank_advice(std::size_t names, std::optional<std::size_t> directions);
