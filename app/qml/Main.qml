@@ -976,7 +976,7 @@ EaComponents.ApplicationWindow {
     property bool quitting: false
     onClosing: close => {
         window.finishTyping();
-        window.storeGeometry();
+        window.storeGeometry(true);
         ApplicationInfo.projectWindowClosing(close);
     }
     Connections {
@@ -1741,25 +1741,19 @@ EaComponents.ApplicationWindow {
         property int height: 0
         property string state: ""
     }
-    // While the system maximizes the window, its sizes come before its state: stored once they stand still.
-    Timer {
-        id: geometrySettled
-        interval: 400
-        onTriggered: window.storeGeometry()
-    }
     // Stored only once restored, so the window's first size at start never replaces the kept one.
     property bool geometryRestored: false
-    function storeGeometry() {
-        ApplicationInfo.storeWindowGeometry(window, windowSettings);
+    function storeGeometry(closing = false) {
+        ApplicationInfo.storeWindowGeometry(window, windowSettings, closing);
     }
     function restoreGeometry() {
         ApplicationInfo.restoreWindowGeometry(window, windowSettings);
     }
-    onXChanged: geometrySettled.restart()
-    onYChanged: geometrySettled.restart()
-    onWidthChanged: geometrySettled.restart()
-    onHeightChanged: geometrySettled.restart()
-    onVisibilityChanged: geometrySettled.restart()
+    onXChanged: storeGeometry()
+    onYChanged: storeGeometry()
+    onWidthChanged: storeGeometry()
+    onHeightChanged: storeGeometry()
+    onVisibilityChanged: storeGeometry()
 
     // The window takes its kept geometry as it is created, after the base's own settings have loaded; edi's
     // preferences go to the base once everything, the base's hidden dialog and its settings included, is complete

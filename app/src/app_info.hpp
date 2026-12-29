@@ -1181,8 +1181,9 @@ class ApplicationInfo : public QObject {
     // Where a window of `width` x `height` kept at `x`, `y` opens: there when that point is on a connected screen, else
     // centred on the primary screen's available area (a screen unplugged since).
     Q_INVOKABLE QPoint onScreenPosition(int x, int y, int width, int height) const;
-    /// Store the Main Window settings after restoration: the state, and the geometry outside maximized/fullscreen.
-    Q_INVOKABLE void storeWindowGeometry(QObject* window, QObject* settings) const;
+    /// Store the Main Window settings after restoration: the state, and the geometry outside maximized/fullscreen. A window
+    /// that fills its screen may be on its way to one of these, so it is stored only at `closing`.
+    Q_INVOKABLE void storeWindowGeometry(QObject* window, QObject* settings, bool closing = false) const;
     /// Restore the existing settings through the screen-placement owner and actual Main store hook, then show the window.
     Q_INVOKABLE void restoreWindowGeometry(QObject* window, QObject* settings) const;
     Q_INVOKABLE QColor elementColor(const QString& typeSymbol, const QColor& fallback,
