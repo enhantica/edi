@@ -26,9 +26,13 @@ DataTable {
     // A reflection's position on the experiment's axis.
     readonly property string positionItem: timeOfFlight ? "refln.time_of_flight" : "refln.two_theta"
 
-    // A reflection's values, each in its item's display format.
+    // A reflection's values, each in its item's display format: its position and its extracted F² keep the digits of
+    // measured data, a calculated value has a table's three (edi ADR-0017 §21).
     function shown(uid, value) {
-        return NumberText.measured(ApplicationInfo.formShownValue(uid, value, true), value);
+        return NumberText.measured(calculatedValue(uid, value), value);
+    }
+    function calculatedValue(uid, value) {
+        return ApplicationInfo.formShownValue(uid, value, true);
     }
 
     objectName: "reflections.list"
@@ -161,21 +165,21 @@ DataTable {
             objectName: `reflection.fSquaredCalc.${row.index}`
             horizontalAlignment: Text.AlignRight
             visible: table.calculated
-            number: table.shown("refln.f_squared_calc", row.model.fSquaredCalc)
+            number: table.calculatedValue("refln.f_squared_calc", row.model.fSquaredCalc)
             full: NumberText.plainFull(row.model.fSquaredCalc)
         }
         NumberLabel {
             objectName: `reflection.fMPerpSquared.${row.index}`
             horizontalAlignment: Text.AlignRight
             visible: table.magnetic
-            number: table.shown("refln.f_m_perp_squared_calc", row.model.fMPerpSquaredCalc)
+            number: table.calculatedValue("refln.f_m_perp_squared_calc", row.model.fMPerpSquaredCalc)
             full: NumberText.plainFull(row.model.fMPerpSquaredCalc)
         }
         NumberLabel {
             objectName: `reflection.fSquaredTotal.${row.index}`
             horizontalAlignment: Text.AlignRight
             visible: table.magnetic
-            number: table.shown("refln.f_squared_total_calc", row.model.fSquaredTotalCalc)
+            number: table.calculatedValue("refln.f_squared_total_calc", row.model.fSquaredTotalCalc)
             full: NumberText.plainFull(row.model.fSquaredTotalCalc)
         }
         NumberLabel {
@@ -198,21 +202,21 @@ DataTable {
             objectName: `reflection.sizeLvol.${row.index}`
             horizontalAlignment: Text.AlignRight
             visible: table.sized
-            number: table.shown("refln.size_lvol", row.model.sizeLvol)
+            number: table.calculatedValue("refln.size_lvol", row.model.sizeLvol)
             full: NumberText.plainFull(row.model.sizeLvol)
         }
         NumberLabel {
             objectName: `reflection.sizeLarea.${row.index}`
             horizontalAlignment: Text.AlignRight
             visible: table.sized
-            number: table.shown("refln.size_larea", row.model.sizeLarea)
+            number: table.calculatedValue("refln.size_larea", row.model.sizeLarea)
             full: NumberText.plainFull(row.model.sizeLarea)
         }
         NumberLabel {
             objectName: `reflection.strain.${row.index}`
             horizontalAlignment: Text.AlignRight
             visible: table.sized
-            number: table.shown("refln.strain", row.model.strain)
+            number: table.calculatedValue("refln.strain", row.model.strain)
             full: NumberText.plainFull(row.model.strain)
         }
     }
