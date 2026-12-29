@@ -51,7 +51,7 @@ Column {
         defaultInfoText: group.defaultInfoText
         sourceModel: group.modes
 
-        columnKinds: ["index", "name", "short", "short", group.showsSites ? "short" : 0.001, group.showsSites ? "short" : 0.001, "value"]
+        columnKinds: ["index", "name", "short", "short", group.showsSites ? "short" : 0.001, group.showsSites ? "code" : 0.001, "value"]
         columnTexts: ["", "irrep", "mode", "k", group.showsSites ? "site" : "", group.showsSites ? "wyckoff" : "", ""]
 
         header: EaComponents.ListViewHeader {
@@ -77,7 +77,7 @@ Column {
                 visible: group.showsSites
             }
             HeaderLabel {
-                horizontalAlignment: Text.AlignLeft
+                horizontalAlignment: Text.AlignRight
                 uid: "atom_site.wyckoff_letter"
                 visible: group.showsSites
             }
@@ -137,7 +137,7 @@ Column {
             }
             CellLabel {
                 elide: Text.ElideRight
-                horizontalAlignment: Text.AlignLeft
+                horizontalAlignment: Text.AlignRight
                 visible: group.showsSites
                 text: row.wyckoff
             }

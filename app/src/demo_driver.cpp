@@ -10058,10 +10058,12 @@ void DemoDriver::check_layout(const QString& frame) {
                     if (previous != nullptr && column.kind != QLatin1String("unit")) {
                         ++pairs;
                         const double widest = column.left - previous->right - previous->spare - between, least = column.left - previous->farthest - previous->spare - between;
-                        if (least > oneEm + 1.0 || widest < oneEm - 1.0)
-                            out << frame << "\tT1:gap\t" << item_path(item) << '\t' << QStringLiteral("%1 px between columns %2 and %3 (%4, %5), 1 em is %6")
-                                                                                            .arg(least > oneEm + 1.0 ? least : widest, 0, 'f', 1).arg(previous->model).arg(column.model)
-                                                                                            .arg(previous->kind.isEmpty() ? QStringLiteral("fixed") : previous->kind, column.kind.isEmpty() ? QStringLiteral("fixed") : column.kind).arg(oneEm) << '\n';
+                        // Before a Wyckoff position one and a half em (T9).
+                        const double due = column.kind == QLatin1String("code") ? oneEm * 1.5 : oneEm;
+                        if (least > due + 1.0 || widest < due - 1.0)
+                            out << frame << "\tT1:gap\t" << item_path(item) << '\t' << QStringLiteral("%1 px between columns %2 and %3 (%4, %5), due %6")
+                                                                                            .arg(least > due + 1.0 ? least : widest, 0, 'f', 1).arg(previous->model).arg(column.model)
+                                                                                            .arg(previous->kind.isEmpty() ? QStringLiteral("fixed") : previous->kind, column.kind.isEmpty() ? QStringLiteral("fixed") : column.kind).arg(due) << '\n';
                     }
                     previous = &column;
                     between = 0;

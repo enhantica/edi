@@ -169,6 +169,9 @@ QtObject {
     // The mark after a shared or constrained value (ValueMark): one glyph of the icon face at the small icon size. The
     // Value column holds it besides the value, never the Start column (the owner, 2026-12-08).
     readonly property real valueBadgeSpace: Math.ceil(markMetrics.advanceWidth(EaStyle.Fonts.icon("ed:value-shared").text))
+    // The room after a value at the right of its cell for its list's arrow (SearchableComboBox): a small gap, then the arrow,
+    // which is five eighths of its size wide.
+    readonly property real listArrowRoom: EaStyle.Sizes.fontPixelSize * 0.45 + EaStyle.Sizes.smallIconPixelSize * 0.625
     readonly property FontMetrics markMetrics: FontMetrics {
         font.family: EaStyle.Fonts.icon("ed:value-shared").family
         font.pixelSize: EaStyle.Sizes.smallIconPixelSize

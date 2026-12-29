@@ -13,6 +13,8 @@ Item {
     property real leftPadding: 0
     property real rightPadding: 0
     property bool fills: false
+    // Its box holds its arrow, so the cell keeps no other room for it (DataTable.codeArrowRoom).
+    readonly property bool holdsArrow: true
     property real leadingInset: 0
     readonly property real leadingRoom: Math.min(leftPadding, leadingInset)
     readonly property real room: Math.max(0, width - leftPadding - rightPadding)
