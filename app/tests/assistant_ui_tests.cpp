@@ -11358,7 +11358,8 @@ private slots:
         });
         const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
             auto* model = session.project();
-            unfreeAll(*model);
+            // With the saved boxes a trial is undone, with none a value is held.
+            if (moment == "the held field open") unfreeAll(*model);
             auto* undo = namedItem(window.contentItem(), "appBar.button.undo");
             QVERIFY(undo);
             // Queued: the user's close is an event of its own.
