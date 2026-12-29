@@ -152,6 +152,11 @@ Column {
                 // Its texts sit in one list per row, so it is measured from its rows.
                 readonly property var dataKinds: categoryData.cells.map(cell => group.showsNumber(cell.name, cell.kind) ? (cell.parameter && !categoryData.output ? "bracketed" : "number") : cell.kind === "choice" || cell.kind === "readout" ? "text" : cell.kind === "flag" ? "short" : "name")
                 columnKinds: ["index"].concat(dataKinds)
+                // A displacement (0.0063) needs more room than an equal share of a narrow table gives it.
+                readonly property int displacement: categoryData.output ? categoryData.cells.findIndex(cell => cell.name === "u_iso") : -1
+                columnSamples: displacement < 0 ? ({}) : ({
+                        [displacement + 1]: "0.0000"
+                    })
 
                 header: EaComponents.ListViewHeader {
                     EaComponents.ListViewLabel {
@@ -285,7 +290,8 @@ Column {
                                     // A parameter's value as the file writes it: free, and without the mark that alone says so.
                                     readonly property bool free: modelData.parameter && !categoryData.output && categoryData.isFree(token)
                                     readonly property string cellText: free ? categoryData.withoutFreeMark(token) : token
-                                    readonly property bool isNumber: !parameterValue && group.showsNumber(modelData.name, modelData.kind) && cellText !== "" && isFinite(Number(cellText)) && !(categoryData.output && categoryData.isCount(modelData.column))
+                                    // A calculated zero is shown as written, 0: with its item's decimals a narrow column cuts it.
+                                    readonly property bool isNumber: !parameterValue && group.showsNumber(modelData.name, modelData.kind) && cellText !== "" && isFinite(Number(cellText)) && !(categoryData.output && (categoryData.isCount(modelData.column) || Number(cellText) === 0))
 
                                     objectName: `generated.${group.categoryId}.${modelData.name}.${row.index}`
                                     horizontalAlignment: Text.AlignHCenter

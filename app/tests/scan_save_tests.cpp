@@ -4451,6 +4451,27 @@ private slots:
             if (text.toDouble() == 0.0 && !text.isEmpty()) ++zeros;
         }
         QVERIFY(zeros > 0);
+        // In a narrower window every number of the table is still whole.
+        const QSize wide = window->size();
+        const double before = atoms->width();
+        window->resize(1024, wide.height());
+        QTRY_VERIFY_WITH_TIMEOUT(atoms->width() < before, 20000);
+        QStringList cut{QStringLiteral("not read")};
+        QTRY_VERIFY2_WITH_TIMEOUT([&] {
+            cut.clear();
+            const auto cells = all([](QQuickItem* item) { return item->objectName().startsWith("generated.expanded_atom_site.") && item->property("contentWidth").isValid(); });
+            for (QQuickItem* cell : cells) {
+                const QString text = cell->property("text").toString();
+                const double room = cell->width() - cell->property("leftPadding").toDouble() - cell->property("rightPadding").toDouble();
+                bool number = false;
+                text.toDouble(&number);
+                if (number && cell->property("contentWidth").toDouble() > room + 0.5)
+                    cut.append(cell->objectName() + ": " + text);
+            }
+            return !cells.isEmpty() && cut.isEmpty();
+        }(), qPrintable(cut.join(", ")), 20000);
+        window->resize(wide);
+        QTRY_VERIFY_WITH_TIMEOUT(atoms->width() >= before, 20000);
 
         expand("group.geom_bond");
         QQuickItem* bonds = nullptr;
