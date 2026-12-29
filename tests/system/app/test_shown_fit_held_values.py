@@ -486,95 +486,82 @@ def editor_writes(trace, writes):
     return allowed
 
 
-def accepted_publications(trace, solvers):
-    kept = {}
-    for i, row in enumerate(trace):
-        if row['kind'] != 'fit-result' or not row['caption'].endswith(' · accepted'):
-            continue
-        if not row['solverCount']:
-            continue
-        expected = solvers[row['solverCount'] - 1]['result']
-        for observed in trace[i:]:
-            if observed['kind'] == 'press':
-                break
-            if observed['values'] == expected:
-                kept[i] = expected
-                break
-    return kept
+UNTICKED_UNDOS = {
+    'pd-neut-cwl_lbco-hrpt': {},
+    'pd-neut-cwl_cosio-d20': {9: 8, 10: 8, 11: 8, 14: 0, 16: 12},
+}
 
 
-def undo_checkpoint(trace, publications, start, limit, next_values, editors, issues):
-    next_result = next((row for row in trace[limit:] if row['kind'] == 'fit-result'), None)
-    last_kept = next(
-        (
-            i
-            for i in range(start - 1, -1, -1)
-            if trace[i]['kind'] == 'fit-result' and trace[i]['caption'].endswith(' · accepted')
-        ),
-        None,
-    )
-    if last_kept is None or (next_result and ', second attempt' in next_result['caption']):
-        target = trace[0]['values']
-    elif last_kept in publications:
-        target = publications[last_kept]
-    else:
-        issues.append(f'Undo at {start} has no witnessed publication for its accepted baseline')
+def fit_publication(trace, solvers, start, stop):
+    result = next((i for i in range(start, stop) if trace[i]['kind'] == 'fit-result'), None)
+    if result is None:
         return None
-    thereafter = target.copy()
-    for i, path in sorted(editors):
-        if start < i < limit:
-            thereafter[path] = trace[i]['values'][path]
-    if thereafter != next_values:
-        issues.append(
-            f'Undo at {start} did not lead from its published baseline to the next input'
-        )
-    return target
+    count = trace[result]['solverCount']
+    if count <= trace[start]['solverCount']:
+        return None
+    expected = solvers[count - 1]['result']
+    for observed in trace[result:stop]:
+        if observed['kind'] == 'press':
+            break
+        if observed['values'] == expected:
+            return expected
+    return None
 
 
-def undo_writes(trace, solvers, writes, editors, reference, issues):
+def undo_free_issues(trace):
+    issues = []
+    for i, press in enumerate(trace):
+        if press.get('control') != UNDO:
+            continue
+        for row in trace[i + 1 :]:
+            if row['kind'] == 'press':
+                break
+            if row['kind'] == 'undo' and row['pointer']:
+                before, after = set(press['free']), set(row['free'])
+                if before != after:
+                    issues.append(
+                        f'Undo at {i} changed Free: cleared {sorted(before - after)}, '
+                        f'checked {sorted(after - before)}'
+                    )
+                break
+    return issues
+
+
+def undo_writes(trace, solvers, writes, editors, reference, plan, issues):
     allowed = set()
-    publications = accepted_publications(trace, solvers)
-    undo_presses = [i for i, row in enumerate(trace) if row.get('control') == UNDO]
-    for start, stop in pairwise([*undo_presses, len(trace)]):
-        fit = next((i for i in range(start + 1, stop) if trace[i].get('control') == FIT), None)
-        limit = fit if fit is not None else stop
-        next_fit = trace[limit] if fit is not None else {'values': reference, 'input': {}}
-        target = undo_checkpoint(
-            trace, publications, start, limit, next_fit['values'], editors, issues
+    ordinals = set()
+    presses = [i for i, row in enumerate(trace) if row.get('control') == FIT]
+    for ordinal, (press, stop) in enumerate(pairwise([*presses, len(trace)]), 1):
+        undos = [i for i in range(press + 1, stop) if trace[i].get('control') == UNDO]
+        if len(undos) != int(ordinal in plan):
+            issues.append(f'Fit {ordinal} expected {int(ordinal in plan)} Undo, saw {len(undos)}')
+            continue
+        if not undos:
+            continue
+        ordinals.add(ordinal)
+        start = undos[0]
+        destination = plan[ordinal]
+        target = (
+            fit_publication(trace, solvers, presses[destination - 1], presses[destination])
+            if destination
+            else trace[0]['values']
         )
         if target is None:
+            issues.append(f'Undo after Fit {ordinal} has no Fit {destination} publication')
             continue
-        prior = next(
-            (row for row in reversed(trace[:start]) if row.get('control') == FIT),
-            None,
-        )
-        pending = next_fit['input']
-        if (
-            prior
-            and pending
-            and pending['stage'] == prior['input']['stage']
-            and target != prior['values']
-        ):
-            issues.append(f'Undo at {start} did not restore the start of that trial')
-        if prior and pending and pending['kind'] == 'retry':
-            introduced = set(pending['held']) - set(prior['input']['held'])
-            implicit = {
-                path for path in introduced if target.get(path) != prior['values'].get(path)
-            }
-            if implicit:
-                issues.append(f'Undo at {start} included newly held numbers: {sorted(implicit)}')
+        expected_fit = target.copy()
+        for i, path in sorted(editors):
+            if start < i < stop:
+                expected_fit[path] = trace[i]['values'][path]
+        if expected_fit != (trace[stop]['values'] if stop < len(trace) else reference):
+            issues.append(f'Undo after Fit {ordinal} did not lead from checkpoint {destination}')
         before = trace[start]['values']
-        clicks = [row for row in trace[start:limit] if row['kind'] == 'undo' and row['pointer']]
-        arrived = next(
-            (
-                i
-                for i in range(start + 1, limit + int(fit is not None))
-                if trace[i]['values'] == target
-            ),
-            None,
-        )
+        clicks = [row for row in trace[start:stop] if row['kind'] == 'undo' and row['pointer']]
+        arrived = next((i for i in range(start + 1, stop) if trace[i]['values'] == target), None)
         if len(clicks) != 1 or arrived is None or before == target:
-            issues.append(f'Undo at observation {start} did not restore the next fit input once')
+            issues.append(
+                f'Undo after Fit {ordinal} did not restore checkpoint {destination} once'
+            )
             continue
         restored = set()
         for i in range(start + 1, arrived + 1):
@@ -582,15 +569,19 @@ def undo_writes(trace, solvers, writes, editors, reference, issues):
                 if path in target and trace[i]['values'].get(path) == target[path]:
                     allowed.add((i, path))
                     restored.add(path)
+    if ordinals != plan.keys():
+        issues.append(
+            f'Expected the authored Undo ordinals {sorted(plan)}, saw {sorted(ordinals)}'
+        )
     return allowed
 
 
-def inspect_steps(trace, solvers, final_values):
-    issues = []
+def inspect_steps(trace, solvers, final_values, plan):
+    issues = undo_free_issues(trace)
     writes = transitions(trace)
     editors = editor_writes(trace, writes)
     allowed = fit_writes(trace, solvers, writes, issues) | editors
-    allowed |= undo_writes(trace, solvers, writes, editors, final_values, issues)
+    allowed |= undo_writes(trace, solvers, writes, editors, final_values, plan, issues)
     unexpected = [
         (i, path, trace[i - 1]['values'].get(path), trace[i]['values'].get(path))
         for i, paths in writes.items()
@@ -602,14 +593,19 @@ def inspect_steps(trace, solvers, final_values):
 
 def report_rows(report):
     columns = {
-        'fits': ('stage', 'stage_index', 'kind', 'held', 'reason'),
-        'stages': ('name', 'status', 'reason', 'tried', 'accepted'),
+        'fits': ('scope', 'stage', 'stage_index', 'kind', 'held', 'reason'),
+        'stages': ('scope', 'name', 'status', 'reason', 'tried', 'accepted'),
         'held': ('path', 'rule', 'value'),
+        'moments': ('scope', 'path', 'stage'),
+        'banks': ('name',),
     }
-    return {
-        name: [tuple(row.get(key) for key in keys) for row in report[name]]
+    rows = {
+        name: [tuple(row[key] for key in keys) for row in report[name]]
         for name, keys in columns.items()
     }
+    if (trial := report['trial']) is not None:
+        rows['trial'] = (trial['stage'], trial['scope'], [bank['name'] for bank in trial['banks']])
+    return rows
 
 
 def assert_report_parameters(report, reference):
@@ -720,8 +716,7 @@ def assert_selected_second_attempt(trace, solvers, presses):
     assert (
         trace[scale]['values'] == opening and trace[scale]['input']['stage'] == 'structure.scale'
     ), 'The scale Fit must take its starting values from the exact restored opening project'
-    published = accepted_publications(trace, solvers)
-    result = next((values for i, values in published.items() if scale < i < second), None)
+    result = fit_publication(trace, solvers, scale, second)
     assert result and changed(opening, result) == {'experiment.linked_structures[cosio].scale'}, (
         'Only the actual scale Fit can change a number before the second attempt'
     )
@@ -889,6 +884,8 @@ def test_held_retry_reaches_fit_without_repeating_shown_steps(
     assert sum(row['kind'] == 'fit' for row in actual) == len(presses) and all(
         row['pointer'] for row in actual
     ), 'Every recorded Fit and Undo must be delivered to its original button'
+    issues = undo_free_issues(trace)
+    assert not issues, f'Every audited Undo must preserve the Free set: {issues}'
     first, second = (trace[i] for i in presses[:2])
     assert (
         held in first['input']['free']
@@ -945,7 +942,7 @@ def test_shown_auto_fit_changes_values_only_through_visible_steps(
     quiet, ordinary = observe_fit(
         quiet_folder, example, checked_editor_observer, show_actions=False
     )
-    changes, issues = inspect_steps(trace, solvers, quiet)
+    changes, issues = inspect_steps(trace, solvers, quiet, UNTICKED_UNDOS[example])
     assert not changes and not issues, (
         f'Every value needs a real edit, the restored trial, or its own Fit result; '
         f'unshown: {changes[:12]}; invalid boundaries: {issues[:12]}'

@@ -7606,6 +7606,7 @@ private slots:
             FitValues start, kept;
             std::optional<FitValues> restored;
             QList<EditorWrite> writes;
+            std::set<std::string> freeBefore, freeAfter;
         };
         FitValues sequenceStart, lastKept;
         QMap<qsizetype, FitValues> fitStarts, solverStarts, publishedFits;
@@ -7702,6 +7703,7 @@ private slots:
                 auto undoClick = undoClicks.find(press);
                 if (undoClick == undoClicks.end()) return;
                 undoClick->restored = fitValues(*model->assistantProject(), ticked);
+                undoClick->freeAfter = edi::free_parameters(*model->assistantProject());
                 if (ticked) {
                     previousValues = *undoClick->restored;
                     previousEditor.clear();
@@ -7750,7 +7752,8 @@ private slots:
                     fitClicked = true;
                 }
                 if (on("appBar.button.undo")) {
-                    undoClicks.insert(int(clicks.size()), UndoClick{sequenceStart, lastKept, std::nullopt, {}});
+                    undoClicks.insert(int(clicks.size()), UndoClick{sequenceStart, lastKept, std::nullopt, {},
+                                                                  edi::free_parameters(*model->assistantProject()), {}});
                     clicks << "undo";
                 }
                 if (const auto inputs = fit->stagedInputs(); on("statusBar.fit.button") && inputs) {
@@ -8057,6 +8060,8 @@ private slots:
                     const auto witness = undoClicks.constFind(int(press + 1));
                     QVERIFY2(witness != undoClicks.cend() && witness->restored.has_value(),
                              qPrintable(ends.at(i) + ": the Undo click must publish its own restored values"));
+                    QVERIFY2(witness->freeBefore == witness->freeAfter,
+                             qPrintable(QStringLiteral("Undo after Fit %1 must preserve every Free box").arg(i + 1)));
                     if (ticked) {
                         auto expected = target->fit == 0 ? sequenceStart : publishedFits.value(endClicks.at(target->fit - 1));
                         const auto checkpoint = target->fit == 0 ? QStringLiteral("the opening project")
