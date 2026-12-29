@@ -239,9 +239,9 @@ struct CellAtoms {
     }
     QString show(const QByteArray& source, const QVariantMap& values) {
         QQmlComponent component(&engine);
-        component.setData("import QtQuick; import QtQuick.Controls; import edi.app; ApplicationWindow { id: top; property BlockText block: null;"
+        component.setData("import QtQuick; import QtQuick.Controls; import edi.app; ApplicationWindow { id: top; property BlockText block: null; property string category: \"expanded_atom_site\";"
                           "readonly property real cellMargin: AppSizes.tableCellMargin; width: 332; height: 700; visible: true;"
-                          "GeneratedGroup { width: parent.width; categoryId: \"expanded_atom_site\"; " + source + " } }", QUrl());
+                          "GeneratedGroup { width: parent.width; categoryId: top.category; " + source + " } }", QUrl());
         made.reset(component.createWithInitialProperties(values));
         window = qobject_cast<QQuickWindow*>(made.get());
         return window == nullptr ? component.errorString() : QString();
@@ -1345,7 +1345,8 @@ private slots:
             QCOMPARE(atoms.open(*block), QString());
             QTRY_VERIFY2_WITH_TIMEOUT(atoms.kept() >= atoms.need(form) - 1 && atoms.keepsNoMoreThan("0.09"), qPrintable(QStringLiteral("%1 for %2").arg(atoms.kept()).arg(form)), 10000);
             QTRY_VERIFY(atoms.table()->property("scrollsSideways").toBool());
-            QTRY_VERIFY2(CellAtoms::whole(atoms.cell("fract_x", 0)), qPrintable(atoms.cell("fract_x", 0)->property("text").toString()));
+            QTRY_COMPARE(atoms.cell("fract_x", 0)->property("text").toString(), QString::fromLatin1(form));
+            QVERIFY(CellAtoms::whole(atoms.cell("fract_x", 0)));
             QVERIFY(CellAtoms::whole(atoms.cell("fract_y", 0)));
             for (const char* name : {"fract_x", "fract_y", "fract_z", "cartn_x"}) QCOMPARE(atoms.cell(name, 0)->width(), atoms.cell("cartn_z", 0)->width());
         }
@@ -1429,6 +1430,124 @@ private slots:
             QTRY_VERIFY(atoms.cell(name, 0)->hasActiveFocus());
             QTest::qWait(300);
             QVERIFY2(CellAtoms::whole(atoms.cell(name, 0)), qPrintable(atoms.cell(name, 0)->property("text").toString()));
+        }
+    }
+    // A focused calculated number that the right edge comes to cut, in a narrower window or scrolled back, is hidden as any
+    // other cell.
+    void aFocusedNumberIsNeverCutByTheEdge_data() {
+        QTest::addColumn<bool>("tabbed");
+        QTest::newRow("clicked") << false;
+        QTest::newRow("reached by Tab") << true;
+    }
+    void aFocusedNumberIsNeverCutByTheEdge() {
+        QFETCH(bool, tabbed);
+        edi_app::BlockText block([] { return CellAtoms::text({"0.094999", "0.3"}); }, nullptr);
+        CellAtoms atoms;
+        QCOMPARE(atoms.open(block), QString());
+        QVERIFY(QTest::qWaitForWindowExposed(atoms.window));
+        QTRY_VERIFY_WITH_TIMEOUT(atoms.keeps("0.09"), 10000);
+        QTRY_VERIFY(atoms.table()->property("scrollsSideways").toBool());
+        QTest::qWait(300);
+        QQuickItem* table = atoms.table();
+        const auto edge = [&](QQuickItem* cell) { return cell->mapToItem(table, QPointF(cell->width(), 0)).x(); };
+        const auto cut = [&] {
+            for (QQuickItem* cell : atoms.cell("fract_x", 0)->parentItem()->childItems())
+                if (cell->isVisible() && cell->opacity() > 0 && cell->width() > 0 && edge(cell) > table->width() + 0.5) return cell->objectName();
+            return QString();
+        };
+        // The last number of the row that is whole in view, or with Tab the one after it, which comes into view.
+        const QStringList names{"fract_x", "fract_y", "fract_z", "cartn_x", "cartn_y", "cartn_z", "occupancy", "u_iso"};
+        qsizetype last = 0;
+        while (last + 1 < names.size() && edge(atoms.cell(qPrintable(names[last + 1]), 0)) <= table->width()) ++last;
+        QVERIFY(last > 0 && last + 1 < names.size());
+        QQuickItem* cell = atoms.cell(qPrintable(names[last]), 0);
+        atoms.click(cell);
+        QTRY_VERIFY(cell->hasActiveFocus());
+        if (tabbed) {
+            QTest::keyClick(atoms.window, Qt::Key_Tab);
+            cell = atoms.cell(qPrintable(names[last + 1]), 0);
+            QTRY_VERIFY(cell->hasActiveFocus());
+        }
+        QTRY_VERIFY(cell->opacity() == 1 && edge(cell) <= table->width() + 0.5);
+        QCOMPARE(cut(), QString());
+        if (tabbed) {
+            const double shift = table->property("contentX").toDouble() - table->property("originX").toDouble();
+            QVERIFY(shift > 4);
+            for (double at = shift; at >= 0; at -= 4) {
+                table->setProperty("contentX", table->property("originX").toDouble() + at);
+                QCOMPARE(cut(), QString());
+            }
+            table->setProperty("contentX", table->property("originX").toDouble());
+        } else {
+            for (int width = 331; width > 280; width -= 3) {
+                atoms.window->resize(width, atoms.window->height());
+                QTRY_VERIFY(std::abs(table->width() - width) < 1);
+                QCOMPARE(cut(), QString());
+            }
+        }
+        QVERIFY(cell->hasActiveFocus());
+        QCOMPARE(cell->opacity(), 0.0);
+        QTest::qWait(300);
+        QCOMPARE(cut(), QString());
+    }
+    // A reading that comes before the rows in view are laid out is done again once they are, with nothing else happening.
+    void aReadingBeforeItsRowsAreThereIsDoneAgain() {
+        edi_app::BlockText block([] {
+            std::vector<std::string> xs(400, "0.3");
+            for (std::size_t row = 195; row < 205; ++row) xs[row] = "0.00021";
+            return CellAtoms::text(xs);
+        }, nullptr);
+        CellAtoms atoms;
+        QCOMPARE(atoms.open(block), QString());
+        QTRY_VERIFY_WITH_TIMEOUT(atoms.keeps("0.3"), 10000);
+        QTRY_VERIFY(atoms.table()->property("scrollsSideways").toBool());
+        QQuickItem* table = atoms.table();
+        QVERIFY(QMetaObject::invokeMethod(table, "positionViewAtIndex", Q_ARG(int, 200), Q_ARG(int, 1)));
+        QTRY_VERIFY(atoms.cell("fract_x", 200) != nullptr);
+        QVERIFY(atoms.keeps("0.3"));
+        // The view is where no row is made while it reads, and back, with no signal of it.
+        const double there = table->property("contentY").toDouble();
+        table->blockSignals(true);
+        table->setProperty("contentY", there + 1e6);
+        int row = 0;
+        const bool asked = QMetaObject::invokeMethod(table, "indexAt", Q_RETURN_ARG(int, row), Q_ARG(double, table->property("contentX").toDouble() + 1), Q_ARG(double, there + 1e6 + 60));
+        const bool read = QMetaObject::invokeMethod(table, "readNumbers");
+        table->setProperty("contentY", there);
+        table->blockSignals(false);
+        QVERIFY(asked && read);
+        QCOMPARE(row, -1);
+        QTRY_VERIFY(atoms.cell("fract_x", 200) != nullptr);
+        QQuickItem* cell = atoms.cell("fract_x", 200);
+        if (cell->property("text").toString().isEmpty()) {
+            QVERIFY(cell->property("shortened").toBool() && cell->property("fullTextOnHover").toBool());
+            QCOMPARE(cell->property("fullText").toString(), QStringLiteral("0.00021"));
+        }
+        QTRY_VERIFY(CellAtoms::whole(atoms.cell("fract_x", 200)));
+        QVERIFY(!atoms.keeps("0.3"));
+    }
+    // A calculated count, which its table holds as text, is copied whole too; a name as it is selected.
+    void aShortenedCountIsCopiedWhole() {
+        edi_app::BlockText block([] { return std::string("data_analysis\n\nloop_\n_fit_result_bank.experiment_id\n_fit_result_bank.n_data_points\n"
+                                                         "_fit_result_bank.prof_r_factor\n_fit_result_bank.prof_wr_factor\n_fit_result_bank.chi_square\nfirst 1 1 0 8\nsecond 1234567 0.1432 0 7.89\n"); }, nullptr);
+        CellAtoms banks;
+        edi_app::configure_engine(banks.engine);
+        QCOMPARE(banks.show("source: top.block", {{"block", QVariant::fromValue(&block)}, {"category", "fit_result_bank"}}), QString());
+        QVERIFY(QTest::qWaitForWindowExposed(banks.window));
+        const auto cell = [&](const char* name) { return banks.item(QStringLiteral("generated.fit_result_bank.%1.1").arg(QLatin1StringView(name))); };
+        QTRY_VERIFY(cell("n_data_points") != nullptr && cell("n_data_points")->width() > 0);
+        QTest::qWait(300);
+        for (int width = 330; width > 120 && cell("n_data_points")->property("text").toString() == QStringLiteral("1234567"); width -= 10) {
+            banks.window->resize(width, banks.window->height());
+            QTest::qWait(60);
+        }
+        QVERIFY(cell("n_data_points")->property("text").toString() != QStringLiteral("1234567"));
+        for (const auto& [name, whole] : {std::pair{"n_data_points", "1234567"}, std::pair{"experiment_id", "second"}}) {
+            QGuiApplication::clipboard()->clear();
+            cell(name)->forceActiveFocus(Qt::MouseFocusReason);
+            QTRY_VERIFY(cell(name)->hasActiveFocus());
+            QVERIFY(QMetaObject::invokeMethod(cell(name), "selectAll"));
+            QTest::keySequence(banks.window, QKeySequence::Copy);
+            QCOMPARE(QGuiApplication::clipboard()->text(), QString::fromLatin1(whole));
         }
     }
     // A long table reads the room of a row far down once it is seen; until then a number too wide for it is not drawn, also
