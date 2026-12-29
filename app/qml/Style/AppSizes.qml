@@ -153,7 +153,8 @@ QtObject {
     }
     readonly property real autoValueColumn: Math.ceil(autoBold.advanceWidth("-0.00000")) + 2 * tableCellMargin
     readonly property real autoUncertaintyColumn: Math.ceil(autoPlain.advanceWidth("0.00000")) + 2 * tableCellMargin
-    readonly property real autoChangeColumn: Math.ceil(autoPlain.advanceWidth("\u2212100.0%")) + 2 * tableCellMargin
+    // A change of any size stays whole: at last a digit and its power of ten, over the cell's left margin.
+    readonly property real autoChangeColumn: Math.ceil(Math.max(autoPlain.advanceWidth("\u2212100.0%"), autoPlain.advanceWidth("\u22120\u00d710\u2070\u2070%") - tableCellMargin)) + 2 * tableCellMargin
     // As the parameter table sizes them: the bounds at their title or an infinite bound, the unit at deg² less the pull
     // that draws it one space after its value, the row number at two digits in bold, the Free column at its title and
     // arrow with its paddings (ParametersGroup.freeColumnWidth).

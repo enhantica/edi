@@ -57,18 +57,24 @@ EaComponents.ListViewParameter {
 
     // A value wider than its column shows fewer digits, then two digits times a power of ten, never a smaller font
     // (NumberText.rowValue; ADR-0017 §21); the popup and the hover text keep the value whole.
-    readonly property string fittedValue: NumberText.rowValue(NumberText.numberOf(shownValue), shownValue, width - leftPadding - rightPadding, cellMetrics)
+    // Without room for its shortest form beside the mark, the mark gives way (NumberText.besideMark).
+    readonly property var fitted: NumberText.besideMark(NumberText.numberOf(shownValue), shownValue, width - leftPadding - fullRightPadding, markRoom, cellMetrics)
+    readonly property string fittedValue: fitted.text
     font.pixelSize: EaStyle.Sizes.fontPixelSize
-    implicitWidth: Math.ceil(NumberText.renderedWidth(shownValue, cellMetrics)) + leftPadding + rightPadding
+    implicitWidth: Math.ceil(NumberText.renderedWidth(shownValue, cellMetrics)) + leftPadding + fullRightPadding
     // Computed from other values: the square-root mark after the digits (ValueBadge, drawn by ValueMark in the room
     // the right padding keeps for it), in the popup too.
     readonly property ValueBadge valueBadge: ValueBadge {
         givenKind: cell.computed && cell.shownValue !== "" && cell.shownValue !== "—" ? "computed" : ""
     }
     readonly property real badgeSpace: Math.ceil(mark.implicitWidth)
-    rightPadding: padding + badgeSpace
+    // As in ParameterCell: a table reads and sets the whole one.
+    property real fullRightPadding: padding + badgeSpace
+    readonly property real markRoom: Math.min(badgeSpace, Math.max(0, fullRightPadding - Math.max(padding, AppSizes.tableCellMargin)))
+    rightPadding: fullRightPadding - (fitted.marked ? 0 : markRoom)
     ValueMark {
         id: mark
+        visible: cell.valueBadge.shown && cell.fitted.marked
         badge: cell.valueBadge
         color: cell.inkColor
         pixelSize: cell.font.pixelSize
@@ -109,20 +115,7 @@ EaComponents.ListViewParameter {
     readOnly: true
     // A value the popup cannot change is read-only text, as in every other read-only cell (ADR-0140).
     readonly property color inkColor: !active || !editable ? EaStyle.Colors.textReadOnly : hovered || activeFocus ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.textEditable
-    // As in ParameterCell: a text wider than the room its mark leaves is cut at the mark, which stands whole.
-    readonly property bool cut: overflows && mark.visible
-    color: cut ? "transparent" : inkColor
-    Loader {
-        anchors.fill: parent
-        active: cell.cut
-        sourceComponent: Component {
-            CutValue {
-                host: cell
-                lineTop: mark.lineTop(cell)
-                color: cell.inkColor
-            }
-        }
-    }
+    color: inkColor
     activeFocusOnPress: false
     activeFocusOnTab: editable
     Keys.onReturnPressed: if (clickOpensMenu)

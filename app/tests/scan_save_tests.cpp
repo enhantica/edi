@@ -1670,10 +1670,12 @@ private slots:
                      || !narrow.contains(QRegularExpression(QStringLiteral("[0-9]{3,}"))) || narrowed == QStringList{text},
                  qPrintable(narrow));
         if (narrow != text) {
-            // The digits that stay are the number's own: its leading ones in plain form, or two with a power of ten.
+            // The digits that stay are the number's own: its leading ones in plain form, or two with a power of ten; one
+            // only where even two do not fit.
             const QString digits = QString(text).remove(QRegularExpression(QStringLiteral("[^0-9]")));
             const QString kept = QString(narrow).split(QStringLiteral("×")).first().remove(QRegularExpression(QStringLiteral("[^0-9]")));
-            QVERIFY2(kept.size() >= 2 && kept.size() < digits.size(), qPrintable(narrow));
+            const bool twoFit = QFontMetricsF(item->property("font").value<QFont>()).horizontalAdvance(narrowed.isEmpty() ? text : narrowed.constLast()) <= item->width() - padding;
+            QVERIFY2((kept.size() >= 2 || (kept.size() == 1 && !twoFit)) && kept.size() < digits.size(), qPrintable(narrow));
         }
         // At the width that holds one expected text and nothing longer, the cell shows exactly that text (a derived
         // cell's mark after it); the right padding holds the mark's room.

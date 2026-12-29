@@ -38,6 +38,11 @@ Column {
     DataTable {
         id: table
         objectName: "atomSiteAdps.list"
+        // In a narrow sidebar its seven number columns narrow as far as a small number stays whole, then it scrolls
+        // sideways, the row number and the site kept in view (edi ADR-0103, as Measured data).
+        scrollsInSidebar: true
+        narrowsFirst: true
+        pinnedColumns: 2
         defaultInfoText: qsTr("No atom sites yet")
         sourceModel: group.adps
 
