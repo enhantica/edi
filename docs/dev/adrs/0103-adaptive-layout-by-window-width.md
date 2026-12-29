@@ -117,7 +117,7 @@ built from it was accepted on 2026-11-21.
      the panel. The limits are held: another model sets them afresh, and after that a kind only gains, when a number no
      longer fits it, and only at rest, a second after the last change with no field in use, no slider held, no calculation
      and no fit running. Of more than 200 rows the first and last 100 and those in view are read, the latter again a
-     second after a scroll: a row further down asks for its room when it is seen. The numbers of a read-only table are
+     second after others are in view (a scroll, a taller window): a row further down asks for its room when it is seen. The numbers of a read-only table are
      measured without the bold, which only a free value has.
      The work to find the widths never grows with the rows (the owner, 2026-12-10: a scan of 44 000 patterns froze the
      window after its load):
@@ -175,8 +175,8 @@ built from it was accepted on 2026-11-21.
    scrolls (the owner, 2026-12-29, over unequal columns that would all show); a mark gives way and a number stays whole
    (the owner, 2026-12-29). Both Reflections
    tables keep the Miller indices in view beside the row numbers. A column even partly under the kept ones is
-   not shown and takes no input; one the right edge cuts is not shown either, as a piece of a number reads as another, and
-   comes into view when it takes the focus.
+   not shown and takes no input; one the right edge cuts is not shown either, as a piece of a number reads as another; a
+   press there is a press on the row, and it comes into view when the keyboard gives it the focus.
    This replaces ADR-0029's content fitting: its shared header and cell widths and alignments stay.
 
    **When rules conflict** the higher wins: (1) nothing the app wrote is cut, numbers, headers and fixed labels;
