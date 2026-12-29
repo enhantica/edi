@@ -17,6 +17,7 @@
 #include <string_view>
 #include <vector>
 
+#include "edi/calculation.hpp"
 #include "edi/model.hpp"
 
 namespace edi {
@@ -359,6 +360,20 @@ bool fit_sequence_nothing_else(const FitSequenceReport& report);
 /// The second form takes the names from the caller, as a refused fit's were admitted.
 std::vector<std::string> fit_width_check(Project& fitted);
 std::vector<std::string> fit_width_check(Project& fitted, const std::set<std::string>& varied);
+/// What `fit_width_check` found on a fitted project, for whom it was asked and the state of the project it holds for.
+struct JudgedWidths {
+    std::set<std::string> varied;
+    std::vector<std::string> found;
+    WorkStamps stamps;  ///< of the project that took the fit
+};
+/// The widths of a fitted copy judged by the fit's own list, on the thread that fitted it: its stamps are the caller's to
+/// set. None where its pattern is not calculated, the check fails or `stopped`, asked within the check, says so.
+/// `checking` is told when the widths begin to be evaluated.
+std::shared_ptr<JudgedWidths> judge_fitted_widths(Project& fitted, const CancelCallback& stopped = {},
+                                                  const std::function<void()>& checking = {}) noexcept;
+/// `fit_width_check`, answered by `known` where that was found for the same parameters and nothing the check reads has
+/// changed since, else judged now.
+std::vector<std::string> fit_width_check(Project& fitted, const std::set<std::string>& varied, const JudgedWidths* known);
 /// The unique names of the parameters the held fit varied, from the list it wrote, a shared group whole. Empty without
 /// a held fit.
 std::set<std::string> varied_by_fit(Project& fitted);

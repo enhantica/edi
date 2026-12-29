@@ -1053,8 +1053,9 @@ issue = "357"
 [[test]]
 nodeid = "tests/system/py/test_single_phase_fit_bytes.py::test_complete_single_phase_fit_retains_original_scientific_bytes[lif-xray-s1]"
 owner = "slot B"
-reason = "Eigen splits matrix products by the processor's cache size, so the last digits differ with 48 KB instead of 32 KB."
+reason = "The processor changes the final stopping step from five iterations to four at the same fit minimum (run 52515211469)."
 expires = 2027-01-19
 platforms = ["Linux"]
-error = "AssertionError tests/fixtures/scalar_paths/fit_ends.py:38"
+error = "AssertionError tests/system/py/test_single_phase_fit_bytes.py:79"
+message_contains = "The fit takes the stored iterations"
 issue = "355"

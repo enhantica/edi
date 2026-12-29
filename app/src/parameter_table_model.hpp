@@ -58,10 +58,13 @@ class ParameterTableModel : public RowTableModel {
     // it has ended. Takes effect at once.
     void setFitCounts(std::optional<std::pair<int, int>> counts);
     void sync();
+    // Whether the rows are being brought up to date; `synced` follows once.
+    bool syncing() const { return syncing_ > 0; }
     // A parameter's number in the table, from 1; 0 when it is not listed (ProjectViewModel::parameterNumber).
     int numberOf(const ParameterItem* parameter) const;
 
    signals:
+    void synced();
     void freeCountChanged();
     void fixedCountChanged();
     void anyUncertaintyChanged();
@@ -77,6 +80,7 @@ class ParameterTableModel : public RowTableModel {
    private:
     ParameterRegistry& registry_;
     QString experiment_scope_;
+    int syncing_ = 0;
     int pawley_ = 0;
     int le_bail_ = 0;
     QSet<QString> scope_hidden_structures_;
@@ -193,6 +197,8 @@ class ParameterFilterModel : public QSortFilterProxyModel {
 
    private:
     bool acceptsRow(int source_row, const QModelIndex& source_parent, const QString& category) const;
+    // The source changed. One that changes row after row in one go is followed once, at its end.
+    void followSource(bool filter_again);
     // Rebuilds the pickers' lists and counts from the current selections; one that is no longer listed returns to all.
     void refresh();
     // The rows the show-filters leave, each with whether the name and the free/fixed filters leave it too.
@@ -208,6 +214,8 @@ class ParameterFilterModel : public QSortFilterProxyModel {
     QStringList categories_{QString()};
     QList<CategoryGroup> category_groups_;
     QList<QMetaObject::Connection> source_connections_;
+    bool refresh_owed_ = false;
+    bool filter_owed_ = false;
     QString name_filter_;
     Variability variability_ = All;
 };

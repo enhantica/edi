@@ -3636,7 +3636,9 @@ void ApplicationInfo::startUntitledOnProjectPage(const QJSValue& page) const {
     if (!assistantContextField(frame, "Session", "project").isNull()) return;
     const auto rule = assistantContextField(frame, "Preferences", "newProjectSuRule");
     const bool libraries = assistantContextField(frame, "Preferences", "newReportLibraries").strictlyEquals(QJSValue(QStringLiteral("embedded")));
+    projectWrite(frame, "AppState", "startingUntitled", QJSValue(true));
     projectInvoke(frame, "Session", "startUntitledProject", {rule, QJSValue(libraries)});
+    projectWrite(frame, "AppState", "startingUntitled", QJSValue(false));
 }
 void ApplicationInfo::resetWorkflow() const {
     const auto frame = panelUsageEngine(this);
@@ -12328,12 +12330,6 @@ QJSValue ApplicationInfo::fitResultProjection(int kind) const {
     if (kind == 0) return panelUsageMemberCall(f, assistantContextField(f, "dialog", "factorColumns"), "reduce", {panelUsageClosure(f, 360, {}, 2), QJSValue(QStringLiteral(""))});
     if (kind == 1) return panelUsageMemberCall(f, assistantContextField(f, "dialog", "factorColumns"), "some", {panelUsageClosure(f, 361, {}, 1)});
     return panelUsageDeferredMemberCall(f, assistantGeometryArray(f, {assistantContextField(f, "AppSizes", "iconOnlyColumnWidth"), assistantContextField(f, "agreementArea", "datasetColumnWidth")}), "concat", [&] { return QJSValueList{panelUsageMemberCall(f, assistantContextField(f, "dialog", "factorColumns"), "map", {panelUsageClosure(f, 364, {}, 0)})}; });
-}
-void ApplicationInfo::fitResultsPassive(const QJSValue& row) const {
-    const auto f = panelUsageEngine(this); panelUsageEach(f, panelUsageRead(f, row, "resources"), [&](const QJSValue& handler) {
-        if (panelUsageTruth(rowInstanceOf(f, handler, "HoverHandler"))) assistantMemberWrite(f, handler, "enabled", QJSValue(false));
-        return panelUsageReady(f);
-    });
 }
 QJSValue ApplicationInfo::fitResultsSummaryWidth(const QJSValue& title, const QJSValue& cell) const {
     const auto f = panelUsageEngine(this); const auto revision = assistantContextField(f, "dialog", "resultsRevision"); Q_UNUSED(revision)

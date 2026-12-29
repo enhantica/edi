@@ -7,6 +7,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -195,6 +196,8 @@ SaveSpelling save_spelling(const Project& project);
 SaveSpelling input_spelling(const Project& project);
 /// Whether `spelling` writes `parameter` of `project` exactly.
 bool written_exactly(const SaveSpelling& spelling, const Project& project, const Parameter& parameter);
+/// Every parameter of `project` that `spelling` writes exactly, from one walk: for a caller that asks for many.
+std::unordered_set<const Parameter*> exact_parameters(const SaveSpelling& spelling, const Project& project);
 
 /// A number with `decimals` decimals, as `fixed N` shows one: for a table column that keeps one number of decimals
 /// for every row, chosen from its values.

@@ -357,8 +357,9 @@ void ParameterRegistry::refreshSpelling(const edi::Project& project) {
 }
 
 void ParameterRegistry::setSpelling(const edi::Project& project, const edi::SaveSpelling& spelling) {
+    const auto exact = edi::exact_parameters(spelling, project);  // one walk, not one per field
     for (ParameterItem* item : items_) {
-        item->setSpelling(project.su_rule, edi::written_exactly(spelling, project, *item->parameter()));
+        item->setSpelling(project.su_rule, spelling.all_exact || exact.contains(item->parameter()));
     }
 }
 
