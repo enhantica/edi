@@ -3870,6 +3870,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         if (status == "completed" || status == "handed_back") list_held();
         // Terms the rules hold may cost a little and the result stands, with a note. A larger loss gives the project back.
         // Datasets fitted together are judged by their sum, and one that paid for the others is noted.
+        const auto n_free = static_cast<std::size_t>(accepted->fit_result.n_free_parameters);
         if (any_accepted) {
             const bool each = mode == "independent";
             report.rise = rise_above_start(kBankAllowance, each, true);
@@ -3885,7 +3886,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                 report.trial = last_trial;
                 for (auto& row : report.held)
                     if (const auto start = starts.find(row.path); start != starts.end()) row.value = start->second;
-                tell_of_dearer_start(*accepted_result, static_cast<double>(accepted_result->n_points_fitted) - static_cast<double>(accepted->fit_result.n_free_parameters));
+                tell_of_dearer_start(*accepted_result, static_cast<double>(accepted_result->n_points_fitted) - static_cast<double>(n_free));
                 co_return restore("handed_back", status == "handed_back" ? reason : "objective_rose");
             }
             report.rise = rise_above_start(kSameMinimum, each);
@@ -3903,7 +3904,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         if (accepted_result) {
             const auto& r = *accepted_result;
             report.n_points = r.n_points_fitted;
-            report.n_free = static_cast<std::size_t>(accepted->fit_result.n_free_parameters);
+            report.n_free = n_free;
             report.reduced_chi_square = r.reduced_chi_square;
             report.weighted_sum_of_squares = accepted_wss;
             const double dof = static_cast<double>(report.n_points) - static_cast<double>(report.n_free);
