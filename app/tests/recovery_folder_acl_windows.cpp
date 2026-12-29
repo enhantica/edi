@@ -11,15 +11,16 @@ namespace edi_app {
 
 namespace {
 
-// A process that bash starts on a build machine holds the rights to back up and restore files, and with them it moves
-// a folder into one that denies it. The app of a user has neither.
+// A process that bash starts on a build machine holds the rights to back up and restore files, and
+// with them it moves a folder into one that denies it. The app of a user has neither.
 bool giveUpFileRights() {
     HANDLE opened = nullptr;
-    if (OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_ADJUST_PRIVILEGES, &opened) == 0) {
+    if (OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_ADJUST_PRIVILEGES, &opened) ==
+        0) {
         return false;
     }
     const std::unique_ptr<void, decltype(&CloseHandle)> token(opened, &CloseHandle);
-    for (const wchar_t* right : {SE_RESTORE_NAME, SE_BACKUP_NAME}) {
+    for (const wchar_t* right : {L"SeRestorePrivilege", L"SeBackupPrivilege"}) {
         TOKEN_PRIVILEGES off{};
         off.PrivilegeCount = 1;
         if (LookupPrivilegeValueW(nullptr, right, &off.Privileges[0].Luid) == 0 ||
