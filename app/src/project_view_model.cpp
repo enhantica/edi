@@ -3689,13 +3689,22 @@ bool ProjectViewModel::locateDataFile(ExperimentViewModel* experiment, const QUr
         located->data_path = declared_folder(project_->path, path).toStdString();
         located->data_file = QFileInfo(path).fileName().toStdString();
         // The located file is the one the user confirms: a link that records its file's SHA-256 records this one's.
+        std::string digest;
         if (located->collection_id.empty() && !located->data_digest.empty())
-            located->data_digest = edi::online::file_sha256(path.toStdString());
+            digest = edi::online::file_sha256(path.toStdString());
+        // Another file's points are not the saved ones: its new SHA-256 proves nothing about the file they were named
+        // after.
+        const bool another = !digest.empty() && digest != QString::fromStdString(located->data_digest).toLower().toStdString();
+        if (!digest.empty()) located->data_digest = another ? std::string() : digest;
         std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held;
         held.reserve(next.experiments.size());
         for (std::size_t i = 0; i < next.experiments.size(); ++i) held.push_back(i == at ? located : next.experiments[i]);
         next.experiments.assign(std::move(held));
         next.adopt_experiments();
+        if (another) {
+            edi::check_series_point_name(next);
+            next.experiments[at]->data_digest = digest;
+        }
         edi::clear_fit_result(next);  // a file located anew can hold other data, as a folder can
     } catch (const std::exception& problem) {
         return refuse(tr("%1 could not be read: %2").arg(path, QString::fromUtf8(problem.what())));

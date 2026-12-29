@@ -149,6 +149,14 @@ std::string point_key(const Layout& layout, std::size_t index) {
     return layout.key_prefix + std::to_string(index);
 }
 
+// What a key of another file's series differs in, for its refusal; empty when it names no other file.
+static std::string other_file_named(const Layout& layout, const std::string& key) {
+    const std::size_t cut = key.find_last_of('_');
+    if (cut == std::string::npos || cut == 0 || key.compare(0, cut + 1, layout.key_prefix) == 0) return {};
+    return ": it names a point of the file '" + key.substr(0, cut) + "', and the points here are of '" +
+           layout.key_prefix.substr(0, layout.key_prefix.size() - 1) + "'";
+}
+
 std::size_t point_index(const Layout& layout, const std::string& key) {
     if (layout.key_prefix.empty()) return point_index(key, layout.points());
     const std::string_view number = std::string_view(key).substr(std::min(layout.key_prefix.size(), key.size()));
@@ -159,7 +167,7 @@ std::size_t point_index(const Layout& layout, const std::string& key) {
     if (key.compare(0, layout.key_prefix.size(), layout.key_prefix) != 0 || !digits ||
         (number.size() > 1 && number.front() == '0') || number.size() > 18)
         throw std::invalid_argument("'" + key + "' is not a point of " + layout.signal + " (" + layout.key_prefix +
-                                    "<index>)");
+                                    "<index>)" + other_file_named(layout, key));
     const std::size_t index = std::stoul(std::string(number));
     if (index >= layout.points())
         throw std::invalid_argument("point '" + key + "' is past the last of " + std::to_string(layout.points()) +

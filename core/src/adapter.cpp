@@ -6381,6 +6381,47 @@ struct SeriesFile {
     std::uint64_t serving = 0;  // the project's registration of a series read in blocks, else 0
 };
 
+// Whether the file at `path` has the SHA-256 `digest`. A file unchanged since it was last asked about is not read again.
+bool file_has_digest(const std::string& path, const std::string& digest) {
+    static std::mutex lock;
+    static std::map<std::string, std::pair<std::string, std::string>> known;  // by file: its state and its SHA-256
+    const std::string state = checked_file_state(path);
+    if (state.empty() || digest.empty()) return false;
+    {
+        const std::lock_guard held(lock);
+        const auto found = known.find(path);
+        if (found != known.end() && found->second.first == state) return found->second.second == ascii_lower(digest);
+    }
+    const std::string actual = online::file_sha256(path);
+    if (checked_file_state(path) != state) return false;
+    const std::lock_guard held(lock);
+    known[path] = {state, actual};
+    return actual == ascii_lower(digest);
+}
+
+// The start of a DanMAX point's name, up to its number: `run_` of `run_12`. Empty for a name of another form.
+std::string point_name_start(const std::string& key) {
+    const std::size_t cut = key.find_last_of('_');
+    if (cut == std::string::npos || cut == 0 || cut + 1 == key.size() ||
+        key.find_first_not_of("0123456789", cut + 1) != std::string::npos)
+        return {};
+    return key.substr(0, cut + 1);
+}
+
+// The points of a DanMAX series are named after its file, and a project keeps the names it saved when that same file is
+// reached by another name: another spelling of its accented letters, or the name a copy was given. Only a file proven to
+// be the same one counts, by the file system or by the SHA-256 the project records.
+void keep_saved_point_names(nexus::Layout& layout, const std::string& path, const BraggPdExperiment& series,
+                            const std::string& saved) {
+    const std::string start = point_name_start(saved);
+    if (layout.key_prefix.empty() || start.empty() || start == layout.key_prefix) return;
+    const std::filesystem::path file(path);
+    std::error_code error;
+    const std::string name = start.substr(0, start.size() - 1) + file.extension().string();
+    const bool reached = std::filesystem::equivalent(file.parent_path() / name, file, error) && !error;
+    if (reached || file_has_digest(path, series.data_digest)) layout.key_prefix = start;
+}
+
 // The HDF5 file an HDF5 series reads, found as a linked data file is, and its layout, which must hold the saved
 // member as a series of patterns on the experiment's axis.
 SeriesFile series_file(const Project& project) {
@@ -6413,6 +6454,7 @@ SeriesFile series_file(const Project& project) {
         throw std::invalid_argument(series->data_member + " in " + found.path + " is one pattern, not a series");
     if (const std::string refusal = moving_axis_refusal(*series, found.path); !refusal.empty())
         throw std::invalid_argument(refusal);
+    keep_saved_point_names(found.layout, found.path, *series, project.sequential_fit.template_file);
     found.known = known_calibration(nexus::metadata(found.path, found.layout), experiment_calibration(*series));
     nexus::Rows none;
     to_experiment_axis(found.layout, found.known, series->effective_beam_mode(), none);
@@ -6603,6 +6645,13 @@ std::shared_ptr<const crysta::ScanPoints> hdf5_series_points(const Project& proj
         return crysta::ScanPointRows{std::move(rows.x), std::move(rows.y), std::move(rows.sigma)};
     };
     return points;
+}
+
+void check_series_point_name(const Project& project) {
+    const std::string& point = project.sequential_fit.template_file;
+    if (point.empty() || hdf5_series_experiment(project) == nullptr) return;
+    const nexus::Layout layout = series_file(project).layout;
+    if (!layout.key_prefix.empty()) (void)nexus::point_index(layout, point);
 }
 
 void prepare_hdf5_series(Project& project) {
@@ -6944,7 +6993,10 @@ PdDataBase read_scan_dataset(const std::string& directory, const std::string& fi
             return crysta::read_sequential_scan_data(member, &axis_text);
         }
         // A point of an HDF5 series: `directory` is its file and `file` the point's key, read as the fit reads it.
-        const nexus::Layout layout = nexus::layout(directory);
+        nexus::Layout layout = nexus::layout(directory);
+        // The key comes from the series' own listing, which can name the points as the project saved them.
+        if (const std::string start = point_name_start(file); !layout.key_prefix.empty() && !start.empty())
+            layout.key_prefix = start;
         nexus::Rows rows = nexus::read_rows(directory, layout, nexus::point_index(layout, file));
         to_experiment_axis(layout, known_calibration(nexus::metadata(directory, layout), known), mode, rows);
         return crysta::read_scan_point_data({std::move(rows.x), std::move(rows.y), std::move(rows.sigma)}, file);
@@ -10089,12 +10141,16 @@ void set_scan_template_file(Project& project, const std::string& file) {
     }
     // The data are read where the driver reads them (the scan data root of a project whose outputs go
     // elsewhere), and the template then holds measured data: no longer a range or a grid.
-    const std::string directory =
-        hdf5_series_experiment(project) != nullptr
-            ? series_file(project).path
-            : crysta::resolve_sequential_scan_dir(
-                  project.scan_data_root.empty() ? project.path : project.scan_data_root,
-                  scan_runtime_config(project).data_dir);
+    std::string directory;
+    if (hdf5_series_experiment(project) != nullptr) {
+        const SeriesFile series = series_file(project);
+        (void)nexus::point_index(series.layout, file);  // refused here when it is not a point of this file
+        directory = series.path;
+    } else {
+        directory = crysta::resolve_sequential_scan_dir(
+            project.scan_data_root.empty() ? project.path : project.scan_data_root,
+            scan_runtime_config(project).data_dir);
+    }
     const nexus::ServingScope pin(project.linked_series_file, project.linked_series_serving);  // its own series registration
     PdDataBase data = read_scan_dataset(directory, file, project.experiment().effective_beam_mode(),
                                         experiment_calibration(project.experiment()));

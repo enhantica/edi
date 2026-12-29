@@ -4893,6 +4893,184 @@ private slots:
         }
     }
 
+    // A DanMAX file, whose points are named after it, as a scan of the project in `folder`, linked or copied in. Its
+    // second point is the start dataset and both are fitted. Empty, or what went wrong.
+    static QString danmaxProject(const QString& folder, const QString& file, bool copy) {
+        {
+            Session session(nullptr);
+            ProjectViewModel* project = savedExample(session, folder);
+            if (project == nullptr) return QStringLiteral("example: ") + session.lastError();
+            const auto ready = [project] {
+                return QTest::qWaitFor([project] { return project->readyForEdit() && !project->editUndecided(); }, 60000);
+            };
+            const int load = project->loadDatasets(project->experimentModels().constFirst(), {QUrl::fromLocalFile(file)}, true, copy);
+            if (!wait_for_load_answered(*project, load) || !ready()) return QStringLiteral("load: ") + project->lastError();
+            if (!project->useAsTemplate(1) || !ready()) return QStringLiteral("template: ") + project->lastError();
+            session.setNextSaveData(QStringLiteral("linked"));
+            if (!session.save()) return QStringLiteral("save: ") + session.lastError();
+        }
+        try {
+            edi::Project fitted = edi::load_project(folder.toStdString());
+            for (const auto& slot : edi::named_slots(fitted))
+                if (slot.parameter->free) edi::set_free(*slot.parameter, false);
+            edi::set_free(fitted.experiment().linked_structure().scale, true);
+            fitted.minimizer_max_iterations = 1;
+            edi::set_fitting_mode(fitted, "sequential");
+            fitted.fit_sequential();
+            edi::save_project(fitted, folder.toStdString());
+        } catch (const std::exception& error) {
+            return QStringLiteral("fit: ") + QString::fromUtf8(error.what());
+        }
+        return {};
+    }
+
+    // The start dataset, the points and those with a fitted row, as the project at `place` opens; or what it refuses.
+    static QString openedPoints(const QString& place) {
+        Session session(nullptr);
+        if (!session.openProject(QUrl::fromLocalFile(place))) return session.lastError();
+        try {
+            const edi::Project& project = session.project()->project();
+            edi::Project read(project);  // the start dataset's data, read as an edit of it reads them
+            edi::set_scan_template_file(read, project.sequential_fit.template_file);
+            const edi::ScanDatasets datasets = edi::scan_datasets(project);
+            const edi::ScanResultIndex index = edi::index_scan_results(project, datasets);
+            if (!index.error.empty()) return QString::fromStdString(index.error);
+            QStringList points{QString::fromStdString(edi::effective_scan_template_file(project, datasets))};
+            for (std::size_t i = 0; i < datasets.files.size(); ++i)
+                points << QString::fromStdString(datasets.files[i]) +
+                              (index.rows[i].offset >= 0 ? QStringLiteral(" fitted") : QStringLiteral(" not fitted"));
+            return points.join(QStringLiteral(", "));
+        } catch (const std::exception& error) {
+            return QString::fromUtf8(error.what());
+        }
+    }
+
+    // The points of a DanMAX series keep the names the project saved, whichever spelling of an accented file name a save
+    // or an archive writes: a disk can hold another one than the dialog gave, as macOS does.
+    void aDanmaxSeriesKeepsItsPoints_data() {
+        QTest::addColumn<bool>("copy");
+        QTest::addColumn<bool>("composed");
+        QTest::addColumn<QString>("format");
+        for (const bool copy : {false, true})
+            for (const bool composed : {true, false})
+                for (const char* format : {"zip", "h5"})
+                    QTest::addRow("%s, %s, %s", copy ? "copied" : "linked", composed ? "one letter" : "letter and accent", format)
+                        << copy << composed << QString::fromLatin1(format);
+    }
+    void aDanmaxSeriesKeepsItsPoints() {
+        QFETCH(bool, copy);
+        QFETCH(bool, composed);
+        QFETCH(QString, format);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString dialog = QStringLiteral("s\u00e9rie 1");
+        const QString held = composed ? dialog : dialog.normalized(QString::NormalizationForm_D);
+        // Written by its own bytes: Qt would write its own spelling. The dialog's name then finds it on macOS alone.
+        std::filesystem::copy_file(EDI_SOURCE_DIR "/tests/fixtures/online_links/danmax-dataxrd1d.h5",
+                                   root.filePath(held + QStringLiteral(".h5")).toStdString());
+#if defined(__APPLE__)
+        const QString name = dialog;
+#else
+        const QString name = held;
+#endif
+        const QString project = root.filePath(QStringLiteral("project"));
+        QCOMPARE(danmaxProject(project, root.filePath(name + QStringLiteral(".h5")), copy), QString());
+        const QString points = openedPoints(project);
+        QCOMPARE(points, QStringLiteral("%1_1, %1_0 fitted, %1_1 fitted").arg(name));
+        const QString archive = root.filePath(QStringLiteral("whole.") + format), folder = root.filePath(QStringLiteral("again"));
+        {
+            Session session(nullptr);
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(project)), qPrintable(session.lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+            session.setNextSaveData(copy ? QStringLiteral("copy") : QStringLiteral("linked"));
+            QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(archive), true, true), qPrintable(session.lastError()));
+        }
+        QCOMPARE(openedPoints(archive), points);
+        {
+            Session session(nullptr);
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(archive)), qPrintable(session.lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+            session.setNextSaveData(QStringLiteral("copy"));
+            QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(folder), false, true), qPrintable(session.lastError()));
+        }
+        QCOMPARE(openedPoints(folder), points);
+    }
+
+    // A copy given another name, as earlier versions gave one, is the recorded file: its points keep their saved names.
+    // Another file is not read for them, whatever number the name ends with, and Locate does not take one either.
+    void aRenamedDanmaxCopyKeepsItsPoints() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString fixtures = QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/");
+        const QString source = root.filePath(QStringLiteral("run.h5")), project = root.filePath(QStringLiteral("project"));
+        QVERIFY(QFile::copy(fixtures + QStringLiteral("danmax-dataxrd1d.h5"), source));
+        QCOMPARE(danmaxProject(project, source, false), QString());
+        const QString points = QStringLiteral("run_1, run_0 fitted, run_1 fitted");
+        const QString copied = root.filePath(QStringLiteral("copied"));
+        {
+            Session session(nullptr);
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(project)), qPrintable(session.lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+            session.setNextSaveData(QStringLiteral("copy"));
+            QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(copied), false, true), qPrintable(session.lastError()));
+        }
+        QCOMPARE(openedPoints(copied), points);
+        const auto replaced = [](const QString& path, const QByteArray& from, const QByteArray& to) {
+            QFile file(path);
+            if (!file.open(QIODevice::ReadOnly)) return false;
+            QByteArray text = file.readAll();
+            file.close();
+            if (text.count(from) != 1) return false;
+            return write(path, text.replace(from, to));
+        };
+        QDirIterator series(copied + QStringLiteral("/scans"), {QStringLiteral("run.h5")}, QDir::Files, QDirIterator::Subdirectories);
+        QVERIFY(series.hasNext());
+        const QString renamed = QFileInfo(series.next()).dir().filePath(QStringLiteral("spodi.h5"));
+        QVERIFY(QFile::rename(series.filePath(), renamed));
+        QDirIterator record(copied + QStringLiteral("/experiments"), {QStringLiteral("*.edi")}, QDir::Files);
+        QVERIFY(record.hasNext());
+        QVERIFY(replaced(record.next(), "/run.h5", "/spodi.h5"));
+        QCOMPARE(openedPoints(copied), points);
+
+        // A number the file does not hold, and a file that is not the recorded one.
+        const QString analysis = copied + QStringLiteral("/analysis/analysis.edi");
+        QVERIFY(replaced(analysis, "_sequential_fit.template_file run_1", "_sequential_fit.template_file run_2"));
+        QVERIFY2(openedPoints(copied).contains(QStringLiteral("past the last of 2 points")),
+                 qPrintable(openedPoints(copied)));
+        QVERIFY(replaced(analysis, "_sequential_fit.template_file run_2", "_sequential_fit.template_file run_1"));
+        QVERIFY(QFile::remove(renamed));
+        QVERIFY(QFile::copy(source, renamed));
+        {
+            QFile other(renamed);
+            QVERIFY(other.open(QIODevice::ReadWrite) && other.seek(other.size()) && other.write("0", 1) == 1);
+        }
+        const QString refusal = openedPoints(copied);
+        QVERIFY2(refusal.contains(QStringLiteral("'run_1' is not a point of")) && refusal.contains(QStringLiteral("(spodi_<index>)")) &&
+                     refusal.contains(QStringLiteral("of the file 'run'")),
+                 qPrintable(refusal));
+
+        // An archive's link whose file went away: the same file under another name is taken, another one is not.
+        const QString archive = root.filePath(QStringLiteral("linked.zip"));
+        {
+            Session session(nullptr);
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(project)), qPrintable(session.lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+            session.setNextSaveData(QStringLiteral("linked"));
+            QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(archive), true, true), qPrintable(session.lastError()));
+        }
+        const QString moved = root.filePath(QStringLiteral("moved.h5"));
+        QVERIFY(QFile::rename(source, moved));
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(archive)), qPrintable(session.lastError()));
+        ProjectViewModel* open = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!open->missingDataFile().isEmpty(), 15000);
+        QVERIFY(!open->locateDataFile(open->experimentModels().constFirst(), QUrl::fromLocalFile(renamed)));
+        QVERIFY2(open->lastError().contains(QStringLiteral("of the file 'run'")), qPrintable(open->lastError()));
+        QVERIFY2(open->locateDataFile(open->experimentModels().constFirst(), QUrl::fromLocalFile(moved)), qPrintable(open->lastError()));
+        QCOMPARE(open->project().sequential_fit.template_file, std::string("run_1"));
+        QCOMPARE(edi::scan_datasets(open->project()).files, (std::vector<std::string>{"run_0", "run_1"}));
+    }
+
     static QString copiedScan(const QTemporaryDir& root) {
         const std::filesystem::path copy = std::filesystem::path(root.path().toStdString()) / "scan";
         std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f", copy,
