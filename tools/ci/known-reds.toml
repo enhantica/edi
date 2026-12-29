@@ -21927,33 +21927,6 @@ error = "AssertionError tests/system/py/test_tutorial_notebook_pipeline.py:101"
 issue = "500"
 
 [[test]]
-nodeid = "tests/system/py/test_catalogue_check_escapes.py::test_owner_selection_rejects_coordinated_consumer_changes[deletion]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test looks for a line the tutorial files no longer have."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_catalogue_check_escapes.py:242"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_catalogue_check_escapes.py::test_owner_selection_rejects_coordinated_consumer_changes[substitution]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test looks for a line the tutorial files no longer have."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_catalogue_check_escapes.py:242"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_catalogue_check_escapes.py::test_owner_selection_rejects_coordinated_consumer_changes[permutation]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test looks for a line the tutorial files no longer have."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_catalogue_check_escapes.py:242"
-issue = "529"
-
-[[test]]
 nodeid = "tests/system/py/test_catalogue_check_escapes.py::test_check_requires_an_executable_load_in_both_tutorial_forms[string]"
 platforms = ["Linux"]
 owner = "slot B"

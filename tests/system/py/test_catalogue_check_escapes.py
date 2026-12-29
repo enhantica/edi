@@ -3,15 +3,21 @@
 import errno
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+from textwrap import indent
 
 import pytest
 import yaml
 
-from tests.fixtures.example_catalogue.current_selection import current_app_ids
+from tests.fixtures.example_catalogue.current_selection import (
+    current_app_ids,
+    public_case_ids,
+    tutorial_case_ids,
+)
 from tests.integration.py.test_example_catalogue import SELECTED, page_cases, selected
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -163,73 +169,100 @@ def read_selection(root):
     }
 
 
+def changed_selection(ids, change, replacement, companion):
+    revised = ids.copy()
+    position = revised.index(SPECIMEN)
+    if change == 'deletion':
+        revised.pop(position)
+    elif change == 'substitution':
+        revised[position] = replacement
+    else:
+        other = revised.index(companion)
+        revised[position], revised[other] = revised[other], revised[position]
+    return revised
+
+
+def change_tutorial_artifacts(root, change, replacement):
+    tutorials = root / 'docs/user/tutorials'
+    source_page = root / f'docs/user/cli/{SPECIMEN}/index.md'
+    if change == 'substitution':
+        for suffix in ['.py', '.ipynb']:
+            source = tutorials / f'{SPECIMEN}{suffix}'
+            target = tutorials / f'{replacement}{suffix}'
+            replace(target, source.read_text().replace(SPECIMEN, replacement))
+        target = root / f'docs/user/cli/{replacement}/index.md'
+        replace(target, source_page.read_text().replace(SPECIMEN, replacement))
+        project = target.parent / 'project/project.edi'
+        description = '_metadata.description "Cobaltite perovskite, HRPT with linked data"'
+        updated, count = re.subn(
+            r'(?m)^_metadata\.description .+$', description, project.read_text()
+        )
+        assert count == 1, 'The substitute has one description for the app metadata generator'
+        replace(project, updated)
+    source_page.rename(source_page.with_name('README.md'))
+    for suffix in ['.py', '.ipynb']:
+        (tutorials / f'{SPECIMEN}{suffix}').unlink()
+    exclusions = tutorials / 'execution-exclusions.yml'
+    excluded = yaml.safe_load(exclusions.read_text())
+    for entry in list(excluded['excluded']):
+        if entry['notebook'] != f'{SPECIMEN}.ipynb':
+            continue
+        if change == 'substitution':
+            entry['notebook'] = f'{replacement}.ipynb'
+        else:
+            excluded['excluded'].remove(entry)
+    replace(exclusions, yaml.safe_dump(excluded, sort_keys=False))
+
+
 @pytest.mark.parametrize('change', ['deletion', 'substitution', 'permutation'])
-def test_owner_selection_rejects_coordinated_consumer_changes(tmp_path, change):  # noqa: PLR0914 - coupled control
+def test_owner_selection_rejects_coordinated_consumer_changes(tmp_path, change):
     root = clone(tmp_path)
     assert check(root).returncode == 0, 'Coordinated controls require an intact catalogue'
-    original = SPECIMEN
-    replacement = 'pd-neut-cwl_lab6-11b-echidna_basic'
+    authority = {
+        'registry': public_case_ids(),
+        'metadata': current_app_ids(),
+        'cli': current_app_ids(),
+        'tutorials': tutorial_case_ids(),
+    }
+    assert read_selection(root) == authority, 'The fixture starts with every declared view intact'
+    replacement = 'pd-neut-cwl_lbco-hrpt_web'
+    companion = 'pd-neut-cwl_hs-hrpt'
+    expected = {
+        surface: changed_selection(ids, change, replacement, companion)
+        for surface, ids in authority.items()
+    }
     registry = root / 'docs/user/cli/projects.yml'
     record = yaml.safe_load(registry.read_text())
-    expected = list(SELECTED)
+    rows = record['projects']
+    positions = {row['id']: index for index, row in enumerate(rows)}
+    original_position = positions[SPECIMEN]
     if change == 'deletion':
-        expected.remove(original)
+        rows[original_position].pop('user-facing')
     elif change == 'substitution':
-        expected[1] = replacement
+        other = positions[replacement]
+        rows[original_position].pop('user-facing')
+        rows[other]['user-facing'] = True
+        rows[original_position], rows[other] = rows[other], rows[original_position]
     else:
-        expected[1], expected[2] = expected[2], expected[1]
-    by_id = {row['id']: row for row in record['projects']}
-    for row in record['projects']:
-        row.pop('user-facing', None)
-    fixtures = [row for row in record['projects'] if row['id'] not in expected]
-    record['projects'] = fixtures + [{**by_id[case], 'user-facing': True} for case in expected]
-    text = 'schema: 1\nprojects:\n'
-    for row in record['projects']:
-        text += f'  - id: {row["id"]}\n'
-        text += ''.join(
-            f'    {key}: {str(value).lower()}\n' for key, value in row.items() if key != 'id'
-        )
-    replace(registry, text)
-    metadata = root / 'app/examples/metadata.json'
-    data = json.loads(metadata.read_text())
-    data['examples'] = {
-        case: data['examples'].get(case, data['examples'][original]) for case in expected
-    }
-    write_json(metadata, data)
-    for page in ['docs/user/cli/index.md', 'docs/user/tutorials/index.md']:
-        path = root / page
+        other = positions[companion]
+        rows[original_position], rows[other] = rows[other], rows[original_position]
+    declarations = yaml.safe_dump(rows, sort_keys=False, allow_unicode=True)
+    replace(registry, f'schema: {record["schema"]}\nprojects:\n' + indent(declarations, '  '))
+
+    for surface, page in [
+        ('cli', 'docs/user/cli/index.md'),
+        ('tutorials', 'docs/user/tutorials/index.md'),
+    ]:
         replace(
-            path,
+            root / page,
             '# Examples\n\n'
-            + '\n'.join(f'- [{case}]({case}/index.md)' for case in expected)
+            + '\n'.join(f'- [{case}]({case}/index.md)' for case in expected[surface])
             + '\n',
         )
-    tutorials = root / 'docs/user/tutorials'
     if change != 'permutation':
-        source_page = root / f'docs/user/cli/{original}/index.md'
-        if change == 'substitution':
-            for suffix in ['.py', '.ipynb']:
-                source = tutorials / f'{original}{suffix}'
-                target = tutorials / f'{replacement}{suffix}'
-                replace(target, source.read_text().replace(original, replacement))
-            target = root / f'docs/user/cli/{replacement}/index.md'
-            replace(target, source_page.read_text().replace(original, replacement))
-        source_page.rename(source_page.with_name('README.md'))
-        for suffix in ['.py', '.ipynb']:
-            (tutorials / f'{original}{suffix}').unlink()
-    exclusions = tutorials / 'execution-exclusions.yml'
-    excluded = {
-        'excluded': [
-            {
-                'notebook': f'{case}.ipynb',
-                'unblocked_by': 'sequential-scan-tutorial'
-                if case.endswith('_scan')
-                else 'tutorial-runner',
-            }
-            for case in expected
-        ]
-    }
-    replace(exclusions, yaml.safe_dump(excluded, sort_keys=False))
+        change_tutorial_artifacts(root, change, replacement)
+    metadata = root / 'app/examples/metadata.json'
+    replace(metadata, metadata.read_text())
     generated = subprocess.run(
         [sys.executable, str(root / 'tools/dev/example_metadata.py')],
         cwd=root,
@@ -238,12 +271,14 @@ def test_owner_selection_rejects_coordinated_consumer_changes(tmp_path, change):
         check=False,
         timeout=20,
     )
-    assert generated.returncode == 0, 'The mutation must regenerate the real app metadata'
+    assert generated.returncode == 0, (
+        'The mutation must regenerate the real app metadata: ' + generated.stderr
+    )
     views = read_selection(root)
-    assert all(view == expected for view in views.values()), (
+    assert views == expected, (
         'The coordinated control must reach every independent selection reader'
     )
-    assert all(view != SELECTED for view in views.values()), (
+    assert all(views[surface] != ids for surface, ids in authority.items()), (
         'Agreement between consumers must not hide deletion, substitution or reordering'
     )
 
