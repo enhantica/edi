@@ -976,6 +976,7 @@ EaComponents.ApplicationWindow {
     property bool quitting: false
     onClosing: close => {
         window.finishTyping();
+        window.storeGeometry();
         ApplicationInfo.projectWindowClosing(close);
     }
     Connections {
@@ -1726,9 +1727,10 @@ EaComponents.ApplicationWindow {
         }
     }
 
-    // ADR-0031: the window's size and position, in logical pixels, in the store's Window group. Restored at start, after
-    // the base's own; a position on no screen now comes back onto the primary screen's available area. The browser's
-    // page fills its window and keeps none.
+    // ADR-0031: the window's size, position and state, in logical pixels, in the store's Window group. The base keeps a size
+    // of its own, the maximized one too; the window is shown only once this one has replaced it. A position on no screen
+    // now comes back onto the primary screen's available area. The browser's page fills its window and keeps none.
+    visible: false
     Settings {
         id: windowSettings
         location: EaGlobals.Vars.settingsFile
@@ -1737,6 +1739,13 @@ EaComponents.ApplicationWindow {
         property int y: 0
         property int width: 0
         property int height: 0
+        property string state: ""
+    }
+    // While the system maximizes the window, its sizes come before its state: stored once they stand still.
+    Timer {
+        id: geometrySettled
+        interval: 400
+        onTriggered: window.storeGeometry()
     }
     // Stored only once restored, so the window's first size at start never replaces the kept one.
     property bool geometryRestored: false
@@ -1746,10 +1755,11 @@ EaComponents.ApplicationWindow {
     function restoreGeometry() {
         ApplicationInfo.restoreWindowGeometry(window, windowSettings);
     }
-    onXChanged: storeGeometry()
-    onYChanged: storeGeometry()
-    onWidthChanged: storeGeometry()
-    onHeightChanged: storeGeometry()
+    onXChanged: geometrySettled.restart()
+    onYChanged: geometrySettled.restart()
+    onWidthChanged: geometrySettled.restart()
+    onHeightChanged: geometrySettled.restart()
+    onVisibilityChanged: geometrySettled.restart()
 
     // The window takes its kept geometry as it is created, after the base's own settings have loaded; edi's
     // preferences go to the base once everything, the base's hidden dialog and its settings included, is complete
