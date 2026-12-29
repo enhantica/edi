@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #if defined(__unix__) || defined(__APPLE__)
+#include <sys/resource.h>
 #include <sys/stat.h>
+#include <csignal>
 #endif
 #include <algorithm>
 #include <atomic>
@@ -69,6 +71,7 @@
 #include "edi/duration_text.hpp"
 #include "edi/history.hpp"
 #include "edi/io.hpp"
+#include "edi/nexus.hpp"
 #include "edi/edit.hpp"
 #include "edi/fit_job.hpp"
 #include "edi/parameter_walk.hpp"
@@ -755,6 +758,39 @@ private slots:
     }
 
 #if defined(Q_OS_UNIX)
+    // An .h5 file that cannot be written, as on a full disk, is refused, and the app still ends without a crash.
+    void aFailedH5WriteDoesNotCrashTheEnd() {
+        const QByteArray folder = qgetenv("EDI_TEST_FAILED_H5");
+        if (!folder.isEmpty()) {  // the process below: its write fails, then it ends as the app does
+            const std::string place = folder.toStdString();
+            std::signal(SIGXFSZ, SIG_IGN);
+            rlimit usual{};
+            QCOMPARE(getrlimit(RLIMIT_FSIZE, &usual), 0);
+            rlimit small = usual;
+            small.rlim_cur = 2000;
+            QCOMPARE(setrlimit(RLIMIT_FSIZE, &small), 0);
+            QVERIFY_THROWS_EXCEPTION(std::invalid_argument,
+                                     edi::nexus::write_project_h5(place + "/p", {"project.edi"}, place + "/a.h5"));
+            QCOMPARE(setrlimit(RLIMIT_FSIZE, &usual), 0);
+            return;
+        }
+        QTemporaryDir root;
+        QVERIFY(QDir(root.path()).mkdir(QStringLiteral("p")));
+        QFile file(root.filePath(QStringLiteral("p/project.edi")));
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write(QByteArray(20000, '#')) == 20000);
+        file.close();
+        QProcess app;
+        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+        environment.insert(QStringLiteral("EDI_TEST_FAILED_H5"), root.path());
+        app.setProcessEnvironment(environment);
+        app.setProcessChannelMode(QProcess::MergedChannels);
+        app.start(QCoreApplication::applicationFilePath(), {QStringLiteral("aFailedH5WriteDoesNotCrashTheEnd")});
+        QVERIFY(app.waitForFinished(60000));
+        const QByteArray said = app.readAll();
+        QVERIFY2(said.contains("Totals"), said.constData());
+        QVERIFY2(app.exitStatus() == QProcess::NormalExit && app.exitCode() == 0, said.constData());
+    }
+
     // A project saved under a new name takes the permissions of the project it was copied from (ADR-0137).
     void aCopyTakesTheAccessOfItsProject_data() {
         QTest::addColumn<QString>("from");
