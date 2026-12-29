@@ -607,6 +607,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool series() const;
     int currentBank() const;
     void setCurrentBank(int bank);
+    // Chooses the structure or the experiment (a series' bank, at the point shown) whose text this is.
+    void showBlockOf(const BlockText* text);
     QStringList bankLabels() const;
     Q_INVOKABLE int bankBlock(int bank) const;
     QString seriesName() const;
