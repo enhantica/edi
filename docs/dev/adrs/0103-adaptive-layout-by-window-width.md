@@ -114,7 +114,7 @@ built from it was accepted on 2026-11-21.
      In a table that narrows and then scrolls sideways (Atom sites, Atomic displacement) that limit comes from its own
      numbers: the widest of their shortest whole forms (`DataTable.columnNumbers`) or of the titles, one for a kind, whose
      columns stay equal. Kinds with room to spare give it first, and the table scrolls only when the limits together pass
-     the panel. The limits are held: another model sets them afresh, and after that a kind only gains, when a number no
+     the panel. The limits are held: another model or structure sets them afresh, and after that a kind only gains, when a number no
      longer fits it, and only at rest, a second after the last change with no field in use, no slider held, no calculation
      and no fit running. Of more than 200 rows the first and last 100 and those in view are read, the latter again a
      second after others are in view (a scroll, a taller window): a row further down asks for its room when it is seen. The numbers of a read-only table are
@@ -135,7 +135,7 @@ built from it was accepted on 2026-11-21.
      before all its rows were measured (after 400 ms) widens a text column once when a later row needs more, as a text
      is cut only where the row has no room left (the owner, 2026-12-27).
      Numeric cells measure the complete decimal or scientific form, including the leading sign and the exponent.
-     At a narrow reserved width they reduce the font if the compact form still needs more room.
+     Their font never gets smaller: short of room they show fewer digits (T8).
    - **T7** A sidebar table takes the room that keeps the whole sidebar in view (the owner, 2026-11-24): the sidebar's
      height less everything else in it (group titles, the rest of its group, the open groups after it), each group
      counted at the height it rests at, so a group still opening already counts as open. A table whose rows fit shows

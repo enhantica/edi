@@ -839,6 +839,80 @@ private slots:
                 }
             }
     }
+    // The room a table keeps for a number, found from a text already rounded, holds the number itself: 0.0949999 reads 0.095
+    // and is shortened to 0.09.
+    void theRoomOfARoundedTextHoldsItsNumber_data() {
+        QTest::addColumn<double>("value");
+        QTest::addColumn<QString>("text");
+        QTest::newRow("0.095") << 0.0949999 << "0.095";
+        QTest::newRow("0.095, negative") << -0.0949999 << "-0.095";
+        QTest::newRow("0.95") << 0.9499996 << "0.95";
+        QTest::newRow("0.0095") << 0.00949999 << "0.0095";
+        QTest::newRow("0.095, with its s.u.") << 0.0949999 << "0.095(2)";
+        QTest::newRow("0.095, exact") << 0.095 << "0.095";
+        QTest::newRow("0.35") << 0.3499999 << "0.35";
+    }
+    void theRoomOfARoundedTextHoldsItsNumber() {
+        QFETCH(const double, value);
+        QFETCH(const QString, text);
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nimport edi.app\nItem { FontMetrics { id: metrics; font.pixelSize: 13 }\n"
+                          "function over(value, text) { const room = NumberText.shortestWidth(text, metrics);\n"
+                          "return metrics.advanceWidth(NumberText.rowValue(value, text, room, metrics)) - room; } }", QUrl());
+        QScopedPointer<QObject> owner(component.create());
+        QVERIFY2(owner, qPrintable(component.errorString()));
+        QVariant over;
+        QVERIFY(QMetaObject::invokeMethod(owner.data(), "over", Q_RETURN_ARG(QVariant, over), Q_ARG(QVariant, value), Q_ARG(QVariant, text)));
+        QVERIFY2(over.toReal() <= 0.02, qPrintable(over.toString()));
+    }
+    // The room a table keeps is its own structure's: another structure's numbers set it afresh, in a table with a model for
+    // each structure and in one that keeps its model.
+    void anotherStructureSetsTheRoomAfresh() {
+        QTemporaryDir root;
+        const QString folder = root.filePath(QStringLiteral("project"));
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project", folder.toStdString(),
+                              std::filesystem::copy_options::recursive);
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(folder)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nimport QtQuick.Controls\nimport edi.app\n"
+                          "ApplicationWindow { width: 700; height: 600; visible: true\n"
+                          "AtomSitesGroup { width: 460; structure: Session.project.currentStructure }\n"
+                          "DataTable { objectName: \"kept\"; y: 400; width: 300; model: 1; narrowsFirst: true; columns: [40, 100]\n"
+                          "columnNumbers: ({ 1: row => Session.project.currentStructureIndex === 0 ? \"-1.23456\" : \"1\" })\n"
+                          "delegate: TableRow { Item { height: 20 } Item { height: 20 } } } }", QUrl());
+        QScopedPointer<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(holder.data());
+        QVERIFY(window && session->project()->property("currentStructureIndex").toInt() == 0);
+        QQuickItem* cell = nullptr;
+        QTRY_VERIFY((cell = item_named(window, QStringLiteral("atomSite.fractX.0"))) != nullptr);
+        cell->property("item").value<ParameterItem*>()->setValue(-9e-109);
+        for (const char* name : {"kept", "atomSites.list"}) {
+            session->project()->setProperty("currentStructureIndex", 0);
+            auto* table = item_named(window, QLatin1String(name));
+            QVERIFY(table);
+            const auto needs = [&] { return QJsonDocument::fromVariant(table->property("numberNeeds").value<QJSValue>().isUndefined() ? table->property("numberNeeds") : table->property("numberNeeds").value<QJSValue>().toVariant()).toJson(); };
+            QTest::qWait(1500);
+            const QByteArray first = needs();
+            session->project()->setProperty("currentStructureIndex", 1);
+            QTest::qWait(1500);
+            const QByteArray second = needs();
+            QVERIFY2(first != second && second.size() > 4, second);
+            session->project()->setProperty("currentStructureIndex", 0);
+            QTest::qWait(1500);
+            QCOMPARE(needs(), first);
+            session->project()->setProperty("currentStructureIndex", 1);
+            QTest::qWait(1500);
+            QCOMPARE(needs(), second);
+        }
+    }
     void numbersEndBeforeTheirMarks_data() {
         QTest::addColumn<QString>("tied");
         QTest::addColumn<bool>("free");

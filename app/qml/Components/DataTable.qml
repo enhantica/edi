@@ -181,7 +181,8 @@ EaComponents.ListView {
     readonly property int numbersAtOnce: 200
     property bool numbersFresh: true
     property bool numbersStale: true
-    onSourceModelChanged: {
+    onSourceModelChanged: startNumbers()
+    function startNumbers(): void {
         numbersFresh = true;
         numbersChanged();
         Qt.callLater(readNumbers);
@@ -243,6 +244,10 @@ EaComponents.ListView {
     }
     Connections {
         target: table.narrowsFirst ? Session.project : null
+        // A table may keep its model for another structure, whose numbers are others.
+        function onCurrentStructureChanged() {
+            table.startNumbers();
+        }
         function onProjectEdited() {
             table.numbersChanged();
         }
