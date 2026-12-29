@@ -4232,7 +4232,7 @@ private slots:
                 if (one == nullptr) return QStringList{"no cell"};
                 const QFontMetricsF metrics(one->property("font").value<QFont>());
                 const double room = one->width() - one->property("leftPadding").toDouble() - one->property("rightPadding").toDouble();
-                const auto fits = std::ranges::find_if(written, [&](const QString& text) { return metrics.horizontalAdvance(text) <= room + 0.01; });
+                const auto fits = std::ranges::find_if(written, [&](const QString& form) { return metrics.horizontalAdvance(form) <= room + 0.01; });
                 const QString due = fits != written.end() ? *fits : written.last();
                 const bool shorter = due != written.first();
                 if (one->property("text").toString() != due || one->property("font").value<QFont>().pixelSize() != size ||
