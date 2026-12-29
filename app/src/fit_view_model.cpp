@@ -1771,6 +1771,9 @@ void FitViewModel::showRunStarted(bool scan, bool adopting) {
         if (owner_.retired_) return;
     }
     qCInfo(lcApp, "%s", adopting ? "standard fit: taking its result" : "fit started");
+    // The next step of an Auto fit starts with the rows already cleared, and keeps what was shown before the first.
+    if (results_->count() > 0)
+        before_run_ = {iterations_, goodness_of_fit_, status_, outcome_, elapsed_, scanSummary()};
     if (scan_last_ != scan) {
         scan_last_ = scan;
         emit scanSummaryChanged();
@@ -2140,6 +2143,27 @@ void FitViewModel::showRestoredRecord() {
     setProgress(QString(), QString(), QString());
     setElapsed(QString());
     results_->setRecord(project_);
+}
+
+void FitViewModel::showBeforeRun() {
+    if (before_run_ && before_run_->scan && scan_.processed() > 0) {
+        showScan(ScanSummary(scan_), true);
+        return;
+    }
+    if (!before_run_ || !edi::recorded_fit(project_).held()) {
+        showRestoredRecord();
+        return;
+    }
+    const ShownResult shown = *before_run_;
+    setProgress(shown.iterations, shown.goodness, shown.status, shown.outcome);
+    if (owner_.retired_) return;
+    setElapsed(shown.elapsed);
+    if (owner_.retired_) return;
+    // These two are said by the run alone, not by the record.
+    if (shown.outcome == QStringLiteral("handedBack") || shown.outcome == QStringLiteral("notPhysical"))
+        results_->setRecord(project_, shown.outcome, shown.status);
+    else
+        results_->setRecord(project_);
 }
 
 void FitViewModel::followLinks(const std::function<void(std::shared_ptr<const edi::Project>&)>& follow) {
@@ -3116,10 +3140,14 @@ void FitViewModel::presentUnadopted(const edi::FitReport& report, bool automatic
     if (owner_.retired_) return;
     if (report.shown_start_restored) showSequenceStart();
     if (owner_.retired_) return;
-    if (unapplied) setProgress(QString(), QString(), tr("Fit not applied"), QStringLiteral("notApplied"));
-    else setProgress(QString(), QString(), status_text(report.status), outcome_key(report.status));
-    if (owner_.retired_) return;
-    setElapsed(duration(waited));
+    if (!unapplied && report.status == edi::FitStatus::CANCELLED) {
+        showBeforeRun();
+    } else {
+        if (unapplied) setProgress(QString(), QString(), tr("Fit not applied"), QStringLiteral("notApplied"));
+        else setProgress(QString(), QString(), status_text(report.status), outcome_key(report.status));
+        if (owner_.retired_) return;
+        setElapsed(duration(waited));
+    }
     if (owner_.retired_) return;
     sync();
     if (owner_.retired_) return;
@@ -3197,6 +3225,11 @@ void FitViewModel::presentAdopted(const edi::FitReport& report, bool automatic_r
     if (!report.result && report.status == edi::FitStatus::DONE) {
         // A standard fit that only added a relation: the project's earlier fit, if any, is the one to show.
         showRestoredRecord();
+        if (owner_.retired_) return;
+        sync();
+    } else if (!report.result && report.status == edi::FitStatus::CANCELLED) {
+        // A stopped Auto fit took nothing over.
+        showBeforeRun();
         if (owner_.retired_) return;
         sync();
     }

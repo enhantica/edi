@@ -859,6 +859,8 @@ class FitViewModel : public QObject {
     // opened with one).
     void showRecord();
     void showRestoredRecord();
+    // After a stopped fit that took nothing over: the result shown before it was pressed, and nothing without one.
+    void showBeforeRun();
     // The project as the user's Undo or Redo of a fit left it is the accepted one; acceptProject takes it as one even
     // when no fit was accepted before.
     void followHistory();
@@ -951,6 +953,11 @@ class FitViewModel : public QObject {
     double chi_before_ = 0.0;
     std::vector<edi::FitValueWarning> value_warnings_;  // of the last fit adopted, for Messages
     QString unavailable_reason_, iterations_, elapsed_, goodness_of_fit_, status_, outcome_;
+    struct ShownResult {
+        QString iterations, goodness, status, outcome, elapsed;
+        bool scan = false;
+    };
+    std::optional<ShownResult> before_run_;  // what the status bar said of the result a run cleared
     QString record_note_;
     QString shown_note_;  // record_note_ while `status` ends with it
 };
