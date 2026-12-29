@@ -733,16 +733,17 @@ public:
 
 #endif
 
-// Holds back what QTimer::singleShot runs after a pause of a shown step: such a timer comes again until it is let through.
-class HeldPauses : public QObject {
+// Holds the first pause between two shown steps that runs out: its timer comes again until it is let through.
+class HeldPause : public QObject {
 public:
-    int times = 0;
+    QPointer<QObject> pause;
 
     bool eventFilter(QObject* watched, QEvent* event) override {
         if (event->type() != QEvent::Timer || !watched->inherits("QSingleShotTimer")) return false;
+        if (pause) return watched == pause;
         const auto timers = QAbstractEventDispatcher::instance()->timersForObject(watched);
         if (std::ranges::none_of(timers, [](const auto& timer) { return timer.interval >= std::chrono::milliseconds(100); })) return false;
-        ++times;
+        pause = watched;
         return true;
     }
 };
@@ -11569,7 +11570,7 @@ private slots:
         int fits = 0, ends = 0, undone = 0;
         QElapsedTimer since;
         QObject observer;
-        HeldPauses held;
+        HeldPause held;
         QStringList before;
         QString edited;
         const auto count = [&](edi_app::FitViewModel* fit) {
@@ -11598,21 +11599,29 @@ private slots:
                 left = true;
                 QMetaObject::invokeMethod(&observer, [&, model, fit, undo] {
                     inTime = fit->running() == running && fits == last && undone == int(between || last == 2) && model->fitHoldsProject();
-                    if (action.startsWith("Stop")) session.assistant()->cancel();
                     if (cleared) {
+                        // In the held pause: Stop or not, then the new chat. The old fit goes on once that chat is ready.
                         auto* assistant = session.assistant();
-                        QTimer::singleShot(action.startsWith("Stop") ? 50 : 0, assistant, [assistant] { assistant->clearHistory(); });
-                        // The old fit's next look comes once the new chat is ready.
                         qApp->installEventFilter(&held);
-                        auto* ready = new QTimer(&observer);
-                        connect(ready, &QTimer::timeout, &observer, [&, assistant, model, ready] {
-                            if (assistant->messages()->rowCount() > 0 || assistant->state() != "idle" || !assistant->draftAdmissionReady()) return;
-                            waited = held.times > 0 && model->fitHoldsProject();
+                        auto* look = new QTimer(&observer);
+                        connect(look, &QTimer::timeout, &observer, [&, assistant, model, look, asked = false, emptied = std::make_shared<bool>(false)]() mutable {
+                            if (!held.pause) return;
+                            if (!asked) {
+                                asked = true;
+                                if (action.startsWith("Stop")) assistant->cancel();
+                                QTimer::singleShot(50, assistant, [assistant, emptied] {
+                                    assistant->clearHistory();
+                                    *emptied = true;
+                                });
+                                return;
+                            }
+                            if (!*emptied || assistant->messages()->rowCount() > 0 || assistant->state() != "idle" || !assistant->draftAdmissionReady()) return;
+                            waited = model->fitHoldsProject();
                             qApp->removeEventFilter(&held);
-                            ready->stop();
+                            look->stop();
                         });
-                        ready->start(5);
-                    } else if (action == "Stop") {}
+                        look->start(5);
+                    } else if (action == "Stop") session.assistant()->cancel();
                     else if (action == "Close") session.closeProject();
                     else if (action == "Hide") undo->setVisible(false);
                     else if (action == "Edit") {
