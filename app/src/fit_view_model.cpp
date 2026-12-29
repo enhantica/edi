@@ -946,7 +946,7 @@ QString FitViewModel::stagedClick(const QString& name, const std::string& kind, 
 QList<FitViewModel::StagedClick> FitViewModel::stagedClicks(int number, const edi::FitSequenceStageOutcome& outcome, const QList<ParameterItem*>& items) {
     const auto name = stagedName(number, outcome.name, outcome.part, outcome.added.empty() ? outcome.tried : outcome.added, items);
     QList<StagedClick> clicks;
-    const auto scales = [](const auto& fit) { return fit.reason == "phase_scales" || fit.reason == "scales_first"; };
+    const auto scales = [](const auto& fit) { return fit.kind == "scales" || fit.reason == "phase_scales" || fit.reason == "scales_first"; };
     const auto subset = [&](std::size_t click) { return click < outcome.subsets.size() ? outcome.subsets[click] : std::vector<std::string>(); };
     for (std::size_t i = 0; i + 1 < outcome.fits.size(); ++i) {
         const auto& fit = outcome.fits[i];
@@ -954,7 +954,7 @@ QList<FitViewModel::StagedClick> FitViewModel::stagedClicks(int number, const ed
                            : std::isfinite(outcome.chi_square_before) ? tr("%1 kept, trial %2").arg(chi(outcome.chi_square_before), chi(fit.chi_square))
                                                                       : tr("trial %1").arg(chi(fit.chi_square));
         clicks.append({stagedClick(name, scales(fit) ? "scales" : fit.kind, fit.held, subset(i), items), trial,
-                       fit.reason.empty() ? tr("continued") : scales(fit) ? staged_said(fit.reason, items) : tr("rejected: %1").arg(staged_said(fit.reason, items)), fit.rwp, fit.iterations, false});
+                       fit.reason.empty() ? tr("continued") : fit.reason == "phase_scales" || fit.reason == "scales_first" ? staged_said(fit.reason, items) : tr("rejected: %1").arg(staged_said(fit.reason, items)), fit.rwp, fit.iterations, false});
     }
     auto ended = QString::fromStdString(outcome.status).replace(QLatin1Char('_'), QLatin1Char(' '));
     const auto* last = outcome.fits.empty() ? nullptr : &outcome.fits.back();

@@ -4,8 +4,9 @@
 
 // Plays an Auto fit as the desktop shows it, on the project alone: the fit's result, Undo, the boxes and relations, the
 // values set in their fields, Fit. What the solver really began from must be what the project showed at the click: a value
-// or a Free box that differs changed with nothing shown. Only a term the fit holds may be set, or one to a value a fit
-// showed, and an Undo changes no term to a value no fit showed. After every step the app asks for the next one from the
+// or a Free box that differs changed with nothing shown. Only a term the fit holds may be set, and the scales a fit of the
+// scales alone ended on, for the fit it was made for: `took` names those fits. The Undo of such a fit brings back every value
+// it was clicked with. An Undo changes no term to a value no fit showed. After every step the app asks for the next one from the
 // beginning, the Undo first, and so does this: steps that take each other back never reach the click.
 
 #include <algorithm>
@@ -32,6 +33,7 @@ struct StagedFitScreen {
     int fits = 0, undos = 0;
     std::vector<int> set;                  // how many values were set before a fit, where some were
     std::vector<std::string> unexplained;  // "fit <n>, <group> <kind>: <path> <shown> -> <started from>"
+    std::vector<std::string> took;         // "fit <n>, <group>": it was given the scales of the scales' own fit
     int unseen = 0;                        // the fits whose solver did not start
     edi::FitSequenceReport report;
 };
@@ -73,8 +75,11 @@ inline StagedFitScreen play_staged_fit(edi::Project& live, const edi::FitSequenc
     const auto note = [&seen](const std::map<std::string, double>& values) {
         for (const auto& [path, value] : values) seen[path].insert(value);
     };
-    note(independent_values(live));
-    bool boxes = false;
+    const auto opening = independent_values(live);
+    note(opening);
+    std::map<std::string, double> scales, clicked;  // where the last fit of the scales alone ended, and what it was clicked with
+    const auto scale = [](const std::string& path) { return path.find("linked_structures[") != std::string::npos && path.ends_with(".scale"); };
+    bool boxes = false, from_scales = false, scales_shown = false;
     int steps = 0, set = 0;
     while (!job.sequence_finished()) {
         if (++steps > 20) {
@@ -88,6 +93,8 @@ inline StagedFitScreen play_staged_fit(edi::Project& live, const edi::FitSequenc
             for (const auto& [path, value] : independent_values(live))
                 if (const auto at = seen.find(path); at != seen.end() && !at->second.contains(value))
                     screen.unexplained.push_back("undo " + std::to_string(screen.undos) + ": " + path + " -> " + exact(value));
+            if (std::exchange(scales_shown, false) && independent_values(live) != clicked)
+                screen.unexplained.push_back("undo " + std::to_string(screen.undos) + ": not where the fit of the scales was clicked");
             continue;
         }
         const auto inputs = job.sequence_inputs();
@@ -104,9 +111,17 @@ inline StagedFitScreen play_staged_fit(edi::Project& live, const edi::FitSequenc
             continue;
         }
         const std::string fit = "fit " + std::to_string(screen.fits + 1) + ", " + inputs->name + " " + inputs->kind;
+        // The fit right after it, and the one fit of everything again from the start.
+        const bool takes = inputs->kind == "first" && (from_scales || (inputs->part == 2 && inputs->name == "everything"));
+        // The scales' own fit before a second attempt is made from the project's start.
+        const bool again = inputs->kind == "scales";
         if (const auto values = job.sequence_values(); !values.empty()) {
+            if ((takes || again) && std::ranges::any_of(values, [&](const auto& row) { return inputs->free.contains(row.first); }))
+                screen.took.push_back("fit " + std::to_string(screen.fits + 1) + ", " + inputs->name + (again ? " scales" : ""));
             for (const auto& [path, value] : values)
-                if (inputs->free.contains(path) && !seen[path].contains(value)) screen.unexplained.push_back(fit + ": " + path + " is set and fitted");
+                if (const auto& from = again ? opening : scales; inputs->free.contains(path) &&
+                    !((takes || again) && scale(path) && from.contains(path) && from.at(path) == value))
+                    screen.unexplained.push_back(fit + ": " + path + " is set and fitted");
             std::vector<std::pair<edi::Parameter*, double>> fields;
             for (const auto& entry : edi::parameter_entries(live))
                 for (const auto& [path, value] : values)
@@ -117,6 +132,7 @@ inline StagedFitScreen play_staged_fit(edi::Project& live, const edi::FitSequenc
         }
         if (set > 0) screen.set.push_back(set);
         steps = set = 0;
+        scales_shown = false;
         boxes = false;
         const auto shown = independent_values(live);
         note(shown);
@@ -143,6 +159,13 @@ inline StagedFitScreen play_staged_fit(edi::Project& live, const edi::FitSequenc
                 if (!inputs->free.contains(path)) screen.unexplained.push_back(fit + ": " + path + " is fitted and not ticked");
         } else ++screen.unseen;
         (void)job.show_sequence_stage(nullptr);
+        from_scales = scales_shown = inputs->kind == "scales";
+        if (from_scales) {
+            scales.clear();
+            clicked = shown;
+            for (const auto& [path, value] : independent_values(live))
+                if (inputs->free.contains(path) && scale(path)) scales.emplace(path, value);
+        }
         note(independent_values(live));
     }
     if (const auto* report = job.sequence_report()) screen.report = *report;
