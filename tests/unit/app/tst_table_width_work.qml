@@ -198,9 +198,9 @@ Item {
                 tryVerify(() => passes > 0 && !table.refitting && !table.measureRunning,
                           5000, "The real table completes its width work");
                 compare(passes, 1, data.table + " publishes one width pass per complete model change");
-                verify(measuredRows <= 200, data.table + " uses at most 200 measuring delegates");
+                verify(measuredRows <= longModelSample, data.table + " makes at most 201 measuring delegates");
                 for (const role of roles)
-                    verify(reads[role].length <= 200, data.table + " limits reads of " + role + " to 200 rows");
+                    verify(reads[role].length <= longModelSample, data.table + " limits reads of " + role + " to 201 rows");
                 samples.push([measuredRows, ...roles.map(role => reads[role].length)]);
             }
             compare(samples[1], samples[0], data.table + " does the same width work at both long row counts");
@@ -242,8 +242,8 @@ Item {
                     compare(observed[role].length, 0, "Fixed columns never read rows to size " + role);
                 const sizes = data.roles.map(role => {
                     const reads = observed[role];
-                    verify(reads.length > 0 && reads.length <= 200,
-                           role + " uses at most 200 row texts: " + prefix + " read " + reads.length);
+                    verify(reads.length > 0 && reads.length <= longModelSample,
+                           role + " uses at most 201 row texts: " + prefix + " read " + reads.length);
                     compare(new Set(reads).size, reads.length, "Each sampled " + role + " is read once per change");
                     return reads.length;
                 });
@@ -257,6 +257,9 @@ Item {
         function cellsOf(row) {
             return Array.from(row.cellRow.children);
         }
+
+        // A long table samples the first 200 rows and its final row, where a growing label can be widest.
+        readonly property int longModelSample: 201
 
         function test_measured_rows_give_the_widest_cell_of_each_column() {
             const table = createTemporaryObject(declaredTable, surface);
