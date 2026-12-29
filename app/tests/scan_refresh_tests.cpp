@@ -440,6 +440,26 @@ class ScanRefreshTests : public QObject {
             QCOMPARE(static_cast<int>(index().skipped), skipped);
             QCOMPARE(index().rows[all - 1].skipped, skipped == 1);
         }
+        // The last point's data were repaired, and the run ended while it wrote its results row: the notes of the earlier
+        // skip do not make it done, also when the row was cut in its name or a note was cut too. Another skip stays.
+        const std::string row = points.substr(before.size()), key = row.substr(0, row.find(','));
+        const std::string fewer = before.substr(0, before.rfind('\n', before.size() - 2) + 1);
+        const std::string other = "\n" + before.substr(fewer.size(), before.find(',', fewer.size()) - fewer.size() + 1);
+        std::string both;
+        for (const std::string& file : datasets.point_files[all - 2])
+            both += series.sequential_fit.data_dir + "/" + file + ",0,True,\n";
+        both += last;
+        write("results_experiments.csv", banks.substr(0, banks.find(other) + 1) + banks.substr(banks.find(point) + 1));
+        for (const std::string& cut : {row.substr(0, row.size() - 3), key + ",", row.substr(0, 1)}) {
+            for (const std::string& note : {std::string(), last.substr(0, 9)}) {
+                write("results.csv", fewer + cut);
+                write("scan-notes.csv", head + both + note);
+                QVERIFY2(index().error.empty(), index().error.c_str());
+                QCOMPARE(index().fitted, all - 2);
+                QCOMPARE(index().skipped, std::size_t{1});
+                if (cut.size() > 1) QVERIFY(index().rows[all - 2].skipped && !index().rows[all - 1].noted);
+            }
+        }
         write("results.csv", points);
         write("results_experiments.csv", banks);
         write("scan-notes.csv", "file_path,negative_points,skipped_dataset,refusal\na,1\nb,1,False,\n");

@@ -8428,11 +8428,21 @@ std::int64_t read_scan_notes(const Project& project, const ScanPlaces& places, S
     if (input.bad()) {
         refuse("it could not be read to its end");
     }
-    // Beside a cut note, a point that has no row and not every note of its files is still to be fitted, as crysta takes
-    // it. `places` names a point by its key and by each of its files.
+    if (writing) {
+        return end;
+    }
+    // A dataset is done when it has a whole results row, or every skip note of its files and neither the cut row nor the
+    // cut note: crysta fits any other again. A cut row that names none is of the first dataset without a row, one without
+    // a note before one an earlier run noted.
+    std::optional<std::size_t> cut_row = index.cut_dataset;
+    for (std::size_t place = 0; index.cut_row && !index.cut_dataset && place < index.rows.size(); ++place) {
+        if (index.rows[place].offset < 0 && (!cut_row || (index.rows[*cut_row].noted && !index.rows[place].noted)))
+            cut_row = place;
+    }
     for (const auto& [place, notes] : notes_of) {
-        if (!cut || !joint || writing || index.rows[place].offset >= 0) continue;
-        if (std::ranges::count(places, place, &ScanPlaces::value_type::second) - 1 > notes) {
+        // `places` leads to a series' point from its key and from each of its files.
+        const bool missing = cut && joint && notes < std::ranges::count(places, place, &ScanPlaces::value_type::second) - 1;
+        if (index.rows[place].offset < 0 && (cut_row == place || missing)) {
             if (index.rows[place].skipped) --index.skipped;
             index.rows[place] = {};
         }
@@ -8797,7 +8807,10 @@ ScanResultIndex index_scan_rows(const Project& project, const ScanDatasets& data
         while (std::getline(input, line)) {
             if (crysta::last_row_cut(input, line, index.header.size())) {
                 index.cut_row = !writing;
-                check_cut_row(line, scan_row_file(index, split_scan_row(line)), "results.csv", datasets, places, index);
+                const std::string name = scan_row_file(index, split_scan_row(line));
+                check_cut_row(line, name, "results.csv", datasets, places, index);
+                const auto place = places.find(name);
+                if (line.find(',') != std::string::npos && place != places.end()) index.cut_dataset = place->second;
                 break;
             }
             if (input.eof()) {

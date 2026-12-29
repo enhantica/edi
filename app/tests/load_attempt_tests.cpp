@@ -6384,6 +6384,38 @@ private slots:
         });
     }
 
+    // A point of a series was skipped, its data were repaired, and the app ended while it wrote the point's result:
+    // the point counts as open, so the button continues the scan.
+    void aCutResultOfAPointSkippedEarlierIsContinued() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const std::string place = root.filePath(QStringLiteral("project")).toStdString();
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project", place,
+                              std::filesystem::copy_options::recursive);
+        std::string notes = "file_path,negative_points,skipped_dataset,refusal\n";
+        {
+            edi::Project project = edi::load_project(place, edi::ProjectLoadMode::Construction);
+            project.minimizer_max_iterations = 2;
+            project.fit_sequential();
+            const edi::ScanDatasets datasets = edi::scan_datasets(project);
+            for (const std::string& file : datasets.point_files.back())
+                notes += project.sequential_fit.data_dir + "/" + file + ",0,True,\n";
+        }
+        QFile results(QString::fromStdString(place + "/analysis/results.csv"));
+        QVERIFY(results.open(QIODevice::ReadWrite) && results.resize(results.size() - 3));
+        results.close();
+        QVERIFY(write(QString::fromStdString(place + "/analysis/scan-notes.csv"), QByteArray::fromStdString(notes)));
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(QString::fromStdString(place))), qPrintable(session.lastError()));
+        const ProjectViewModel* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->readyForEdit(), 60000);
+        const edi::ScanResultIndex& index = project->scanSession()->index();
+        QVERIFY2(index.error.empty(), index.error.c_str());
+        QCOMPARE(index.fitted + index.skipped, index.rows.size() - 1);
+        QCOMPARE(project->fit()->action(), QStringLiteral("continue"));
+        QCOMPARE(project->fit()->results()->notes().size(), 1);
+    }
+
     // Whatever a run left is asked about before a fit replaces it, a run that finished no dataset included, and so is a
     // fit that begins every dataset again because a start of a fitted one was edited.
     void partialScanResultsAskFirst_data() {
