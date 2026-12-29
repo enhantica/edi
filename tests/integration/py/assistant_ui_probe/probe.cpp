@@ -2067,7 +2067,7 @@ int main(int argc,char** argv) {
                 guarded_input_receipt = {{"delivered", false}};
                 guarded_input_timer.start();
             } else if(op=="guarded_input_receipt") {
-                guarded_input_timer.stop();
+                if (!input["keep_armed"].toBool()) guarded_input_timer.stop();
                 result = guarded_input_receipt;
             } else if(op=="manual_text") {
                 for(const QChar character:input["text"].toString()) {

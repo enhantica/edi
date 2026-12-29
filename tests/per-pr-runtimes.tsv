@@ -247284,8 +247284,10 @@ UNMEASURED:not-completed-in-this-run	tests/system/app/test_shown_phase_fit.py::t
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_shown_phase_fit.py::test_joint_phase_fit_has_one_click_text_and_report_row_per_solver_attempt
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_shown_phase_fit.py::test_phase_fit_failure_keeps_its_own_chat_report_and_undo[error]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_shown_phase_fit.py::test_phase_fit_failure_keeps_its_own_chat_report_and_undo[refusal]
-UNMEASURED:not-completed-in-this-run	tests/system/app/test_shown_phase_fit.py::test_phase_interruption_cannot_publish_or_move_its_result[replace-published]
-UNMEASURED:not-completed-in-this-run	tests/system/app/test_shown_phase_fit.py::test_phase_interruption_cannot_publish_or_move_its_result[replace-worker]
+UNMEASURED:not-completed-in-this-run	tests/system/app/test_shown_phase_fit.py::test_phase_interruption_cannot_publish_or_move_its_result[close-published]
+UNMEASURED:not-completed-in-this-run	tests/system/app/test_shown_phase_fit.py::test_phase_interruption_cannot_publish_or_move_its_result[close-worker]
+UNMEASURED:not-completed-in-this-run	tests/system/app/test_shown_phase_fit.py::test_phase_interruption_cannot_publish_or_move_its_result[open-published]
+UNMEASURED:not-completed-in-this-run	tests/system/app/test_shown_phase_fit.py::test_phase_interruption_cannot_publish_or_move_its_result[open-worker]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_shown_phase_fit.py::test_phase_interruption_cannot_publish_or_move_its_result[stop-published]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_shown_phase_fit.py::test_phase_interruption_cannot_publish_or_move_its_result[stop-worker]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_shown_phase_fit.py::test_single_nuclear_phase_needs_no_phase_screen[magnetic-only]

@@ -60,10 +60,10 @@ def phase_givens(*, held=False):
     }
 
 
-def phase_watch(mode='', interrupt=''):
+def phase_watch(mode=''):
     script = values.WATCH.replace(
         'property var log }',
-        'property var log; property bool phase; property bool result; property bool interrupted }',
+        'property var log; property bool phase; property bool result; property bool published }',
     ).replace(
         "property bool interrupted }', fit);",
         "property bool interrupted }', window.contentItem);",
@@ -71,7 +71,6 @@ def phase_watch(mode='', interrupt=''):
     return script.replace(
         '    fit.clicked.connect',
         f'    const mode = {json.dumps(mode)};\n'
-        f'    const interrupt = {json.dumps(interrupt)};\n'
         """
     const arm = () => {
         if (pressed !== fit.objectName || watch.phase) return;
@@ -90,30 +89,22 @@ def phase_watch(mode='', interrupt=''):
             watch.result = true;
     });
     project.recalculated.connect(() => {
-        if (!interrupt || !watch.result || watch.interrupted) return;
-        watch.interrupted = true;
-        Qt.callLater(() => {
-            if (interrupt === 'stop') {
-                const stop = named('assistant.stopVisibleAction');
-                snapshot('phase-interrupt', {delivered: !!stop && stop.visible && stop.enabled});
-                if (stop && stop.visible && stop.enabled) stop.clicked();
-            } else {
-                snapshot('phase-interrupt', {delivered: true});
-                Session.closeProject();
-            }
-        });
+        if (watch.result && !watch.published) {
+            watch.published = true;
+            snapshot('phase-publication', {solverCount: testAppObjects.solverCalls().length});
+        }
     });
     fit.clicked.connect""",
     )
 
 
-def prepare(actor, stamp, givens, *, banks=(), mode='', interrupt=''):
+def prepare(actor, stamp, givens, *, banks=(), mode=''):
     values.verify_app_source(actor, stamp)
     arguments = {'givens': givens}
     if banks:
         arguments['scope'] = {'experiments': list(banks)}
     actor.configure_turns([[native.tool_call('run_fit_sequence', 'visible-fit', **arguments)]])
-    assert native.qml(actor, phase_watch(mode, interrupt)), (
+    assert native.qml(actor, phase_watch(mode)), (
         'Observe the real Fit and Undo buttons before the phase screen starts'
     )
     before = native.qml(actor, 'testAppObjects.fitValues()')
@@ -245,62 +236,139 @@ def test_phase_fit_failure_keeps_its_own_chat_report_and_undo(tmp_path, app_sour
     ), f'The failed phase attempt needs a failed chat and report row: {fit}, {card}'
 
 
+def seed_recent_project(actor, folder, original):
+    replacement = beer_project(folder)
+    cell = replacement / 'structures/ferrite.edi'
+    cell.write_text(cell.read_text().replace('_cell.length_a 2.886', '_cell.length_a 2.864'))
+    assert actor.command('open', path=str(replacement))['reply']['opened'], (
+        'Load the distinct fixture before the test to record its state and seed Recent Projects'
+    )
+    actor.until(lambda row: not row['ui']['project']['calculating'])
+    baseline = native.qml(actor, 'testAppObjects.fitValues()')
+    assert baseline.get(CELL) == 2.864, 'The replacement has a different value on the same path'
+    assert actor.command('open', path=str(original))['reply']['opened'], (
+        'Return to the original project before arming the tests of manual interruption'
+    )
+    actor.until(lambda row: not row['ui']['project']['calculating'])
+    return replacement, baseline
+
+
+def real_recent_control(actor, replacement):
+    actor.command('click', name='appBar.tab.project')
+    if native.qml(actor, 'window.assistantPanelShown'):
+        actor.command('click', name='assistant.toggle')
+    shown.await_playback(actor, lambda host: native.qml(host, '!window.assistantPanelShown'))
+    index = native.qml(actor, f'RecentProjects.rowOf({json.dumps(str(replacement))})')
+    assert index >= 0, 'The replacement has its own row in the real Recent Projects list'
+    name = f'recentProjects.path.{index}'
+    def reachable(host):
+        return native._unique_input_control(host.command('inspect'), name)
+
+    if not reachable(actor):
+        group_name = 'group.recentProjects'
+        group = native.control_expression(group_name)
+        title = 'test.phase.recentProjectsTitle'
+        assert native.qml(
+            actor, f'(() => {{ const title = ({group})?.titleArea; if (!title) return false; '
+            f'title.objectName = {json.dumps(title)}; return true; }})()'
+        ), 'Identify the original Recent Projects title button for a real press'
+        actor.command('click', name=title)
+    shown.await_playback(actor, reachable, seconds=10)
+    return name
+
+
+def press_at_phase_boundary(actor, name, boundary):
+    worker = boundary == 'worker'
+    condition = (
+        'Session.project.fit.running && testAppObjects.solverHeld()'
+        if worker
+        else 'watch.published'
+    )
+    guard = (
+        'JSON.stringify((() => { '
+        'const watch = testAppObjects.snapshot().find('
+        'o => o.objectName === "shownFitValuesObserver");'
+        f' if (!watch || !Session.project || !({condition})'
+        ' || watch.log.some(e => e.kind === "undo")) return null;'
+        ' return {running: Session.project.fit.running, published: watch.published,'
+        ' chat: testAppObjects.shownFitChat()}; })())'
+    )
+    actor.command('arm_guarded_input', action='click', name=name, guard=guard)
+    if not worker:
+        native.qml(actor, '(testAppObjects.releaseSolver(), true)')
+
+    def delivered(host):
+        result = host.command('guarded_input_receipt', keep_armed=True)['reply']
+        assert not result.get('error'), (
+            f'The original {name} must receive its real press: {result}'
+        )
+        return result if result.get('delivered') else None
+
+    receipt = shown.await_playback(actor, delivered, seconds=25)
+    actor.command('guarded_input_receipt')
+    assert receipt['before']['running'] is worker, (
+        'The real control must receive input on the authored side of phase result publication'
+    )
+    if not worker:
+        assert receipt['before']['published'], (
+            'The original phase result must already be published'
+        )
+    return receipt['before']['chat']
+
+
+def answer_project_prompt(actor, replacement):
+    def choice(host):
+        ready = native.qml(
+            host,
+            """(() => {
+            const names = ['unsavedChanges.discard', 'unsavedChanges.close'];
+            return names.find(name => testAppObjects.snapshot().some(o =>
+                o.objectName === name && o.visible && o.enabled)) || null;
+        })()""",
+        )
+        if ready:
+            return ready
+        project = host.command('inspect')['ui']['project']
+        if replacement is None and not project.get('path'):
+            return 'closed'
+        if replacement is not None and project.get('path') == str(replacement):
+            return 'opened'
+        return None
+
+    answer = shown.await_playback(actor, choice, seconds=20)
+    if answer.startswith('unsavedChanges.'):
+        actor.command('click', name=answer)
+
+
 @pytest.mark.parametrize('boundary', ['worker', 'published'])
-@pytest.mark.parametrize('interrupt', ['stop', 'replace'])
+@pytest.mark.parametrize('interrupt', ['stop', 'close', 'open'])
 def test_phase_interruption_cannot_publish_or_move_its_result(
     tmp_path, app_source, boundary, interrupt
 ):
     project = beer_project(tmp_path)
     with shown.shown_fit(tmp_path, project, None) as actor:
-        if interrupt == 'replace':
-            replacement_dir = tmp_path / 'replacement'
-            replacement_dir.mkdir()
-            replacement = beer_project(replacement_dir)
-            cell = replacement / 'structures/ferrite.edi'
-            cell.write_text(
-                cell.read_text().replace('_cell.length_a 2.886', '_cell.length_a 2.864')
-            )
-            for path in (replacement, project):
-                assert actor.command('open', path=str(path))['reply']['opened'], (
-                    'Open each independent project before arming the phase fit'
-                )
-                actor.until(lambda row: not row['ui']['project']['calculating'])
-                if path == replacement:
-                    baseline = native.qml(actor, 'testAppObjects.fitValues()')
-            assert baseline.get(CELL) == 2.864, (
-                'The replacement must have a different authored value on the same parameter path'
-            )
-        opening = prepare(
-            actor,
-            app_source,
-            phase_givens(),
-            mode='hold' if boundary == 'worker' else '',
-            interrupt=interrupt if boundary == 'published' else '',
+        replacement, baseline = (
+            seed_recent_project(actor, tmp_path / 'replacement', project)
+            if interrupt == 'open'
+            else (None, None)
         )
-        if boundary == 'worker':
-            try:
-                reach_phase_boundary(actor, 'testAppObjects.solverHeld()')
-                assert native.qml(actor, 'Session.project.fit.running'), (
-                    'The original phase Fit must be running when the user interrupts it'
+        opening = prepare(actor, app_source, phase_givens(), mode='hold')
+        try:
+            reach_phase_boundary(actor, 'testAppObjects.solverHeld()')
+            if interrupt == 'open':
+                control = real_recent_control(actor, replacement)
+            else:
+                control = (
+                    'assistant.stopVisibleAction' if interrupt == 'stop' else 'appBar.button.reset'
                 )
-                if interrupt == 'stop':
-                    actor.command('click', name='assistant.stopVisibleAction')
-                else:
-                    actor.command('close_project')
-            finally:
-                native.qml(actor, '(testAppObjects.releaseSolver(), true)')
-        else:
-            reach_phase_boundary(
-                actor, f'{values.LOG}.some(e => e.kind === "phase-interrupt" && e.delivered)'
-            )
-        if interrupt == 'replace':
-            assert actor.command('open', path=str(replacement))['reply']['opened'], (
-                'The replacement project must open through the real desktop session'
-            )
-            actor.until(lambda row: not row['ui']['project']['calculating'])
+            before_chat = press_at_phase_boundary(actor, control, boundary)
+            if interrupt != 'stop':
+                answer_project_prompt(actor, replacement)
+        finally:
+            native.qml(actor, '(testAppObjects.releaseSolver(), true)')
         shown.await_playback(actor, lambda a: a.command('messages_probe')['ui']['state'] == 'idle')
         shown.await_playback(actor, lambda a: native.qml(a, '!testAppObjects.solverActive()'))
-        actor.until(lambda row: not row['ui']['project']['calculating'])
+        actor.until(lambda row: not row['ui']['project'].get('calculating', False))
         trace = values.read_trace(actor)
         outcome = shown.playback_reply(actor)
         assert phase_press(trace) is not None and not any(
@@ -308,7 +376,7 @@ def test_phase_interruption_cannot_publish_or_move_its_result(
         ), 'Interrupt the actual phase attempt before an Undo can deliver'
         assert not any(
             row.get('status') in {'accepted', 'completed'}
-            for row in texts(native.qml(actor, CHAT))
+            for row in texts(before_chat + native.qml(actor, CHAT))
         ), 'The interrupted phase Fit must not leave a successful chat step'
         assert not (outcome and outcome['value'].get('adopted')), (
             'The interrupted phase Fit must not report adopted values'
@@ -317,7 +385,11 @@ def test_phase_interruption_cannot_publish_or_move_its_result(
             outcome
             and shown.fit_report(outcome['value']).get('status') in {'completed', 'plateau'}
         ), 'The interrupted phase Fit must not publish a completed report'
-        expected = baseline if interrupt == 'replace' else opening
+        expected = baseline if interrupt == 'open' else {} if interrupt == 'close' else opening
+        if interrupt == 'open':
+            assert actor.command('inspect')['ui']['project']['path'] == str(replacement), (
+                'The real Recent Projects row must open the authored replacement project'
+            )
         assert native.qml(actor, 'testAppObjects.fitValues()') == expected, (
             'An interrupted phase Fit must preserve the project receiving the user action'
         )
