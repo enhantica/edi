@@ -19,7 +19,7 @@
         },
         {
           "title": "Text tab",
-          "text": "Text: this page's part of the project as text. Edit it and apply it with the check mark.",
+          "text": "Text: this page's part of the project as text. Edit it and apply it with the save button beside Show.",
           "page": "project",
           "target": "sideBar.tab.text",
           "open": true
@@ -73,7 +73,7 @@
         },
         {
           "title": "Text tab",
-          "text": "Text: this page's part of the project as text. Edit it and apply it with the check mark. Empty brackets after a number, as in 3.88(), mark a value the fit refines.",
+          "text": "Text: this page's part of the project as text. Edit it and apply it with the save button beside Show. Empty brackets after a number, as in 3.88(), mark a value the fit refines.",
           "page": "structure",
           "target": "sideBar.tab.text",
           "open": true
@@ -120,7 +120,7 @@
         },
         {
           "title": "Text tab",
-          "text": "Text: this page's part of the project as text. Edit it and apply it with the check mark.",
+          "text": "Text: this page's part of the project as text. Edit it and apply it with the save button beside Show.",
           "page": "experiment",
           "target": "sideBar.tab.text",
           "open": true
@@ -209,7 +209,7 @@
         },
         {
           "title": "Text tab",
-          "text": "Text: this page's part of the project as text. Edit it and apply it with the check mark.",
+          "text": "Text: this page's part of the project as text. Edit it and apply it with the save button beside Show.",
           "page": "analysis",
           "target": "sideBar.tab.text",
           "open": true
@@ -249,7 +249,7 @@
         },
         {
           "title": "Text tab",
-          "text": "Text: this page's part of the project as text. Edit it and apply it with the check mark.",
+          "text": "Text: this page's part of the project as text. Edit it and apply it with the save button beside Show.",
           "page": "report",
           "target": "sideBar.tab.text",
           "open": true

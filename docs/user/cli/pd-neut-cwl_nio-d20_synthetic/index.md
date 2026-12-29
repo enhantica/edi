@@ -1,11 +1,11 @@
 ---
-title: "Type IV magnetic structure: NiO, D20, simulated pattern"
+title: "Type IV magnetic structure: NiO, simulated pattern"
 description: >-
   The antiferromagnet NiO in the Type IV magnetic space group C_c 2/c, fitted to a constant-wavelength neutron powder
   pattern that edi simulated for a D20-like instrument, with counting noise added.
 ---
 
-# Type IV magnetic structure: NiO, D20, simulated pattern
+# Type IV magnetic structure: NiO, simulated pattern
 
 NiO orders antiferromagnetically below 523 K with the propagation vector k = (½, ½, ½) of its face-centred cubic cell.
 The magnetic cell doubles each cubic axis, and the magnetic space group is C_c 2/c (BNS 15.90), a Type IV group: half
@@ -17,7 +17,7 @@ The pattern is **simulated**: edi calculated it from the published structure on 
 1.87 Å) and added counting noise with a fixed seed. Because the generating values are known, the fit can be checked
 against them. `PROVENANCE.md` gives every generating value.
 
-The app lists it as **NiO [C_c2/c] · D20 @ ILL, simulated**.
+The app lists it as **NiO [C_c2/c] · simulated**.
 
 ## Three ways to run it
 

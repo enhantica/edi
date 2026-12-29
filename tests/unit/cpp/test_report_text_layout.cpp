@@ -72,7 +72,8 @@ TEST_CASE("Parameter table explains undefined and large uncertainties under the 
     outcome.undetermined_columns = {"structure.cell.length_a"};
     check_contains(edi::parameter_table(outcome),
                    "\n  - undetermined the fit gave it no usable standard uncertainty (none, or zero); where the "
-                   "fit's rank shows it, the data cannot determine it: fix it\n",
+                   "fit's rank shows it:\n"
+                   "      cell a. The data cannot determine it, so fix it.\n",
                    "Where the rank of the fit names one parameter alone, the note says to fix it");
     // Two columns that are equal or opposite leave one direction open.
     outcome.uncertainty["structure.cell.length_b"] = std::numeric_limits<double>::quiet_NaN();
@@ -80,10 +81,39 @@ TEST_CASE("Parameter table explains undefined and large uncertainties under the 
     outcome.rank_deficiency = 1;
     check_contains(edi::parameter_table(outcome),
                    "\n  - undetermined the fit gave it no usable standard uncertainty (none, or zero); where the "
-                   "fit's rank shows it, the data cannot separate them: 1 of them must be fixed\n",
+                   "fit's rank shows it:\n"
+                   "      cell a, cell b. "
+                   "The data cannot separate them, so 1 of them must be fixed.\n",
                    "Where the rank of the fit names two parameters, the note says how many of them to fix");
     CHECK_MESSAGE(undefined.find("- !") == std::string::npos,
                   "An undefined uncertainty is not reported as a poorly determined value");
+
+    edi::FitResultBase series;
+    const std::string width = "experiment.instrument_profile.broad_gauss_w";
+    const std::string scale = "experiment.linked_structures[sample].scale";
+    series.values = {{width, 0.2}, {scale, 1.0}};
+    series.undetermined_columns = {width, scale};
+    series.rank_deficiency = 3;
+    for (const char* file : {"first.xye", "last.xye"}) {
+        edi::SeriesPointResult point;
+        point.point = file;
+        point.values = {{width, 0.2}};
+        point.undetermined_columns = {width};
+        point.rank_deficiency = 1;
+        series.series_points.push_back(point);
+    }
+    const std::string table = edi::parameter_table(series);
+    const auto marker = table.find("fit's rank shows it:\n");
+    REQUIRE_MESSAGE(marker != std::string::npos, "The series has one rank legend below the table");
+    const auto start = table.find('\n', marker) + 1;
+    const auto legend = table.substr(start, table.find('\n', start) - start);
+    check_contains(legend, "peak broadening W (first.xye)", "The earlier dataset names its own width");
+    check_contains(legend, "peak broadening W (last.xye)", "The final dataset names its own width");
+    check_contains(legend, "phase sample Scale", "The shared scale is named with its phase");
+    CHECK_MESSAGE(legend.find("Scale (") == std::string::npos,
+                  "A shared scale is not attributed to either dataset");
+    CHECK_MESSAGE(legend.ends_with(". The data cannot separate them, so 3 of them must be fixed."),
+                  "The same series legend counts both dataset widths and the shared scale");
 }
 
 TEST_CASE("Parameter table names the structures whose intensities come from the pattern") {

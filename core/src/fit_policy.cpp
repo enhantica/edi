@@ -328,6 +328,7 @@ FitResultBase fit_measured_experiments(Project& project, const IterationCallback
     result.start = translated(result.start, paths);
     result.undetermined_columns = translated(result.undetermined_columns, paths);
     result.zero_jacobian_columns = translated(result.zero_jacobian_columns, paths);
+    result.background_positions = translated(result.background_positions, paths);
     for (auto& columns : result.limit_columns) columns = translated(columns, paths);
     for (SeriesPointResult& point : result.series_points) {
         point.values = translated(point.values, paths);
@@ -1029,6 +1030,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             alone.start = translated(alone.start, one.paths);
             alone.undetermined_columns = translated(alone.undetermined_columns, one.paths);
             alone.zero_jacobian_columns = translated(alone.zero_jacobian_columns, one.paths);
+            alone.background_positions = translated(alone.background_positions, one.paths);
             for (auto& columns : alone.limit_columns) columns = translated(columns, one.paths);
             project.fit_result = one.copy.fit_result;
             // Which of several experiments was fitted, for the save and every later reader.
@@ -1052,6 +1054,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         for (const auto& [path, value] : translated(result.start, one.paths)) {
             combined.start[path] = value;
         }
+        combined.background_positions.merge(translated(result.background_positions, one.paths));
         // The engine labels repeat across the experiments, so each carries its experiment's name.
         for (const auto& [label, value] : result.engine_values) {
             combined.engine_values[fitted.name.value() + "." + label] = value;
@@ -1129,10 +1132,12 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         first = false;
         for (const auto& row : own.members) members.push_back(std::make_shared<FittedParameter>(*row));
         record.rank_deficiency = combined.rank_deficiency;
-        for (const std::string& name : own.rank_undetermined) {
-            if (std::ranges::find(record.rank_undetermined, name) == record.rank_undetermined.end())
-                record.rank_undetermined.push_back(name);
-        }
+        const auto add_missing = [](auto& to, const auto& from) {
+            for (const auto& each : from)
+                if (std::ranges::find(to, each) == to.end()) to.push_back(each);
+        };
+        add_missing(record.rank_undetermined, own.rank_undetermined);
+        add_missing(record.rank_without_data, own.rank_without_data);
         for (const auto& row : own.correlations) {
             const auto copy = std::make_shared<FitParameterCorrelation>(*row);
             copy->id = std::to_string(correlations.size() + 1);

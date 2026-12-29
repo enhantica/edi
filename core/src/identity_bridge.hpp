@@ -96,6 +96,8 @@ void require_representable_id(const std::string& value, const std::string& categ
 // The alias a constraint sets and the aliases its right-hand side references, read by crysta's own
 // grammar; std::invalid_argument when the text is no constraint (the loader keeps such a rule for repair).
 std::vector<std::string> constraint_names(const std::string& expression);
+// The right-hand side `text` of a constraint at the values of its aliases, as a calculation evaluates it.
+double constraint_value(const std::string& text, const std::map<std::string, double>& values);
 
 // Crysta's physical domains, so edi's readers admit exactly what the engine's calculation
 // admits — the refusal text, or empty when admissible.

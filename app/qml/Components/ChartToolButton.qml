@@ -22,15 +22,15 @@ Rectangle {
     property bool checked: false
     property bool available: true
     readonly property bool active: enabled && available
-    // A button that asks for attention while enabled (the Text tab's ✓): the theme's red, the icon white.
-    property bool alert: false
+    // The Text tab's button, in the colours of the application bar's Save.
+    property bool highlighted: false
     signal clicked
 
     width: AppSizes.toolbarControlSize
     height: width
-    color: button.alert && button.active ? EaStyle.Colors.red : EaStyle.Colors.contentBackground
+    color: !button.highlighted ? EaStyle.Colors.contentBackground : !button.active ? EaStyle.Colors.themeBackgroundDisabled : hover.hovered ? EaStyle.Colors.themeBackgroundHovered2 : EaStyle.Colors.themeBackground
     // A switched-on button's frame takes the accent too, so on and off read at a glance (the owner, 2026-11-16).
-    border.color: button.alert && button.active ? EaStyle.Colors.red : button.active && button.checked ? EaStyle.Colors.themeAccent : button.active ? EaStyle.Colors.chartAxis : EaStyle.Colors.themeBackgroundDisabled
+    border.color: button.active && button.checked ? EaStyle.Colors.themeAccent : button.active ? EaStyle.Colors.chartAxis : EaStyle.Colors.themeBackgroundDisabled
     border.width: EaStyle.Sizes.borderThickness
 
     EaElements.Label {
@@ -39,7 +39,7 @@ Rectangle {
         font.family: resolvedIcon.family
         font.styleName: resolvedIcon.style
         font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
-        color: !button.active ? EaStyle.Colors.themeForegroundDisabled : button.alert ? EaStyle.Colors.textOnAccent : hover.hovered || button.checked ? EaStyle.Colors.themeAccent : EaStyle.Colors.themeForeground
+        color: !button.active ? EaStyle.Colors.themeForegroundDisabled : button.highlighted ? EaStyle.Colors.themeForegroundHighlight : hover.hovered || button.checked ? EaStyle.Colors.themeAccent : EaStyle.Colors.themeForeground
         text: resolvedIcon.text
     }
     HoverHandler {

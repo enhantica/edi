@@ -136,6 +136,8 @@ void settle_read_uncertainties(Project& project);
 bool holds_fitted_value(const Project& project, const Parameter& parameter, const FittedParameter& row);
 // The parameters of the fit's list, by unique name, that have another value now: the result is from before the change.
 std::vector<std::string> changed_since_fit(const Project& project);
+// Whether the model lost something the fit used: its mark (FitResultRecord::lost_part), or a parameter of its list gone since.
+bool fit_lost_part(const Project& project);
 
 // A new atom site for `structure` (the owner, 2026-10-11): an element crysta computes for neutrons and for X-rays,
 // preferring one the structure does not hold yet, labelled by its element and the next free number; on the space

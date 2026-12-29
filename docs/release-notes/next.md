@@ -114,6 +114,7 @@
 
 ## 🐞 Fixed
 
+- edi no longer sometimes quits when you open a project during a lesson. `desktop` <!-- interfaces: desktop -->
 - A project saved after a fit keeps its calculated pattern and can be fitted again. In some projects with several experiments rounded peak widths prevented both. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A value far smaller than its uncertainty is saved with two digits of its own, such as `-0.00010(2000)`, and no longer with a decimal in the brackets. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A project saved by a newer version is refused with a message that says so. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
@@ -269,3 +270,4 @@
 - The approximations of a magnetic form factor are named Spin only, Dipole and Extended, each with its sum in the list and its meaning on hover. `desktop` `web` <!-- interfaces: desktop,web -->
 - An index stands below the line in table titles, field titles, parameter names and the HTML report: R<sub>wp</sub>, B<sub>iso</sub>, H<sub>G</sub>. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - The tables Magnetic moments and Magnetic form factors head their columns with the symbol alone (Mx, |M|, θ, C₂), with the full name on hover. `desktop` `web` <!-- interfaces: desktop,web -->
+- The fit results name what the data do not determine with its row, such as the background point at 165°, and say what to do. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->

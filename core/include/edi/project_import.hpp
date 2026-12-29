@@ -84,7 +84,8 @@ struct SharedShiftGroup {
 void add_shared_shift_relations(Project& project, const std::vector<SharedShiftGroup>& groups,
                                 const std::function<void(const std::string& path)>& refuse);
 // The same relation for one parameter that moves with several others:
-// `value = start + Σ factor × (leader − leader start)`. The parameter leaves the fit. Each `id` names the alias of a
+// `value = start + Σ factor × (leader − leader start)`, written in its shortest form (`b`, `2 * b`, `b + 0.5`) where that
+// gives the start within one unit in its last place. The parameter leaves the fit. Each `id` names the alias of a
 // parameter that has none yet.
 struct FollowedShift {
     Parameter* leader = nullptr;
@@ -120,7 +121,7 @@ BraggPdExperiment imported_cw_powder_experiment(RadiationProbeEnum probe);
 // whose bounds lie halfway to the fitted neighbours, so the grid is kept and every point gets the source's choice.
 // False when no point is fitted.
 bool exclude_unfitted(BraggPdExperiment& experiment, const std::vector<double>& x, const std::vector<bool>& fitted);
-// A number as the relations write it: every digit a double holds.
+// A number as the relations write it: the fewest digits that read back as the same double.
 std::string relation_number(double value);
 // A file name another program wrote with its folder, as on the machine that wrote it (`c:\gsas\fap.xra`): the name
 // alone, which is looked for beside the project.
