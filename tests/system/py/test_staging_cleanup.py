@@ -155,7 +155,7 @@ def invoke(caller, native_save, action, source, target, environment=None):
 @pytest.mark.parametrize('alias', ['hard', 'symbolic'])
 @pytest.mark.parametrize('cleanup', ['blocked', 'clear'])
 def test_failed_staging_removal_preserves_outside_and_prior_project(
-    tmp_path, native_save, caller, action, layout, alias, cleanup
+    tmp_path, request, caller, action, layout, alias, cleanup
 ):
     source = (
         materialize(tmp_path / 'source')
@@ -167,7 +167,7 @@ def test_failed_staging_removal_preserves_outside_and_prior_project(
     item.parent.mkdir(parents=True, exist_ok=True)
     if layout == 'single':
         item.write_bytes(b'carried source bytes\x00different\n')
-    carried = item.read_bytes()
+    carried = inventory(item.parent)
     fresh_api_save = action == 'save-as' and caller == 'api'
     target = source if action == 'save' else tmp_path / 'destination'
     if action == 'save-as' and not fresh_api_save:
@@ -198,15 +198,21 @@ def test_failed_staging_removal_preserves_outside_and_prior_project(
             'The retained inode remains writable to expose overwrite after failed removal'
         )
     try:
-        outcome = invoke(caller, native_save, action, source, target)
+        outcome = invoke(
+            caller,
+            request.getfixturevalue('native_save') if caller == 'core' else None,
+            action,
+            source,
+            target,
+        )
         assert sentinel.read_bytes() == outside, (
             'A failed or successful staging cleanup never overwrites an outside alias'
         )
         assert 'published' in outcome, (
             'A valid destination with a stopped staging draft still accepts the save: ' + outcome
         )
-        assert (target / relative).read_bytes() == carried, (
-            'A successful save carries ordinary and scan data bytes'
+        assert inventory(target / relative.parent) == carried, (
+            'A successful save carries all ordinary or scan data bytes and links'
         )
         if fresh_api_save:
             assert inventory(stage) == before_stage, (

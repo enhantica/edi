@@ -21897,15 +21897,6 @@ expires = 2027-01-15
 issue = "498"
 
 [[test]]
-nodeid = "tests/system/py/test_staging_cleanup.py::test_failed_staging_removal_preserves_outside_and_prior_project[blocked-hard-scan-save-api]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Every save uses a fresh staging folder, so an old one that cannot be removed no longer stops it; the test expects a refusal."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_staging_cleanup.py:201"
-issue = "498"
-
-[[test]]
 nodeid = "tests/system/py/test_staging_cleanup.py::test_failed_staging_removal_preserves_outside_and_prior_project[blocked-hard-scan-save-as-core]"
 platforms = ["Linux"]
 owner = "slot A"
@@ -21916,15 +21907,6 @@ issue = "498"
 
 [[test]]
 nodeid = "tests/system/py/test_staging_cleanup.py::test_failed_staging_removal_preserves_outside_and_prior_project[blocked-hard-scan-save-core]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Every save uses a fresh staging folder, so an old one that cannot be removed no longer stops it; the test expects a refusal."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_staging_cleanup.py:201"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_staging_cleanup.py::test_failed_staging_removal_preserves_outside_and_prior_project[blocked-hard-single-save-api]"
 platforms = ["Linux"]
 owner = "slot A"
 reason = "Every save uses a fresh staging folder, so an old one that cannot be removed no longer stops it; the test expects a refusal."
@@ -21951,15 +21933,6 @@ error = "AssertionError tests/system/py/test_staging_cleanup.py:201"
 issue = "498"
 
 [[test]]
-nodeid = "tests/system/py/test_staging_cleanup.py::test_failed_staging_removal_preserves_outside_and_prior_project[blocked-symbolic-scan-save-api]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Every save uses a fresh staging folder, so an old one that cannot be removed no longer stops it; the test expects a refusal."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_staging_cleanup.py:201"
-issue = "498"
-
-[[test]]
 nodeid = "tests/system/py/test_staging_cleanup.py::test_failed_staging_removal_preserves_outside_and_prior_project[blocked-symbolic-scan-save-as-core]"
 platforms = ["Linux"]
 owner = "slot A"
@@ -21970,15 +21943,6 @@ issue = "498"
 
 [[test]]
 nodeid = "tests/system/py/test_staging_cleanup.py::test_failed_staging_removal_preserves_outside_and_prior_project[blocked-symbolic-scan-save-core]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Every save uses a fresh staging folder, so an old one that cannot be removed no longer stops it; the test expects a refusal."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_staging_cleanup.py:201"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_staging_cleanup.py::test_failed_staging_removal_preserves_outside_and_prior_project[blocked-symbolic-single-save-api]"
 platforms = ["Linux"]
 owner = "slot A"
 reason = "Every save uses a fresh staging folder, so an old one that cannot be removed no longer stops it; the test expects a refusal."
@@ -22002,42 +21966,6 @@ owner = "slot A"
 reason = "Every save uses a fresh staging folder, so an old one that cannot be removed no longer stops it; the test expects a refusal."
 expires = 2027-01-15
 error = "AssertionError tests/system/py/test_staging_cleanup.py:201"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_staging_cleanup.py::test_failed_staging_removal_preserves_outside_and_prior_project[clear-hard-scan-save-as-api]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Every save uses a fresh staging folder, so an old one that cannot be removed no longer stops it; the test expects a refusal."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_staging_cleanup.py:209"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_staging_cleanup.py::test_failed_staging_removal_preserves_outside_and_prior_project[clear-hard-single-save-as-api]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Every save uses a fresh staging folder, so an old one that cannot be removed no longer stops it; the test expects a refusal."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_staging_cleanup.py:209"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_staging_cleanup.py::test_failed_staging_removal_preserves_outside_and_prior_project[clear-symbolic-scan-save-as-api]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Every save uses a fresh staging folder, so an old one that cannot be removed no longer stops it; the test expects a refusal."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_staging_cleanup.py:209"
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_staging_cleanup.py::test_failed_staging_removal_preserves_outside_and_prior_project[clear-symbolic-single-save-as-api]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Every save uses a fresh staging folder, so an old one that cannot be removed no longer stops it; the test expects a refusal."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_staging_cleanup.py:209"
 issue = "498"
 
 [[test]]
