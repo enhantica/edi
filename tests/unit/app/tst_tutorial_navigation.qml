@@ -3276,6 +3276,7 @@ TestCase {
         selectAuthoredStep(data.index);
         panel.show();
         settleTour();
+        settleCard();
         const look = () => {
             // The card looks for its control four times a second of the app's clock.
             OnboardingProbe.advanceClock(250);
@@ -3285,6 +3286,9 @@ TestCase {
         // Its first looks may still find it a better place.
         look();
         look();
+        verify(!panel.targetMissing && panel.placedTarget?.objectName === data.target &&
+            panel.placedTargetRect.width > 0 && panel.placedTargetRect.height > 0,
+            "The card points to the laid-out background position before its moves are counted");
         // It can jump there and back within one look, so its moves are counted.
         const moves = [];
         const note = () => {
