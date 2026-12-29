@@ -806,7 +806,7 @@ jobs:
     needs: [pin, preview-version, installers]
     if: needs.pin.outputs.notarise_app == '1'
     runs-on: macos-15
-    timeout-minutes: 38  # its steps' limits and a slow start
+    timeout-minutes: 40  # its steps' limits and a slow start
     permissions:
       contents: read
       actions: read
@@ -822,7 +822,7 @@ jobs:
           name: installer-components-macOS-${{ github.run_attempt }}
           path: macos-test-build-components
       - name: Verify the quarantined app's signature and notarisation
-        timeout-minutes: 24  # the script's own limits add up to 23.3
+        timeout-minutes: 26  # the script's own limits add up to 23.3
         env:
           VERSION: ${{ needs.preview-version.outputs.version }}
         shell: bash
@@ -1002,7 +1002,7 @@ jobs:
       ${{ !cancelled() && ((github.event_name == 'workflow_dispatch' && inputs.verify_published_preview != '')
       || (needs.publish-installers.result == 'success' && needs.wait-for-test-feed.result == 'success')) }}
     runs-on: macos-15
-    timeout-minutes: 35  # its steps' limits and a slow start
+    timeout-minutes: 37  # its steps' limits and a slow start
     permissions:
       contents: read
     steps:
@@ -1011,7 +1011,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install 26.18, select testing, update and launch
-        timeout-minutes: 25  # the script's own limits add up to 24.8
+        timeout-minutes: 27  # the script's own limits add up to 24.8
         env:
           VERSION: ${{ inputs.verify_published_preview || needs.publish-installers.outputs.version }}
         shell: bash

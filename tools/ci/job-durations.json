@@ -68,8 +68,8 @@
     "crysta-pin.yml/prune-caches": {"limit": 5, "why": "not measured yet; the same script takes 0.3 minutes in ci.yml"},
     "crysta-pin.yml/pin": {"limit": 250, "why": "waits up to four hours while another run tests the same crysta commit"},
     "crysta.yml/edi-verification": {"limit": 237, "why": "waits up to 160 minutes for the Linux SDK; its longest work took 45.6 minutes"},
-    "installers.yml/macos-test-build-assessment": {"limit": 38, "why": "waits for the download of 26.18 and for Apple's check, up to 24 minutes; its longest run took 1.25 minutes"},
-    "installers.yml/macos-test-build-round-trip": {"limit": 35, "why": "waits for the public downloads and for Apple's check, up to 25 minutes; its longest run took 1.55 minutes"},
+    "installers.yml/macos-test-build-assessment": {"limit": 40, "why": "installs 26.18, up to 6 minutes, and updates it, up to 8; with the download and the signature checks the script allows itself 23.3 minutes; its longest run took 1.25 minutes"},
+    "installers.yml/macos-test-build-round-trip": {"limit": 37, "why": "installs 26.18, up to 6 minutes, and updates it from the public feed, up to 8; with the downloads, the signature checks and the app's start the script allows itself 24.8 minutes; its longest run took 1.55 minutes"},
     "installers.yml/wait-for-test-feed": {"limit": 30, "why": "waits for the published feed, up to 22 minutes"}
   },
   "unmeasured": {
