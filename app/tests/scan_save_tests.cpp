@@ -155,6 +155,65 @@ bool refuse_exclusive_rename() {
 }
 #endif
 
+// The Aliases group of a copy of a delivered example in the running app, and what its tests ask of it.
+struct AliasPage {
+    QTemporaryDir folder;
+    QQmlApplicationEngine engine;
+    QQuickWindow* window = nullptr;
+    edi_app::Session* session = nullptr;
+    QQuickItem* shown(const QString& name) const {
+        QQuickItem* found = nullptr;
+        const std::function<void(QQuickItem*)> walk = [&](QQuickItem* parent) {
+            for (QQuickItem* child : parent->childItems()) {
+                const QPointF at = child->mapToScene(QPointF());
+                if (child->isVisible() && at.x() >= 0 && at.x() < window->width() && child->objectName() == name) found = child;
+                walk(child);
+            }
+        };
+        walk(window->contentItem());
+        return found;
+    }
+    void click(QQuickItem* item) const {
+        QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
+    }
+    // Up to the closed group: its page is open.
+    void open(const char* example) {
+        const QString project = folder.filePath("project");
+        std::filesystem::copy(std::filesystem::path(EDI_SOURCE_DIR "/docs/user/cli") / example / "project",
+                              std::filesystem::path(project.toStdString()), std::filesystem::copy_options::recursive);
+        edi_app::configure_engine(engine);
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        window->resize(1300, 850);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(project)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 30000);
+        QQuickItem* item = nullptr;
+        for (const char* tab : {"appBar.tab.analysis", "sideBar.tab.extras"}) {
+            QTRY_VERIFY_WITH_TIMEOUT(take(item, shown(tab)) && item->isEnabled(), 20000);
+            click(item);
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(take(item, shown("group.alias")), 20000);
+    }
+    QQuickItem* box(int row) const { return shown(QStringLiteral("alias.parameter.%1").arg(row)); }
+    edi_app::ParameterItem* parameter(int row) const { return box(row)->property("item").value<edi_app::ParameterItem*>(); }
+    static QObject* popup(QQuickItem* box) { return box->property("popup").value<QObject*>(); }
+    // The entries an open list has made, by their place in it.
+    static std::map<int, QQuickItem*> entries(QQuickItem* box) {
+        std::map<int, QQuickItem*> made;
+        auto* list = popup(box)->property("contentItem").value<QQuickItem*>();
+        const auto rows = list->property("contentItem").value<QQuickItem*>()->childItems();
+        for (QQuickItem* row : rows)
+            if (row->property("name").isValid() && row->isVisible() && row->height() > 0) made[row->property("index").toInt()] = row;
+        return made;
+    }
+};
+
 class ScanSaveTests : public QObject {
     Q_OBJECT
 private slots:
@@ -7643,6 +7702,146 @@ private slots:
             second->value = one.second + 0.125;
             QVERIFY(edi::apply_relations(project));
             QVERIFY2(std::abs(follower->value.get() - one.follower - one.second_factor * 0.125) <= near, text.c_str());
+    // The aliases' lists share the one set of parameters and texts the group makes, in one pass over the project: no row
+    // goes through the project, when it is made, scrolled or used, so a long project's rows cost what a short one's do.
+    void aliasRowsShareTheirOptions() {
+        AliasPage page;
+        page.open("pd-neut-tof_ho2bacuo5-wish");
+        if (QTest::currentTestFailed()) return;
+        edi_app::ProjectViewModel* project = page.session->project();
+        const int before = project->name_lookups_for_test;
+        QVERIFY(page.shown("group.alias")->setProperty("collapsed", false));
+        QTRY_VERIFY_WITH_TIMEOUT(page.box(0) && page.box(1), 20000);
+        QTRY_COMPARE(page.shown("aliases.list")->property("count").toInt(), 28);
+        QCoreApplication::processEvents();
+        QCOMPARE(project->name_lookups_for_test - before, 1);
+        // Row 2 follows row 1 by a constraint: the list does not offer it, and its box names it all the same.
+        const QStringList names = project->analysis()->aliases()->parameterNames();
+        const QString leader = QStringLiteral("Ho2BaCuO5.atom_site.O3_1.adp_iso"), follower = QStringLiteral("Ho2BaCuO5.atom_site.O3_2.adp_iso");
+        QVERIFY(names.contains(leader) && !names.contains(follower));
+        QCOMPARE(project->analysis()->aliases()->listedNames().size(), names.size() + 16);  // the example's 16 constraints
+        for (const auto& [row, name] : {std::pair{0, leader}, std::pair{1, follower}}) {
+            QCOMPARE(page.box(row)->property("displayText").toString(), name);
+            QVERIFY(page.parameter(row));
+            QCOMPARE(page.parameter(row)->fullName(), name);
+            QCOMPARE(page.box(row)->property("currentIndex").toInt(), row == 0 ? int(names.indexOf(leader)) : -1);
+        }
+        // Every row, by scrolling down and up.
+        QQuickItem* moved = page.shown("aliases.list");
+        while (moved && !(moved->property("contentHeight").toDouble() > moved->height() + 30)) moved = moved->parentItem();
+        QVERIFY(moved);
+        std::set<int> seen;
+        const double most = moved->property("contentHeight").toDouble() - moved->height();
+        for (int step = 0; step <= 40; ++step) {
+            QVERIFY(moved->setProperty("contentY", most * (step <= 20 ? step : 40 - step) / 20));
+            QTest::qWait(5);
+            for (int row = 0; row < 28; ++row)
+                if (page.box(row) && page.parameter(row)) seen.insert(row);
+        }
+        QCOMPARE(int(seen.size()), 28);
+        QCOMPARE(project->name_lookups_for_test - before, 1);
+        // The open list is as wide as its longest entry, which is not cut; closed again, the box keeps nothing of it.
+        QTRY_VERIFY(page.box(1));
+        QQuickItem* box = page.box(1);
+        QVERIFY(box->property("searchField").value<QObject*>() == nullptr);
+        const double closed = box->property("optionWidth").toDouble();
+        QVERIFY(QMetaObject::invokeMethod(page.popup(box), "open"));
+        QTRY_VERIFY(page.popup(box)->property("opened").toBool());
+        QTRY_VERIFY(box->property("searchField").value<QQuickItem*>() && box->property("searchField").value<QQuickItem*>()->hasActiveFocus());
+        QVERIFY(box->property("optionWidth").toDouble() > closed);
+        const QString longest = QStringLiteral("wish_4_7.special_reflection.3.broad_gauss_sigma_0");
+        QVERIFY(names.contains(longest));
+        auto* list = page.popup(box)->property("contentItem").value<QQuickItem*>();
+        QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtIndex", Q_ARG(int, int(names.indexOf(longest))), Q_ARG(int, 1)));
+        QQuickItem* entry = nullptr;
+        QTRY_VERIFY(take(entry, page.entries(box)[int(names.indexOf(longest))]));
+        QCOMPARE(entry->property("name").toString(), longest);
+        QVERIFY(entry->property("text").toString().endsWith(" · " + longest));
+        QQuickItem* line = entry->property("contentItem").value<QQuickItem*>()->childItems().constFirst();
+        QVERIFY(line->property("fullWidth").toDouble() > 300);
+        QVERIFY2(line->property("fullWidth").toDouble() <= line->property("maximumWidth").toDouble(),
+                 qPrintable(QStringLiteral("%1 in %2").arg(line->property("fullWidth").toDouble()).arg(line->property("maximumWidth").toDouble())));
+        QVERIFY(QMetaObject::invokeMethod(page.popup(box), "close"));
+        QTRY_VERIFY(!page.popup(box)->property("visible").toBool());
+        QTRY_COMPARE(box->property("optionWidth").toDouble(), closed);
+        QCOMPARE(box->property("filter").toString(), QString());
+        QCOMPARE(project->name_lookups_for_test - before, 1);
+    }
+    // A choice in the list is the entry clicked, and parameters replaced by others of the same names, as by estimating
+    // the background again, are followed by the closed box, the search and an open list.
+    void aliasListFollowsReplacedParameters() {
+        AliasPage page;
+        page.open("pd-neut-cwl_lbco-hrpt");
+        if (QTest::currentTestFailed()) return;
+        edi_app::ProjectViewModel* project = page.session->project();
+        edi_app::AliasListModel* aliases = project->analysis()->aliases();
+        QVERIFY(project->estimateBackground());
+        QCOMPARE(aliases->append(), QString());
+        QVERIFY(page.shown("group.alias")->setProperty("collapsed", false));
+        QTRY_VERIFY_WITH_TIMEOUT(page.box(0) && page.box(2), 20000);
+        const auto parameter = [aliases](int row) { return aliases->get(row, QStringLiteral("parameter")).toString(); };
+        const QString point = QStringLiteral("hrpt.background.3.intensity"), oxygen = QStringLiteral("lbco.atom_site.O.adp_iso");
+        // Opens the row's list with `typed` in its search; the entries left, by name.
+        const auto search = [&page](int row, const QString& typed) {
+            QQuickItem* box = page.box(row);
+            QTest::mouseMove(page.window, QPoint(2, 2));  // an entry under the pointer takes the keyboard from the field
+            if (!page.popup(box)->property("opened").toBool()) QMetaObject::invokeMethod(page.popup(box), "open");
+            if (!QTest::qWaitFor([&] {
+                    auto* field = box->property("searchField").value<QQuickItem*>();
+                    return page.popup(box)->property("opened").toBool() && field && field->hasActiveFocus();
+                }))
+                return std::map<QString, QQuickItem*>();
+            for (const QChar& key : typed) QTest::keyClick(page.window, key.toLatin1());
+            QTest::qWait(100);
+            std::map<QString, QQuickItem*> left;
+            for (const auto& [index, entry] : page.entries(box)) left[entry->property("name").toString()] = entry;
+            return left;
+        };
+        for (const QString& chosen : {oxygen, point}) {
+            const auto left = search(2, chosen);
+            QVERIFY2(left.size() == 1 && left.contains(chosen), qPrintable(QStringLiteral("%1 entries for %2").arg(left.size()).arg(chosen)));
+            page.click(left.at(chosen));
+            QTRY_COMPARE(parameter(2), chosen);
+            QTRY_VERIFY(!page.popup(page.box(2))->property("visible").toBool());
+            QCOMPARE(page.box(2)->property("displayText").toString(), chosen);
+            QCOMPARE(page.parameter(2)->fullName(), chosen);
+        }
+        QCOMPARE(parameter(0), QStringLiteral("lbco.atom_site.La.adp_iso"));
+        QCOMPARE(parameter(1), QStringLiteral("lbco.atom_site.Ba.adp_iso"));
+        // Estimated again while the list is closed, then while it is open.
+        // A closed box has the width of its own text: the list's measuring ends with the list.
+        const auto own = [&page] {
+            const QFont font = page.box(2)->property("font").value<QFont>();
+            return std::ceil(QFontMetricsF(font).horizontalAdvance(page.box(2)->property("displayText").toString())) + font.pixelSize() * 3;
+        };
+        QTRY_COMPARE(page.box(2)->property("optionWidth").toDouble(), own());
+        for (const bool open : {false, true}) {
+            const QStringList names = aliases->parameterNames();
+            const QPointer<edi_app::ParameterItem> old = page.parameter(2);
+            QVERIFY(old);
+            if (open) QCOMPARE(search(2, point).size(), std::size_t(1));
+            const int before = project->name_lookups_for_test;
+            QVERIFY(project->estimateBackground());
+            QTRY_VERIFY(old.isNull());
+            QCOMPARE(aliases->parameterNames(), names);
+            QVERIFY2(project->name_lookups_for_test - before <= 1, qPrintable(QString::number(project->name_lookups_for_test - before)));
+            if (!open) {
+                QTest::qWait(50);
+                QCOMPARE(page.box(2)->property("optionWidth").toDouble(), own());
+            }
+            edi_app::ParameterItem* present = project->parameterNamed(point);
+            QVERIFY(present);
+            QTRY_VERIFY(page.box(2));
+            QCOMPARE(page.box(2)->property("displayText").toString(), point);
+            QCOMPARE(page.parameter(2), present);
+            QCOMPARE(page.box(2)->property("currentIndex").toInt(), int(names.indexOf(point)));
+            const auto left = search(2, open ? QString() : point);
+            QVERIFY(left.contains(point));
+            if (!open) QCOMPARE(left.size(), std::size_t(1));
+            QCOMPARE(left.at(point)->property("item").value<edi_app::ParameterItem*>(), present);
+            QVERIFY2(left.at(point)->property("text").toString().endsWith(" · " + point), qPrintable(left.at(point)->property("text").toString()));
+            QVERIFY(QMetaObject::invokeMethod(page.popup(page.box(2)), "close"));
+            QTRY_VERIFY(!page.popup(page.box(2))->property("visible").toBool());
         }
     }
 };

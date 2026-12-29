@@ -588,6 +588,10 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
       colour_scheme_(colourScheme) {
     const edi::Project& model = *project_;
     completeSymmetry();
+    connect(registry_, &ParameterRegistry::itemsChanged, this, [this] {
+        ++parameter_set_;
+        emit parameterSetChanged();
+    });
     registry_->rebuild(*project_);
     parameters_ = new ParameterTableModel(*registry_, this);
     const SavedFile saved = savedFileFunction();
@@ -10291,6 +10295,7 @@ int ProjectViewModel::parameterNumber(const QString& uniqueName) const {
 }
 
 ParameterItem* ProjectViewModel::parameterNamed(const QString& uniqueName) const {
+    ++name_lookups_for_test;
     const std::string name = uniqueName.toStdString();
     for (const edi::NamedSlot& slot : edi::named_slots(*project_)) {
         if (slot.unique_name == name) {
@@ -10298,6 +10303,19 @@ ParameterItem* ProjectViewModel::parameterNamed(const QString& uniqueName) const
         }
     }
     return nullptr;
+}
+
+QVariantList ProjectViewModel::parametersNamed(const QStringList& uniqueNames) const {
+    ++name_lookups_for_test;
+    std::unordered_map<std::string, const edi::Parameter*> parameters;
+    for (const edi::NamedSlot& slot : edi::named_slots(*project_)) parameters.try_emplace(slot.unique_name, slot.parameter);
+    QVariantList items;
+    items.reserve(uniqueNames.size());
+    for (const QString& name : uniqueNames) {
+        const auto found = parameters.find(name.toStdString());
+        items.append(QVariant::fromValue<QObject*>(found != parameters.end() ? registry_->find(found->second) : nullptr));
+    }
+    return items;
 }
 
 int ProjectViewModel::colourPositionCount() const {

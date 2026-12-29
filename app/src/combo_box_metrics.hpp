@@ -29,6 +29,8 @@ class ComboBoxMetrics : public QObject {
     void setComboBox(QObject* control);
     qreal optionTextWidth() const { return option_width_; }
     qreal displayTextWidth() const { return display_width_; }
+    // Measures now what a change left to be measured with the next event.
+    Q_INVOKABLE void measure() { refresh(); }
 
    signals:
     void comboBoxChanged();

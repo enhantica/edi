@@ -309,6 +309,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_PROPERTY(int currentDatasetIndex READ currentDatasetIndex NOTIFY currentDatasetIndexChanged)
     Q_PROPERTY(edi_app::ParameterTableModel* parameters READ parameters CONSTANT)
     Q_PROPERTY(edi_app::AnalysisViewModel* analysis READ analysis CONSTANT)
+    Q_PROPERTY(int parameterSet READ parameterSet NOTIFY parameterSetChanged)
     // Start fitting, its progress and its result.
     Q_PROPERTY(edi_app::FitViewModel* fit READ fit CONSTANT)
     Q_PROPERTY(edi_app::BlockText* metadataText READ metadataText CONSTANT)
@@ -646,6 +647,13 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The parameter of that unique name, as the Analysis table shows it; null when no current parameter has it.
     // A calculated table naming parameters (the correlations) names them by it (owner record 1d005d242).
     Q_INVOKABLE edi_app::ParameterItem* parameterNamed(const QString& uniqueName) const;
+    // Each name's parameter, null for none, in one pass over the project: for a list of many.
+    Q_INVOKABLE QVariantList parametersNamed(const QStringList& uniqueNames) const;
+    // Counts the times parameters were replaced, added or removed, also by others of the same names: what holds the
+    // answers of the two functions above asks again.
+    int parameterSet() const { return parameter_set_; }
+    // Tests only: how often the two functions above went through the project.
+    mutable int name_lookups_for_test = 0;
     QString stackedSpacing() const { return stacked_spacing_; }
     void setStackedSpacing(const QString& spacing);
     QString mapDirection() const { return map_direction_; }
@@ -711,6 +719,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     mutable std::shared_ptr<const edi::Project> report_template_snapshot_;
     mutable std::uint64_t report_template_revision_ = 0;
     mutable edi::WorkStamps model_snapshot_stamps_;
+    int parameter_set_ = 0;
     std::uint64_t model_revision_ = 1;  // counts publications (publish)
     std::uint64_t snapshot_epoch_ = 1;  // counts invalidations (invalidateSnapshots)
     mutable std::uint64_t model_snapshot_epoch_ = 0, report_template_epoch_ = 0;
@@ -1435,6 +1444,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // A row typed into a table could not be applied: Save or the fit goes on without it.
     void rowsLeftOut();
     void rowsWaitingChanged();
+    void parameterSetChanged();
     void nameChanged();
     void projectEdited();
     void titleChanged();
