@@ -344,11 +344,9 @@ def build(root, output, sdk, engine_source, backend):  # noqa: PLR0914 - qualifi
         'compiled_inputs': {'production': production, 'sdk': compiled_sdk},
         'source_sha': (output / 'source-sha.txt').read_text().strip(),
         'source_policy': json.loads((output / 'source-policy.json').read_text()),
-        'engine_sha': subprocess.check_output(
-            ['git', '-C', engine_source, 'rev-parse', 'HEAD'], text=True
-        ).strip(),
+        'engine_sha': compiled_sdk['identity'],
         'sdk_headers': fingerprint_headers(sdk / 'include'),
-        'sdk_manifest': json.loads((sdk / 'share/crysta-sdk/manifest.json').read_text()),
+        'sdk_manifest': compiled_sdk['manifest'],
         'binary': hashlib.sha256(executable.read_bytes()).hexdigest(),
         'executable': str(executable),
         'fixture': fixture_hashes,

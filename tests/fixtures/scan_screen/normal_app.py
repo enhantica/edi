@@ -102,17 +102,17 @@ def receipt(root, output, sdk, engine_source):
     identity = qualified_identity(root, executable)
     fixture = Path(__file__).resolve().parent
     production = fingerprint(root)
-    manifest = json.loads((sdk / 'share/crysta-sdk/manifest.json').read_text())
+    compiled_sdk = sdk_inputs(sdk, engine_source)
     record = {
         'dependencies': dependencies('screen', root),
         'backend': 'desktop',
         'production': production,
-        'compiled_inputs': {'production': production, 'sdk': sdk_inputs(sdk, engine_source)},
+        'compiled_inputs': {'production': production, 'sdk': compiled_sdk},
         'source_sha': identity['source_sha'],
         'build_identity': identity,
-        'engine_sha': (sdk / '.crysta-sha').read_text().strip(),
+        'engine_sha': compiled_sdk['identity'],
         'sdk_headers': fingerprint_headers(sdk / 'include'),
-        'sdk_manifest': manifest,
+        'sdk_manifest': compiled_sdk['manifest'],
         'binary': hashlib.sha256(executable.read_bytes()).hexdigest(),
         'executable': str(executable),
         'delivered_executable': str(delivered),
