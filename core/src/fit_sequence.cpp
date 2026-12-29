@@ -4603,7 +4603,7 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
             co_await press(*candidate, outcome.name, kind);
             continues = false;
             returns = passed = nullptr;
-            began = {};
+            began = decltype(began)();
             try {
                 if (!options.shown) {
                     if (!phases_asked) {
