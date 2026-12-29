@@ -21809,22 +21809,6 @@ error = "AssertionError tests/system/py/test_fit_ending_save_boundary.py:25"
 issue = "498"
 
 [[test]]
-nodeid = "tests/system/py/test_newest_project_census.py::test_every_committed_project_file_has_no_retired_positional_reference"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "The list of project files in the fixture is older than the examples; not run in the night of 24 December."
-expires = 2027-01-15
-issue = "498"
-
-[[test]]
-nodeid = "tests/system/py/test_project_file_text_contract.py::test_real_text_tab_actor[ProjectText::test_report_asks_for_location]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "The order of the categories in a saved file differs from the frozen text, and the Text page differs from its frozen form."
-expires = 2027-01-15
-issue = "498"
-
-[[test]]
 nodeid = "tests/system/py/test_staging_cleanup.py::test_failed_staging_removal_preserves_outside_and_prior_project[blocked-hard-scan-save-as-core]"
 platforms = ["Linux"]
 owner = "slot A"
