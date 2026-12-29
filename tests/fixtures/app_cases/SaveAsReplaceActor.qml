@@ -226,6 +226,7 @@ TestCase {
         const before = bytes(name), sourceBefore = SettingsProof.projectFolderBytes(source);
         const picker = choose(data.suffix, "occupied");
         const confirm = newNameQuestion();
+        compare(confirm.objectName, "saveAs.replace", "The native chooser has handed the final replacement question to edi");
         compare(bytes(name), before, "The archive in the open question still has its original bytes");
         verify(SettingsProof.remove(root, name), "The independent writer removes the file named in the question");
         const newer = "The new file from a different program";
@@ -251,6 +252,7 @@ TestCase {
         const before = bytes(firstName), sourceBefore = SettingsProof.projectFolderBytes(source);
         choose("zip", "occupied");
         const firstQuestion = newNameQuestion();
+        compare(firstQuestion.objectName, "saveAs.replace", "The first request is waiting for edi's own replacement answer");
         const secondPicker = openPicker("zip", true);
         tryVerify(() => !firstQuestion.visible, 3000, "Starting Save a copy retires the first move confirmation");
         const secondName = "second.zip";
