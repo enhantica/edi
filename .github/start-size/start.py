@@ -90,51 +90,6 @@ def ended(code):
     return f'{code} ({code & 0xFFFFFFFF:#x})' if isinstance(code, int) else code
 
 
-def alone(app, out):
-    """Windows: start the app without the probe, close its window as its close button does, and print how it ended."""
-    import ctypes  # noqa: PLC0415
-    from ctypes import wintypes  # noqa: PLC0415
-
-    user = ctypes.WinDLL('user32', use_last_error=True)
-    kind = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-    user.EnumWindows.argtypes = [kind, wintypes.LPARAM]
-    user.IsWindowVisible.argtypes = [wintypes.HWND]
-    user.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
-    user.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
-    user.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
-    env = {key: value for key, value in os.environ.items() if not key.startswith(('QT_', 'EDI_'))}
-    with out.open('w') as said:
-        process = subprocess.Popen([app], env=env, stdout=said, stderr=subprocess.STDOUT)
-        found, until = [], time.time() + 40
-
-        def look(window, _):
-            owner, at = wintypes.DWORD(), wintypes.RECT()
-            user.GetWindowThreadProcessId(window, ctypes.byref(owner))
-            if owner.value == process.pid and user.IsWindowVisible(window):
-                user.GetWindowRect(window, ctypes.byref(at))
-                if at.right - at.left > 600 and at.bottom - at.top > 400:
-                    found.append((window, at.right - at.left, at.bottom - at.top))
-            return True
-
-        while not found and time.time() < until and process.poll() is None:
-            time.sleep(0.5)
-            user.EnumWindows(kind(look), 0)
-        time.sleep(5)
-        if not found or process.poll() is not None:
-            how = 'no window was found' if process.poll() is None else 'it ended by itself'
-        else:
-            window, *sides = found[0]
-            user.PostMessageW(window, 0x0010, 0, 0)  # WM_CLOSE
-            how = f'its window, {size(sides)} with its frame, was closed'
-        try:
-            code = process.wait(30)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            code = f'stopped after 30 s ({process.wait()})'
-    failed = out.read_text(errors='replace').count('CreateWindowEx failed')
-    print(f'{how}; the app ended with {ended(code)}, {failed} failed window creations', flush=True)
-
-
 def size(values):
     return 'x'.join(f'{value:g}' for value in values[-2:]) if values else '-'
 
@@ -343,10 +298,6 @@ def main():
     rounds = int(sys.argv[4]) if len(sys.argv) > 4 else 2
     output.mkdir(parents=True, exist_ok=True)
     kept, table, unread, before = settings_file(), [], 0, []
-    if os.name == 'nt':
-        for round_ in (1, 2):
-            print(f'== without the probe, start {round_}: ', end='')
-            alone(app, output / f'alone-{round_}.txt')
     for number, (name, act) in enumerate(CASES.items(), 1):
         for round_ in range(1, rounds + 1):
             if act is None or round_ == 1:

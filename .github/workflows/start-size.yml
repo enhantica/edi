@@ -1,4 +1,4 @@
-# Starts the app of the newest finished installer run on one of the repairs' branches (without one, the published 26.20) on each system with differently kept window sizes and prints, for the first two seconds, how
+# Starts the app of the newest finished installer run on one of the repairs' branches (without one, the published 26.20) on each system, and on Windows 26.20 too, with differently kept window sizes and prints, for the first two seconds, how
 # large the window is and how large its content is drawn (edi #850). Nothing of edi is built: a small Qt plugin watches the
 # released app from inside. Runs on a push to its own branch.
 name: Start size
@@ -16,11 +16,12 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  APP_RUN: ''  # the number of an installer run to take its app; empty takes the newest that ended with success
   RELEASE: https://github.com/enhantica/edi/releases/download/v26.20
 
 jobs:
   start:
-    name: Start size · ${{ matrix.runner }}
+    name: Start size · ${{ matrix.runner }}${{ matrix.published && ' · 26.20' || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -28,6 +29,7 @@ jobs:
           - { runner: macos-15, system: macos-arm64, parts: EasyDiffraction.app, app: EasyDiffraction.app/Contents/MacOS/EasyDiffraction }
           - { runner: macos-26, system: macos-arm64, parts: EasyDiffraction.app, app: EasyDiffraction.app/Contents/MacOS/EasyDiffraction }
           - { runner: windows-2022, system: windows-x86_64, parts: bin lib share, app: bin/EasyDiffraction.exe }
+          - { runner: windows-2022, system: windows-x86_64, parts: bin lib share, app: bin/EasyDiffraction.exe, published: true }
     if: github.repository == 'enhantica/edi'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
@@ -50,19 +52,20 @@ jobs:
             -DCMAKE_CXX_COMPILER_LAUNCHER= -DCMAKE_OBJCXX_COMPILER_LAUNCHER=
           pixi run --frozen -e app cmake --build build/start-size
           mkdir -p build/plugins/generic
-          find build/start-size -maxdepth 1 \( -name 'libstartsize.so' -o -name 'libstartsize.dylib' -o -name 'startsize.dll' \) \
+          find build/start-size -maxdepth 1 \( -name 'libstartsize.so' -o -name 'libstartsize.dylib' -o -name 'startsize.dll' -o -name 'hand.dll' \) \
             -exec cp {} build/plugins/generic/ \;
           ls -l build/plugins/generic
       - name: Unpack the released app
         env:
           SYSTEM_NAME: ${{ matrix.system }}
           PARTS: ${{ matrix.parts }}
+          PUBLISHED: ${{ matrix.published }}
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p build/released && cd build/released
-          run=$(gh run list -R "$GITHUB_REPOSITORY" -w installers.yml -L 40 --json databaseId,status,headSha,headBranch \
-            --jq '[.[]|select(.status=="completed" and (.headBranch|IN("start-size","start-size-joined","windows-close-and-size")))][0]|select(.)|"\(.databaseId) \(.headSha)"')
-          read -r run commit <<< "$run" || true
+          [ -n "$PUBLISHED" ] || run=${APP_RUN:-$(gh run list -R "$GITHUB_REPOSITORY" -w installers.yml -s success -L 40 --json databaseId,headBranch \
+            --jq '[.[]|select(.headBranch|IN("start-size","start-size-joined","windows-close-and-size"))][0].databaseId // empty')}
+          commit=$([ -z "$run" ] || gh run view "$run" -R "$GITHUB_REPOSITORY" --json headSha --jq .headSha)
           if [ -n "$run" ]; then
             echo "the app of installer run $run at $commit"
             gh run download "$run" -R "$GITHUB_REPOSITORY" -p "installer-components-$RUNNER_OS-*" -D ../kept
@@ -84,11 +87,24 @@ jobs:
             pixi run --frozen --manifest-path ../../pixi.toml -e app cmake -E tar xf "$file"
           done
           ls
+      - name: Start and close it with nothing added
+        if: runner.os == 'Windows'
+        env:
+          PYTHONUTF8: '1'
+          APP: ${{ matrix.app }}
+        run: python3 -u .github/start-size/closing.py alone "build/released/$APP" build/closing
+      - name: Close it with an unsent text and while a fit runs
+        if: runner.os == 'Windows'
+        env:
+          PYTHONUTF8: '1'
+          APP: ${{ matrix.app }}
+        run: python3 -u .github/start-size/closing.py busy "build/released/$APP" build/plugins build/closing
       # The released app's signature lets it load only its own maker's libraries; on this machine it gets a local one.
       - name: Let the app load the probe
         if: runner.os == 'macOS'
         run: codesign --force --deep --sign - build/released/EasyDiffraction.app
       - name: Start it with each kept size
+        if: ${{ !cancelled() }}
         env:
           PYTHONUTF8: '1'
           APP: ${{ matrix.app }}
@@ -96,7 +112,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: start-size-${{ matrix.runner }}
-          path: build/sizes/
+          name: start-size-${{ matrix.runner }}${{ matrix.published && '-26.20' || '' }}
+          path: |
+            build/sizes/
+            build/closing/
           retention-days: 7
           if-no-files-found: ignore
