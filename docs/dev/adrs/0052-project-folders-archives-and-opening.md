@@ -133,9 +133,10 @@ not the project being read (measured with the app's software renderer, as on the
    sequence of decision 7 on the model, unaffected.
    Without a project, Project and Structure are built while Home is shown, 0.3 s after the intro (2026-12-29), in
    slices of about 8 ms with pauses as long, so Home stays even and both are there at the first click. Opening
-   Structure by its tab or by Continue starts the untitled project once the page is finished and has slid into place;
-   the page stays, since there was no project to let go. Any other project still gets a page built afresh. While the
-   pages slide to another one, no slice is built, for at most 2 s.
+   Structure by its tab or by Continue starts the untitled project once the page has slid into place and is not being
+   built; a finished page stays, since there was no project to let go. Any other project still gets a page built afresh.
+   While the pages slide to a finished one, no slice is built, for at most 2 s; a page opened before it is there goes on
+   in slices of 4 ms, so it slides in evenly too and is there as soon as before.
 
 1. **The web app** (owner, 2026-10-25). Every project there has a place, and Save writes into it: no download and no
    dialog. The place is the browser's own storage (its origin private file system, which survives a reload), shown as

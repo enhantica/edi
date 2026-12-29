@@ -393,6 +393,8 @@ EaComponents.ApplicationWindow {
         const list = projectLoader.SwipeView.view ? projectLoader.SwipeView.view.contentItem : null;
         return list !== null && list.currentItem !== null && Math.abs(list.contentX - list.currentItem.x) >= 1;
     }
+    // The page being opened is not there yet: it loads, or waits for the one before it.
+    readonly property bool pageOpened: pageLoaders.some(loader => loader.SwipeView.isCurrentItem && loader.status !== Loader.Ready)
     // The opening's progress, which the status bar shows until every page is built.
     readonly property int pagesWanted: ApplicationInfo.workflowPagesCount(false)
     readonly property int pagesBuilt: ApplicationInfo.workflowPagesCount(true)
@@ -474,7 +476,8 @@ EaComponents.ApplicationWindow {
             readonly property bool wanted: window.pagesAhead || AppState.projectPageEnabled
             // Built while no one waits for it, in shorter slices (engine_setup.cpp).
             readonly property bool ahead: window.pagesAhead && !AppState.projectPageEnabled
-            readonly property bool sliding: window.pagesSlide  // nothing is built meanwhile
+            readonly property bool sliding: window.pagesSlide  // little is built meanwhile (engine_setup.cpp)
+            readonly property bool opened: window.pageOpened
             // Once started, the page stays while another project replaces the open one (edi ADR-0052): a press on it, or
             // its open Load menu, would go with a page let go. Started, not loaded: a page still building when a project
             // opened was thrown away and built again, with what the user had typed in it.
@@ -738,12 +741,13 @@ EaComponents.ApplicationWindow {
 
         roomWidth: window.width
     }
-    // Opening Structure by its tab starts untitled work (edi ADR-0017 §13), which takes a moment: once the page is there
-    // and stands still, so that it slides in evenly and stays. A page left before that starts none.
+    // Opening Structure by its tab starts untitled work (edi ADR-0017 §13), which takes a moment: once the page stands
+    // still, so that it slides in evenly, and not while it is being built, so that it stays. A page left before that
+    // starts none.
     property bool workWanted: false
     Timer {
         interval: 50  // the slide's last step is drawn by then
-        running: window.workWanted && !window.pagesSlide && structureLoader.status === Loader.Ready
+        running: window.workWanted && !window.pagesSlide && structureLoader.status !== Loader.Loading
         onTriggered: {
             window.workWanted = false;
             ApplicationInfo.startUntitledOnProjectPage(EaGlobals.Vars.appBarCurrentIndex);
