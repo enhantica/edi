@@ -3586,7 +3586,8 @@ private slots:
     // save the text in it there, and nowhere else. An empty box leaves the saved draft as it was.
     void lostConversationKeepsItsUnsentText_data() {
         QTest::addColumn<QString>("then");
-        for (const char* row : {"quit", "quit with an empty box", "account switched", "New session", "second conversation"})
+        for (const char* row : {"quit", "quit with an empty box", "account switched", "New session", "second conversation",
+                                "second program"})
             QTest::newRow(row) << QString::fromLatin1(row);
     }
     void lostConversationKeepsItsUnsentText() {
@@ -3672,7 +3673,6 @@ private slots:
         QTRY_VERIFY2_WITH_TIMEOUT(!assistant->connected() && assistant->state() != "connecting" && assistant->lastError().contains(cause),
                                   qPrintable(assistant->lastError()), 10000);
         QVERIFY(boxIs("typed before the loss"));
-        const auto before = savedDraft(current);
         type(then == "quit with an empty box" ? "" : "typed before the loss and after it");
         if (then == "account switched") {
             other = store.create(edi_app::AssistantProviderId::ChatGpt, {});
@@ -3689,13 +3689,26 @@ private slots:
             QTRY_VERIFY(boxIs(""));
             type("after New session");
         }
+        if (then == "second program") {
+            // Another edi with the same conversation saves its own draft.
+            QSettings settings(edi_app::settings_file_path(), QSettings::IniFormat);
+            const auto key = QStringLiteral("Assistant/Providers/chatgpt/sessions");
+            auto index = QJsonDocument::fromJson(settings.value(key).toByteArray()).object();
+            auto threads = index.value("threads").toObject();
+            auto record = threads.value(threadId).toObject();
+            record["draft"] = "from the second program";
+            threads[threadId] = record;
+            index["threads"] = threads;
+            settings.setValue(key, QJsonDocument(index).toJson(QJsonDocument::Compact));
+        }
         QCoreApplication::processEvents();
         discard.reset();
         root.reset();
         engine.reset();
         QVERIFY(!assistant);
-        QVERIFY(before != "no record" && before != "typed before the loss and after it");
-        QCOMPARE(savedDraft(current), then == "quit with an empty box" ? before : QString("typed before the loss and after it"));
+        QCOMPARE(savedDraft(current), QString(then == "quit with an empty box" ? "the message sent"
+                                              : then == "second program" ? "from the second program\n\ntyped before the loss and after it"
+                                                                         : "typed before the loss and after it"));
         if (current != threadId) QCOMPARE(savedDraft(threadId), QString("for the first"));
     }
 
