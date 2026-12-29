@@ -297,7 +297,9 @@ private:
     void setBusy(bool busy);
     /// The journal abbreviations, once per session, from the EasyDiffraction source when it is enabled.
     void loadJournals();
-    QString memoryKey() const { return kind_ + u'\n' + source_id_; }
+    // What the choices, the results and a remembered search belong to: the kind, the source and its addresses, which
+    // Preferences can change while the source stays.
+    QString catalogue() const;
     QUrl fileUrl(const QString& base, const QString& path) const;
     bool codService(const QString& url) const;
     /// Whether `id` is an enabled source offering the current kind.
@@ -357,12 +359,13 @@ private:
     std::vector<std::string> pending_ids_;
     int total_ = -1;
     bool loading_more_ = false;
-    // Whether the selectors offer the source's values. A Search or Clear stops prepare()'s request for them, and then
-    // sees to them itself.
+    // Whether the selectors offer the values of `catalogue_`. A Search or Clear stops prepare()'s request for them, and
+    // then sees to them itself.
     bool choices_known_ = false;
+    QString catalogue_;
     QString chunk_error_, chunk_base_;
     edi::online::Query chunk_rest_;
-    QHash<QString, Remembered> memory_;  // per kind and source, the app session only
+    QHash<QString, Remembered> memory_;  // per catalogue, the app session only
     bool journals_requested_ = false;
     // Each load request downloads into a folder of its own, which goes with a request that is refused or cancelled. Handed
     // to a loader, it is kept here while the app runs: the loader may read a file only after a dialog, and a later request

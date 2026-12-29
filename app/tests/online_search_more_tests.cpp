@@ -18,6 +18,7 @@
 #include <QQmlComponent>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QSet>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -50,17 +51,19 @@ class Database : public QTcpServer {
     bool failing = false;  // answers no request for entries
     bool holding = false;  // the collection's list gets no answer until release()
     int lists = 0;         // the requests for it so far
+    int most = 0;          // the most of them that waited at once
 
     Database() {
         connect(this, &QTcpServer::newConnection, this, [this] {
             while (QTcpSocket* socket = nextPendingConnection())
                 connect(socket, &QTcpSocket::readyRead, this, [this, socket] {
                     const QUrl url(QString::fromLatin1(socket->readAll().split(' ').value(1)));
-                    if (url.path() == "/collection/index.json") {
+                    if (url.path().endsWith("/index.json")) {
                         ++lists;
-                        held_.append(socket);
+                        held_.append({socket, url.path().startsWith("/other/") ? "x-ray" : "neutron"});
+                        most = std::max(most, waiting());
                         if (!holding) release();
-                    } else if (url.path().startsWith("/collection/")) send(socket, "404 Not Found", {});
+                    } else if (url.path().startsWith("/collection/") || url.path().startsWith("/other/")) send(socket, "404 Not Found", {});
                     else reply(socket, QUrlQuery(url));
                 });
         });
@@ -68,21 +71,24 @@ class Database : public QTcpServer {
     }
     // How many requests for the list wait now; one given up has closed its connection.
     int waiting() const {
-        return static_cast<int>(std::count_if(held_.begin(), held_.end(), [](const QPointer<QTcpSocket>& socket) {
-            return socket && socket->state() == QTcpSocket::ConnectedState;
-        }));
+        return static_cast<int>(std::count_if(held_.begin(), held_.end(), [](const Held& held) { return held.waits(); }));
     }
     void release() {
         holding = false;
-        for (const QPointer<QTcpSocket>& socket : std::exchange(held_, {}))
-            if (socket && socket->state() == QTcpSocket::ConnectedState)
-                send(socket, "200 OK", R"({"schema": "edi-data-index/1", "entries": [{"id": "one", "kind": "data", "name": "One", "radiation": "neutron",
-                    "technique": "constant wavelength", "files": [{"path": "data/one.xye", "format": "xye", "bytes": 5, "sha256": ""}]}]})");
+        for (const Held& held : std::exchange(held_, {}))
+            if (held.waits())
+                send(held.socket, "200 OK", QByteArray(R"({"schema": "edi-data-index/1", "entries": [{"id": "one", "kind": "data", "name": "One", "radiation": "RADIATION",
+                    "technique": "constant wavelength", "files": [{"path": "data/one.xye", "format": "xye", "bytes": 5, "sha256": ""}]}]})").replace("RADIATION", held.radiation));
     }
 
    private:
+    struct Held {
+        QPointer<QTcpSocket> socket;
+        QByteArray radiation;  // of the list's one entry
+        bool waits() const { return socket && socket->state() == QTcpSocket::ConnectedState; }
+    };
     QString name_;
-    QList<QPointer<QTcpSocket>> held_;
+    QList<Held> held_;
     static void send(QTcpSocket* socket, const QByteArray& status, const QByteArray& body) {
         socket->write("HTTP/1.1 " + status + "\r\nConnection: close\r\nContent-Length: " + QByteArray::number(body.size()) +
                       "\r\n\r\n" + body);
@@ -127,6 +133,7 @@ class OnlineSearchMore : public QObject {
     std::unique_ptr<QObject> window_;
     QObject* dialog_ = nullptr;
     OnlineSearch* search_ = nullptr;
+    edi_app::OnlineSourcesModel* sources_ = nullptr;
 
     QQuickItem* item(const QString& name) const {
         QList<QQuickItem*> items{dialog_->property("contentItem").value<QQuickItem*>()};
@@ -172,6 +179,7 @@ class OnlineSearchMore : public QObject {
         edi_app::configure_engine(*engine_);
         auto* const session = engine_->singletonInstance<edi_app::Session*>("edi.app", "Session");
         QVERIFY(session != nullptr && session->createProject("search", {}));
+        sources_ = session->onlineSources();
         QQmlComponent component(engine_.get());
         component.setData("import QtQuick.Controls\nimport edi.app\n"
                           "ApplicationWindow { width: 1200; height: 900; visible: true; property alias dialog: online\n"
@@ -275,10 +283,12 @@ class OnlineSearchMore : public QObject {
         dialog_->setProperty("values", typed);
         QVERIFY(shown("onlineLoad.field.radiation") && shown("onlineLoad.field.technique"));
         const int asked = database_.lists;
+        database_.most = 0;
         if (!button.isEmpty()) {
             QVERIFY(QMetaObject::invokeMethod(item(button), "clicked"));
-            soon([&] { return database_.lists > asked && database_.waiting() == 1; });
-            QCOMPARE(database_.waiting(), 1);  // the list is never read twice at once
+            QVERIFY(soon([&] { return database_.lists > asked && database_.waiting() == 1; }));
+            QCOMPARE(database_.most, 1);  // the list is never read twice at once
+            QCOMPARE(search_->message().isEmpty(), !typed.contains("formula"));
         }
         database_.release();
         QVERIFY(soon([&] { return shown("onlineLoad.choice.radiation") && shown("onlineLoad.choice.technique"); }));
@@ -302,6 +312,66 @@ class OnlineSearchMore : public QObject {
         database_.release();
         QTest::qWait(100);
         QVERIFY(search_->fields()->optionsAt(search_->fields()->indexOfKey("radiation")).isEmpty());
+    }
+    // A source's address changed in Preferences: neither the choices nor the results of the earlier one stay under it.
+    void anotherAddressIsAnotherCatalogue() {
+        makeWindow();
+        const QString at = QStringLiteral("http://127.0.0.1:%1").arg(database_.serverPort());
+        sources_->add();
+        const QString id = sources_->sourcesFor(QStringLiteral("data")).constLast().id;
+        const auto removed = qScopeGuard([&] { sources_->remove(id); });
+        sources_->setUrl(id, at + "/collection");
+        dialog_->setProperty("lastSource", QVariantMap{{"data", id}});
+        const auto radiations = [&] { return search_->fields()->optionsAt(search_->fields()->indexOfKey("radiation")); };
+        open(QStringLiteral("data"), id);
+        QVERIFY(soon([&] { return radiations() == QStringList("neutron"); }));
+        QVERIFY(QMetaObject::invokeMethod(dialog_, "runSearch"));
+        QVERIFY(soon([&] { return rows() == 1; }));
+        QVERIFY(QMetaObject::invokeMethod(dialog_, "close"));
+        QVERIFY(soon([&] { return !dialog_->property("visible").toBool(); }));
+        database_.holding = true;
+        sources_->setUrl(id, at + "/other");
+        open(QStringLiteral("data"), id);
+        QCOMPARE(rows(), 0);
+        QCOMPARE(radiations(), QStringList());
+        QVERIFY(QMetaObject::invokeMethod(dialog_, "runSearch"));
+        QVERIFY(search_->busy());
+        database_.release();
+        QVERIFY(soon([&] { return rows() == 1; }));
+        QCOMPARE(radiations(), QStringList("x-ray"));
+    }
+    // What a press reports can end it (its reader resets the search): then nothing of it arrives.
+    void endedByItsOwnNews_data() {
+        QTest::addColumn<QString>("button");
+        QTest::addColumn<QVariantMap>("typed");
+        QTest::newRow("the choices") << QStringLiteral("onlineLoad.search") << QVariantMap{};
+        QTest::newRow("a refusal") << QStringLiteral("onlineLoad.search") << QVariantMap{{"formula", "?"}};
+        QTest::newRow("clear") << QStringLiteral("onlineLoad.clear") << QVariantMap{};
+    }
+    void endedByItsOwnNews() {
+        QFETCH(const QString, button);
+        QFETCH(const QVariantMap, typed);
+        makeWindow();
+        database_.holding = true;
+        open(QStringLiteral("data"), QStringLiteral("easydiffraction"));
+        QVERIFY(soon([&] { return database_.waiting() == 1; }));
+        dialog_->setProperty("values", typed);
+        bool ended = false;
+        const auto end = [&] {
+            if (std::exchange(ended, true)) return;
+            search_->reset();
+        };
+        if (!typed.isEmpty()) connect(search_, &OnlineSearch::messageChanged, search_, [&, end] { if (!search_->message().isEmpty()) end(); });
+        else if (button.endsWith("clear")) connect(search_, &OnlineSearch::searchedChanged, search_, end);
+        else connect(search_, &OnlineSearch::fieldsChanged, search_, end);
+        QVERIFY(QMetaObject::invokeMethod(item(button), "clicked"));
+        if (!ended) QVERIFY(soon([&] { return database_.waiting() == 1; }));
+        database_.release();
+        QVERIFY(soon([&] { return ended; }));
+        QTest::qWait(100);
+        QVERIFY(!search_->busy() && !search_->searched());
+        QCOMPARE(rows(), 0);
+        if (button.endsWith("clear") || !typed.isEmpty()) QVERIFY(!shown("onlineLoad.choice.radiation"));
     }
 };
 

@@ -261,6 +261,11 @@ OnlineSearch::OnlineSearch(OnlineSourcesModel* sources, QObject* parent)
         refreshSources();
         // A source disabled or removed in Preferences leaves the selection: the first still offered, or none.
         if (!source_id_.isEmpty() && !eligible(source_id_)) setSourceId(sources_model_->keyAt(0));
+        // The same source at another address is another catalogue: nothing of the earlier one stays or still arrives.
+        if (catalogue() != catalogue_) {
+            reset();
+            refreshFields();
+        }
     });
     // Connected before any receiver, so the message comes before the load's own.
     const auto tell = [this](QObject* project, QObject* target, const QList<QUrl>& files) {
@@ -284,7 +289,12 @@ void OnlineSearch::refreshSources() {
     emit sourcesChanged();
 }
 
+QString OnlineSearch::catalogue() const {
+    return (QStringList{kind_, source_id_} + (sources_ ? sources_->urlsOf(source_id_) : QStringList())).join(u'\n');
+}
+
 void OnlineSearch::refreshFields() {
+    catalogue_ = catalogue();
     field_values_.clear();
     const QStringList bases = sources_ ? sources_->urlsOf(source_id_) : QStringList();
     const auto cached = indexes_.value(bases.join(u'\n'));
@@ -325,11 +335,8 @@ void OnlineSearch::prepare() {
     if (!sources_) return;
     const QString base = sources_->urlOf(source_id_);
     if (base.isEmpty() || codService(base)) return;
-    const QString source = source_id_;
-    const QString kind = kind_;
-    withIndex(sources_->urlsOf(source_id_), [this, source, kind](const edi::online::Index* index, const QString&, bool) {
-        if (index == nullptr || source != source_id_ || kind != kind_) return;
-        buildFields(index);
+    withIndex(sources_->urlsOf(source_id_), [this, generation = generation_](const edi::online::Index* index, const QString&, bool) {
+        if (index != nullptr && generation == generation_) buildFields(index);
     });
 }
 
@@ -400,6 +407,7 @@ void OnlineSearch::search() {
     results_->assign({});
     searched_ = false;
     emit searchedChanged();
+    if (generation != generation_) return;  // ended by a reader of the above
     setBusy(true);
     if (web) {
         ownLoad(address_project_, address_target_);  // from here on, so one gone while the address resolves ends it
@@ -413,8 +421,8 @@ void OnlineSearch::search() {
         if (!query.formula.empty()) edi::online::hill_formula(query.formula);
         if (!query.elements.empty()) edi::online::element_list(query.elements);
     } catch (const std::exception& error) {
+        if (!choices_known_) prepare();  // before the message, whose reader may end the search
         fail(QString::fromUtf8(error.what()), false);
-        if (!choices_known_) prepare();
         return;
     }
     if (codService(base)) {
@@ -488,6 +496,7 @@ void OnlineSearch::search() {
             return;
         }
         if (!choices_known_) buildFields(index);
+        if (generation != generation_) return;  // ended by a reader of the new choices
         std::vector<edi::online::Entry> found;
         for (const edi::online::Entry* entry : edi::online::search(*index, kind_.toStdString(), query)) found.push_back(*entry);
         finish(std::move(found));
@@ -656,9 +665,9 @@ void OnlineSearch::loadChunk(int generation, bool first) {
                   finish(std::move(found));
               } else {
                   results_->append(std::move(found));
-                  if (const auto it = memory_.find(memoryKey()); it != memory_.end()) it->entries = results_->entries();
+                  if (const auto it = memory_.find(catalogue()); it != memory_.end()) it->entries = results_->entries();
               }
-              if (const auto it = memory_.find(memoryKey()); it != memory_.end()) it->pending = pending_ids_;
+              if (const auto it = memory_.find(catalogue()); it != memory_.end()) it->pending = pending_ids_;
               pagingChanged();
           });
 }
@@ -1224,7 +1233,7 @@ void OnlineSearch::finish(std::vector<edi::online::Entry> entries) {
                   entries.end());
     if (pending_ids_.empty()) total_ = static_cast<int>(entries.size());
     // This kind and source's last search, for the session: recall brings it back when the popup opens again.
-    memory_.insert(memoryKey(), Remembered{field_values_, entries, -1, pending_ids_, total_, chunk_base_, chunk_rest_});
+    memory_.insert(catalogue(), Remembered{field_values_, entries, -1, pending_ids_, total_, chunk_base_, chunk_rest_});
     results_->assign(std::move(entries));
     searched_ = true;
     setBusy(false);
@@ -1233,7 +1242,7 @@ void OnlineSearch::finish(std::vector<edi::online::Entry> entries) {
 }
 
 bool OnlineSearch::recall() {
-    const auto it = memory_.constFind(memoryKey());
+    const auto it = memory_.constFind(catalogue());
     if (it == memory_.constEnd()) {
         reset();
         return false;
@@ -1252,21 +1261,22 @@ bool OnlineSearch::recall() {
 }
 
 void OnlineSearch::clear() {
-    memory_.remove(memoryKey());
+    memory_.remove(catalogue());
     field_values_.clear();
+    const int cleared = generation_ + 1;
     reset();
-    if (!choices_known_) prepare();
+    if (!choices_known_ && cleared == generation_) prepare();  // not when a reader of the reset began something else
 }
 
 QStringList OnlineSearch::fieldKeys() const { return field_values_.keys(); }
 
 void OnlineSearch::rememberSelection(int row) {
-    const auto it = memory_.find(memoryKey());
+    const auto it = memory_.find(catalogue());
     if (it != memory_.end()) it->selected = row;
 }
 
 int OnlineSearch::rememberedSelection() const {
-    const auto it = memory_.constFind(memoryKey());
+    const auto it = memory_.constFind(catalogue());
     return it == memory_.constEnd() ? -1 : it->selected;
 }
 
