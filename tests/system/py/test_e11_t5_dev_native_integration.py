@@ -717,6 +717,48 @@ def _app_local_data(actor):
     return data
 
 
+def _read_primary_report(actor, value, instance):
+    assert re.fullmatch(r'[A-Za-z0-9_-]+', instance), (
+        'The current report receipt names one writer directory'
+    )
+    base = _app_local_data(actor)
+    relative = Path('assistant/work-reports') / instance / 'reports/work-report.json'
+    path = base / relative
+    named_path = Path(value['path'])
+    assert named_path.is_absolute() and named_path.resolve() == path, (
+        'The primary report receipt belongs to this run and the exact writer instance'
+    )
+    directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    with contextlib.suppress(FileNotFoundError):
+        with contextlib.ExitStack() as stack:
+            directory = os.open(base, directory_flags)
+            stack.callback(os.close, directory)
+            for name in relative.parts[:-1]:
+                directory = os.open(name, directory_flags, dir_fd=directory)
+                stack.callback(os.close, directory)
+            descriptor = os.open(
+                path.name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=directory
+            )
+            with os.fdopen(descriptor, 'rb') as stream:
+                identity = os.fstat(stream.fileno())
+                assert stat.S_ISREG(identity.st_mode), 'The primary report is a regular file'
+                raw = stream.read()
+                final = os.fstat(stream.fileno())
+            named = path.lstat()
+        digest = hashlib.sha256(raw).hexdigest()
+        if (
+            (identity.st_dev, identity.st_ino, identity.st_size, identity.st_mtime_ns)
+            != (final.st_dev, final.st_ino, final.st_size, final.st_mtime_ns)
+            or (identity.st_dev, identity.st_ino) != (named.st_dev, named.st_ino)
+            or value['sha256'] != digest
+            or value['bytes'] != str(len(raw))
+            or value['physical_identity'] != f'{identity.st_dev}:{identity.st_ino}'
+        ):
+            return None
+        return path, raw, digest
+    return None
+
+
 def _own_report_copy(actor, project):
     # The first copy of a work report lies in the app's own storage, never in the project.
     actor.until(
@@ -725,15 +767,18 @@ def _own_report_copy(actor, project):
         )
     )
     receipt = actor.last['ui']['work_report']
-    data = _app_local_data(actor)
-    copies = list(data.glob('assistant/work-reports/*/reports/work-report.json'))
-    assert (
-        len(copies) == 1
-        and copies[0].resolve().is_relative_to(data)
-        and Path(receipt['artifact']['value']['path']).resolve() == copies[0].resolve()
-        and json.loads(copies[0].read_bytes())['history_evidence']
-    ), 'One readable report lies in the storage of the app itself'
-    assert project is None or not copies[0].resolve().is_relative_to(project.resolve()), (
+    report_id = re.fullmatch(r'wr/([A-Za-z0-9_-]+)/[0-9]+', receipt['id'])
+    assert report_id and receipt['artifact']['state'] == 'observed', (
+        'The completed report identifies its writer and observed artifact'
+    )
+    observed = _read_primary_report(actor, receipt['artifact']['value'], report_id[1])
+    assert observed is not None, 'The current receipt identifies the exact report bytes'
+    path, raw, _digest = observed
+    document = json.loads(raw)
+    assert document['artifact']['receipt_id'] == receipt['id'] and document['history_evidence'], (
+        'The readable app-local report contains this receipt and its history evidence'
+    )
+    assert project is None or not path.is_relative_to(project.resolve()), (
         'The first copy does not depend on the folder of the project'
     )
     return receipt
@@ -10858,21 +10903,13 @@ def test_exact_selection_bootstrap_refusal_releases_loading_without_success_or_r
 # Original public archive API, real current app snapshots, and the exact-path
 # read/sync/rename witness. No canonical rows or native receipts are invented.
 def _archive_candidates(actor):
-    app_data = Path(actor.last['test_settings']['app_local_data'])
-    run_root = (
-        actor.folder / 'home' if sys.platform == 'darwin' else Path(actor.last['test_storage'])
+    data = _app_local_data(actor)
+    directory = data / 'assistant'
+    assert directory.resolve().is_relative_to(data), (
+        f'Archive capture requires the Assistant directory to stay inside Qt data {data}'
     )
-    root = run_root.resolve(strict=True)
-    data = app_data.resolve()
-    directory = app_data / 'assistant'
-    assert (
-        (sys.platform != 'darwin' or root.parent == actor.folder.resolve())
-        and data != root
-        and data.is_relative_to(root)
-        and directory.resolve().is_relative_to(data)
-    ), (
-        f'Archive capture requires Qt data {app_data} ({data}) and assistant directory '
-        f'{directory.resolve()} to stay inside the isolated run root {root}'
+    assert (directory / 'history').resolve().is_relative_to(data), (
+        f'Archive capture requires the history directory to stay inside Qt data {data}'
     )
     candidates = [
         directory / 'history.json',
@@ -10880,7 +10917,7 @@ def _archive_candidates(actor):
         *directory.joinpath('history').glob('*.json'),
     ]
     assert all(path.resolve().is_relative_to(data) for path in candidates), (
-        f'Archive candidates must resolve inside Qt data {data} under the isolated run root {root}'
+        f'Archive candidates must resolve inside the isolated Qt data {data}'
     )
     return candidates
 
@@ -22903,38 +22940,10 @@ def _original_inspection_files_keep_science_and_owned_diagnostic(  # noqa: PLR09
             )
             return None
         value = artifact['value']
-        # The actual original probe already publishes this run-owned Qt data
-        # root; no guessed application name, external destination or read is used.
-        base = Path(actor.last['test_settings']['app_local_data'])
-        path = base / 'assistant/work-reports' / instance_id / 'reports/work-report.json'
-        assert value['path'] == str(path), (
-            'The optional primary artifact belongs to this exact original run and writer instance'
-        )
-        try:
-            descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
-        except FileNotFoundError:
+        primary = _read_primary_report(actor, value, instance_id)
+        if primary is None:
             return None
-        with os.fdopen(descriptor, 'rb') as stream:
-            identity = os.fstat(stream.fileno())
-            assert stat.S_ISREG(identity.st_mode), (
-                'The original primary report is a regular owned artifact'
-            )
-            raw = stream.read()
-            final = os.fstat(stream.fileno())
-        try:
-            named = path.lstat()
-        except FileNotFoundError:
-            return None
-        digest = hashlib.sha256(raw).hexdigest()
-        if (
-            (identity.st_dev, identity.st_ino, identity.st_size, identity.st_mtime_ns)
-            != (final.st_dev, final.st_ino, final.st_size, final.st_mtime_ns)
-            or (identity.st_dev, identity.st_ino) != (named.st_dev, named.st_ino)
-            or value['sha256'] != digest
-            or value['bytes'] != str(len(raw))
-            or value['physical_identity'] != str(identity.st_dev) + ':' + str(identity.st_ino)
-        ):
-            return None
+        path, raw, digest = primary
         document = json.loads(raw)
         assert (
             document['schema'] == 'edi.assistant.work-report/1'
