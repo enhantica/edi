@@ -772,12 +772,26 @@ def test_byte_witness_observes_value_order_inventory_and_measured_files(tmp_path
     )
 
 
+def reviewed_input_receipt(case, expected):
+    if case not in REVIEWED_INPUT_EDITS:
+        return expected
+    row = REVIEWED_INPUT_EDITS[case]
+    changes = row['files'] if 'files' in row else {row['file']: row}
+    updated = expected.copy()
+    for file, edit in changes.items():
+        assert edit['before'] == expected.get(file), (
+            'Each reviewed input edit binds its exact prior recorded file bytes'
+        )
+        updated[file] = edit['after']
+    return updated
+
+
 def require_current_input(case, source):
     retake = example_starts.receipt()['projects'].get(case)
     if retake is not None:
-        assert example_starts.project_hashes(source) == retake['after'], (
-            'The current fixed-point witness retains the complete committed retake input bytes'
-        )
+        assert example_starts.project_hashes(source) == reviewed_input_receipt(
+            case, retake['after']
+        ), 'The current fixed-point witness retains the complete committed retake input bytes'
         return
     if case in INPUT_TRANSITIONS['cases']:
         row = INPUT_TRANSITIONS['cases'][case]
@@ -787,13 +801,7 @@ def require_current_input(case, source):
         assert row['before'] == BASELINE['post_feature_fixed_points'].get(case), (
             'A current-input adaptation retains the complete historical byte witness unchanged'
         )
-    expected = NEW_FIXED_POINTS[case]['input_sha256']
-    if case in REVIEWED_INPUT_EDITS:
-        row = REVIEWED_INPUT_EDITS[case]
-        assert row['before'] == expected[row['file']], (
-            'Each reviewed input edit binds its exact prior recorded file bytes'
-        )
-        expected = {**expected, row['file']: row['after']}
+    expected = reviewed_input_receipt(case, NEW_FIXED_POINTS[case]['input_sha256'])
     actual = REFERENCE.hashes(source, historical_banks=True)
     if case == f'repo:{latp_scan.CASE.as_posix()}/project':
         assert not (source / latp_scan.SCAN_DIR).exists(), (

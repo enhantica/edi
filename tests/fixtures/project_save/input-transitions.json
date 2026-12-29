@@ -632,6 +632,90 @@
       "before": "83975c78228e7f770e897c6be2d63eabe177815fda071dca681a3dc511595dfc",
       "after": "ec92269ec1aa9a67ee5c78e3113970e489a619b56e457d040bcb1a732d4349d8",
       "decision": "795b63a44, explicit experiment order"
+    },
+    "corpus:si-sepd-ikeda-carpenter/project": {
+      "files": {
+        "experiments/sepd.edi": {
+          "after": "d975bf8819c28c82594637840368eee15522b899d1a37917bc68c59ea5af613e",
+          "before": "a961c36ed6e3ca7d58e84531a276443590a2e893163e3999882067e2976fc346"
+        }
+      }
+    },
+    "repo:docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project": {
+      "files": {
+        "analysis/analysis.edi": {
+          "after": "096d41c6eacb148afb1fec7b66d96e47602f65015f02537bdec28c611f0d525a",
+          "before": "5929d1f4e5ea8292d4a2b10af2cc19def97d63a1118c76da5cf9f93c4c4a6011"
+        },
+        "experiments/wish.edi": {
+          "after": "6bf614e3b718f936eb4651838f20f73cb935720107dafd9765b200c0544e2ea8",
+          "before": "511d3429f03d40c4e58610266fa929e1efc22e585d7d7c7418e2deb3e32ccae9"
+        }
+      }
+    },
+    "repo:docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/project": {
+      "files": {
+        "project.edi": {
+          "after": "5f28c8d191816f7b57e5f318116467ddeec97287cdeb988e2640c0ac7a2f81fb",
+          "before": "2e1e9e04250c3777dea1ef86b0d75d93de5140d019c9c9201a95dc24d2dd2506"
+        }
+      }
+    },
+    "repo:docs/user/cli/pd-xray-cwl_ceo2-round-robin/project": {
+      "files": {
+        "analysis/analysis.edi": {
+          "after": "a575e81b86031f731a73679b0e5e2cff984ddcd03bfa23965ca0d24d8cdc5a2c",
+          "before": "9a95bbed9e75c1a9984f6b36631d74ae300c348bcaf418b9e1e5c806f68877e9"
+        },
+        "experiments/sample.edi": {
+          "after": "fb12f6324fd9bf775775f7b28062278c88f31808d1c9fb52b6d82712c0f1597d",
+          "before": null
+        },
+        "experiments/standard.edi": {
+          "after": "ca3712f087fb4a270fdc2912125cf2f838bc638f28812abfc4b6b31bbe7dec47",
+          "before": "da0ea6e3cd6e49c82ac89728777e01a2cd33ec75f9ced292aa775cfb5eba375f"
+        },
+        "project.edi": {
+          "after": "0febe956f033dff7e7cad05925a7dd0b0406058bbea1cd105ac01f6bcae9e217",
+          "before": "665996108bffe93de5d4be72a0f21de1f1935e9ac34ea58535c9ed6981b6e72d"
+        },
+        "structures/annealed.edi": {
+          "after": "bd9a8528d5ace30dc56c19ffacfc6d8d343f15c48a4a51adfb7073adb0ff467e",
+          "before": "0585e963838d29cad6d7e512135a4ea4d282b69a45e86c0519a4e660e3a6dac3"
+        },
+        "structures/broadened.edi": {
+          "after": "623513f6a0dd976c29672e8397ff8e8488a5b079c93ba986c843595b447aeebb",
+          "before": null
+        }
+      }
+    },
+    "repo:docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project": {
+      "files": {
+        "experiments/sample.edi": {
+          "after": "6175cf6832b318c648d64cf49e74985c050e7ba4e6b7b89ca6d52db02ba5010e",
+          "before": "080345259e177ea062ad91797f5d35e7fe40363624e06c22572f315b28a6b5a7"
+        },
+        "project.edi": {
+          "after": "e053faa36dfd6272722026096bbfc45038c7577ea2113def0176c034652c2ef9",
+          "before": "d3a47ad51240379f0cdea21e549081d6a5e48bdca8edade8882d6baa37e48702"
+        },
+        "structures/broadened.edi": {
+          "after": "623513f6a0dd976c29672e8397ff8e8488a5b079c93ba986c843595b447aeebb",
+          "before": "5316ca61ef5be0636c7d8fcb2bf600e1d9886afa75c9a946497f56eab6f272a3"
+        }
+      }
+    },
+    "repo:docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project": {
+      "files": {
+        "experiments/lab.edi": {
+          "after": "4d6c261702abb08e0cdf1cd64eb9bdb84ba4e221259701ba7c1c8b06c32a8982",
+          "before": "96e368e945a2a52da2d34c0c8ef8500acb560d4f207b9278a404318ad7c011de"
+        },
+        "structures/pbso4.edi": {
+          "after": "bd29ca824c22f03890b201879ae15d7e5d6578d78f89a9ad7bc35021d0df4d9b",
+          "before": "d1338ab4c7c7cd787055bbe9237e1a5130e0e34f782895bab07531d6727073ea"
+        }
+      }
     }
   },
   "introduced": {

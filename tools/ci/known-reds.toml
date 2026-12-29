@@ -456,60 +456,6 @@ error = "AssertionError tests/system/py/test_c34_t25_fullprof_rerun.py:89"
 issue = "529"
 
 [[test]]
-nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[corpus:si-sepd-ikeda-carpenter/project]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The frozen copies of the example files are older than the examples, and quotes are written only where CIF needs them."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:806"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The frozen copies of the example files are older than the examples, and quotes are written only where CIF needs them."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:778"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/project]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The frozen copies of the example files are older than the examples, and quotes are written only where CIF needs them."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:806"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-xray-cwl_ceo2-round-robin/project]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The frozen copies of the example files are older than the examples, and quotes are written only where CIF needs them."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:806"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The frozen copies of the example files are older than the examples, and quotes are written only where CIF needs them."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:806"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_c13_t6_new_projects_have_a_second_save_fixed_point[repo:docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The frozen copies of the example files are older than the examples, and quotes are written only where CIF needs them."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t28_saved_bytes.py:806"
-issue = "529"
-
-[[test]]
 nodeid = "tests/system/py/test_case_record_escapes.py::test_record_checker_names_every_missing_field_and_artefact[app-pd-neut-cwl_lbco_simulation]"
 platforms = ["Linux"]
 owner = "slot B"

@@ -7,6 +7,7 @@ from pathlib import Path
 
 from tests.fixtures.c34_t28_baseline.generate_bytes import hashes as reference_hashes
 from tests.fixtures.cwl_family.historical import original_tokens
+from tests.fixtures.metadata_transition import example_starts
 
 ROOT = Path(__file__).resolve().parents[3]
 FOLDER = Path(__file__).resolve().parent
@@ -76,7 +77,41 @@ def main(selected=()):
     )
 
 
+def record_reviewed_inputs(selected):
+    destination = FOLDER / 'input-transitions.json'
+    record = json.loads(destination.read_text())
+    reviewed = record['reviewed_edits']
+    for case in selected:
+        if case in reviewed or case not in record['introduced']:
+            raise ValueError(f'{case} must have an unmodified admitted input witness')
+        kind, relative = case.split(':', 1)
+        source = (ROOT if kind == 'repo' else ROOT / 'build/crysta-src/tests/fitting') / relative
+        retake = example_starts.receipt()['projects'].get(case)
+        if retake is None:
+            before = record['introduced'][case]['input_sha256']
+            after = reference_hashes(source, historical_banks=True)
+        else:
+            before = retake['after']
+            after = example_starts.project_hashes(source)
+        if not before.keys() <= after.keys() or before == after:
+            raise ValueError(f'{case} must change bytes or add files, retaining every prior file')
+        reviewed[case] = {
+            'files': {
+                name: {'before': before.get(name), 'after': digest}
+                for name, digest in after.items()
+                if digest != before.get(name)
+            }
+        }
+    destination.write_text(json.dumps(record, indent=2, sort_keys=True) + '\n')
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--case', action='append', default=[])
-    main(parser.parse_args().case)
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument('--case', action='append', default=[])
+    selection.add_argument('--reviewed-input', action='append', default=[])
+    args = parser.parse_args()
+    if args.reviewed_input:
+        record_reviewed_inputs(args.reviewed_input)
+    else:
+        main(args.case)
