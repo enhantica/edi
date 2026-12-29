@@ -30,6 +30,7 @@ CELL = 'structures[ferrite].cell.length_a'
 TERMINAL_BANK = 'heidi_55k'
 TERMINAL_SCALE = 'experiments[heidi_55k].linked_structures[cosio_55k].scale'
 TERMINAL_SITE = 'structures[cosio_55k].atom_sites[Co2].fract_x'
+TERMINAL_EDITS = (TERMINAL_SCALE, TERMINAL_SITE)
 SOLVERS = 'testAppObjects.solverCalls()'
 CHAT = 'testAppObjects.shownFitChat()'
 FIT = values.FIT
@@ -781,9 +782,8 @@ def assert_refusal_row(trace, start, stop, chat, fit, ordinal, bank='joint'):
 
 def test_terminal_scale_refusal_undo_restores_the_actual_click(tmp_path, app_source):
     project = values.unchecked_project(tmp_path, 'sc-neut-cwl_cosio-heidi')
-    terms = [TERMINAL_SCALE, TERMINAL_SITE]
     with shown.shown_fit(tmp_path, project, None) as actor:
-        prepare(actor, app_source, {'subset': terms}, mode='terminal-refusal')
+        prepare(actor, app_source, {'subset': TERMINAL_EDITS}, mode='terminal-refusal')
         trace, solvers, chat, report = finish(actor, tmp_path)
         actor.until(lambda row: not row['ui']['project']['calculating'])
         trace = settled_trace(actor)
@@ -801,12 +801,18 @@ def test_terminal_scale_refusal_undo_restores_the_actual_click(tmp_path, app_sou
     assert len([row for row in trace[marked:] if row['kind'] == 'fit' and row['pointer']]) == 1, (
         'The refusal must be the last Fit so its Undo has no following Fit target'
     )
-    keeps = [
-        row['values'] for row in trace[:marked] if row.get('caption', '').endswith(' · accepted')
-    ]
-    assert keeps and any(keeps[-1][path] != press['values'][path] for path in terms), (
-        'The earlier shown accepted fit and the terminal Fit click must have different values'
+    presses = [i for i, row in enumerate(trace[:marked]) if row.get('control') == FIT]
+    assert len(presses) == 3 and presses[-1] == marked - 1, (
+        'The third HEiDi Fit must be the refused scale Fit after the first group result'
     )
+    kept_fit, refused_fit = presses[1:]
+    kept_caption = [
+        row['caption'] for row in trace[kept_fit:refused_fit] if row['kind'] == 'fit-result'
+    ]
+    kept = values.fit_publication(trace, solvers, kept_fit, refused_fit)
+    assert (
+        kept is not None and len(kept_caption) == 1 and kept_caption[0].endswith(' · accepted')
+    ), 'The second HEiDi Fit must publish the measured kept result on screen'
     assert_refusal_row(
         trace,
         marked,
@@ -816,12 +822,42 @@ def test_terminal_scale_refusal_undo_restores_the_actual_click(tmp_path, app_sou
         len(report['fits']) - 1,
         bank=TERMINAL_BANK,
     )
-    assert_terminal_undo(trace, marked, press)
+    assert_terminal_undo(trace, marked, press, kept)
 
 
-def assert_terminal_undo(trace, marked, press):
+def assert_terminal_undo(trace, marked, press, kept):
     undo = delivered_undo(trace, marked, len(trace), press)
-    assert all(
-        row['values'] == press['values'] and row.get('free', press['free']) == press['free']
-        for row in trace[undo:]
-    ), 'No subsequent write may correct or alter the published terminal Undo checkpoint'
+    restored = trace[undo:]
+    free = [set(row['free']) for row in restored if 'free' in row]
+    clicks = [row for row in restored if row['kind'] == 'free-click']
+    assert (
+        len(clicks) == 1
+        and clicks[0]['path'] == TERMINAL_SITE
+        and re.fullmatch(r'parameters.free.d+', clicks[0]['control'])
+        and clicks[0]['before'] is False
+        and clicks[0]['after'] is True
+        and [after for before, after in pairwise(free) if after != before]
+        == [set(press['free']) | {TERMINAL_SITE}]
+    ), 'After Undo, only the delivered Co2 x Free click may restore its selection'
+    remaining = set(TERMINAL_EDITS)
+    assert values.changed(press['values'], kept) == remaining, (
+        'Only the authored scale and site may differ between the kept result and terminal click'
+    )
+    before = []
+    for relative, paths in values.transitions(restored).items():
+        edit = undo + relative
+        row = trace[edit]
+        for path in sorted(paths):
+            assert path in remaining and row['values'].get(path) == kept[path], (
+                f'Only authored values may change to the kept result after the terminal Undo. '
+                f'Unexpected write to {path}: {row["values"].get(path)}'
+            )
+            assert values.shown_editor_write(trace, edit, len(trace), path, before), (
+                f'The kept {path} number must be set and shown in its original open editor'
+            )
+            remaining.remove(path)
+        before = row.get('fields', before)
+    assert not remaining and trace[-1]['kind'] == 'settled' and trace[-1]['values'] == kept, (
+        f'The terminal refusal must settle to the exact kept result after its shown edits. '
+        f'Missing edits {sorted(remaining)}'
+    )
