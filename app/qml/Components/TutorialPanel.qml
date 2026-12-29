@@ -3014,9 +3014,35 @@ Popup {
     property Item framedItem: null
     property bool framedBox: false
 
+    // The main view's area where `item` stands for its whole view there, else null: the same chart in a report has none.
+    function wholeView(item) {
+        for (let at = item.parent; at; at = at.parent) {
+            if (at instanceof MainView)
+                return (at as MainView).paneOf(item);
+        }
+        return null;
+    }
+
     // `element`: the visible part of what the step shows; `rect`: the frame around it, which the arrow touches and the card
     // keeps its distance from.
     function targetGeometry(item) {
+        // A view as a whole fills its area, with the tabs, the sidebar and the status bar at its edges: they hold the frame.
+        const pane = panel.wholeView(item);
+        if (pane) {
+            const element = ItemLocator.visibleRect(pane);
+            const frame = panel.frameAround(element, true, 0, {
+                x: element.x,
+                y: element.y,
+                width: element.width,
+                height: element.height,
+                cornerRadius: 0
+            });
+            return {
+                element,
+                rect: frame.rect,
+                frame
+            };
+        }
         const visual = panel.visualTarget(item);
         const box = visual instanceof Rectangle ? visual : panel.ownBox(visual);
         if (panel.framedItem !== visual) {

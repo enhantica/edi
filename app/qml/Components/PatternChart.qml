@@ -696,6 +696,8 @@ Item {
 
         objectName: "chart.view.main"
         readonly property Item tutorialFrame: patternFrame
+        // A tutorial step on it is about the whole view (MainView.paneOf).
+        readonly property bool standsForView: true
         readonly property PatternChart tutorialChart: chart
         y: chart.topHeight
         width: parent.width

@@ -34,6 +34,8 @@ Item {
     readonly property bool imageCropsToolbar: true
 
     objectName: "measCalc.chart"
+    // A tutorial step on it is about the whole view (MainView.paneOf).
+    readonly property bool standsForView: true
 
     property ExperimentViewModel experiment: null
     property FigureColors colors: FigureColors {}

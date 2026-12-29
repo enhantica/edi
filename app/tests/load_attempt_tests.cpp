@@ -6074,6 +6074,108 @@ private slots:
                     QVERIFY2(after.pixel(x, y) == (scrolled ? QColor("slategrey").rgb() : before.pixel(x, y)), qPrintable(QStringLiteral("changed at %1, %2").arg(x).arg(y)));
     }
 
+    // A step on a view of the main area as a whole frames all of it, from the tabs down to the status bar, just inside its
+    // edges. One on a part of a view frames that part. Neither line crosses the buttons at the bottom left.
+    void aStepOnAWholeViewFramesItsArea_data() {
+        QTest::addColumn<QString>("project");
+        QTest::addColumn<QString>("page");
+        QTest::addColumn<QString>("tab");
+        QTest::addColumn<QString>("target");
+        QTest::addColumn<bool>("whole");
+        const QString powder = QStringLiteral("pd-neut-cwl_lbco-hrpt"), scan = QStringLiteral("pd-neut-cwl_cosio-d20_scan-3f");
+        QTest::newRow("Structure") << powder << "structure" << "structure" << "structure.view.plot" << true;
+        QTest::newRow("Pattern") << powder << "analysis" << "pattern" << "chart.view.main" << true;
+        QTest::newRow("Meas vs calc") << powder << "analysis" << "measCalc" << "measCalc.chart" << true;
+        QTest::newRow("Correlations") << powder << "analysis" << "correlations" << "correlations.grid" << true;
+        QTest::newRow("Stacked") << scan << "analysis" << "stacked" << "scanView.stacked" << true;
+        QTest::newRow("Map") << scan << "analysis" << "map" << "scanView.map" << true;
+        QTest::newRow("Evolution") << scan << "analysis" << "evolution" << "evolution.view" << true;
+        QTest::newRow("Bragg ticks") << powder << "analysis" << "pattern" << "chart.view.bragg" << false;
+        QTest::newRow("the difference curve") << powder << "analysis" << "pattern" << "chart.view.residual" << false;
+        QTest::newRow("a toolbar button") << powder << "analysis" << "pattern" << "chart.toolbar.reset" << false;
+    }
+    void aStepOnAWholeViewFramesItsArea() {
+        QFETCH(const QString, project);
+        QFETCH(const QString, page);
+        QFETCH(const QString, tab);
+        QFETCH(const QString, target);
+        QFETCH(const bool, whole);
+        QTemporaryDir root;
+        const QString folder = root.filePath(QStringLiteral("project"));
+        std::filesystem::copy(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/%1/project").arg(project).toStdString(), folder.toStdString(),
+                              std::filesystem::copy_options::recursive);
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        window->resize(1440, 900);
+        window->show();
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(folder)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        const auto on_screen = [window](const QString& name) -> QQuickItem* {
+            QList<QQuickItem*> all{window->contentItem()};
+            for (qsizetype at = 0; at < all.size(); ++at) {
+                if (!all.at(at)->isVisible() || all.at(at)->opacity() == 0) continue;
+                const QRectF rect = all.at(at)->mapRectToScene(QRectF(QPointF(), all.at(at)->size()));
+                if (all.at(at)->objectName() == name && rect.width() > 0 && rect.left() >= -1 && rect.right() <= window->width() + 1) return all.at(at);
+                all += all.at(at)->childItems();
+            }
+            return nullptr;
+        };
+        const auto rect_of = [](const QQuickItem* item) { return item->mapRectToScene(QRectF(QPointF(), item->size())); };
+        const auto press = [&](const QString& name) {
+            QTRY_VERIFY_WITH_TIMEOUT(on_screen(name) && on_screen(name)->isEnabled(), 60000);
+            click(window, rect_of(on_screen(name)).center().toPoint());
+        };
+        press("appBar.tab." + page);
+        QTest::qWait(800);
+        press("mainArea.tab." + tab);
+        QTRY_VERIFY_WITH_TIMEOUT(on_screen(target), 60000);
+        auto* panel = item_named(window, QStringLiteral("tutorialPanel"));
+        QObject* step = panel;
+        if (step == nullptr) step = window->findChild<QObject*>(QStringLiteral("tutorialPanel"));
+        QVERIFY(step);
+        const QVariantMap card{{"title", "Here"}, {"text", "This view."}, {"page", page}, {"target", target}};
+        QVERIFY(QMetaObject::invokeMethod(step, "start", Q_ARG(QVariant, QVariantMap({{"id", "views"}, {"title", "Views"}, {"steps", QVariantList{card}}}))));
+        const auto outline = [&] { return step->property("outlineBox").value<QQuickItem*>(); };
+        for (const QSize size : {QSize(1440, 900), QSize(360, 640)}) {
+            window->resize(size.expandedTo(window->minimumSize()));
+            QTest::qWait(1500);
+            const QByteArray where = QByteArray::number(window->width()) + "x" + QByteArray::number(window->height());
+            QTRY_VERIFY2_WITH_TIMEOUT(outline() && outline()->isVisible() && outline()->opacity() == 1, where, 10000);
+            QTest::qWait(500);
+            const QRectF frame = rect_of(outline());
+            const auto inner = frame.adjusted(2, 2, -2, -2);
+            QQuickItem* view = on_screen(target);
+            QVERIFY(view);
+            while (view != nullptr && !view->property("tabKeys").isValid()) view = view->parentItem();
+            QVERIFY(view);
+            const QRectF main = rect_of(view), tabs = rect_of(on_screen("mainArea.tab." + tab));
+            if (whole) {
+                QCOMPARE(frame.left(), main.left());
+                QCOMPARE(frame.right(), main.right());
+                QCOMPARE(frame.bottom(), main.bottom());
+                QVERIFY2(frame.top() >= tabs.bottom() - 0.5 && frame.top() <= tabs.bottom() + 4, where);
+                QCOMPARE(outline()->property("topLeftRadius").toReal(), 0.0);
+            } else {
+                QVERIFY2(frame.height() < main.height() * 0.7, where);
+            }
+            for (const char* const name : {"mainArea.saveImage", "mainArea.saveDataRow", "mainArea.blocks", "chart.toolbar.reset"})
+                if (QQuickItem* one = on_screen(QLatin1String(name)); one != nullptr && target != QLatin1String(name)) {
+                    const QRectF rect = rect_of(one);
+                    QVERIFY2(inner.contains(rect) || !frame.intersects(rect), qPrintable(where + ": the line crosses " + name));
+                }
+            const QRectF shown(step->property("x").toReal(), step->property("y").toReal(), step->property("width").toReal(), step->property("height").toReal());
+            QVERIFY2(QRectF(QPointF(), window->size()).contains(shown) && step->property("opacity").toReal() == 1, where);
+            QVariant problem;
+            QVERIFY(QMetaObject::invokeMethod(step, "coverageProblem", Q_RETURN_ARG(QVariant, problem)));
+            QVERIFY2(problem.toString().isEmpty(), qPrintable(where + ": " + problem.toString()));
+        }
+    }
+
     // Cancel and Escape end that wait at once: the calculation can finish while the dialog still fades out. One dismissed
     // while its experiment is being made comes back with its choices and the reason when the calculation refuses it.
     void aDismissedCreateDialogMakesNoExperiment_data() {

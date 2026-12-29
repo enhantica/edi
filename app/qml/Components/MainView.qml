@@ -482,6 +482,19 @@ EaComponents.MainContent {
         }
     }
 
+    // The area a view fills: all below the tabs, down to the status bar, with the selector, the view's toolbar and the
+    // buttons at the bottom left. A tutorial step on a view as a whole frames this.
+    Item {
+        id: viewPane
+        objectName: "mainArea.viewPane"
+        anchors.fill: parent
+        anchors.topMargin: view.children.length > 1 ? view.children[1].y - blockSelector.reservedHeight : 0
+    }
+    // That area for the item that stands for its whole view (`standsForView`: a view's plot, never one of its panels, tools
+    // or cells), else null.
+    function paneOf(item: Item): Item {
+        return item?.standsForView === true ? viewPane : null;
+    }
     // The tabs' view (the base's SwipeView, the main area's second child, anchored under the tab bar) starts below the
     // selector.
     Binding {
