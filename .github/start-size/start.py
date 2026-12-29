@@ -21,7 +21,11 @@ CASES = {
     'a window as large as the screen kept': 'screen',
     'closed while maximized': 'maximize',
     'nearly filling, then maximized': 'nearly',
+    'moved, at once maximized': 'soon',
+    'moved, at once full screen': 'full',
 }
+# The state a start has to come back with, after a close in that state.
+ENLARGED = {'maximize': 4, 'nearly': 4, 'soon': 4, 'full': 5}
 VISIBILITY = {
     0: 'hidden',
     1: 'automatic',
@@ -158,13 +162,73 @@ def apart(lines):
     return total, most
 
 
+def measured(lines):
+    """The lines before the probe changes the window."""
+    until = next((line['t'] for line in lines if line['what'] == 'the probe acts'), float('inf'))
+    return [line for line in lines if line['t'] < until]
+
+
+def stood(lines, act):
+    """The last size the window had while it was neither maximized nor full screen, for longer than the system's own steps."""
+    sizes = [line for line in lines if 'window' in line]
+    if act in {
+        'soon',
+        'full',
+    }:  # the size asked for: macOS holds the full screen size for a while before the state
+        asked = [line['window'] for line in sizes if line['window'][2:] == [1000, 700]]
+        return asked[-1] if asked else None
+    good = [
+        line
+        for line, after in zip(sizes, sizes[1:], strict=False)
+        if line['visibility'] == 2 and after['t'] - line['t'] >= 100
+    ]
+    return good[-1]['window'] if good else None
+
+
+def verdict(act, before, lines, gave_up):
+    """What is wrong with a start after a close with an enlarged window; the system's own word counts, not only Qt's."""
+    if act not in ENLARGED:
+        return ''
+    seen = [line for line in measured(lines) if 'window' in line]
+    pictures = [line for line in seen if line['what'] == 'frame']
+    if not pictures:
+        return 'NOT GOOD: no picture'
+    wrong = []
+    state = VISIBILITY[ENLARGED[act]]
+    for when, line in (('first', pictures[0]), ('last', pictures[-1])):
+        if line['visibility'] != ENLARGED[act]:
+            wrong.append(f'{when} {VISIBILITY[line["visibility"]]}, not {state}')
+    natives = [line['native'] for line in seen if 'zoomed' in line.get('native', {})]
+    if ENLARGED[act] == 4 and natives and not natives[-1]['zoomed']:
+        wrong.append('the system says it is not maximized')
+    if size(pictures[0]['window']) != size(pictures[0].get('content')):
+        wrong.append('content not as large as the window')
+    if gave_up:
+        old = stood(before, act)
+        now = next(
+            (line['window'] for line in reversed(lines) if line['what'] == 'closing'),
+            None,
+        )
+        if old is None and act not in {
+            'soon',
+            'full',
+        }:  # enlarged by the system before the case began
+            return (
+                'NOT GOOD: ' + '; '.join(wrong)
+                if wrong
+                else 'good; no size to go back to is known'
+            )
+        if old is None or now is None or old[2:] != now[2:]:
+            wrong.append(f'goes back to {size(now)}, not {size(old)}')
+        elif old != now:
+            wrong.append(f'goes back to the place {now[:2]}, not {old[:2]}')
+    return 'NOT GOOD: ' + '; '.join(wrong) if wrong else 'good'
+
+
 def summary(name, lines):
     """The first picture on the screen against the settled one, and the size after the state was given up."""
     after = next((line for line in reversed(lines) if line['what'] == 'closing'), None)
-    shown = next((line['t'] for line in lines if line['what'] == 'show event'), 0)
-    lines = [
-        line for line in lines if line['t'] < shown + 4400
-    ]  # the probe acts 4500 ms after the show
+    lines = measured(lines)
     frames = [line for line in lines if line['what'] == 'frame']
     on_screen = {line['frame']: line['t'] for line in lines if line['what'] == 'frame on screen'}
     seen = [line for line in frames if line['frame'] in on_screen]
@@ -201,7 +265,7 @@ def main():
     )
     rounds = int(sys.argv[4]) if len(sys.argv) > 4 else 2
     output.mkdir(parents=True, exist_ok=True)
-    kept, table, unread = settings_file(), [], 0
+    kept, table, unread, before = settings_file(), [], 0, []
     for number, (name, act) in enumerate(CASES.items(), 1):
         for round_ in range(1, rounds + 1):
             if act is None or round_ == 1:
@@ -222,7 +286,9 @@ def main():
             for line in lines:
                 if line['t'] <= shown + SHOWN_MS or line['what'] == 'closing':
                     print(compact(line))
-            table.append(summary(f'{name} {round_}', lines))
+            table.append(
+                f'{summary(f"{name} {round_}", lines)}  {verdict(act, before, lines, round_ == rounds)}'.rstrip()
+            )
             unread += not any(line['what'] == 'frame' for line in lines)
     print(
         '\nsizes at the first picture and at the last; times in ms, "settled" from the first picture,\n'
@@ -230,7 +296,7 @@ def main():
     )
     print(
         f'{"":<38} {"window":>10} {"content":>10} {"drawn px":>10} {"window":>10} {"content":>10} {"drawn px":>10} '
-        f'{"first":>7} {"settled":>8} {"held":>6} {"apart":>6} {"by px":>9}  state       closed as'
+        f'{"first":>7} {"settled":>8} {"held":>6} {"apart":>6} {"by px":>9}  state       closed as  enlarged again'
     )
     print('\n'.join(table))
     return int(unread > 0)

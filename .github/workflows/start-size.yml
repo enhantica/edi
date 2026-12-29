@@ -60,10 +60,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p build/released && cd build/released
-          run=$(gh run list -R "$GITHUB_REPOSITORY" -w installers.yml -b start-size -L 10 --json databaseId,status \
-            --jq '[.[]|select(.status=="completed")][0].databaseId // empty')
+          run=$(gh run list -R "$GITHUB_REPOSITORY" -w installers.yml -b start-size -L 10 --json databaseId,status,headSha \
+            --jq '[.[]|select(.status=="completed")][0]|select(.)|"\(.databaseId) \(.headSha)"')
+          read -r run commit <<< "$run" || true
           if [ -n "$run" ]; then
-            echo "the app of installer run $run"
+            echo "the app of installer run $run at $commit"
             gh run download "$run" -R "$GITHUB_REPOSITORY" -p "installer-components-$RUNNER_OS-*" -D ../kept
             for part in $PARTS; do
               file=$(find ../kept -path '*/org.easydiffraction.app/*' -name "*[0-9]$part.7z")

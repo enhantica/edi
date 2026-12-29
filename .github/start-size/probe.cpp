@@ -166,6 +166,7 @@ class Probe : public QObject {
     // After the measurement: put the window as a user would have left it, then close it, so the app keeps that.
     void act() {
         const auto act = qEnvironmentVariable("EDI_SIZE_ACT");
+        write({{"what", "the probe acts"}});
         const auto room = window_->screen()->availableGeometry();
         const auto edge = window_->frameMargins();
         if (act == "small") window_->setGeometry(room.x() + 60, room.y() + 60, 1000, 700);
@@ -177,7 +178,11 @@ class Probe : public QObject {
             window_->setGeometry(room.marginsRemoved(edge).adjusted(0, 0, -27, -24));
             QTimer::singleShot(1000, window_.get(), &QWindow::showMaximized);
         }
-        QTimer::singleShot(act.isEmpty() ? 0 : 2500, this, [this] {
+        if (act == "soon" || act == "full") {  // a move, and at once the enlarging
+            window_->setGeometry(room.x() + 60, room.y() + 60, 1000, 700);
+            QTimer::singleShot(200, window_.get(), act == "full" ? &QWindow::showFullScreen : &QWindow::showMaximized);
+        }
+        QTimer::singleShot(act.isEmpty() ? 0 : 4000, this, [this] {
             note("closing", true);
             window_->close();
             QTimer::singleShot(1500, qApp, [] { QCoreApplication::exit(0); });
