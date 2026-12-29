@@ -1756,6 +1756,7 @@ struct AssistantViewModel::State {
 #ifndef __EMSCRIPTEN__
     void history_for_session(const QString& thread) noexcept {
         if(thread==history_session)return;
+        ++conversation;
         const QPointer<AssistantViewModel> receiver(&owner);const auto proof=file_projection();
         try {
             (void)queue_history(history); // Preserve the previous cache under its actual owner.
@@ -4778,9 +4779,11 @@ struct AssistantViewModel::State {
         QList<QPointer<QObject>> told_dialogs;
         quint64 breaks = 0;     // shown_clock.changes() when the step under way, or its pointer, last set off
         QPointer<ProjectViewModel> project;  // holds Save until the sequence's last cleanup; notes its writes
+        quint64 conversation = 0;  // the chat it was started in: a later one is told nothing of it
         std::shared_ptr<edi::FitSequenceReport> left;  // given up between two fits: its report, told after the cleanup
     };
     std::shared_ptr<VisibleSequence> visible_sequence;
+    quint64 conversation = 0;  // one more with every new chat, and with every other session shown in it
     // A run_fit that ended without an accepted fit, held while its trial goes back with a click on Undo.
     struct TrialUndo {
         std::shared_ptr<NativeRecord> record;
@@ -5484,7 +5487,7 @@ struct AssistantViewModel::State {
         if (told) return;
         const QPointer<AssistantViewModel> receiver(&owner);
         QMetaObject::invokeMethod(&owner, [this, receiver, run] {
-            if (!receiver || receiver->state_.get() != this || visible_sequence != run) return;
+            if (!receiver || receiver->state_.get() != this || visible_sequence != run || run->conversation != conversation) return;
             const auto line = QObject::tr("The fit goes on when the open dialog is closed");
             (void)generic_present(public_row(QStringLiteral("activity"), line,
                 {{"type", QStringLiteral("fitSequenceStage")}, {"caption", line}}, QStringLiteral("completed")));
@@ -12153,6 +12156,7 @@ struct AssistantViewModel::State {
             return receiver && receiver->state_.get() == this && shown_fit_gate(false) == ShownGate::Wait;
         });
         run->project = project;
+        run->conversation = conversation;
         project->openShownFit([this, receiver, weak = std::weak_ptr<VisibleSequence>(run)] {
             const auto held = weak.lock();
             if (receiver && receiver->state_.get() == this && held) visible_sequence_edited(held);
@@ -12783,7 +12787,7 @@ struct AssistantViewModel::State {
     // And its report, as at any other end, once the values are back.
     void visible_sequence_report_left(const std::shared_ptr<VisibleSequence>& run, Object& outcome) {
         const auto left = std::exchange(run->left, nullptr);
-        if (!left || !project || run->project != project) return;
+        if (!left || !project || run->project != project || run->conversation != conversation) return;
         left->project_restored = !run->stays;
         sequence_report_card(outcome, *left, false);
     }
@@ -12801,7 +12805,7 @@ struct AssistantViewModel::State {
         if (std::any_of(run->plan->stages.begin(), run->plan->stages.end(), [&](const auto& stage) { return stage.name == outcome.name; }))
             run->stages.append(row);
         // A skipped stage frees nothing and is not played, so it has no step of its own; a stage of two clicks has two.
-        if (!outcome.is_step()) return;
+        if (!outcome.is_step() || run->conversation != conversation) return;
         const auto* registry = widget_parameter_registry();
         const auto clicks = FitViewModel::stagedClicks(++run->told, outcome, registry ? registry->items() : QList<ParameterItem*>{});
         for (const auto& click : clicks) {
@@ -17561,6 +17565,7 @@ struct AssistantViewModel::State {
         clear_scope = std::move(remaining); generic_context_reuse = false;
         generic_clear_reports();
         generic_context_retention_pending = false; generic_context_retention_error.clear();
+        ++conversation;
         emit owner.conversationRetired();
         if (!publication.input_current()) return;
         emit owner.workReportReceiptChanged();
@@ -22222,6 +22227,7 @@ struct AssistantViewModel::State {
         // including after acknowledgement. Rebinding cannot erase that proof.
 #endif
         if (!current()) return false;
+        if(!keepConversation)++conversation;
         if(!keepConversation)emit owner.conversationRetired(); // Unrelated replacement still retires the conversation scope.
         if (!current()) return false;
         emit owner.workReportReceiptChanged();
