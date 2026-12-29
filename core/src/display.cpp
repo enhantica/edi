@@ -27,6 +27,7 @@
 #include "edi/parameter_spec.hpp"
 #include "edi/report.hpp"
 #include "edi/su_text.hpp"
+#include "number_token.hpp"
 
 namespace edi {
 
@@ -622,7 +623,10 @@ std::string shown_text(std::string_view uid, double value, std::string_view vari
 double shown_number(std::string_view uid, double value, std::string_view variant) {
     if (format_of(item(uid), variant).kind != crysta::DisplayFormat::Kind::Percent) return value;
     // To the digits a ratio is known to: 100 times 0.143217 is 14.321700000000002.
-    return std::strtod(crysta::format_display(100.0 * value, {crysta::DisplayFormat::Kind::Significant, std::numeric_limits<double>::digits10}).c_str(), nullptr);
+    const std::string text = crysta::format_display(
+        100.0 * value, {crysta::DisplayFormat::Kind::Significant, std::numeric_limits<double>::digits10});
+    double percent = 0.0;
+    return detail::read_number(text, percent) == detail::NumberToken::ok ? percent : 100.0 * value;
 }
 
 std::vector<std::string> reflection_hover_lines(int h, int k, int l, double meas, double su, double calc, bool squared,
