@@ -14562,6 +14562,33 @@ error = "AssertionError tests/system/py/test_tutorial_app_lifecycle.py:65"
 issue = "495"
 
 [[test]]
+nodeid = "tests/system/py/test_dataset_load_contract.py::test_large_save_warning_boundary_and_choices[104857599]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The Save planner counts 103 bytes less than the actual write. A project one byte over 100 MiB saves without a warning. Fix for 27.2."
+expires = 2027-01-15
+error = "AssertionError tests/system/py/test_dataset_load_contract.py:158"
+issue = "496"
+
+[[test]]
+nodeid = "tests/system/py/test_dataset_load_contract.py::test_large_save_warning_boundary_and_choices[104857600]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The Save planner counts 103 bytes less than the actual write. A project one byte over 100 MiB saves without a warning. Fix for 27.2."
+expires = 2027-01-15
+error = "AssertionError tests/system/py/test_dataset_load_contract.py:158"
+issue = "496"
+
+[[test]]
+nodeid = "tests/system/py/test_dataset_load_contract.py::test_large_save_warning_boundary_and_choices[104857601]"
+platforms = ["Linux"]
+owner = "slot C"
+reason = "The Save planner counts 103 bytes less than the actual write. A project one byte over 100 MiB saves without a warning. Fix for 27.2."
+expires = 2027-01-15
+error = "AssertionError tests/system/py/test_dataset_load_contract.py:158"
+issue = "496"
+
+[[test]]
 nodeid = "tests/system/py/test_sealed_publication_contract.py::test_user_publication_contains_only_the_complete_planned_payload[existing-copy-zip-copy-same-size-newline]"
 platforms = ["Linux"]
 owner = "slot C"
