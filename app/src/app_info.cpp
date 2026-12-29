@@ -7950,8 +7950,8 @@ void ApplicationInfo::tableCombineWidths() const {
             // A displacement also in the bold of a free value, and as a beta tensor's small one: with a sign and two
             // digits, plain or times a power of ten.
             if (kind == QLatin1String("displacement"))
-                for (const QString& small : {QStringLiteral("-0.00000"), QStringLiteral("-0.0×10⁻⁰")})
-                    sample = std::max(sample, projectInvoke(f, "boldMetrics", "advanceWidth", {QJSValue(small)}).toNumber());
+                for (const QString& typical : {QStringLiteral("-0.00000"), QStringLiteral("-0.0×10⁻⁰")})
+                    sample = std::max(sample, projectInvoke(f, "boldMetrics", "advanceWidth", {QJSValue(typical)}).toNumber());
             // A column with its own longest text (columnSamples) holds it, and leaves the others at their kind's width.
             const auto longest = textIndex(f, samples, QJSValue(QString::number(index)));
             const bool own = longest.isString() && !longest.toString().isEmpty();
