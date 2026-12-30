@@ -11,6 +11,7 @@
 #include "edi/display.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/su_text.hpp"
+#include "number_token.hpp"
 
 #include <algorithm>
 #include <array>
@@ -459,7 +460,10 @@ std::string table_text(double value, const std::string& text, bool display) {
     if (in_decimal_range(value)) return number + rest;
     // A value its s.u. leaves only zeros of stays so; one that rounds up to 0.0001 is of that size.
     if (display && shows_zero(number)) return number + rest;
-    const int power = power_of(display ? std::strtod(number.c_str(), nullptr) : value);
+    // The size of the rounded number, which can be a power of ten above the value's.
+    double sized = value;
+    if (display) (void)detail::read_number(number, sized);
+    const int power = power_of(sized);
     if (display && power < 0 && power >= kLeastPlainPower) return number + rest;
     const std::string scientific = shifted(number, power) + rest + exponent_text(power, display);
     return display && power > 0 && shown_width(scientific) >= shown_width(number + rest) ? number + rest : scientific;
