@@ -559,7 +559,10 @@ struct FitJob::State {
             // An unexpected error is not the user's to read: the dialog says what happened, the report keeps it.
             report.refusal = sequence.reason.starts_with("internal_error:")
                                  ? "Auto fit could not finish; the project is unchanged"
-                                 : fit_sequence_refusal(sequence);
+                                 : sequence.reason.empty() ? sequence.status : sequence.reason;
+            // With nothing to fit, why a magnetic scale could not follow its nuclear phase is the reason.
+            if (std::ranges::any_of(sequence.held, [](const auto& row) { return row.rule.find(":magnetic_scale_relation_") != std::string::npos || row.rule.ends_with(":no_parent_phase"); }) && sequence.status == "refused")
+                report.refusal = fit_sequence_refusal(sequence);
         } else if (adopt(self, outcome)) {
             report.result = sequence.result;
             report.status = FitStatus::DONE;

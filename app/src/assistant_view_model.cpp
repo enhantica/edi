@@ -20869,10 +20869,8 @@ struct AssistantViewModel::State {
         for (qsizetype i = 0; i < source.size();) {
             const auto c = source.at(i);
             const qsizetype width = c.isHighSurrogate() && i + 1 < source.size() && source.at(i + 1).isLowSurrogate() ? 2 : 1;
-            // A line's end keeps the words on both sides apart.
-            const bool line_end = (c == QLatin1Char('\n') || c == QLatin1Char('\r') || c == QLatin1Char('\t')) && !bytes.isEmpty() && !bytes.endsWith(' ');
-            if (line_end || (c.unicode() >= 32 && c.unicode() != 127)) {
-                const auto part = line_end ? QByteArray(" ") : source.mid(i, width).toUtf8();
+            if (c.unicode() >= 32 && c.unicode() != 127) {
+                const auto part = source.mid(i, width).toUtf8();
                 if (static_cast<std::uint64_t>(bytes.size() + part.size()) > Limits::error_bytes) break;
                 bytes += part;
             }

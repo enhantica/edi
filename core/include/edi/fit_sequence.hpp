@@ -404,7 +404,7 @@ std::vector<FitValueWarning> negative_displacements(Project& fitted, const std::
 std::string fit_sequence_report_json(const FitSequenceReport& report);
 /// Whether `path` is the 2θ or the time offset of an instrument. Auto fit never holds one for being small.
 bool zero_offset_path(std::string_view path);
-/// Why a sequence kept nothing, in one line: its reason and, of a refused one, what it says of the magnetic scales.
+/// The reason of a sequence that was refused and what it says of the magnetic scales, in one line.
 std::string fit_sequence_refusal(const FitSequenceReport& report);
 std::string fit_sequence_report_text(const FitSequenceReport& report);
 

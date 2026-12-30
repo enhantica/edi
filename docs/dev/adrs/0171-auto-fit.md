@@ -37,17 +37,15 @@ squares, χ²ᵣ is χ² / (N − P).
    tells which the data show; the groups begin from its scales. Shown, it has its own click and Undo.
 8. Ties: atoms on one site share one isotropic B. S/L and D/L are one value; two different ones stay, or with both
    ticked S/L is fitted. The scale of a magnetic-only phase follows a nuclear one: scale_mag = scale_nuc (V_nuc /
-   V_mag)², set once before the first fit with the cells of that moment, also when the nuclear scale is held. It is
-   the only nuclear phase of the pattern with the parent space group the magnetic one names, or the only one there if
-   it names none. When the run fits no moment or mode of that phase, the tie must agree with the data by itself: such
-   ties are set first, dataset by dataset and phase by phase, and one is kept only while it and those before it raise
-   χ² of the dataset by at most 2 % above the project as opened. A comparison that fails or is not finite allows no
-   tie. A moment counts as fitted only when the kept result fits it: if it was left out, the same test is made at the
-   end, and a run that fails it gives the project back. An X-ray pattern sees no moments, so a scale there does not
-   follow. A scale that does not follow is held. User ties, on or off, go first; an alias alone is none. A magnetic
-   scale neither tied nor fitted keeps its value and is named: the moments depend on it. With only this tie to set,
-   the pattern is calculated and the run completes without a fit. With nothing to fit, the refusal says why each such
-   scale does not follow.
+   V_mag)², set once before the first fit. It is the only nuclear phase of the pattern with the parent space group the
+   magnetic one names, or the only one there if it names none. Magnetic peaks go with the scale times the moments
+   squared. When all moments of the phase that are not 0 are to be fitted, no constraint names them, and all patterns
+   that see them change the scale by the same factor k, the moments start at 1/√k of their value, so the pattern
+   stays. Every tie is then checked before any fit: with all ties so far, χ² of each dataset is at most 2 % above that
+   of the project as opened. A tie that fails, or cannot be compared, is not set, and the scale is held with the
+   reason. X-ray patterns see no moments: there is no tie there. User ties, on or off, go first. A magnetic scale
+   neither tied nor fitted is named: the moments depend on it. With only this tie to set, the run completes without a
+   fit.
 9. **Tried effects.** Each stays only if it passes its test, with the s.u. of Bérar and Lelann.
    - extinction, single crystal: F = (χ²_without / χ²_with − 1) × reflections / terms is at least 4, the value above
      3 s.u. Reported as "extinction or another loss at the strongest reflections";
@@ -72,9 +70,7 @@ squares, χ²ᵣ is χ² / (N − P).
 15. A group is kept when its fit finished and χ², not χ²ᵣ, did not rise. In a joint fit no dataset may end 2 % above
     its lowest kept χ², the start included. When zeros made a group worse, its other terms are asked at the end.
 16. When χ² ends over 2 % above the start, and more than rules 12 and 13 explain, the project comes back unchanged,
-    with why. So does Stop; one Undo reverts a run. The start is the project as opened, before the ties of rule 8;
-    where a tie raises χ² and the moments are fitted, the report names both χ²ᵣ, and after a return says that the tie
-    was not kept. A start that cannot be calculated has no figure, never that of the tied project.
+    with why. So does Stop; one Undo reverts a run. The start is the project as opened, before the ties of rule 8.
 17. The report names each held term, tried effect and refused lower end, with reason, and where each dataset fits badly.
 18. A run takes about ten plain fits, at most 60, a group at most 100 iterations.
 19. Before a release every single example runs with and without boxes, beside plain fit and last version.
