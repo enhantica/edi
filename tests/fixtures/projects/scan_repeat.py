@@ -3,9 +3,11 @@
 
 import csv
 import json
+import math
 import re
 import shutil
 from pathlib import Path
+from types import SimpleNamespace
 
 import edi
 
@@ -38,14 +40,23 @@ def parameter_at(project, path):
     return found
 
 
-def _point_analysis(template, row, banks):
-    starts = {key[6:]: value for key, value in row.items() if key.startswith('start.') and value}
+def _point_columns(row, banks):
+    columns = dict(row)
     for bank in banks:
-        starts.update({
-            f'{bank["experiment"]}.{key[6:]}': value
-            for key, value in bank.items()
-            if key.startswith('start.') and value
-        })
+        experiment = bank['experiment']
+        for key, value in bank.items():
+            short = key.removeprefix('start.')
+            name = f'{experiment}.{short}'
+            columns[f'start.{name}' if key.startswith('start.') else name] = value
+    return columns
+
+
+def _point_analysis(template, row, banks):
+    starts = {
+        key[6:]: value
+        for key, value in _point_columns(row, banks).items()
+        if key.startswith('start.') and value
+    }
     aliases = ''.join(
         f'repeat_{i} {name}\n'
         for i, name in enumerate(
@@ -74,6 +85,26 @@ def _load_point(analysis, template, row, banks):
         if parameter is not None:
             parameter.value = float(value)
     return point
+
+
+def _published_endpoint(point, fit, row, banks):
+    columns = _point_columns(row, banks)
+    starts = [key[6:] for key, value in columns.items() if key.startswith('start.') and value]
+    for index, name in enumerate(starts):
+        parameter = point.analysis.aliases[f'repeat_{index}'].param
+        if parameter is None:
+            continue
+        value = float(columns.get(name) or 'nan')
+        if not math.isfinite(value):
+            raise ValueError(f'{point_name(row)} has no fitted value for {name}')
+        parameter.value = value
+    return SimpleNamespace(
+        success=fit.success,
+        status=fit.status,
+        reduced_chi_square=fit.reduced_chi_square,
+        values={key: parameter_at(point, key).value for key in fit.values},
+        uncertainty=fit.uncertainty,
+    )
 
 
 def _experiment_documents(folder):
@@ -208,6 +239,7 @@ def repeat_points(source, scanned, rows, inspect):
         first = point.analysis.fit()
         for key, value in first.values.items():
             parameter_at(point, key).value = value
+        published = _published_endpoint(point, first, row, banks)
         endpoint = inspect(point, first)
         _clear_replay_rows(folder)
-        yield name, row, banks, endpoint, first, point.analysis.fit()
+        yield name, row, banks, endpoint, published, point.analysis.fit()

@@ -76,6 +76,8 @@ def _width_issues(bank):
     findings = []
     fields = ('size_gauss', 'strain_gauss', 'size_lorentz', 'strain_lorentz')
     for phase in bank.linked_structures:
+        if not phase.enabled:
+            continue
         name = phase.structure_id
         width = bank.microstructure[name] if name in bank.microstructure else None  # noqa: SIM401
         if width is None:
@@ -128,8 +130,11 @@ def _physics(project, fit=None):
                 for name in ('11', '22', '33', '12', '13', '23')
             )
             # Congruence by the reciprocal metric factors preserves the sign of a tensor.
-            if np.linalg.eigvalsh([[a, d, e], [d, b, f], [e, f, c]])[0] < -1e-10:
-                findings.append(f'{structure.name}: an anisotropic displacement is indefinite')
+            minimum = np.linalg.eigvalsh([[a, d, e], [d, b, f], [e, f, c]])[0]
+            if minimum < -1e-10:
+                findings.append(
+                    f'{structure.name}: anisotropic displacement eigenvalue {minimum:.8g}'
+                )
         findings.extend(_moment_findings(structure))
     for bank in banks_of(project):
         for term in ('coefficient', 'domain_radius', 'mosaicity'):
@@ -146,8 +151,9 @@ def _physics(project, fit=None):
                 parameter.value if parameter is not None else 0
                 for parameter in [*diagonal, *cross]
             ]
-            if np.linalg.eigvalsh([[a, d, e], [d, b, f], [e, f, c]])[0] < -1e-10:
-                findings.append(f'{bank.name}: the extinction tensor is indefinite')
+            minimum = np.linalg.eigvalsh([[a, d, e], [d, b, f], [e, f, c]])[0]
+            if minimum < -1e-10:
+                findings.append(f'{bank.name}: extinction tensor eigenvalue {minimum:.8g}')
         data = _data(bank)
         if getattr(data, 'calculated_not_physical', False):
             findings.append(f'{bank.name}: the calculated total profile is nonphysical')
