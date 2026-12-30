@@ -538,12 +538,17 @@ TestCase {
         const switchBox = show(stepFor("report.contents.charts", "report", "basic"));
         compare(switchBox.objectName, "report.contents.charts");
         verify(switchBox.width > switchBox.indicator.width);
-        // The tick and its text share the frame, with a text's room.
-        const tick = ItemLocator.visibleRect(switchBox.indicator), words = ItemLocator.visibleRect(switchBox.contentItem), framed = ItemLocator.sceneRect(panel.outlineBox);
-        const textTop = words.y + (words.height - switchBox.contentItem.contentHeight) / 2;
-        verify(framed.x <= tick.x - 6 && framed.x > tick.x - 8);
-        fuzzyCompare(framed.y, Math.min(tick.y, textTop) - 6, 1.01);
-        verify(framed.x + framed.width > tick.x + tick.width + switchBox.contentItem.contentWidth);
+        // The tick and the drawn text share the frame, with a text's room on all four sides and its corners.
+        const tick = ItemLocator.visibleRect(switchBox.indicator), words = switchBox.contentItem;
+        const start = words.mapToItem(null, words.leftPadding, (words.height - words.contentHeight) / 2);
+        const right = Math.max(tick.x + tick.width, start.x + words.contentWidth), bottom = Math.max(tick.y + tick.height, start.y + words.contentHeight);
+        const framed = ItemLocator.sceneRect(panel.outlineBox);
+        compare(framed.x, Math.floor(Math.min(tick.x, start.x)) - 6);
+        compare(framed.y, Math.floor(Math.min(tick.y, start.y)) - 6);
+        compare(framed.x + framed.width, Math.ceil(right) + 6);
+        compare(framed.y + framed.height, Math.ceil(bottom) + 6);
+        for (const corner of ["topLeftRadius", "topRightRadius", "bottomLeftRadius", "bottomRightRadius"])
+            compare(panel.outlineBox[corner], 5);
         closeTutorial();
 
         const combo = show(alias);
