@@ -3329,7 +3329,7 @@ struct FitSequenceRun::State : KeptResult {
             if (!row.width) rules.emplace(row.slope, "mixing_outside");
             for (const auto& [path, factor] : row.more) rules.emplace(path, "physical_check:width_gauss");
         }
-        // These and what the relation set, for the results files: the fit's own copy of the project has the relation still.
+        // These and what the relation set, for the results files, which are of the fit that had them free.
         std::set<const Parameter*> ended;
         for (auto& entry : parameter_entries(*accepted))
             if (entry.parameter && (rules.contains(entry.path) || std::ranges::any_of(touching, [&](const auto& row) { return row.second.level == entry.path; })))
