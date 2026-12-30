@@ -5686,6 +5686,9 @@ Window {
                 const QList<double> last = widths();
                 table->setWidth(width);
                 QTRY_VERIFY_WITH_TIMEOUT(widths() != last, 5000);
+                // The widths take more than one step; the texts are read once they stand still.
+                QList<double> seen;
+                QTRY_VERIFY_WITH_TIMEOUT(widths() == std::exchange(seen, widths()), 5000);
                 QTRY_VERIFY2_WITH_TIMEOUT(wrong().isEmpty(), qPrintable(QStringLiteral("%1: %2").arg(width).arg(wrong().join("; "))), 5000);
                 for (const int at : {0, 2, 6}) met.insert(texts().value(at));
             }
@@ -5707,7 +5710,7 @@ Window {
         QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 30000);
         QTRY_COMPARE_WITH_TIMEOUT(cell("calib_d_to_tof_offset", 0)->property("fullText").toString(), QStringLiteral("0.00000012367(67)"), 20000);
         forms[2] = {{"1.2367(67)×10⁻⁷", "1.2367×10⁻⁷", "1.237×10⁻⁷", "1.24×10⁻⁷", "1.2×10⁻⁷", "1×10⁻⁷"}, "1.2×10⁻⁷", "0.00000012367(67)"};
-        narrowed({350, 430, 520});
+        narrowed({350, 430, 520, 620});
         if (QTest::currentTestFailed()) return;
         QVERIFY2(met.contains("1.2367×10⁻⁷") && met.contains("1×10⁻⁷"), qPrintable(QStringList(met.values()).join(", ")));
     }
