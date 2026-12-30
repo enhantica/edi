@@ -527,7 +527,7 @@ TestCase {
             pageAreaCallout(step);
             return;
         }
-        const pointer = paintedPointer(), targetBox = calloutAnchor(step.target, Geometry.rect(target(step.target), app.contentItem));
+        const pointer = paintedPointer(), targetBox = calloutAnchor(step.target, Geometry.rect(target(step.target), app.contentItem), pointer);
         verify(Geometry.distance(pointer.box, bodyBox()) <= 3, "The actual pointer joins the callout boundary");
         verify(Geometry.pointDistance(pointer.tip, targetBox) <= 2 * one(panel, "tutorial.text").font.pixelSize, "The painted pointer reaches the callout anchor: " + JSON.stringify({tip: pointer.tip, box: pointer.box, card: bodyBox(), target: targetBox}));
     }
@@ -2638,9 +2638,9 @@ TestCase {
             return selectedContext();
         }
         // A group's card stands beside its open box, not only its header.
-        const rect = calloutAnchor(step.target, Geometry.rect(step.target.startsWith("group.") ? current : Ui.target(current), app.contentItem));
-        verify(Geometry.distance(bodyBox(), rect) <= 2 * one(panel, "tutorial.text").font.pixelSize, "The callout attaches to the current visible copy instead of floating in a corner: " + JSON.stringify({step: step.target, card: bodyBox(), target: rect}));
         const pointer = paintedPointer();
+        const rect = calloutAnchor(step.target, Geometry.rect(step.target.startsWith("group.") ? current : Ui.target(current), app.contentItem), pointer);
+        verify(Geometry.distance(bodyBox(), rect) <= 2 * one(panel, "tutorial.text").font.pixelSize, "The callout attaches to the current visible copy instead of floating in a corner: " + JSON.stringify({step: step.target, card: bodyBox(), target: rect}));
         verify(Geometry.pointDistance(pointer.tip, rect) <= 2 * one(panel, "tutorial.text").font.pixelSize, "The painted tip reaches the current-tab target");
         return selectedContext();
     }
@@ -4573,7 +4573,7 @@ TestCase {
         }
     }
 
-    function calloutAnchor(name, control) {
+    function calloutAnchor(name, control, pointer = null) {
         // These two tour targets name the whole chart, including its toolbar.
         // Other targets keep their existing distance to the named control.
         const toolbars = {"measCalc.points": "measCalc.toolbar", "correlations.grid": "correlations.toolbar"};
@@ -4584,53 +4584,78 @@ TestCase {
         const surface = panel.outlineBox;
         verify(Ui.rendered(surface) && surface.opacity > 0, "The whole-chart step has a visible outline: " + name);
         const scene = Ui.windowRoot(app);
-        const bounds = Geometry.rect(surface, scene), scale = surface.Screen.devicePixelRatio;
-        // Qt Quick Test crops the window image in physical pixels.
-        const x = Math.floor(bounds.x * scale), y = Math.floor(bounds.y * scale);
-        const crop = outlineCrop.createObject(scene, {
-            x: x, y: y,
-            width: Math.ceil(bounds.right * scale) - x, height: Math.ceil(bounds.bottom * scale) - y
-        });
+        const bounds = Geometry.rect(surface, scene);
+        const pane = Geometry.rect(target("mainArea.viewPane"), app.contentItem);
         const opacity = surface.opacity;
-        let painted, baseline;
+        let painted, baseline, capture = scene;
         try {
             app.update();
             verify(waitForRendering(scene), "The chart outline is painted before capture: " + name);
-            painted = grabImage(crop);
+            painted = grabImage(scene);
+            const ratio = scene.Screen.devicePixelRatio;
+            const width = Math.round(scene.width * ratio), height = Math.round(scene.height * ratio);
+            if (painted.width < width || painted.height < height) {
+                // The offscreen software grab can have physical pixels but a
+                // logical-size crop. Request the rest of the same window.
+                capture = fullSceneCapture.createObject(scene, {
+                    width: width / (painted.width / scene.width),
+                    height: height / (painted.height / scene.height)
+                });
+                painted = grabImage(capture);
+            }
             surface.opacity = 0;
             app.update();
             verify(waitForRendering(scene), "The same chart is painted without the outline for comparison: " + name);
-            baseline = grabImage(crop);
+            baseline = grabImage(capture);
         } finally {
             surface.opacity = opacity;
-            crop.destroy();
+            if (capture !== scene)
+                capture.destroy();
         }
-        compare(baseline.size, painted.size, "Both outline captures cover the same region");
+        compare(baseline.size, painted.size, "Both outline captures cover the same scene grid");
 
-        // Read a cross-section through each pair of straight edges, away from
-        // the corners. The item bounds are only the crop and coordinate map.
-        const horizontal = outlinePixels(painted, baseline, true);
-        const vertical = outlinePixels(painted, baseline, false);
-        verify(horizontal[0] < painted.width / 2 && horizontal[1] >= painted.width / 2 &&
-            vertical[0] < painted.height / 2 && vertical[1] >= painted.height / 2,
+        // Read a cross-section through each pair of straight edges. Convert
+        // from scene coordinates to image indices just once.
+        const sx = painted.width / scene.width, sy = painted.height / scene.height;
+        const left = Math.max(0, Math.floor(bounds.left * sx)), right = Math.min(painted.width, Math.ceil(bounds.right * sx));
+        const top = Math.max(0, Math.floor(bounds.top * sy)), bottom = Math.min(painted.height, Math.ceil(bounds.bottom * sy));
+        const cx = Math.floor((left + right) / 2), cy = Math.floor((top + bottom) / 2);
+        const horizontal = outlinePixels(painted, baseline, true, left, right, cy);
+        const vertical = outlinePixels(painted, baseline, false, top, bottom, cx);
+        verify(horizontal[0] < cx && horizontal[1] >= cx && vertical[0] < cy && vertical[1] >= cy,
             "The rendered chart outline has two painted sides in both directions: " + name);
-        const pixel = 1 / scale;
-        const frame = scene.mapToItem(app.contentItem, (x + horizontal[0]) * pixel, (y + vertical[0]) * pixel,
-            (horizontal[1] - horizontal[0] + 1) * pixel, (vertical[1] - vertical[0] + 1) * pixel);
+        const frame = scene.mapToItem(app.contentItem, horizontal[0] / sx, vertical[0] / sy,
+            (horizontal[1] - horizontal[0] + 1) / sx, (vertical[1] - vertical[0] + 1) / sy);
 
+        for (const [edge, pixel] of [["left", 1 / sx], ["right", 1 / sx], ["top", 1 / sy], ["bottom", 1 / sy]])
+            fuzzyCompare(frame[edge], pane[edge], pixel, "The painted outline meets the visible main-view pane's " + edge + " edge: " + name);
+        const card = bodyBox();
         for (const part of [control, Geometry.rect(target(toolbar), app.contentItem)]) {
-            // The window crop rounds the outline's position to physical pixels.
-            verify(frame.left <= part.left + pixel && frame.right >= part.right - pixel &&
-                frame.top <= part.top + pixel && frame.bottom >= part.bottom - pixel,
+            verify(frame.left <= part.left + 1 / sx && frame.right >= part.right - 1 / sx &&
+                frame.top <= part.top + 1 / sy && frame.bottom >= part.bottom - 1 / sy,
                 "The painted outline encloses the named chart and its toolbar: " + JSON.stringify({name, frame, part}));
+            compare(Geometry.overlap(card, part), 0, "The chart callout leaves the named chart and its toolbar clear: " + name);
         }
+        if (pointer)
+            verifyChartTip(pointer, frame, card);
         return frame;
     }
-    function outlinePixels(painted, baseline, horizontal) {
-        const length = horizontal ? painted.width : painted.height;
-        const center = Math.floor((horizontal ? painted.height : painted.width) / 2);
-        let first = length, last = -1;
-        for (let at = 0; at < length; ++at) {
+    function verifyChartTip(pointer, frame, card) {
+        const tip = pointer.tip, from = Geometry.center(card);
+        const horizontal = pointer.horizontal;
+        const fromRight = from.x >= frame.right, fromBelow = from.y >= frame.bottom;
+        verify(horizontal ? fromRight || from.x <= frame.left : fromBelow || from.y <= frame.top,
+            "The painted pointer approaches the chart from the card's side of the frame");
+        const facing = horizontal
+            ? Qt.rect(fromRight ? frame.right : frame.left, frame.top, 0, frame.height)
+            : Qt.rect(frame.left, fromBelow ? frame.bottom : frame.top, frame.width, 0);
+        // The painted silhouette can differ by one pixel at either edge.
+        verify(Geometry.pointDistance(tip, facing) <= 2, "The painted tip ends at the frame edge facing the card: " +
+            JSON.stringify({tip, facing, card}));
+    }
+    function outlinePixels(painted, baseline, horizontal, start, end, center) {
+        let first = end, last = -1;
+        for (let at = start; at < end; ++at) {
             const x = horizontal ? at : center, y = horizontal ? center : at;
             if (painted.pixel(x, y) === baseline.pixel(x, y))
                 continue;
@@ -4640,7 +4665,7 @@ TestCase {
         return [first, last];
     }
     Component {
-        id: outlineCrop
+        id: fullSceneCapture
         Item {}
     }
 }
