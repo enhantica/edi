@@ -25,6 +25,7 @@
 
 #include "engine_setup.hpp"
 #include "online_search.hpp"
+#include "session.hpp"
 
 using edi_app::OnlineSearch;
 
@@ -78,8 +79,7 @@ class Database : public QTcpServer {
 
 // Waits in the event loop; QTRY_VERIFY sleeps between two looks.
 template <typename Condition>
-bool soon(Condition condition) {
-    const QDeadlineTimer end(5000);
+bool soon(Condition condition, QDeadlineTimer end = QDeadlineTimer(5000)) {
     QTimer wake;
     wake.start(50);
     while (!condition() && !end.hasExpired()) QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents);
@@ -124,10 +124,14 @@ class OnlineSearchMore : public QObject {
         QTest::qWait(100);
     }
     void open() {
+        const QDeadlineTimer end(5000);
+        const auto* host = qobject_cast<QQuickWindow*>(window_.get());
+        QVERIFY2(host && soon([&] { return host->isExposed(); }, end), "The search window is exposed before opening its dialog");
         // fromValue(nullptr) makes the same value, but MSVC warns of the code in it that nullptr never reaches (C4702).
         const QVariant null = QVariant::fromMetaType(QMetaType::fromType<std::nullptr_t>());
         QVERIFY(QMetaObject::invokeMethod(dialog_, "openFor", Q_ARG(QVariant, "structure"), Q_ARG(QVariant, null), Q_ARG(QVariant, false)));
-        QVERIFY(soon([&] { return dialog_->property("opened").toBool(); }));
+        QVERIFY2(dialog_->property("visible").toBool(), "The live project admits the search dialog");
+        QVERIFY2(soon([&] { return dialog_->property("opened").toBool(); }, end), "The search dialog completes its enter transition");
         QCOMPARE(search_->sourceId(), QStringLiteral("cod"));
     }
 
@@ -137,10 +141,13 @@ class OnlineSearchMore : public QObject {
                                           .arg(database_.serverPort()).arg(QUrl::fromLocalFile(empty_.path()).toString()).toUtf8());
         engine_ = std::make_unique<QQmlApplicationEngine>();
         edi_app::configure_engine(*engine_);
+        auto* session = engine_->singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->createProject(QStringLiteral("COD paging"), {}), qPrintable(session->lastError()));
         QQmlComponent component(engine_.get());
         component.setData("import QtQuick.Controls\nimport edi.app\n"
                           "ApplicationWindow { width: 1200; height: 900; visible: true; property alias dialog: online\n"
-                          "OnlineLoadDialog { id: online; lastSource: ({structure: 'cod'}) } }", QUrl());
+                          "OnlineLoadDialog { id: online; project: Session.project; lastSource: ({structure: 'cod'}) } }", QUrl());
         window_.reset(component.create());
         QVERIFY2(window_, qPrintable(component.errorString()));
         dialog_ = window_->property("dialog").value<QObject*>();
