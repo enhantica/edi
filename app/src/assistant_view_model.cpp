@@ -3240,7 +3240,7 @@ struct AssistantViewModel::State {
     bool session_request_current(const SessionRequest& request) const {
         return publishing && generic_authenticated && !generic_retiring && (request.kind=="history" || request.epoch==sessions_epoch) &&
             request.binding==generation && request.account==usage_epoch && request.project==project &&
-            (request.kind=="name" || request.kind=="history" || request.operation==session_operation) && (request.currentThread==generic_thread || (request.kind=="archive" && request.current_thread_archived && generic_thread.isEmpty())) && agent && request.transport==agent->outputGeneration() &&
+            (request.kind=="name" || request.kind=="history" || request.operation==session_operation) && (request.currentThread==generic_thread || (request.current_thread_archived && generic_thread.isEmpty())) && agent && request.transport==agent->outputGeneration() &&
             request.email==generic_native.value("account").toObject().value("email").toString();
     }
     static QString session_caption(QString text) {
@@ -3484,15 +3484,17 @@ struct AssistantViewModel::State {
         retire_session_history(id);
         if(session_history_explicit_target==id)session_history_explicit_target.clear();
         if(resume_checkpoint && resume_checkpoint->thread==id){resume_checkpoint.reset();generic_resuming=false;}
-        if(session_restore_target==id || session_selection_target==id) {
+        // Nothing waits any longer for the read of a conversation that was chosen and is now archived.
+        const auto reads=session_requests.removeIf([&id](const auto& request){return request->kind=="select-read" && request->target==id;});
+        if(reads>0 || session_restore_target==id || session_selection_target==id) {
             fail_session_operation(session_operation,id,QObject::tr("This conversation was archived. Its project and history are kept."));
             if(!current())return false;
         }
         if(generic_thread!=id){release_reset_files();return current();}
         // Actual subtree notifications may retire the current child before the
-        // clicked parent's ACK. Preserve that original Archive correlation only.
+        // clicked parent's ACK. Preserve that original Archive correlation, and the choice of another conversation.
         for(auto it=session_requests.begin();it!=session_requests.end();++it)
-            if(it->kind=="archive" && it->currentThread==id && session_request_current(*it))it->current_thread_archived=true;
+            if((it->kind=="archive" || it->kind=="select-read") && it->currentThread==id && session_request_current(*it))it->current_thread_archived=true;
         const bool wasRetiring=generic_retiring;generic_retiring=true;
         const auto restoreRetirement=qScopeGuard([&]{if(current() && !generic_revoke_pending)generic_retiring=wasRetiring;});
         if(native_call && native_call->record->thread==id) {

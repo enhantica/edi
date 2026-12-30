@@ -246,6 +246,15 @@ static int assistantToolPeer() {
             }
         } else if (method == "thread/read" && qEnvironmentVariableIsSet("EDI_UI_RESUMABLE")) {
             // EDI_UI_RESUMABLE: this peer confirms edi's own conversation, so an automatic reopen succeeds.
+            // The conversation this marker names is archived elsewhere during the read, whose answer about it never comes.
+            QFile archived(qEnvironmentVariable("EDI_UI_POLICY_RECEIPT") + ".archived-in-read");
+            if (archived.open(QIODevice::ReadOnly)) {
+                const auto gone = QString::fromUtf8(archived.readAll());
+                archived.close();
+                if (!archived.remove()) return 1;
+                event("thread/archived", {{"threadId", gone}});
+                if (gone == params.value("threadId").toString()) continue;
+            }
             result = {{"thread", Object{{"id", params.value("threadId")}, {"originator", "edi"}, {"updatedAt", 1764000000},
                 {"status", Object{{"type", "idle"}}}}}};
         } else if (method == "thread/start" || method == "thread/resume") {
@@ -5642,6 +5651,8 @@ private slots:
         QTest::newRow("archived-then-fresh") << "archived-then-fresh";
         QTest::newRow("send-after-archive") << "send-after-archive";
         QTest::newRow("send-after-archive-list-fails") << "send-after-archive-list-fails";
+        QTest::newRow("send-after-archive-while-read") << "send-after-archive-while-read";
+        QTest::newRow("another-chosen-while-archived") << "another-chosen-while-archived";
         QTest::newRow("archived-held-back") << "archived-held-back";
         QTest::newRow("reset-with-files") << "reset-with-files";
         QTest::newRow("archived-with-files") << "archived-with-files";
@@ -5665,7 +5676,7 @@ private slots:
         QVERIFY2(!copied, copied.message().c_str());
         qputenv("EDI_UI_RECORD_RESULTS", "1");
         qputenv("EDI_UI_OWNED_THREADS", "1");
-        if (flow == "unsaved-then-new") qputenv("EDI_UI_RESUMABLE", "1");
+        if (flow == "unsaved-then-new" || flow.endsWith("-while-read") || flow.endsWith("-while-archived")) qputenv("EDI_UI_RESUMABLE", "1");
         const auto unset = qScopeGuard([] {
             for (const char* name : {"EDI_UI_RECORD_RESULTS", "EDI_UI_OWNED_THREADS", "EDI_UI_RESUMABLE"}) qunsetenv(name);
         });
@@ -5858,11 +5869,38 @@ private slots:
             QTRY_VERIFY2_WITH_TIMEOUT(assistant->lastError().isEmpty(), qPrintable(assistant->lastError()), 10000);
             return;
         }
+        const auto archivedInRead = [&](const QByteArray& thread) {
+            QFile marker(receipt + ".archived-in-read");
+            QVERIFY(marker.open(QIODevice::WriteOnly) && marker.write(thread) == thread.size());
+        };
+        if (flow == "another-chosen-while-archived") {
+            // The open conversation is archived elsewhere while the user opens an earlier one: that one opens.
+            assistant->clearHistory();
+            QTRY_COMPARE_WITH_TIMEOUT(lines(".threads").size(), 2, 10000);
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+            QVERIFY(!shown("Read this project."));
+            archivedInRead("load-thread-2");
+            if (QTest::currentTestFailed()) return;
+            QTRY_VERIFY_WITH_TIMEOUT((assistant->selectSession("load-thread"), assistant->sessionsLoading()), 15000);
+            QTRY_VERIFY2_WITH_TIMEOUT(!assistant->sessionsLoading(), "the list stays busy", 10000);
+            QTRY_VERIFY2_WITH_TIMEOUT(shown("Read this project."), qPrintable(assistant->sessionsError() + " " + assistant->lastError()), 10000);
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+            send("Go on.", 2);
+            if (QTest::currentTestFailed()) return;
+            QCOMPARE(lines(".threads").size(), 2);  // no third conversation
+            assistant->clearHistory();
+            return;
+        }
         if (flow.startsWith("send-after-archive")) {
             // Without a Reset: after the open conversation was archived, the next message is sent at the first Send.
             QFile fails(receipt + ".list-fails");
             if (flow == "send-after-archive-list-fails") QVERIFY(fails.open(QIODevice::WriteOnly));
-            assistant->archiveSession("load-thread");
+            if (flow == "send-after-archive-while-read") {
+                archivedInRead("load-thread");
+                if (QTest::currentTestFailed()) return;
+                assistant->selectSession("load-thread");
+                QVERIFY(assistant->sessionsLoading());
+            } else assistant->archiveSession("load-thread");
             QTRY_VERIFY_WITH_TIMEOUT(!assistant->sessionsLoading(), 10000);
             QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
             QTRY_VERIFY2_WITH_TIMEOUT(assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
