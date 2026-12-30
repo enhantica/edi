@@ -533,10 +533,27 @@ def test_button_names_and_follow_have_live_model_bindings():
         r'onClicked:[^\n]*fit\.cancel\(\)[^\n]*fit\.start\(\)',
         'Status Fit dispatches stop or start from live worker state',
     )
-    require(
-        text,
-        r'valueText:[^\n]*qsTr\("Stop"\)[^\n]*fit\.continuable[^\n]*qsTr\("Continue"\)[^\n]*qsTr\("Fit"\)',
-        'Status Fit labels follow running and resumable state',
+    running = property_value(text, 'running')
+    label = property_value(text, 'valueText')
+    assert javascript(
+        """
+        const qsTr=text=>text;
+        const cases=[
+            [null,false],
+            [{action:"fit",continuable:true},false],
+            [{action:"continue",continuable:false},false],
+            [{action:"refit",continuable:true},false],
+            [{action:"stop"},false],
+            [{action:"stop",waitingForData:true},false],
+            [{action:"continue",waitingForData:true},true],
+        ];
+        process.stdout.write(JSON.stringify(cases.map(([fit,loading])=>{
+            const running=RUNNING;
+            return LABEL;
+        })));
+        """.replace('RUNNING', running).replace('LABEL', label)
+    ) == ['Fit', 'Fit', 'Continue', 'Refit', 'Stop', 'Downloading… Stop', 'Stop'], (
+        'Status Fit follows the live action and shows the stopping or loading state first'
     )
     assert_follow(source('qml/Components/StatusBar.qml'))
 
