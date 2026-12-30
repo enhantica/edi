@@ -44,9 +44,11 @@ squares, χ²ᵣ is χ² / (N − P).
    patterns that see a phase change its scale by the same factor k, its moments start at 1/√k of their value, so the
    pattern stays. This needs that all moments that are not 0 are to be fitted, that no constraint of the user, on or
    off, names one, and that all stay within their limits. Of modes the amplitudes start so, of a moment in spherical
-   form its modulus. Every tie is checked before any fit: with all ties so far, χ² of each dataset is at most 2 %
-   above that of the project as opened, beside 10⁻⁹ per point for rounding. A tie that fails, or cannot be compared,
-   is not set: the scale is held, and the result says why. The scale on an X-ray pattern is not tied. User ties, on or
+   form its modulus. Any other tie changes the pattern and is checked before the first fit: with all ties so far,
+   χ² of each dataset is at most 2 % above that of the project as opened, beside 10⁻⁹ per point for rounding. One
+   calculation of each pattern serves all ties, as a phase's curve goes with its scale. A tie that fails, or cannot be
+   compared, is not set: the scale is held, and the result says why. The list of a shown run calculates no pattern: it
+   leaves such a tie out, and the first fit checks it. The scale on an X-ray pattern is not tied. User ties, on or
    off, go first. A magnetic scale neither tied nor fitted is named: the moments depend on it. With only this tie to
    set, the run completes without a fit.
 9. **Tried effects.** Each stays only if it passes its test, with the s.u. of Bérar and Lelann.

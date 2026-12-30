@@ -326,6 +326,7 @@ public:
 private:
     struct State;
     std::unique_ptr<State> state_;
+    std::unique_ptr<State> listed_;  // what the list was made from, when the run began again: its plan stays valid
 };
 
 /// Runs the sequence on `project`. A completed sequence or a hand-back leaves the last accepted state on it; a

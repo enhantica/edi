@@ -144,8 +144,16 @@ struct PresentAgreement {
     std::optional<double> rp;  // sum |yobs - ycalc| / sum |yobs| over the same points
 };
 PresentAgreement present_agreement(const Project& alone);
-// The same of each named experiment of a project, but for those that cannot be calculated.
-std::vector<BankMetric> present_banks(const Project& project, const std::vector<std::string>& names);
+// One powder pattern at the project's values: at each fitted point, over its uncertainty, the measured minus the
+// calculated intensity, the measured one, and the curve of each phase.
+struct PhaseCurves {
+    std::string bank;
+    std::vector<double> residual, observed;
+    std::map<std::string, std::vector<double>, std::less<>> phases;
+    BankMetric agreement() const;
+};
+// Those of each named experiment, calculated once, but for those that cannot be.
+std::vector<PhaseCurves> phase_curves(const Project& project, const std::vector<std::string>& names);
 
 // edi ADR-0081: the independent mode without a scan fits each experiment alone against the structures it links,
 // all from the project's current values, and writes every result back only when every fit has succeeded. `only` fits

@@ -853,20 +853,41 @@ void write_parameters_back(One& one, const std::map<ParameterKey, const Paramete
 
 }  // namespace
 
-std::vector<BankMetric> present_banks(const Project& project, const std::vector<std::string>& names) {
-    std::vector<BankMetric> banks;
+BankMetric PhaseCurves::agreement() const {
+    double sum = 0, weight = 0;
+    for (std::size_t i = 0; i < residual.size(); ++i) sum += residual[i] * residual[i], weight += observed[i] * observed[i];
+    return {bank, residual.size(), rwp_of(sum, weight), sum};
+}
+
+std::vector<PhaseCurves> phase_curves(const Project& project, const std::vector<std::string>& names) {
+    std::vector<PhaseCurves> found;
     for (std::size_t at = 0; at < project.experiments.size(); ++at) {
         if (std::ranges::find(names, project.experiments[at]->name.value()) == names.end()) continue;
         try {
             One one(project, at);
             one.copy.constraints.assign({});  // the values are set, and one may name another experiment
             one.copy.aliases.assign({});
-            const auto held = present_agreement(one.copy);
-            if (held.chi_square) banks.push_back(held_bank(one, held));
+            one.copy.calculate(DueEstimates::Defer);
+            if (!one.copy.experiment().data) continue;
+            const PdDataBase& data = *one.copy.experiment().data;
+            const auto& residual = data.residual.values();
+            const auto& order = data.component_order.values();
+            const auto& net = data.component_intensities_net.values();
+            const std::vector<double>&observed = data.intensity_meas.get(), &su = data.intensity_meas_su.get();
+            if (observed.size() != residual.size() || su.size() != residual.size() || net.size() != residual.size() * order.size()) continue;
+            PhaseCurves curves{.bank = project.experiments[at]->name.value(), .residual = {}, .observed = {}, .phases = {}};
+            for (std::size_t row = 0; row < residual.size(); ++row) {
+                if (!std::isfinite(residual[row]) || !(su[row] > 0)) continue;  // left out of the fit
+                curves.residual.push_back(residual[row] / su[row]);
+                curves.observed.push_back(observed[row] / su[row]);
+                for (std::size_t phase = 0; phase < order.size(); ++phase)
+                    curves.phases[order[phase]].push_back(net[row * order.size() + phase] / su[row]);
+            }
+            found.push_back(std::move(curves));
         } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): it is missing from the list
         }
     }
-    return banks;
+    return found;
 }
 
 // edi ADR-0081: the independent mode without a scan. Each experiment fits alone, as a single fit of a copy holding it
