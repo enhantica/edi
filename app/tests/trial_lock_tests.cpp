@@ -5509,6 +5509,8 @@ private slots:
         QStringList told;
         connect(&project, &ProjectViewModel::assistantChangeTakenBack, this, [&](const QString&, const QString& reason) { told << reason; });
         const bool wrong = then.contains("wrong");
+        QStringList reasons;  // as the user is told them; the takeover's own edits then clear lastError()
+        connect(&project, &ProjectViewModel::refused, this, [&](const QString& message) { reasons << message; });
         const auto restore = [&] {
             setForNextFit(project, {{'u', before[0]}, {'v', before[1]}, {'w', before[2]}});
         };
@@ -5540,7 +5542,7 @@ private slots:
             QTRY_VERIFY_WITH_TIMEOUT(ended && decided(), 30000);
             QCOMPARE(widths(project), before);
             if (wrong) {
-                QVERIFY2(project.lastError().contains("Caglioti"), qPrintable(project.lastError()));
+                QCOMPARE(reasons.filter("Caglioti").size(), 1);
                 QVERIFY(project.assistantProject()->experiments[0]->computed_current());
                 QCOMPARE(cell(), side);
                 return;
