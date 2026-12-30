@@ -41,6 +41,9 @@
 - Known limit: reports saved with a Q or sin θ/λ axis may be called out of date. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Known limit: Stacked can stay empty in a narrow, low window; make the window larger. `desktop` `web` <!-- interfaces: desktop,web -->
 - Known limit: on a Mac, quitting loses unsent assistant text, and a project closed with Reset may open again. `desktop` <!-- interfaces: desktop -->
+- Known limit: save a project opened from a .zip or .h5 file before you leave edi open for days. `desktop` <!-- interfaces: desktop -->
+- Known limit: Save tutorial files replaces files of the same name in the chosen folder without asking. `desktop` <!-- interfaces: desktop -->
+- Known limit: in the CeO₂ round robin example, U ends at a negative value; set U and V to 0 and fix them. `desktop` `web` <!-- interfaces: desktop,web -->
 
 ## 🐞 Fixed
 
