@@ -84,7 +84,7 @@ TestCase {
         const target = Ui.clickPoint(row);
         verify(target !== null, "The requested arm count is a visible menu choice");
         mouseClick(row, target.x, target.y);
-        tryCompare(combo.popup, "opened", false, 1000, "Choosing the count closes the menu");
+        tryCompare(combo.popup, "visible", false, 1000, "Choosing the count finishes closing the menu before the next press");
     }
     function test_input_and_view_are_two_rendered_rows() {
         openDialog();
