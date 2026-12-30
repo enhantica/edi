@@ -223,7 +223,8 @@ or Python, writes the record into its scratch folder, as it writes a scan's resu
 
 The fit writes its record once, and no save changes it, whatever was edited since. Its values are rounded to their
 uncertainties. Its agreement factors are of the values before that, so their last digits can differ from the ones a save
-calculates from the rounded values (ADR-0052).
+calculates from the rounded values (ADR-0052). The fit commands write it after their save, from the values they saved, so
+`edi fit` writes the same tables as `crysta fit`.
 
 The files are always the last fit the project took (2026-12-20): a fit that is stopped, refused or made out of date by an
 edit leaves them, and a staged fit writes those of its accepted fit only, never of a stage it tried and dropped. The fit

@@ -17603,10 +17603,23 @@ bool prepare_fit_record(const Project& model, crysta::Project& engine, const std
 // Leaves the writing of a fit's results files to whoever holds it (FitRecordLater).
 void keep_fit_record(crysta::Project& engine, const crysta::FitResultBase& result) {
     auto kept = std::make_shared<std::pair<crysta::Project, crysta::FitResultBase>>(std::move(engine), result);
-    detail::FitRecordLater::keep([kept](const FitResultBase& outcome) {
+    detail::FitRecordLater::keep([kept](const FitResultBase& outcome, const Project* saved) {
         if (outcome.status == FitStatus::NOT_PHYSICAL) {
             kept->second.mark_not_physical();
             kept->second.where = outcome.where;
+        }
+        if (saved != nullptr) {
+            std::optional<std::string> problem;
+            try {
+                with_saved_project(*saved, [&](crysta::Project& settled) {
+                    const crysta::KnownWarnings known(calculation_warned(*saved));
+                    crysta::calculate_project(settled, crysta::DueEstimates::Defer);
+                    leave_out_unfitted(*saved, settled);
+                    if (prepare_fit_record(*saved, settled, kept->first.path.get())) problem = crysta::write_fit_record(settled, kept->second);
+                });
+            } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): not calculated, the fit's own copy is written
+            }
+            if (problem) return *problem;
         }
         return crysta::write_fit_record(kept->first, kept->second);
     });

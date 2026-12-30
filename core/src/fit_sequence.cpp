@@ -4126,7 +4126,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             detail::FitRecordLater::keep(std::move(write_record));
         } else if (write_record && report.result) {
             try {
-                write_record(*report.result);
+                write_record(*report.result, nullptr);
             } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the record never undoes the fit
             }
         }

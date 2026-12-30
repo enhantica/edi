@@ -423,7 +423,7 @@ struct FitJob::State {
         if (outcome.widths) outcome.widths->stamps = work_stamps(self->live);
         const std::optional<FitResultBase>& result = outcome.sequence ? outcome.sequence->result : outcome.result;
         if (outcome.write_record && result) {
-            write_record(self, [write = std::move(outcome.write_record), ended = *result] { write(ended); });
+            write_record(self, [write = std::move(outcome.write_record), ended = *result] { write(ended, nullptr); });
         }
         return true;
     }
