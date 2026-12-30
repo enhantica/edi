@@ -654,8 +654,10 @@ Item {
             });
             compare(new Set(handles.map(item => item.y)).size, 1, "ADR-0090 places the shown controls on one line");
             const left = Math.min(...handles.map(item => item.left)), right = Math.max(...handles.map(item => item.right));
-            const availableLeft = selector.mapToItem(chart, selector.sharesRow ? selector.width + selector.margin : 0, 0).x;
-            const availableRight = selector.mapToItem(chart, selector.rowRoom, 0).x;
+            // ADR-0090 centres the controls on their chart. On a shared line the owner
+            // reserves the selector and its gap before centring in the remaining chart width.
+            const availableLeft = selector.sharesRow ? selector.mapToItem(chart, selector.width + selector.margin, 0).x : 0;
+            const availableRight = selector.sharesRow ? chart.width - selector.margin : chart.width;
             if (data.width === 1200)
                 verify(overflow.every(item => item.toolbarInMore === true), "The wide view has room for every control configured for the row");
             if (overflow.length > 0) {
@@ -673,7 +675,7 @@ Item {
                 tryCompare(popup, "visible", false, 2000, "The toolbar popup releases the chart before the next case");
             }
             verify(Math.abs((left + right) / 2 - (availableLeft + availableRight) / 2) <= 1,
-                   "The toolbar is centred in its part of the full selector span: " + JSON.stringify({left, right, availableLeft, availableRight}));
+                   "The toolbar is centred in the chart's available span: " + JSON.stringify({left, right, availableLeft, availableRight}));
         }
         Component {
             id: delayedViewportWidth
