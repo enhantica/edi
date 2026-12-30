@@ -160,15 +160,16 @@ bool in_unlisted_folder(const fs::path& path) {
 }
 
 // The lock of a project folder about to be looked at or replaced, once an exchange of it that was stopped part way is
-// settled. Only a list of the folder it is in shows such an exchange, so without one nothing is settled. A file or a
-// link with its name is refused: neither is ever replaced or followed.
-std::shared_ptr<void> settled(const Placement& where) {
+// settled. Only a list of the folder it is in shows such an exchange, so without one nothing is settled, and
+// replacing a folder is refused before anything moves. A file or a link with its name is refused: neither is ever
+// replaced or followed.
+std::shared_ptr<void> settled(const Placement& where, bool overwrite) {
     if (where.folder.empty()) return {};
     std::error_code ec;
     if (const auto there = fs::symlink_status(where.folder, ec); fs::exists(there) && !fs::is_directory(there))
         throw IoError(where.folder + " is a file or a link, not a folder; move it away or choose another destination");
     auto lock = edi::lock_project(where.folder);
-    if (!in_unlisted_folder(where.folder)) edi::recover_project_writes(where.folder);
+    if ((overwrite && fs::is_directory(where.folder)) || !in_unlisted_folder(where.folder)) edi::recover_project_writes(where.folder);
     return lock;
 }
 
@@ -431,7 +432,7 @@ std::string stored(const Placement& where, const File& file) {
 
 std::string store(const Placement& where, const File& file, std::string_view bytes, bool overwrite) {
     if (const auto problem = content_problem(bytes, file, where.file); !problem.empty()) throw std::runtime_error(problem);
-    const std::shared_ptr<void> lock = settled(where);
+    const std::shared_ptr<void> lock = settled(where, overwrite);
     if (!overwrite) {
         if (const auto kept = stored(where, file); !kept.empty()) return kept;
     }
@@ -584,7 +585,7 @@ std::string download(const std::vector<std::string>& sources, const std::string&
     if (chosen == nullptr) throw std::invalid_argument("Entry '" + entry.id + "' has no " + format + " file");
     const Placement where = placement(destination, entry, *chosen);
     // Before the network, so an old folder is back offline too; the lock goes before it.
-    if (const std::shared_ptr<void> lock = settled(where); !overwrite) {
+    if (const std::shared_ptr<void> lock = settled(where, overwrite); !overwrite) {
         refuse_other_entry(index, destination, entry, *chosen, where);
         if (std::string kept = stored(where, *chosen); !kept.empty()) return kept;
     }

@@ -66,7 +66,7 @@ prevent.
     download is unpacked beside it: without `overwrite` it is refused, never replaced, also when it appears while the
     download is unpacked. A drive without a rename that refuses a taken name gets a plain one, which replaces no folder
     that holds anything. So does a folder that may be written into but not listed, where a stopped exchange cannot be
-    seen and is not settled; replacing a project there is refused, and the old one stays. An index that records no digest gives a folder named `<entry id>` alone and an empty marker.
+    seen and is not settled; replacing a project there is refused before anything moves. An index that records no digest gives a folder named `<entry id>` alone and an empty marker.
 - **The transport boundary.** The core never opens a network connection. It works as a small state machine that an
   interface drives: it names the next URL to read; the interface reads it and reports the bytes, or a failure marked as
   an outage or an answer; the core then names the next URL, or finishes with verified bytes or with the reason it
