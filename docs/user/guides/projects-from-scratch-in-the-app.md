@@ -123,7 +123,7 @@ The reader:
   the number of points counts them, with the empty bins (no counts, no σ);
 - leaves a point out of the fit when its intensity is exactly 65535 or 4294967295, whatever its σ: detectors write
   these numbers at masked and saturated points. Messages gives their number;
-- skips rows with an intensity of zero or less;
+- keeps rows with an intensity of zero or less when the file gives their σ, and skips them when it does not;
 - sorts the rows by x and keeps the first of two rows with the same x.
 
 A NeXus pattern's rows go through the same rules.

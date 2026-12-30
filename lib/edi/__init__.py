@@ -1982,11 +1982,12 @@ class ExperimentFactory:
         ``x y [sy]``, separated by whitespace or commas, or with decimal commas and whitespace or
         semicolons between the columns, read by crysta's plain-data reader: a
         line that is not two or three numbers is skipped, a missing or negative ``sy`` is
-        ``sqrt(y)``, rows with ``y <= 0`` are dropped, and the rows are sorted by ``x`` keeping
-        the first of a repeated ``x``. A powder row whose ``sy`` is zero, or practically zero
-        beside those of the other rows, was not measured: it is kept, with an ``sy`` of zero, and
-        left out of every fit (``experiment.unmeasured_points`` counts these rows with the empty
-        bins, those without counts and ``sy``, and ``experiment.unmeasured_regions`` places them).
+        ``sqrt(y)``, rows with ``y <= 0`` and no ``sy`` of their own are dropped,
+        and the rows are sorted by ``x`` keeping the first of a repeated ``x``. A powder row whose
+        ``sy`` is zero, or practically zero beside those of the other rows, was not measured: it is
+        kept, with an ``sy`` of zero, and left out of every fit (``experiment.unmeasured_points``
+        counts these rows with the empty bins, those without counts and ``sy``, and
+        ``experiment.unmeasured_regions`` places them).
         When no row has a usable ``sy``, or every row the same, the column counts as missing and
         ``sqrt(y)`` is used. A warning says what was done. A single crystal's reflections keep the
         uncertainties their file gives, and a warning says when these are all the same or

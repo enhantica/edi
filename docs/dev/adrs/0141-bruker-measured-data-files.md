@@ -133,8 +133,9 @@ already read these layouts and now shares its reader (`core/src/fullprof_data.cp
     read as one only when every header line matches its layout; otherwise it stays a column file. A file whose points end
     before its header's count is refused. The files give no wavelength, which the user enters.
 19. **Uncertainties.** `Ins=3`: `σ = √(y/w)`, with `w` the detectors summed at the point. `Ins=6`: `σ = √(y·c/w)` and
-    `Ins=5`: `σ = √(y·c)` or the listed values, with `c = Monitor1/Monitor2`. A zero listed with its own σ is kept as
-    0.0001, so the load does not drop it as an empty point. WinPLOTR's guide writes `c` squared, but
+    `Ins=5`: `σ = √(y·c)` or the listed values, with `c = Monitor1/Monitor2`. An intensity at or below zero
+    listed with its own σ is kept as it is; the import of a FullProf project makes it 0.0001, as FullProf does.
+    WinPLOTR's guide writes `c` squared, but
     FullProf's own fit of its `maghem.dat` example (monitors 12000 and 3000) gives an expected R of 5.84, which the linear
     ratio reproduces (5.82) and the square does not (11.6). An `Ins=6` file's sample temperature is read when above 0.
 

@@ -353338,6 +353338,15 @@ UNMEASURED:not-completed-in-this-run	tests/test_peak_width_model.py::test_the_wi
 UNMEASURED:not-completed-in-this-run	tests/test_peak_width_model.py::test_the_width_model_round_trips_when_the_file_would_not_say_it[separate]
 UNMEASURED:not-completed-in-this-run	tests/test_peak_width_model.py::test_tof_fold_adds_size_and_strain_to_sigma_and_gamma
 UNMEASURED:not-completed-in-this-run	tests/test_peak_width_saved_scan.py::test_a_scan_saved_before_the_width_model_reopens_with_its_widths
+0.000	tests/test_points_at_or_below_zero.py::test_a_gsas_file_keeps_them_with_its_own_uncertainties
+0.260	tests/test_points_at_or_below_zero.py::test_a_scan_skips_only_those_without_an_uncertainty[-1-5]
+0.260	tests/test_points_at_or_below_zero.py::test_a_scan_skips_only_those_without_an_uncertainty[50-0]
+0.000	tests/test_points_at_or_below_zero.py::test_a_zero_uncertainty_beside_others_still_means_not_measured
+0.000	tests/test_points_at_or_below_zero.py::test_an_ill_file_keeps_them_with_its_own_uncertainties
+0.000	tests/test_points_at_or_below_zero.py::test_columns_keep_them[constant wavelength]
+0.000	tests/test_points_at_or_below_zero.py::test_columns_keep_them[time-of-flight]
+0.010	tests/test_points_at_or_below_zero.py::test_the_points_of_a_weak_pattern_give_its_true_level
+0.000	tests/test_points_at_or_below_zero.py::test_without_a_valid_uncertainty_they_are_left_out
 1.500	tests/test_report_crystallite.py::test_the_report_lists_the_sizes_along_each_axis
 UNMEASURED:not-completed-in-this-run	tests/test_save_as_folder_guard.py::test_a_new_name_and_an_ordinary_save_read_back_exactly
 UNMEASURED:not-completed-in-this-run	tests/test_save_as_folder_guard.py::test_another_project_is_refused_and_kept[.h5]

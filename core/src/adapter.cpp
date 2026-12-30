@@ -6875,7 +6875,7 @@ std::string reader_refusal(const std::string& path) {
 }
 
 // Why a scan cannot read the text file at `path`, open as `input`, or empty: it has no line of x, y and perhaps an s.u.,
-// with y not negative, as crysta's scan reader takes them. Reading ends at the first such line.
+// with y not negative unless it has an s.u., as crysta's scan reader takes them. Reading ends at the first such line.
 std::string scan_rows_refusal(const std::string& path, std::ifstream& input) {
     const std::string name = std::filesystem::path(path).filename().string();
     if (!input.is_open()) return name + " could not be read";
@@ -6892,7 +6892,7 @@ std::string scan_rows_refusal(const std::string& path, std::ifstream& input) {
             row = numbers.size() < 3 && parse_scan_number(cell, number) && std::isfinite(number);
             numbers.push_back(number);
         }
-        if (row && numbers.size() >= 2 && numbers[1] >= 0.0) return {};
+        if (row && numbers.size() >= 2 && (numbers[1] >= 0.0 || (numbers.size() == 3 && numbers[2] > 0.0))) return {};
     }
     std::string why = reader_refusal(path);
     if (why.empty())
@@ -7136,12 +7136,12 @@ struct ReflectionRead {
 namespace {
 
 // A NeXus pattern's rows taken as crysta's plain-data reader takes a file's (ADR-0130): a non-finite row skipped,
-// y <= 0 dropped, a missing sigma the square root of y, a repeated x keeping its first row (its first with y > 0, when
-// there is one), then sorted by x. crysta's rule says whether the column counts as missing, which sigma is usable, and which
-// row was not measured: that one is kept, with a sigma of zero, and so is a point at a detector's mask value. `leave_out`
-// leaves out a row whose sigma counts as missing. A positive sigma that the reader `derived` from the counts is usable as
-// it is, but for that value. `x_text`, when given,
-// is each x as the file writes it.
+// one with y <= 0 and no sigma of its own dropped, a missing sigma the square root of y, a repeated x keeping its first
+// row (its first with y > 0, when the first was not measured), then sorted by x. crysta's rule says whether the column
+// counts as missing, which sigma is usable, and which row was not measured: that one is kept, with a sigma of zero, and
+// so is a point at a detector's mask value. `leave_out` leaves out a row whose sigma counts as missing. A positive sigma
+// that the reader `derived` from the counts is usable as it is, but for that value. `x_text`, when given, is each x as
+// the file writes it.
 PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bool leave_out = false, bool derived = false,
                             const std::vector<std::string>& x_text = {}) {
     using crysta::SuppliedUncertainty;
@@ -7172,7 +7172,8 @@ PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bo
                                                         : SuppliedUncertainty::Missing;
         const bool unmeasured = use == SuppliedUncertainty::Unmeasured || crysta::detector_mask(y);
         const bool missing = !unmeasured && use == SuppliedUncertainty::Missing;
-        if (y <= 0.0 && !unmeasured) {
+        // One with a sigma of its own stays, or only the high half of a weak pattern's noise would be fitted.
+        if (y <= 0.0 && !unmeasured && (missing || derived)) {
             ++out.nonpositive;
             continue;
         }
@@ -7188,7 +7189,7 @@ PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bo
         }
         ++out.duplicates;
         // One that was not measured and has no counts gives way to one with counts.
-        if (kept[held->second].y <= 0.0 && row.y > 0.0) kept[held->second] = row;
+        if (kept[held->second].sigma == 0.0 && kept[held->second].y <= 0.0 && row.y > 0.0) kept[held->second] = row;
     }
     // Points that were not measured are no data by themselves: read again from a copy, their zeros would say nothing.
     if (std::ranges::all_of(kept, [](const Row& row) { return row.sigma == 0.0; })) throw IoError(path + " holds no data rows");
@@ -7227,7 +7228,7 @@ PlainDataRows read_nexus_bank(const std::string& path, const nexus::Layout& layo
                                  (cw ? calibration.wavelength.has_value() : calibration.d_to_tof_linear.has_value());
         const bool keep = defer_axis && !convertible;
         if (!keep) to_experiment_axis(layout, calibration, beam_mode, rows);
-        PlainDataRows read = plain_rows_of(rows, path);
+        PlainDataRows read = plain_rows_of(rows, path, false, layout.errors.empty());
         if (keep) read.pending_axis = layout.kind == nexus::Axis::Q ? "Q" : "d";
         if (cw) {
             read.preset.wavelength = metadata.wavelength;
@@ -7287,8 +7288,10 @@ PlainDataRows read_gsas_pattern(GsasData file, const std::string& where) {
     const bool several = file.patterns.size() > 1;
     const auto rows_of = [several, &where](GsasPattern& pattern) {
         const std::string bank = "bank" + std::to_string(pattern.bank.number);
+        // A column that counts as missing has come from the counts too.
+        const bool derived = pattern.derived || !pattern.uncertainties.empty();
         PlainDataRows read = plain_rows_of({std::move(pattern.x), std::move(pattern.y), std::move(pattern.sigma)},
-                                           several ? where + ": " + bank : where, true, pattern.derived, pattern.x_text);
+                                           several ? where + ": " + bank : where, true, derived, pattern.x_text);
         read.unweighted += pattern.unweighted;
         if (!pattern.uncertainties.empty())
             read.uncertainties = pattern.uncertainties + (read.uncertainties.empty() ? "" : "; " + read.uncertainties);
