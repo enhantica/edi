@@ -30,6 +30,9 @@ if [[ $mode == load-* ]]; then
         echo 'Could not enumerate all three groups of load-attempt cases' >&2
         exit 1
     fi
+    if [[ $mode == load-first ]]; then
+        export EDI_OUTCOME_QT_INVENTORY=program
+    fi
     for phase in qt-list qt-run; do
         python3 tools/ci/outcomes.py "$phase" "$runner" "${selectors[@]}" || status=1
     done
@@ -93,12 +96,12 @@ invoke() {
 
 for phase in qt-list qt-run; do
     start=0
-    if [[ $run_body == true ]]; then
-        invoke "${body[@]}"
-    fi
     if [[ $companions == true ]]; then
+        EDI_OUTCOME_QT_INVENTORY=companions invoke "${body[@]}"
         invoke --companion-suites
         invoke "${slow_off[@]}"
+    elif [[ $run_body == true ]]; then
+        invoke "${body[@]}"
     fi
     # Keep the existing longer watchdogs for the three shown fit cases.
     if [[ $shown_group == true ]]; then

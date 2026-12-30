@@ -31,6 +31,7 @@ import json
 import os
 import sys
 import urllib.request
+from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -325,10 +326,10 @@ def passes(parts: list[dict], witnesses: list[dict], head: str) -> dict[str, set
     return found
 
 
-def missing_qt_starts(parts: list[dict]) -> list[str]:
-    """The shard table requires an independently named record for each native start."""
+def qt_plan_problems(parts: list[dict]) -> list[str]:
+    """The native start lists must partition each planned program's whole inventory."""
     data = ci_shard.table()
-    have = {(part['platform'], part['part']) for part in parts if 'qt' in part}
+    have = {(part['platform'], part['part']): part['qt'] for part in parts if 'qt' in part}
     required = set()
     for platform, key in (('Linux', 'EDI_NATIVE_LINUX'), ('macOS', 'EDI_NATIVE_MACOS')):
         if not (cadence := os.environ.get(key)):
@@ -343,10 +344,29 @@ def missing_qt_starts(parts: list[dict]) -> list[str]:
                 for program, count in starts.items():
                     prefix = f'{label} {slot}/{len(plan)} {program}'
                     required.update((platform, f'{prefix} start {n}') for n in range(1, count + 1))
-    return [
+    problems = [
         f'{platform} {part}: no native outcome record'
-        for platform, part in sorted(required - have)
+        for platform, part in sorted(required - have.keys())
     ]
+    programs = {(platform, part.rsplit(' ', 3)[1]) for platform, part in required}
+    for platform, program in sorted(programs):
+        starts = [
+            qt
+            for (os_name, name), qt in have.items()
+            if os_name == platform and name.rsplit(' ', 3)[1:3] == [program, 'start']
+        ]
+        if not starts:
+            continue
+        inventories = [qt['qt_inventory'] for qt in starts if qt.get('qt_inventory')]
+        if len(inventories) != 1:
+            problems.append(f'{platform} {program}: expected one whole-program inventory')
+            continue
+        assigned = Counter(case for qt in starts for case in set(qt.get('qt_list', ())))
+        for case in sorted(set(inventories[0])):
+            if assigned[case] != 1:
+                count = 'no' if not assigned[case] else assigned[case]
+                problems.append(f'{platform} {program}: {case} is in {count} starts')
+    return problems
 
 
 def qt_problem(part: dict) -> str:
@@ -375,7 +395,7 @@ def qt_problem(part: dict) -> str:
 def account(expected: list[dict], parts: list[dict]) -> tuple[list[str], list[tuple[str, str]]]:
     """Tests without one final outcome, and the (platform, test) pairs that did not run there."""
     latest, problems = newest(parts)
-    problems.extend(missing_qt_starts(latest))
+    problems.extend(qt_plan_problems(latest))
     ran: dict[tuple[str, str], list[tuple[str, dict]]] = {}
     skipped = []
     for part in latest:
