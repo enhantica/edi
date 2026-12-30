@@ -1,6 +1,8 @@
 """Gate 1 refuses each missing record input, including an artefact of the last case."""
 
 import json
+import subprocess
+import sys
 
 import pytest
 import yaml
@@ -77,12 +79,28 @@ def test_record_checker_names_every_missing_field_and_artefact(
     elif missing == 'tags':
         relative = 'app/examples/metadata.json'
         doc = json.loads((root / relative).read_text())
-        doc['examples'][case]['values'].pop('purpose')
+        # The derived metadata check, not the record builder, knows the exact tags of a case.
+        values = doc['examples'][case]['values']
+        values.pop('purpose')
+        write_json(root, relative, doc)
+        checker = writable(root, 'tools/dev/example_metadata.py')
+        metadata = subprocess.run(
+            [sys.executable, str(checker), '--check'],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=20,
+        )
+        assert metadata.returncode == 1 and 'Example metadata differs' in metadata.stderr, (
+            'Deleting the required purpose tag must fail the derived metadata check'
+        )
+        values.clear()
         write_json(root, relative, doc)
     else:
         relative = {
             'python': 'docs/user/tutorials/' + case + '.ipynb',
-            'app_docs': 'docs/user/app/' + case + '.md',
+            'app_docs': f'website/surfaces/docs/application/tutorials/cases/{case}.md',
             'cli_docs': directory + '/index.md',
         }[missing]
         writable(root, relative).unlink()
