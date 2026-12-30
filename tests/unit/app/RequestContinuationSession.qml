@@ -209,7 +209,7 @@ ExperimentWorkflowSession {
             Session.tutorialFilesFailed.disconnect(failed);
         }
     }
-    function check_tutorial_saves_where_chosen_after_a_source_change() {
+    function openTutorialFilesStep() {
         const panel = beginContinuationTutorial("lesson-2.2");
         if (panel.introducing)
             panel.startSteps();
@@ -221,6 +221,11 @@ ExperimentWorkflowSession {
         panel.show();
         tryVerify(() => panel.shownStep === step && !panel.settling, 3000,
                   "The actual Save tutorial files card is shown before the press");
+        return panel;
+    }
+    function check_tutorial_saves_where_chosen_after_a_source_change() {
+        const panel = openTutorialFilesStep();
+        const step = panel.step;
         const folder = name => SettingsProof.childUrl(mailbox, "tutorial-" + name);
         const refusal = /hrpt\.xye.*Choose another folder/;
         chooseTutorialFilesFolder(panel, folder("conflict"));
@@ -253,6 +258,31 @@ ExperimentWorkflowSession {
             verify(!result.saved && refusal.test(result.reason),
                    "A " + kind + " at the tutorial filename is refused with the named folder advice");
         }
+    }
+    function check_tutorial_files_retry_after_write_failure() {
+        const panel = openTutorialFilesStep();
+        const step = panel.step;
+        const folder = SettingsProof.childUrl(mailbox, "tutorial-partial");
+        chooseTutorialFilesFolder(panel, folder);
+        const refusal = /lbco\.cif.*could not be written/;
+        tryVerify(() => panel.waiting && refusal.test(panel.waitText), 5000,
+                  "A failed write names the tutorial file and explains the refusal");
+        const note = findChild(panel.contentItem, "tutorial.waiting");
+        verify(note !== null && note.visible && note.children.some(item => item.visible && refusal.test(item.text)),
+               "The write refusal is visible in the lesson");
+        compare(panel.step, step, "A failed write keeps the lesson at its files step");
+        verify(!panel.filesSaved, "A partial write is never reported as a save");
+        const receipt = SettingsProof.fileObservation(mailbox, "write-receipt");
+        verify(receipt.exists && /^write-after-open .*\/lbco\.cif$/m.test(receipt.text),
+               "The observer wrote real bytes before returning ENOSPC for the tutorial input");
+        for (const name of ["lbco.cif", "hrpt.xye"])
+            verify(!SettingsProof.fileObservation(folder, name).exists,
+                   "The refusal leaves no part of a tutorial input at its real name: " + name);
+
+        verify(SettingsProof.remove(mailbox, "write-receipt"), "The next attempt can write without the imposed failure");
+        chooseTutorialFilesFolder(panel, folder);
+        tryVerify(() => panel.filesSaved, 5000, "Retry of the same folder succeeds after the write fault is removed");
+        compare(panel.saveFailure, "", "The successful retry clears the previous write refusal");
     }
     function check_tutorial_producer_tags_each_terminal_reply() {
         beginContinuationTutorial("lesson-2.2");

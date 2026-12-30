@@ -4,6 +4,8 @@ import copy
 import json
 import os
 import shutil
+import sys
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -13,9 +15,8 @@ from tests.integration.app.online_load_host import run_online_host
 ROOT = Path(__file__).resolve().parents[3]
 
 
-@pytest.fixture(scope='module')
-def continuation_host(tmp_path_factory):
-    base = tmp_path_factory.mktemp('request-continuations')
+@contextmanager
+def open_continuation_host(base):
     collection = base / 'collection'
     shutil.copytree(ROOT / 'tests/fixtures/online_sources/easydiffraction', collection)
     index = collection / 'index.json'
@@ -34,6 +35,12 @@ def continuation_host(tmp_path_factory):
         session_type='RequestContinuationSession',
         output_log=os.environ.get('EDI_CONTINUATION_HOST_LOG', str(base / 'host.log')),
     ) as host:
+        yield host
+
+
+@pytest.fixture(scope='module')
+def continuation_host(tmp_path_factory):
+    with open_continuation_host(tmp_path_factory.mktemp('request-continuations')) as host:
         yield host
 
 
@@ -101,9 +108,10 @@ def test_tutorial_files_are_saved_where_chosen_after_a_source_change(continuatio
     assert (linked / 'hrpt.xye').is_symlink() and (linked / 'hrpt.xye').resolve() == original, (
         'An existing link with the expected bytes stays a link to its original target'
     )
-    assert sorted(path.name for path in directory.iterdir()) == ['hrpt.xye'] and (
-        directory / 'hrpt.xye' / 'user.txt'
-    ).read_bytes() == b'keep this file', 'An existing directory stays in place with its contents'
+    assert (
+        sorted(path.name for path in directory.iterdir()) == ['hrpt.xye']
+        and (directory / 'hrpt.xye' / 'user.txt').read_bytes() == b'keep this file'
+    ), 'An existing directory stays in place with its contents'
     assert original.stat().st_mtime_ns == modified, (
         'An identical file is accepted without replacing or rewriting it'
     )
@@ -112,3 +120,23 @@ def test_tutorial_files_are_saved_where_chosen_after_a_source_change(continuatio
             'lbco.cif': structure,
             'hrpt.xye': pattern,
         }, 'Both successful folder choices contain exactly the authored tutorial inputs'
+
+
+@pytest.mark.skipif(
+    sys.platform not in {'linux', 'darwin'}, reason='uses POSIX write interposition'
+)
+def test_partial_tutorial_write_refuses_then_can_retry(tmp_path, monkeypatch):
+    folder = tmp_path / 'mailbox/tutorial-partial'
+    folder.mkdir(parents=True)
+    armed = folder.parent / 'write-receipt'
+    armed.touch()
+    monkeypatch.setenv('EDI_REPORT_FAULT_DIR', str(folder))
+    monkeypatch.setenv('EDI_REPORT_FAULT_KIND', 'tutorial-files')
+    monkeypatch.setenv('EDI_REPORT_FAULT_LOG', str(armed))
+    with open_continuation_host(tmp_path) as host:
+        host.check('tutorial_files_retry_after_write_failure')
+    source = ROOT / 'tests/fixtures/online_sources/easydiffraction'
+    assert {file.name: file.read_bytes() for file in folder.iterdir()} == {
+        'lbco.cif': (source / 'structures/lbco.cif').read_bytes(),
+        'hrpt.xye': (source / 'data/lbco_hrpt.xye').read_bytes(),
+    }, 'Retrying the same folder publishes exactly the two whole tutorial inputs'

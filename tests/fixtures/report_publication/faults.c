@@ -108,6 +108,12 @@ static int target(const struct report_fault* fault, int fd, char* path, const vo
         if (!strcmp(kind, "settings-write")) return size && settings_bytes(buffer, size);
         return size == 0 && staged_settings(path);
     }
+    if (!strcmp(kind, "tutorial-files")) {
+        const size_t size = strlen(directory);
+        const char* leaf = strrchr(path, '/');
+        return !strncmp(path, directory, size) && path[size] == '/' && leaf &&
+               !strcmp(leaf, "/lbco.cif") && fault->log && access(fault->log, F_OK) == 0;
+    }
     const int pdf = !strcmp(kind, "pdf");
     /* The shared stage is beside reports/. Only its content identifies the format. */
     if ((pdf || !strcmp(kind, "html")) && write_set_file(path, directory, "new-0")) {
@@ -132,8 +138,8 @@ ssize_t FAULT(write)(int fd, const void* buffer, size_t size) {
     const int entered_errno = errno;
     char path[PATH_MAX];
     if (fault && size && target(fault, fd, path, buffer, size)) {
-        CACHED_REAL(write)(fd, buffer, size < 64 ? size : 64);
-        receipt(fault, "write-after-open", path);
+        if (CACHED_REAL(write)(fd, buffer, size < 64 ? size : 64) > 0)
+            receipt(fault, "write-after-open", path);
         errno = ENOSPC;
         return -1;
     }
@@ -145,8 +151,8 @@ ssize_t FAULT(writev)(int fd, const struct iovec* vectors, int count) {
     const int entered_errno = errno;
     char path[PATH_MAX];
     if (fault && count > 0 && target(fault, fd, path, vectors[0].iov_base, vectors[0].iov_len)) {
-        CACHED_REAL(write)(fd, vectors[0].iov_base, vectors[0].iov_len < 64 ? vectors[0].iov_len : 64);
-        receipt(fault, "write-after-open", path);
+        if (CACHED_REAL(write)(fd, vectors[0].iov_base, vectors[0].iov_len < 64 ? vectors[0].iov_len : 64) > 0)
+            receipt(fault, "write-after-open", path);
         errno = ENOSPC;
         return -1;
     }
