@@ -209,15 +209,14 @@ Item {
             let started, elapsed = -1;
             function frame() {
                 const row = table.itemAtIndex(0);
-                if (table.width === width && table.sourceModel === rows
-                        && table.count === data.rows && table.drawn && table.headerItem
+                const visible = table.width === width && table.sourceModel === rows
+                    && table.visible && table.opacity > 0 && table.height > 0;
+                if (sample && visible)
+                    sample(row);
+                if (visible && table.count === data.rows && table.drawn && table.headerItem
                         && row && row.visible && row.width > 0 && row.height > 0
-                        && (sample || !isPolishScheduled(table)) && ready()) {
-                    if (elapsed < 0)
-                        elapsed = Date.now() - started;
-                    if (sample)
-                        sample(row);
-                }
+                        && (sample || !isPolishScheduled(table)) && ready() && elapsed < 0)
+                    elapsed = Date.now() - started;
             }
             window.frameSwapped.connect(frame);
             try {
@@ -628,6 +627,17 @@ Item {
             table.contentX = table.originX + distance;
             verify(waitForRendering(table), "The production table draws at the requested scroll position");
         }
+        function checkVisibleScrollCell(cell, table, description) {
+            const left = cellEdge(cell, table), right = cellEdge(cell, table, cell.width);
+            const top = cell.mapToItem(table, 0, 0).y, bottom = cell.mapToItem(table, 0, cell.height).y;
+            verify(cell.visible && cell.opacity === 1 && cell.width > 0 && cell.height > 0
+                    && left >= -0.05 && right <= table.width + 0.05
+                    && top >= -0.05 && bottom <= table.height + 0.05,
+                `${description} is visible, opaque and inside the scroll viewport`);
+            const text = inkBounds(cell, table);
+            verify(!text || (text.left >= left - 0.6 && text.right <= right + 0.6),
+                `${description} keeps the whole visible text inside its own borders`);
+        }
         function checkWholeScrollNumber(cell, title, uid, expected, units) {
             const text = Probe.plainText(cell.text);
             compare(Ui.numericText(text), expected, `The visible ${uid} number is the authored value`);
@@ -662,27 +672,46 @@ Item {
             const start = table.contentX - table.originX;
             const end = table.contentWidth - table.width;
             const lastNumber = data.flex[data.flex.length - 1];
+            compare(body.length, data.count, "The scroll row has all declared cells");
+            compare(head.length, data.count, "The scroll header has all declared cells");
             const leading = [body, head].map(cells => cells.slice(0, data.pinned)
                 .map(cell => cellEdge(cell, table)));
+            const widths = [body, head].map(cells => cells.map(cell => cell.width));
             for (const distance of [0, end / 2, end]) {
                 scrollFrame(table, distance);
-                for (const [owner, cells] of [body, head].entries())
-                    for (let column = 0; column < data.pinned; ++column)
+                for (const [owner, cells] of [body, head].entries()) {
+                    for (let column = 0; column < cells.length; ++column)
+                        fuzzyCompare(cells[column].width, widths[owner][column], 0.6,
+                            `Scroll position ${distance} preserves the width of column ${column}`);
+                    for (let column = 0; column < data.pinned; ++column) {
                         fuzzyCompare(cellEdge(cells[column], table), leading[owner][column], 0.6,
-                            "The row number and identity keep their places in both header and body");
+                            "The pinned number and identity keep their places in both header and body");
+                        checkVisibleScrollCell(cells[column], table, `Pinned column ${column}`);
+                    }
+                }
+                if (authored) {
+                    compare(Probe.plainText(body[0].text), "1", "The pinned row number stays whole");
+                    compare(Probe.plainText(body[1].text), data.tag.startsWith("atoms") ? "r0" : "1 0 0",
+                        "The pinned identity stays whole");
+                }
                 let shown = 0;
-                for (const column of Object.keys(data.scrollNumbers)) {
+                for (let column = data.pinned; column < body.length; ++column) {
                     const cell = body[column], title = head[column];
                     const pin = body[data.pinned - 1];
                     const left = cellEdge(cell, table), right = cellEdge(cell, table, cell.width);
                     const whole = left >= cellEdge(pin, table, pin.width) - 0.05 && right <= table.width + 0.05;
-                    fuzzyCompare(cellEdge(title, table), left, 0.6, "A number and its header scroll together");
-                    compare(cell.opacity, whole ? 1 : 0, "Only whole numbers are drawn at both scroll edges");
-                    compare(title.opacity, whole ? 1 : 0, "Only whole headers are drawn at both scroll edges");
+                    fuzzyCompare(cellEdge(title, table), left, 0.6, "A cell and its header scroll together");
                     if (whole) {
-                        ++shown;
-                        if (authored)
-                            checkWholeScrollNumber(cell, title, ...data.scrollNumbers[column]);
+                        checkVisibleScrollCell(cell, table, `Body column ${column} at scroll position ${distance}`);
+                        checkVisibleScrollCell(title, table, `Header column ${column} at scroll position ${distance}`);
+                        if (data.scrollNumbers[column]) {
+                            ++shown;
+                            if (authored)
+                                checkWholeScrollNumber(cell, title, ...data.scrollNumbers[column]);
+                        }
+                    } else {
+                        verify(!cell.visible || cell.opacity === 0, `Covered cell ${column} draws nothing`);
+                        verify(!title.visible || title.opacity === 0, `Covered header ${column} draws nothing`);
                     }
                 }
                 verify(shown > 0, "The scroll position shows at least one authored number beneath its header");
@@ -697,12 +726,15 @@ Item {
             scrollFrame(table, start);
         }
         function pressBehindScrollCover(table, row, cell, edge, button = false) {
+            table.selectWithModifiers(1, Qt.NoModifier);
+            table.currentIndex = 1;
+            verify(table.isSelected(1) && !table.isSelected(row.index), "The other row is selected before the covered press");
             const end = table.contentWidth - table.width;
             const distance = cellEdge(cell, table, cell.width / 2) - table.originX + table.contentX - edge;
             verify(distance > 0 && distance < end, "The scroll range can deliberately cover half the target cell");
             scrollFrame(table, distance);
             compare(cell.opacity, 0, "The pressed cell is hidden behind the viewport edge");
-            const offset = edge === table.width ? cell.width / 4 : 3 * cell.width / 4;
+            const offset = edge === table.width ? cell.width / 8 : 3 * cell.width / 4;
             const local = Qt.point(offset, cell.height / 2);
             const point = cell.mapToItem(table, local.x, local.y);
             const originalCount = Session.project.currentStructure.atomSites.count;
@@ -713,11 +745,20 @@ Item {
             try {
                 const receiver = Ui.pointerCover(surface.Window.window, cell, local);
                 verify(receiver.startsWith("table.cellCover"), `The press is aimed at the masked row (${receiver})`);
-                mouseClick(table, point.x, point.y);
+                mousePress(table, point.x, point.y);
+                try {
+                    tryVerify(() => Render.descendants(row).some(item =>
+                        item.objectName === "table.cellCover" && item.row === row && item.pressed), 2000,
+                        `The row cover receives the physical press over ${cell.objectName}`);
+                } finally {
+                    mouseRelease(table, point.x, point.y);
+                }
                 verify(!activated && !cell.activeFocus,
                     "A hidden cell cannot receive a button press or enter an editor");
                 compare(Session.project.currentStructure.atomSites.count, originalCount,
                     "The masked press leaves all real atom sites present");
+                tryVerify(() => table.isSelected(row.index) && !table.isSelected(1), 2000,
+                    `The covered click selects row ${row.index} through ${cell.objectName}`);
             } finally {
                 activation.disconnect(noteActivation);
                 scrollFrame(table, 0);
@@ -927,7 +968,8 @@ Item {
             table.roomHeight = table.heightFor(4.5);
         }
         function initialGeometry(table, row, kind) {
-            const body = geometryCells(row, kind), head = geometryCells(table.headerItem, kind);
+            const body = row && row.visible && row.width > 0 && row.height > 0 ? geometryCells(row, kind) : [];
+            const head = geometryCells(table.headerItem, kind);
             const next = table.itemAtIndex(4);
             return {
                 record: policyRecord(table, body, head, [], []),
@@ -938,7 +980,8 @@ Item {
         function checkFirstGeometry(data, frames) {
             verify(frames.length > 0, "The large fixture has an observed first drawn frame");
             const first = frames[0];
-            compare(first.record.body.length, data.count, "The first frame draws all authored body columns");
+            verify(first.record.body.length > 0, "The first visible frame has a body. An empty table is a drawn frame");
+            compare(first.record.body.length, data.count, "The first visible frame draws all authored body columns");
             compare(first.record.head.length, data.count, "The first frame draws all authored header columns");
             const numericColumns = Object.values(data.numericGroups).reduce((all, cols) => all.concat(cols), []);
             let nameWidth = first.record.body[data.idColumn].width;
@@ -956,11 +999,23 @@ Item {
                     fuzzyCompare(head.x, body.x, 0.6, `Frame ${index + 1} aligns scientific header ${col} with its column`);
                     fuzzyCompare(head.width, body.width, 0.6, `Frame ${index + 1} matches the width of scientific column ${col}`);
                 }
+                const nextNameWidth = record.body[data.idColumn].width;
+                const nameGrowth = nextNameWidth - first.record.body[data.idColumn].width;
                 for (const side of ["body", "head"]) {
+                    const cells = record[side], baseline = first.record[side];
+                    const filler = data.elasticColumn;
+                    const spareChange = filler > data.idColumn ? cells[filler].width - baseline[filler].width : 0;
+                    verify(spareChange <= 0.6 && spareChange >= -nameGrowth - 0.6,
+                        `Frame ${index + 1} only takes spare width for the wider name`);
                     for (let col = 0; col < data.count; ++col) {
-                        if (col === data.idColumn)
+                        const cell = cells[col];
+                        const shift = (col > data.idColumn ? nameGrowth : 0) + (col > filler ? spareChange : 0);
+                        fuzzyCompare(cell.x, baseline[col].x + shift, 0.6,
+                            `Column ${col} in frame ${index + 1} only moves for a wider name`);
+                        if (col === data.idColumn) {
+                            fuzzyCompare(cell.width, nextNameWidth, 0.6, "The name width matches its header");
                             continue;
-                        const cell = record[side][col];
+                        }
                         if (!numericColumns.includes(col)) {
                             fuzzyCompare(cell.width, first.record[side][col].width, 0.6,
                                 `T6 keeps non-name column ${col} at its first drawn width`);
@@ -973,7 +1028,6 @@ Item {
                             `T6 leaves scientific column ${col} at its first drawn width`);
                     }
                 }
-                const nextNameWidth = record.body[data.idColumn].width;
                 if (Math.abs(nextNameWidth - nameWidth) > 0.6) {
                     verify(!widened && nextNameWidth > nameWidth, "T6 allows one late widening of the name column");
                     widened = true;
