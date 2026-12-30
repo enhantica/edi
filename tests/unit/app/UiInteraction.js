@@ -86,15 +86,15 @@ function scrollIntoView(control) {
 }
 
 // Resize the real window after its startup geometry was restored.
-function inCompactWindow(testCase, window, testBody) {
+function inCompactWindow(testCase, window, testBody, timeLeft = ms => ms) {
     const [width, height] = [window.width, window.height];
     try {
         window.width = 800;
         window.height = 800;
-        testCase.tryCompare(window, "width", 800);
-        testCase.tryCompare(window, "height", 800);
+        testCase.tryCompare(window, "width", 800, timeLeft(5000));
+        testCase.tryCompare(window, "height", 800, timeLeft(5000));
         window.update();
-        testCase.verify(testCase.waitForRendering(window.contentItem), "The 800 × 800 window draws after resizing");
+        testCase.verify(testCase.waitForRendering(window.contentItem, timeLeft(5000)), "The 800 × 800 window draws after resizing");
         testBody();
     } finally {
         window.width = width;

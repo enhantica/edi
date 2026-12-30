@@ -638,10 +638,10 @@ TestCase {
         mouseClick(target, at.x, at.y, Qt.LeftButton, Qt.NoModifier, Ui.pressDelayFor(item));
     }
 
-    function rowAt(table, index) {
+    function rowAt(table, index, timeLeft = ms => ms) {
         table.positionViewAtIndex(index, ListView.Contain);
         table.forceLayout();
-        tryVerify(() => table.itemAtIndex(index) !== null, 2000, "The actual table renders the requested data row");
+        tryVerify(() => table.itemAtIndex(index) !== null, timeLeft(2000), "The actual table renders the requested data row");
         return table.itemAtIndex(index);
     }
 
@@ -764,9 +764,8 @@ TestCase {
         checkChipWidth(structureChip(0, "calculation"), "Rietveld", methods);
     }
 
-    function linkedTable() {
-        const experimentPage = page("experiment");
-        Ui.expandGroup(test, Probe, app, "group.linked_structure");
+    function linkedTable(experimentPage = page("experiment"), timeLeft = ms => ms) {
+        Ui.expandGroup(test, Probe, app, "group.linked_structure", false, timeLeft);
         const table = findChild(experimentPage, "linkedStructure.list");
         verify(table && table.count === 2, "The experiment displays both independently linked phases");
         return table;
@@ -782,19 +781,20 @@ TestCase {
     }
 
     function test_experiment_scale_and_weight_fraction() {
-        Ui.inCompactWindow(test, app, checkExperimentScaleAndWeightFraction);
-    }
-
-    function checkExperimentScaleAndWeightFraction() {
         openProject("tests/fixtures/powder_calculation/two_banks", {
             "alpha": "le_bail"
         });
-        const table = linkedTable();
-        const scale = findChild(rowAt(table, 0), "linkedStructure.scale.0");
+        const experimentPage = page("experiment");
+        const timeLeft = Ui.readinessDeadline(test, 4000, "the compact window, Le Bail scale and its popup");
+        Ui.inCompactWindow(test, app, () => checkExperimentScaleAndWeightFraction(experimentPage, timeLeft), timeLeft);
+    }
+
+    function checkExperimentScaleAndWeightFraction(experimentPage, timeLeft) {
+        const table = linkedTable(experimentPage, timeLeft);
+        const scale = findChild(rowAt(table, 0, timeLeft), "linkedStructure.scale.0");
         verify(scale && scale.visible && scale.enabled, "The Le Bail phase still displays its held scale value");
         verify(!scale.item.fittable, "The Le Bail scale is ineligible for fitting");
         verify(/Le Bail|profile match|intensit/i.test(String(scale.item.fitReason)), "The disabled Free control names intensity extraction in its reason");
-        const timeLeft = Ui.readinessDeadline(test, 4000, "the compact Le Bail scale and its popup");
         Ui.scrollIntoView(scale);
         verify(waitForPolish(app, timeLeft(2000)), "The compact sidebar lays out its sticky heading after scrolling");
         // Entering the scrolled range can pin the heading. Reposition against its new limits.
