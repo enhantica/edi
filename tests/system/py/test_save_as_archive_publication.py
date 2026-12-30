@@ -137,7 +137,11 @@ Fixtures.SaveAsEligibilityActor {{
     try:
         result = subprocess.run(
             [host, '-input', actor, '-o', '-,txt', 'SaveAsEligibility::test_ineligible_archive'],
-            capture_output=True, encoding='utf-8', errors='replace', timeout=35, check=False,
+            capture_output=True,
+            encoding='utf-8',
+            errors='replace',
+            timeout=35,
+            check=False,
             env={**os.environ, 'QT_QPA_PLATFORM': 'offscreen', 'QT_QUICK_BACKEND': 'software'},
         )
         if kind == 'unreadable':
@@ -186,11 +190,15 @@ Fixtures.SaveAsEligibilityActor {{
     )
     log = tmp_path / 'output.log'
     replaced = tmp_path / 'replaced'
-    with log.open('wb') as output, subprocess.Popen(
-        [host, '-input', actor, '-o', '-,txt', 'SaveAsEligibility::test_replaced_edi_archive'],
-        stdout=output, stderr=subprocess.STDOUT,
-        env={**os.environ, 'QT_QPA_PLATFORM': 'offscreen', 'QT_QUICK_BACKEND': 'software'},
-    ) as app:
+    with (
+        log.open('wb') as output,
+        subprocess.Popen(
+            [host, '-input', actor, '-o', '-,txt', 'SaveAsEligibility::test_replaced_edi_archive'],
+            stdout=output,
+            stderr=subprocess.STDOUT,
+            env={**os.environ, 'QT_QPA_PLATFORM': 'offscreen', 'QT_QUICK_BACKEND': 'software'},
+        ) as app,
+    ):
         deadline = monotonic() + 15
         try:
             while app.poll() is None and monotonic() < deadline:
@@ -283,8 +291,11 @@ Fixtures.SaveAsReplaceActor {{
             **command_fault,
             'QT_QPA_PLATFORM': 'offscreen',
             'QT_QUICK_BACKEND': 'software',
-            ('EDI_COMMAND_PUBLICATION_ARCHIVE_LOST_REPLY' if lost_reply else
-             'EDI_COMMAND_PUBLICATION_ARCHIVE'): str(target.resolve()),
+            (
+                'EDI_COMMAND_PUBLICATION_ARCHIVE_LOST_REPLY'
+                if lost_reply
+                else 'EDI_COMMAND_PUBLICATION_ARCHIVE'
+            ): str(target.resolve()),
             'EDI_COMMAND_PUBLICATION_RECEIPT': str(receipt),
         },
     )
@@ -294,9 +305,7 @@ Fixtures.SaveAsReplaceActor {{
     )
     assert siblings[0].name.startswith('occupied (replaced ') and (
         siblings[0].suffix == target.suffix
-    ), (
-        'The only other entry is the explicitly named displaced archive'
-    )
+    ), 'The only other entry is the explicitly named displaced archive'
     assert siblings[0].read_bytes() == before, 'The sibling retains all old archive bytes'
     if lost_reply:
         assert edi.Project.load(target).metadata.description == (

@@ -1,10 +1,12 @@
 """I23: held and saved freshness matches labelled pre-move observations."""
 
 import json
+import math
 import shutil
 from pathlib import Path
 
 import edi
+import gemmi
 import pytest
 
 from tests.fixtures.c34_t28_baseline import generate_bytes as byte_reference
@@ -79,6 +81,87 @@ def calculated_tables(folder):
     return found
 
 
+def saved_part(folder, part):
+    (path,) = (folder / part).glob('*.edi')
+    return gemmi.cif.read_file(str(path)).sole_block()
+
+
+def check_saved_inputs(folder, route):
+    structure = saved_part(folder, 'structures')
+    experiment = saved_part(folder, 'experiments')
+    # These are the authored edits to the frozen single-site fixture.
+    cell_a = {'cell-changed': '4.125', 'free-flag': '4()'}.get(route, '4')
+    assert structure.find_value('_cell.length_a') == cell_a, f'{route} saves the intended cell'
+    offset = 0.415 if route == 'offset' else 0.29
+    assert float(experiment.find_value('_instrument.calib_twotheta_offset')) == offset, (
+        f'{route} saves the intended zero offset'
+    )
+    background = 0.125 if route == 'background' else 0
+    assert [float(row[0]) for row in experiment.find('_background.', ['intensity'])] == [
+        background, 0
+    ], f'{route} saves the intended background anchors'
+    site = 'renamed' if route == 'site-id-changed' else 'Si'
+    assert list(structure.find_values('_atom_site.id')) == [site], f'{route} saves the site ID'
+    if route == 'geom-changed':
+        assert float(structure.find_value('_geom.bond_distance_inc')) == 0.3125, (
+            'Save As persists the edited bond distance increment'
+        )
+    if route == 'fit-start':
+        # Analysis is stored as a headerless CIF fragment.
+        source = (folder / 'analysis/analysis.edi').read_text()
+        analysis = gemmi.cif.read_string('data_analysis\n' + source).sole_block()
+        starts = analysis.find('_fit_parameter.', ['id', 'start_value', 'start_uncertainty'])
+        assert [tuple(row) for row in starts] == [('structure.cell.length_a', '3.75', '0')], (
+            'Save As persists the authored fit start and zero uncertainty'
+        )
+
+
+def saved_110(experiment):
+    reflections = experiment.find(
+        '_refln.', ['index_h', 'index_k', 'index_l', 'd_spacing', 'f_calc', 'two_theta']
+    )
+    (reflection,) = [row for row in reflections if tuple(row)[:3] == ('1', '1', '0')]
+    return tuple(map(float, tuple(reflection)[3:]))
+
+
+def check_independent_saved_output(folder, before, route):
+    structure = saved_part(folder, 'structures')
+    experiment = saved_part(folder, 'experiments')
+    cell_a = 4.125 if route == 'cell-changed' else 4
+    site = 'renamed' if route == 'site-id-changed' else 'Si'
+    expanded = structure.find('_expanded_atom_site.', ['atom_site_id', 'fract_x', 'cartn_x'])
+    assert {row[0] for row in expanded} == {site}, (
+        f'{route} writes expanded sites for the input ID'
+    )
+    assert {float(row[2]) for row in expanded if row[1] == '1'} == {cell_a}, (
+        f'{route} writes the translated site at the saved cubic cell edge'
+    )
+
+    # Cubic (110) spacing and the neutron amplitude of one Si site at the origin.
+    # The fixture specifies occupancy .75, Biso .6 Å² and b = 4.1491 fm. The table uses 10 fm.
+    spacing = cell_a / math.sqrt(2)
+    amplitude = 0.75 * 0.41491 * math.exp(-0.6 / (4 * spacing**2))
+    d_saved, f_saved, reflection_angle = saved_110(experiment)
+    assert (d_saved, f_saved) == pytest.approx((spacing, amplitude), rel=5e-6), (
+        f'{route} writes the analytical cubic spacing and single-site neutron amplitude'
+    )
+    if route == 'offset':
+        _, _, before_angle = saved_110(saved_part(before, 'experiments'))
+        assert reflection_angle - before_angle == pytest.approx(0.125, abs=1e-4), (
+            'The same saved reflection moves by the authored two-theta offset'
+        )
+
+    # This fixture has two line-segment anchors at 20° and 75° and three included data rows.
+    data = experiment.find('_data.', ['two_theta', 'intensity_bkg', 'calc_status'])
+    included = [(float(row[0]), float(row[1])) for row in data if row[2] == 'incl']
+    assert len(included) == 3, 'The fixture supplies three saved background witnesses'
+    first_anchor = 0.125 if route == 'background' else 0
+    for angle, saved_background in included:
+        assert saved_background == pytest.approx(first_anchor * (75 - angle) / 55, rel=5e-6), (
+            f'{route} writes the analytical interpolation of the authored background anchors'
+        )
+
+
 @pytest.mark.parametrize(
     'route', [r for r in reference.ROUTES if r not in {'sequential', 'fit', 'undo'}]
 )
@@ -121,6 +204,8 @@ def test_python_write_keeps_the_pre_move_freshness_regression_pin(tmp_path, rout
         }
     ), 'Saving refreshes the carried calculation without reviving a stale held window'
     check_computed(destination, edi)
+    check_saved_inputs(destination, route)
+    check_independent_saved_output(destination, tmp_path / 'before', route)
     actual = calculated_tables(destination)
     assert set(actual) == {'_expanded_atom_site.id', '_data.intensity_calc', '_refln.id'}, (
         'Save As writes all three previously calculated units after the input edit: ' + route

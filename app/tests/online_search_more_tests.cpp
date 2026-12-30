@@ -22,6 +22,7 @@
 #include <QSet>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QTemporaryDir>
 #include <QTimer>
 #include <QUrlQuery>
 #include <QtTest/QtTest>
@@ -136,7 +137,6 @@ bool soon(Condition condition, QDeadlineTimer end = QDeadlineTimer(5000)) {
 class OnlineSearchMore : public QObject {
     Q_OBJECT
 
-    QTemporaryDir empty_;
     QTemporaryDir folder_;
     Database database_;
     std::unique_ptr<QQmlApplicationEngine> engine_;
@@ -187,6 +187,10 @@ class OnlineSearchMore : public QObject {
         window_.reset();
         database_.release();
         const int lists = database_.lists;
+        QVERIFY(folder_.isValid());
+        QTemporaryDir destination(folder_.filePath(QStringLiteral("session-XXXXXX")));
+        QVERIFY(destination.isValid());
+        destination.setAutoRemove(false);  // the containing fixture removes it after the engine closes
         qputenv("EDI_ONLINE_SOURCES", QStringLiteral("cod=http://127.0.0.1:%1;easydiffraction=http://127.0.0.1:%1/collection")
                                           .arg(database_.serverPort()).toUtf8());
         engine_ = std::make_unique<QQmlApplicationEngine>();
@@ -194,7 +198,7 @@ class OnlineSearchMore : public QObject {
         // The dialog opens only for a project that takes what is found.
         auto* session = engine_->singletonInstance<edi_app::Session*>("edi.app", "Session");
         QVERIFY(session);
-        QVERIFY2(session->createProject("search", {}, folder_.filePath("search")), qPrintable(session->lastError()));
+        QVERIFY2(session->createProject("search", {}, destination.filePath("search")), qPrintable(session->lastError()));
         QVERIFY(soon([&] { return session->project() && session->project()->takesChanges(); }));
         sources_ = session->onlineSources();
         QQmlComponent component(engine_.get());
