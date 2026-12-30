@@ -3845,12 +3845,13 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         return report;
     };
     accepted = std::make_unique<Project>(project);
+    std::set<std::string> generated;
     try {
         select_scope(*accepted, options);
         // A linked file that is not there leaves its experiment without data: refused before any stage is shown.
         if (const auto missing = fit_sequence_missing_data(*accepted, options); !missing.empty())
             throw std::invalid_argument(missing);
-        const auto generated = estimate_missing_backgrounds(*accepted);
+        generated = estimate_missing_backgrounds(*accepted);
         magnetic = magnetic_scales(*accepted);
         plan = plan_selected(*accepted, options, generated, magnetic);
         hold_what_modes_refuse(*accepted, plan);
@@ -3863,6 +3864,15 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
     report.held = plan.held;
     report.hints = plan.hints;
     for (const auto* experiment : fitted_experiments(*accepted)) bank_names.emplace_back(experiment->name.value());
+    std::set<std::string> estimated;  // the datasets whose background is not the project's
+    for (const auto& entry : parameter_entries(*accepted))
+        if (generated.contains(entry.path)) estimated.insert(entry.block_name);
+    if (!estimated.empty()) {
+        std::string places;
+        for (const auto& name : estimated) places.append(places.empty() ? " for " : ", ").append(name);
+        report.hints.push_back("The project had no background" + (bank_names.size() > 1 ? places : std::string()) +
+                               ": it was estimated first, and the reduced chi-square at the start is with it.");
+    }
     joint = bank_names.size() > 1;
     mode = fit_kind(project) == "independent" ? "independent" : joint ? "joint" : "single";
     report.mode = mode;

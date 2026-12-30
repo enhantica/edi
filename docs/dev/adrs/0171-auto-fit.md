@@ -75,7 +75,8 @@ squares, χ²ᵣ is χ² / (N − P).
 15. A group is kept when its fit finished and χ², not χ²ᵣ, did not rise. In a joint fit no dataset may end 2 % above
     its lowest kept χ², the start included. When zeros made a group worse, its other terms are asked at the end.
 16. When χ² ends over 2 % above the start, and more than rules 12 and 13 explain, the project comes back unchanged,
-    with why. So does Stop; one Undo reverts a run. The start is the project as opened, before the ties of rule 8.
+    with why. So does Stop; one Undo reverts a run. The start is the project as opened, before the ties of rule 8. A
+    background the project lacks is estimated before it, which the report says.
 17. The report names each held term, tried effect and refused lower end, with reason, and where each dataset fits badly.
 18. A run takes about ten plain fits, at most 60, a group at most 100 iterations.
 19. Before a release every single example runs with and without boxes, beside plain fit and last version.
