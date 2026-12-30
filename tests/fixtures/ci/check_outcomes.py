@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'tools/ci'))
 
 import cpp_outcomes  # noqa: E402
+import known_red_lines  # noqa: E402
 import known_reds  # noqa: E402
 import outcomes  # noqa: E402
 import qt_tier  # noqa: E402
@@ -870,3 +871,19 @@ def test_a_red_command_does_not_hold_back_the_next(tmp_path, first, status):
     )
     assert done.returncode == status
     assert (tmp_path / 'later').is_file()
+
+
+@pytest.mark.parametrize('after', ['a\nx', 'x\nx', 'y', ''])
+def test_known_red_line_change_is_reported(after, capsys):
+    node = 'tests/demo.py::test_case'
+    error = 'AssertionError tests/demo.py:1'
+    text = f'[[test]]\nnodeid="{node}"\nerror="{error}"\n'
+    prior = {node: {'nodeid': node, 'error': error}}
+    updated, pending = known_red_lines.repair(
+        text, prior, lambda _path: (['x'], after.splitlines()), write=True
+    )
+    moved = after == 'a\nx'
+    assert (updated, pending) == (text.replace(':1', ':2') if moved else text, not moved), (
+        'Only the same unique source line is carried, and the other cases stay red'
+    )
+    assert node in capsys.readouterr().out, 'The checker names the affected registry entry'

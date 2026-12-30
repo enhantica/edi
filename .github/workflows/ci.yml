@@ -190,7 +190,13 @@ jobs:
         run: python3 -m tools.ci.fast_inputs --event "$EVENT" --head "$GITHUB_SHA" --base "$BASE" >> "$GITHUB_OUTPUT"
       - name: Validate the known-red list
         if: env.PYTEST_PLUGINS != ''
-        run: python3 tools/ci/known_reds.py
+        env:
+          KNOWN_RED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python3 tools/ci/known_reds.py
+          if [ -n "$KNOWN_RED_BASE" ]; then
+            python3 tools/ci/known_red_lines.py --base "$KNOWN_RED_BASE" --check
+          fi
       - uses: ./.github/actions/setup-pixi
       - name: Read the crysta pin
         id: crysta-source
