@@ -1102,6 +1102,11 @@ TestCase {
         };
         return checks[/^[^.]+(?:\.createDialog)?/.exec(step.target)?.[0]] ?? null;
     }
+    function placementMenuOpener(steps, index) {
+        const step = steps[index];
+        return steps.slice(0, index).reverse().find(card =>
+            card.page === step.page && (card.check || "").split(";").includes("menu:" + step.target));
+    }
     function placementDialogPrefix(steps, index) {
         const step = steps[index], check = placementDialogCheck(step);
         if (!check)
@@ -1158,7 +1163,8 @@ TestCase {
             return steps;
         }
         const prefix = placementDialogPrefix(steps, data.index);
-        const loadRow = /^experiments\.loadData\.(\d+)$/.exec(steps[prefix >= 0 ? prefix : data.index].target);
+        const opener = prefix >= 0 ? steps[prefix] : placementMenuOpener(steps, data.index);
+        const loadRow = /^experiments\.loadData\.(\d+)$/.exec((opener ?? step).target);
         const unmeasured = loadRow !== null;
         const example = exampleOverride || (step.target === "entry.question.ok" ? "pd-neut-cwl_lbco-hrpt" : stepExample(steps, data.index));
         const scanned = step.target.startsWith("evolution.") && data.tutorial in placementFixtures().fittedDatasets;
@@ -1327,10 +1333,9 @@ TestCase {
             }, 5000, "The current experiment table renders exactly one empty dataset Load button: " + step.target);
             return {item: requiredTargetItems(step.target)[0], tab: "sideBar.tab.basic"};
         }
-        const opener = panel.tutorial
-            ? scripts().find(entry => entry.id === panel.tutorial.id).steps
-                .find(card => (card.check || "").split(";").includes("menu:" + step.target))
-            : undefined;
+        const steps = panel.tutorial && scripts().find(entry => entry.id === panel.tutorial.id).steps;
+        const stepIndex = steps ? steps.findIndex(card => card.target === step.target && card.page === step.page) : -1;
+        const opener = stepIndex >= 0 ? placementMenuOpener(steps, step.target === panel.current?.target ? authoredStep : stepIndex) : undefined;
         if (opener) {
             // The entry of a menu the step before opens; the row before may have left it open.
             if (requiredTargetItems(step.target).length === 0) {
