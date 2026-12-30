@@ -237730,10 +237730,12 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_fitting_mode_weights.py:
 UNMEASURED:failed-in-this-run	tests/integration/py/test_fitting_mode_weights.py::test_joint_weights_load_in_every_mode_and_save_only_in_joint[sequential]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_fitting_mode_weights.py::test_joint_weights_load_in_every_mode_and_save_only_in_joint[single]
 UNMEASURED:requires-the-fixed-value-writer	tests/integration/py/test_fixed_value_spelling.py::test_a_fitted_value_fixed_before_save_keeps_its_last_uncertainty_digit
+0.230	tests/integration/py/test_fixed_value_spelling.py::test_a_same_number_constraint_target_uses_the_computed_spelling
 UNMEASURED:requires-the-fixed-value-writer	tests/integration/py/test_fixed_value_spelling.py::test_beer_fixed_calibration_preserves_the_fit_objective_after_reopen
 UNMEASURED:requires-the-fixed-value-writer	tests/integration/py/test_fixed_value_spelling.py::test_cif_import_and_first_save_keep_given_fixed_cell_digits[a-5.3611234]
 0.390	tests/integration/py/test_fixed_value_spelling.py::test_cif_import_and_first_save_keep_given_fixed_cell_digits[b-5.4316]
 0.440	tests/integration/py/test_fixed_value_spelling.py::test_computed_displacement_conversion_keeps_six_digits
+0.350	tests/integration/py/test_fixed_value_spelling.py::test_converting_b_to_u_and_back_does_not_restore_the_input_spelling
 UNMEASURED:requires-the-fixed-value-writer	tests/integration/py/test_fixed_value_spelling.py::test_fixed_file_token_survives_two_saves_and_reopen[adp-long]
 UNMEASURED:requires-the-fixed-value-writer	tests/integration/py/test_fixed_value_spelling.py::test_fixed_file_token_survives_two_saves_and_reopen[adp-trailing-zero]
 UNMEASURED:requires-the-fixed-value-writer	tests/integration/py/test_fixed_value_spelling.py::test_fixed_file_token_survives_two_saves_and_reopen[cubic-cell]
@@ -238395,6 +238397,12 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_gui_watchdog.py::test_ch
 0.000	tests/integration/py/test_icon_set.py::test_report_icon_references
 0.000	tests/integration/py/test_icon_set.py::test_shipped_icon_fonts_equal_reference
 0.210	tests/integration/py/test_icon_set.py::test_website_icon_references
+UNMEASURED:requires-the-fixed-value-importer	tests/integration/py/test_import_fixed_value_spelling.py::test_foreign_fixed_inputs_and_conversions_keep_their_own_precision[CrysPy]
+UNMEASURED:requires-the-fixed-value-importer	tests/integration/py/test_import_fixed_value_spelling.py::test_foreign_fixed_inputs_and_conversions_keep_their_own_precision[FullProf]
+UNMEASURED:requires-the-fixed-value-importer	tests/integration/py/test_import_fixed_value_spelling.py::test_foreign_fixed_inputs_and_conversions_keep_their_own_precision[GSAS-II]
+UNMEASURED:requires-the-fixed-value-importer	tests/integration/py/test_import_fixed_value_spelling.py::test_foreign_fixed_inputs_and_conversions_keep_their_own_precision[Jana]
+UNMEASURED:requires-the-fixed-value-importer	tests/integration/py/test_import_fixed_value_spelling.py::test_foreign_fixed_inputs_and_conversions_keep_their_own_precision[MAUD]
+UNMEASURED:requires-the-fixed-value-importer	tests/integration/py/test_import_fixed_value_spelling.py::test_foreign_fixed_inputs_and_conversions_keep_their_own_precision[TOPAS]
 0.120	tests/integration/py/test_import_parameter_metadata.py::test_fullprof_parameters_keep_metadata_before_and_after_native_save[pd-neut-cwl_pbso4_basic-pbso4.pcr]
 0.180	tests/integration/py/test_import_parameter_metadata.py::test_fullprof_parameters_keep_metadata_before_and_after_native_save[pd-neut-tof_si-sepd-fixed.pcr]
 0.390	tests/integration/py/test_import_parameter_metadata.py::test_fullprof_parameters_keep_metadata_before_and_after_native_save[pd-xray-cwl_lif_single-lif_single_unpolarized.pcr]

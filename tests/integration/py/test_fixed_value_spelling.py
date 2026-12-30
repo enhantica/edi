@@ -201,3 +201,63 @@ def test_beer_fixed_calibration_preserves_the_fit_objective_after_reopen(tmp_pat
         f'BEER calibration {written!r}; weighted chi-square before {before!r}, '
         f'reopened {reopened!r}'
     )
+
+
+def test_converting_b_to_u_and_back_does_not_restore_the_input_spelling(tmp_path):
+    source = shutil.copytree(LBCO, tmp_path / 'authored')
+    path = source / CELL
+    original = path.read_text()
+    old = 'Co Co 0.5 0.5 0.5 b 1 0.5() Biso'
+    assert original.count(old) == 1, 'The independently named Co row contains the original B'
+    path.write_text(original.replace(old, 'Co Co 0.5 0.5 0.5 b 1 0.5000000000 Biso'))
+    project = edi.Project.load(source)
+    site = project.structures['lbco'].atom_sites['Co']
+    assert (site.adp_type, site.adp_iso.value, site.adp_iso.free) == ('Biso', 0.5, False), (
+        'The authored B starts fixed and exactly at one half'
+    )
+    site.adp_type = 'Uiso'
+    assert site.adp_iso.value == pytest.approx(0.5 / (8 * math.pi**2), rel=1e-14), (
+        'The first conversion really applies the B-to-U unit factor'
+    )
+    site.adp_type = 'Biso'
+    assert site.adp_iso.value == 0.5, 'The reverse conversion returns to the same numerical value'
+    target = tmp_path / 'saved'
+    project.save_as(target)
+    assert site_value(block(target), 'Co', 'adp_iso') == '0.5', (
+        'The computed B does not regain the authored extra zeros after returning to 0.5'
+    )
+
+
+def test_a_same_number_constraint_target_uses_the_computed_spelling(tmp_path):
+    fixture = ROOT / 'tests/fixtures/loop_parameter_ids/line-segment'
+    source = shutil.copytree(fixture, tmp_path / 'authored')
+    path = source / 'structures/phase.edi'
+    original = path.read_text()
+    authored = '0.31 0.7 0.3'
+    target = '0.31 0.3 0.8'
+    assert original.count(authored) == original.count(target) == 1, (
+        'The two known site rows have the independently authored occupancy slots'
+    )
+    path.write_text(
+        original.replace(authored, '0.31 0.25 0.3').replace(target, '0.31 0.5000000000 0.8')
+    )
+    analysis = source / 'analysis/analysis.edi'
+    analysis.write_text(
+        analysis.read_text() + '\nloop_\n_alias.id\n_alias.parameter_unique_name\n'
+        'a phase.atom_site.A.occupancy\nb phase.atom_site.B.occupancy\n'
+        'loop_\n_constraint.expression\n"b = 2 * a"\n'
+    )
+    project = edi.Project.load(source)
+    project.analysis.calculate()
+    sites = project.structures['phase'].atom_sites
+    assert (sites['A'].occupancy.value, sites['B'].occupancy.value) == (0.25, 0.5), (
+        'The calculated target has the same numerical value as the authored target'
+    )
+    assert sites['B'].occupancy.user_constrained, 'The expression is active on the named target'
+    saved = tmp_path / 'saved'
+    project.save_as(saved)
+    model = block(saved, 'structures/phase.edi')
+    assert [site_value(model, atom, 'occupancy') for atom in ('A', 'B')] == ['0.25', '0.5'], (
+        'The source stays as given; a general expression writes six-digit computed spelling even '
+        'when it returns the same double as the target used to hold'
+    )
