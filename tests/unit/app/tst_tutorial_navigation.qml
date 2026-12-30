@@ -1154,15 +1154,12 @@ TestCase {
         }
         Ui.scrollIntoView(Ui.target(group));
     }
-    function prepareConstraintQuestion(step) {
+    function prepareConstraintDraft(step) {
         const project = Session.project;
         const aliases = project.analysis.aliases;
         const constraints = project.analysis.constraints;
         const [verb, id, expression] = step.check.split(":");
         compare(verb, "constraint", "The confirmation card describes one constraint");
-        Ui.selectSidebarTab(test, Ui.page(app), "extras");
-        openCensusGroup("group.constraint");
-
         // The saved LBCO example already has the two aliases the lesson teaches.
         compare(Probe.rows(aliases).map(row => [row.id, row.parameter]),
                 [["biso_La", "lbco.atom_site.La.adp_iso"], ["biso_Ba", "lbco.atom_site.Ba.adp_iso"]],
@@ -1176,6 +1173,13 @@ TestCase {
         verify(row >= 0, "The Constraints group makes a real suggested row");
         constraints.enter(row, "id", id);
         compare(Probe.rows(constraints)[row].expression, expression, "The draft carries the expression taught by the preceding card");
+        return row;
+    }
+    function prepareConstraintQuestion(step) {
+        Ui.selectSidebarTab(test, Ui.page(app), "extras");
+        openCensusGroup("group.constraint");
+        const constraints = Session.project.analysis.constraints;
+        const row = prepareConstraintDraft(step);
         constraints.leaveRow(row);
         tryVerify(() => {
             OnboardingProbe.advanceClock(100);
@@ -4539,6 +4543,78 @@ TestCase {
             verify(lastTutorialRowScroll !== null && lastTutorialRowScroll.wheels > 0 && lastTutorialRowScroll.before !== lastTutorialRowScroll.after,
                 "Rows below the six-and-a-half-row viewport are reached through actual wheel input");
         console.info("TUTORIAL_ROW_SCROLL " + JSON.stringify({tag: data.tag, id: data.tutorial, scroll: lastTutorialRowScroll}));
+    }
+
+    function test_next_opens_and_accepts_the_lesson_constraint_once() {
+        const tutorial = "lesson-3.5";
+        const folder = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_lbco-hrpt/project"));
+        verify(Session.openProject(folder), "The LBCO example opens with the two taught aliases");
+        const constraints = Session.project.analysis.constraints;
+        const row = prepareConstraintDraft({check: "constraint:biso_Ba:biso_Ba = biso_La"});
+        OnboardingProbe.startClock();
+        const steps = beginWalkAt(tutorial, 28);
+        compare(panel.current.target, "constraint.expression.0", "Lesson 3.5 waits on the equation before the confirmation");
+        compare(constraints.askingRow(), -1, "The equation has not opened a question");
+        verify(!Session.project.analysis.text.text.includes("_constraint.id"), "The waiting row has not added a constraint");
+
+        next(30, steps.length);
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(100);
+            return constraints.askingRow() === row && requiredTargetItems("entry.question.ok").length === 1;
+        }, 3000, "Next alone opens the constraint question on lesson 3.5 step 30");
+        verify(!Session.project.analysis.text.text.includes("_constraint.id"), "The question still waits for acceptance");
+
+        next(31, steps.length);
+        const saved = () => Session.project.analysis.text.text;
+        tryVerify(() => /^biso_Ba "biso_Ba = biso_La"$/m.test(saved()), 3000, "The next click applies the taught constraint");
+        compare((saved().match(/^biso_Ba "biso_Ba = biso_La"$/gm) || []).length, 1, "The project records exactly one copy of the taught constraint");
+        compare(constraints.count, 1, "The learner has exactly one constraint row");
+        compare(constraints.askingRow(), -1, "Acceptance closes the constraint question");
+    }
+
+    function test_next_reveals_the_named_magnetic_row_before_the_card_settles() {
+        app.width = 1024;
+        app.height = 700;
+        const folder = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_cosio-d20/project"));
+        verify(Session.openProject(folder), "The Co₂SiO₄ example opens with its nuclear structure");
+        AppState.open(AppState.Page.Structure);
+        finishPages();
+        OnboardingProbe.startClock();
+        const tools = one(Ui.page(app), "sideBar.tab.tools");
+        if (!tools.checked)
+            press(tools, "Open the Structure Tools tab");
+        openCensusGroup("group.magnetic_analysis");
+        press(liveTarget("spaceGroup.magneticAnalysis"), "Open Co₂SiO₄ magnetic analysis");
+        let listButton = null;
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(100);
+            listButton = requiredTargetItems("magnetic.listView")[0];
+            return listButton !== undefined && listButton.enabled;
+        }, 3000, "The magnetic graph is ready to switch to its list");
+        const tutorial = "lesson-5.3";
+        const steps = beginWalkAt(tutorial, 24);
+        compare(panel.current.target, "magnetic.listView", "Lesson 5.3 starts this transition on the list button");
+
+        let visibleAtPublication = false;
+        const observe = () => {
+            if (panel.shownStep !== panel.firstStep + 25)
+                return;
+            const table = requiredTargetItems("magnetic.list")[0];
+            verify(table && table.count === 8 && table.contentHeight > table.height, "The narrow window shows a scrollable eight-row table");
+            const row = table.itemAtIndex(7);
+            if (!row || !Ui.rendered(row) || table.contentY <= table.originY)
+                return;
+            const rect = row.mapToItem(table, 0, 0, row.width, row.height);
+            visibleAtPublication = rect.y >= -1 && rect.y + rect.height <= table.height + 1;
+        };
+        panel.shownStepChanged.connect(observe);
+        try {
+            next(26, steps.length);
+        } finally {
+            panel.shownStepChanged.disconnect(observe);
+        }
+        compare(panel.current.target, "magnetic.listRow.7", "Lesson 5.3 names the eighth magnetic subgroup");
+        verify(visibleAtPublication, "The entire eighth row is already within the viewport when the card is published");
     }
 
     function test_next_advances_after_each_stated_state_data() {
