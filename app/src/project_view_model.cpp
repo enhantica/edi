@@ -1484,8 +1484,10 @@ void ProjectViewModel::noteLoaded(const QString& name, const edi::DataLoadOutcom
                                  : tr("The points of %1 from %2 to %3 were not measured: no fit takes them").arg(name, from, to));
     }
     if (outcome.background_replaced)
-        emit information(tr("Background of %1 estimated for the new data: its fitted or entered values were replaced, Undo brings them back").arg(name) +
-                         (outcome.background_note.empty() ? QString() : QStringLiteral(". ") + QString::fromStdString(outcome.background_note)));
+        emit information(outcome.background_note.empty()
+                             ? tr("Loading new data replaced the background for %1. Undo restores it.").arg(name)
+                             : tr("Loading new data replaced the background for %1 (%2). Undo restores it.")
+                                   .arg(name, QString::fromStdString(outcome.background_note)));
     else if (outcome.background_estimated)
         emit information(outcome.background_note.empty()
                              ? tr("Background of %1 estimated automatically").arg(name)
@@ -7511,7 +7513,7 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
     const QPointer<ProjectViewModel> self(this);
     run_in_background([self, id, cancelled, next, produced = std::move(produced), patterns = std::move(patterns),
                        choices = std::move(choices), linked, origin, places, rereads = std::move(rereads),
-                       files = std::move(files), held = project_->experiments.size()] {
+                       files = std::move(files)] {
         LoadNotes notes;
         QString error;
         try {
@@ -7526,7 +7528,6 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
                 if (choices)
                     options.essentials = takeNewFields(*next->experiments[at], *choices, patterns[k], std::move(options.essentials));
                 notes.emplace_back(bank.name.value(), apply_load(*next, at, options));
-                if (at >= held) notes.back().second.background_replaced = false;  // a new experiment had none of its own
                 // ADR-0130: the storage choice. Linked, the experiment keeps its data in this session and saves the
                 // collection entry or web address with the digest of the bytes received.
                 // A local file is linked by its path, as Load N datasets as links a folder's files.
@@ -7646,7 +7647,6 @@ bool ProjectViewModel::completePlanNow(const LoadPlan& plan) {
                 options.excluded_regions = widget_file_input_->excluded_regions;
             }
             notes.emplace_back(bank.name.value(), apply_load(*plan.next, at, options));
-            if (at >= project_->experiments.size()) notes.back().second.background_replaced = false;
         }
     } catch (const std::exception& refusal) {
         if (self && !retired_) {
@@ -7660,8 +7660,43 @@ bool ProjectViewModel::completePlanNow(const LoadPlan& plan) {
     return publishPlan(plan, notes);
 }
 
-bool ProjectViewModel::publishPlan(const LoadPlan& plan, const LoadNotes& notes) {
+namespace {
+std::vector<double> background_values(const edi::ExperimentBase& experiment) {
+    std::vector<double> values;
+    for (const auto& point : experiment.background)
+        values.insert(values.end(), {point->position.get(), point->intensity.value.get()});
+    for (const auto& term : experiment.background_terms)
+        values.insert(values.end(), {static_cast<double>(term->order.get()), term->coef.value.get()});
+    return values;
+}
+
+// Marks each load that gave a dataset another background in place of the one it had. The dataset a loaded one takes the
+// place of has its name, as a file's banks keep theirs, or is the first one gone, for the first loaded one, which its
+// file can have named anew.
+void mark_replaced_backgrounds(const edi::Project& before, const edi::Project& next,
+                               std::vector<std::pair<std::string, edi::DataLoadOutcome>>& notes) {
+    std::map<std::string, const edi::ExperimentBase*> after;
+    for (const auto& bank : next.experiments) after.emplace(folded_name(bank->name.value()), bank.get());
+    std::map<std::string, const edi::ExperimentBase*> replaced;
+    const edi::ExperimentBase* gone = nullptr;
+    for (const auto& bank : before.experiments) {
+        const std::string name = folded_name(bank->name.value());
+        if (after.contains(name)) replaced.emplace(name, bank.get());
+        else if (gone == nullptr) gone = bank.get();
+    }
+    if (gone != nullptr && !notes.empty()) replaced.emplace(folded_name(notes.front().first), gone);
+    for (auto& [name, outcome] : notes) {
+        const auto old = replaced.find(folded_name(name)), now = after.find(folded_name(name));
+        if (!outcome.background_estimated || old == replaced.end() || now == after.end()) continue;
+        const std::vector<double> values = background_values(*old->second);
+        outcome.background_replaced = !values.empty() && values != background_values(*now->second);
+    }
+}
+}  // namespace
+
+bool ProjectViewModel::publishPlan(const LoadPlan& plan, LoadNotes notes) {
     const QPointer<ProjectViewModel> self(this);
+    mark_replaced_backgrounds(*project_, *plan.next, notes);
     // Before the edit is recorded, so its step keeps the places instead of the data. A plan completed in this call
     // finds them here.
     for (std::size_t i = 0; i < plan.produced.size() && plan.produced[i] < plan.next->experiments.size(); ++i) {

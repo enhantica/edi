@@ -581,18 +581,6 @@ void replace_excluded_regions(ExperimentBase& experiment, const DataLoadOptions&
     }
 }
 
-// The background's values, and whether they are the user's or a fit's: in auto mode an estimate's plain ones are neither.
-std::pair<std::vector<double>, bool> background_values(const ExperimentBase& experiment) {
-    std::pair<std::vector<double>, bool> found{{}, background_estimate_mode(experiment) != "auto"};
-    const auto take = [&found](double at, const Parameter& value) {
-        found.first.insert(found.first.end(), {at, value.value.get()});
-        found.second = found.second || value.free.get() || !value.uncertainty.get().is_none();
-    };
-    for (const auto& point : experiment.background) take(point->position.get(), point->intensity);
-    for (const auto& term : experiment.background_terms) take(static_cast<double>(term->order.get()), term->coef);
-    return found;
-}
-
 // One background estimate for the data now held, made on a copy of the project.
 void estimate_loaded_background(const Project& project, std::size_t index, ExperimentBase& experiment,
                                 DataLoadOutcome& outcome) {
@@ -600,7 +588,6 @@ void estimate_loaded_background(const Project& project, std::size_t index, Exper
     // the mode and the record included, so the live project is not left with a stale record that the next edit's
     // refresh would retry on the GUI thread.
     const BackgroundState kept = capture_background(experiment);
-    const auto [values, own] = background_values(experiment);
     set_background_estimate_mode(experiment, "auto");
     invalidate_background_estimate(experiment);
     try {
@@ -618,7 +605,6 @@ void estimate_loaded_background(const Project& project, std::size_t index, Exper
             }
             restore_background(experiment, estimated);
             outcome.background_estimated = true;
-            outcome.background_replaced = own && !values.empty() && background_values(experiment).first != values;
         } else {
             // Nothing to estimate from (every point excluded): the background stays as it was, retained against
             // the data now held (the unchecked step's rule), and the line says why.

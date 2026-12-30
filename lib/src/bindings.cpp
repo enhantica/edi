@@ -170,8 +170,15 @@ static void warn_text(const std::string& message) {
     }
 }
 
+// Of a site added while displacive or occupancy modes are on: they keep the sites they were made for.
 static void warn_left_out_of_modes(const edi::Structure& structure, const std::string& site) {
-    if (const std::string text = edi::left_out_of_modes(structure, site); !text.empty()) warn_text(text);
+    std::string modes;
+    for (const auto& [token, name] : {std::pair{"displ", "displacive"}, std::pair{"occ", "occupancy"}})
+        if (std::ranges::find(structure.mode_families, token) != structure.mode_families.end())
+            modes += (modes.empty() ? "" : " and ") + std::string(name);
+    if (!modes.empty())
+        warn_text(site + " is outside the current " + modes + " modes. Rebuilding those modes resets their fitted "
+                         "amplitudes and removes constraints that use them.");
 }
 
 // Metadata access on a bound Parameter. Fail-closed — a Parameter no model constructor attached

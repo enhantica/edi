@@ -227,8 +227,6 @@ class AtomSiteListModel : public RowTableModel {
     QStringList wyckoffNames() const { return wyckoff_names_; }
     QStringList wyckoffLabels() const { return wyckoff_labels_; }
     Q_INVOKABLE bool setText(int row, const QString& role, const QString& value);
-    // `refusal` as it is; an atom that was added beside modes that do not take it in is said in Messages.
-    QString added(const QString& refusal, const std::string& id);
     // A random atom (edi::new_atom_site), from this model's random source.
     Q_INVOKABLE QString append();
     Q_INVOKABLE QString duplicate(int row);

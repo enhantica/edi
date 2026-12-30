@@ -670,7 +670,6 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString apply_mode_edit(const edi::Edit& change, const QStringList& families = {}) override;
     void announce_mode_reference_change(const QStringList& families) override;
     void announce_replaced_parent(const QString& text) override { emit information(text); }
-    void announce_left_out_of_modes(const QString& text) override { emit information(text); }
     /// Native assistant access to the same model and worker used by manual controls.
     edi::Project* assistantProject() { return project_.get(); }
     // Optional native file spelling on exact current canonical inspection rows.
@@ -3071,7 +3070,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void proceedDataLoad(PendingLoad pending, std::map<std::string, ReadOutcome> outcomes,
                          std::optional<LoadChoices> choices);
     // Publishes a load's plan, every route's, so that the next save keeps what the user chose to link.
-    bool publishPlan(const LoadPlan& plan, const LoadNotes& notes);
+    bool publishPlan(const LoadPlan& plan, LoadNotes notes);
     void keepLinkedOnSave(edi::History::Id load);
     void followLinkedLoad(edi::History::Id step, bool stands);
     // The options applied to the plan's detached project in a background job, then publishLoadPlan.
