@@ -154,8 +154,13 @@ def test_every_generated_kind_carries_its_sample_formula_and_elements(generated,
     _, value = generated[declared]
     rows = [entry for entry in value['entries'] if entry['kind'] == kind]
     assert rows, 'The producer corpus actually exercises every owner-declared collection kind'
+    tutorial_id = {'structure': 'tutorial-lbco', 'data': 'tutorial-hrpt'}.get(kind)
+    if tutorial_id is not None:
+        assert sum(entry['id'] == tutorial_id for entry in rows) == 1, (
+            f'The authored tutorial witness {tutorial_id} occurs exactly once in {kind}'
+        )
     for entry in rows:
-        formula_declared = declared and entry['id'].startswith('tutorial-')
+        formula_declared = declared and entry['id'] == tutorial_id
         expected = FORMULA if formula_declared else ELEMENT_ONLY_FORMULA
         assert entry.get('formula') == expected and entry.get('elements') == ELEMENTS, (
             'Entries use the declared Hill formula or sample symbols without guessing counts: '
