@@ -22,12 +22,12 @@ TestCase {
         AgentOutputPeer {}
     }
 
-    function signalsOf(records, ending, firstAction) {
+    function expectSignals(records, ending, firstAction, expected) {
         const peer = createTemporaryObject(peers, this);
         verify(peer);
-        verify(peer.start(records, ending, firstAction));
+        verify(peer.start(records, ending, firstAction), "The stand-in starts" + peer.processEnd);
         tryCompare(peer, "done", true, 20000);
-        return peer.log;
+        compare(peer.log, expected, "The stand-in produces the expected signals" + peer.processEnd);
     }
 
     // An event whose own object and params are the first two levels, with `levels` lists inside each other below them.
@@ -156,7 +156,7 @@ TestCase {
     function test_records(data) {
         if (Qt.platform.os === "windows")
             skip("The program is a shell script");
-        compare(signalsOf(data.records, "exit 0", ""), data.shown);
+        expectSignals(data.records, "exit 0", "", data.shown);
     }
 
     // The guard passes on how the program ended; what it printed before is still read first.
@@ -182,7 +182,7 @@ TestCase {
     function test_end(data) {
         if (Qt.platform.os === "windows")
             skip("The program is a shell script");
-        compare(signalsOf("{\"method\":\"one\"}\n", data.ending, ""), data.shown);
+        expectSignals("{\"method\":\"one\"}\n", data.ending, "", data.shown);
     }
 
     function test_ended_by_a_receiver_data() {
@@ -228,6 +228,6 @@ TestCase {
     function test_ended_by_a_receiver(data) {
         if (Qt.platform.os === "windows")
             skip("The program is a shell script");
-        compare(signalsOf(data.records, "exit 0", data.action), data.shown);
+        expectSignals(data.records, "exit 0", data.action, data.shown);
     }
 }
