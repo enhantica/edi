@@ -336,6 +336,11 @@
    "reason": "the agreement factors in the plain-text fit summary beside an exported project; a file writer"
   },
   {
+   "file": "app/src/demo_documentation.cpp",
+   "match": "const auto shortest = [](double value) { return QString::number(value, 'f', QLocale::FloatingPointShortest); };",
+   "reason": "the tutorial's measured XYE file uses shortest round-trip digits to preserve the measurements exactly; a file writer"
+  },
+  {
    "file": "app/src/generated_category.cpp",
    "match": ": QString::number(parameter->value.get(), 'f', QLocale::FloatingPointShortest) + QStringLiteral(\"()\");",
    "reason": "a typed value stored with its Free mark, every digit kept; not a displayed value"
@@ -454,6 +459,16 @@
    "file": "app/src/project_view_model.cpp",
    "match": "QString::number(now, 'g', 10), QString::number(was->second, 'g', 10)",
    "reason": "the values the assistant tried and the ones it got back, told to it with the digits it can compare with its own request"
+  },
+  {
+   "file": "app/tests/load_attempt_tests.cpp",
+   "match": "const QString exponential = QString::number(std::abs(value), 'e', places - 1);",
+   "reason": "the number-mark test independently computes candidate significant digits before measuring their widths"
+  },
+  {
+   "file": "app/tests/load_attempt_tests.cpp",
+   "match": "forms.append(sign + QString::number(exponential.toDouble(), 'f', std::clamp(places - 1 - power, 0, 100)));",
+   "reason": "the number-mark test independently spells candidate plain decimals to measure whether they would fit"
   },
   {
    "file": "app/tests/load_attempt_tests.cpp",
