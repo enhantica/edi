@@ -13,7 +13,7 @@ Shown: with measured data.
 
 ## Use this group
 
-On **Experiment → Extra**, expand **Data source**. It shows the file the measured data were read from. See [Data source](../../physics/parameters.md#data-source) in the parameter reference.
+On **Experiment → Info**, expand **Data source**. It shows the file the measured data were read from. See [Data source](../../physics/parameters.md#data-source) in the parameter reference.
 
 <!-- gui-guide:use-this-group -->
 <div class="gui-viewer" markdown="1">

@@ -13,7 +13,7 @@ Shown: recorded fit.
 
 ## Use this group
 
-On **Analysis → Extra**, expand **Fit result**. It holds the overall outcome and statistics of the last fit. This group is read-only. See [Fit result](../../physics/parameters.md#fit-result) in the parameter reference.
+On **Analysis → Info**, expand **Fit result**. It holds the overall outcome and statistics of the last fit. This group is read-only. See [Fit result](../../physics/parameters.md#fit-result) in the parameter reference.
 
 <!-- gui-guide:use-this-group -->
 <div class="gui-viewer" markdown="1">

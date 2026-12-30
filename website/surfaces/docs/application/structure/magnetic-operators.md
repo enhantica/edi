@@ -13,7 +13,7 @@ Shown: magnetic structure.
 
 ## Use this group
 
-On **Structure → Extra**, expand **Magnetic operators**. For a magnetic structure, it lists the magnetic symmetry operators. This group is read-only.
+On **Structure → Info**, expand **Magnetic operators**. For a magnetic structure, it lists the magnetic symmetry operators. This group is read-only.
 
 <!-- gui-guide:use-this-group -->
 <div class="gui-viewer" markdown="1">

@@ -236,7 +236,7 @@ chart. **Map** is available for powder data.
 
 ## Read recorded fit statistics
 
-Open a fitted project and select **Analysis → Extra** to inspect its recorded results. **Fit result** holds the overall outcome and statistics; **Experiment fit result** separates the measurements; **Structure fit result** reports the structure's reflection agreement for each experiment.
+Open a fitted project and select **Analysis → Info** to inspect its recorded results. **Fit result** holds the overall outcome and statistics; **Experiment fit result** separates the measurements; **Structure fit result** reports the structure's reflection agreement for each experiment.
 
 These groups are read-only. Assess the [agreement factors](../../physics/reliability.md) alongside the pattern, uncertainties and parameter correlations.
 

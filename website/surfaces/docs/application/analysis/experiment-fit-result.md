@@ -13,7 +13,7 @@ Shown: recorded fit.
 
 ## Use this group
 
-On **Analysis → Extra**, expand **Experiment fit result**. It separates the recorded results by measurement. This group is read-only. See [Experiment fit result](../../physics/parameters.md#fit-result-bank) in the parameter reference.
+On **Analysis → Info**, expand **Experiment fit result**. It separates the recorded results by measurement. This group is read-only. See [Experiment fit result](../../physics/parameters.md#fit-result-bank) in the parameter reference.
 
 <!-- gui-guide:use-this-group -->
 <div class="gui-viewer" markdown="1">

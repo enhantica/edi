@@ -47,6 +47,7 @@ LABELS = {
     ),
     'home.start': ('Start', 'Begin a new analysis on the Project page.'),
     'project.create': ('Create a new project', 'Open the project-details form.'),
+    'experiments.datasets.0': ('Datasets', 'Select an experiment or load measured data.'),
     'group.getStarted': ('Project', 'Create a project or open an existing one.'),
     'createProject.name': ('Name', 'Use a short project identifier.'),
     'createProject.title': ('Title', 'Give the analysis a descriptive title.'),
@@ -258,11 +259,11 @@ SIDEBAR_DESCRIPTIONS = {
         'project',
         'Extra',
     ): 'Choose how standard uncertainties are displayed in the project data.',
-    ('structure', 'Extra'): 'Adjust the structure appearance and scattering-length settings.',
+    ('structure', 'Extra'): 'Adjust the bond and scattering-length settings.',
     (
         'experiment',
         'Extra',
-    ): 'Configure intensity corrections, scattering sources and background estimation.',
+    ): 'Configure intensity corrections and scattering sources.',
     (
         'analysis',
         'Extra',

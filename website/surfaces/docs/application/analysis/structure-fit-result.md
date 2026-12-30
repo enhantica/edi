@@ -13,7 +13,7 @@ Shown: recorded fit.
 
 ## Use this group
 
-On **Analysis → Extra**, expand **Structure fit result**. It reports the structure's reflection agreement for each experiment. This group is read-only. See [Structure fit result](../../physics/parameters.md#fit-result-phase) in the parameter reference.
+On **Analysis → Info**, expand **Structure fit result**. It reports the structure's reflection agreement for each experiment. This group is read-only. See [Structure fit result](../../physics/parameters.md#fit-result-phase) in the parameter reference.
 
 A Le Bail or Pawley structure has no R<sub>Bragg</sub>, R<sub>F</sub> or magnetic R: its intensities are taken from the pattern, so there is no calculated intensity to compare them with. The **Least-squares fit results** window shows "—" for them, with the reason in the tooltip.
 

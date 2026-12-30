@@ -13,7 +13,7 @@ Shown: magnetic structure.
 
 ## Use this group
 
-On **Structure → Main**, expand **Magnetic space group**. A magnetic structure shows it in place of Space group: the crystal system, read only; the BNS number and BNS symbol, two linked fields that choose the group from the table of 1651 magnetic space groups; and the setting, the transform to the BNS standard (`a,b,c;0,0,0` for the standard itself). Make a structure magnetic in the **Structure** column of the Structures table. The derived symbols and the parent space group are on Extra.
+On **Structure → Main**, expand **Magnetic space group**. A magnetic structure shows it in place of Space group: the crystal system, read only; the BNS number and BNS symbol, two linked fields that choose the group from the table of 1651 magnetic space groups; and the setting, the transform to the BNS standard (`a,b,c;0,0,0` for the standard itself). Make a structure magnetic in the **Structure** column of the Structures table. The derived symbols are on Info and the parent space group is on Extra.
 
 See [Magnetic structures](../../physics/magnetic.md) for the model.
 
