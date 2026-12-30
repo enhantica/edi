@@ -2720,7 +2720,22 @@ TestCase {
             settleTour();
         }
         beating = true;
-        const trace = [transitionState()];
+        const nextText = "Step " + (data.index + 1) + " of " + steps.length;
+        const oldText = "Step " + (previous + 1) + " of " + steps.length;
+        function renderedFrame(milliseconds) {
+            OnboardingProbe.advanceClock(milliseconds);
+            app.update();
+            verify(waitForRendering(app.contentItem), "Each transition sample observes an actually rendered frame");
+            return transitionState();
+        }
+        let oldFrame;
+        for (let elapsed = 0; elapsed < 4000; elapsed += 16) {
+            oldFrame = renderedFrame(16);
+            if (oldFrame.opacity > 0.99 && oldFrame.progress.includes(oldText))
+                break;
+        }
+        verify(oldFrame.opacity > 0.99 && oldFrame.progress.includes(oldText), "The old callout is fully drawn before Next: " + JSON.stringify(oldFrame));
+        const trace = [oldFrame];
         if (data.index) {
             const button = one(panel, "tutorial.next"), point = Ui.clickPoint(button);
             verify(point !== null && button.enabled, "A real Next click begins the observed step transition");
@@ -2729,36 +2744,40 @@ TestCase {
             selectAuthoredStep(0);
             panel.show();
         }
-        // Every frame until the new card stands, then a frame every 100 ms: it must not move again.
-        for (let time = 0, stands = false; time < 2000;) {
-            const last = trace[trace.length - 1];
-            stands = stands || trace.length > 3 && last.opacity > 0.99 && trace.some(frame => frame.opacity <= 0.001);
-            const frame = stands ? 100 : 16;
-            time += frame;
-            OnboardingProbe.advanceClock(frame);
-            app.update();
-            verify(waitForRendering(app.contentItem), "Each transition sample observes an actually rendered frame");
-            trace.push(transitionState());
+        // Sample each frame through placement and fade-in, then check the settled card again.
+        let fullyVisible = false;
+        for (let elapsed = 0; elapsed < 4000 && !fullyVisible; elapsed += 16) {
+            const frame = renderedFrame(16);
+            trace.push(frame);
+            fullyVisible = frame.opacity > 0.99 && frame.progress.includes(nextText);
         }
-        const final = trace[trace.length - 1], nextText = "Step " + (data.index + 1) + " of " + steps.length, oldText = "Step " + (previous + 1) + " of " + steps.length;
-        verify(trace[0].opacity > 0.99 && final.opacity > 0.99 && final.progress.includes(nextText), "The trace spans a visible old callout through the visible settled new callout");
+        verify(fullyVisible, "The new callout is fully drawn: " + JSON.stringify(trace[trace.length - 1]));
+        for (let sample = 0; sample < 3; ++sample)
+            trace.push(renderedFrame(100));
+        const final = trace[trace.length - 1];
         const hidden = trace.findIndex(frame => frame.opacity <= 0.001);
         verify(hidden > 0, "Every step change hides the old callout completely before revealing new context");
-        let appeared = false;
+        let showingNext = false, fadingIn = false;
         for (let index = 1; index < trace.length; ++index) {
             const frame = trace[index], before = trace[index - 1];
             if (frame.context !== before.context)
                 verify(before.opacity <= 0.001 && frame.opacity <= 0.001, "Page, tab, group-height and scroll changes happen only after the old callout reaches zero opacity");
+            if (index < hidden)
+                verify(frame.progress.includes(oldText), "The status strip retains the old step number while the old card fades out");
+            else {
+                showingNext = showingNext || frame.progress.includes(nextText);
+                verify(frame.progress.includes(showingNext ? nextText : oldText), "While the card is hidden the status advances once to the new step");
+            }
             if (index > hidden && frame.opacity > 0.001) {
-                appeared = true;
+                fadingIn = fadingIn || frame.opacity < 0.99;
                 compare(frame.context, final.context, "The new callout fades in only after all context movement has finished");
                 fuzzyCompare(frame.x, final.x, 0.5, "Once visible the new callout never moves horizontally before the next step");
                 fuzzyCompare(frame.y, final.y, 0.5, "Once visible the new callout never moves vertically before the next step");
                 verify(frame.progress.includes(nextText), "The status step number changes together with the new callout's appearance");
-            } else if (!appeared) {
-                verify(frame.progress.includes(oldText), "The status strip retains the old step number throughout fade-out and context setup");
             }
         }
+        verify(fadingIn, "At least one rendered frame shows the new callout partway through its fade-in: " + data.tag);
+        verify(final.opacity > 0.99, "The settled callout stays fully visible");
     }
     function test_tour_groups_and_tabs_follow_live_layout_order() {
         // Class: narration order diverges from the live layout after groups move.

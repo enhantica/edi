@@ -53,10 +53,17 @@ TestCase {
         failOnWarning(/(WorkflowPage|AppState|Main)\.qml.*(TypeError|ReferenceError|Binding loop)/);
         Preferences.sideBarBeside = true;
         Preferences.sideBarInstead = false;
-        AppState.tutorialRunning = false;
+        ask("");
         AppState.takeHeldTyping();
-        AppState.stepSide = "";
         resize(1400);
+    }
+    function ask(side) {
+        AppState.tutorialRunning = side !== "";
+        AppState.stepAsk = side === "" ? null : {
+            run: 0,
+            side: side,
+            number: ++AppState.asked
+        };
     }
     function resize(width) {
         window.width = width;
@@ -168,8 +175,8 @@ TestCase {
             {
                 tag: "number for a step",
                 typed: "3.9",
-                away: () => AppState.stepSide = "main",
-                back: () => AppState.stepSide = ""
+                away: () => ask("main"),
+                back: () => ask("")
             },
         ];
     }
@@ -312,9 +319,10 @@ TestCase {
         alone(side, main);
         tryVerify(() => !panel.settling, 10000);
         verify(ItemLocator.shown(findChild(side, "cell.length_a")));
+        // The status bar belongs to neither side, so the user's choice comes back.
         panel.next();
         tryVerify(() => !panel.settling, 10000);
-        alone(side, main);
+        alone(main, side);
         panel.next();
         alone(main, side);
         panel.stop();
@@ -376,8 +384,7 @@ TestCase {
         mouseClick(robot);
         tryVerify(() => side.visible && !main.visible);
         lit(robot, true);
-        AppState.tutorialRunning = true;
-        AppState.stepSide = "main";
+        ask("main");
         alone(main, side);
         lit(robot, false);
         verify(window.assistantPanelShown);
@@ -387,23 +394,20 @@ TestCase {
         tryVerify(() => window.assistantPanelVisible && !main.visible);
         // Opened during the step, it waits for the step's end.
         mouseClick(robot);
-        AppState.stepSide = "main";
+        ask("main");
         alone(main, side);
         mouseClick(robot);
         verify(window.assistantPanelShown);
         alone(main, side);
-        AppState.stepSide = "";
-        AppState.tutorialRunning = false;
+        ask("");
         lit(robot, true);
         // A window made small with both open keeps to the order too.
         resize(1400);
-        AppState.tutorialRunning = true;
-        AppState.stepSide = "main";
+        ask("main");
         lit(robot, true);
         resize(800);
         alone(main, side);
-        AppState.stepSide = "";
-        AppState.tutorialRunning = false;
+        ask("");
         mouseClick(robot);
         alone(main, side);
         verify(!Preferences.sideBarInstead && Preferences.sideBarBeside);
