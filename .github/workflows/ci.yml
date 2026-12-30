@@ -874,6 +874,7 @@ jobs:
             'pixi run -e app --skip-deps app-test-assistant-groups'
             'pixi run -e app --skip-deps app-test-skill-targets'
             'pixi run -e app --skip-deps app-test-assistant-lifetime'
+            'pixi run -e app --skip-deps app-test-combined-suites'
           )
           if [ "$APP_PLATFORM" != macOS ] || [ "$CI_CADENCE" != push ]; then
             programs+=(edi_load_attempt_tests)

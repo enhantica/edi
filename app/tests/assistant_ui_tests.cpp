@@ -81,6 +81,7 @@
 #include "recovery_copy.hpp"
 #include "session.hpp"
 #include "assistant_test_settings.hpp"
+#include "combined_suites.hpp"
 #include "assistant_widget_input.hpp"
 #include "row_table_model.hpp"
 #include "analysis_view_model.hpp"
@@ -14011,8 +14012,9 @@ int main(int argc, char** argv) {
             return QTest::qExec(&probe, argc, argv);
         }
         if (argc > 1 && QByteArray(argv[1]) == "--companion-suites") {
-            argv[1] = argv[0];
-            return connection_services_tests(argc - 1, argv + 1) + copilot_follow_up_tests(argc - 1, argv + 1);
+            std::vector<char*> rest(argv, argv + argc + 1);
+            rest.erase(rest.begin() + 1);
+            return run_suites(argc - 1, rest.data(), {connection_services_tests, copilot_follow_up_tests});
         }
 #endif
         // A shown fit can take Qt's limit of 5 minutes, and that limit ends the whole program. A wait inside a test is
