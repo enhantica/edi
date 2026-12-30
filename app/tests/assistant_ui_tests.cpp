@@ -6825,6 +6825,7 @@ private slots:
         QCOMPARE(answers.size(), 1);
         QCOMPARE(answers.front().value("status").toString(), QStringLiteral("cancelled"));
         QVERIFY(!answers.front().value("adopted").toBool());
+        QCOMPARE(answers.front().value("accepted_restored"), QJsonValue(true));
     }
 
     // ADR-0171 holds or frees a displacement tensor as a whole. FullProf fits both independent Y2 terms (SPODI
