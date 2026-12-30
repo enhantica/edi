@@ -306,8 +306,6 @@ bool AssistantWidgetInput::current(std::uint64_t id) const {
     if((step_==Step::SearchPress || step_==Step::SearchRelease || (step_==Step::Select && request->kind==Kind::SearchChoice)) && !searchEditorOwned())return false;
     return self && (!draft_ || commit_prepared_ || request->target->property("assistantEditing").toBool());
 }
-namespace {
-// The centre of a text field's editable box, in the field's coordinates.
 bool editableBoxCenter(const QQuickItem& item, QPointF& center) {
     // FIRST TextField's editable background uses its actual insets. A
     // ParamTextField's title occupies topInset, not the editable box.
@@ -324,6 +322,7 @@ bool editableBoxCenter(const QQuickItem& item, QPointF& center) {
     center = box.center();
     return true;
 }
+namespace {
 // The centre of the part of a text editor that the window and the items around it leave visible.
 bool exposedTextCenter(QQuickItem& item, const QQuickWindow& window, QPointF& center) {
     // A multiline editor can grow beyond its unchanged ScrollView. Its

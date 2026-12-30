@@ -19,6 +19,8 @@
 
 namespace edi_app {
 
+/// The centre of a text field's editable box, in the field's coordinates.
+bool editableBoxCenter(const QQuickItem& item, QPointF& center);
 /// How fast a shown action plays: 1 is the designed pace. The assistant matrix alone sets
 /// EDI_TEST_ASSISTANT_ACTION_PACE (above 0, up to 1) to play the same moves and clicks faster.
 double assistant_action_pace();
