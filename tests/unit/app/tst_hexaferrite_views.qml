@@ -243,6 +243,10 @@ TestCase {
 
     function test_data_refresh_publishes_the_current_bank_first(data) {
         const names = ["high_angle", "low_angle", "ninety_degree", "sxrd"];
+        // This priority check needs the Report viewport authored in init, even after Main restores a smaller window.
+        app.width = 1280;
+        app.height = 800;
+        tryCompare(app.contentItem, "width", 1280, 3000, "The Report priority test starts at its authored width");
         Ui.click(test, Probe, app, "appBar.tab.report");
         const report = Session.project.report;
         let preview;

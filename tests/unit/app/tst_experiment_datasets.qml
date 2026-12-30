@@ -37,11 +37,13 @@ TestCase {
         TooltipSettings.setLevel(Preferences, "All");
         Preferences.toolTipDelay = 0;
         app = application.createObject(null, {
-            width: 1490,
-            height: 900,
             visible: true
         });
         verify(app !== null, "Dataset acceptance runs the production Main window");
+        // Main restores the last window size while it is created. Set this suite's canvas afterwards.
+        app.width = 1490;
+        app.height = 900;
+        tryCompare(app.contentItem, "width", 1490, 3000, "The dataset fixtures begin with their wide layout");
     }
 
     function cleanup() {
@@ -884,9 +886,14 @@ TestCase {
 
     function assertDropOrder(selector, name, tail, states) {
         const line = selectorLine(selector);
+        const shown = findChild(line, selector.objectName + ".line");
+        verify(shown, "The selector exposes the line which paints its current choice");
         const [full, ...afterDrops] = states;
         verify(Render.texts(line).every(item => !item.text.includes("·")), "Selector pieces are spaced without separator dots");
         compare(selectorPieces(line, name, tail), full, "The full selector draws the pieces of its approved layout");
+        const fullName = Render.texts(shown).find(item => item.text === name);
+        verify(fullName, "The full selector draws the current name");
+        compare(fullName.elide, Text.ElideMiddle, "With room for both ends, the selector elides the middle of the name");
         const observed = [];
         const start = Math.ceil(selector.width);
         const step = Math.max(1, Math.floor(Style.Sizes.fontPixelSize / 4));
@@ -901,6 +908,12 @@ TestCase {
                 break;
         }
         compare(observed, afterDrops, "Shrinking the real selector removes auxiliary pieces in the approved order and keeps number and name");
+        const label = Render.texts(shown).find(item => item.text === name);
+        verify(label, "The narrowed selector still draws its current name");
+        // The owner retains the distinguishing end when there is too little room for both ends.
+        const hasRoomForBothEnds = shown.maximumWidth - shown.otherWidth >= Style.Sizes.fontPixelSize * 4;
+        compare(label.elide, hasRoomForBothEnds ? Text.ElideMiddle : Text.ElideLeft,
+                "A narrowed selector keeps both ends when they fit and the distinguishing end in tight space");
     }
 
     FontMetrics {
