@@ -74,12 +74,16 @@ EaComponents.ListViewParameter {
     property int significantDigits: 6
     // The room for the digits: the mark after them takes its own width, kept in the right padding (the columns hold
     // it besides), so the text is laid out in the room the mark leaves and the two sit together where the text alone did.
-    // The mark always stands whole (the owner, 2026-12-08): in a narrow column the number gives way, first by its digits,
-    // then cut at the mark.
+    // In a narrow column the number gives way by its digits first; where even its shortest form has no room beside the
+    // mark, the mark is not drawn and the number stays whole (the owner, 2026-12-29). Its colour and the hover text remain.
     readonly property real markWidth: Math.ceil(mark.implicitWidth)
     readonly property real badgeSpace: markWidth
-    rightPadding: padding + badgeSpace
-    readonly property real room: width - leftPadding - rightPadding
+    property bool markGivesWay: false
+    // With the mark's room: the one a table reads and sets, for its margin. The number keeps that margin without the mark.
+    property real fullRightPadding: padding + badgeSpace
+    readonly property real markRoom: Math.min(badgeSpace, Math.max(0, fullRightPadding - Math.max(padding, AppSizes.tableCellMargin)))
+    rightPadding: fullRightPadding - (markGivesWay ? markRoom : 0)
+    readonly property real room: width - leftPadding - fullRightPadding
     // The value as the project file and the Text tab spell it (edi ADR-0051); a parameter the dictionary does not know
     // by the app's rule for numbers.
     readonly property bool written: item !== null && item.fileValue !== ""
@@ -91,6 +95,7 @@ EaComponents.ListViewParameter {
         ApplicationInfo.parameterCellRefit();
     }
     onRoomChanged: refit()
+    onMarkRoomChanged: refit()
     onValueTextChanged: refit()
     Connections {
         target: cell.fullMetrics
@@ -137,21 +142,8 @@ EaComponents.ListViewParameter {
     // A value a constraint or another value gives is grey, a shared one indigo, read-only or not, each after its
     // mark (edi ADR-0116; the owner, 2026-12-08).
     readonly property color inkColor: !usable && muteDisabledValue ? EaStyle.Colors.textReadOnly : warned ? EaStyle.Colors.red : valueBadge.constrained ? EaStyle.Colors.textReadOnly : item && item.shared ? AppColors.shared : !usable ? EaStyle.Colors.textReadOnly : item && item.free && canFit ? EaStyle.Colors.textFitted : EaStyle.Colors.textEditable
-    // The input cuts its text at the cell's edge, under the mark: a text cut at the mark is drawn by CutValue instead.
-    readonly property bool cut: overflows && mark.visible
-    color: cut ? "transparent" : inkColor
+    color: inkColor
     readOnly: !usable
-    Loader {
-        anchors.fill: parent
-        active: cell.cut
-        sourceComponent: Component {
-            CutValue {
-                host: cell
-                lineTop: mark.lineTop(cell)
-                color: cell.inkColor
-            }
-        }
-    }
 
     // The mark after a shared, constrained, symmetry-set or computed value (ValueBadge): drawn after the idle text, in
     // the value's colour (ValueMark); the tooltip says what it means.
@@ -164,7 +156,7 @@ EaComponents.ListViewParameter {
         color: cell.inkColor
         pixelSize: cell.font.pixelSize
         // After the idle text only, never beside the text being edited.
-        visible: !cell.activeFocus && cell.valueBadge.shown
+        visible: !cell.activeFocus && cell.valueBadge.shown && !cell.markGivesWay
         x: mark.textEnd(cell)
         y: mark.lineTop(cell)
     }
@@ -196,7 +188,7 @@ EaComponents.ListViewParameter {
     readonly property bool reduced: !activeFocus && (shownValue !== valueText || contentWidth > width)
     Loader {
         anchors.fill: parent
-        active: cell.hovered && !cell.activeFocus && !cell.warned && !cell.popupOpen
+        active: cell.hovered && cell.opacity > 0 && !cell.activeFocus && !cell.warned && !cell.popupOpen
         sourceComponent: Component {
             EaElements.ToolTip {
                 text: EaGlobals.Vars.toolTipComposed(cell.helpText, cell.valueText, cell.item === null && cell.reduced)
@@ -229,7 +221,7 @@ EaComponents.ListViewParameter {
     ToolTip.text: warningText
     Loader {
         anchors.fill: parent
-        active: cell.warned && !cell.popupOpen && (cell.hovered || cell.activeFocus)
+        active: cell.warned && cell.opacity > 0 && !cell.popupOpen && (cell.hovered || cell.activeFocus)
         sourceComponent: Component {
             WarningToolTip {
                 text: cell.warningText

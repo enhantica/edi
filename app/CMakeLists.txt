@@ -303,7 +303,6 @@ qt_add_qml_module(edi_app_module
         qml/Components/ParameterField.qml
         qml/Components/ValueBadge.qml
         qml/Components/ValueMark.qml
-        qml/Components/CutValue.qml
         qml/Components/ParameterGrid.qml
         qml/Components/PaletteStrip.qml
         qml/Components/KVectorPopup.qml
@@ -1120,3 +1119,12 @@ set_target_properties(edi_desktop_update_tests PROPERTIES AUTOMOC ON WIN32_EXECU
 if(TARGET edi_assistant_native)
     target_link_libraries(edi_desktop_update_tests PRIVATE edi_assistant_native)
 endif()
+
+# The largest test files need several GB each to compile, more together than a hosted runner's 16 GB: one at a time, beside
+# everything else (Ninja only; tools/ci/compile_large.py holds back the app's own large files).
+set_property(GLOBAL APPEND PROPERTY JOB_POOLS edi_large_tests=1)
+foreach(name edi_load_attempt_tests edi_assistant_ui_tests edi_scan_save_tests edi_trial_lock_tests)
+    if(TARGET ${name})
+        set_property(TARGET ${name} PROPERTY JOB_POOL_COMPILE edi_large_tests)
+    endif()
+endforeach()

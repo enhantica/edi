@@ -103,8 +103,10 @@ Item {
                 verify(waitForPolish(group), "The selected site's rendered tensor row settles before input");
                 const expected = Oracle.frozen.sites[name].types[kind].positive.map(value => value*(label === "La" ? 1 : 1.7));
                 const allowed = inspect(name, kind, atom, expected);
-                if (name === "general" && kind === "beta" && label === "La")
+                if (name === "general" && kind === "beta" && label === "La") {
                     checkGeneralBetaWidening(atom, expected[5]);
+                    checkDisplacementScroll(table, atom);
+                }
                 tracked[label] = expected;
                 for (const previous of Object.keys(tracked))
                     inspect(name, kind, Probe.rows(group.adps).findIndex(row => row.label === previous), tracked[previous]);
@@ -185,23 +187,47 @@ Item {
             for (const suffix of ["11", "22", "33", "12", "13", "23"])
                 verify(headers.includes(suffix), "Tensor headers are component indices independent of row type");
         }
+        function checkDisplacementScroll(table, atom) {
+            const wide = table.width;
+            const label = control("atomSiteAdp.label." + atom);
+            const last = control("atomSiteAdp.ani23." + atom);
+            const columns = table.columnWidths;
+            const scrollFloorWitness = columns.slice(0, 3).reduce((sum, width) => sum + width, 0)
+                + 2 * columns[3];
+            table.width = scrollFloorWitness;
+            tryVerify(() => table.contentWidth > table.width && table.scrollsSideways, 2000,
+                      "Seven numeric displacement columns cannot fit and the real table scrolls horizontally");
+            const labelX = label.mapToItem(table, 0, 0).x;
+            const lastX = last.mapToItem(table, 0, 0).x;
+            table.contentX += table.contentWidth - table.width;
+            tryVerify(() => last.mapToItem(table, 0, 0).x < lastX - 1, 2000,
+                      "Scrolling reveals the far displacement component");
+            fuzzyCompare(label.mapToItem(table, 0, 0).x, labelX, 1, "The atom's ID stays pinned as values scroll");
+            table.contentX = table.originX;
+            table.width = wide;
+            tryVerify(() => !table.scrollsSideways, 2000, "The full-width displacement table fits again");
+        }
         function checkGeneralBetaWidening(atom, value) {
             const name = "atomSiteAdp.ani23." + atom;
             const cell = control(name);
             const expected = "0.000440";
             const naturalWidth = cell.width;
             const fontSize = cell.font.pixelSize;
-            const narrowWidth = Math.floor(naturalWidth * 0.75);
-            const binding = createTemporaryObject(widthOverride, cell, {target: cell, property: "width", value: narrowWidth});
-            verify(binding !== null && narrowWidth < naturalWidth, "The actual beta field has a narrower display state");
-            tryCompare(cell, "width", narrowWidth, 2000, "The real beta field enters the narrower display state");
+            const two = "4.4×10⁻¹²", one = "4×10⁻¹²";
+            const padding = cell.leftPadding + cell.rightPadding;
+            const twoWidth = cell.fullMetrics.advanceWidth(two);
+            const oneWidth = cell.fullMetrics.advanceWidth(one);
+            const narrowWidth = padding + (oneWidth + twoWidth) / 2;
+            const binding = createTemporaryObject(widthOverride, cell, {target: cell, property: "width", value: padding + twoWidth + 0.5});
+            verify(binding !== null && oneWidth < twoWidth, "The beta field has distinguishable one- and two-digit widths");
+            cell.item.value = 4.4e-12;
+            tryCompare(cell, "text", two, 2000, "The beta field keeps both significant digits when both fit");
+            binding.value = narrowWidth;
+            tryCompare(cell, "width", narrowWidth, 2000, "The real beta field enters the one-digit width");
+            tryCompare(cell, "text", one, 2000, "The narrower beta field keeps the first digit and the complete power of ten");
             compare(cell.font.pixelSize, fontSize, "A narrower parameter cell preserves the standard font size");
             verify(cell.fontSizeMode === undefined || cell.fontSizeMode === Text.FixedSize,
                    "The parameter cell must not scale its font to fit its number");
-            cell.item.value = 4.4e-12;
-            tryCompare(cell, "text", "4.4×10⁻¹²", 2000,
-                      "A value whose fixed-point spelling does not fit uses exactly two significant digits in scientific notation");
-            compare(cell.font.pixelSize, fontSize, "The scientific fallback uses the original font size");
             cell.item.value = value;
             // Owning column widths are chosen by type. The restored default width is
             // not a precondition for the entire three-significant-digit token fitting.

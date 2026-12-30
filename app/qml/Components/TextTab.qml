@@ -12,7 +12,7 @@ import edi.app
 
 // A page's Text tab (easydiffractionbeta Pages/*/SideBarText.qml): the block's text view, filling the tab
 // (SideBarText/TextView.qml, edi ADR-0017 §7). The text is the `.edi` text a save writes for the block, in PT Mono,
-// or the writer's refusal when it cannot be written. Under Show's Editable it can be edited, and ✓ applies the edit
+// or the writer's refusal when it cannot be written. Under Show's Editable it can be edited, and the button beside Show applies the edit
 // as opening a file holding it would; Everything is read-only. Show is one setting for every Text tab. The tab has no block selector of its
 // own (edi ADR-0017 §7): on Structure and Experiment the sidebar's selector serves every tab, and Project,
 // Analysis and Report have one block each — the app opens one project at a time, so there is nothing to choose.
@@ -45,13 +45,10 @@ EaComponents.SideBarColumn {
     property var keptRefusals: ({})
     // True while the tab itself puts a block's text in the view, which is no edit.
     property bool showing: false
-    // Whether the page and this tab are shown, and the page's block (WorkflowPage sets both): leaving the edit asks
-    // first, and a kept edit asks the page to come back to it.
+    // Whether the page and this tab are shown (WorkflowPage sets it): leaving the edit asks first, and a kept edit asks
+    // the page to come back to it.
     property bool shown: true
-    property int blockIndex: -1
-    property int shownBlockIndex: -1
     signal stayRequested
-    signal blockRequested(int index)
 
     function showBlock() {
         ApplicationInfo.textTabShowBlock();
@@ -63,7 +60,7 @@ EaComponents.SideBarColumn {
     function applyEdit() {
         ApplicationInfo.textTabApplyEdit();
     }
-    // Leaving the edit with it unapplied asks (the owner, 2026-10-27): Apply applies it as ✓ does and leaves, and a
+    // Leaving the edit with it unapplied asks (the owner, 2026-10-27): Apply applies it as the button does and leaves, and a
     // refused apply stays on the text with its reason; Don't apply drops it and leaves; Cancel stays. `apply` gives
     // the refusal, `leave` leaves, `drop` drops the edit and leaves, `stay` comes back to the edit.
     function askLeave(apply, leave, drop, stay) {
@@ -90,7 +87,6 @@ EaComponents.SideBarColumn {
     // Another block: its own text shows, and the edit of the one left is kept while the user is asked; kept, that
     // block is shown again with it.
     onSourceChanged: ApplicationInfo.textTabSourceChanged()
-    onBlockIndexChanged: ApplicationInfo.textTabChanged(1)
     // Another page or sidebar tab: kept, the page and this tab are shown again.
     onShownChanged: ApplicationInfo.textTabChanged(2)
     Component.onCompleted: tab.showBlock()
@@ -134,7 +130,7 @@ EaComponents.SideBarColumn {
                         showBox.currentIndex = Qt.binding(() => showBox.shownIndex);
                     })
             }
-            // Square, the Show selector's height, with the icon set's apply glyph (the owner, 2026-12-18).
+            // Square, the Show selector's height, with the application bar's Save icon and colours (the owner, 2026-12-28).
             ChartToolButton {
                 id: applyButton
 
@@ -142,9 +138,9 @@ EaComponents.SideBarColumn {
                 height: showBox.height
                 width: height
                 enabled: tab.editable && tab.dirty
-                alert: true
-                fontIcon: "ed:confirm"
-                toolTip: qsTr("Apply the text to the project")
+                highlighted: true
+                fontIcon: "ed:save"
+                toolTip: qsTr("Apply the text to the project. The project is not saved to disk")
                 onClicked: tab.applyEdit()
             }
         }
@@ -207,6 +203,8 @@ EaComponents.SideBarColumn {
                 id: textEdit
                 objectName: "text.view"
                 readonly property Item tutorialFrame: textFrame
+                // A tutorial step on it is about the whole view (TutorialPanel.standsForAll).
+                readonly property bool standsForView: true
                 readonly property Item tutorialContent: textView
                 readOnly: !tab.editable
                 selectByMouse: true

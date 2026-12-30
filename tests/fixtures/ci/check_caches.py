@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Which caches a run may save, and which the next one replaces."""
 
+import functools
 import importlib
 import json
 import os
@@ -104,7 +105,7 @@ def test_two_environments_of_main_both_stay():
 
 
 def test_a_pull_request_removes_only_its_own_older_copies(monkeypatch):
-    sdk, own, other = 'ccache2-crysta-sdk-linux-64', 'refs/pull/7/merge', 'refs/pull/77/merge'
+    sdk, own, other = 'ccache3-crysta-sdk-linux-64', 'refs/pull/7/merge', 'refs/pull/77/merge'
     caches = [
         entry(1, f'{sdk}-{LOCK}-{"a" * 40}-50000000001-1', own),
         entry(2, f'{sdk}-{LOCK}-{"b" * 40}-50000000002-1', own),
@@ -183,8 +184,76 @@ def test_a_hit_keeps_a_compiler_cache_entry_and_an_unused_one_goes(tmp_path, mon
     os.utime(started, (time.time() - 60, time.time() - 60))
     build('used')
     build('fresh')
+    assert entries.results(tmp_path / 'cache') == 3, 'one for each source, no manifest'
     entries.drop_unused(tmp_path / 'cache', started)
+    assert entries.results(tmp_path / 'cache') == 2
     assert [hits(name) for name in ('used', 'fresh', 'unused')] == [True, True, False]
+
+
+def test_unused_results_are_counted_from_a_file_no_later_step_writes():
+    """The runner writes its event file again before every step, so each result looked unused."""
+    steps = load_workflow(WORKFLOWS.parent / 'actions/store/action.yml')['runs']['steps']
+    check = next(step for step in steps if step.get('id') == 'entries')
+    assert '--used-since "${CRYSTA_SOURCE_MARK_LIST:?' in check['run']
+    assert 'event' not in check['run'] + str(check['env'])
+    (save,) = [step for step in steps if step.get('uses', '').startswith('actions/cache/save@')]
+    assert "steps.entries.outputs.save != 'false'" in save['if']
+
+
+@pytest.mark.parametrize(('used', 'saved'), [(0, False), (3, False), (4, True), (40, True)])
+def test_a_cache_that_lost_nearly_all_its_results_is_named_and_not_saved(
+    used, saved, tmp_path, monkeypatch, capsys
+):
+    monkeypatch.syspath_prepend(WORKFLOWS.parents[1] / 'tools/ci')
+    entries = importlib.import_module('ccache_entries')
+    cache, started, output = tmp_path / 'cache', tmp_path / 'started', tmp_path / 'output'
+    for number in range(40):
+        path = cache / '0' / f'{number:x}'[-1] / f'{number:030}R'
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b'\xcc\xac\x01\x00')
+        path.with_name(f'{number:030}M').write_bytes(b'\xcc\xac\x01\x01')
+    started.touch()
+
+    def drop(root: Path, _since: Path) -> None:
+        for path in sorted(root.rglob('*R'))[used:]:
+            path.unlink()
+
+    class Source:
+        blobs = frozenset()
+
+    monkeypatch.setattr(entries, 'drop_unused', drop)
+    monkeypatch.setattr(entries, 'safe', lambda _entry, _source: True)
+    monkeypatch.setattr(entries.source_lists, 'Source', Source)
+    monkeypatch.setenv('GITHUB_OUTPUT', str(output))
+    monkeypatch.setattr('sys.argv', ['ccache_entries', str(cache), '--used-since', str(started)])
+    assert entries.main() == 0
+    said = capsys.readouterr().out
+    assert (f'NOT SAVED: {used} of 40 compiler results are left' in said) is not saved
+    assert (output.read_text() if output.exists() else '') == ('' if saved else 'save=false\n')
+
+
+@pytest.mark.parametrize('mark', ['', 'missing'])
+def test_a_missing_time_mark_refuses_and_drops_nothing(mark, tmp_path, monkeypatch, capsys):
+    monkeypatch.syspath_prepend(WORKFLOWS.parents[1] / 'tools/ci')
+    entries = importlib.import_module('ccache_entries')
+    monkeypatch.setattr(entries, 'drop_unused', lambda *_: pytest.fail('the cache was changed'))
+    monkeypatch.setattr('sys.argv', ['ccache_entries', str(tmp_path), '--used-since', mark])
+    assert entries.main() == 1
+    assert f'REFUSED: {Path(mark)} cannot be read' in capsys.readouterr().err
+
+
+def test_the_store_step_names_an_unset_time_mark():
+    steps = load_workflow(WORKFLOWS.parent / 'actions/store/action.yml')['runs']['steps']
+    check = next(step for step in steps if step.get('id') == 'entries')
+    script = check['run'].replace('${{ inputs.ccache }}', 'echo')
+    given = {'PATH': os.environ['PATH'], 'SCRIPT': 's', 'DIRECTORY': 'd', 'DROP': '1'}
+    run = functools.partial(subprocess.run, ['bash', '-c', script], capture_output=True, text=True)
+    refused = run(env=given, check=False)
+    assert refused.returncode
+    assert 'CRYSTA_SOURCE_MARK_LIST' in refused.stderr
+    named = run(env=given | {'CRYSTA_SOURCE_MARK_LIST': 'marks'}, check=True)
+    assert named.stdout == 's d --used-since marks\n'
+    assert run(env=given | {'DROP': ''}, check=True).stdout == 's d\n'
 
 
 def test_a_pull_request_keeps_the_two_crysta_caches_its_next_push_reads():

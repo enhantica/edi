@@ -10,6 +10,8 @@ you arranged them.
 - **Load project ▾** on the Project page has **Open project folder…** and **Open project zip…** (a `.zip` or a NeXus
   `.h5`), then lets you choose it. You can also drop a project folder, a `project.edi` or a `.zip` onto the window.
 - The same menu imports the project of another program: cryspy, FullProf, GSAS-II, GSAS, MAUD, TOPAS and Jana.
+  A FullProf X-ray pattern in Bragg-Brentano geometry with a sample displacement (`SyCos`) and a cryspy pattern with a
+  polarization correction (`_setup_K` not 0) are refused, with the reason.
 - After a crash, the app offers the last copy of a project that was never saved. A copy is kept from 3 seconds after
   an edit.
 - A project opened from a `.zip` works from a temporary unpacked copy, and **Save** writes the `.zip` again. If the
@@ -124,7 +126,7 @@ python -m edi export GSAS-II path/to/project lbco-gsas-ii
 python -m edi export TOPAS path/to/project lbco-topas --fixed
 ```
 
-The table lists the four programs added in 26.21; cryspy and FullProf are exported the same way.
+The table lists the four programs added in 27.1; cryspy and FullProf are exported the same way.
 
 | Program | Writes | Takes | Refuses, for example |
 |---|---|---|---|
@@ -210,3 +212,5 @@ Values are rounded when they are saved: each value with an uncertainty to the un
 uncertainty with two digits (or by the IUCr rule, if the project says so), and values without an uncertainty to six
 significant digits. After a save the open project holds exactly the saved values, and its calculated pattern and R
 factors are recalculated from them, so what you see, what the file holds and what a reopened project shows agree.
+
+An older version of edi may not open a project that a newer one saved. Keep a copy of a project you still need there.

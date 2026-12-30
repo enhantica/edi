@@ -140,10 +140,10 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/crysta-ccache
-          key: ccache2-crysta-checks-${{ runner.os }}-${{ steps.ccache.outputs.lock }}-${{ inputs.crysta-sha }}
+          key: ccache3-crysta-checks-${{ runner.os }}-${{ steps.ccache.outputs.lock }}-${{ inputs.crysta-sha }}
           restore-keys: |
-            ccache2-crysta-checks-${{ runner.os }}-${{ steps.ccache.outputs.lock }}-
-            ccache2-crysta-checks-${{ runner.os }}-
+            ccache3-crysta-checks-${{ runner.os }}-${{ steps.ccache.outputs.lock }}-
+            ccache3-crysta-checks-${{ runner.os }}-
       - name: Install crysta's environments
         env:
           CRYSTA_ENVS: ${{ matrix.environments }}
@@ -369,7 +369,7 @@ jobs:
           ccache: pixi run --manifest-path "$RUNNER_TEMP/crysta/pixi.toml" -e cpp-ci --skip-deps python
           drop-unused: ${{ job.status == 'success' }}
           path: ${{ runner.temp }}/crysta-ccache
-          key: ccache2-crysta-checks-${{ runner.os }}-${{ steps.ccache.outputs.lock }}-${{ inputs.crysta-sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ccache3-crysta-checks-${{ runner.os }}-${{ steps.ccache.outputs.lock }}-${{ inputs.crysta-sha }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   tidy:
     needs: plan
@@ -577,7 +577,7 @@ jobs:
         name: Use the same compiler cache root in each Python job
         run: echo "CCACHE_BASEDIR=$RUNNER_TEMP/crysta" >> "$GITHUB_ENV"
       # Only a complete hit skips the preparation: it is qualified for the exact pin, locked toolchain, recipe and
-      # dependency graph.
+      # dependency graph. The recipe is this file with its comments, so an edit here starts a new cache.
       - id: warm-cache
         name: Restore the prepared Python compiler cache
         uses: actions/cache/restore@v4

@@ -236,7 +236,11 @@ NOT_STORAGE = {
         'is how a load tells'
     ),
     'FitResultRecord::shown_fitted_names': 'what the fit shown now varied, not saved',
+    'FitResultRecord::lost_part': 'whether the model lost something the fit used, not saved',
     'FitResultRecord::rank_undetermined': 'those the rank could not tell apart, not saved',
+    'FitResultRecord::rank_without_data': (
+        'those of them no used data point depended on, with where each stood, not saved'
+    ),
     'FitResultRecord::rank_deficiency': 'how many of those must be fixed, not saved',
     'AtomSiteMoment::spherical_form': (
         'whether the moment uses the spherical columns, inferred from its file row'

@@ -84,4 +84,41 @@ TestCase {
         show("structure", AppState.Page.Structure);
         verify(tab("structure", "structure").checked, "Structure is still on its Structure view after the data load");
     }
+
+    // How far each drawn frame is off the selected tab's page.
+    property var offsets: []
+    Connections {
+        target: test.window
+        function onFrameSwapped() {
+            const view = AppState.mainView;
+            if (view?.pagesView)
+                test.offsets.push(view.pagesView.itemAt(view.tabIndex).x - view.pagesView.contentItem.contentX);
+        }
+    }
+
+    // A window made narrow, with the sidebar below, and wide again shows the selected tab's page in every frame.
+    function test_c_a_resize_keeps_the_page() {
+        show("experiment", AppState.Page.Experiment);
+        click("experiment", "measCalc");
+        wait(600);
+        for (const width of [360, 1440, 700, 1440]) {
+            offsets = [];
+            window.width = width;
+            wait(400);
+            verify(offsets.length > 0, "frames were drawn at " + width);
+            verify(offsets.every(offset => Math.abs(offset) <= 1), "off the page at " + width + ": " + offsets.map(Math.round));
+        }
+    }
+
+    // A click on a tab slides to its page.
+    function test_d_a_click_slides() {
+        show("structure", AppState.Page.Structure);
+        show("experiment", AppState.Page.Experiment);
+        wait(600);
+        offsets = [];
+        click("experiment", "measCalc");
+        wait(600);
+        verify(offsets.filter(offset => Math.abs(offset) > 1).length > 1, "the click slides: " + offsets.map(Math.round));
+        verify(Math.abs(offsets[offsets.length - 1]) <= 1, "and ends on the page");
+    }
 }

@@ -27,7 +27,7 @@ lists each one with what it waits for.
 | [Rietveld fit: herbertsmithite, HRPT](pd-neut-cwl_hs-hrpt.ipynb) | ZnCu₃(OD)₆Cl₂ [R-3m] · HRPT @ PSI |
 | [Rietveld fit: Co₂SiO₄, D20](pd-neut-cwl_cosio-d20.ipynb) | Co₂SiO₄ [Pnma] · D20 @ ILL |
 | [Magnetic structure fit: Co₂SiO₄ at 2.3 K, D20](pd-neut-cwl_cosio-d20_2k.ipynb) | Co₂SiO₄ [Pnma.1] · D20 @ ILL |
-| [Type IV magnetic structure fit: NiO, simulated D20 pattern](pd-neut-cwl_nio-d20_synthetic.ipynb) | NiO [C_c2/c] · D20 @ ILL, simulated |
+| [Type IV magnetic structure fit: NiO, simulated pattern](pd-neut-cwl_nio-d20_synthetic.ipynb) | NiO [C_c2/c] · simulated |
 | [Magnetic symmetry-mode fit: Ho₂BaNiO₅, D1B](pd-neut-cwl_ho2banio5-d1b.ipynb) | Ho₂BaNiO₅ [P_a2_1/c] · D1B @ ILL |
 | [Size and strain fit: LaMnO₃, 3T2](pd-neut-cwl_lamn-3t2.ipynb) | LaMnO₃ [Pbnm] · 3T2 @ LLB |
 | [Rietveld fit: LiNiO₂, ECHIDNA](pd-neut-cwl_lmo-echidna.ipynb) | LiNiO₂ [R-3m] · ECHIDNA @ ANSTO |

@@ -46,6 +46,8 @@
 #include "edi/display.hpp"
 #include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
+#include "edi/report.hpp"
+#include "edi/report_html.hpp"
 #include "edi/report_model.hpp"
 #include "edi/selectors.hpp"
 #include "edi/structure_scene.hpp"
@@ -628,10 +630,13 @@ private slots:
             scale.value = 1.2 * scale.value.get();
             scale.free = true;
         }
+        std::optional<double> fitted_chi_square;
         if (automatic || closing || (bank_stop && !without_record)) {
             const auto prior = bank_stop ? authored.fit_joint() : authored.fit();
             QVERIFY2(prior.status != edi::FitStatus::ERROR && edi::recorded_fit(authored).held(),
                      "The fixture starts with a real older fit to preserve");
+            QVERIFY(std::isfinite(prior.reduced_chi_square));
+            fitted_chi_square = prior.reduced_chi_square;
         }
         if (bank_stop) {
             authored.fitting_mode = independent ? "independent" : "single";
@@ -675,21 +680,15 @@ private slots:
         click(item("appBar.tab.analysis"));
         QTRY_VERIFY_WITH_TIMEOUT(clickable(item("statusBar.fit.button")), 30000);
 
-        if (bank_stop) {
-            project.setTitle(project.title() + QStringLiteral(" (Stop during Single)"));
-            QTRY_VERIFY_WITH_TIMEOUT(ready(project) && project.modified() && project.canUndo(), 30000);
-            QVERIFY2(session->save(), qPrintable(session->lastError()));
-            QTRY_VERIFY_WITH_TIMEOUT(ready(project) && !project.saving() && !project.modified(), 60000);
-            QVERIFY2(project.canUndo() && project.newestStep() != 0,
-                     "A saved edit gives the stopped fit an undo position to preserve");
-            if (!independent) {
-                project.setCurrentExperimentIndex(1);
-                QCOMPARE(project.currentExperimentIndex(), 1);
-                QCOMPARE(project.project().single_fit_experiment, project.project().experiments[1]->name.value());
-            }
-        }
-
         auto* outcome = item("statusBar.fit.outcome");
+        const auto click_outcome = [&] {
+            const auto children = outcome->findChildren<QObject*>();
+            const auto tip = std::ranges::find_if(children, [](const QObject* child) { return child->inherits("QQuickToolTip"); });
+            if (tip == children.end()) return false;
+            QTest::mouseMove(view, QPoint(1, 1));
+            return QTest::qWaitFor([&] { return !(*tip)->property("visible").toBool(); }, 10000) &&
+                   test::click_status_when_still(*view, outcome);
+        };
         const auto results_dialogs = view->findChildren<QObject*>(QRegularExpression(QStringLiteral(R"(^(statusBar\.fitResults|fit\.results)$)")));
         const auto visible_results = [&results_dialogs] {
             QList<QObject*> visible;
@@ -712,10 +711,12 @@ private slots:
             }
             return rows;
         };
-        const auto prior = edi::recorded_fit(project.project());
         const QQuickItem* status_chi = nullptr;
         bool outcome_was_visible = false;
-        QString outcome_before, meaning_before, chi_before;
+        QString outcome_before, meaning_before;
+        // ADR-0152 §5: Outdated still shows the fit's own number, including after Save recalculates the model.
+        const QString chi_before = fitted_chi_square
+            ? QString::fromStdString(edi::shown_text("fit_result.reduced_chi_square", *fitted_chi_square)) : QString();
         const QString elapsed_before = fit->elapsed();
         QList<QVariantList> result_rows_before, agreement_rows_before;
         bool outdated_before = false;
@@ -730,12 +731,10 @@ private slots:
             outcome_before = outcome->property("valueText").toString();
             meaning_before = outcome->property("meaning").toString();
             if (outcome_was_visible) {
-                // ADR-0152 §5: Outdated still shows the recorded fit's numbers.
-                QVERIFY(prior.reduced_chi_square);
-                chi_before = QString::fromStdString(edi::shown_text("fit_result.reduced_chi_square", *prior.reduced_chi_square));
+                QVERIFY(fitted_chi_square);
                 QCOMPARE(status_chi->property("text").toString(), chi_before);
                 QCOMPARE(outcome_before == QStringLiteral("Outdated"), outdated);
-                QVERIFY2(test::click_status_when_still(*view, outcome), "The earlier outcome settles and can be clicked before Fit");
+                QVERIFY2(click_outcome(), "The earlier outcome settles and can be clicked after its tooltip closes");
                 QTRY_VERIFY2_WITH_TIMEOUT(!visible_results().isEmpty(), "No Fit Results dialog opened before Fit", 10000);
                 QVERIFY2(visible_results().size() == 1, "More than one Fit Results dialog opened before Fit");
                 auto* results_dialog = visible_results().constFirst();
@@ -746,8 +745,12 @@ private slots:
                 agreement_rows_before = snapshot_rows(*shown->agreement());
                 QTRY_VERIFY_WITH_TIMEOUT(results_table_is_shown(*results_dialog, result_rows_before.size()), 10000);
                 const QQuickItem* chi_cell = nullptr;
-                QTRY_VERIFY2_WITH_TIMEOUT((chi_cell = test::result_chi_cell(*results_dialog, result_rows_before.size())),
-                                          "Fit Results shows the earlier chi-square before Fit", 10000);
+                const auto find_chi_cell = [&] {
+                    chi_cell = test::result_chi_cell(*results_dialog, result_rows_before.size());
+                    return chi_cell != nullptr;
+                };
+                QTRY_VERIFY2_WITH_TIMEOUT(
+                    find_chi_cell(), "Fit Results shows the earlier chi-square before Fit", 10000);
                 QCOMPARE(chi_cell->property("text").toString(), chi_before);
                 QCOMPARE(visible_results().size(), 1);
                 outdated_before = results_dialog->property("outdated").toBool();
@@ -759,7 +762,7 @@ private slots:
             }
         }
         const auto check_result_view = [&] {
-            QVERIFY2(visible_results().isEmpty(), "Stop opens no new Fit Results dialog");
+            QVERIFY2(visible_results().isEmpty(), "Fit Results stays closed until the outcome is clicked");
             QCOMPARE(outcome->isVisible(), outcome_was_visible);
             QCOMPARE(status_chi->isVisible(), outcome_was_visible);
             QCOMPARE(status_chi->property("text").toString(), chi_before);
@@ -775,9 +778,9 @@ private slots:
             QCOMPARE(outcome->property("meaning").toString(), meaning_before);
             QVERIFY2(!outcome->property("meaning").toString().startsWith(QStringLiteral("Stop fitting was pressed")),
                      "The status bar must not say it kept the stopped fit");
-            QVERIFY2(test::click_status_when_still(*view, outcome), "The restored outcome settles and can be clicked after Stop");
-            QTRY_VERIFY2_WITH_TIMEOUT(!visible_results().isEmpty(), "No Fit Results dialog reopened after Stop", 10000);
-            QVERIFY2(visible_results().size() == 1, "More than one Fit Results dialog reopened after Stop");
+            QVERIFY2(click_outcome(), "The earlier outcome still opens Fit Results after its tooltip closes");
+            QTRY_VERIFY2_WITH_TIMEOUT(!visible_results().isEmpty(), "No Fit Results dialog reopened", 10000);
+            QVERIFY2(visible_results().size() == 1, "More than one Fit Results dialog reopened");
             auto* results_dialog = visible_results().constFirst();
             QTRY_VERIFY_WITH_TIMEOUT(results_dialog->property("opened").toBool(), 10000);
             auto* shown = results_dialog->property("results").value<FitResultListModel*>();
@@ -786,8 +789,12 @@ private slots:
             QCOMPARE(snapshot_rows(*shown->agreement()), agreement_rows_before);
             QTRY_VERIFY_WITH_TIMEOUT(results_table_is_shown(*results_dialog, result_rows_before.size()), 10000);
             const QQuickItem* chi_cell = nullptr;
-            QTRY_VERIFY2_WITH_TIMEOUT((chi_cell = test::result_chi_cell(*results_dialog, result_rows_before.size())),
-                                      "Fit Results shows the earlier chi-square after Stop", 10000);
+            const auto find_chi_cell = [&] {
+                chi_cell = test::result_chi_cell(*results_dialog, result_rows_before.size());
+                return chi_cell != nullptr;
+            };
+            QTRY_VERIFY2_WITH_TIMEOUT(find_chi_cell(),
+                                      "Fit Results still shows the earlier chi-square", 10000);
             QCOMPARE(chi_cell->property("text").toString(), status_chi->property("text").toString());
             QCOMPARE(chi_cell->property("text").toString(), chi_before);
             QCOMPARE(visible_results().size(), 1);
@@ -796,6 +803,25 @@ private slots:
             QTRY_VERIFY_WITH_TIMEOUT(visible_results().isEmpty(), 10000);
         };
 
+        if (bank_stop) {
+            project.setTitle(project.title() + QStringLiteral(" (Stop during Single)"));
+            QTRY_VERIFY_WITH_TIMEOUT(ready(project) && project.modified() && project.canUndo(), 30000);
+            QVERIFY2(session->save(), qPrintable(session->lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(ready(project) && !project.saving() && !project.modified(), 60000);
+            QVERIFY2(project.canUndo() && project.newestStep() != 0,
+                     "A saved edit gives the stopped fit an undo position to preserve");
+            if (!independent) {
+                project.setCurrentExperimentIndex(1);
+                QCOMPARE(project.currentExperimentIndex(), 1);
+                QCOMPARE(project.project().single_fit_experiment, project.project().experiments[1]->name.value());
+            }
+            if (check_restored_results) {
+                check_result_view();
+                if (QTest::currentTestFailed()) return;
+            }
+        }
+
+        const auto prior = edi::recorded_fit(project.project());
         const auto start_values = scales(project.project());
         const auto start_files = edi::project_edi_files(project.project());
         const auto analysis_bytes = [](const QString& directory) {
@@ -1209,6 +1235,13 @@ private slots:
         auto* fit = project.fit();
         const auto ready = [&] { return project.readyForEdit() && !project.calculating() && !fit->running() && !fit->finishing(); };
         QTRY_VERIFY_WITH_TIMEOUT(ready(), 60000);
+        auto* analysis_tab = view->findChild<QQuickItem*>(QStringLiteral("appBar.tab.analysis"));
+        auto* status_bar = view->findChild<QQuickItem*>(QStringLiteral("statusBar"));
+        QVERIFY(analysis_tab && status_bar);
+        QTRY_VERIFY_WITH_TIMEOUT(analysis_tab->isVisible() && analysis_tab->isEnabled(), 30000);
+        QTest::mouseClick(view, Qt::LeftButton, {}, analysis_tab->mapToScene(analysis_tab->boundingRect().center()).toPoint());
+        QTRY_VERIFY2_WITH_TIMEOUT(analysis_tab->property("checked").toBool() && !status_bar->property("onHome").toBool(),
+                                  "Analysis shows the status bar's fit outcome", 30000);
         auto* outcome = view->findChild<QQuickItem*>(QStringLiteral("statusBar.fit.outcome"));
         auto* shown_by_status = view->findChild<QObject*>(QStringLiteral("statusBar.fitResults"));
         auto* shown_on_finish = view->findChild<QObject*>(QStringLiteral("fit.results"));
@@ -1400,6 +1433,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(ready(), 60000);
         const auto values = [&] {
             std::vector<double> result;
+            result.reserve(scales.size());
             for (const auto* scale : scales) result.push_back(scale->value());
             return result;
         };
@@ -4252,10 +4286,134 @@ private slots:
         QStringList ranked;
         for (const std::string& name : names.ranked) ranked << QString::fromStdString(name);
         ranked.sort();
-        QCOMPARE(ranked, (QStringList{"1 coefficient (lab)", "2 coefficient (lab)", "U (d1a)", "U (lab)", "W"}));
+        QCOMPARE(ranked, (QStringList{"background term 1", "background term 2", "peak broadening U (d1a)", "peak broadening U (lab)", "peak broadening W"}));
         QVERIFY(names.others.empty());
-        QCOMPARE(QString::fromStdString(edi::rank_text({"U (d1a)", "U (lab)", "W"}, 2)),
-                 QStringLiteral("U (d1a), U (lab), W: the data cannot separate them: 2 of them must be fixed"));
+        QCOMPARE(QString::fromStdString(edi::rank_text(names.ranked, 2)),
+                 QStringLiteral("peak broadening U (d1a), peak broadening W, peak broadening U (lab), background term 1, background term 2. "
+                                "The data cannot separate them, so 2 of them must be fixed"));
+        QCOMPARE(QString::fromStdString(edi::rank_text({"a", "b", "c", "d", "e", "f", "g"}, {})),
+                 QStringLiteral("a, b, c, d, e and 2 more. The data cannot separate them, so at least one of them must be fixed"));
+    }
+    // A background point near which the fit used no data is named by its position, with what to do. The fit says so, not the
+    // regions excluded since.
+    void aBackgroundPointWithoutDataIsNamed() {
+        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_hs-hrpt/project");
+        edi::ExperimentBase& experiment = *project.experiments[0];
+        auto& last = *experiment.background[experiment.background.size() - 1];
+        auto region = std::make_shared<edi::ExcludedRegion>(160.0, 180.0);
+        region->id = "end";
+        experiment.excluded_regions.push_back(region);
+        const edi::FitResultBase outcome = project.fit();
+        const auto notes = [&project] { return edi::rank_notes(edi::undetermined_names(project, {}), project.fit_result.rank_deficiency); };
+        const std::string told = "background point at 165°. No data near it is used, so it kept its value. Untick Free or remove the point.";
+        QCOMPARE(notes(), (std::vector<std::string>{told}));
+        QCOMPARE(edi::rank_note_of(edi::undetermined_names(project, {}), last.intensity, 1), told);
+        QVERIFY(edi::parameter_table(outcome, &project).find(told) != std::string::npos);
+        // Without the project the point has no position.
+        QVERIFY(edi::parameter_table(outcome).find("background point 10. No data near it is used") != std::string::npos);
+        // Moved, it stands where the fit said nothing about the data.
+        last.position = 150.0;
+        const std::string moved = "background point at 150°. The data cannot determine it, so fix it.";
+        QCOMPARE(notes(), (std::vector<std::string>{moved}));
+        QCOMPARE(edi::rank_note_of(edi::undetermined_names(project, {}), last.intensity, 1), moved);
+        QVERIFY(edi::parameter_table(outcome, &project).find(moved) != std::string::npos);
+        last.position = 165.0;
+        QCOMPARE(notes(), (std::vector<std::string>{told}));
+        region->second = 160.5;
+        QCOMPARE(notes(), (std::vector<std::string>{told}));
+        // A point the fit had data for keeps the general advice, whatever is excluded now.
+        region->second = 180.0;
+        project.fit_result.rank_without_data.clear();
+        QCOMPARE(notes(), (std::vector<std::string>{"background point at 165°. The data cannot determine it, so fix it."}));
+    }
+    // Every one of many points without data is named, as each is to be found and removed.
+    void allBackgroundPointsWithoutDataAreNamed() {
+        std::vector<edi::UndeterminedParameter> list;
+        for (int k = 0; k < 8; ++k) {
+            edi::UndeterminedParameter& one = list.emplace_back();
+            one.term.category = "background";
+            one.term.name = "intensity";
+            one.term.row = std::to_string(k + 1);
+            one.term.place = "background point at " + std::to_string(100 + 5 * k) + "°";
+            one.by_rank = one.without_data = one.kept_value = true;
+        }
+        QCOMPARE(edi::rank_notes(edi::undetermined_names(list), 8),
+                 (std::vector<std::string>{"background points at 100°, 105°, 110°, 115°, 120°, 125°, 130°, 135°. No data near them is used, so "
+                                           "they kept their values. Untick Free or remove the points."}));
+        for (auto& one : list) one.term.place.clear();
+        QVERIFY(edi::rank_notes(edi::undetermined_names(list), 8).front().starts_with("background points 1, 2, 3, 4, 5, 6, 7, 8. No data"));
+    }
+    // A size or strain coefficient is named with its basis label, with the project and without it.
+    void aBroadeningCoefficientIsNamedByItsBasis() {
+        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lamn-3t2/project");
+        edi::FitResultBase outcome;
+        outcome.rank_deficiency = 1;
+        project.fit_result.rank_undetermined.clear();
+        std::string phase;
+        for (const auto& row : project.experiments[0]->strain_coefficients) {
+            if (row->label.value() != "S400" && row->label.value() != "S004") continue;
+            phase = row->structure_id.value();
+            row->value.uncertainty = edi::Uncertainty::unknown();
+            for (const auto& slot : edi::named_slots(project))
+                if (slot.parameter == &row->value) project.fit_result.rank_undetermined.push_back(slot.unique_name);
+        }
+        for (const auto& entry : edi::parameter_entries(project)) {
+            if (entry.coefficient_label != "S400" && entry.coefficient_label != "S004") continue;
+            outcome.values[entry.path] = 1.0;
+            outcome.undetermined_columns.push_back(entry.path);
+        }
+        QCOMPARE(outcome.undetermined_columns.size(), std::size_t(2));
+        const std::string s400 = "phase " + phase + " strain S400";
+        const std::string s004 = "phase " + phase + " strain S004";
+        for (const auto& note : {edi::rank_notes(edi::undetermined_names(project, [](const edi::Parameter&) { return std::string("Value"); }), 1).front(),
+                                 edi::parameter_table(outcome, &project), edi::parameter_table(outcome)}) {
+            QVERIFY2(note.find(s400) != std::string::npos, note.c_str());
+            QVERIFY2(note.find(s004) != std::string::npos, note.c_str());
+        }
+        const edi::ReportModel report = edi::build_report(project, {});
+        QVERIFY(std::ranges::any_of(report.parameters, [&](const auto& row) { return row.entry == phase && row.label == "S400"; }));
+        // A report saved before its rows had the basis, and before it had the notes.
+        edi::ReportModel earlier = report;
+        earlier.rank_notes.clear();
+        earlier.rank_deficiency = 1;
+        earlier.fitted = true;
+        for (edi::ReportParameter& row : earlier.parameters) {
+            if (row.entry != phase || (row.label != "S400" && row.label != "S004")) continue;
+            row.label = "Value";
+            row.fitted = row.su_rank = true;
+            row.su_cell = edi::kUndefinedSu;
+        }
+        edi::ReportView results;
+        results.kind = edi::ReportViewKind::FitResults;
+        const std::string page = edi::report_view_html(edi::report_from_json(edi::report_to_json(earlier)), results);
+        const std::size_t at = page.find("where the fit's rank shows it:");
+        QVERIFY(at != std::string::npos);
+        const std::string note = page.substr(at, page.find("</li>", at) - at);
+        QVERIFY2(note.find(s400) != std::string::npos && note.find(s004) != std::string::npos, note.c_str());
+        QVERIFY2(note.find("strain Value") == std::string::npos, note.c_str());
+    }
+    // Each value of a series is named with its dataset, and all their open directions are counted.
+    void aSeriesNamesTheDatasetOfAnUndeterminedValue() {
+        edi::FitResultBase outcome;
+        const std::string width = "experiment.instrument_profile.broad_gauss_w";
+        const std::string scale = "experiment.linked_structures[lbco].scale";
+        outcome.values = {{scale, 1.0}, {width, 0.2}};
+        outcome.undetermined_columns = {scale, width};
+        outcome.rank_deficiency = 3;
+        for (const char* file : {"a.xye", "b.xye"}) {
+            edi::SeriesPointResult point;
+            point.point = file;
+            point.values = {{width, 0.2}};
+            point.undetermined_columns = {width};
+            point.rank_deficiency = 1;
+            outcome.series_points.push_back(point);
+        }
+        const QString table = QString::fromStdString(edi::parameter_table(outcome));
+        const QString note = table.section(QStringLiteral("shows it:"), 1);
+        for (const char* name : {"peak broadening W (a.xye)", "peak broadening W (b.xye)", "phase lbco Scale"})
+            QCOMPARE(note.count(QString::fromUtf8(name), Qt::CaseInsensitive), 1);
+        QVERIFY2(note.contains(QStringLiteral(". The data cannot separate them, so 3 of them must be fixed.")), qPrintable(table));
+        QVERIFY(!note.contains(QStringLiteral("scale ("), Qt::CaseInsensitive));  // shared, so of no one dataset
     }
     // A fit that leaves free parameters without an s.u. shows "undetermined" for each, as the s.u. column and the popup read
     // it, and its results name them, saying the data cannot separate them and how many must be fixed. cosio-d20 with Gs freed beside U and W: Gs sec² = Gs + Gs tan², so the three have no s.u.
@@ -4306,7 +4464,7 @@ private slots:
         QStringList undetermined;
         for (const auto& note : fit->results()->notes())
             if (note.title == QStringLiteral("Not determined")) undetermined << note.text;
-        QVERIFY2(undetermined.contains(QStringLiteral("U, W, Size G: the data cannot separate them: 1 of them must be fixed.")), qPrintable(undetermined.join(u'\n')));
+        QVERIFY2(undetermined.contains(QStringLiteral("peak broadening U, peak broadening W, phase cosio Size G. The data cannot separate them, so 1 of them must be fixed.")), qPrintable(undetermined.join(u'\n')));
     }
     // Several files loaded as separate experiments: each new one takes the scale and its estimated background (edi
     // ADR-0126's defaults), and one Undo takes all of it back.
@@ -5266,6 +5424,267 @@ private slots:
         const edi::work::CancelToken token;
         const edi::CalculationResult result = edi::calculate(snapshot, token);
         QCOMPARE(QString::fromStdString(result.refusal), refusal);
+    }
+    // What the worker was given before is done and told.
+    static void workerDone(ProjectViewModel& project) {
+        for (int round = 0; round < 2; ++round) {
+            const auto done = std::make_shared<bool>(false);
+            project.worker_->submit("test", [done](const edi::work::CancelToken&, const edi::work::Emit&) -> edi::work::Delivery {
+                return [done] { *done = true; };
+            });
+            QTRY_VERIFY_WITH_TIMEOUT(*done, 30000);
+            QCoreApplication::processEvents();
+        }
+    }
+    // A width term of the project, set by the assistant or the user.
+    static void setWidth(ProjectViewModel& project, char term, double value, bool assistant = true) {
+        std::optional<ProjectViewModel::AssistantEditScope> scope;
+        if (assistant) scope.emplace(&project, 1);
+        const auto& peak = project.assistantProject()->experiments[0]->peak;
+        const edi::Parameter* parameter = term == 'u' ? &*peak.broad_gauss_u : term == 'v' ? &*peak.broad_gauss_v : &*peak.broad_gauss_w;
+        for (const auto& slot : edi::named_slots(*project.assistantProject()))
+            if (slot.parameter == parameter) {
+                project.parameterNamed(QString::fromStdString(slot.unique_name))->setValue(value);
+                break;
+            }
+    }
+    static std::array<double, 3> widths(ProjectViewModel& project) {
+        const auto& peak = project.assistantProject()->experiments[0]->peak;
+        return {peak.broad_gauss_u->value.get(), peak.broad_gauss_v->value.get(), peak.broad_gauss_w->value.get()};
+    }
+    // The width terms the next fit of a shown Auto fit starts from, as the assistant's step sets them: in one edit, or one
+    // after the other where a step has no more than one.
+    static void setForNextFit(ProjectViewModel& project, const std::vector<std::pair<char, double>>& values) {
+        const ProjectViewModel::AssistantEditScope scope(&project, 1);
+        const auto& peak = project.assistantProject()->experiments[0]->peak;
+        const auto term = [&](char name) -> const edi::Parameter* {
+            return name == 'u' ? &*peak.broad_gauss_u : name == 'v' ? &*peak.broad_gauss_v : &*peak.broad_gauss_w;
+        };
+        const auto together = [&](auto& input) {
+            if constexpr (requires { input.together; }) {
+                for (const auto& [other, to] : values) input.together.emplace_back(term(other), to);
+                input.next_fit = true;
+                return true;
+            }
+            return false;
+        };
+        for (const auto& [name, value] : values) {
+            QTRY_VERIFY_WITH_TIMEOUT(project.readyForEdit(), 30000);
+            const auto input = project.prepareWidgetValue(*term(name), value);
+            const bool all = together(*input);
+            for (const auto& slot : edi::named_slots(*project.assistantProject()))
+                if (slot.parameter == term(name)) {
+                    project.parameterNamed(QString::fromStdString(slot.unique_name))->setValue(value);
+                    break;
+                }
+            project.finishWidgetInput(input);
+            QVERIFY2(input->outcome.applied, qPrintable(input->outcome.message));
+            if (all) return;
+            workerDone(project);
+        }
+    }
+    // A value of a shown Auto fit that lands while the user holds a slider is the fit's: Undo of the drag takes back only what
+    // the slider changed, whether it had moved before that value or not at all.
+    void shownFitValueIsNoPartOfAHeldSlidersDrag_data() {
+        QTest::addColumn<bool>("moved");
+        QTest::addColumn<bool>("restored");
+        QTest::newRow("held, the fit's value goes back") << false << true;
+        QTest::newRow("held, the fit's value stays") << false << false;
+        QTest::newRow("moved, the fit's value goes back") << true << true;
+        QTest::newRow("moved, the fit's value stays") << true << false;
+    }
+    void shownFitValueIsNoPartOfAHeldSlidersDrag() {
+        QFETCH(bool, moved);
+        QFETCH(bool, restored);
+        ProjectViewModel project(lbcoProject(std::nullopt), nullptr);
+        const auto decided = [&] { return !project.calculating() && !project.editUndecided() && project.readyForEdit(); };
+        QTRY_VERIFY_WITH_TIMEOUT(decided(), 60000);
+        const auto before = widths(project);
+        auto fitted = before;
+        fitted[2] = 0.3;
+        const auto cell = [&] { return project.assistantProject()->structures[0]->cell.length_a.value.get(); };
+        const double side = cell();
+        const bool modified = project.modified();
+        project.fit()->starting_.before = std::make_shared<edi::Project>(*project.assistantProject());
+        project.openShownFit([] {});
+        project.setAdjusting(true);
+        if (moved) project.parameterNamed("lbco.cell.length_a")->setValue(3.9);
+        QCOMPARE(cell(), moved ? 3.9 : side);
+        setForNextFit(project, {{'w', 0.3}});
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(widths(project), fitted);
+        project.setAdjusting(false);
+        workerDone(project);
+        if (restored) setForNextFit(project, {{'w', before[2]}});
+        if (QTest::currentTestFailed()) return;
+        workerDone(project);
+        project.endShownFit(restored);
+        QTRY_VERIFY_WITH_TIMEOUT(decided(), 30000);
+        QCOMPARE(widths(project), restored ? before : fitted);
+        QCOMPARE(cell(), moved ? 3.9 : side);
+        QCOMPARE(project.modified(), modified || moved || !restored);
+        if (!restored) {
+            // What the fit left is one step of its own.
+            QVERIFY(project.canUndo());
+            project.undo();
+            QTRY_VERIFY_WITH_TIMEOUT(decided(), 30000);
+            QCOMPARE(widths(project), before);
+            QCOMPARE(cell(), moved ? 3.9 : side);
+        }
+        QCOMPARE(project.canUndo(), moved);
+        if (moved) project.undo();
+        QTRY_VERIFY_WITH_TIMEOUT(decided(), 30000);
+        QCOMPARE(widths(project), before);
+        QCOMPARE(cell(), side);
+        QCOMPARE(project.modified(), modified);
+        QVERIFY(!project.canUndo());
+    }
+    // A released slider announces a change of the project only when it made one, once: not for a calculation that came while it
+    // was held, a move that was refused, or a value of a shown Auto fit, which announces itself.
+    void releasedSliderAnnouncesOnlyItsOwnChange_data() {
+        QTest::addColumn<QString>("held");
+        for (const char* held : {"not moved", "moved", "moved twice", "moved and back", "shown fit: not moved", "shown fit: moved",
+                                 "shown fit: move refused", "shown fit: its own value"})
+            QTest::newRow(held) << held;
+    }
+    void releasedSliderAnnouncesOnlyItsOwnChange() {
+        QFETCH(QString, held);
+        ProjectViewModel project(lbcoProject(std::nullopt), nullptr);
+        const auto decided = [&] { return !project.calculating() && !project.editUndecided() && project.readyForEdit(); };
+        QTRY_VERIFY_WITH_TIMEOUT(decided(), 60000);
+        const bool shown = held.startsWith("shown fit"), own = held.endsWith("its own value"), refused = held.endsWith("refused");
+        auto* cell = project.parameterNamed("lbco.cell.length_a");
+        QVERIFY(cell);
+        const double side = cell->value();
+        if (shown) {
+            project.fit()->starting_.before = std::make_shared<edi::Project>(*project.assistantProject());
+            project.openShownFit([] {});
+        }
+        if (refused) setForNextFit(project, {{'w', 0.3}});
+        if (QTest::currentTestFailed()) return;
+        QSignalSpy edited(&project, &ProjectViewModel::projectEdited);
+        project.setAdjusting(true);
+        if (own) setForNextFit(project, {{'w', 0.3}});
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(edited.size(), own ? 1 : 0);
+        const bool moved = held.contains("moved") && !held.contains("not");
+        if (moved || refused) cell->setValue(3.9);
+        if (held.endsWith("twice")) cell->setValue(3.91);
+        if (held.endsWith("back")) cell->setValue(side);
+        if (refused) QCOMPARE(cell->value(), side);
+        project.preview_->recalculate();
+        workerDone(project);
+        QVERIFY(project.adjusted_);
+        QCOMPARE(edited.size(), own ? 1 : 0);
+        project.setAdjusting(false);
+        workerDone(project);
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 30000);
+        QCOMPARE(edited.size(), moved || own ? 1 : 0);
+        QVERIFY(project.assistantProject()->experiments[0]->computed_current());
+    }
+    // A shown Auto fit sets the values its next fit starts from, here width terms with which no pattern can be calculated.
+    // They come together, and that fit decides about them: none goes back before it, however soon the calculation ends. A
+    // change of the user's is refused until then; before and after, it is an ordinary one.
+    void valuesOfAShownFitWaitForItsNextStep_data() {
+        QTest::addColumn<QString>("then");
+        for (const char* then : {"the next step", "the end", "the user's change", "the user's change at once",
+                                 "the user's wrong change", "the user's wrong change at once", "the user's change after the fit",
+                                 "the user's slider, held before"})
+            QTest::newRow(then) << then;
+    }
+    void valuesOfAShownFitWaitForItsNextStep() {
+        QFETCH(QString, then);
+        ProjectViewModel project(lbcoProject(std::nullopt), nullptr);
+        const auto decided = [&] { return !project.calculating() && !project.editUndecided() && project.readyForEdit(); };
+        QTRY_VERIFY_WITH_TIMEOUT(decided(), 60000);
+        const auto before = widths(project);
+        setWidth(project, 'w', 0.3, false);
+        QTRY_VERIFY_WITH_TIMEOUT(decided(), 30000);
+        project.undo();
+        QTRY_VERIFY_WITH_TIMEOUT(decided(), 30000);
+        QCOMPARE(widths(project), before);
+        QVERIFY(project.canRedo() && !project.canUndo());
+        const auto cell = [&] { return project.assistantProject()->structures[0]->cell.length_a.value.get(); };
+        const double side = cell();
+        QStringList told;
+        connect(&project, &ProjectViewModel::assistantChangeTakenBack, this, [&](const QString&, const QString& reason) { told << reason; });
+        const bool wrong = then.contains("wrong");
+        QStringList reasons;  // as the user is told them; the takeover's own edits then clear lastError()
+        connect(&project, &ProjectViewModel::refused, this, [&](const QString& message) { reasons << message; });
+        const auto restore = [&] { setForNextFit(project, {{'u', before[0]}, {'v', before[1]}, {'w', before[2]}}); };
+        bool ended = false;
+        project.fit()->starting_.before = std::make_shared<edi::Project>(*project.assistantProject());
+        project.openShownFit([&] {
+            // The user takes over: the fit ends once that edit is through, here after all the worker had to do.
+            QMetaObject::invokeMethod(&project, [&] {
+                workerDone(project);
+                restore();
+                project.endShownFit(true);
+                ended = true;
+            }, Qt::QueuedConnection);
+        });
+        // Two terms for one fit and then the last by itself, as in a real Auto fit of five datasets.
+        setForNextFit(project, {{'v', 0}, {'w', 0}});
+        if (QTest::currentTestFailed()) return;
+        workerDone(project);
+        if (then.contains("slider")) project.setAdjusting(true);
+        setForNextFit(project, {{'u', 0}});
+        if (QTest::currentTestFailed()) return;
+        if (!then.contains("at once")) workerDone(project);
+        QCOMPARE(widths(project), (std::array<double, 3>{0, 0, 0}));
+        if (then == "the user's change after the fit") {
+            // That fit has put its values on the project: the user's change is taken in again and ends the shown fit.
+            setForNextFit(project, {{'w', 0.2}});
+            if (QTest::currentTestFailed()) return;
+            workerDone(project);
+            project.staged_writes_.push_back({project.newestStep(), edi::capture_relations(*project.assistantProject()),
+                                              edi::capture_relations(*project.assistantProject()), {}, true});
+            project.parameterNamed("lbco.cell.length_a")->setValue(3.9);
+            QCOMPARE(cell(), 3.9);
+            QTRY_VERIFY_WITH_TIMEOUT(ended && decided(), 30000);
+            QCOMPARE(reasons, QStringList());
+            QCOMPARE(widths(project), before);
+            QCOMPARE(cell(), 3.9);
+            return;
+        }
+        if (then.startsWith("the user's")) {
+            // Refused as while a stage calculates, right or wrong: nothing changes and the shown fit goes on.
+            if (wrong) setWidth(project, 'v', -5, false);
+            else project.parameterNamed("lbco.cell.length_a")->setValue(3.9);
+            QCOMPARE(reasons, QStringList{ProjectViewModel::shownStageRefusal()});
+            QCOMPARE(widths(project), (std::array<double, 3>{0, 0, 0}));
+            QCOMPARE(cell(), side);
+            project.setAdjusting(false);
+            workerDone(project);
+            QVERIFY(!ended && project.fitHoldsProject());
+        }
+        if (then == "the end") restore();
+        else setForNextFit(project, {{'w', 0.2}});
+        if (QTest::currentTestFailed()) return;
+        workerDone(project);
+        project.endShownFit(then == "the end");
+        QTRY_VERIFY_WITH_TIMEOUT(decided(), 30000);
+        QVERIFY(!project.fitHoldsProject());
+        QVERIFY2(told.isEmpty(), qPrintable(told.join('\n')));
+        QVERIFY(project.assistantProject()->experiments[0]->computed_current());
+        if (then == "the end") QVERIFY(project.canRedo());
+        else {
+            QCOMPARE(widths(project), (std::array<double, 3>{0, 0, 0.2}));
+            QVERIFY(project.canUndo() && !project.canRedo());
+            project.undo();
+            QTRY_VERIFY_WITH_TIMEOUT(decided(), 30000);
+        }
+        QCOMPARE(widths(project), before);
+        QVERIFY(!project.canUndo());
+        if (!then.startsWith("the user's")) return;
+        // Once it has ended, the same change is an ordinary one.
+        reasons.clear();
+        if (wrong) setWidth(project, 'v', -5, false);
+        else project.parameterNamed("lbco.cell.length_a")->setValue(3.9);
+        QTRY_VERIFY_WITH_TIMEOUT(decided(), 30000);
+        QCOMPARE(reasons.filter("Caglioti").size(), wrong ? 1 : 0);
+        QCOMPARE(widths(project), before);
+        QCOMPARE(cell(), wrong ? side : 3.9);
     }
 };
 }

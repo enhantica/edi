@@ -9,6 +9,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "edi/fit_notes.hpp"
 #include "edi/presentation.hpp"
 #include "edi/structure_scene.hpp"
 
@@ -283,6 +284,9 @@ struct ReportModel {
     std::vector<ReportParameter> parameters;
     /// How many of the parameters the fit's rank names must be fixed (FitResultRecord::rank_deficiency).
     std::optional<std::size_t> rank_deficiency;
+    /// What to do about them, in sentences that name them (edi::rank_notes; the JSON's `rank_notes`, written only when
+    /// there are some).
+    std::vector<std::string> rank_notes;
     bool fitted = false;
     std::optional<ReportCorrelations> correlations;
     std::optional<std::vector<ReportEvolution>> evolution;
@@ -313,7 +317,8 @@ struct SuMarks {
 };
 std::unordered_map<const Parameter*, SuMarks> su_marks(const Project& project);
 /// The parameters of the fit's list that have another value now (changed_since_fit), named for a reader as the marks
-/// name a partner: "length a (lbco)". The fit's result is from before those changes (edi ADR-0152).
+/// name a partner: "length a (lbco)", and a last entry where the model lost something the fit used (fit_lost_part). Not
+/// empty, the fit's result is from before a change (edi ADR-0152): Fit Results, the reports and the assistant ask here.
 std::vector<std::string> changed_since_fit_names(const Project& project);
 /// A parameter in a list of names: the short name a surface shows, and its row, label and datablock.
 struct ListedName {
@@ -323,13 +328,41 @@ struct ListedName {
 /// The names of a list, as many as it has entries: a short name that occurs once, and one that repeats as the marks
 /// name a partner, "2 coefficient (hrpt)".
 std::vector<std::string> told_apart(const std::vector<ListedName>& list);
+/// A size or strain coefficient by its basis label: "strain S400". Any other category gives `basis` as it is.
+std::string coefficient_name(const std::string& category, const std::string& basis);
 /// The undetermined parameters of the shown fit, told apart among all of them: those its rank names
-/// (su_rank_undetermined) and the others. `short_name` gives a parameter's short name; an atom's takes its atom.
+/// (su_rank_undetermined) and the others. Each is named with its row: "atom O B iso", "background point at 165°",
+/// "peak broadening U". `short_name` gives a parameter's short name.
 struct UndeterminedNames {
     std::vector<std::string> ranked, others;
+    /// Of those the rank names, the background points near which the fit used no data and which stand where they stood
+    /// then; not in `ranked`.
+    std::vector<std::string> without_data;
+    bool kept_value = true;  ///< and each of these has the value it had before the fit
+    /// The name of each parameter of the project, as in the lists above.
+    std::unordered_map<const Parameter*, std::string> name_of;
 };
 UndeterminedNames undetermined_names(const Project& project, const std::function<std::string(const Parameter&)>& short_name);
-/// "U, W, Size G: the data cannot separate them: 1 of them must be fixed": the names with rank_advice.
+/// One parameter of such a list, where it comes from a fit's result or a saved report.
+struct UndeterminedParameter {
+    FitTerm term;
+    const Parameter* parameter = nullptr;  ///< the project's, when there is one
+    std::string dataset{};                 ///< the dataset of a series whose own value it is
+    bool by_rank = false;                  ///< the fit's rank names it
+    bool without_data = false;             ///< its derivative was zero at every used data point
+    bool kept_value = false;
+};
+/// The same for these. A repeated name has its structure or experiment, and a value of one dataset its dataset.
+UndeterminedNames undetermined_names(const std::vector<UndeterminedParameter>& list);
+/// The parameters of `project` as terms, "B iso" by the type of its atom.
+std::unordered_map<const Parameter*, FitTerm> placed_terms(const Project& project, const ShortName& short_name = {});
+/// What a surface says of the parameters the rank names, a sentence or more for each kind: "background point at 165°. No
+/// data near it is used, so it kept its value. Untick Free or remove the point.", then rank_text of the others.
+std::vector<std::string> rank_notes(const UndeterminedNames& names, std::optional<std::size_t> directions);
+/// The same for one of them, at its own value: "peak broadening U. It is one of 3 parameters: …".
+std::string rank_note_of(const UndeterminedNames& names, const Parameter& parameter, std::optional<std::size_t> directions);
+/// "peak broadening U, phase lbco Size G. The data cannot separate them, so 1 of them must be fixed": the names, a long
+/// list cut, with rank_advice.
 std::string rank_text(const std::vector<std::string>& names, std::optional<std::size_t> directions);
 /// One plain line for each reason, as every form's tooltip or note says it.
 std::string su_poor_text();

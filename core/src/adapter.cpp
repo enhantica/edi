@@ -5814,6 +5814,13 @@ std::string effective_scan_template_file(const Project& scan, const ScanDatasets
     return datasets.files.front();
 }
 
+namespace {
+// Whether the saved table of correlations can name `file`.
+bool correlation_file_written(const std::string& file) {
+    return crysta::is_representable_id(file) && (crysta::bare_is_legal(file) || crysta::quoted_spelling(file, "\"'").has_value());
+}
+}  // namespace
+
 std::string effective_scan_template_file(const Project& scan) {
     if (!scan.sequential_fit.template_file.empty()) {
         return scan.sequential_fit.template_file;
@@ -6381,12 +6388,61 @@ struct SeriesFile {
     std::uint64_t serving = 0;  // the project's registration of a series read in blocks, else 0
 };
 
+// Whether the file at `path` has the SHA-256 `digest`. A file whose state has not moved since it was read is not read
+// again. On Windows that state has the file's number but no change time, so a file written over with its size and time
+// kept has it too: a listing reads the file `anew` there, and its points do not. Without that number each asks anew.
+bool file_has_digest(const std::string& path, const std::string& digest, bool anew) {
+    static std::mutex lock;
+    static std::map<std::string, std::pair<std::string, std::string>> known;  // by file: its state and its SHA-256
+    const std::string number = online::file_number(path), state = checked_file_state(path) + number;
+    if (state.empty() || digest.empty()) return false;
+#ifdef _WIN32
+    anew = anew || number.empty();
+#else
+    anew = false;
+#endif
+    if (!anew) {
+        const std::lock_guard held(lock);
+        const auto found = known.find(path);
+        if (found != known.end() && found->second.first == state) return found->second.second == ascii_lower(digest);
+    }
+    const std::string actual = online::file_sha256(path);
+    if (checked_file_state(path) + online::file_number(path) != state) return false;
+    const std::lock_guard held(lock);
+    known[path] = {state, actual};
+    return actual == ascii_lower(digest);
+}
+
+// The start of a DanMAX point's name, up to its number: `run_` of `run_12`. Empty for a name of another form.
+std::string point_name_start(const std::string& key) {
+    const std::size_t cut = key.find_last_of('_');
+    if (cut == std::string::npos || cut == 0 || cut + 1 == key.size() ||
+        key.find_first_not_of("0123456789", cut + 1) != std::string::npos)
+        return {};
+    return key.substr(0, cut + 1);
+}
+
+// The points of a DanMAX series are named after its file, and a project keeps the names it saved when that same file is
+// reached by another name: another spelling of its accented letters, or the name a copy was given. Only a file proven to
+// be the same one counts, by the file system or by the SHA-256 the project records (`digest`, empty for none).
+void keep_saved_point_names(nexus::Layout& layout, const std::string& path, const std::string& digest,
+                            const std::string& saved, bool anew = false) {
+    const std::string start = point_name_start(saved);
+    if (layout.key_prefix.empty() || start.empty() || start == layout.key_prefix) return;
+    const std::filesystem::path file(path);
+    std::error_code error;
+    const std::string name = start.substr(0, start.size() - 1) + file.extension().string();
+    const bool reached = std::filesystem::equivalent(file.parent_path() / name, file, error) && !error;
+    if (reached || file_has_digest(path, digest, anew)) layout.key_prefix = start;
+}
+
 // The HDF5 file an HDF5 series reads, found as a linked data file is, and its layout, which must hold the saved
 // member as a series of patterns on the experiment's axis.
 SeriesFile series_file(const Project& project) {
     const BraggPdExperiment* series = hdf5_series_experiment(project);
     if (series == nullptr) throw std::invalid_argument("the project reads no HDF5 series");
     SeriesFile found;
+    bool checked = false;
     if (series->data_path.empty()) {
         // Linked from the collection or a web address: the whole file, fetched and checked against the link's digest.
         if (project.linked_series_file.empty())
@@ -6397,7 +6453,8 @@ SeriesFile series_file(const Project& project) {
     } else {
         // An outside file an archive recorded is read only as the checked copy (ADR-0069).
         found.path = recorded_series_view(project);
-        if (found.path.empty()) found.path = linked_data_file(project, series->data_path);
+        checked = !found.path.empty();
+        if (!checked) found.path = linked_data_file(project, series->data_path);
     }
     if (!std::filesystem::is_regular_file(found.path))
         throw std::invalid_argument("experiment '" + series->name + "' reads its series from " + found.path +
@@ -6413,6 +6470,7 @@ SeriesFile series_file(const Project& project) {
         throw std::invalid_argument(series->data_member + " in " + found.path + " is one pattern, not a series");
     if (const std::string refusal = moving_axis_refusal(*series, found.path); !refusal.empty())
         throw std::invalid_argument(refusal);
+    keep_saved_point_names(found.layout, found.path, series->data_digest, project.sequential_fit.template_file, !checked);
     found.known = known_calibration(nexus::metadata(found.path, found.layout), experiment_calibration(*series));
     nexus::Rows none;
     to_experiment_axis(found.layout, found.known, series->effective_beam_mode(), none);
@@ -6605,6 +6663,20 @@ std::shared_ptr<const crysta::ScanPoints> hdf5_series_points(const Project& proj
     return points;
 }
 
+void start_series_at_new_file(Project& project) {
+    std::string& point = project.sequential_fit.template_file;
+    const BraggPdExperiment* series = hdf5_series_experiment(project);
+    if (point.empty() || series == nullptr || series->data_path.empty()) return;
+    const std::string path = linked_data_file(project, series->data_path);
+    const nexus::Layout layout = nexus::layout(path);
+    if (layout.key_prefix.empty()) return;
+    std::size_t index = layout.points();
+    if (const std::string start = point_name_start(point); !start.empty())
+        (void)std::from_chars(point.data() + start.size(), point.data() + point.size(), index);
+    point = nexus::point_key(layout, index < layout.points() ? index : 0);
+    if (project.experiments.size() == 1) set_scan_template_file(project, std::string(point));
+}
+
 void prepare_hdf5_series(Project& project) {
     check_linked_scan_declaration(project);
     BraggPdExperiment* series = nullptr;
@@ -6629,6 +6701,7 @@ ScanDatasets listed_datasets(const Project& project, const ScanDemand* demand, s
         ScanDatasets datasets{std::move(source.path), {}, {}, {}, {}, {}};
         datasets.files = series_keys(project, source.layout);
         datasets.series = true;
+        datasets.series_digest = hdf5_series_experiment(project)->data_digest;
         if (project.sequential_fit.reverse) std::reverse(datasets.files.begin(), datasets.files.end());
         return datasets;
     }
@@ -6919,7 +6992,7 @@ std::vector<std::string> scan_source_files(const ScanDatasets& datasets) {
 }
 
 PdDataBase read_scan_dataset(const std::string& directory, const std::string& file, BeamModeEnum mode,
-                             const InstrumentPreset& known) {
+                             const InstrumentPreset& known, const std::string& series_digest) {
     // A downloaded member is read only as its folder's checked list records it, whichever view asks; a copy changed
     // since, or while it is read, is refused rather than shown or fitted.
     using Stamp = std::pair<std::uintmax_t, std::filesystem::file_time_type>;
@@ -6944,7 +7017,8 @@ PdDataBase read_scan_dataset(const std::string& directory, const std::string& fi
             return crysta::read_sequential_scan_data(member, &axis_text);
         }
         // A point of an HDF5 series: `directory` is its file and `file` the point's key, read as the fit reads it.
-        const nexus::Layout layout = nexus::layout(directory);
+        nexus::Layout layout = nexus::layout(directory);
+        keep_saved_point_names(layout, directory, series_digest, file);
         nexus::Rows rows = nexus::read_rows(directory, layout, nexus::point_index(layout, file));
         to_experiment_axis(layout, known_calibration(nexus::metadata(directory, layout), known), mode, rows);
         return crysta::read_scan_point_data({std::move(rows.x), std::move(rows.y), std::move(rows.sigma)}, file);
@@ -10089,15 +10163,21 @@ void set_scan_template_file(Project& project, const std::string& file) {
     }
     // The data are read where the driver reads them (the scan data root of a project whose outputs go
     // elsewhere), and the template then holds measured data: no longer a range or a grid.
-    const std::string directory =
-        hdf5_series_experiment(project) != nullptr
-            ? series_file(project).path
-            : crysta::resolve_sequential_scan_dir(
-                  project.scan_data_root.empty() ? project.path : project.scan_data_root,
-                  scan_runtime_config(project).data_dir);
+    const BraggPdExperiment* series = hdf5_series_experiment(project);
+    std::string directory;
+    if (series != nullptr) {
+        const SeriesFile source = series_file(project);
+        (void)nexus::point_index(source.layout, file);  // refuses a name that is not a point of the project's series
+        directory = source.path;
+    } else {
+        directory = crysta::resolve_sequential_scan_dir(
+            project.scan_data_root.empty() ? project.path : project.scan_data_root,
+            scan_runtime_config(project).data_dir);
+    }
     const nexus::ServingScope pin(project.linked_series_file, project.linked_series_serving);  // its own series registration
     PdDataBase data = read_scan_dataset(directory, file, project.experiment().effective_beam_mode(),
-                                        experiment_calibration(project.experiment()));
+                                        experiment_calibration(project.experiment()),
+                                        series != nullptr ? series->data_digest : std::string());
     refuse_ikeda_carpenter_grid(project.experiment(), data, file);
     leave_template_data(project, file);
     project.experiment().data = std::move(data);
@@ -10423,9 +10503,31 @@ std::optional<std::vector<std::string>> calculation_warned(const Project& model)
     return out;
 }
 
+// What a save says when `left_out` holds the start dataset, the only one whose correlations are saved: the declared one,
+// else the first file crysta lists.
+std::string unsaved_note(const Project& model, const crysta::Project& written, const std::set<std::string>& left_out) {
+    if (left_out.empty()) return {};
+    std::string start = written.sequential_fit.template_file;
+    if (start.empty() && written.sequential_fit.declared()) {
+        try {
+            const auto listed =
+                crysta::sequential_scan_files(written.sequential_fit, written.path, written.scan_data_root);
+            if (!listed.names.empty()) start = listed.names.front();
+        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) no listing, so no start dataset to save
+        }
+    }
+    if (!left_out.contains(start)) return {};
+    const bool series = hdf5_series_experiment(model) != nullptr, joint = model.experiments.size() > 1;
+    return "The fit was saved without the correlations of \"" + start + "\": " +
+           (joint ? "the names of its files have" : series ? "the name of its file has" : "its file name has") +
+           " characters the project cannot store in that table. To keep them, " +
+           (joint ? "rename the matching files" : series ? "rename the file, load it again" : "rename the file") +
+           " and fit again.";
+}
+
 void with_saved_project(const Project& model, const std::function<void(crysta::Project&)>& use,
                         const std::string* source = nullptr,
-                        const std::function<void(crysta::Project&)>& settle = {}) {
+                        const std::function<void(crysta::Project&)>& settle = {}, std::string* unsaved = nullptr) {
     BuiltExperiments built_experiments;
     built_experiments.reserve(model.experiments.size());
     for (const auto& e_item : model.experiments) {
@@ -10483,6 +10585,7 @@ void with_saved_project(const Project& model, const std::function<void(crysta::P
     cproject.minimizer_moments_near_zero = model.minimizer_moments_near_zero;
     cproject.minimizer_type = model.minimizer_type;
     // The last fit's result rides the save (crysta writes `_fit_result` iff one is held).
+    std::set<std::string> left_out;  // the files whose correlations the table cannot name
     {
         const FitResultRecord& from = model.fit_result;
         crysta::FitResultRecord& to = cproject.fit_result;
@@ -10516,6 +10619,12 @@ void with_saved_project(const Project& model, const std::function<void(crysta::P
         std::vector<crysta::FitParameterCorrelation> rows;
         rows.reserve(from.correlations.size());
         for (const auto& row : from.correlations) {
+            // crysta refuses a file name its table cannot hold, and a pair without its file would count as the project's
+            // own: such pairs are left out, and the save says so (UnsavedCorrelations).
+            if (!row->file_path.value().empty() && !correlation_file_written(row->file_path.value())) {
+                left_out.insert(row->file_path.value());
+                continue;
+            }
             crysta::FitParameterCorrelation& copy = rows.emplace_back();
             copy.id = row->id.value();
             copy.source_kind = row->source_kind.value();
@@ -10549,6 +10658,7 @@ void with_saved_project(const Project& model, const std::function<void(crysta::P
         cproject.path = *source;
         cproject.scan_data_root = std::string();
     }
+    if (unsaved != nullptr) *unsaved = unsaved_note(model, cproject, left_out);
     // The project identity rides the delegated save. Copy the persisted metadata fields
     // across (the two ProjectMetadata mirrors are distinct C++ types; `path` is engine
     // bookkeeping the record never carries) and ENGAGE persistence — crysta's writer then merges
@@ -10910,6 +11020,7 @@ std::string scan_file_text(const Project& model, const std::string& text, SavedS
 
 void save_project_via_crysta(const Project& model, const std::string& directory, const std::string* source,
                              std::vector<std::string>* migrated_results, SaveFor purpose) {
+    std::string unsaved;
     // crysta::save_project does the write: staging, atomic publish and fail-closed validation are its own.
     with_saved_project(
         model,
@@ -10941,7 +11052,10 @@ void save_project_via_crysta(const Project& model, const std::string& directory,
                     structure.space_group.modify([](crysta::SpaceGroup& group) { group.declared = false; });
                 }
             }
-        });
+        },
+        &unsaved);
+    // A text only shown, or written from another folder first, is no save to tell of.
+    if (purpose == SaveFor::Project && source == nullptr) UnsavedCorrelations::say(std::move(unsaved));
 }
 
 namespace online {
@@ -11104,6 +11218,13 @@ std::vector<std::string> constraint_names(const std::string& expression) {
     std::vector<std::string> out{statement.lhs};
     out.insert(out.end(), statement.rhs.references().begin(), statement.rhs.references().end());
     return out;
+}
+
+double constraint_value(const std::string& text, const std::map<std::string, double>& values) {
+    const crysta::Expression parsed = crysta::parse_expression(text);
+    std::vector<double> at;
+    for (const std::string& name : parsed.references()) at.push_back(values.at(name));
+    return parsed.evaluate(at);
 }
 
 // The engine's own physical domains (crysta/cell_metric.hpp), for the loader.
@@ -13586,6 +13707,43 @@ std::vector<std::string> relation_problems(const Project& project) {
 namespace {
 // The project converted, its relations checked and its dependents marked; none when it cannot be converted, which a
 // calculation refuses.
+// The aliases that name no parameter of the project, each with its constraints and with what to do about it; empty when
+// every one names one.
+std::string aliases_of_nothing(Project& project) {
+    if (project.aliases.empty()) return {};
+    std::set<std::string> present;
+    for (const NamedSlot& slot : named_slots(project)) {
+        present.insert(slot.unique_name);
+        present.insert(slot.id);
+    }
+    std::vector<std::string> gone;
+    std::string text;
+    for (const auto& alias : project.aliases) {
+        const std::string& target = alias->parameter_unique_name.value();
+        if (present.contains(target)) continue;
+        text += (gone.empty() ? "'" : ", '") + alias->id.value() + "' (" + target + ")";
+        gone.push_back(alias->id.value());
+    }
+    if (gone.empty()) return {};
+    text = gone.size() == 1 ? "the alias " + text + " names a parameter this project does not have"
+                            : "the aliases " + text + " name parameters this project does not have";
+    std::string readers;
+    std::size_t count = 0;
+    for (const auto& constraint : project.constraints) {
+        const auto is_gone = [&gone](const std::string& name) { return std::ranges::find(gone, name) != gone.end(); };
+        try {
+            if (std::ranges::none_of(detail::constraint_names(constraint->expression.value()), is_gone)) continue;
+        } catch (const std::invalid_argument&) {
+            continue;  // refused for itself once the aliases hold
+        }
+        readers += (count++ == 0 ? "'" : ", '") + constraint->id.value() + "'";
+    }
+    text += ". On the Analysis page, ";
+    if (count != 0) text += (count == 1 ? "delete the constraint " : "delete the constraints ") + readers + " and then ";
+    return text + (gone.size() == 1 ? "delete this alias, or choose another parameter for it"
+                                    : "delete these aliases, or choose other parameters for them");
+}
+
 std::optional<RelationProject> checked_relations(Project& project, const WarningSink& warn, bool from_file,
                                                  const SetAside& aside = {}) {
     if (project.structures.empty()) {
@@ -13599,6 +13757,12 @@ std::optional<RelationProject> checked_relations(Project& project, const Warning
     }
     const std::vector<crysta::RelationProblem> problems = crysta::relation_problems(*converted->project);
     if (!problems.empty()) {
+        // The same code, in words that say what to do. Any other refusal keeps its own code: one of a magnetic column
+        // refuses the project at every entrance.
+        const bool only_names = std::ranges::all_of(
+            problems, [](const auto& problem) { return problem.code == "crysta.domain.constraint_reference"; });
+        if (const std::string text = from_file && only_names ? aliases_of_nothing(project) : std::string(); !text.empty())
+            throw DomainValidationError({Diagnostic{"crysta.domain.constraint_reference", Severity::Error, "analysis", text, {}, "crysta"}});
         throw coded_refusal(problems);
     }
     mark_dependents(project, crysta::compile_relations(*converted->project, false), warn, from_file,
@@ -13854,6 +14018,14 @@ std::vector<std::string> changed_since_fit(const Project& project) {
             names.push_back(slot.unique_name);
     }
     return names;
+}
+
+bool fit_lost_part(const Project& project) {
+    const FitResultRecord& result = project.fit_result;
+    if (result.lost_part || result.members.empty()) return result.lost_part;
+    std::set<std::string> present;
+    for (const NamedSlot& slot : named_slots(const_cast<Project&>(project))) present.insert(slot.unique_name);  // only read
+    return std::ranges::any_of(result.members, [&](const auto& row) { return !present.contains(row->unique_name.value()); });
 }
 
 void settle_read_uncertainties(Project& project) {
@@ -14345,7 +14517,7 @@ std::vector<AdpDefinitenessWarning> adp_definiteness_warnings(const Project& pro
 namespace {
 std::mutex engine_warnings_mutex;
 struct EngineWarning {
-    std::uint64_t scope;  // of the project it is about
+    std::uint64_t scope = 0;  // of the project it is about
     std::string text;
     bool operator==(const EngineWarning&) const = default;
 };
@@ -14468,6 +14640,18 @@ void start_engine_warnings(std::uint64_t scope) {
     const std::lock_guard<std::mutex> lock(engine_warnings_mutex);
     engine_warnings_from = scope;
     std::erase_if(engine_warnings, [scope](const EngineWarning& warning) { return warning.scope < scope; });
+}
+
+namespace {
+thread_local UnsavedCorrelations* unsaved_correlations = nullptr;
+}
+
+UnsavedCorrelations::UnsavedCorrelations() : outer_(std::exchange(unsaved_correlations, this)) {}
+
+UnsavedCorrelations::~UnsavedCorrelations() { unsaved_correlations = outer_; }
+
+void UnsavedCorrelations::say(std::string note) {
+    if (unsaved_correlations != nullptr) unsaved_correlations->note_ = std::move(note);
 }
 
 EngineWarningReading::EngineWarningReading() : outer_(std::exchange(engine_warnings_read, &held_)) {}
@@ -17000,8 +17184,16 @@ void carry_rank(FitResultBase& outcome, const crysta::FitResultBase& result) {
     }
 }
 
+// Where a fitted background point stands, for a reader of the outcome after the point is moved.
+void keep_position(FitResultBase& outcome, const Project& project, const detail::ResolvedParameter& fitted) {
+    for (const auto& experiment : project.experiments)
+        for (const auto& point : experiment->background)
+            if (&point->intensity == fitted.target) outcome.background_positions[fitted.path] = point->position.get();
+}
+
 // What the fit varied, as crysta listed it when the solver ended, and those its rank could not tell apart.
-void take_members(FitResultRecord& record, crysta::Project& fitted, const FitResultBase& outcome) {
+void take_members(Project& project, crysta::Project& fitted, const FitResultBase& outcome) {
+    FitResultRecord& record = project.fit_result;
     const std::vector<std::string>& undetermined = outcome.engine_undetermined_columns;
     std::vector<FittedParameter> members;
     for (const crysta::FittedParameter& row : fitted.fit_result.members) {
@@ -17011,11 +17203,22 @@ void take_members(FitResultRecord& record, crysta::Project& fitted, const FitRes
     record.members_recorded = true;
     record.shown_fitted_names.clear();  // the fit's own result is shown now
     record.rank_undetermined.clear();
+    record.rank_without_data.clear();
     record.rank_deficiency = outcome.rank_deficiency;
     if (undetermined.empty()) return;
     if (const auto names = crysta::covariance_unique_names(fitted, undetermined)) {
         for (const std::string& name : *names)
             if (!name.empty()) record.rank_undetermined.push_back(name);
+    }
+    if (outcome.engine_zero_jacobian_columns.empty()) return;
+    if (const auto names = crysta::covariance_unique_names(fitted, outcome.engine_zero_jacobian_columns)) {
+        for (const std::string& name : *names) {
+            if (name.empty()) continue;
+            std::optional<double>& position = record.rank_without_data.emplace_back(name, std::nullopt).second;
+            for (const auto& experiment : project.experiments)
+                for (const auto& point : experiment->background)
+                    if (detail::background_parameter_name(*experiment, point->id.value()) == name) position = point->position.get();
+        }
     }
 }
 
@@ -17682,6 +17885,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
                 outcome.values[item.resolved.path] = item.value;
                 outcome.uncertainty[item.resolved.path] = item.uncertainty;
                 outcome.engine_labels[item.resolved.path] = item.label;
+                keep_position(outcome, *this, item.resolved);
             }
             carry_rank(outcome, result);
             // The pre-fit values, translated through the SAME resolver so `start` is keyed identically
@@ -17736,7 +17940,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
             const auto [correlations, quality] = publish_fit_transaction(*this, refined, publish, restage, measure);
             record_fit_result(*this, outcome, considered, correlations, quality);
             keep_admission(*this, *calculated, admitted);
-            take_members(fit_result, project, outcome);
+            take_members(*this, project, outcome);
             write_engine_fit_record(*this, calculated.value(), result);
             return outcome;
         };
@@ -18630,6 +18834,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                 if (!resolved || !recorded_in_fit(resolved->target)) continue;
                 judged.values[resolved->path] = value;
                 judged.engine_labels[resolved->path] = label;
+                keep_position(judged, *this, *resolved);
                 const auto su = result.scan_outcome->uncertainty.find(label);
                 judged.uncertainty[resolved->path] = su != result.scan_outcome->uncertainty.end() ? su->second : 0.0;
                 if (const auto start = result.scan_outcome->start.find(label); start != result.scan_outcome->start.end()) {
@@ -18658,6 +18863,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
             outcome.values[item.resolved.path] = item.value;
             outcome.uncertainty[item.resolved.path] = item.uncertainty;
             outcome.engine_labels[item.resolved.path] = item.label;
+            keep_position(outcome, *this, item.resolved);
             // The last point's seed, as its results row saves it; none from a parametric replay.
             if (const auto start = result.start.find(item.label); start != result.start.end()) {
                 outcome.start[item.resolved.path] = start->second;
@@ -18996,6 +19202,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                 outcome.values[item.resolved.path] = item.value;
                 outcome.uncertainty[item.resolved.path] = item.uncertainty;
                 outcome.engine_labels[item.resolved.path] = item.label;
+                keep_position(outcome, *this, item.resolved);
             }
             carry_rank(outcome, result);
             for (const auto& [label, value] : start_by_label) {
@@ -19044,7 +19251,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
             auto [correlations, quality] = publish_fit_transaction(*this, refined, publish, restage, measure);
             record_fit_result(*this, outcome, considered, correlations, quality);
             keep_admission(*this, *calculated, admitted);
-            take_members(fit_result, project, outcome);
+            take_members(*this, project, outcome);
             write_engine_fit_record(*this, calculated.value(), result);
             // Before shared items this copied bank 0 into the single-bank mirror (the loader set it
             // up that way), so `experiment` never reports stale values after a joint refinement.

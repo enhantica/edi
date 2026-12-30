@@ -62,8 +62,8 @@ and two nightlies a day waited for each other.
   its startup syntax check.
 - `tests/test-groups.json` names the `macos-platform` files: what can differ on a Mac, such as opening and saving,
   native dialogs, fonts and drawing. A run that asks for the group refuses when it names no file.
-- Linux's night cadence has 54 test parts. The 52 base parts in `ci-shards.json` include dedicated parts for the
-  walkthroughs, lesson results, ordinary assistant UI cases and slow shown Auto fit cases. The planner adds one
+- Linux's night cadence has 55 test parts. The 53 base parts in `ci-shards.json` include dedicated parts for the
+  walkthroughs, the lesson results and three groups of assistant UI cases, each of which the report requires. The planner adds one
   part for each of the two cases in the
   `app-long` group in `tests/test-groups.json`. The ThreadSanitizer check runs once in its own job,
   `two threads · Linux`. The pull request plan has six parts.
@@ -118,10 +118,28 @@ run them. `Report` compares that list with what the parts recorded.
 - Tests stop 5 minutes before the job's limit, so the record is uploaded and the failures are in the log. A test
   that runs past 10 minutes (`EDI_TEST_MINUTES`) fails with the line it was on, and its part goes on with the next
   test. The rule is 30 minutes for a job. The Linux test parts keep to it; the macOS test parts have
-  90, because at 30 every part was cut inside the shared set-up of the project tests (2026-12-26).
-- The Linux system parts have 90 minutes for a time. At 30, twelve of the 24 were cut (2026-12-26), so there were no
-  times to split them by. The first full run whose parts all end gives those times; then the parts are split by them
-  and the limit goes back to 30. More parts now was rejected: without times they would be split by count again.
+  240 until a run passes. At 30 every part was cut inside the shared set-up of the project tests (2026-12-26), and at 90
+  before the Qt Quick files ended (2026-12-28). In a macOS full run the assistant's interface tests, about 160 minutes,
+  have a fifth part of their own, about 175 with its set-up; by the times of the steps that ended, each of the other
+  four needs about 150.
+  More parts were rejected: each repeats about 20 minutes of set-up and builds the shared set-up of the project tests again.
+- The macOS report requires every planned test part, and a green step of the assistant's interface tests on the part
+  planned for them.
+- On macOS the assistant's interface tests stop after 205 minutes. Their results stay in the step's log, which is filtered
+  and is there after a cut too. The other macOS steps that take minutes and had no limit (the C++ tests, the CLI projects,
+  the assistant's edits, the screenshot capture; at most 8 measured) have 30.
+- The macOS system parts have 120 minutes; the one with most of the tutorial walks needs about 77. The macOS CIF parts have
+  120 too: their test step may take 85, and the set-up and the uploads need the rest.
+- The Linux system parts have 115 minutes for a time: 8 for the set-up, 85 for the tests, 15 for the seeded series of
+  the first part and 5 at the end. At 90 that series was not run (2026-12-29). At 30, twelve of the 24 were cut
+  (2026-12-26), so there were no times to split them by. The first full run whose parts all end gives those times;
+  then the parts are split by them and the limit goes back to 30. More parts now was rejected: without times they
+  would be split by count again.
+- A step that prepares an input for some tests does not hold back the others when it fails. It stays red, the tests run,
+  and one that fails or would skip for want of that input fails as "not prepared" (`tools/ci/not_prepared.py`). On
+  28 December 2026 one crashed screenshot capture had left out a part's whole app group.
+- The slow seeded series of the first system part runs after the part's results are uploaded, and only when the job has
+  15 minutes left for it. Otherwise its step is red as "not run".
 - The browser checks run in three parts on a full route, side by side: the app's own checks, the fits on both routes,
   and the one-worker fits with the timing. In one part they were cut at 40 minutes (2026-12-27). A part has 60 minutes:
   up to 7 of set-up and at most 50 for its steps, which is 50 for the fits, and 30 and 20 in the last part. Measured
@@ -170,6 +188,10 @@ saved its own 0.5 GB Linux cache, which pushed out the macOS and Windows caches 
   pull request holds one copy of each, and two while a run is saving.
 - crysta's caches leave out what a complete build did not use. Each `dev` merge had added 0.2 GB of objects that no
   later build read: the Windows SDK's cache went from 0.4 to 0.6 and 0.9 GB in two merges on 24 December 2026.
+  Used means read or written since the job listed crysta's source, before it restored the cache. A cache left with
+  less than a tenth of its results is named in the log and not saved: until 28 December 2026 the time came from the
+  runner's event file, which it writes again before every step, so `dev` saved caches without a single result.
+  The keys changed then (`ccache3-`), so that no run restores one of those. Only compiled results count, not manifests.
 - The budget, at each cache's size limit: `dev` holds the Linux and macOS app caches (1 GB each), the Windows app cache
   (0.4 GB), the three native caches (0.4 GB each), the browser compiler cache (2 GB), the browser toolchain and
   crysta's own caches (about 0.4 GB on 2026-12-18): 6.0 GB, and the browser toolchain, not measured yet. `main`'s Pixi

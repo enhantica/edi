@@ -18,7 +18,13 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.fixtures.e09_t75_workflow import active, download_attempts, expression_value
+from tests.fixtures.e09_t75_workflow import (
+    CRYSTA_SDK_CACHE_PREFIX,
+    RETIRED_CRYSTA_CACHE_PREFIX,
+    active,
+    download_attempts,
+    expression_value,
+)
 from tests.fixtures.fast_ci.workflow import run_shell, workflow_shell
 from tests.fixtures.native_process import environment_bash
 from tests.fixtures.public_artifact_contract import CRYSTA_SDK_ARTIFACT
@@ -824,9 +830,10 @@ def compiler_restore_scope(object_cache, artifact_download):
     prefixes = [
         line.strip() for line in object_cache['with']['restore-keys'].splitlines() if line.strip()
     ]
+    platform = CRYSTA_SDK_CACHE_PREFIX + '${{ matrix.platform }}-'
     assert prefixes == [
-        'ccache2-crysta-sdk-${{ matrix.platform }}-${{ steps.compiler-inputs.outputs.lock }}-',
-        'ccache2-crysta-sdk-${{ matrix.platform }}-',
+        platform + '${{ steps.compiler-inputs.outputs.lock }}-',
+        platform,
     ], 'Compiler objects restore exact lock first, then the same platform with content validation'
     assert (
         artifact_download['with'].get('run-id') == '${{ steps.earlier.outputs.run }}'
@@ -839,15 +846,17 @@ def test_compiler_objects_cross_lock_fallback_never_escapes_platform_or_qualifie
     objects = next(step for step in steps if step.get('id') == 'compiler-cache')
     archive = next(step for step in steps if step.get('id') == 'reuse')
     compiler_restore_scope(objects, archive)
-    for escape in ('cross-platform', 'broad', 'reordered', 'qualified-archive'):
+    for escape in ('cross-platform', 'broad', 'reordered', 'retired-prefix', 'qualified-archive'):
         bad_objects, bad_archive = copy.deepcopy(objects), copy.deepcopy(archive)
         prefixes = bad_objects['with']['restore-keys'].splitlines()
         if escape == 'cross-platform':
-            prefixes[-1] = 'ccache2-crysta-sdk-linux-64-'
+            prefixes[-1] = CRYSTA_SDK_CACHE_PREFIX + 'linux-64-'
         elif escape == 'broad':
-            prefixes.append('ccache2-crysta-sdk-')
+            prefixes.append(CRYSTA_SDK_CACHE_PREFIX)
         elif escape == 'reordered':
             prefixes.reverse()
+        elif escape == 'retired-prefix':
+            prefixes[-1] = RETIRED_CRYSTA_CACHE_PREFIX + 'sdk-${{ matrix.platform }}-'
         else:
             bad_archive['with']['restore-keys'] = 'crysta-sdk-v4-${{ matrix.platform }}-'
         bad_objects['with']['restore-keys'] = '\n'.join(prefixes)

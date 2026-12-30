@@ -491,6 +491,11 @@ Item {
                     tryCompare(table, "activeFocus", true, 1500, "The clicked dialog table receives the next arrow key");
                     keyClick(Qt.Key_Up);
                     markedBar(0);
+                    if (data.type === "FitResultsDialog") {
+                        keyClick(Qt.Key_Down);
+                        markedBar(1);
+                        compare(table.selectedIndexes.length, 0, "Arrow keys only mark read-only fit results");
+                    }
                     return;
                 }
                 for (const index of [0, 1]) {

@@ -21,6 +21,12 @@ TestCase {
     FontMetrics {
         id: metrics
     }
+    Text {
+        id: displacementMeasure
+        visible: false
+        textFormat: Text.RichText
+        text: "B<sub>iso</sub>"
+    }
     Component {
         id: application
         Main {
@@ -141,11 +147,14 @@ TestCase {
         const pieces = Array.from(name.parent.children).filter(item => typeof item.isIcon === "boolean");
         const icons = pieces.filter(piece => piece.isIcon);
         const text = pieces.filter(piece => !piece.isIcon);
-        compare(text.map(piece => piece.text), [site, "B iso", "·", full], "The LBCO aliases show the authored site, B iso label and full name");
+        compare(text.map(piece => piece.text), [site, displacementMeasure.text, "·", full], "The LBCO aliases show the authored site, B with subscript iso and full name");
+        const displacement = text[1];
+        compare(displacement.textFormat, Text.RichText, "The displacement index renders as a subscript");
+        displacementMeasure.font = displacement.font;
         compare(icons.length, 3, "The alias name carries its structure, atom site and displacement icons");
         verify(icons.every(icon => icon.text !== ""), "Each expected icon supplies a glyph for independent font measurement");
         const adornment = icons.reduce((width, icon) => width + advance(icon.text, icon.font), 0) +
-            advance(site, text[0].font) + advance("B iso", text[1].font) + advance("·", text[2].font) +
+            advance(site, text[0].font) + displacementMeasure.implicitWidth + advance("·", text[2].font) +
             (pieces.length - 1) * name.parent.spacing;
         const arrowWidth = advance(arrow.text, arrow.font);
         const margin = AppSizes.tableCellMargin;
@@ -157,10 +166,10 @@ TestCase {
         while (minimumAdvance < fullAdvance && !middleKeepsTen(metrics.elidedText(full, Text.ElideMiddle, minimumAdvance), full))
             ++minimumAdvance;
         verify(minimumAdvance < fullAdvance, "The fixture has a strictly narrower legal middle ellipsis");
-        return {full, name, arrow, pieces, fullAdvance, minimumAdvance, fullWidth: chrome + fullAdvance, minimumWidth: chrome + minimumAdvance};
+        return {full, name, arrow, pieces, displacement, fullAdvance, minimumAdvance, fullWidth: chrome + fullAdvance, minimumWidth: chrome + minimumAdvance};
     }
     function checkAliasSelector(cell, selector, constrained) {
-        const {full, name, arrow, pieces, fullAdvance, minimumAdvance, fullWidth, minimumWidth} = selector;
+        const {full, name, arrow, pieces, displacement, fullAdvance, minimumAdvance, fullWidth, minimumWidth} = selector;
         const room = textRoom(name);
         const arrowLeft = arrow.mapToItem(cell, 0, 0).x;
         verify(arrowLeft >= 0 && arrow.mapToItem(cell, arrow.width, 0).x <= cell.width + 1,
@@ -168,8 +177,10 @@ TestCase {
         verify(name.mapToItem(cell, name.width, 0).x <= arrowLeft + 1,
             "The name's actual paint area ends before the arrow: " + full);
         verify(pieces.every(piece => painted(piece)), "The sized selector still paints its name and adornments: " + full);
+        displacementMeasure.font = displacement.font;
         for (const piece of pieces.filter(piece => piece !== name)) {
-            verify(!piece.truncated && textRoom(piece) + 1 >= advance(piece.text, piece.font) &&
+            const needed = piece === displacement ? displacementMeasure.implicitWidth : advance(piece.text, piece.font);
+            verify(!piece.truncated && textRoom(piece) + 1 >= needed &&
                 piece.mapToItem(cell, piece.width, 0).x <= arrowLeft + 1,
                 "Every closed-selector adornment fits before the arrow: " + full);
         }
@@ -298,7 +309,20 @@ TestCase {
                 verify(remove.visible && remove.mapToItem(table, remove.width, 0).x <= table.width + 1,
                     "The remove control stays within the constrained table");
                 const cell = cells[aliasParameterColumn];
-                checkAliasSelector(cell, aliasSelector(cell, row), true);
+                const selector = aliasSelector(cell, row);
+                checkAliasSelector(cell, selector, true);
+                const picker = findChild(cell, "alias.parameter." + row);
+                picker.popup.open();
+                tryVerify(() => picker.popup.opened && picker.searchField !== null, 2000,
+                          "The narrowed alias can open its searchable list");
+                picker.searchField.text = aliasSites[row];
+                tryCompare(picker, "searchText", aliasSites[row], 2000,
+                           "The open list searches for the independently named site");
+                picker.popup.close();
+                tryVerify(() => !picker.popup.visible && picker.searchText === "", 2000,
+                          "Closing an alias list clears its search before it can affect later options");
+                compare(picker.displayText, `lbco.atom_site.${aliasSites[row]}.adp_iso`,
+                        "Opening, searching and closing keep the chosen alias parameter");
             }
         });
         verify(found.includes("aliases.list"), "The constrained viewport is applied to the real Analysis alias table");

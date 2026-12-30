@@ -114,6 +114,13 @@ a value outside its documented range.
    table, and the report has a line in its fit result. The mark is worked out from the list and the present values, in
    the digits a file has, and never stored, so it is there after opening too; Undo ends it, and so does the fit's
    number typed back.
+6. **A record of what is gone stops nothing** (the owner, 2026-12-28). A saved row of a finished fit that names a
+   parameter, phase or dataset the project no longer has is checked and left out, and the edit or the opening goes on; a
+   start value of no parameter of the fit is a typing error and is refused by name, as is an alias or a constraint that
+   names nothing. The result then carries one mark, that the model lost something the fit used (`fit_lost_part`), which
+   an applied text keeps, Undo and Redo move with the result and only a new fit or Reset fits ends, and with it Fit
+   Results, the reports and the assistant call the result outdated. A saved file holds the mark only through the fit's
+   correlations, which keep their names, so a project opened again shows no mark where none of them names what is gone.
 
 ## Consequences
 

@@ -69,7 +69,11 @@ std::string fixed(double value, int precision, int width = 0) {
 // included, so the reading never counts brackets: the category is the word after the last dot before the name, and a
 // row's collection a word between a dot and an opening bracket, its plural `s` left out, taken only when the
 // dictionary has the name in it. Empty when the dictionary has none.
-std::string item_of(const std::string& path) {
+struct PathItem {
+    std::string uid, row, block;  // and the row's id and its structure's or experiment's name, where the path has them
+    std::string basis{};          // and the basis label of a size or strain coefficient, which ends its path
+};
+PathItem read_path(const std::string& path) {
     const std::size_t last = path.rfind('.');
     if (last == std::string::npos) {
         return {};
@@ -88,15 +92,23 @@ std::string item_of(const std::string& path) {
         }
         return std::string();
     };
+    // The block of a root `structures[<name>]` or `experiments[<name>]`, before the dot at `end`.
+    const auto block = [&head](std::size_t end) {
+        const std::size_t open = head.find('[');
+        return open < end && end > 0 && head[end - 1] == ']' ? head.substr(open + 1, end - open - 2) : std::string();
+    };
     if (!head.ends_with(']')) {
         const std::size_t dot = head.rfind('.');
-        return dot == std::string::npos ? std::string() : item(head.substr(dot + 1));
+        return dot == std::string::npos ? PathItem{} : PathItem{item(head.substr(dot + 1)), {}, block(dot)};
     }
     for (std::size_t open = head.find('['); open != std::string::npos; open = head.find('[', open + 1)) {
         if (const std::size_t dot = head.rfind('.', open); dot != std::string::npos) {
             if (std::string uid = item(head.substr(dot + 1, open - dot - 1)); !uid.empty()) {
-                return uid;
+                return {uid, head.substr(open + 1, head.size() - open - 2), block(dot)};
             }
+            const std::string category = head.substr(dot + 1, open - dot - 1);
+            if (category == microstructure::kSizeCoefficientCategory || category == microstructure::kStrainCoefficientCategory)
+                return {category + ".value", head.substr(open + 1, head.size() - open - 2), block(dot), name};
         }
     }
     return {};
@@ -187,9 +199,9 @@ bool shown_fitted(const FitResultRecord& record, std::string_view name) {
 bool su_undetermined(const Parameter& parameter) { return parameter.uncertainty.get().is_unknown(); }
 
 std::string rank_advice(std::size_t names, std::optional<std::size_t> directions) {
-    if (names == 1) return "the data cannot determine it: fix it";
+    if (names == 1) return "the data cannot determine it, so fix it";
     const std::string count = directions && *directions > 0 ? std::to_string(*directions) : std::string("at least one");
-    return "the data cannot separate them: " + count + " of them must be fixed";
+    return "the data cannot separate them, so " + count + " of them must be fixed";
 }
 
 std::string rank_advice(const FitResultRecord& record) {
@@ -1277,7 +1289,9 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
     };
     std::vector<Row> rows;
     bool any_undefined = false;
-    std::size_t ranked = 0;
+    // The parameters the rank names, for the note under the table.
+    std::vector<UndeterminedParameter> ranked;
+    std::unordered_map<const Parameter*, FitTerm> terms;
     // The flagged rows' reasons, as notes under the table: the app shows these s.u. values red (edi ADR-0085).
     std::vector<std::string> flagged;
     int name_width = kNameWidth;
@@ -1291,6 +1305,8 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
         double value = 0.0;
         std::optional<double> start, su;
         const std::vector<std::string>* undetermined = nullptr;
+        const std::vector<std::string>* without_data = nullptr;  // those whose derivative was zero everywhere
+        std::string dataset{};  // the one of a series the value belongs to; empty for a shared value
     };
     const auto su_in = [](const std::map<std::string, double>& map, const std::string& path) {
         const auto found = map.find(path);
@@ -1307,7 +1323,9 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
     // std::map iterates sorted by identity path, which is the stable display order.
     for (const auto& [path, value] : outcome.values) {
         inputs.push_back({path, path, value, su_in(outcome.start, path), su_in(outcome.uncertainty, path),
-                          &outcome.undetermined_columns});
+                          &outcome.undetermined_columns, &outcome.zero_jacobian_columns});
+        if (!outcome.series_points.empty() && outcome.series_points.back().values.contains(path))
+            inputs.back().dataset = outcome.series_points.back().point;
     }
     // An earlier point shows only its undetermined parameters; the rest are in its results row.
     for (std::size_t k = 0; k + 1 < outcome.series_points.size(); ++k) {
@@ -1315,7 +1333,7 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
         for (const auto& [path, value] : point.values) {
             if (std::ranges::find(point.undetermined_columns, path) == point.undetermined_columns.end()) continue;
             inputs.push_back({point.point + ":" + path, path, value, std::nullopt, su_in(point.uncertainty, path),
-                              &point.undetermined_columns});
+                              &point.undetermined_columns, &point.zero_jacobian_columns, point.point});
         }
     }
     for (const RowInput& input : inputs) {
@@ -1332,10 +1350,12 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
         const double su = input.su.value_or(std::numeric_limits<double>::quiet_NaN());
         // The dictionary's label and units name the row; the identity path stays its identity.
         const auto uid_it = uids.find(path);
-        const std::string uid = uid_it != uids.end() ? uid_it->second : item_of(path);
+        const PathItem read = read_path(path);
+        const std::string uid = uid_it != uids.end() ? uid_it->second : read.uid;
         const auto variant_it = variants.find(path);
         const std::string variant = variant_it == variants.end() ? std::string() : variant_it->second;
         std::string name = uid.empty() ? std::string() : label(uid, variant);
+        if (!read.basis.empty()) name = coefficient_name(uid.substr(0, uid.find('.')), read.basis);
         if (const std::string units = uid.empty() ? std::string() : units_label(uid, variant); !units.empty()) {
             name += ", " + units;
         }
@@ -1354,7 +1374,28 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
         if (undetermined(input)) {
             su_cell = padded_left(std::string(kUndefinedSu), su_width);
             any_undefined = true;
-            if (std::ranges::find(*input.undetermined, path) != input.undetermined->end()) ++ranked;
+            if (std::ranges::find(*input.undetermined, path) != input.undetermined->end()) {
+                UndeterminedParameter& one = ranked.emplace_back();
+                if (project != nullptr && terms.empty()) terms = placed_terms(*project);
+                const auto parameter = parameters.find(path);
+                const auto term = parameter == parameters.end() ? terms.end() : terms.find(parameter->second);
+                if (term != terms.end()) {
+                    one.term = term->second;
+                } else {
+                    const std::size_t dot = read.uid.find('.');
+                    one.term = {path, read.uid.substr(0, dot), dot == std::string::npos ? std::string() : read.uid.substr(dot + 1),
+                                !read.basis.empty() ? read.basis : read.uid.empty() ? path : label(read.uid, {}), read.row, read.block, path.starts_with("experiment"), {}, {}};
+                }
+                one.by_rank = true;
+                one.dataset = input.dataset;
+                one.without_data = std::ranges::find(*input.without_data, path) != input.without_data->end();
+                // A point moved since is another place, of which the fit said nothing.
+                if (one.without_data && one.term.position) {
+                    const auto at = outcome.background_positions.find(path);
+                    one.without_data = at != outcome.background_positions.end() && at->second == *one.term.position;
+                }
+                one.kept_value = input.start && *input.start == value;
+            }
         }
         name_width = std::max(name_width, shown_width(name) + 1);
         path_width = std::max(path_width, shown_width(input.shown) + 1);
@@ -1394,8 +1435,9 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
     }
     if (any_undefined) {
         out << "  - " << kUndefinedSu << ' ' << kUndefinedSuNote;
-        if (ranked > 0) out << "; where the fit's rank shows it, " << rank_advice(ranked, outcome.rank_deficiency);
-        out << '\n';
+        const std::vector<std::string> notes = rank_notes(undetermined_names(ranked), outcome.rank_deficiency);
+        out << (notes.empty() ? "\n" : "; where the fit's rank shows it:\n");
+        for (const std::string& note : notes) out << "      " << note << '\n';
     }
     if (!flagged.empty()) {
         out << "  - !       a poorly determined or strongly correlated parameter:\n";

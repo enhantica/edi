@@ -14,7 +14,7 @@ from pathlib import Path
 
 import yaml
 
-from tests.fixtures.ci_cadence.linux_changes import TASKS
+from tests.fixtures.ci_cadence.linux_changes import REQUIRED_TASK_CHANGES, TASKS
 from tests.fixtures.fast_ci.workflow import run_shell
 from tests.system.py.ci_execution_contract import (
     contexts,
@@ -431,8 +431,10 @@ def linux_closure_errors(snapshot, actual_manifest, read_source, event):
 
 
 def named_task_change(actual, expected):
-    """Admit an accepted task as it was, or with exactly its named additions."""
-    return actual == expected or actual == [
+    """Compare exact commands and require the additions named as Linux gates."""
+    if actual == expected and not any(name in REQUIRED_TASK_CHANGES for name, _, _ in expected):
+        return True
+    return actual == [
         (name, replaced(command, TASKS.get(name, ())), settings)
         for name, command, settings in expected
     ]

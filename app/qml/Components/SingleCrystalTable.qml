@@ -42,15 +42,21 @@ DataTable {
         text: label + (table.sourceModel && table.sourceModel.sortRole === role ? (table.sourceModel.sortAscending ? " ˄" : " ˅") : "")
 
         TapHandler {
+            // Not while the table does not show the title (DataTable.pinColumns).
+            enabled: title.opacity > 0
             onTapped: ApplicationInfo.finishUiEvent(5, undefined)
         }
         ToolTip.text: uid !== "" ? Session.tooltip(uid) : ""
     }
 
-    // A reflection's values, each in its item's display format (edi ADR-0051); the normalised residual, no item's
-    // value, to two decimals.
+    // A reflection's values, each in its item's display format (edi ADR-0051): a measured one keeps its digits, the
+    // calculated intensity has a table's three (edi ADR-0017 §21); the normalised residual, no item's value, to two
+    // decimals.
     function shown(uid, value) {
-        return NumberText.measured(ApplicationInfo.reflectionShown(uid, value, false), value);
+        return NumberText.measured(calculatedValue(uid, value), value);
+    }
+    function calculatedValue(uid, value) {
+        return ApplicationInfo.reflectionShown(uid, value, false);
     }
     function residual(value) {
         return ApplicationInfo.reflectionShown(undefined, value, true);
@@ -189,8 +195,9 @@ DataTable {
             full: NumberText.plainFull(row.model.intensityMeasSu)
         }
         NumberLabel {
+            objectName: `singleCrystal.reflections.intensityCalc.${row.index}`
             horizontalAlignment: Text.AlignHCenter
-            number: table.shown("refln.intensity_calc", row.model.intensityCalc)
+            number: table.calculatedValue("refln.intensity_calc", row.model.intensityCalc)
             full: NumberText.plainFull(row.model.intensityCalc)
         }
         NumberLabel {

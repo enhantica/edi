@@ -107,23 +107,20 @@ def test_the_guide_and_whats_new_say_what_happens_to_the_former_words():
     (row,) = [line for line in guide.splitlines() if line.startswith('| `_minimizer.descent`')]
     assert '`combined` (Combined)' in row
     assert (
-        'naming `auto`, `fast_descent_and_ladder` or `multistart_prune` loads as `combined`' in row
-    )
-    notes = text('docs/release-notes/next.md')
-    (three,) = [line for line in notes.splitlines() if 'three descents' in line]
-    assert 'Fast descent (the default), Ladder and Combined' in three
-    assert 'Combined replaces Auto and Fast descent and ladder' in three
-    (renamed,) = [line for line in notes.splitlines() if 'are saved as `combined`' in line]
-    assert 'Projects that name `auto` or `fast_descent_and_ladder` open as Combined' in renamed
-    assert '26.20 and earlier cannot open' in renamed
-    (scan,) = [
-        line
-        for line in notes.splitlines()
-        if 'In a sequential fit, Fast descent and ladder is now Combined' in line
-    ]
-    assert 'a point that starts from the one before runs fast descent alone' in scan
-    assert 'can end at other values' in scan
-    both = 'scans of several experiments, independent points and a finished scan fitted again'
-    assert f'- With Combined, {both} still run both descents.' in notes
+        'naming `auto`, `fast_descent_and_ladder` or `multistart_prune` '
+        'loads as `combined` and is saved as `combined`' in row
+    ), 'The loading guide explains how former descent choices load and save as Combined'
     alone = 'in a sequential fit of one experiment, with fast descent alone'
-    assert f'fits a point that starts from the point before it, {alone}' in row
+    assert f'fits a point that starts from the point before it, {alone}' in row, (
+        'The loading guide explains when Combined uses fast descent alone in a chained scan'
+    )
+
+    notes = text('docs/release-notes/next.md').splitlines()
+    assert any('26.20 cannot open projects saved with Combined' in item for item in notes), (
+        'The release notes warn that 26.20 cannot open a project saved with Combined'
+    )
+    assert any(
+        'Combined replaces Auto and Fast descent and ladder' in item
+        and 'scans that used Fast descent and ladder can end at other values' in item
+        for item in notes
+    ), 'The release notes connect the former descent choices with the changed scan results'

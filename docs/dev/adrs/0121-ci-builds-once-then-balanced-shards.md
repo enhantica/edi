@@ -81,8 +81,11 @@ unequal time, since a few files hold most of the run time.
   module setup over that module's measured nodes. `tools/ci/ci_shard.py` balances the remaining
   steps using the platform timings in `tools/ci/ci-shards.json`. On a pull request, Linux runs
   the CLI projects and lessons in a dedicated part. On night cadence, the walkthrough plans,
-  built-in lesson results, ordinary assistant UI cases and slow shown Auto fit cases have separate parts
-  without core or app slices, so the shared parts can complete their work within the job budget. The
+  the built-in lesson results and the assistant UI cases have separate parts without core or app slices, so the
+  shared parts can complete their work within the job budget. The assistant UI cases take about 160 minutes and have
+  three parts of about 52 to 56 minutes: ordinary cases, slow shown fits, and shown Auto fit sequences. A night part may
+  therefore run 80 minutes, though the tests of the other parts still stop before 30; a pull request's keeps 30
+  (2026-12-28). The
   two-thread check runs in its own job (ADR-0147). The local walkthrough
   replay took 278.11 seconds. The built-in lessons took 996.12 seconds, including their existing
   failures and timeout paths, so the planner rounds that workload to 1,000 seconds.
@@ -156,9 +159,9 @@ A job's time limit is at most 1.5 times its longest successful run, rounded up t
 a stuck job ends soon and frees its machine. The cap is never below five minutes, because starting a
 runner and restoring a cache take minutes whatever the job. `tools/ci/job-durations.json` holds
 those times with the runs they come from, and `tools/ci/ci_shape.py` refuses a longer limit or a job
-without an entry. Jobs that wait for another run, and jobs that have not passed yet, have their
-limit and its reason in the same file and beside the limit in the workflow. A job that passes for
-the first time gets the measured cap.
+without an entry. Jobs that wait for another run or run an installer with time limits of its own,
+and jobs that have not passed yet, have their limit and its reason in the same file and beside the
+limit in the workflow. A job that passes for the first time gets the measured cap.
 
 ## Crysta Linux Python preparation
 

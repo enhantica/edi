@@ -12,14 +12,22 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.fixtures.e09_t75_workflow import active, expression_value
+from tests.fixtures.e09_t75_workflow import (
+    CRYSTA_SDK_CACHE_PREFIX,
+    RETIRED_CRYSTA_CACHE_PREFIX,
+    active,
+    expression_value,
+    render_workflow_string,
+)
 from tests.integration.py import test_ci_source_runtime as runtime
+from tools.ci import source_publishers
+from tools.ci.source_lists import mark_entry
 
 ROOT = Path(__file__).resolve().parents[3]
 ci_runner = runtime.runner
 
 
-def compile_warning(scratch, cache, runner, name, *, reveal):
+def compile_warning(scratch, cache, runner, name, *, reveal, direct=False):
     compiler = shutil.which('cc')
     ccache = shutil.which('ccache')
     assert compiler and ccache, 'The cache test requires cc and ccache on the runner'
@@ -47,10 +55,10 @@ def compile_warning(scratch, cache, runner, name, *, reveal):
             str(source.with_suffix('.o')),
         ],
         env={
-            **runner,
+            **{name: value for name, value in runner.items() if name != 'CCACHE_NODIRECT'},
             'CCACHE_DIR': str(cache),
             'CCACHE_CONFIGPATH': os.devnull,
-            'CCACHE_NODIRECT': 'true',
+            **({'CCACHE_DIRECT': 'true'} if direct else {'CCACHE_NODIRECT': 'true'}),
             'LC_ALL': 'C',
         },
         cwd=scratch,
@@ -62,20 +70,26 @@ def compile_warning(scratch, cache, runner, name, *, reveal):
     assert (runtime.SOURCE_LINE in result.stderr) is reveal, (
         'Real compiler stderr contains the planted source line only in the unsafe control'
     )
-    results = []
-    for path in set(cache.rglob('*')) - before:
+    results = cache_entries(ccache, set(cache.rglob('*')) - before, b'(result)')
+    assert len(results) == 1, 'A successful compile wrote one actual ccache result'
+    return results[0]
+
+
+def cache_entries(ccache, paths, kind):
+    """Use ccache's inspector to distinguish entries across cache formats."""
+    entries = []
+    for path in paths:
         if not path.is_file():
             continue
-        inspect = subprocess.run(
+        inspected = subprocess.run(
             [ccache, '--inspect', str(path)],
             capture_output=True,
             timeout=5,
             check=False,
         )
-        if inspect.returncode == 0 and b'(result)' in inspect.stdout:
-            results.append(path)
-    assert len(results) == 1, 'A successful compile wrote one actual ccache result'
-    return results[0]
+        if inspected.returncode == 0 and kind in inspected.stdout:
+            entries.append(path)
+    return entries
 
 
 CACHE_ROUTES = [
@@ -114,13 +128,17 @@ def uses(step, action):
     return step.get('uses', '').split('@', 1)[0] == action
 
 
+def compiler_cache_prefix(family):
+    return CRYSTA_SDK_CACHE_PREFIX if family == 'crysta-sdk' else f'ccache2-{family}-'
+
+
 def workflow_cache_restore(steps, family, path):
     candidates = [
         step
         for step in steps
         if uses(step, 'actions/cache/restore')
         and step['with']['path'] == path
-        and f'ccache2-{family}-' in step['with']['restore-keys']
+        and compiler_cache_prefix(family) in step['with']['restore-keys']
         and (family == 'app-windows' or 'ccache2-app-windows-' not in step['with']['restore-keys'])
     ]
     assert len(candidates) == 1, (
@@ -130,21 +148,28 @@ def workflow_cache_restore(steps, family, path):
 
 
 EVENT = 'event.json'
-JOB_START = "${{ inputs.drop-unused == 'true' && github.event_path || '' }}"
 COMPLETE_BUILD = "${{ job.status == 'success' }}"
 
 
-def render_store_value(value, inputs, workspace, event=''):
-    for key, content in inputs.items():
-        value = value.replace('${{ inputs.' + key + ' }}', content)
-    value = value.replace(JOB_START, str(event) if inputs.get('drop-unused') == 'true' else '')
-    return value.replace('${{ github.workspace }}', str(workspace))
-
-
-def run_compiler_cache_save(tmp_path, runner, inputs, store):
-    resolved = {'cross-os': 'false', **inputs, 'artifact': ''}
+def run_compiler_cache_save(tmp_path, runner, inputs, action):
+    resolved = {
+        key: spec['default'] for key, spec in action['inputs'].items() if 'default' in spec
+    } | inputs
+    store = action['runs']['steps']
     script = tmp_path / 'compiler-cache-step.sh'
-    bindings = {f'inputs.{key}': value for key, value in resolved.items()}
+    output = tmp_path / 'compiler-cache-output'
+    event = tmp_path / EVENT
+    # The runner can rewrite this even though the cache's pre-restore mark must stay fixed.
+    event.write_text('{}', encoding='utf-8')
+    bindings = {
+        **{f'inputs.{key}': value for key, value in resolved.items()},
+        'github.workspace': str(ROOT),
+        'github.event_path': str(event),
+    }
+
+    def render(value):
+        return render_workflow_string(value, 'pull_request', bindings=bindings)
+
     save = next(step for step in store if uses(step, 'actions/cache/save'))
     checks = [
         step
@@ -155,21 +180,30 @@ def run_compiler_cache_save(tmp_path, runner, inputs, store):
         'Exactly one required composite check runs before the real cache save'
     )
     check = checks[0]
-    args = {
-        key: render_store_value(value, resolved, ROOT, tmp_path / EVENT)
-        for key, value in check.get('env', {}).items()
-    }
-    script.write_text(render_store_value(check['run'], resolved, ROOT), encoding='utf-8')
-    shell = shlex.split(check['shell'].format(shlex.quote(str(script))))
-    result = subprocess.run(
-        shell, cwd=ROOT, env={**runner, **args}, capture_output=True, check=False, timeout=15
+    assert check.get('id') == 'entries', (
+        'The compiler cache check is the producer of the save receipt'
     )
+    args = {key: render(value) for key, value in check.get('env', {}).items()}
+    script.write_text(render(check['run']), encoding='utf-8')
+    output.write_text('', encoding='utf-8')
+    shell = shlex.split(render(check['shell']).format(shlex.quote(str(script))))
+    result = subprocess.run(
+        shell,
+        cwd=ROOT,
+        env={**runner, 'GITHUB_EVENT_PATH': str(event), 'GITHUB_OUTPUT': str(output), **args},
+        capture_output=True,
+        check=False,
+        timeout=15,
+    )
+    receipt = dict(line.split('=', 1) for line in output.read_text(encoding='utf-8').splitlines())
+    # Actions returns an empty string when the known optional output was never written.
+    outputs = {(check['id'], key): value for key, value in ({'save': ''} | receipt).items()}
     handoff = (
         {
             key: (
-                expression_value(value, 'pull_request', bindings=bindings)
+                expression_value(value, 'pull_request', bindings=bindings, outputs=outputs)
                 if key == 'enableCrossOsArchive'
-                else render_store_value(value, resolved, ROOT)
+                else render(value)
             )
             for key, value in save['with'].items()
         }
@@ -177,11 +211,12 @@ def run_compiler_cache_save(tmp_path, runner, inputs, store):
             save,
             'pull_request',
             bindings=bindings,
-            states={'compiler-check': 'failure' if result.returncode else 'success'},
+            outputs=outputs,
+            states={check['id']: 'failure' if result.returncode else 'success'},
         )
         else None
     )
-    return result, handoff
+    return result, handoff, receipt
 
 
 def compiler_runner(tmp_path, runner):
@@ -195,10 +230,12 @@ def compiler_runner(tmp_path, runner):
         encoding='utf-8',
     )
     launcher.chmod(0o755)
-    # The runner writes the event's file when the job starts, before anything compiles.
-    (tmp_path / EVENT).write_text('{}', encoding='utf-8')
+    mark = tmp_path / 'source-marks'
+    mark.write_text(mark_entry(runtime.SOURCE_LINE) + '\n', encoding='ascii')
+    forget(mark, age=120)
     return {
         **runner,
+        'CRYSTA_SOURCE_MARK_LIST': str(mark),
         'PATH': str(tmp_path) + os.pathsep + runner['PATH'],
         'REPLAY_PYTHON': sys.executable,
     }
@@ -299,6 +336,21 @@ def compiler_save_inputs(workflow, job, family, path):
     )
 
     given = dict(store['with'])
+    # These are concrete values from the replay's cache producer, after the
+    # actual caller's restore and save key expressions have been compared.
+    key_context = {
+        **bindings,
+        'runner.arch': 'ARM64' if runner_os == 'macOS' else 'X64',
+        'steps.compiler-inputs.outputs.lock': 'compiler-lock',
+        'steps.ccache.outputs.key-prefix': 'compiler-prefix-',
+        'steps.wasm-cache.outputs.objects': 'ccache2-wasm-linux-objects',
+        'needs.resolve.outputs.sha': 'a' * 40,
+        "hashFiles('tools/installer/pixi.lock')": 'installer-lock',
+        'github.ref_name': 'dev',
+        'github.run_id': '42',
+        'github.run_attempt': '1',
+    }
+    given['key'] = render_workflow_string(expected_key, 'pull_request', bindings=key_context)
     if 'drop-unused' in given:
         assert given['drop-unused'] == COMPLETE_BUILD, (
             'Only a complete build knows which objects it did not use'
@@ -327,41 +379,110 @@ def test_full_cache_save_omits_source_diagnostics_in_new_and_untouched_restored_
     forget(earlier)
     shutil.copytree(cold, warm)  # keeps the dates
     require_planted_diagnostic(tmp_path, planted)
-    composite = action_steps(ROOT, 'store')
+    composite = yaml_file(ROOT, ACTIONS / 'store/action.yml')
     for cache in (cold, warm):
         unsafe = cache / planted.relative_to(cold)
         before = (unsafe.read_bytes(), unsafe.stat().st_mtime_ns)
         allowed = compile_warning(tmp_path, cache, ci_runner, 'public', reveal=False)
+        cutoff = Path(env['CRYSTA_SOURCE_MARK_LIST']).stat().st_mtime
+        # Keep a generous gap on both sides, even on a runner with coarse timestamps.
+        os.utime(allowed, (cutoff + 60, cutoff + 60))
+        assert (cache / earlier.relative_to(cold)).stat().st_mtime < cutoff, (
+            'The untouched cache result predates the pre-restore mark'
+        )
         assert (unsafe.read_bytes(), unsafe.stat().st_mtime_ns) == before, (
             'Compiling a public object leaves the planted cache result untouched'
         )
-        save_inputs = {**inputs, 'path': str(cache)}
-        failed, handoff = run_compiler_cache_save(
+        inputs['path'] = str(cache)
+        failed, handoff, _ = run_compiler_cache_save(
             tmp_path,
             {**env, 'CRYSTA_SOURCE_BLOB_LIST': str(tmp_path / 'absent')},
-            save_inputs,
+            inputs,
             composite,
         )
         assert failed.returncode != 0 and handoff is None and unsafe.is_file(), (
             'The live save path stops before handoff if the compiler cache cannot be judged'
         )
-        checked, handoff = run_compiler_cache_save(tmp_path, env, save_inputs, composite)
-        expected_handoff = {
+        checked, handoff, _ = run_compiler_cache_save(tmp_path, env, inputs, composite)
+        assert checked.returncode == 0 and handoff == {
             'key': inputs['key'],
             'path': str(cache),
             'enableCrossOsArchive': False,
-        }
-        assert checked.returncode == 0 and handoff == expected_handoff, (
-            'The live cache action hands off the exact directory and key after checking'
-        )
+        }, 'The live cache action hands off the exact directory and key after checking'
         assert not unsafe.exists() and allowed.is_file(), (
-            'The directory handed to the actual save drops unsafe and retains harmless results'
+            'The checked cache drops unsafe results and keeps the result built after the mark'
+        )
+        assert cutoff < allowed.stat().st_mtime < (tmp_path / EVENT).stat().st_mtime, (
+            'The compiled result falls between the pre-restore mark and the fresh event file'
         )
         assert (cache / earlier.relative_to(cold)).is_file() is (
             inputs.get('drop-unused') != 'true'
         ), 'A result this job did not use is left out only where the workflow asks for it'
         assert runtime.SOURCE_LINE not in checked.stdout + checked.stderr, (
             'The cache check does not print the discarded compiler diagnostic'
+        )
+
+
+@pytest.mark.skipif(os.name != 'posix', reason='The cache save replay uses a POSIX C compiler')
+def test_compiler_cache_save_skips_a_manifest_without_results(tmp_path, ci_runner):
+    env = compiler_runner(tmp_path, ci_runner)
+    cache = tmp_path / 'cache'
+    result = compile_warning(tmp_path, cache, ci_runner, 'manifest', reveal=False, direct=True)
+    manifests = cache_entries(shutil.which('ccache'), cache.rglob('*'), b'(manifest)')
+    assert len(manifests) == 1, 'The compile creates a real ccache manifest beside its result'
+    (manifest,) = manifests
+    forget(result)
+    inputs = {**compiler_save_inputs(*CACHE_ROUTES[0]), 'path': str(cache)}
+    action = yaml_file(ROOT, ACTIONS / 'store/action.yml')
+    checked, handoff, receipt = run_compiler_cache_save(tmp_path, env, inputs, action)
+    assert checked.returncode == 0 and manifest.is_file() and not result.exists(), (
+        'The checked cache is readable and retains the manifest alone after trimming'
+    )
+    assert b'NOT SAVED: 0 of 1 compiler results are left' in checked.stdout, (
+        'A manifest counts as neither the original compiled result nor a retained one'
+    )
+    assert receipt == {'save': 'false'} and handoff is None, (
+        'The real checker emits save=false and the actual save step skips a manifest-only cache'
+    )
+
+
+@pytest.mark.skipif(os.name != 'posix', reason='The cache save replay uses a POSIX C compiler')
+@pytest.mark.parametrize('drop_unused', ['true', 'false'], ids=['trim', 'keep'])
+def test_compiler_cache_save_needs_the_mark_only_when_trimming(tmp_path, ci_runner, drop_unused):
+    env = compiler_runner(tmp_path, ci_runner)
+    del env['CRYSTA_SOURCE_MARK_LIST']
+    cache = tmp_path / 'cache'
+    result = compile_warning(tmp_path, cache, ci_runner, 'without-mark', reveal=False)
+    inputs = {
+        **compiler_save_inputs(*CACHE_ROUTES[0]),
+        'path': str(cache),
+        'drop-unused': drop_unused,
+    }
+    action = yaml_file(ROOT, ACTIONS / 'store/action.yml')
+    checked, handoff, _ = run_compiler_cache_save(tmp_path, env, inputs, action)
+    assert result.is_file(), 'The original compiler result survives with or without trimming'
+    if drop_unused == 'true':
+        assert checked.returncode != 0 and handoff is None, 'Trimming without a mark refuses'
+    else:
+        assert checked.returncode == 0 and handoff == {
+            'key': inputs['key'],
+            'path': str(cache),
+            'enableCrossOsArchive': False,
+        }, 'Explicitly disabling trimming allows the checked save without a mark'
+
+
+def test_compiler_cache_replay_refuses_an_unresolved_drop_expression(tmp_path, monkeypatch):
+    action = yaml_file(ROOT, ACTIONS / 'store/action.yml')
+    check = next(step for step in action['runs']['steps'] if step.get('id') == 'entries')
+    check['env']['DROP'] = "${{ inputs.unknown == 'true' && '1' || '' }}"
+
+    def unexpected_run(*_args, **_kwargs):
+        pytest.fail('An unresolved cache input must never reach the shell')
+
+    monkeypatch.setattr(subprocess, 'run', unexpected_run)
+    with pytest.raises(AssertionError, match='workflow condition must be resolved'):
+        run_compiler_cache_save(
+            tmp_path, {}, {'path': str(tmp_path), 'key': 'probe', 'ccache': 'python3'}, action
         )
 
 
@@ -404,7 +525,7 @@ def test_actual_compiler_restore_rejects_foreign_cache_family(
     steps = document['runs']['steps'] if family == 'wasm' else document['jobs'][job]['steps']
     restore = workflow_cache_restore(steps, family, path)
     foreign = 'core' if family == 'crysta-sdk' else 'crysta-sdk'
-    foreign_key = 'ccache2-' + foreign + '-${{ runner.os }}-${{ runner.arch }}-'
+    foreign_key = compiler_cache_prefix(foreign) + '${{ runner.os }}-${{ runner.arch }}-'
     restore['restore-keys'] += '\n' + foreign_key
     rewrite_policy_file(root, target, document)
     refused = check()
@@ -412,6 +533,44 @@ def test_actual_compiler_restore_rejects_foreign_cache_family(
         f'{workflow}/{job}:' in line and foreign_key in line
         for line in refused.stderr.splitlines()
     ), 'Policy refuses a live restore whose fallback borrows a different compiler cache family'
+
+
+def test_actual_compiler_restore_rejects_retired_crysta_prefixes():
+    routes = (
+        (
+            'crysta-sdk.yml',
+            'build',
+            'Restore the SDK compiler cache',
+            'sdk-${{ matrix.platform }}-',
+            CRYSTA_SDK_CACHE_PREFIX,
+        ),
+        (
+            'crysta.yml',
+            'checks',
+            'Restore the crysta compiler cache',
+            'checks-${{ runner.os }}-',
+            'ccache3-crysta-checks-',
+        ),
+    )
+    for workflow, job_name, name, suffix, current_prefix in routes:
+        job = yaml_file(ROOT, WORKFLOWS / workflow)['jobs'][job_name]
+        where = f'{workflow}/{job_name}'
+        (step,) = (step for step in job['steps'] if step.get('name') == name)
+        assert uses(step, 'actions/cache/restore'), f'{where} restores a compiler cache'
+        restore = step['with']
+        cache_path = '${{ runner.temp }}/crysta-ccache'
+        assert restore['path'] == cache_path, f'{where} restores the Crysta cache directory'
+        fallbacks = [key.strip() for key in restore['restore-keys'].splitlines() if key.strip()]
+        assert fallbacks and all(
+            key.startswith(current_prefix) for key in [restore['key'], *fallbacks]
+        ), f'{where} restores only the current cache generation'
+        assert list(source_publishers.caches(where, job)) == []
+
+        retired_key = RETIRED_CRYSTA_CACHE_PREFIX + suffix
+        restore['restore-keys'] += '\n' + retired_key
+        assert list(source_publishers.caches(where, job)) == [
+            f'{where}: {name!r} uses the cache {cache_path} with the key {retired_key}'
+        ], f'{where} must reject its own retired fallback'
 
 
 @pytest.mark.parametrize(

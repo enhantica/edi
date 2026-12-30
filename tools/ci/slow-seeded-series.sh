@@ -3,6 +3,8 @@
 # Explicit scientific slow cadence; these files are outside bounded PR discovery.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+# Red as "not run" when the job has less time left than its step may take.
+python tools/ci/outcomes.py left 15
 group="${1:?usage: slow-seeded-series.sh <cadence-group>}"
 paths="$(python - "$group" <<'PYCODE'
 import fnmatch

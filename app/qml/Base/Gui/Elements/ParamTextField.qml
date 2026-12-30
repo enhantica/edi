@@ -49,7 +49,11 @@ EaElements.TextField {
 
     // The room a caller keeps after the value for its mark (ParameterField's ValueMark), before the units.
     property real markSpace: 0
-    rightPadding: unitsPlaceholder.width + markSpace
+    readonly property real unitsSpace: unitsPlaceholder.width
+    // What the gap before the units gives to a number that has no room beside it (ParameterField).
+    readonly property real unitsGap: units !== '' ? EaStyle.Sizes.fontPixelSize * 0.5 : 0
+    property real unitsGiven: 0
+    rightPadding: unitsSpace + markSpace - unitsGiven
     topInset: control.shortPrettyName === '' ? 0 : EaStyle.Sizes.fontPixelSize * 1.5
     topPadding: topInset + padding
 
@@ -83,7 +87,7 @@ EaElements.TextField {
         x: control.width - width
         // One size smaller than the value, on the value's baseline.
         topPadding: control.topPadding + Math.round(valueMetrics.ascent - unitsMetrics.ascent)
-        leftPadding: text !== '' ? EaStyle.Sizes.fontPixelSize * 0.5 : 0
+        leftPadding: control.unitsGap
         rightPadding: EaStyle.Sizes.fontPixelSize * 0.75
 
         font.family: control.font.family

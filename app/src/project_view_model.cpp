@@ -588,6 +588,10 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
       colour_scheme_(colourScheme) {
     const edi::Project& model = *project_;
     completeSymmetry();
+    connect(registry_, &ParameterRegistry::itemsChanged, this, [this] {
+        ++parameter_set_;
+        emit parameterSetChanged();
+    });
     registry_->rebuild(*project_);
     parameters_ = new ParameterTableModel(*registry_, this);
     const SavedFile saved = savedFileFunction();
@@ -2411,6 +2415,18 @@ QString file_sha256(const QString& path) {
     return QString::fromLatin1(hash.result().toHex());
 }
 
+// Whether `place` in `folder` is the file listed there as `relative`: the same name, or another spelling of its accented
+// letters with which the file system reaches that same file. macOS often stores such a letter as two characters, while Qt
+// lists it as one. A disk that keeps the two spellings as two files answers no.
+bool listed_as(const QString& folder, const QString& relative, const QString& place) {
+    if (relative == place) return true;
+    if (relative.normalized(QString::NormalizationForm_C) != place.normalized(QString::NormalizationForm_C)) return false;
+    std::error_code error;
+    const bool same = std::filesystem::equivalent(QFileInfo(QDir(folder).filePath(relative)).filesystemFilePath(),
+                                                  QDir(folder).filePath(place).toStdString(), error);
+    return same && !error;
+}
+
 // Every entry a save carries from `root`: each regular file and each link, a link to a folder included, without
 // entering a linked folder (the writer carries the link, never what it reaches).
 void walk_carried(const QString& root, const std::function<void(const QString&, const QString&)>& visit) {
@@ -2759,7 +2775,9 @@ QString ProjectViewModel::carriedBytesDiffer(const QString& receipt, const QStri
     }
     QString extra;
     walk_carried(root.path(), [&](const QString& copied, const QString& relative) {
-        if (!extra.isEmpty() || tree.contains(relative) || regenerated(relative) || written_by_system(stagedFolder, relative))
+        if (!extra.isEmpty() || tree.contains(relative) || regenerated(relative) || written_by_system(stagedFolder, relative) ||
+            std::any_of(written.begin(), written.end(),
+                        [&](const QString& place) { return listed_as(stagedFolder, relative, place); }))
             return;
         // A project without a record gets one from the save, holding nothing but the save's own fields.
         if (relative == record && !QFileInfo(copied).isSymLink() &&
@@ -3079,6 +3097,29 @@ QString free_scan_folder(const QDir& root, const QString& name, const QString& t
     return folder;
 }
 
+// The name of `file` as its folder holds it, and a copy made by the name given: macOS keeps an accented letter as one
+// character or as two and reaches the file by either, and Qt would write its own choice.
+std::string name_on_disk(const QString& file) {
+#if defined(__APPLE__)
+    std::error_code error;
+    const std::filesystem::path given = file.toStdString();
+    if (!std::filesystem::is_symlink(given, error)) {
+        const std::filesystem::path held = std::filesystem::canonical(given, error);
+        if (!error) return held.filename().string();
+    }
+#endif
+    return QFileInfo(file).fileName().toStdString();
+}
+
+bool copy_by_name(const QString& from, const QString& to) {
+#if defined(__APPLE__)
+    std::error_code error;
+    return std::filesystem::copy_file(from.toStdString(), to.toStdString(), error) && !error;
+#else
+    return QFile::copy(from, to);
+#endif
+}
+
 // An HDF5 series linked online or to a file outside the project: the file is copied into scans/<name>/ and
 // the series reads it there, the member kept. The copy must match the saved digest (or, for a local file, the
 // file it was copied from) before the link is dropped. A series already inside the project keeps its file.
@@ -3116,11 +3157,11 @@ std::optional<QString> copy_linked_series(edi::Project& written, std::size_t i, 
     const QDir root(directory);
     const QString name = QString::fromStdString(experiment.name.value());
     const QString folder = free_scan_folder(root, name, taken);
-    std::string leaf = QFileInfo(file).fileName().toStdString();
+    std::string leaf = name_on_disk(file);
     // The file keeps its own name, which names a DanMAX series' points (the template's and the fitted rows').
     if (!edi::admitted_name(leaf, false, edi::NameRule::project)) leaf = experiment.name.value() + ".h5";
     const QString target = root.filePath(folder + QLatin1Char('/') + QString::fromStdString(leaf));
-    if (!root.mkpath(folder) || !QFile::copy(file, target)) {
+    if (!root.mkpath(folder) || !copy_by_name(file, target)) {
         return ProjectViewModel::tr("%1 could not be copied into the saved project").arg(QString::fromStdString(leaf));
     }
     const std::string copied = hash_or_empty(target.toStdString());
@@ -3663,13 +3704,19 @@ bool ProjectViewModel::locateDataFile(ExperimentViewModel* experiment, const QUr
         located->data_path = declared_folder(project_->path, path).toStdString();
         located->data_file = QFileInfo(path).fileName().toStdString();
         // The located file is the one the user confirms: a link that records its file's SHA-256 records this one's.
-        if (located->collection_id.empty() && !located->data_digest.empty())
-            located->data_digest = edi::online::file_sha256(path.toStdString());
+        bool same = false;
+        if (!located->data_digest.empty()) {
+            const std::string digest = edi::online::file_sha256(path.toStdString());
+            same = digest == QString::fromStdString(located->data_digest).toLower().toStdString();
+            if (located->collection_id.empty()) located->data_digest = digest;
+        }
         std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held;
         held.reserve(next.experiments.size());
         for (std::size_t i = 0; i < next.experiments.size(); ++i) held.push_back(i == at ? located : next.experiments[i]);
         next.experiments.assign(std::move(held));
         next.adopt_experiments();
+        // The points of a file not proven to be the same have its own name: the start dataset is chosen anew there.
+        if (!same) edi::start_series_at_new_file(next);
         edi::clear_fit_result(next);  // a file located anew can hold other data, as a folder can
     } catch (const std::exception& problem) {
         return refuse(tr("%1 could not be read: %2").arg(path, QString::fromUtf8(problem.what())));
@@ -3828,6 +3875,8 @@ void ProjectViewModel::publishFilledData() {
         if (retired_ || experiment.isNull()) continue;
         experiment->capturePattern();
     }
+    if (retired_) return;
+    report_->refresh();  // a series' template may have been given its data, which no edit records
     if (retired_) return;
     preview_->recalculate();
     if (retired_) return;
@@ -9668,6 +9717,15 @@ void ProjectViewModel::setCurrentBank(int bank) {
     publishCurrent();
 }
 
+void ProjectViewModel::showBlockOf(const BlockText* text) {
+    for (int i = 0; i < structure_models_.size(); ++i) {
+        if (structure_models_[i]->text() == text) return setCurrentStructureIndex(i);
+    }
+    for (int i = 0; i < experiment_models_.size(); ++i) {
+        if (experiment_models_[i]->text() == text) return scan_ ? setCurrentBank(i) : setCurrentExperimentIndex(i);
+    }
+}
+
 QStringList ProjectViewModel::bankLabels() const {
     QStringList labels;
     if (series()) {
@@ -10291,6 +10349,7 @@ int ProjectViewModel::parameterNumber(const QString& uniqueName) const {
 }
 
 ParameterItem* ProjectViewModel::parameterNamed(const QString& uniqueName) const {
+    ++name_lookups_for_test;
     const std::string name = uniqueName.toStdString();
     for (const edi::NamedSlot& slot : edi::named_slots(*project_)) {
         if (slot.unique_name == name) {
@@ -10298,6 +10357,19 @@ ParameterItem* ProjectViewModel::parameterNamed(const QString& uniqueName) const
         }
     }
     return nullptr;
+}
+
+QList<ParameterItem*> ProjectViewModel::parametersNamed(const QStringList& uniqueNames) const {
+    ++name_lookups_for_test;
+    std::unordered_map<std::string, const edi::Parameter*> parameters;
+    for (const edi::NamedSlot& slot : edi::named_slots(*project_)) parameters.try_emplace(slot.unique_name, slot.parameter);
+    QList<ParameterItem*> items;
+    items.reserve(uniqueNames.size());
+    for (const QString& name : uniqueNames) {
+        const auto found = parameters.find(name.toStdString());
+        items.append(found != parameters.end() ? registry_->find(found->second) : nullptr);
+    }
+    return items;
 }
 
 int ProjectViewModel::colourPositionCount() const {
@@ -10562,7 +10634,8 @@ void ProjectViewModel::readDataset(DatasetView& view, const edi::ScanDatasets& d
     // A series read in blocks is read through this project's own registration.
     const edi::nexus::ServingScope pin(serving.first, serving.second);
     if (!datasets.joint()) {
-        view.data = edi::read_scan_dataset(datasets.directory, datasets.files.at(at), modes.at(0), known);
+        view.data = edi::read_scan_dataset(datasets.directory, datasets.files.at(at), modes.at(0), known,
+                                           datasets.series_digest);
         return;
     }
     const std::vector<std::string>& files = datasets.point_files.at(at);
@@ -11682,6 +11755,8 @@ void ProjectViewModel::reloadScanResults() {
         if (retired_) return;
     }
     showScanResults();
+    if (retired_) return;
+    report_->refresh();  // whichever file of the set changed, and whatever its length
 }
 
 void ProjectViewModel::showScanResults() {
@@ -12154,7 +12229,6 @@ bool ProjectViewModel::scanEnded(edi::FitStatus status, double seconds, const QS
     unwritten_outcome_ = wrote ? std::nullopt : std::optional(final_outcome);
     showScanResults();
     if (retired_) return false;
-    scan_report_revision_ = model_revision_;
     report_->refresh();
     return !retired_;
 }
@@ -12169,6 +12243,7 @@ void ProjectViewModel::setAdjusting(bool adjusting) {
     if (!adjusting && std::exchange(adjusted_, false) && !retired_) {
         const PublicationScope publication(*this);
         const QPointer<ProjectViewModel> self(this);
+        const bool moved = modified_held_;  // else a calculation came while the slider was held, and the user changed nothing
         closeDragUndo();
         try {
             syncUndo();
@@ -12196,7 +12271,7 @@ void ProjectViewModel::setAdjusting(bool adjusting) {
                 if (std::exchange(released_texts_due_, false)) refreshTextsAndReport();
                 if (retired_) return;
             }
-            notifyProjectEdited();
+            if (moved) notifyProjectEdited();
             if (retired_) return;
         } catch (...) {
             // The drag's values and its Undo step stand; what follows them could not be shown.
@@ -12673,10 +12748,23 @@ QString ProjectViewModel::assign_parameter_value(edi::Parameter& parameter, doub
         input->outcome = EditOutcome{false, false, refusal};
         return refusal;
     }
+    // Each value set together is checked as the one of the field, before any is written.
+    std::vector<std::pair<edi::Parameter*, double>> fields;
+    for (const auto& [member, to] : input->together) {
+        const auto entries = edi::parameter_entries(*project_);
+        const auto found = std::ranges::find(entries, member, &edi::ParameterEntry::parameter);
+        QString refusal = found == entries.end() ? tr("A parameter Auto fit sets is no longer in the project") : value_refusal(*member);
+        if (refusal.isEmpty()) refusal = wavelengthRefusal(*member, to);
+        if (!refusal.isEmpty()) {
+            input->outcome = EditOutcome{false, false, refusal};
+            return refusal;
+        }
+        for (edi::Parameter* copy : edi::shared_group(*project_, *found->parameter)) fields.emplace_back(copy, to);
+    }
     widget_input_executing_ = true;
     const QPointer<ProjectViewModel> self(this);
     const auto release = qScopeGuard([self] { if (self) self->widget_input_executing_ = false; });
-    input->outcome = applyRecordedEdit(valueEdit(parameter, value), false);
+    input->outcome = applyRecordedEdit(fields.empty() ? valueEdit(parameter, value) : edi::Edit::values(fields, project_.get()), false);
     return input->outcome.applied ? QString{} : input->outcome.message;
 }
 
@@ -13020,7 +13108,10 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
         // A change the user made to a project that calculates, data loaded into it included: its calculation decides
         // whether it stays. Opening a project adds no undo step, so a project that cannot be calculated keeps it.
         // A listener of the edit can have closed the project, whose preview is gone then: nothing waits for it.
-        if (result.applied && self && !retired_ && !restoring && !applying_view_ && !scan_projection &&
+        // What a shown Auto fit sets for its next fit is judged by that fit: widths held at zero, one of them or the last
+        // of several, may leave a project that cannot be calculated.
+        const bool for_next_fit = parameter_input && parameter_input->next_fit;
+        if (result.applied && self && !retired_ && !restoring && !applying_view_ && !scan_projection && !for_next_fit &&
             (!calculation_refused_ || edit_calculation_)) {
             // An edit no calculation reads, with none due, has nothing to wait for.
             if ((preview_->newest_request() != asked && calculation_reads(*project_, change.footprint())) || edit_calculation_ ||
@@ -13056,7 +13147,8 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
         if (!self || retired_) { result.message = applied_warning; return result; }
         // A drag step keeps its revision current without announcing it (`edited` starts the browser's recovery
         // timer); the release announces the change once.
-        if (adjusting_ && !structural) {
+        const bool dragged = adjusting_ && !structural && !widget_input_executing_;
+        if (dragged) {
             ++revision_;
             modified_held_ = true;
         } else {
@@ -13066,7 +13158,7 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
         publishCalculating();
         if (!self || retired_) { result.message = applied_warning; return result; }
         edit_publication_failed_ = false;
-        if (!adjusting_ || structural) notifyProjectEdited();  // a drag tells them once, on release
+        if (!dragged) notifyProjectEdited();  // a drag tells them once, on release
         if (!self || retired_) { result.message = applied_warning; return result; }
         result.published = true;
         result.message.clear();
@@ -13646,6 +13738,14 @@ void ProjectViewModel::noteShownEdit(ShownEdit edit) {
     const auto ids = writeIds();
     for (const auto& name : changed)
         if (const auto found = ids.find(name); found != ids.end()) write.written[name] = found->second;
+    std::map<const edi::Parameter*, std::string> names;
+    for (const auto& slot : edi::named_slots(*project_))
+        if (changed.count(slot.unique_name) != 0) names.emplace(slot.parameter, slot.unique_name);
+    for (const auto& entry : edi::parameter_entries(*project_))
+        if (const auto named = names.find(entry.parameter); named != names.end())
+            for (const bool uncertainty : {false, true})
+                if (std::ranges::find(edit.owned, std::pair{entry.path, uncertainty}) != edit.owned.end())
+                    write.fits.emplace(named->second, uncertainty ? 1 : 0);
     // This write may also have rewritten, at an equal value, a field an earlier one of the playback's wrote (relations
     // are completed on each edit): still its own. Field by field, as the rollback reads them.
     const auto same = [](const auto& a, const auto& b, std::size_t field) {
@@ -13667,6 +13767,7 @@ void ProjectViewModel::noteShownEdit(ShownEdit edit) {
                 if (same(*then, *now, field) && (prior == write.before.parameters.end() || same(*prior, *now, field)))
                     held[field] = found->second[field];
         }
+    write.next_fit = widget_input_ && widget_input_->next_fit;
     staged_writes_.push_back(std::move(write));
 }
 
@@ -13726,7 +13827,14 @@ bool ProjectViewModel::takesShownAct() const {
 }
 
 QString ProjectViewModel::holdForShownFit(const edi::Edit& change) {
-    return !change.is_in_place() && heldForShownFit() ? shownFitEditRefusal() : QString();
+    if (!change.is_in_place()) return heldForShownFit() ? shownFitEditRefusal() : QString();
+    // Between a value set for the next fit and that fit, the project may be one no pattern can be calculated for, and a
+    // change of the user's could not be judged.
+    const auto last = std::find_if(staged_writes_.rbegin(), staged_writes_.rend(),
+                                   [](const StagedWrite& write) { return write.stage || write.next_fit; });
+    if (last == staged_writes_.rend() || !last->next_fit || !userEditsShownFit()) return {};
+    announceRefusal(shownStageRefusal());
+    return shownStageRefusal();
 }
 
 QString ProjectViewModel::shownStageRefusal() {
@@ -13767,6 +13875,9 @@ bool ProjectViewModel::shownFitStep(const edi::History::Step& step, edi::History
 
 void ProjectViewModel::endShownFit(bool restored, edi::History::Id cleanup) {
     const auto start = std::exchange(staged_start_, nullptr);
+    // An Undo that was offered and not clicked: the one step made here takes its place.
+    const bool offered = !restored && stagedUndoReady();
+    staged_undo_.reset();
     staged_fit_hold_ = false;
     shown_fit_edited_ = nullptr;
     if (history_.shown_open()) {
@@ -13783,7 +13894,14 @@ void ProjectViewModel::endShownFit(bool restored, edi::History::Id cleanup) {
                     if (step.id >= staged_first_) edi::restore_slots(expected, step.changes, edi::Side::After, step.folder);
                 left.changes = edi::changed_slots(edi::capture(expected, everything), edi::capture(*project_, everything));
                 std::erase_if(left.changes, [](const edi::Slot& slot) { return slot.section == edi::Section::Data; });
-                history_.settle(history_.commit(std::move(left)));
+                if (offered) {
+                    auto extra = std::make_shared<StepExtra>();
+                    extra->staged_back = true;
+                    left.extra = std::move(extra);
+                }
+                const edi::History::Id id = history_.commit(std::move(left));
+                history_.settle(id);
+                if (offered) staged_undo_ = id;
             } catch (const std::exception& error) {
                 qCInfo(lcApp, "what a shown fit left is in no undo step: %s", error.what());
                 unrecorded_change_ = true;
@@ -13791,7 +13909,6 @@ void ProjectViewModel::endShownFit(bool restored, edi::History::Id cleanup) {
         }
     }
     staged_writes_.clear();
-    staged_undo_.reset();
     if (retired_) return;
     settleHistory();
     markFromHistory();
@@ -14177,7 +14294,7 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& chang
     const QString warning = tr("The edit was applied and Undo retained, but its presentation could not be completed");
     // One drag is one Undo step (edi ADR-0070): its first step records the project as the drag found it, the rest add
     // nothing, and the release trims that record to what the whole drag changed.
-    const bool dragging = adjusting_ && !structural;
+    const bool dragging = adjusting_ && !structural && !widget_input_executing_;
     if (dragging && drag_undo_ && drag_undo_->step() != 0 && drag_undo_->step() == newestStep()) {
         // A later move adds no step of its own: its change is the drag's, counted from before the drag's step, so a
         // refused calculation at the release undoes the whole drag.
@@ -14525,7 +14642,8 @@ QString ProjectViewModel::rename_experiment(edi::Project& project, edi::Experime
 bool ProjectViewModel::fitUndoAvailable() const {
     const StepExtra* newest = extraOf(history_.next_undo());
     const bool trial = newest != nullptr && newest->trial_restore != 0;
-    if (staged_undo_ || trial)
+    // One a shown fit could not click stays for a later click, while nothing newer is on the project.
+    if ((staged_undo_ && staged_fit_hold_) || stagedUndoReady() || trial)
         return !retired_ && !editing_ && !calculating() && fit_ && !fit_->running() && !fit_->nativeRunning() &&
             !fit_->presenting_ && can_undo_ && (trial || stagedUndoReady()) && criticalEditRefusal(true, true).isEmpty() &&
             editReadinessRefusal(true, true).isEmpty();
@@ -15751,6 +15869,7 @@ void ProjectViewModel::takeStaged(const QString& directory, const edi::Project& 
         engine_told_ << warning;
         emit message(warning);
     }
+    if (!retired_ && !scan.unsaved.isEmpty()) emit message(scan.unsaved);
 }
 
 void ProjectViewModel::tellOpenedWarnings() {
@@ -17062,9 +17181,10 @@ void ProjectViewModel::makeTextsLater() {
                     if (!identity.empty()) {
                         self->identityMemoFor(self->project_.get()) = IdentityMemo{self->project_.get(), stamps, std::move(identity)};
                     }
-                    // These are the texts of a dataset shown, which no edit changed: the report's figures being taken
-                    // for a save stay its own.
-                    if (self->model_revision_ == self->scan_report_revision_ || self->report_->holdRefresh()) self->invalidateTexts();
+                    // These are the texts of a dataset shown, which no edit changed. A series' report is made from its
+                    // template and results, not from that dataset; another report whose figures are being taken for a
+                    // save is made again once it has ended.
+                    if ((self->scan_template_ && !self->report_->behind()) || self->report_->holdRefresh()) self->invalidateTexts();
                     else self->refreshTextsAndReport();
                 } catch (...) {
                 }

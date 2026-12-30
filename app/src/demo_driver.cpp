@@ -3262,7 +3262,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"texttab-3-everything-dark", {"text.show", "choose:Everything"}});
         steps_.push_back({"texttab-4-everything-light", {"theme:light"}});
         steps_.push_back({"texttab-5-editable-again", {"text.show", "choose:Editable"}});
-        // An edit not yet applied: the check button turns red.
+        // An edit not yet applied: the button takes the colour of Save.
         steps_.push_back({"texttab-6-edited-light", {"text.view", "type: "}});
         steps_.push_back({"texttab-7-edited-dark", {"theme:dark"}});
     }
@@ -9710,7 +9710,7 @@ void DemoDriver::check_layout(const QString& frame) {
                         const QString kind = kinds[c].toString();
                         if (kind == QLatin1String("index")) index = widths[c].toDouble() > 0.5;
                         if (kind != QLatin1String("value") && kind != QLatin1String("uncertainty") && kind != QLatin1String("change") &&
-                            kind != QLatin1String("displacement") && kind != QLatin1String("number"))
+                            kind != QLatin1String("displacement") && kind != QLatin1String("number") && kind != QLatin1String("bracketed"))
                             continue;
                         // The filler holds the table's spare after its content (T4), so it is not compared with its peers
                         // here (below, against its kind, where it has peers); drawn at no width it is missing all the same,
@@ -9902,6 +9902,7 @@ void DemoDriver::check_layout(const QString& frame) {
                     if (kind == QLatin1String("uncertainty")) return parameterTable ? QStringLiteral("0.00000") : QStringLiteral("0.0000");
                     if (kind == QLatin1String("change")) return parameterTable ? QStringLiteral("100.0% \u2191") : QStringLiteral("999.9%\u2191");
                     if (kind == QLatin1String("displacement")) return QStringLiteral("0.0000");
+                    if (kind == QLatin1String("bracketed")) return QStringLiteral("-0.0000000(00)");
                     if (kind == QLatin1String("number")) return parameterTable ? QStringLiteral("-inf") : kindsNow.isEmpty() ? QStringLiteral("-0.0000000") : QStringLiteral("-00000.00");
                     return QString();
                 };
@@ -10057,10 +10058,12 @@ void DemoDriver::check_layout(const QString& frame) {
                     if (previous != nullptr && column.kind != QLatin1String("unit")) {
                         ++pairs;
                         const double widest = column.left - previous->right - previous->spare - between, least = column.left - previous->farthest - previous->spare - between;
-                        if (least > oneEm + 1.0 || widest < oneEm - 1.0)
-                            out << frame << "\tT1:gap\t" << item_path(item) << '\t' << QStringLiteral("%1 px between columns %2 and %3 (%4, %5), 1 em is %6")
-                                                                                            .arg(least > oneEm + 1.0 ? least : widest, 0, 'f', 1).arg(previous->model).arg(column.model)
-                                                                                            .arg(previous->kind.isEmpty() ? QStringLiteral("fixed") : previous->kind, column.kind.isEmpty() ? QStringLiteral("fixed") : column.kind).arg(oneEm) << '\n';
+                        // Before a Wyckoff position one and a half em (T9).
+                        const double due = column.kind == QLatin1String("code") ? oneEm * 1.5 : oneEm;
+                        if (least > due + 1.0 || widest < due - 1.0)
+                            out << frame << "\tT1:gap\t" << item_path(item) << '\t' << QStringLiteral("%1 px between columns %2 and %3 (%4, %5), due %6")
+                                                                                            .arg(least > due + 1.0 ? least : widest, 0, 'f', 1).arg(previous->model).arg(column.model)
+                                                                                            .arg(previous->kind.isEmpty() ? QStringLiteral("fixed") : previous->kind, column.kind.isEmpty() ? QStringLiteral("fixed") : column.kind).arg(due) << '\n';
                     }
                     previous = &column;
                     between = 0;

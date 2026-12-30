@@ -293,10 +293,13 @@ def test_shipped_view_model_api_is_typed():
             assert qml.count(telemetry) == 1, 'Only the protected rectangles are serialized'
             qml = qml.replace(telemetry, '', 1)
         if file.relative_to(ROOT).as_posix() == 'app/qml/Components/DataTable.qml':
-            # Two maps of row heights are compared as text; nothing is read back from it.
-            comparison = 'if (JSON.stringify(extras) !== JSON.stringify(rowExtras))'
-            assert qml.count(comparison) == 1, 'Only the extra row heights are compared as text'
-            qml = qml.replace(comparison, '', 1)
+            # These local row heights and minimum column widths are compared as text.
+            for comparison in (
+                'if (JSON.stringify(extras) !== JSON.stringify(rowExtras))',
+                'if (JSON.stringify(needs) !== JSON.stringify(numberNeeds))',
+            ):
+                assert qml.count(comparison) == 1, 'Each local geometry comparison occurs once'
+                qml = qml.replace(comparison, '', 1)
         assert not re.search(r'JSON\s*\.\s*(?:parse|stringify)\s*\(|\bJsonListModel\b', qml), (
             f'I2: no dictionary round trips or JsonListModel in {file.relative_to(ROOT)}'
         )
@@ -1198,8 +1201,8 @@ def display_cases():
 
 def assert_nio_catalogue_input(nio, case):
     directory = ROOT / 'docs/user/cli' / case / 'project'
-    assert nio['samples'] == ['NiO [C_c2/c]'] and nio['origin'] == 'D20 @ ILL, simulated', (
-        'The Type IV witness uses the MAGNDATA 1.6 group and names its simulated D20 origin'
+    assert nio['samples'] == ['NiO [C_c2/c]'] and nio['origin'] == 'simulated', (
+        'The Type IV witness uses the MAGNDATA 1.6 group and labels its pattern as simulated'
     )
     inputs = {
         directory / 'project.edi',

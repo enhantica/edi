@@ -286,9 +286,7 @@ steps:
     text: The selector above the chart names the parameter shown. The chart follows it from point to point. The selector lists
       every parameter the series fits.
     page: analysis
-    target: evolution.view
-    reads:
-    - evolution.parameters
+    target: evolution.parameters
 - id: step-08
   action: Check whether it was declared shared across points.
   explain: Each point still starts from the fitted values of the one before; that carries values forward but does not share

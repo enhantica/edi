@@ -10,11 +10,14 @@ choices; **Create** adds a structure named `structure1` (then `structure2`,
 and so on) with one oxygen atom at the origin in space group P b n m, a = 10, b = 6 and c = 5 Å. Edit
 its space group, cell and atom sites into the structure you need. The type of an atom is picked in a
 periodic table, which lists the isotopes with their abundances, scattering lengths and cross sections.
+Coordinates entered rounded, such as 0.33 0.67 for ⅓ ⅔, can be moved onto the special position they stand for, with a
+message; to keep the atom elsewhere, name that Wyckoff letter. A plain `Eu` with a magnetic moment is
+taken as Eu²⁺ when neither an ion nor a form factor is given: for Eu³⁺, choose that ion in the **Magnetic moments** table.
 The structure is linked to no experiment yet.
 
 The toolbar of the structure view shows and hides parts of the picture with one button each: **Labels**,
 **Bonds**, **Polyhedra**, **Cell** (the outline of the unit cell), the magnetic moments and **Axes**. The unit
-cell was a tick box in the sidebar before version 26.21.
+cell was a tick box in the sidebar before version 27.1.
 
 Removing a structure also removes every experiment's link to it, in one step that **Undo** puts back,
 and the status bar's Messages names the experiments that lost the link.

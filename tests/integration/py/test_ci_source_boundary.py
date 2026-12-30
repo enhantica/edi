@@ -127,16 +127,14 @@ def clean_source_policy(tmp_path_factory):
     rules.parent.mkdir()
     shutil.copyfile(ROOT / 'cmake/EdiGuiBase.cmake', rules)
     shutil.copytree(ROOT / 'app/resources/fonts', tmp_path / 'app/resources/fonts')
-    checks = tmp_path / 'tools/checks'
-    checks.mkdir()
-    for name in (
-        'display_glyphs.py',
-        'load_menus.py',
-        'radio_buttons.py',
-        'row_buttons.py',
-        'text_colours.py',
-    ):
-        shutil.copyfile(ROOT / 'tools/checks' / name, checks / name)
+    for directory in ('tools/checks', 'tools/release'):
+        shutil.copytree(
+            ROOT / directory, tmp_path / directory, ignore=shutil.ignore_patterns('__pycache__')
+        )
+    for relative in ('data/release-interfaces.json', 'docs/release-notes/next.md'):
+        destination = tmp_path / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / relative, destination)
     core = tmp_path / 'core/src'
     core.mkdir(parents=True)
     for name in ('file_families.cpp', 'instrument_file.cpp'):

@@ -9,7 +9,7 @@
     ],
     "id": "01-home",
     "image": "01-home.webp",
-    "image_sha256": "aaa91c69a0c7968af3ca21194869f3d67a796ba6dd4d7cab5944eea9b71cefb2",
+    "image_sha256": "e134673ce53f3a07abe32339961be7415938b3bfd958905567905c984a633556",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -448,18 +448,18 @@
         },
         "home.start": {
             "bounds": [
-                588,
+                587,
                 408,
-                303,
+                305,
                 39
             ],
             "enabled": true,
             "icon": "ed:start",
             "label": "Start",
             "visible_bounds": [
-                588,
+                587,
                 408,
-                303,
+                305,
                 39
             ]
         },
@@ -566,17 +566,17 @@
         },
         "workflow.home.sidebarHost": {
             "bounds": [
-                832,
+                828,
                 77,
-                648,
+                652,
                 681
             ],
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                832,
+                828,
                 77,
-                648,
+                652,
                 681
             ]
         }
@@ -592,7 +592,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
-    "source_revision": "95be39afc245b27f2151547071b2fa87118b4a79",
+    "source_revision": "04a529b7e4aaa3f628ccb68176f605729517da93",
     "state": {
         "experiments": 0,
         "fit_outcome": "",

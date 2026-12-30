@@ -50,7 +50,7 @@ EaElements.TextInput {
     property bool toolTipSelfExplanatory: false
     EaElements.ToolTip {
         text: EaGlobals.Vars.toolTipComposed(control.ToolTip.text, control.fullText, control.shortened && control.fullTextOnHover)
-        requested: control.hovered && !control.activeFocus && !control.warned && (control.ToolTip.text !== "" || control.shortened && control.fullTextOnHover)
+        requested: control.hovered && (!control.activeFocus || control.readOnly) && !control.warned && (control.ToolTip.text !== "" || control.shortened && control.fullTextOnHover)
         selfExplanatory: control.toolTipSelfExplanatory && !(control.shortened && control.fullTextOnHover)
     }
 }

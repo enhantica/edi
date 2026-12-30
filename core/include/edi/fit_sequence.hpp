@@ -11,6 +11,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <map>
 #include <set>
 #include <string>
 #include <string_view>
@@ -81,7 +82,7 @@ FitSequencePlan plan_fit_sequence(Project& project, const FitSequenceOptions& op
 
 /// One fit of a stage, in the order they ran.
 struct FitSequenceFit {
-    std::string kind;  ///< `first` or `retry`
+    std::string kind;  ///< `first`, `retry`, or `scales` for a fit of these alone that gave none
     std::string reason{};  ///< why it was not kept; empty for the one that was
     double chi_square = std::numeric_limits<double>::quiet_NaN();  ///< reduced chi-square
     std::optional<double> rwp{};
@@ -205,6 +206,7 @@ struct FitSequenceReport {
     std::vector<FitSequenceHeld> held;  ///< the project's free parameters a rule kept out of every stage
     std::vector<std::string> undetermined;  ///< the fitted moments and modes the data do not tell, by path
     std::vector<std::string> hints;     ///< what the user can choose to describe the data better
+    std::vector<std::string> scale_warnings;  ///< those of the hints a refusal says too
     /// With a selection of the user's the first row is `first_fit`: all of it at once, before any stage.
     std::vector<FitSequenceStageOutcome> stages;
     /// The groups in the order they ran.
@@ -255,7 +257,7 @@ std::string fit_sequence_missing_data(const Project& project, const FitSequenceO
 /// What one fit of the sequence starts from: the values, the relations and the parameters it varies.
 struct FitSequenceInputs {
     std::string name;                  ///< its group, or `first_fit`, `everything` or `weak_terms`
-    std::string kind;                  ///< `first` or `retry`
+    std::string kind;                  ///< `first`, `retry`, or `scales`: a fit of these alone, to begin the next from
     std::string mode;                  ///< `single`, `joint` or `independent`
     std::vector<std::string> experiments;  ///< those it fits
     std::set<std::string> free;        ///< paths, those earlier stages keep free included, a tied one left out
@@ -294,6 +296,9 @@ public:
     FitSequenceReport stopped_report() const;
     /// The last accepted state, the copy the fits run on; finishing hands it to `project`, after which it is stale.
     const Project& accepted() const;
+    /// What the solver of the last fit really began from: every value no relation sets, by path, and those
+    /// it varied. Empty when it did not start.
+    const std::pair<std::map<std::string, double>, std::set<std::string>>& began() const;
     /// The paths the stages accepted so far keep free.
     const std::set<std::string>& accepted_free() const;
     /// Goes on to the next fit without running it, past the stages that fit nothing. Done when the run has finished.
@@ -303,6 +308,8 @@ public:
     /// Runs that one fit and goes on to the next, across the groups to the end. Returns the outcomes of
     /// what ended with it; none when the same stage has another fit to run.
     std::vector<FitSequenceStageOutcome> run_fit(Project& project, const FitSequenceCallbacks& callbacks = {});
+    /// The group it waits in, when that has made a fit already: its row, for a caller that gives the run up here.
+    std::optional<FitSequenceStageOutcome> open_row() const;
     /// Whose fit the run waits before; empty when none.
     std::string next_name() const;
     /// The last fit's result, kept or not; null when it gave none.
@@ -311,6 +318,9 @@ public:
     bool rejected() const;
     /// Whether the next fit goes on from that result, with something held.
     bool intermediate() const;
+    /// Where an Undo of the last fit goes when that is not the accepted state: to the fit before it, when the next one goes
+    /// on from that as the last one cost too much, or to the click of a fit of the scales. Null otherwise.
+    std::shared_ptr<const Project> returns() const;
 
 private:
     struct State;

@@ -990,6 +990,36 @@ TestCase {
         const measured = opened.length > 0 && /^(background\.intensity|singleCrystal|report\.pattern\.\d+$|linkedStructure\.structureId\.[1-9]|instrument\.calib_d_to_tof_\w+$)/.test(steps[index].target);
         return opened.length > 1 || shown || measured ? opened[opened.length - 1].slice("example:".length) : "";
     }
+    function placementFixtures() {
+        return JSON.parse(SettingsProof.text(Qt.resolvedUrl("../../fixtures/tutorial_cases"), "app-tutorials.json"));
+    }
+    function seedFittedScan(location, caseId, resultKey, inputs) {
+        if (inputs) {
+            // These lessons link whole collections. Placement needs only the committed files for one real point.
+            const source = Probe.repoUrl("docs/user/cli/" + caseId + "/scan");
+            for (const member of inputs.members) {
+                const text = SettingsProof.text(source, member);
+                verify(text.length > 0 && SettingsProof.write(location, inputs.directory + "/" + member, text),
+                    "The local placement scan retains the actual measured file " + member);
+            }
+            const original = SettingsProof.text(location, inputs.document);
+            const local = original.replace(/^_data_source\.(collection_id|digest|bytes|file_count) .+\n/gm, "");
+            verify(local !== original && SettingsProof.write(location, inputs.document, local),
+                "The isolated scan reads the local files of its fitted point without fetching the full collection");
+        }
+        const keyColumn = inputs?.banks ? "point" : "file_path";
+        verify(SettingsProof.write(location, "analysis/results.csv",
+            keyColumn + ",fit_result.reduced_chi_square,fit_result.success,fit_result.iterations\n" + resultKey + ",4.8,True,4\n"),
+            "The isolated scan has a saved result keyed to its actual dataset");
+        if (inputs?.banks) {
+            compare(inputs.banks.length, inputs.members.length, "The fitted point has one measured file per bank");
+            const rows = inputs.banks.map((bank, index) =>
+                [resultKey, bank, inputs.directory + "/" + inputs.members[index], "", "", "nan", 0].join(","));
+            verify(SettingsProof.write(location, "analysis/results_experiments.csv",
+                "point,experiment,file_path,file_size,file_modified,fit_result.chi_square,fit_result.n_data_points\n"
+                + rows.join("\n") + "\n"), "The fitted joint point has a saved row for every real bank");
+        }
+    }
     function preparePlacementTutorial(id, example = "", scanned = false) {
         endLesson();
         const entry = scripts().find(tutorial => tutorial.id === id);
@@ -1006,7 +1036,7 @@ TestCase {
             const selected = /:([^:]+)-(\d+)$/.exec(value);
             return selected && selected[1] === id && entry.steps[Number(selected[2]) - 1].page === "analysis";
         });
-        const fixture = JSON.parse(OnboardingProbe.sourceText("tests/fixtures/tutorial_cases/app-tutorials.json")), models = fixture.placementCases;
+        const fixture = placementFixtures(), models = fixture.placementCases;
         const measuredPlacement = id === "lesson-3.2" ? "pd-neut-cwl_lbco-hrpt"
             : id === "lesson-4.1" ? "sc-neut-cwl_tb2ti2o7-heidi" : "";
         const linkedData = id === "lesson-3.12" ? models[id] : "";
@@ -1015,10 +1045,8 @@ TestCase {
             verify(caseId, "The independent roster declares the 3T2 placement project for lesson 3.16");
         if (caseId) {
             const location = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/" + caseId + "/project"));
-            // The learner has fitted the scan before a step on its evolution: one fitted dataset stands for that fit.
             if (scanned)
-                verify(SettingsProof.write(location, "analysis/results.csv", "file_path,fit_result.reduced_chi_square,fit_result.success,fit_result.iterations\n"
-                    + fixture.fittedDatasets[id] + ",4.8,True,4\n"), "The scan has the result of a fit");
+                seedFittedScan(location, caseId, fixture.fittedDatasets[id], fixture.fittedScanInputs[id]);
             verify(Session.openProject(location), "Semantic field placement uses the independently declared lesson project and its actual parameter identities");
             finishPages();
             if (id === "lesson-4.1")
@@ -1047,8 +1075,7 @@ TestCase {
         const steps = scripts().find(entry => entry.id === data.tutorial).steps;
         const step = steps[data.index];
         const example = exampleOverride || (step.target === "entry.question.ok" ? "pd-neut-cwl_lbco-hrpt" : stepExample(steps, data.index));
-        // Only a scan whose files are in the repository can be shown fitted.
-        const scanned = step.target.startsWith("evolution.") && data.tutorial in JSON.parse(OnboardingProbe.sourceText("tests/fixtures/tutorial_cases/app-tutorials.json")).fittedDatasets;
+        const scanned = step.target.startsWith("evolution.") && data.tutorial in placementFixtures().fittedDatasets;
         if (!placementRow() || placementTutorial !== data.tutorial || placementExample !== example ||
                 placementScanned !== scanned || Session.project === null || step.target === "entry.question.ok")
             preparePlacementTutorial(data.tutorial, example, scanned);
@@ -1096,6 +1123,16 @@ TestCase {
             OnboardingProbe.incubate(app);
             return app.appBarCentralTabs.currentIndex === pageIndex;
         }, 2000, "The isolated census starts with the authored workflow page selected");
+        if (scanned) {
+            tryVerify(() => Session.project.evolution.fitted, 5000,
+                "The isolated Evolution card has the scan result from its earlier fit");
+            let tab = null;
+            tryVerify(() => (tab = Ui.find(Ui.windowRoot(app), "mainArea.tab.evolution", true)) !== null,
+                2000, "The scan offers its actual Evolution tab on Analysis");
+            if (!tab.checked)
+                press(tab, "The isolated card starts after the learner opens Evolution");
+            tryCompare(tab, "checked", true, 2000, "The isolated card shows the actual Evolution view");
+        }
         if (selectStep) {
             settleCard();
             settleTour();
@@ -1263,6 +1300,16 @@ TestCase {
             }
             return still >= 5;
         }, 2000, "The script page finishes entering the viewport before target discovery");
+        if (step.target === "assistant.toggle") {
+            const item = Ui.find(app.appBar, step.target);
+            verify(item !== null, "The real app bar contains the Assistant button named by the lesson");
+            return {item, tab: ""};
+        }
+        if (step.target === "evolution.view") {
+            const matches = requiredTargetItems(step.target);
+            compare(matches.length, 1, "The fitted scan exposes exactly one real Evolution chart");
+            return {item: matches[0], tab: ""};
+        }
         const page = Ui.page(app);
         const outside = /^(appBar|workflow|mainArea|statusBar|home)\./.test(step.target);
         if (outside) {
@@ -1436,7 +1483,8 @@ TestCase {
         const gap = Geometry.pointDistance(pointer.tip, field);
         verify(gap <= 2 * one(panel, "tutorial.text").font.pixelSize, "The centred pointer reaches the actual input rather than a different row");
         if (!pointer.horizontal)
-            verify(gap <= 4, "A pointer from above or below stops by the input surface rather than its title");
+            verify(Geometry.pointDistance(pointer.tip, targetFrame()) <= 2,
+                   "A pointer from above or below reaches the frame around the input surface");
     }
     // A field in a window that an earlier step opened, measured where the whole walk of the lesson brings the learner to it.
     function measureWalkedField(tutorial, step, control, index) {
@@ -1948,7 +1996,9 @@ TestCase {
         verify(/name/i.test(steps[index].text) && /lbco/i.test(steps[index].text), "The name instruction offers lbco while allowing a user-entered name");
         aboveDialog(dialog);
         const pointer = paintedPointer(), box = Geometry.rect(field, app.contentItem), body = bodyBox();
-        verify(Geometry.pointDistance(pointer.tip, box) <= 4, "The visible name-step pointer reaches the actual name field within the fixed small gap");
+        verify(Geometry.pointDistance(pointer.tip, targetFrame()) <= 2,
+               "The visible name-step pointer reaches the outside frame around the actual name field");
+        verify(!pointer.intersects(box), "The painted pointer leaves the editable project name unobscured");
         const fields = Render.descendants(dialog.contentItem).filter(item => Ui.rendered(item) && (typeof item.selectAll === "function" || typeof item.textAt === "function"));
         fields.push(dialog.standardButton(Dialog.Ok));
         for (const item of fields)
@@ -2298,10 +2348,10 @@ TestCase {
                         dimensions = size;
                     fuzzyCompare(size[0], dimensions[0], 1, "The pointer base is equal in all four directions");
                     fuzzyCompare(size[1], dimensions[1], 1, "The pointer length is equal in all four directions");
-                    // The outline lies 2 px inside the target.
-                    verify(!pointer.intersects({x: box.x + 2, y: box.y + 2, width: box.width - 4, height: box.height - 4}), "No painted pointer pixels enter the target rectangle in any direction");
-                    const gap = Geometry.pointDistance(pointer.tip, box);
-                    verify(gap <= tipReach(steps[index].target), "The tip touches its target's edge: " + JSON.stringify({step: steps[index].target, gap: gap}));
+                    const frame = targetFrame();
+                    verify(!pointer.intersects(box), "No painted pointer pixels enter the target rectangle in any direction");
+                    const gap = Geometry.pointDistance(pointer.tip, frame);
+                    verify(gap <= 2, "The tip touches the painted frame's edge: " + JSON.stringify({step: steps[index].target, gap: gap}));
                     if (separation === null)
                         separation = gap;
                     fuzzyCompare(gap, separation, 2, "All four pointer directions preserve the same small target gap");
@@ -2480,9 +2530,10 @@ TestCase {
         tryCompare(panel, "visible", false, 2000, "The strip's Stop ends the same tutorial as the callout");
         verify(!statusItems().some(item => Ui.rendered(item) && Render.texts(item).some(label => label.text === progressText)), "The tutorial status strip disappears after Stop and after the last step");
     }
-    // ADR-0120: the tip lies within 2 px of the control's edge. A status-bar button is drawn up to 4 px outside its item.
-    function tipReach(name) {
-        return name.startsWith("statusBar.") ? 4 : 2;
+    function targetFrame() {
+        verify(panel.outlineBox?.visible, "A targeted instruction draws a visible frame");
+        compare(panel.outlineBox.border.width, 2, "The target frame has a two-pixel line");
+        return Geometry.rect(panel.outlineBox, app.contentItem);
     }
     function test_all_lesson_pointers_keep_one_size_and_touch_the_target_data() {
         return ["interface", "lesson-2.1", "lesson-3.2"].map(lesson => ({
@@ -2511,13 +2562,12 @@ TestCase {
                 size = dims;
             fuzzyCompare(dims[0], size[0], 1, "Every step keeps the same pointer thickness regardless of placement side");
             fuzzyCompare(dims[1], size[1], 1, "Every step keeps the same pointer length instead of stretching a wedge: " + JSON.stringify({step: step.target, box: pointer.box, card: body, target: target}));
-            // The outline lies 2 px inside the target.
-            const inner = {x: target.x + 2, y: target.y + 2, width: target.width - 4, height: target.height - 4};
-            verify(Geometry.pointDistance(pointer.tip, target) <= tipReach(step.target), "The painted tip touches the target's edge: " + JSON.stringify({step: step.target, tip: pointer.tip, target: target}));
-            verify(!pointer.intersects(inner), "The pointer never enters the target rectangle");
+            const frame = targetFrame();
+            verify(Geometry.pointDistance(pointer.tip, frame) <= 2, "The painted tip touches the frame's edge: " + JSON.stringify({step: step.target, tip: pointer.tip, frame: frame}));
+            verify(!pointer.intersects(target), "The pointer never enters the target rectangle");
             compare(Geometry.overlap(body, target), 0, "A callout never overlaps the target it describes: " + JSON.stringify({step: step.target, card: body, target: target}));
             verify(body.x >= 0 && body.y >= 0 && body.x + body.width <= app.contentItem.width && body.y + body.height <= app.contentItem.height, "The complete callout stays inside the application window");
-            const distance = Geometry.distance(body, target);
+            const distance = Geometry.distance(body, frame);
             if (gap === null)
                 gap = distance;
             verify(distance <= 2 * one(panel, "tutorial.text").font.pixelSize, "The callout uses a small gap beside its target");
@@ -3229,6 +3279,7 @@ TestCase {
         selectAuthoredStep(data.index);
         panel.show();
         settleTour();
+        settleCard();
         const look = () => {
             // The card looks for its control four times a second of the app's clock.
             OnboardingProbe.advanceClock(250);
@@ -3238,6 +3289,9 @@ TestCase {
         // Its first looks may still find it a better place.
         look();
         look();
+        verify(!panel.targetMissing && panel.placedTarget?.objectName === data.target &&
+            panel.placedTargetRect.width > 0 && panel.placedTargetRect.height > 0,
+            "The card points to the laid-out background position before its moves are counted");
         // It can jump there and back within one look, so its moves are counted.
         const moves = [];
         const note = () => {

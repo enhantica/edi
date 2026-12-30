@@ -9,6 +9,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <map>
 #include <set>
 #include <string>
 #include <tuple>
@@ -238,9 +239,12 @@ class FitJob {
     // finishing still adopts. False, and nothing changes, when anything else differs: a result is never adopted
     // over a project its fits did not read.
     bool rebase_sequence(const std::vector<std::pair<std::string, bool>>& flags, bool relations);
+    // What the solver of the begun sequence's last fit really began from: every value no relation sets, by path, and
+    // those it varied. Empty while a fit runs or when it did not start.
+    std::pair<std::map<std::string, double>, std::set<std::string>> sequence_began() const;
     // Drops a begun sequence between stages. The values shown stages wrote go back to the start's, all but those
-    // edited since. False while a stage runs.
-    bool abandon_sequence();
+    // edited since; with `leave` they stay. False while a stage runs.
+    bool abandon_sequence(bool leave = false);
     // Whether a sequence is begun and not yet finished.
     bool sequence_begun() const noexcept;
     // Whether nothing of it is left to run, its closing fits included; and whether it ended stopped, which adopts
@@ -256,8 +260,12 @@ class FitJob {
     const std::set<std::string>* sequence_free() const;
     // What its next fit starts from; none while a fit runs and once no fit is left.
     std::optional<FitSequenceInputs> sequence_inputs() const;
-    // The Undo step that takes the live project back: to the accepted values after a fit that was not kept, asked for
-    // once, and then to the start's before the one fit of everything. Only fields still the sequence's go back. A fit
+    std::optional<FitSequenceStageOutcome> sequence_open_row() const;  // FitSequenceRun::open_row
+    /// The report of a sequence given up between two of its fits, with every fit that ended; null when none did.
+    std::shared_ptr<FitSequenceReport> sequence_left_report() const;
+    // The Undo step that takes the live project back once a fit has ended and the next one starts from before it: to the
+    // accepted values, or to the start's where everything selected is tried again. Given once for each fit, however often
+    // it is asked for; a value the next fit holds is not in it (sequence_values). Only fields still the sequence's go back. A fit
     // that moved no number but released a relation gets that back. None when the project is there already.
     std::optional<RelationsUndo> sequence_back();
     // What the last fit's result is to the sequence; None with none begun and after a stop or a failure.
@@ -265,9 +273,10 @@ class FitJob {
     // Puts the backgrounds the sequence estimated for experiments that hold none on the live project, fixed, so it has
     // the rows the fits have. They leave with a sequence that is not adopted. False when there are none to add.
     bool show_sequence_background();
-    // Puts the values the next fit starts from on the live project, when they differ from those the sequence shows
-    // (a dataset's own cell fit moved them). False when nothing was written.
-    bool show_sequence_inputs();
+    // The independent values the next fit starts from that differ from those on the live project, by path: mostly a term
+    // the fit holds, at its value. Whoever shows the sequence sets them in a step of its own. A value the user changed is
+    // not among them.
+    std::vector<std::pair<std::string, double>> sequence_values() const;
     // The caller shows the begun sequence on the live project (ADR-0124): after a fit, its values and uncertainties
     // and its pattern, calculated on the worker as it ended, go on the live project as any fit's do, a rejected one's
     // included (sequence_back then takes them back), under the stamps it has then; the free flags and the relations stay the caller's to show. False

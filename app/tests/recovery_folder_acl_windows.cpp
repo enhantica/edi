@@ -9,6 +9,30 @@
 
 namespace edi_app {
 
+namespace {
+
+// A process that bash starts on a build machine holds the rights to back up and restore files, and
+// with them it moves a folder into one that denies it. The app of a user has neither.
+bool giveUpFileRights() {
+    HANDLE opened = nullptr;
+    if (OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_ADJUST_PRIVILEGES, &opened) ==
+        0) {
+        return false;
+    }
+    const std::unique_ptr<void, decltype(&CloseHandle)> token(opened, &CloseHandle);
+    for (const wchar_t* right : {L"SeRestorePrivilege", L"SeBackupPrivilege"}) {
+        TOKEN_PRIVILEGES off{};
+        off.PrivilegeCount = 1;
+        if (LookupPrivilegeValueW(nullptr, right, &off.Privileges[0].Luid) == 0 ||
+            AdjustTokenPrivileges(token.get(), FALSE, &off, 0, nullptr, nullptr) == 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+}  // namespace
+
 RecoveryFolderAcl::~RecoveryFolderAcl() {
     if (originalSecurity_ != nullptr) {
         LocalFree(originalSecurity_);
@@ -16,6 +40,9 @@ RecoveryFolderAcl::~RecoveryFolderAcl() {
 }
 
 bool RecoveryFolderAcl::restrictFolder(std::wstring folder) {
+    if (!giveUpFileRights()) {
+        return false;
+    }
     PACL originalAcl = nullptr;
     PSECURITY_DESCRIPTOR originalSecurity = nullptr;
     if (GetNamedSecurityInfoW(folder.data(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr,

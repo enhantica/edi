@@ -13,7 +13,13 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
-from tests.fixtures.e09_t75_workflow import STORE_ACTION, active, ci_route
+from tests.fixtures.e09_t75_workflow import (
+    CRYSTA_SDK_CACHE_PREFIX,
+    RETIRED_CRYSTA_CACHE_PREFIX,
+    STORE_ACTION,
+    active,
+    ci_route,
+)
 from tools.ci import qt_tier
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -280,10 +286,15 @@ def test_native_consumer_understands_the_browser_and_sanitizer_archive_names(mon
 # What a pull request keeps for its own next push: crysta's compiler caches on Linux, nothing else
 # (ADR-0147). The third is what a stopped preparation had compiled.
 STOPPED = 'Save what a stopped preparation compiled'
+PYTHON_FULL_CACHE_PREFIX = 'ccache2-crysta-python-full-'
 PULL_REQUEST_CACHES = {
-    ('crysta-sdk.yml', 'build', 'Save the SDK compiler cache'),
-    ('crysta.yml', 'python-full-cache', 'Save the exact prepared cache for later runs'),
-    ('crysta.yml', 'python-full-cache', STOPPED),
+    ('crysta-sdk.yml', 'build', 'Save the SDK compiler cache'): CRYSTA_SDK_CACHE_PREFIX,
+    (
+        'crysta.yml',
+        'python-full-cache',
+        'Save the exact prepared cache for later runs',
+    ): PYTHON_FULL_CACHE_PREFIX,
+    ('crysta.yml', 'python-full-cache', STOPPED): PYTHON_FULL_CACHE_PREFIX,
 }
 COMPILER_CACHE = '${{ runner.temp }}/crysta-ccache'
 # With these a pull request's run has the ref of its own merge, and so has every cache it saves. A
@@ -363,7 +374,7 @@ def pull_request_cache_faults(trees):
             step['uses'] != STORE_ACTION
             or given.get('path') != COMPILER_CACHE
             or not given.get('ccache')
-            or not given['key'].startswith('ccache2-crysta-')
+            or not given['key'].startswith(PULL_REQUEST_CACHES[place])
         ):
             faults.add('no compiler cache')
         if active(job, 'pull_request', fork=True, **save_state(job, step)):
@@ -383,7 +394,7 @@ def test_pr_cache_save_is_guarded_on_each_cache_writer():
     _, trees = workflows()
     saves = cache_saves(trees)
     assert saves, 'The workflows must still populate compiler caches on trusted dev runs'
-    assert {(w, j, s.get('name')) for w, j, _, s in saves} >= PULL_REQUEST_CACHES, (
+    assert {(w, j, s.get('name')) for w, j, _, s in saves} >= PULL_REQUEST_CACHES.keys(), (
         'Each cache a pull request may keep names a step that exists'
     )
     for workflow, job_id, job, step in saves:
@@ -577,6 +588,10 @@ def pull_request_cache_damage(trees, damage):
         sdk['with']['path'] = 'build/test-results'
     elif damage == 'unchecked-content':
         del sdk['with']['ccache']
+    elif damage == 'retired-prefix':
+        sdk['with']['key'] = sdk['with']['key'].replace(
+            CRYSTA_SDK_CACHE_PREFIX, RETIRED_CRYSTA_CACHE_PREFIX + 'sdk-', 1
+        )
     elif damage == 'plain-cache-action':
         sdk['uses'] = 'actions/cache/save@v4'
     else:
@@ -599,6 +614,7 @@ def pull_request_cache_damage(trees, damage):
         ('other-platform', 'another platform'),
         ('test-results', 'no compiler cache'),
         ('unchecked-content', 'no compiler cache'),
+        ('retired-prefix', 'no compiler cache'),
         ('plain-cache-action', 'no compiler cache'),
         ('new-step', 'another cache'),
     ],

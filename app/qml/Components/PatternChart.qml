@@ -696,6 +696,8 @@ Item {
 
         objectName: "chart.view.main"
         readonly property Item tutorialFrame: patternFrame
+        // A tutorial step on it is about the whole view (TutorialPanel.standsForAll).
+        readonly property bool standsForView: true
         readonly property PatternChart tutorialChart: chart
         y: chart.topHeight
         width: parent.width
@@ -933,6 +935,8 @@ Item {
         id: braggView
 
         objectName: "chart.view.bragg"
+        // With no room for it, a tutorial step on it frames its view (TutorialPanel.framesView).
+        readonly property bool partOfView: controller.braggRows > 0
         y: mainView.y + chart.mainHeight + chart.paneGap
         width: parent.width
         height: chart.braggPaneHeight + (chart.bottomView === braggView ? chart.xLabelsHeight : 0)
@@ -1006,6 +1010,10 @@ Item {
         id: residualView
 
         objectName: "chart.view.residual"
+        // With no room for it, a tutorial step on it frames its view (TutorialPanel.framesView).
+        readonly property bool partOfView: controller.hasResidual
+        // The same where its plot is too low to read, however much of that is in sight.
+        readonly property bool standsForView: controller.hasResidual && chart.residualHeight < AppSizes.readablePlot
         y: mainView.y + chart.mainHeight + chart.between
         width: parent.width
         height: chart.residualHeight + chart.xLabelsHeight

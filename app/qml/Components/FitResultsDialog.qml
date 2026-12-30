@@ -115,10 +115,6 @@ AppDialog {
             ApplicationInfo.fitResultsRevisionChanged();
         }
     }
-    // A read-only row takes no hover: the base row tints itself from its own hover handler, which a disabled row keeps.
-    function passive(row) {
-        ApplicationInfo.fitResultsPassive(row);
-    }
     // The summary's few rows are measured, so every metric name and value shows in full, a range included (the owner,
     // 2026-11-21); a results dialog is not a table of data, whose columns come from their types.
     function widestSummaryText(title, cell) {
@@ -213,8 +209,6 @@ AppDialog {
             anchors.fill: parent
             interactive: false
             defaultInfoText: ""
-            // Read-only: no row is ever current (the owner, 2026-10-22).
-            selectable: false
             sourceModel: dialog.results
 
             columns: [numberColumnWidth, AppSizes.iconOnlyColumnWidth, dialog.metricColumnWidth + listArea.width - listArea.naturalWidth, dialog.valueColumnWidth]
@@ -253,10 +247,8 @@ AppDialog {
                 required property string value
                 required property string outcome
 
-                // Read-only (the owner, 2026-10-21): no hover, no selection, no click; the colours are set, not the
-                // disabled ones.
-                enabled: false
-                Component.onCompleted: dialog.passive(row)
+                // Read-only (the owner, 2026-10-21): no hover; a click only marks the row.
+                highlightsHover: false
 
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
@@ -345,8 +337,6 @@ AppDialog {
                 height: agreementArea.tableHeight
                 interactive: contentHeight > height
                 defaultInfoText: ""
-                // Read-only: no row is ever current (the owner, 2026-10-22).
-                selectable: false
                 sourceModel: dialog.agreement
 
                 // The icon, the dataset, then one real column per factor.
@@ -434,9 +424,8 @@ AppDialog {
                     required property int place
                     required property var values
 
-                    // Read-only, as the summary (no hover, no selection, no click).
-                    enabled: false
-                    Component.onCompleted: dialog.passive(datasetRow)
+                    // Read-only, as the summary.
+                    highlightsHover: false
 
                     // The global row keeps an empty icon cell, so its cells stay in the dataset rows' columns.
                     IconCell {

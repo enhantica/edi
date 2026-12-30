@@ -461,7 +461,7 @@ SideBarGroup {
             // Each column's measured content (its header or widest value): the table's raw measure, as this table sets
             // its columns itself and the combined widths keep a set column's own width.
             // Each column's width by its kind alone, the reserve the Auto width is made of (AppSizes), never the values
-            // shown: a longer value or a fit moves no column (T5, T6); a value wider than its column is drawn smaller.
+            // shown: a longer value or a fit moves no column (T5, T6); a wider value shows fewer digits.
             function contentOf(column: int): real {
                 // Value holds the badge after a shared or constrained value; Start shows none.
                 if (column === 2 || column === 3)
@@ -513,7 +513,7 @@ SideBarGroup {
                 })
             readonly property var droppedColumns: !EaStyle.Sizes.sideBarBelow && modeDrops[Preferences.sideBarWidthMode] !== undefined ? modeDrops[Preferences.sideBarWidthMode] : droppedAt(width)
             // Each data column at a minimal estimate from its content type plus one cell padding, the same for every
-            // project; a value wider than that is drawn smaller (ADR-0017 §21), and the name takes
+            // project; a value wider than that shows fewer digits (ADR-0017 §21), and the name takes
             // everything left (the owner, 2026-11-22). The estimates are logged once (sweep reports).
             // Value at its own estimate; the units column as wide as the widest unit the shown rows have, less the pull
             // that draws it one space after the value (unitPull).
@@ -965,13 +965,13 @@ SideBarGroup {
                     height: parent.height
                     clip: true
 
-                    // The room of the cell, so a change too long for the column is fitted, in full on hover.
+                    // The room of the cell up to its left edge, so a change too long for the column is fitted, in full on hover.
                     NumberLabel {
                         id: changePercent
                         anchors.right: parent.right
                         anchors.rightMargin: AppSizes.tableCellMargin
                         anchors.verticalCenter: parent.verticalCenter
-                        width: Math.max(0, parent.width - 2 * AppSizes.tableCellMargin)
+                        width: Math.max(0, parent.width - AppSizes.tableCellMargin)
                         horizontalAlignment: Text.AlignRight
                         number: !row.parameter || row.parameter.changeText === "" ? "" : (parent.direction > 0 ? "+" : parent.direction < 0 ? "\u2212" : "") + row.parameter.changeText
                     }
