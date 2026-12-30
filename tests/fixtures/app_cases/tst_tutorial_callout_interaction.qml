@@ -358,7 +358,7 @@ TestCase {
     }
 
     function verifyClearArrow(target) {
-        tryVerify(() => panel.placedTarget === target && panel.outlineBox?.visible && panel.paintedArrow()?.tip && !panel.settling,
+        tryVerify(() => panel.placedTarget === target && panel.outlineBox?.visible && panel.paintedArrow()?.tip && !panel.settling && panel.opacity === 1,
                   5000, "The real card settles with a painted arrow to the named dialog control");
         compare(panel.coverageProblem(), "", "The anchored card keeps the dialog controls readable");
         const element = ItemLocator.visibleRect(target);

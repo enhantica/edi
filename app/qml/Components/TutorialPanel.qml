@@ -4062,8 +4062,10 @@ Popup {
     // Inspect the page after the step's setup and again after the card is placed.
     property bool inspectLayout: false
     property bool inspectionCardHidden: false
-    // Fades with the last step; the page behind changes only once nothing of the card is left (show).
+    // Fades out with the last step and in with the next one, in its settled place; the page behind changes only once
+    // nothing of the card is left (show).
     property real fade: 1
+    readonly property bool fadingIn: fadeIn.running
     onInspectionCardHiddenChanged: {
         if (!inspectionCardHidden)
             panel.place();
@@ -4076,6 +4078,8 @@ Popup {
     modal: introducing
     dim: introducing
     closePolicy: Popup.NoAutoClose
+    // The style's own fade would show the card before it has its place: `fade` alone decides.
+    enter: null
     width: panel.placedWidth || EaStyle.Sizes.fontPixelSize * 26
     padding: EaStyle.Sizes.fontPixelSize
     // Measure the top padding from the heading's ink.
@@ -4154,6 +4158,7 @@ Popup {
     onClosed: {
         panel.leavingWait = "";
         fadeOut.stop();
+        fadeIn.stop();
         panel.fade = 1;
         panel.anchored = false;
         panel.closeRevealedToolbar();
@@ -4517,6 +4522,7 @@ Popup {
         // Frames drawn since the card was gone.
         property int empty: 0
         function leave() {
+            fadeIn.stop();
             // Nothing to fade where no card shows, as before the first step.
             if (!panel.opened || panel.opacity === 0)
                 panel.fade = 0;
@@ -4533,6 +4539,15 @@ Popup {
                 panel.change();
             }
         }
+    }
+    // The new step's card works from its first frame on: nothing waits for the end of this.
+    NumberAnimation {
+        id: fadeIn
+
+        target: panel
+        property: "fade"
+        to: 1
+        duration: 150
     }
     // Watches the step's control until it stays put: twice in the same place, at least a quarter of a second after
     // the reveal, so a group that has just started unfolding counts as moving; at most three seconds.
@@ -4565,8 +4580,8 @@ Popup {
             panel.rowPlace = last;
             panel.noteRow();
             panel.settling = false;
-            panel.fade = 1;
             panel.place();
+            fadeIn.restart();
         }
     }
     // The step's control can appear, move or scroll away after the step shows: after a page change has slid it into
