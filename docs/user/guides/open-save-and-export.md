@@ -80,8 +80,8 @@ intensities are reported and no file is written for it, and `--output DIR` is cr
 keep. `--output` must name a folder that does not exist yet: a command refuses an existing file, archive or folder,
 empty or not, so choose a new folder for each run. The folder appears only when the run ends. A fit's folder then holds
 the project as saved before the fit and whatever the fit saved since: a cancelled sequential fit keeps its finished
-files there, and `python -m edi fit FOLDER` resumes it. A calc that fails leaves no folder. The copy is saved as edi saves any project, with the calculated pattern added: as with Save, a fixed value
-without an s.u. is written to six significant digits. The standalone `edi fit` runs dry on a `.zip` or `.h5` given without `--output`.
+files there, and `python -m edi fit FOLDER` resumes it. A calc that fails leaves no folder. The copy is saved as edi saves any project, with the calculated pattern added: as with Save, a value
+without an s.u. keeps the digits you gave it. The standalone `edi fit` runs dry on a `.zip` or `.h5` given without `--output`.
 
 ```sh
 python -m edi fit project.h5 --output fitted-project   # keep project.h5 as it was

@@ -1304,6 +1304,9 @@ struct Parameter {
     // Set with them: idle because a Le Bail or Pawley structure's method does not use it (its atoms, its link's scale
     // and texture). Pages draw such a value fixed whatever its flag, which waits for a switch back to Rietveld.
     bool fit_method_idle = false;
+    // The value as a file or a person gave it, character for character. A save writes it while it still reads as the
+    // value held (crysta's own rule), so no write of the value has to clear it. Empty for a computed value.
+    std::string given;
     // A start value a new experiment is built with that nobody has set yet (edi ADR-0126): the wavelength or the
     // d-to-TOF conversion `simulation_experiment` writes. Every write clears it, whatever the value; a copy keeps it;
     // a file never carries it, so a loaded value is one somebody supplied.
@@ -1473,11 +1476,16 @@ inline bool set_free(Parameter& parameter, bool free) {
 // Whether `value` is the number `parameter` has already, in the digits its uncertainty gives it.
 bool same_number(const Parameter& parameter, double value);
 
+// The fewest digits that read back as `value`, without an exponent.
+std::string shortest_text(double value);
+
 // The value of a parameter somebody sets, a number typed or dragged. The uncertainty was the old value's, so another
-// value has none (ADR-0152); the same number again keeps it.
+// value has none (ADR-0152); the same number again keeps it. Its shortest text is the value as given; a typed one
+// takes its place (give_text).
 inline void put_value(Parameter& parameter, double value) {
     if (!parameter.uncertainty.get().is_none() && !same_number(parameter, value))
         parameter.uncertainty = crysta::Uncertainty::none();
+    if (parameter.value.get() != value) parameter.given = shortest_text(value);
     parameter.value = value;
 }
 

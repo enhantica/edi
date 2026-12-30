@@ -694,7 +694,7 @@ FileText file_text(const Parameter& parameter, const std::string& su_rule, bool 
     const crysta::DictionaryItem& found = item(uid_of(spec_of(parameter)));
     const crysta::WrittenText text =
         crysta::written_text(parameter.value, parameter.uncertainty.get(), parameter.free.get(),
-                             dependence_of(parameter.dependence), found, rule_of(su_rule), exact);
+                             dependence_of(parameter.dependence), found, rule_of(su_rule), exact, parameter.given);
     return {text.value, text.su};
 }
 

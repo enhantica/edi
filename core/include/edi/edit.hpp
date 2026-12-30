@@ -1294,6 +1294,7 @@ class Edit {
             check_finite_mode_amplitude(row.value.spec, value);
             const double before = row.value.value.get();
             const Uncertainty before_uncertainty = row.value.uncertainty.get();
+            const std::string before_text = row.value.given;
             put_value(row.value, value);
             try {
                 (void)follow_mode_amplitudes(structure);
@@ -1301,6 +1302,7 @@ class Edit {
                 // A refused amplitude leaves the structure as it was, and the refusal is the edit's.
                 row.value.value = before;
                 row.value.uncertainty = before_uncertainty;
+                row.value.given = before_text;
                 try {
                     (void)follow_mode_amplitudes(structure);
                 } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) the value it had was the structure's
