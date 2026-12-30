@@ -121,6 +121,19 @@ a value outside its documented range.
    an applied text keeps, Undo and Redo move with the result and only a new fit or Reset fits ends, and with it Fit
    Results, the reports and the assistant call the result outdated. A saved file holds the mark only through the fit's
    correlations, which keep their names, so a project opened again shows no mark where none of them names what is gone.
+7. **A value nobody fitted keeps the digits it was given** (the owner, 2026-12-25). A saved project opened again gives
+   the same fit, so a value without an uncertainty is saved as the file or the person gave it, character for character:
+   `54902.1875`, `0.50`, `1.50e-3`. `Parameter::given` holds that text beside the number, and crysta writes it only
+   while it reads back as exactly the number held, so nothing has to clear it and Undo makes it count again. A number
+   set in Python or by the assistant has its shortest exact digits. A free value no fit has reached keeps its text too,
+   before its `()`. A fitted value that is fixed keeps the digits its last uncertainty gives it. A computed value has
+   six significant digits, one converted to another type or unit included. So has a number a slider sets: it is
+   rounded where it is set, so the open project holds what a save writes. The components of a moment typed in another form
+   keep every digit, and typing one leaves the others as they are.
+   A slider's limit is taken as it is. A conversion and a constraint drop the text a value was given with, whatever number
+   they give; a copy of another parameter takes that one's text. An uncertainty comes first: beside one, a value has the
+   digits it gives, typed again or not. In the Text tab a number whose digits are changed is
+   taken as typed; one whose digits stay keeps its exact value, also when its uncertainty is changed.
 
 ## Consequences
 

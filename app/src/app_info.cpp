@@ -4463,7 +4463,7 @@ std::optional<QJSValue> editorWriteText(const PanelUsageFrame& f, const EditorSh
     if (message.strictlyEquals(QJSValue(QString{}))) {
         if (shape.parameter) {
             const auto number = panelUsageGlobalCall(f, "Number", {text});
-            assistantMemberWrite(f, item, "value", number);
+            panelUsageMemberCall(f, item, "setTypedValue", {text, number});
             if (!current(false)) return std::nullopt;
             message = panelUsageRead(f, item, "lastError");
         } else {

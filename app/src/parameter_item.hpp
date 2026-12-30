@@ -134,7 +134,11 @@ class ParameterItem : public QObject {
     ParameterItem(const edi::DescriptorEntry& entry, ProjectEditor& editor, QObject* parent);
 
     double value() const { return value_; }
-    void setValue(double value);
+    void setValue(double value) { assign(value, {}); }
+    // The value as typed into a field: a save writes these digits.
+    Q_INVOKABLE void setTypedValue(const QString& text, double value);
+    // The value a slider between `lower` and `upper` is moved to.
+    Q_INVOKABLE void setSliderValue(double value, double lower, double upper);
     double uncertainty() const { return uncertainty_.value_or(0.0); }
     bool hasUncertainty() const { return uncertainty_.has_value(); }
     bool isFree() const { return free_; }
@@ -309,6 +313,8 @@ class ParameterItem : public QObject {
     void toolTipChanged();
 
    private:
+    // Writes a value, with the text it was typed as or without any.
+    void assign(double value, const std::string& text);
     void setLastError(const QString& error);
     int readNumbers();
     void announceNumbers(int changed, bool was_outside, bool had_uncertainty);
@@ -316,6 +322,7 @@ class ParameterItem : public QObject {
     void refreshStart();
 
     ProjectEditor& editor_;
+    std::string given_;  // the parameter's given text when the item's own texts were last read
     std::unique_ptr<edi::Parameter> own_;  // a descriptor row's value; parameter_ points at it
     edi::Parameter* parameter_;
     double value_;

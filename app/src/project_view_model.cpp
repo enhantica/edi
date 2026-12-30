@@ -11440,6 +11440,7 @@ edi::Project ProjectViewModel::promotedTemplate() {
         // While the scan has results the shown values are a point's: an edited one is a start, not the template's.
         if (!found->second.changed || points) {
             own.value = its.value.get();
+            own.given = its.given;
             own.uncertainty = its.uncertainty.get();
             own.start_value = its.start_value.get();
             own.start_uncertainty = its.start_uncertainty.get();
@@ -12728,7 +12729,7 @@ void ProjectViewModel::dropUsedStarts(const std::vector<std::uint64_t>& used) {
     if (changed) setModified(true, fit_ != nullptr && fit_->scanning() && !run_note_);
 }
 
-edi::Edit ProjectViewModel::valueEdit(edi::Parameter& parameter, double value) {
+edi::Edit ProjectViewModel::valueEdit(edi::Parameter& parameter, double value, const std::string& text) {
     if (const std::optional<ShownPoint> point = shownPoint()) {
         const std::vector<edi::NamedParameter> named = edi::named_parameters(*project_);
         // A shared parameter's start is the series' one start, under its group's listed name.
@@ -12736,14 +12737,14 @@ edi::Edit ProjectViewModel::valueEdit(edi::Parameter& parameter, double value) {
         const edi::Parameter* named_by = shared ? edi::shared_listed(*project_, parameter) : &parameter;
         for (const edi::NamedParameter& each : named) {
             if (each.parameter != named_by) continue;
-            return edi::Edit::point_start(*project_, parameter, point->point, each.unique_name, value, shared);
+            return edi::Edit::point_start(*project_, parameter, point->point, each.unique_name, value, shared, text);
         }
     }
     // No results: the value is the template's, through write_values (a group of one when not shared).
-    return edi::Edit::group_value(*project_, parameter, value);
+    return edi::Edit::group_value(*project_, parameter, value, text);
 }
 
-QString ProjectViewModel::assign_parameter_value(edi::Parameter& parameter, double value) {
+QString ProjectViewModel::assign_parameter_value(edi::Parameter& parameter, double value, const std::string& text) {
     if (const auto refusal = value_refusal(parameter); !refusal.isEmpty()) return refusal;
     // The X-ray pair as this value leaves it in every experiment it reaches (a shared group), refused as loading the
     // saved file would refuse it (edi ADR-0126). The edit's own write_values checks the same writes again.
@@ -12764,14 +12765,15 @@ QString ProjectViewModel::assign_parameter_value(edi::Parameter& parameter, doub
             return pending;
         }
         // Equal values outside the admissible range must still reach the original refusal; confirming a start value
-        // nobody set yet (Parameter::placeholder, edi ADR-0126) is a write, whatever the number.
-        if (parameter.value.get() == value && !parameter.placeholder && (!parameter.spec ||
+        // nobody set yet (Parameter::placeholder, edi ADR-0126) is a write, whatever the number, and so is the same
+        // number typed in other digits.
+        if (parameter.value.get() == value && !parameter.placeholder && (text.empty() || text == parameter.given) && (!parameter.spec ||
             !(value < parameter.spec->range.min || value > parameter.spec->range.max))) return {};
         if (const QString refusal = wavelengthRefusal(parameter, value); !refusal.isEmpty()) {
             if (!retired_) setLastError(refusal);
             return refusal;
         }
-        const EditOutcome result = applyRecordedEdit(valueEdit(parameter, value), false);
+        const EditOutcome result = applyRecordedEdit(valueEdit(parameter, value, text), false);
         if (!retired_ && !result.applied) setLastError(result.message);
         return result.applied ? QString{} : result.message;
     }
@@ -12798,7 +12800,7 @@ QString ProjectViewModel::assign_parameter_value(edi::Parameter& parameter, doub
     widget_input_executing_ = true;
     const QPointer<ProjectViewModel> self(this);
     const auto release = qScopeGuard([self] { if (self) self->widget_input_executing_ = false; });
-    input->outcome = applyRecordedEdit(fields.empty() ? valueEdit(parameter, value) : edi::Edit::values(fields, project_.get()), false);
+    input->outcome = applyRecordedEdit(fields.empty() ? valueEdit(parameter, value, text) : edi::Edit::values(fields, project_.get()), false);
     return input->outcome.applied ? QString{} : input->outcome.message;
 }
 

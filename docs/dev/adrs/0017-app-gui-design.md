@@ -1540,6 +1540,7 @@ a power of ten are strictly shorter as shown, each superscript character countin
 s.u. has at most six significant digits (the owner, 2026-11-22 and 2026-12-10). A parameter field on a page shows every
 digit of such a value where it fits, and fewer where it does not (the owner's table, 2026-12-10), so a cell length of
 3.890915 reads 3.890915; a table cell has three outside 0.001 to 1000. The parameter's popup and the field being edited keep every digit.
+A value without an s.u. starts there as the text it was given, `0.50` included, and the text typed is the one saved ([ADR-0152](0152-a-finished-fit-is-judged-on-its-values.md) point 7); a table keeps its own number of digits.
 The Measured data table writes a point's position as its file does, trailing zeros included, in a column as wide as the longest, so that two neighbouring points never look alike; a saved project keeps that spelling, and a position a load converts or generates has twelve digits, or as many more as keep it apart from its neighbours; its measured values and their s.u. keep the six digits in columns as wide as their longest, and a click opens the popup with all of them.
 A value and its s.u. each take their own shorter form; an s.u. is
 never written in its value's power of ten. The choice never changes a digit the s.u. rule wrote: 156 with s.u. 80 stays 156

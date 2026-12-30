@@ -950,6 +950,7 @@ void copy_extracted_rows(ExperimentBase& to, const std::vector<const ExtractedIn
     const auto take = [](Parameter& target, const Parameter& source) {
         if (target.value.get() != source.value.get()) {
             target.value = source.value.get();
+            target.given = source.given;
             target.epoch = detail::Epoch();
         }
         if (target.free.get() != source.free.get()) {
@@ -1032,6 +1033,7 @@ bool copy_parameter_states(Project& to, Project& from) {
         const Parameter& source = *sources[i].parameter;
         if (target.value.get() != source.value.get()) {
             target.value = source.value.get();
+            target.given = source.given;
             target.epoch = detail::Epoch();
         }
         if (target.uncertainty.get() != source.uncertainty.get()) {
