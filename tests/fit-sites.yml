@@ -11,6 +11,10 @@ sites:
     case: cosio-d20-scan-3f
     why: A stopped scan goes on after its project is saved, moved or opened again.
     assertion_feed: The names of the three patterns and the bytes of the rows written before.
+  - file: tests/integration/py/test_archive_keeps_members.py
+    case: cosio-d20-scan-3f
+    why: A fit makes real scan results before archive cleanup, or must refuse a missing measured point.
+    assertion_feed: The pinned three measurements, the committed result rows and the exact older archive bytes.
   - file: tests/integration/py/test_archive_output_beside_it.py
     generated_projects: fit_quality/one_constant_bank.py
     why: The command line fits an archive into a folder beside it.
