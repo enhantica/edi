@@ -6060,11 +6060,12 @@ std::string converted_kind(const std::string& path) {
 
 std::string a_data_file_of(const std::string& maker) {
     if (maker == "CIF") return "a CIF file with weights in place of uncertainties";
+    if (maker == "FullProf") return "a FullProf data file (its first line is a start, step and end)";
     return (maker == "ILL" ? "an " : "a ") + maker + " data file";
 }
 
 // Whether a maker's x is always 2θ; the other files do not say, and their x is the experiment's.
-bool only_two_theta(const std::string& maker) { return maker != "CIF"; }
+bool only_two_theta(const std::string& maker) { return maker != "CIF" && maker != "FullProf"; }
 
 // Why a project cannot link a file of `kind` (converted_kind) or read it in place, or empty for plain columns.
 std::string converted_refusal(const std::string& kind, const std::string& path, const std::string& name = {}) {
@@ -6880,15 +6881,29 @@ std::string reader_refusal(const std::string& path) {
     }
 }
 
+// Why a file of `rows` points among `others` lines that give none is no pattern, or empty: one or two points of a long
+// file come from lines of another layout that look like a point.
+std::string few_rows_refusal(const std::string& path, std::size_t rows, std::size_t others) {
+    constexpr std::size_t few = 2;
+    constexpr std::size_t many = 20;
+    if (rows == 0 || rows > few || others < many) return {};
+    return std::filesystem::path(path).filename().string() + " is not read: only " + std::to_string(rows) + " of its " +
+           std::to_string(rows + others) + (rows == 1 ? " lines gives" : " lines give") +
+           " a point, and a pattern has one on each line: x, y and, if known, the s.u.";
+}
+
 // Why a scan cannot read the text file at `path`, open as `input`, or empty: it has no line of x, y and perhaps an s.u.,
-// with y not negative, as crysta's scan reader takes them. Reading ends at the first such line.
+// with y not negative, as crysta's scan reader takes them, or hardly any. Reading ends at the third such line.
 std::string scan_rows_refusal(const std::string& path, std::ifstream& input) {
     const std::string name = std::filesystem::path(path).filename().string();
     if (!input.is_open()) return name + " could not be read";
     input.clear();
     input.seekg(0);
     std::string line;
-    while (std::getline(input, line)) {
+    std::size_t points = 0;
+    std::size_t others = 0;
+    while (points < 3 && std::getline(input, line)) {
+        if (line.find_first_not_of(" \t\r") == std::string::npos) continue;
         std::istringstream cells(line);
         cells.imbue(std::locale::classic());
         std::vector<double> numbers;
@@ -6898,9 +6913,11 @@ std::string scan_rows_refusal(const std::string& path, std::ifstream& input) {
             row = numbers.size() < 3 && parse_scan_number(cell, number) && std::isfinite(number);
             numbers.push_back(number);
         }
-        if (row && numbers.size() >= 2 && numbers[1] >= 0.0) return {};
+        ++(row && numbers.size() >= 2 && numbers[1] >= 0.0 ? points : others);
     }
-    std::string why = reader_refusal(path);
+    std::string why = few_rows_refusal(path, points, others);
+    if (why.empty() && points > 0) return {};
+    if (why.empty()) why = reader_refusal(path);
     if (why.empty())
         why = name + " has no measured points that a scan can read: lines with x, y and, if known, the s.u., separated by "
                      "spaces";
@@ -7051,6 +7068,9 @@ PlainDataRows read_plain_data(const std::string& path) {
     } catch (const std::exception& refusal) {
         throw IoError(refusal.what());
     }
+    if (const std::string refusal = few_rows_refusal(
+            path, read.x.size(), read.counts.skipped + read.counts.nonpositive + read.counts.duplicates); !refusal.empty())
+        throw IoError(refusal);
     // The reader leaves a zero only beside points that were measured, and drops those of them without counts.
     if (std::ranges::all_of(read.sigma, [](double sigma) { return sigma == 0.0; }))
         throw IoError("data file '" + path + "' holds no data rows");

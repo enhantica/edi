@@ -26,6 +26,7 @@ struct Data {
     std::vector<double> x, y, sigma;
     bool supplied = false;  // a zero uncertainty is the file's own, not made from a zero count
     std::optional<double> temperature;  // K, from an Ins=6 file's Tsample
+    std::size_t unread = 0;             // an Ins=0 file's intensities after the last point its header gives
 
     void push(double coordinate, double intensity, double su) {
         x.push_back(coordinate);
@@ -47,6 +48,8 @@ std::string data_line(std::istream& file, const std::string& where);
 Row packed_columns(std::istream& file, const std::string& where, std::size_t count, std::size_t width);
 // Ins=1 (d20 false) and Ins=3 (D1B, D20): pairs of detector count and intensity.
 Data weighted_counts(const std::filesystem::path& path, const std::string& where, bool d20);
+// Ins=0: a start, step and end, then the intensities in free format.
+Data stepped_data(const std::filesystem::path& path, const std::string& where);
 // Ins=5: free format with two monitors.
 Data two_axis_data(const std::filesystem::path& path, const std::string& where);
 // Ins=6 (D1A, D2B): pairs of detector count and intensity, normalised by the monitors.

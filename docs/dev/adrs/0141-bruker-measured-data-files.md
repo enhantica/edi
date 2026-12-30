@@ -151,6 +151,17 @@ a standard uncertainty u, and "A weight value of zero is used to indicate a data
 22. **Several lists.** The first is read, and the load says so: NIST's files hold the measured pattern first and the
     calculated one after it.
 
+### FullProf start, step and end
+
+Source: FullProf's manual, `Ins=0`, whose reader the FullProf importer already had and now shares.
+
+23. **Layout.** The first line that is no comment holds only a start, a step and an end that give ten points or more, and the
+    next line is not two or three numbers. The intensities follow in rows of any length: x is the start and the steps from
+    it, 2θ or time of flight as the experiment is, and `σ = √y`. A file of fewer intensities than the first line gives is
+    refused with both numbers. Rows of two or three numbers stay x, intensity and uncertainty.
+24. **A long file with one or two points** is refused as columns, naming how many of its lines give a point: such a file has
+    another layout, and a line of it only looks like a point.
+
 ## Consequences
 
 - A Bruker, PANalytical, Rigaku, STOE or ILL file loads with edi's x and counts from the app, the web app and Python. The command lines load no measured

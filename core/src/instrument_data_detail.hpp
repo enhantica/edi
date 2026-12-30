@@ -146,7 +146,10 @@ InstrumentData read_rasx(const std::string& bytes, const std::string& file_name)
 // ILL text files, by FullProf's Ins number (3, 5 or 6), 0 for none (fullprof_data.cpp).
 int ill_layout(std::istream& file);
 int ill_layout(const std::string& path);
-InstrumentData read_ill(const std::string& path, const std::string& file_name);
+// FullProf's Ins=0: a first line of start, step and end, then the intensities.
+bool is_fullprof_steps(std::istream& file);
+// An ILL layout, or else Ins=0.
+InstrumentData read_fullprof(const std::string& path, const std::string& file_name);
 // A CIF list of x, intensity and _pd_proc_ls_weight (cif_data.cpp).
 bool is_weighted_cif(std::istream& file);
 InstrumentData read_weighted_cif(const std::string& bytes, const std::string& file_name);

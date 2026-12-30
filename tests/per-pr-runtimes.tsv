@@ -357228,6 +357228,17 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 0.549	tests/system/py/test_web_parallel_build.py
 # module-cost: 2.709	tests/system/py/test_writer_owned_neighbors.py
 # module-cost: 0.141	tests/test_fullprof_tof_extinction_special.py
+0.000	tests/test_stepped_data_files.py::test_a_long_file_with_hardly_a_point_is_refused[1]
+0.000	tests/test_stepped_data_files.py::test_a_long_file_with_hardly_a_point_is_refused[2]
+0.000	tests/test_stepped_data_files.py::test_a_time_of_flight_pattern_is_read_too
+0.000	tests/test_stepped_data_files.py::test_columns_whose_first_row_looks_like_a_start_and_step_stay_columns
+0.000	tests/test_stepped_data_files.py::test_fewer_intensities_than_the_first_line_gives_are_refused
+0.000	tests/test_stepped_data_files.py::test_intensities_are_placed_from_the_first_line[1-\n\n]
+0.000	tests/test_stepped_data_files.py::test_intensities_are_placed_from_the_first_line[1-\n]
+0.000	tests/test_stepped_data_files.py::test_intensities_are_placed_from_the_first_line[10-\n]
+0.000	tests/test_stepped_data_files.py::test_intensities_are_placed_from_the_first_line[4-\r\n]
+0.000	tests/test_stepped_data_files.py::test_more_intensities_than_the_first_line_gives_are_said
+0.000	tests/test_stepped_data_files.py::test_two_points_under_a_short_heading_are_read
 0.000	tests/test_weight_column_data.py::test_a_third_column_of_uncertainties_stays_one
 0.000	tests/test_weight_column_data.py::test_a_time_of_flight_pattern_is_read_too
 0.000	tests/test_weight_column_data.py::test_a_weight_of_zero_leaves_its_point_out
