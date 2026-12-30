@@ -8301,7 +8301,7 @@ Project load_project(const std::string& path, ProjectLoadMode mode, const Warnin
         project.scan_data_root = folder;
         project.path.clear();
         project.metadata.path.clear();
-        (void)archived_scan_folder(project);  // while the folder is there
+        (void)archived_scan_folder(project, files->members);  // while the folder is there
         if (const std::string others = files_beside_project(folder); !others.empty()) {
             notes(file + " also holds files beside the project: " + others +
                   ". Saving into this archive would remove them, so save the project under another name.");

@@ -656,6 +656,7 @@ QString ScanSession::putBack(const edi::Project& project, const Cleared& taken) 
             return {};
         }
         edi::change_project_files(working_root(project).string(), taken.files, {});
+        edi::note_scan_results(working_root(project).string(), taken.lost);
     } catch (const std::exception& refusal) {
         return QString::fromUtf8(refusal.what());
     }
@@ -749,6 +750,7 @@ QString ScanSession::clearFiles(const edi::Project& project, Cleared& taken, boo
         locked.emplace(working_root(project));
         crysta::output::recover_project_writes(working_root(project));
         hold_results(project, held);
+        taken.lost = edi::lost_scan_results(working_root(project).string());
         std::vector<std::string> removed;
         for (const char* name : kResultFiles) {
             std::optional<std::string> text = read_file(directory / name);
@@ -791,7 +793,7 @@ QString ScanSession::clearFiles(const edi::Project& project, Cleared& taken, boo
         }
         return why;
     }
-    if (!keep) edi::note_scan_results(working_root(project).string());  // a Reset: nothing is lost any more
+    edi::note_scan_results(working_root(project).string());  // nothing is expected of a Reset, nor of a run in its place
     taken.run = std::exchange(run_, {});
     return {};
 }
