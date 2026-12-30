@@ -6058,6 +6058,31 @@ private slots:
         QCOMPARE(project->project().experiments.size(), experiments + (cancelled ? 0 : 1));
         if (!cancelled) QVERIFY(project->project().experiments.back()->instrument.setup_wavelength->placeholder);
     }
+    // A tutorial step tells one strain coefficient from another, though both are of the order of 1e-9.
+    void aStepSeesASmallCoefficientChange() {
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lamn-3t2/project"))));
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick; import QtQuick.Controls; import edi.app; ApplicationWindow { property alias walkthrough: panel; TutorialPanel { id: panel } }", QUrl());
+        const std::unique_ptr<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        auto* panel = holder->property("walkthrough").value<QObject*>();
+        QVERIFY(panel);
+        const auto holds = [panel](const char* check) {
+            QVariant answer;
+            return QMetaObject::invokeMethod(panel, "holds", Q_RETURN_ARG(QVariant, answer), Q_ARG(QVariant, QString::fromLatin1(check))) && answer.toBool();
+        };
+        // The project starts at 6.624712e-9.
+        QVERIFY(holds("value:LaMnO3.S040=6.624712e-9"));
+        QVERIFY(!holds("value:LaMnO3.S040=6.52e-9"));
+        QVERIFY(panel->setProperty("valueAtStep", 6.52e-9));
+        QVERIFY(holds("changed:LaMnO3.S040"));
+        QVERIFY(panel->setProperty("valueAtStep", 6.624712e-9));
+        QVERIFY(!holds("changed:LaMnO3.S040"));
+    }
     // The frame of a tutorial step lies outside its element: no pixel of the element changes when the step shows it, a box
     // keeps 1 px clear and a text or an icon 4 px.
     // Only at the border of the window, or of the menu a row is in, a side without room lies on the element, over its

@@ -8193,6 +8193,13 @@ std::string_view scan_derived_column_units(std::string_view name) {
     return item != nullptr ? std::string_view(item->display_units) : std::string_view{};
 }
 
+std::string scan_column_units(const std::string& name) {
+    if (const auto coefficient = coefficient_column(name)) {
+        return units_label(coefficient->category + ".value", coefficient->basis);
+    }
+    return std::string(scan_derived_column_units(name));
+}
+
 bool scan_derived_column(const std::string& name) {
     return !scan_derived_column_uid(name).empty();
 }

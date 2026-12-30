@@ -520,6 +520,74 @@ private slots:
         }
         QVERIFY(checked > 10);
     }
+    // The Analysis slider of a size or strain coefficient spans numbers of its own scale, and a drag from zero or from the
+    // example's value stays among them.
+    void sliderMovesInACoefficientsScale() {
+        ProjectViewModel project(edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lamn-3t2/project"), nullptr);
+        const auto strain = [&](const char* basis) {
+            return project.parameterNamed(QStringLiteral("pattern.microstructure_strain_coefficient.LaMnO3.%1.value").arg(QLatin1String(basis)));
+        };
+        const auto spans = [](const ParameterItem* item, double from, double to) {
+            const double low = item->sliderLower(), high = item->sliderUpper(), step = item->sliderStep();
+            return std::abs(low - from) < 1e-3 * (to - from) && std::abs(high - to) < 1e-3 * (to - from) && step > 0 &&
+                   (high - low) / step >= 100;
+        };
+        ParameterItem* saved = strain("S040");
+        ParameterItem* zero = strain("S004");
+        QVERIFY(saved != nullptr);
+        QVERIFY(zero != nullptr);
+        QCOMPARE(saved->value(), 6.624712e-9);
+        QVERIFY(spans(saved, 3e-9, 1e-8));  // the value and half of it to each side, to whole 1e-9
+        QVERIFY(spans(zero, -1e-9, 1e-9));
+        zero->setValue(zero->sliderLower() + 750 * ((zero->sliderUpper() - zero->sliderLower()) / 1000));
+        QVERIFY(std::abs(zero->value() - 5e-10) < 1e-15);
+        QVERIFY(spans(zero, -1e-9, 2e-9));
+        // A typed exponent, and the limits as the boxes beside the slider show them.
+        zero->setValue(QStringLiteral("4e-8").toDouble());
+        QVERIFY(spans(zero, 2e-8, 6e-8));
+        QVERIFY2(zero->displayText(zero->sliderUpper()).contains(QStringLiteral("e-")) ||
+                     zero->displayText(zero->sliderUpper()).contains(QStringLiteral("10")),
+                 qPrintable(zero->displayText(zero->sliderUpper())));
+    }
+    // The size coefficients of each model, all zero: the span of each is a step its unit gives a meaning.
+    void sliderMovesInASizeCoefficientsScale_data() {
+        QTest::addColumn<QString>("model");
+        QTest::addColumn<QString>("form");
+        QTest::addColumn<double>("half");
+        QTest::newRow("platelet") << QStringLiteral("uniaxial") << QStringLiteral("platelet") << 1e-4;
+        QTest::newRow("needle") << QStringLiteral("uniaxial") << QStringLiteral("needle") << 1e-4;
+        QTest::newRow("harmonics") << QStringLiteral("harmonic") << QString() << 1e-4;
+        QTest::newRow("quadratic") << QStringLiteral("ellipsoid") << QStringLiteral("quadratic_hkl") << 1e-5;
+    }
+    void sliderMovesInASizeCoefficientsScale() {
+        QFETCH(QString, model);
+        QFETCH(QString, form);
+        QFETCH(double, half);
+        edi::Project held = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lamn-3t2/project");
+        auto& experiment = *held.experiments[0];
+        experiment.sample_broadening[0]->broad_lorentz_size.value = 0.0;
+        experiment.sample_broadening[0]->broad_lorentz_size.free = false;
+        edi::select_sample_broadening(experiment, *held.structures[0], "size_model", model.toStdString());
+        if (model == QLatin1String("uniaxial")) {
+            edi::select_sample_broadening(experiment, *held.structures[0], "size_axial_form", form.toStdString());
+        } else if (model == QLatin1String("ellipsoid")) {
+            // FullProf's form, which only an import sets: its labels are b11, b22 and so on.
+            experiment.sample_broadening[0]->ellipsoid_basis = form.toStdString();
+            for (const auto& row : experiment.size_coefficients) row->label = "b" + row->label.value().substr(1);
+        }
+        QVERIFY(!experiment.size_coefficients.empty());
+        for (const auto& row : experiment.size_coefficients) row->value.value = 0.0;
+        ProjectViewModel project(std::move(held), nullptr);
+        int checked = 0;
+        for (const edi::NamedSlot& slot : edi::named_slots(*project.assistantProject())) {
+            if (slot.unique_name.find("microstructure_size_coefficient") == std::string::npos) continue;
+            const ParameterItem* item = project.parameterNamed(QString::fromStdString(slot.unique_name));
+            QVERIFY(item != nullptr);
+            QVERIFY2(std::abs(item->sliderUpper() - half) < 1e-3 * half && item->sliderStep() < half / 50, slot.unique_name.c_str());
+            ++checked;
+        }
+        QVERIFY(checked > 0);
+    }
     // An open's warning about a value in one file leaves Messages once a Text-tab edit of that file corrects it; a refused
     // edit changes nothing there, and Undo of the correction brings the warning back.
     void textEditSettlesTheOpensWarning() {

@@ -1059,16 +1059,21 @@ std::optional<Parameter> find_spec_parameter(const Block& block, const Parameter
 
 // ---- .edi schema helpers --------------------------------------------------------------------------
 
+// An experiment's or the analysis file of a newer version may hold its numbers in units this one does not know.
+void refuse_newer_schema(const std::string& version, const std::string& where) {
+    if (detail::experiment_schema_is_newer(version)) {
+        fail_schema(where, "unsupported-schema-version",
+                    "the file is from a newer version of edi (_edi.schema_version " + version +
+                        "), and this one reads up to " +
+                        std::to_string(detail::newest_experiment_schema_version()) +
+                        ": open it with the newer version");
+    }
+}
+
 void require_edi_schema(const Block& block, const std::string& where) {
     const std::string& version = block.require("_edi.schema_version", where);
     if (detail::experiment_schema_version(version) == 0) {
-        if (detail::experiment_schema_is_newer(version)) {
-            fail_schema(where, "unsupported-schema-version",
-                        "the file is from a newer version of edi (_edi.schema_version " + version +
-                            "), and this one reads up to " +
-                            std::to_string(detail::newest_experiment_schema_version()) +
-                            ": open it with the newer version");
-        }
+        refuse_newer_schema(version, where);
         fail_schema(where, "unsupported-schema-version",
                     "unsupported _edi.schema_version '" + version +
                         "' (this build reads experiment schemas 1 to " +
@@ -7743,6 +7748,7 @@ static void read_analysis_file(Project& project, const fs::path& analysis_file, 
                                const std::map<std::string, int>& experiment_versions, const WarningSink& warn) {
     const ReadingScope reading(analysis_file.string());  // its reading and every check of its values
     const Block block = parse_block(read_file(analysis_file.string()), analysis_file.string(), false);
+    if (const std::string* version = block.find("_edi.schema_version")) refuse_newer_schema(*version, analysis_file.string());
     const std::string* mode = block.find("_fitting_mode.type");
     if (assistant_result && (block.find("_sequential_fit.data_dir") || (mode && *mode == "sequential"))) {
         throw IoError("assistant result external scan declarations are unsupported");

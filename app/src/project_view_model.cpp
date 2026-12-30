@@ -9465,7 +9465,17 @@ void ProjectViewModel::loadScan() {
             }
         }
         const ParameterItem* item = find_column(column, bank);
-        if (item == nullptr) return QString();
+        if (item == nullptr) {
+            // A coefficient of a model the phase no longer has, named as its parameter was.
+            const auto kept = edi::coefficient_column(name);
+            if (!kept) return QString();
+            const QString uid = QString::fromStdString(kept->category) + QStringLiteral(".value");
+            const ParameterNames* names = find_parameter_names(uid);
+            const QString basis = QString::fromStdString(kept->basis);
+            const QString symbol = names != nullptr ? QString(names->table).replace(QLatin1String("%1"), basis) : basis;
+            return QString::fromStdString(kept->structure) + QLatin1Char(' ') + symbol +
+                   QStringLiteral(" (%1)").arg(QString::fromStdString(edi::scan_column_units(name))) + QStringLiteral(" · ") + column;
+        }
         const QString row = item->rowLabel().isEmpty() ? QString() : item->rowLabel() + QLatin1Char(' ');
         const QString units = item->displayUnits().isEmpty() ? QString() : QStringLiteral(" (%1)").arg(item->displayUnits());
         return row + item->tableName() + units + QStringLiteral(" · ") + item->fullName();

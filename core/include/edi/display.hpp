@@ -56,6 +56,12 @@ std::string shown_description(std::string_view uid);
 /// The item's units as shown ("Å", "deg"), empty when it has none. A size or strain coefficient's depend on which it is,
 /// so its `variant` is its basis label (`S400`, `D_perp`).
 std::string units_label(std::string_view uid, std::string_view variant = {});
+/// The size or strain coefficient a results column holds, by the column's name alone, so that a column of a model the
+/// project no longer has can be named with its unit too. `[experiment.]category.structure.basis.value`.
+struct CoefficientColumn {
+    std::string category, structure, basis;
+};
+std::optional<CoefficientColumn> coefficient_column(std::string_view column);
 /// The item's one-line description.
 std::string description(std::string_view uid);
 /// The `.edi` name the file holds, e.g. `_atom_site.wyckoff_letter`.

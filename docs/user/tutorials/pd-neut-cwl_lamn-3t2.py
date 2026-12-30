@@ -127,7 +127,7 @@ for coefficient in experiment.microstructure_strain_coefficients:
 
 # %% [markdown]
 # Reduced χ² drops to 2.34. The crystallite comes out about 155, 80 and 122 nm long, shortest
-# along b, and S040 falls to about 0 with an s.u. near 1.2·10⁻⁹: a crystallite short along b widens
+# along b, and S040 falls to about 0: a crystallite short along b widens
 # the 0k0 peaks as the strain did, and these data cannot tell the two apart. Fix one of them, or
 # take the one that keeps reduced χ² lower, and say which in the results.
 #

@@ -124,6 +124,20 @@ std::string units_label(std::string_view uid, std::string_view variant) {
     return item(uid).display_units_for(variant);
 }
 
+std::optional<CoefficientColumn> coefficient_column(std::string_view column) {
+    for (const std::string_view category : {microstructure::kSizeCoefficientCategory, microstructure::kStrainCoefficientCategory}) {
+        const std::size_t at = column.find(category);
+        if (at == std::string_view::npos || (at > 0 && column[at - 1] != '.')) continue;
+        const std::string_view row = column.substr(at + category.size());  // .<structure>.<basis>.value
+        const std::size_t name = row.rfind('.');
+        const std::size_t basis = name == 0 || name == std::string_view::npos ? std::string_view::npos : row.rfind('.', name - 1);
+        if (basis == 0 || basis == std::string_view::npos || row.front() != '.' || row.substr(name) != ".value") continue;
+        return CoefficientColumn{std::string(category), std::string(row.substr(1, basis - 1)),
+                                 std::string(row.substr(basis + 1, name - basis - 1))};
+    }
+    return std::nullopt;
+}
+
 std::string description(std::string_view uid) { return item(uid).description; }
 
 std::string edi_name(std::string_view uid) { return item(uid).edi_tag; }
@@ -598,6 +612,9 @@ std::string with_output_categories(const std::string& edited, const std::string&
 
 std::string display_text(const Parameter& parameter, const std::string& su_rule, std::string_view variant) {
     const crysta::DictionaryItem& found = item(uid_of(spec_of(parameter)));
+    // A size or strain coefficient as its file spells it: 6.52e-9(84).
+    const crysta::FileNumbers numbers(found.uid == "microstructure_size_coefficient.value" ||
+                                      found.uid == "microstructure_strain_coefficient.value");
     return crysta::display_text(parameter.value, parameter.uncertainty.get().number(),
                                 parameter.dependence == Dependence::SymmetryFixed, found, rule_of(su_rule),
                                 variant);

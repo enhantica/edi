@@ -219,7 +219,7 @@ class ParameterItem : public QObject {
     bool outsideRange() const { return value_ < minimum_ || value_ > maximum_; }
     // The Analysis slider spans the value ± this half width, set when a parameter is selected or its value is
     // committed: a lattice constant's kLatticeConstantSliderHalfWidth (0.05 Å; the owner, 2026-10-04); any
-    // other parameter's half its magnitude, at least 1e-3.
+    // other parameter's half its magnitude, at least sliderFloor.
     Q_INVOKABLE double sliderHalfWidth() const;
     // The slider's limits, value ± sliderHalfWidth rounded outward to a whole unit and kept inside minimum and
     // maximum (edi::slider_limits).
