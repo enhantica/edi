@@ -23,6 +23,16 @@ PARAMETER_CELLS = (
     ('2343.761763775865', '903.3692629142993'),
     ('2914.7810807885326', '690.9140626043139'),
 )
+PATTERN_INPUT_DIGESTS = (
+    (
+        'be8309c6533735432b6d140af833d34ecd6f5d44b5a3a53d966681520a99fbcc',
+        'ed93e6a3bc669eaf909529a3bae2d91fcbb2a9149b496cfb277ee8499270a7eb',
+    ),
+    (
+        '0e6936cba122f72493d551db75d0f6d478811851b8dce469e76711af627f29eb',
+        'd6c76d91ff835cd1a60352403926b7a4583cc049d0c961f3b874d644083d7fd1',
+    ),
+)
 SCALE = Decimal('4e-12')
 FORMATS = {
     '.json': '"{key}": "{value}"',
@@ -62,6 +72,13 @@ def project(name: str, data: bytes, *, inverse: bool = False) -> bytes:
             for kind, old in zip(('value', 'uncertainty'), pair, strict=True):
                 new = str(Decimal(old) * SCALE).lower()
                 data = _replace_cell(data, f'"{kind}": {old}', f'"{kind}": {new}', inverse=inverse)
+        for old, new in PATTERN_INPUT_DIGESTS:
+            data = _replace_cell(
+                data,
+                f'"experiments/pattern.edi": "{old}"',
+                f'"experiments/pattern.edi": "{new}"',
+                inverse=inverse,
+            )
     return data
 
 
