@@ -25,7 +25,7 @@ from tools.docs import lesson_pages
 )
 def test_stage_fit_admission_preserves_the_catalogue_measurements(tmp_path, damage):
     project = tmp_path / 'project'
-    shutil.copytree(ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project', project)
+    shutil.copytree(ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project', project)
     if damage == 'staged-model':
         path = next((project / 'structures').glob('*.edi'))
         path.write_text(path.read_text().replace('_cell.length_a 3.88()', '_cell.length_a 3.89()'))
@@ -174,7 +174,7 @@ def test_visible_taurine_successor_loads_the_supplied_tensor():
     assert not any(step[0] == 'delete-loop' for step in operations), (
         'Gate 5: the published SENJU inspection keeps the delivered anisotropic model'
     )
-    project = ROOT / 'docs/user/cli/sc-neut-tof_taurine-senju/project'
+    project = ROOT / 'tests/fixtures/projects/sc-neut-tof_taurine-senju/project'
     structure = gemmi.cif.read_file(str(project / 'structures/taurine.edi')).sole_block()
     tensor = structure.find_loop('_atom_site_aniso.id').get_loop()
     assert tensor.tags == [

@@ -51,12 +51,16 @@ def environment(values):
                 os.environ[name] = value
 
 
-def local_collection(destination):
+def local_collection(destination, *, fixed=False):
     spec = importlib.util.spec_from_file_location(
         'tutorial_collection_builder', ROOT / 'tools/data/build_collection.py'
     )
     builder = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(builder)
+    if fixed:
+        builder.EXAMPLES = ROOT / 'tests/fixtures/projects'
+        builder.METADATA = builder.EXAMPLES / 'metadata.json'
+        builder.describe = lambda case: {'samples': [case]}
     assert builder.populate(destination) == 0 and builder.index(destination) == 0, (
         'Gate 3: the real collection producer supplies local inputs without a remote transport'
     )

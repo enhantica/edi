@@ -36,7 +36,7 @@ from tests.fixtures.lab_measured.files import (
 # A saved project opens only with a structure; any committed one serves.
 STRUCTURE = (
     Path(__file__).resolve().parents[3]
-    / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project/structures/lbco.edi'
+    / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project/structures/lbco.edi'
 )
 
 XRAY = {

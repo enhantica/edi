@@ -1,9 +1,0 @@
-{
-  "source": "04-after_pd-neut-cwl_hs-hrpt",
-  "results_sha256": "00ae7340b63961477a0717da1a0e0c3561a32688c7020744160465f6d053bc18",
-  "chi_square": 1.98416,
-  "chi_square_max": 1.984165,
-  "points": {
-    "fit": {"hs.cell.length_a":["6.86302","0.00039"],"hs.cell.length_c":["14.13960","0.00087"],"hs.atom_site.Zn.adp_iso":["0.117","0.063"],"hs.atom_site.Cu.adp_iso":["1.397","0.044"],"hs.atom_site.O.fract_x":["0.20637","0.00016"],"hs.atom_site.O.fract_z":["0.06111","0.00013"],"hs.atom_site.O.adp_iso":["0.910","0.044"],"hs.atom_site.Cl.fract_z":["0.19671","0.00012"],"hs.atom_site.Cl.adp_iso":["1.205","0.044"],"hs.atom_site.H.fract_x":["0.13252","0.00016"],"hs.atom_site.H.fract_z":["0.08964","0.00013"],"hs.atom_site.H.adp_iso":["2.336","0.046"]}
-  }
-}

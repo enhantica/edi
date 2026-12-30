@@ -1,0 +1,262 @@
+{
+  "tests/fixtures/app_cases/tst_e04_t1_projects.qml": {
+    "reason": "The catalogue opening lane loads the current selections the app ships.",
+    "references": "5cdf80e23f6fa52347fb9686d00d884c268bf5ef63a24fd7c8a7d71270b594f9"
+  },
+  "tests/integration/app/test_collection_downloads.py": {
+    "reason": "Desktop collection download tests stage the released project used by the download endpoint.",
+    "references": "025620d8d6100b4f0000f50ca11367b6a5e684a953ce1559640518d891325872"
+  },
+  "tests/integration/cpp/test_fit_sequence_stepper.cpp": {
+    "reason": "The shipped-model inventory enumerates current bundled projects.",
+    "references": "dced6be3f26a43fca9b71207c1ccd022f8d6df09c4da9a42aca4afc6b5fc3822"
+  },
+  "tests/integration/py/test_anisotropic_shipment.py": {
+    "reason": "The new anisotropic model must appear in this release's catalogue.",
+    "references": "234bf563b5a305ba4f086dfad8647403cbdf13fa102730c3f8b4d363d20694e9"
+  },
+  "tests/integration/py/test_c06_t8_descents.py": {
+    "reason": "The published example surfaces must use the current names for descent choices.",
+    "references": "0c3728cdbd1e80f894dc2e9b6bc0f7acba2c88c6b9722596c50c7d7ac611bbbb"
+  },
+  "tests/integration/py/test_c11_t57_deferred_cli.py": {
+    "reason": "The scratch launch constructs a publication-shaped tree for the real CLI registry reader.",
+    "references": "9c163e97880f623807d341ba33afa6e69c590d733866426c5197130e59d8ba2f"
+  },
+  "tests/integration/py/test_c11_t62_vendored_scan.py": {
+    "reason": "The released scan must retain every independently recorded measurement under its published filename.",
+    "references": "e07e11d94326e507b0b86f0bc1930bfe1b465a2d7d3a0659211ac17fc3ab75e0"
+  },
+  "tests/integration/py/test_c13_t6_cli_references.py": {
+    "reason": "The published CLI cases must cite the original FullProf files and be selected by the release runner.",
+    "references": "3dfc1b5d81009527f7bde14627d2ea1b1011c6eb94bd94b83894b881f5e27980"
+  },
+  "tests/integration/py/test_c34_t23_cli_projects.py": {
+    "reason": "The release runner, registry, and its scratch publication-shaped negative controls are exercised here.",
+    "references": "69c47ae66d774c07253fe74d4cb521838959df189cb94dd62e827a1f85cc1367"
+  },
+  "tests/integration/py/test_case_pin_contract_controls.py": {
+    "reason": "Pin provenance is exercised on temporary publications and their own Git history.",
+    "references": "9c7a1a66064db606a3c65b388368235fadf98d5e8fc6c2ca472c447a5714a762"
+  },
+  "tests/integration/py/test_catalogue_convention_seams.py": {
+    "reason": "Published projects must retain their declared convention conversions.",
+    "references": "b4d4adffba886ae9b09337fe27194124d683f4f1a4d6193b4bf6f677735b3a37"
+  },
+  "tests/integration/py/test_catalogue_data_seams.py": {
+    "reason": "Published CLI data must retain its authored masks and measured rows.",
+    "references": "b4d4adffba886ae9b09337fe27194124d683f4f1a4d6193b4bf6f677735b3a37"
+  },
+  "tests/integration/py/test_catalogue_fullprof.py": {
+    "reason": "Published comparison records must still point to and describe their independent FullProf references.",
+    "references": "64ce348c126335ffa07dc9c9e606ce90971a7de833ba788370e2dceb47b0493f"
+  },
+  "tests/integration/py/test_catalogue_retention_escapes.py": {
+    "reason": "The publication custody checker is exercised against modified catalogue copies.",
+    "references": "bdda58bae3c875c8f72689923f4d3886f78b2b6ff4d15874ffa26d124be6f578"
+  },
+  "tests/integration/py/test_collection_measured_export.py": {
+    "reason": "The collection release must export the same measured observations as the published CLI files.",
+    "references": "477436f151d65bec3164392f0c87cda0cef2ac608359328053ee87a7d78f1051"
+  },
+  "tests/integration/py/test_cosio_heidi_collection.py": {
+    "reason": "The shipped collection archive must contain the current public Co\u2082SiO\u2084 case.",
+    "references": "3e6b471e8514e904cc031a5d55d679080aff3af705951e2dbb60d149ccce4872"
+  },
+  "tests/integration/py/test_desk_build.py": {
+    "reason": "The desktop release builder consumes the published catalogue tree.",
+    "references": "3d3e747071b3c0a27f7b4c94c460e202d267df2d8783cb17957c6860d4d8cc9d"
+  },
+  "tests/integration/py/test_e04_t1_amendments.py": {
+    "reason": "The historical core reference dictionary uses the original published path keys.",
+    "references": "b3bd14238346bef8e066119f95d479801a7bd4102105a986f1048f5508c60c2f"
+  },
+  "tests/integration/py/test_e04_t1_app_contract.py": {
+    "reason": "The published example documentation and app registry must describe their current project files.",
+    "references": "3eddc2c0e332112601ed7701e00754654ccc8fe57f97a63ae2acc8464066dda9"
+  },
+  "tests/integration/py/test_e04_t2_build_contract.py": {
+    "reason": "The release collection is built against a scratch publication and historic source identities.",
+    "references": "19a0ec52e8cec2949b654a910b6b5b609a65b6bc6179ce49cc0b3f93e5b4f95c"
+  },
+  "tests/integration/py/test_e04_t4_capture_contract.py": {
+    "reason": "The immutable capture dictionary identifies the original project by its source spelling.",
+    "references": "1a10d87276ab5951c749c224b6d1a53286cf4d64dada787f4f06e2a8c17b563f"
+  },
+  "tests/integration/py/test_example_catalogue.py": {
+    "reason": "The public CLI and app registries must agree with the published examples and case records.",
+    "references": "221bbd975590b7355359838f6404859fdd897bba19bd131f456085dd053e2e38"
+  },
+  "tests/integration/py/test_example_variants.py": {
+    "reason": "The app ships the named example variants and their catalogue presentation.",
+    "references": "bca2435616c3f5d4fc49b1b6855affc99097810842fbbe2ab7fc7058eec6239b"
+  },
+  "tests/integration/py/test_experiment_descriptions.py": {
+    "reason": "Current release tags and case descriptions must match the published experiment metadata.",
+    "references": "0a8157783c247093b470fb1d8a5e5b8341b7b711ab15bf04047a7dbe7bd1e1f0"
+  },
+  "tests/integration/py/test_fixed_example_projects.py": {
+    "reason": "The custody control edits the live release copy and proves fixed selection and bytes remain independent.",
+    "references": "a6616cc61382240a2af37e588472855b83df4e1bd23439d9847b325141586e2e"
+  },
+  "tests/integration/py/test_independent_heidi_case.py": {
+    "reason": "The independent HEiDi project and its source must be in the current release registry.",
+    "references": "f601bee426d1b49891e9cc50c679ea2970c254324d8a144b6b8214ef38aba5d0"
+  },
+  "tests/integration/py/test_input_format_oracle_transition.py": {
+    "reason": "These are lookup keys in the committed historical source-byte records.",
+    "references": "4e1e7b2b2a796ad26a8f9711293daffe02dd7d7c3d1070f4b8af604884d77507"
+  },
+  "tests/integration/py/test_magnetic_examples.py": {
+    "reason": "The magnetic projects in the release must use the published physical conventions.",
+    "references": "b4d4adffba886ae9b09337fe27194124d683f4f1a4d6193b4bf6f677735b3a37"
+  },
+  "tests/integration/py/test_magnetic_site_images.py": {
+    "reason": "The published magnetic examples must retain the current magnetic-site interpretation.",
+    "references": "600cd86ff4eb469fcba397579d1061c552cd6c445594c8f14e3418c5ca42ee4e"
+  },
+  "tests/integration/py/test_metadata_transition_path_spelling.py": {
+    "reason": "The archived metadata map keeps the historic public spelling as its key.",
+    "references": "f9144d25f470cd3a9526d185feae033d53a19071e627bb866ce805b3b908dda5"
+  },
+  "tests/integration/py/test_native_utf8_catalogue.py": {
+    "reason": "The packaged catalogue must retain its current non-ASCII labels.",
+    "references": "86a9637cfdddf4da1c40c431940ede1b67e41545850b450feca25cdc8b83118c"
+  },
+  "tests/integration/py/test_pin_source_metadata.py": {
+    "reason": "The public case record CLI verifies the source history of the described pins.",
+    "references": "bc74ab81871e8504249ba3ae6285d35c43d73d4b7966308c8c70e3b7ee785f18"
+  },
+  "tests/integration/py/test_platform_fixture_runtime.py": {
+    "reason": "The test exercises the published relative path spelling on a Windows path object.",
+    "references": "02a5a31c9961c6c53145393b121dec7a3d2d8ecb1de8dbe48cac5c4dccbbd97f"
+  },
+  "tests/integration/py/test_removed_absorption_surfaces.py": {
+    "reason": "The release examples must stop exposing the retired absorption vocabulary.",
+    "references": "a73dd4d1badb60a2e5e3ec85626836c41ec2c03b42330edf0e13eeb3fc9bdd63"
+  },
+  "tests/integration/py/test_scan_extended_contract.py": {
+    "reason": "The released scan examples must contain the whole measured-file inventory.",
+    "references": "6dd462d09482286394e9bd0fbaabc41f87ff7b1a4f11c31eb4367677fa894605"
+  },
+  "tests/integration/py/test_single_crystal_shipment.py": {
+    "reason": "The single-crystal projects must be present in the release registry and directories.",
+    "references": "dc3a66f419cf2bedb83512c040dcb76e4ac772e581e7ff354077e8039cc8ef93"
+  },
+  "tests/integration/py/test_table_byte_adaptations.py": {
+    "reason": "Archived byte keys identify the before-state and its shipped metadata adaptation.",
+    "references": "c93722264b00c63424fb4e106551fee60c9cb1fa60402d2161f1a8f75e64592a"
+  },
+  "tests/integration/py/test_table_display.py": {
+    "reason": "The published table vocabulary must cover the current app and CLI catalogues.",
+    "references": "22d4e5c171c1afa9b80229c2940edcf9091e6aa24c79c9bf4e5d8ee16294931c"
+  },
+  "tests/integration/py/test_tutorial_case_records.py": {
+    "reason": "Published tutorial case records must agree with their published inputs and registry.",
+    "references": "ff0584003f5ab04dc4323a2f49a52e7158474e5ad8af350af24e9bdb53b078d7"
+  },
+  "tests/integration/py/test_tutorial_docs_presentation.py": {
+    "reason": "The published tutorial prose must use the same labels as the current examples.",
+    "references": "9be7c58946b74c994ee4416109d4b4a9637f4735c5841cebeaa951441da7f473"
+  },
+  "tests/integration/py/test_tutorial_interface_subsets.py": {
+    "reason": "Synthetic publication trees exercise the case-record interface declaration reader.",
+    "references": "96b19a2e08b418c6f215c80d2cdcceb0a765ac3ddef7d81b80a8af6fac89c407"
+  },
+  "tests/system/py/test_app_version_rebuild.py": {
+    "reason": "The temporary release source layout lets the app builder produce its own version.",
+    "references": "3bcc1fc23ca390b565e94f1b5eddab4da60dfe735b9a30726d9c6b946ba64297"
+  },
+  "tests/system/py/test_c13_t12_compatibility.py": {
+    "reason": "Historical saved-format cases are identified by their archived path keys.",
+    "references": "63b619c560af0358afb5b9931a929b8cf5ced24ec47951fce5b535da0a87a97f"
+  },
+  "tests/system/py/test_c13_t6_cli_execution.py": {
+    "reason": "This release-facing CLI run must execute the currently selected FullProf examples.",
+    "references": "5b600eb38f2bc807d2078855f627ddd4489eaaac31900f8029a197fea9e5d779"
+  },
+  "tests/system/py/test_c34_t23_cli_project_execution.py": {
+    "reason": "Execution of the release CLI and its temporary registries is the behavior under test.",
+    "references": "c438ba194703aa3f78a92f36b6dad8f1bc9d5d3fa763408fd865c3c50cd83640"
+  },
+  "tests/system/py/test_c34_t24_cli_variants.py": {
+    "reason": "The release CLI's published fit variants are validated, including scratch registry controls.",
+    "references": "06707696c0d5a2eb70bbbd520b8adf35591a8603ce28a33f2856ef590e27ae81"
+  },
+  "tests/system/py/test_c34_t28_saved_bytes.py": {
+    "reason": "Historic saved-byte fixtures and live publication preservation use their recorded public keys.",
+    "references": "35645d905588e21788024fe97a32a292761ff7b1bc0f3d1337f9b54ad0198772"
+  },
+  "tests/system/py/test_case_examples.py": {
+    "reason": "The case presented to the user must expose the current published vocabulary.",
+    "references": "9be7c58946b74c994ee4416109d4b4a9637f4735c5841cebeaa951441da7f473"
+  },
+  "tests/system/py/test_case_record_escapes.py": {
+    "reason": "Mutated public records in a scratch source tree must be rejected by the release checker.",
+    "references": "7b6f235ead094c7df40385561590e672bb38bb318e268c2891393d6fa7044a52"
+  },
+  "tests/system/py/test_catalogue_check_escapes.py": {
+    "reason": "Mutated release catalogue inputs and packaging must be rejected by the public checker.",
+    "references": "0199c6987ab3bff0792de0997cce4b3e1982e235958910f71337129d3f3ca787"
+  },
+  "tests/system/py/test_collection_publication_and_formula.py": {
+    "reason": "Publication itself is under test, including formula output from archived projects.",
+    "references": "b327f9f955c4388bee813e746d39c92a4a6cb57c0abcfd7e9dbe1f45920d925b"
+  },
+  "tests/system/py/test_constraint_surfaces.py": {
+    "reason": "The released registry must document the tested constraint routes.",
+    "references": "cf8e8adcabac422d2d0ae5582b0a35e23d0ab31238334858a018a785ed70ee84"
+  },
+  "tests/system/py/test_e09_t75_staging_scratch.py": {
+    "reason": "The lane control constructs a temporary release-shaped CLI directory to test staging isolation.",
+    "references": "206c5d39eee12a3d82267e887fe94b21c20fb66dd34bf17f17a5907370dd8fcf"
+  },
+  "tests/system/py/test_scan_collection_delivery.py": {
+    "reason": "The released collection's links, files and metadata must deliver the authored scan data.",
+    "references": "2c0410bb451176e0c3520b85dbda719f070614adaf3a0e2c8eb3dff2e58ff5bf"
+  },
+  "tests/test_shipped_examples_open_quietly.py": {
+    "reason": "The opening check must exercise the actual current published projects.",
+    "references": "3e0d3f36c14709c3c1545bf18d93c2caeb98bca5bbd1f41d4a96ef9a124a2beb"
+  },
+  "tests/unit/app/test_e05_t1_oracle.cpp": {
+    "reason": "The archived expectation paths are converted to the fixed root before opening any bytes.",
+    "references": "93ca0c176c1d177bb46033963be6ee65354112ae037c52a7f30d2172f78eb746"
+  },
+  "tests/unit/app/tst_e04_t2.qml": {
+    "reason": "The published catalogue's visible facets use the current tag vocabulary.",
+    "references": "cf7f2f1c447fd4b74d78c6e0d1bfea20088dc049a9fa3c387583d3a60c914128"
+  },
+  "tests/unit/app/tst_e05_t1.qml": {
+    "reason": "Archived fit expectation keys are kept while the opener resolves the fixed project.",
+    "references": "873319cff7d9e614bdc7e13a0fcb8b478064843945066426afc51522ac65e9c3"
+  },
+  "tests/unit/app/tst_tutorial_navigation.qml": {
+    "reason": "The app's current released example filter labels are tested against the published vocabulary.",
+    "references": "8959002f9ccd18428c26516ad690cb2dce07d2aeb46f14445f72556fbc46b849"
+  },
+  "tests/unit/app/tst_working_copy_folders.qml": {
+    "reason": "A current published example must enter the app as a disposable working copy.",
+    "references": "070644f07619eda299cabc71d878e390d70c03dec656daf1239c9a9969403b98"
+  },
+  "tests/unit/py/test_constraint_app_structure.py": {
+    "reason": "The current release registry must select the CLI constraint cases.",
+    "references": "b6000c544e460765b6181a99cee4adece3990687d82187ebd455bbd9cc09ad16"
+  },
+  "tests/unit/py/test_dataset_label_contract.py": {
+    "reason": "Public example facets must use the supported current labels.",
+    "references": "20fe1cd192e2290cc24e41ef4fb6d79ca410f65aebeeaf92c90cf8150dd8f348"
+  },
+  "tests/unit/py/test_e04_t11_description_inputs.py": {
+    "reason": "Published inputs are checked against the exact historic metadata transition.",
+    "references": "a37603edd4730fbcdae44e99d2f8233887714380d81280a8a441c7c347d5c2af"
+  },
+  "tests/unit/py/test_task_input_domains.py": {
+    "reason": "Current published bytes are checked against both archived sides of the format transition.",
+    "references": "cebef3ecded8745ff6ff13163bea701f958a5256c38ace28fc8d9ec4510d22cd"
+  },
+  "tests/unit/py/test_wasm_cli_domains.py": {
+    "reason": "A negative control proves a historical public checkout path cannot stand in for the sealed WASM inputs.",
+    "references": "40cf57a30d9b2f3f8481de8ada54f6882613cfac593e642097a8c4aec3da0b36"
+  }
+}

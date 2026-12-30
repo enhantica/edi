@@ -60,8 +60,6 @@ from tools.checks.cli_projects import fit_template_only
 from tools.testing.project_fixtures import (
     fixture_manifest,
     fixture_project,
-    live_case,
-    live_examples,
 )
 
 try:
@@ -244,12 +242,6 @@ def _catalogue_origin_matches(repo: Path, node_file: str, staged: Path) -> bool:
         return False
     site = matches[0]
     executing_projects = site.get('executing_projects')
-    if site.get('live_examples') is True:
-        candidates = live_examples(repo)
-        return any(
-            actual == _catalogue_tree_bytes(live_case(case, repo) / 'project')
-            for case in candidates
-        )
     rows = (
         fixture_manifest(repo)['cli']
         if site.get('fixed_projects') is True

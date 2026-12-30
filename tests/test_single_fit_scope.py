@@ -10,7 +10,7 @@ import edi
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-EXAMPLE = ROOT / 'docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project'
+EXAMPLE = ROOT / 'tests/fixtures/projects/pd-neut-xray-cwl_pbso4-d1a-lab/project'
 
 
 @pytest.fixture

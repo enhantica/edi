@@ -392,7 +392,7 @@ void start(Session& session, const QString& route, const QString& key) {
 constexpr auto kExample = "pd-neut-cwl_cosio-d20";
 void publishExample(const QString& folder, const QString& source) {
     const QString project =
-        QDir::cleanPath(source + "/../../../../docs/user/cli/" + kExample + "/project");
+        QDir::cleanPath(source + "/../../../../tests/fixtures/projects/" + kExample + "/project");
     need(QFileInfo(project + "/project.edi").isFile(), "The checkout holds the example's project");
     need(QDir().mkpath(folder + "/projects"), "The collection folder can be made");
     const QString path = QString("projects/%1.zip").arg(kExample);

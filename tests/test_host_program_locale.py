@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-CLI_PROJECTS = ROOT / 'docs/user/cli'
+CLI_PROJECTS = ROOT / 'tests/fixtures/projects'
 # The Russian numbers and dates: a decimal comma, and no short month name that is an English one.
 LOCALE = 'russian.UTF-8'
 SOURCE = """LC_NUMERIC

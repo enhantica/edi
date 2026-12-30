@@ -28,7 +28,7 @@ public:
     }
     Q_INVOKABLE QVariantList projects() const {
         QVariantList result;
-        const QDir cli(QDir(root()).filePath("docs/user/cli"));
+        const QDir cli(QDir(root()).filePath("tests/fixtures/projects"));
         for (const auto &id : cli.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
             const auto path = cli.filePath(id + "/project");
             if (QFileInfo::exists(path + "/project.edi")) {

@@ -269,7 +269,7 @@ def instrument_angle(path, field=ANGLE):
 
 @pytest.fixture
 def calibrated_xray_project(tmp_path):
-    fixture = ROOT / 'docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project'
+    fixture = ROOT / 'tests/fixtures/projects/pd-xray-cwl_ceo2-round-robin_sample/project'
     source = shutil.copytree(fixture, tmp_path / 'project')
     return source, instrument_angle(fixture)
 

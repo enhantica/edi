@@ -53,7 +53,7 @@ TestCase {
 
     // A copy of the example, as a fit writes its results into the project.
     function open(name) {
-        const copy = TestFiles.copyFolder(Qt.resolvedUrl(`../../../docs/user/cli/${name}/project`));
+        const copy = TestFiles.copyFolder(Qt.resolvedUrl(`../../../tests/fixtures/projects/${name}/project`));
         verify(Session.openProject(TestFiles.url(copy)), "The example opens");
         tryVerify(() => Session.project.readyForEdit() && !Session.project.calculating && Session.project.fit.available, 30000, "The example is ready to fit");
         refusals.target = Session.project.fit;

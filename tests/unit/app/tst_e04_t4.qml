@@ -256,7 +256,7 @@ TestCase {
 
     function test_measured_tof_points_keep_the_authored_digits() {
         checkMeasuredPointDigits({
-            source: "docs/user/cli/pd-neut-tof_si-sepd/project", file: "sepd.edi",
+            source: "tests/fixtures/projects/pd-neut-tof_si-sepd/project", file: "sepd.edi",
             rows: ["2000. 213.8 3.3", "2005. 213.8 3.3"],
             positions: ["2000.123400", "2000.123401"]
         });
@@ -268,7 +268,7 @@ TestCase {
         // The plain XYE fixture below independently prescribes the tokens for both reader and writer.
         Session.closeProject();
         appWindow.width = 1280;
-        const source = gsas ? "docs/user/cli/pd-neut-tof_si-sepd/project" :
+        const source = gsas ? "tests/fixtures/projects/pd-neut-tof_si-sepd/project" :
                               "tests/fixtures/loop_parameter_ids/line-segment";
         const folder = SettingsProof.copyProject(Probe.repoUrl(source));
         verify(Session.openProject(folder), "The private project supplies the appropriate beam mode");

@@ -56,7 +56,7 @@ TestCase {
                       .filter((_, index) => index % 20 === 0).map(row => row.intensityCalc));
     }
     function test_unlink_and_delete() {
-        const input = Probe.repoUrl("docs/user/cli/pd-neut-cwl_cosio-d20_start-1/project");
+        const input = Probe.repoUrl("tests/fixtures/projects/pd-neut-cwl_cosio-d20_start-1/project");
         const location = SettingsProof.copyProject(input);
         verify(Session.openProject(location), "The measured CoSiO example opens: " + Session.lastError);
         Preferences.showFitResults = false;

@@ -107,7 +107,7 @@ def projection(case):
 
 
 def test_cli_fixture_inventory():
-    cli = ROOT / 'docs/user/cli'
+    cli = ROOT / 'tests/fixtures/projects'
     registry = yaml.safe_load((cli / 'projects.yml').read_text())['projects']
     synthetic = 'pd-neut-cwl_nio-d20_synthetic'
     [synthetic_row] = [row for row in registry if row['id'] == synthetic]
@@ -480,7 +480,7 @@ def test_zero_gain_converges_and_domain_blocked_positive_gain_stalls(stalled, tm
     materialize = runpy.run_path(str(ROOT / 'tests/fixtures/e05_t1/stop_projects.py'))[
         'materialize'
     ]
-    source = ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project'
+    source = ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt_start-2/project'
     project = edi.Project.load(materialize(edi, source, tmp_path / 'source', stalled=stalled))
     outcome = project.analysis.fit()
     expected_status = edi.FitStatus.NO_STEP if stalled else edi.FitStatus.DONE
@@ -516,7 +516,7 @@ def test_valid_stop_fixture_still_refuses_a_missing_experiment_schema(tmp_path):
     materialize = runpy.run_path(str(ROOT / 'tests/fixtures/e05_t1/stop_projects.py'))[
         'materialize'
     ]
-    source = ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project'
+    source = ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt_start-2/project'
     target = materialize(edi, source, tmp_path / 'source', stalled=True)
     assert edi.Project.load(str(target)) is not None, (
         'The genuine generated domain fixture must load before its missing-schema adversary'
@@ -564,7 +564,7 @@ def test_materialized_stop_keeps_actual_cwl_profile_and_refuses_its_removal(tmp_
     materialize = runpy.run_path(str(ROOT / 'tests/fixtures/e05_t1/stop_projects.py'))[
         'materialize'
     ]
-    source = ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project'
+    source = ROOT / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt_start-2/project'
     target = materialize(edi, source, tmp_path / 'source', stalled=True)
     experiment = target / 'experiments/hrpt.edi'
     text = experiment.read_text()

@@ -104,7 +104,7 @@ Item {
             Boundary.check(test, table, next, surface);
         }
         function test_template_marker_follows_its_filename() {
-            const root = SettingsProof.copyProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project"));
+            const root = SettingsProof.copyProject(Qt.resolvedUrl("../../../tests/fixtures/projects/pd-neut-cwl_cosio-d20_scan-3f/project"));
             const file = "all594791.dat";
             verify(SettingsProof.fileFacts(root, "experiments/d20_scan/" + file).bytes > 0, "The positive template names an actual independently supplied scan dataset");
             const analysis = SettingsProof.text(root, "analysis/analysis.edi");

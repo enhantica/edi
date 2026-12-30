@@ -15,7 +15,7 @@ Item {
     width: 1400
     height: 900
 
-    readonly property string examples: "../../../docs/user/cli/"
+    readonly property string examples: "../../../tests/fixtures/projects/"
     readonly property ProjectViewModel project: Session.project
     readonly property StructureViewOptions options: project ? project.structureViewOptions : null
     readonly property ExperimentViewModel experiment: project ? project.currentExperiment : null

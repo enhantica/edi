@@ -24,7 +24,7 @@ TestCase {
         window.visible = true;
         panel = findChild(window, "tutorialPanel");
         verify(panel);
-        verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+        verify(Session.openProject(Qt.resolvedUrl("../../../tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
         tryVerify(() => !Session.project.calculating, 30000);
         AppState.open(AppState.Page.Experiment);
         tryVerify(() => shownToolbar() !== null, 20000);

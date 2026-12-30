@@ -996,7 +996,7 @@ TestCase {
     function seedFittedScan(location, caseId, resultKey, inputs) {
         if (inputs) {
             // These lessons link whole collections. Placement needs only the committed files for one real point.
-            const source = Probe.repoUrl("docs/user/cli/" + caseId + "/scan");
+            const source = Probe.repoUrl("tests/fixtures/projects/" + caseId + "/scan");
             for (const member of inputs.members) {
                 const text = SettingsProof.text(source, member);
                 verify(text.length > 0 && SettingsProof.write(location, inputs.directory + "/" + member, text),
@@ -1044,7 +1044,7 @@ TestCase {
         if (id === "lesson-3.16")
             verify(caseId, "The independent roster declares the 3T2 placement project for lesson 3.16");
         if (caseId) {
-            const location = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/" + caseId + "/project"));
+            const location = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/projects/" + caseId + "/project"));
             if (scanned)
                 seedFittedScan(location, caseId, fixture.fittedDatasets[id], fixture.fittedScanInputs[id]);
             verify(Session.openProject(location), "Semantic field placement uses the independently declared lesson project and its actual parameter identities");

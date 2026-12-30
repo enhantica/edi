@@ -11,7 +11,7 @@ TestCase {
     name: "RangeRefusals"
 
     function open(example) {
-        verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/" + example + "/project")), Session.lastError);
+        verify(Session.openProject(Qt.resolvedUrl("../../../tests/fixtures/projects/" + example + "/project")), Session.lastError);
         tryVerify(() => !Session.project.calculating, 30000);
     }
     function cleanup() {

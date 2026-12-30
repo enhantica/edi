@@ -702,7 +702,8 @@ def test_cli_sample_fit_keeps_the_native_standard_calibration(tmp_path):
 def _check_cli_ceria_fit(tmp_path, command):
     case = tmp_path / 'lemans'
     shutil.copytree(
-        FIXTURES.parents[2] / 'docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project',
+        FIXTURES.parents[2]
+        / 'tests/fixtures/projects/pd-xray-cwl_ceo2-round-robin_sample/project',
         case,
     )
     before = edi.Project.load(case)

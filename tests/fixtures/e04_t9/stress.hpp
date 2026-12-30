@@ -11,11 +11,11 @@
 // This generator supplies input, never a calculated correctness expectation.
 namespace e04_t9_fixture {
 inline constexpr const char* echidna =
-    "docs/user/cli/pd-neut-cwl_lab6-echidna_fcj-asymmetry/project";
+    "tests/fixtures/projects/pd-neut-cwl_lab6-echidna_fcj-asymmetry/project";
 inline constexpr const char* silicon =
-    "docs/user/cli/pd-neut-tof_si-sepd_start-2/project";
+    "tests/fixtures/projects/pd-neut-tof_si-sepd_start-2/project";
 inline constexpr const char* wish =
-    "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project";
+    "tests/fixtures/projects/pd-neut-tof_ncaf-wish-5bank_start-5/project";
 
 inline std::vector<double> interpolate(const std::vector<double>& x,
                                        const std::vector<double>& y,

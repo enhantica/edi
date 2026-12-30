@@ -361,7 +361,7 @@ def test_actual_native_builds_require_matching_release_configuration(field, valu
 def test_comparison_process_exits_nonzero_for_a_slow_fixed_build(tmp_path):
     receipt, _ = authored_receipt()
     # The real CLI boundary must fail, not merely print a table with a red ratio.
-    project = ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_scan-162f/project'
+    project = ROOT / 'tests/fixtures/projects/pd-neut-cwl_cosio-d20_scan-162f/project'
     spec = subject(project)
     for row in receipt['runs']:
         row['work']['input_sha256'] = spec['input_sha256']

@@ -13,7 +13,7 @@ TestCase {
     name: "InstrumentOwnFile"
     when: windowShown
 
-    readonly property string examples: "../../../docs/user/cli/"
+    readonly property string examples: "../../../tests/fixtures/projects/"
 
     SignalSpy {
         id: told

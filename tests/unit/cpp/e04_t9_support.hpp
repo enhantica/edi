@@ -28,7 +28,7 @@ inline std::string reference_project(const std::string& path) {
     return path;
 }
 
-// The linked examples keep these measured scan inputs in the documentation corpus.
+// The linked examples keep these measured scan inputs beside their fixed projects.
 inline std::string scan_observation(const std::string& path, std::string_view experiment) {
     const auto example = std::filesystem::path(path).parent_path();
     if (path == linked_latp_scan) return (example / "data/bm01.xye").string();

@@ -57,7 +57,7 @@ Item {
             return group;
         }
         function structureText() {
-            return SettingsProof.repoText("docs/user/cli/pd-neut-cwl_ho2banio5-d1b/project/structures/Ho2BaNiO5_14_80.edi").replace("data_Ho2BaNiO5_14_80", "data_cosio");
+            return SettingsProof.repoText("tests/fixtures/projects/pd-neut-cwl_ho2banio5-d1b/project/structures/Ho2BaNiO5_14_80.edi").replace("data_Ho2BaNiO5_14_80", "data_cosio");
         }
         function reopenPage() {
             page = pageFactory.createObject(test, {

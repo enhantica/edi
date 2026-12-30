@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-CASE = ROOT / 'docs/user/cli/pd-xray-cwl_latp_scan-4f'
+CASE = ROOT / 'tests/fixtures/projects/pd-xray-cwl_latp_scan-4f'
 
 
 def test_latp_reference_quantities_are_fullprof_values_not_scan_regression_pins():

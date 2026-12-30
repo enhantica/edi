@@ -33,7 +33,7 @@ TestCase {
     function open(tof) {
         oldAsk = Preferences.askDataLoadOptions;
         Preferences.askDataLoadOptions = true;
-        const template = tof ? "docs/user/cli/pd-neut-tof_cecoal-polaris/project" :
+        const template = tof ? "tests/fixtures/projects/pd-neut-tof_cecoal-polaris/project" :
                                "tests/fixtures/table_display";
         location = SettingsProof.copyProject(Probe.repoUrl(template));
         verify(Session.openProject(location), "The private project opens with established experiment calibration");

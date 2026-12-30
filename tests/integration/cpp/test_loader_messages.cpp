@@ -26,7 +26,7 @@ struct Folder {
                      std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     Folder() {
         fs::copy(fs::path(__FILE__).parent_path() /
-                     "../../../docs/user/cli/pd-neut-cwl_lbco_simulation/project",
+                     "../../../tests/fixtures/projects/pd-neut-cwl_lbco_simulation/project",
                  path, fs::copy_options::recursive);
     }
     ~Folder() {

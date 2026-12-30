@@ -57,11 +57,17 @@ class FitOracle final : public QObject {
         if(!file.open(QIODevice::ReadOnly)) return {};
         return QJsonDocument::fromJson(file.readAll()).object();
     }
+    static QString fixedProject(QString path) {
+        const QString published = "docs/user/cli/";
+        if (path.startsWith(published)) path.replace(0, published.size(), "tests/fixtures/projects/");
+        return path;
+    }
     static QJsonObject entry(const QString& path) {
-        for(const auto& row : manifest()["cases"].toArray()) if(row.toObject()["path"].toString()==path) return row.toObject();
+        const auto fixed = fixedProject(path);
+        for(const auto& row : manifest()["cases"].toArray()) if(fixedProject(row.toObject()["path"].toString())==fixed) return row.toObject();
         QFile file(QDir(root()).filePath("tests/fixtures/e05_t1/stops.json"));
         if(file.open(QIODevice::ReadOnly)) for(const auto& row:QJsonDocument::fromJson(file.readAll()).object()["cases"].toArray())
-            if(row.toObject()["path"].toString()==path) return row.toObject();
+            if(fixedProject(row.toObject()["path"].toString())==fixed) return row.toObject();
         return {};
     }
     static bool near(double a,double b) {return std::abs(a-b)<=std::max(5e-10,5e-9*std::abs(b));}
@@ -108,7 +114,7 @@ class FitOracle final : public QObject {
     }
     Q_INVOKABLE bool inputsMatchCli(const QString& path) const {
         const auto hashes=entry(path)["inputs_sha256"].toObject(); if(hashes.empty()) return false;
-        const QDir directory(QDir(root()).filePath(path)); int count=0;
+        const QDir directory(QDir(root()).filePath(fixedProject(path))); int count=0;
         QDirIterator files(directory.path(),QDir::Files,QDirIterator::Subdirectories);
         while(files.hasNext()) {
             QFile file(files.next());const auto name=directory.relativeFilePath(file.fileName());

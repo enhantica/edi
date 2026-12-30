@@ -46,7 +46,7 @@ def test_projects_remain_registered_nonexecuting_and_documented(project_id):
     assert len(matching) == 1 and matching[0]['executing'] is False, (
         ' each retained CLI project must be registered executing: false'
     )
-    directory = ROOT / 'docs/user/cli' / project_id
+    directory = ROOT / 'tests/fixtures/projects' / project_id
     assert (directory / 'project/project.edi').is_file(), (
         ' each non-executing project must retain its authored project'
     )

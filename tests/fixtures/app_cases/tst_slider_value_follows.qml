@@ -76,7 +76,7 @@ Item {
             ];
         }
         function test_the_drag(row) {
-            verify(Session.openProject(Qt.resolvedUrl(`../../../docs/user/cli/${row.example}/project`)), Session.lastError);
+            verify(Session.openProject(Qt.resolvedUrl(`../../../tests/fixtures/projects/${row.example}/project`)), Session.lastError);
             settled();
             const project = Session.project;
             const item = project.parameterNamed(row.name);

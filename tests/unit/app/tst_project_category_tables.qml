@@ -556,7 +556,7 @@ TestCase {
     }
     function test_reference_projects_expose_every_carried_category(data) {
         Session.closeProject();
-        verify(Session.openProject(Probe.repoUrl("docs/user/cli/" + data.project + "/project")), "Each required reference project opens through the production application: " + Session.lastError);
+        verify(Session.openProject(Probe.repoUrl("tests/fixtures/projects/" + data.project + "/project")), "Each required reference project opens through the production application: " + Session.lastError);
         for (const page of ["project", "structure", "experiment", "analysis", "report"]) {
             click("appBar.tab." + page);
             const count = page === "structure" ? Session.project.structures.count : page === "experiment" ? Session.project.experiments.count : 1;

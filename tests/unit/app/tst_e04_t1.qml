@@ -144,7 +144,7 @@ TestCase {
             });
             categories(project.analysis.categories, [["minimizer", "Extras"], ["fitting_mode", "Extras"], ["alias", "Extras"], ["constraint", "Extras"]]);
             // ADR-0053: Analysis lists every numerical input, and says of each whether a fit can free it.
-            const corpus = Oracle.frozen.corpus.find(entry => entry.project === "docs/user/cli/" + expected.id + "/project");
+            const corpus = Oracle.frozen.corpus.find(entry => entry.project.split("/").at(-2) === expected.id);
             const listed = rows(project.parameters);
             ordered(listed.map(row => row.path).sort(), analysisPaths(expected, corpus).sort(), "I15: Analysis lists exactly the project's numerical inputs: " + expected.id);
             // Those symmetry sets are supplied independently by crysta.
@@ -536,27 +536,27 @@ TestCase {
         verify(Session.hasProject, "D12: an empty project is available for block loading");
         const project = Session.project;
         verify(project.canLoadStructure, "D12: an empty project permits its first structure");
-        const base = "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project/";
-        verify(project.loadStructure(Probe.repoUrl(base + "structures/lbco.edi")), "D12: a committed .edi structure block loads through the core");
+        const base = "../../fixtures/projects/pd-neut-cwl_lbco-hrpt_start-2/project/";
+        verify(project.loadStructure(Qt.resolvedUrl(base + "structures/lbco.edi")), "D12: a committed .edi structure block loads through the core");
         verify(project.canLoadStructure, "Structure loading: a loaded project permits another distinct structure");
         compare(project.currentStructure.spaceGroup.nameHM, "P m -3 m", "D12: loaded structure categories retain file values");
-        verify(project.loadExperiments([Probe.repoUrl(base + "experiments/hrpt.edi")]), "D12: a complete .edi experiment loads with its declared type");
+        verify(project.loadExperiments([Qt.resolvedUrl(base + "experiments/hrpt.edi")]), "D12: a complete .edi experiment loads with its declared type");
         compare(project.currentExperiment.beamModeToken, "constant wavelength", "D12: loaded CW type is preserved");
         const oldCount = rows(project.experiments).length;
-        verify(!project.loadExperiments([Probe.repoUrl(base + "experiments/hrpt.edi")]), "D12: duplicate block identity is refused");
+        verify(!project.loadExperiments([Qt.resolvedUrl(base + "experiments/hrpt.edi")]), "D12: duplicate block identity is refused");
         compare(rows(project.experiments).length, oldCount, "D12: duplicate refusal does not mutate the collection");
-        const tof = "docs/user/cli/pd-neut-tof_si-sepd_start-2/project/";
-        verify(project.loadStructure(Probe.repoUrl(tof + "structures/si.edi")), "D12: the structure the TOF block links is loaded first");
-        verify(project.loadExperiments([Probe.repoUrl(tof + "experiments/sepd.edi")]), "D12: a complete TOF .edi block loads without changing its type");
+        const tof = "../../fixtures/projects/pd-neut-tof_si-sepd_start-2/project/";
+        verify(project.loadStructure(Qt.resolvedUrl(tof + "structures/si.edi")), "D12: the structure the TOF block links is loaded first");
+        verify(project.loadExperiments([Qt.resolvedUrl(tof + "experiments/sepd.edi")]), "D12: a complete TOF .edi block loads without changing its type");
         compare(project.currentExperiment.beamModeToken, "time-of-flight", "D12: the newly loaded experiment becomes current");
         verify(!rows(project.currentExperiment.categories).some(r => r.categoryId === "preferred_orientation"), "I7: selecting the loaded TOF block removes the CW-only category");
         ordered(fieldNames(project.currentExperiment.instrument), Oracle.frozen.instrument.tof, "I7: block-file loading uses the same frozen TOF field expectation");
-        verify(!project.loadStructure(Probe.repoUrl(base + "structures/lbco.edi")), "Structure loading: a duplicate structure identity is refused without replacement");
+        verify(!project.loadStructure(Qt.resolvedUrl(base + "structures/lbco.edi")), "Structure loading: a duplicate structure identity is refused without replacement");
         compare(rows(project.structures).length, 2, "D12: a refused duplicate structure preserves the loaded ones");
     }
     function openWishImportTarget() {
         const project = open("tests/fixtures/projects/pd-neut-tof_ferrite-austenite-beer_joint/project");
-        const structure = Probe.repoUrl("docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project/structures/ncaf.edi");
+        const structure = Qt.resolvedUrl("../../fixtures/projects/pd-neut-tof_ncaf-wish-3bank_start-5/project/structures/ncaf.edi");
         verify(project.loadStructure(structure), "The import target holds the structure linked by the WISH banks: " + Session.lastError);
         return project;
     }
@@ -565,7 +565,7 @@ TestCase {
         const before = rows(project.experiments).map(r => r.name);
         const groups = project.experimentGroups.count;
         const current = project.currentExperiment;
-        const wish = Probe.repoUrl("docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project/experiments/wish.edi");
+        const wish = Qt.resolvedUrl("../../fixtures/projects/pd-neut-tof_ncaf-wish-3bank_start-5/project/experiments/wish.edi");
         const banks = ["wish_2_9", "wish_4_7", "wish_5_6"];
         ["d20.cif", "d20.edi"].forEach(file => {
             const watch = Probe.watch(project.experiments);
@@ -595,8 +595,8 @@ TestCase {
         const before = rows(project.experiments).map(r => r.name);
         const groups = project.experimentGroups.count;
         const current = project.currentExperiment;
-        const complete = Probe.repoUrl("docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project/experiments/wish.edi");
-        const dream = Probe.repoUrl("docs/user/cli/pd-neut-tof_diamond-dream_basic/project/experiments/dream.edi");
+        const complete = Qt.resolvedUrl("../../fixtures/projects/pd-neut-tof_ncaf-wish-3bank_start-5/project/experiments/wish.edi");
+        const dream = Qt.resolvedUrl("../../fixtures/projects/pd-neut-tof_diamond-dream_basic/project/experiments/dream.edi");
         const incomplete = [dream].concat(["sample_form", "beam_mode", "radiation_probe", "scattering_type"].map(axis => Probe.referenceUrl("missing-" + axis + ".edi")));
         incomplete.forEach(file => {
             [[file], [complete, file]].forEach(batch => {

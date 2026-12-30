@@ -1,9 +1,0 @@
-{
-  "source": "11-after_pd-neut-cwl_lmo-echidna",
-  "results_sha256": "9455cd9c617b1ed1db2443177c9919e15904c33e4b8a47a6de944b45bd08a09e",
-  "chi_square": 2.43461,
-  "chi_square_max": 2.434615,
-  "points": {
-    "fit": {"lmo.cell.length_a":["2.874831","0.000064"],"lmo.cell.length_c":["14.18167","0.00038"],"lmo.atom_site.O.fract_z":["0.258796","0.000070"],"lmo.atom_site.O.adp_iso":["0.798","0.027"],"lmo.atom_site.Li1.occupancy":["0.9840","0.0019"],"lmo.atom_site.Li1.adp_iso":["1.47","0.12"],"lmo.atom_site.Ni2.adp_iso":["0.306","0.017"]}
-  }
-}

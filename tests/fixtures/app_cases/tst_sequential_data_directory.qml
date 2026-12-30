@@ -14,8 +14,8 @@ Item {
     width: 600
     height: 300
 
-    readonly property url cosio: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project")
-    readonly property url other: Qt.resolvedUrl("../../../docs/user/cli/pd-xray-cwl_latp_scan-4f/project/experiments/bm01_scan")
+    readonly property url cosio: Qt.resolvedUrl("../../../tests/fixtures/projects/pd-neut-cwl_cosio-d20_scan-3f/project")
+    readonly property url other: Qt.resolvedUrl("../../../tests/fixtures/projects/pd-xray-cwl_latp_scan-4f/project/experiments/bm01_scan")
 
     SequentialFitGroup {
         id: group

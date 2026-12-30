@@ -1846,6 +1846,13 @@
       "directory": "pd-neut-tof_ho2bacuo5-wish",
       "sha256": {
         "expected.json": "59bf1106e04a1536e2bdc890c936ed429fb314177083d77ac90b6962baa3a9e6",
+        "fullprof/44565-2_9raw.gss": "a7469795e4645ef93843bbc1e6de21f76e6b05b2baf101190590d0c98122b4fa",
+        "fullprof/44565-3_8raw.gss": "db31000d43c81e2a6d8d8a2a2a7e70a6021aa7516d5d4f58584ad7e9d4fc4319",
+        "fullprof/44565-4_7raw.gss": "9bfadc37f3dc08ba76057a523c7b64415110c54473ebade58ed1f4c396a21946",
+        "fullprof/44565-5_6raw.gss": "2709cff7d6ed136358ab9492390da27249134168d3bb48eebd7d4485b58f273f",
+        "fullprof/Ho2BaCuO5_1p5K_modes.pcr": "ca92625d945bba9f7ed23aa214808806016c94b0ae2765d02939c9ce2a654b37",
+        "fullprof/TOF_irf_LookUpTable.irf": "60f40070bb9ac5bb33cf035568f2b3b547190c565eba7b3775db5eafbffe76e0",
+        "fullprof/TOF_irf_ShapePar.irf": "148b718c514950b6d4839ae88977f663d98d3bb7529a30a4e4b53fb8f69c3641",
         "project/analysis/analysis.edi": "096d41c6eacb148afb1fec7b66d96e47602f65015f02537bdec28c611f0d525a",
         "project/experiments/wish.edi": "6bf614e3b718f936eb4651838f20f73cb935720107dafd9765b200c0544e2ea8",
         "project/project.edi": "1ee636c59481ee2799ccae42acc094a1b499a4d2a3d5d1b84013494e9a1c1585",
@@ -2804,6 +2811,15 @@
         "project/structures/alpo4_c2221.edi": "b42662d5570b1a08f3b1df6451af8ff1f5c6e69ea3b40bd78f39dd2b181c5306",
         "project/structures/alpo4_p63mc.edi": "350e4eb631946104099c05296a072d96fd63ed5a28e13ada6e081bfd77610d5e",
         "project/structures/latp.edi": "2fa22f4a9a8554731d4abc98d471cb0a81a9b9a39eec390b7219a72d4d1ad3a9"
+      }
+    },
+    "pd-xray-cwl_lif": {
+      "directory": "pd-xray-cwl_lif",
+      "sha256": {
+        "project/analysis/analysis.edi": "1e59c0da22d1a5246a031013c7dc61ac906ee4aa6c1cc4c72b321be27c9480d3",
+        "project/experiments/cu_ka.edi": "9a7bd07c38d0b13313a21373dcf9dce3c4172e3c757f73024153387453445e19",
+        "project/project.edi": "7cc110b27b94f5365043a32af1f2402456ace8fbd76d1c47bb024cf275248b26",
+        "project/structures/lif.edi": "96d47dde9c254b33e7fa30f8a1c899bf05861c1dca8008d9e3593e2e3c11b12d"
       }
     },
     "pd-xray-cwl_lif_single": {

@@ -106,7 +106,7 @@ TestCase {
         Style.Colors.theme = savedTheme;
     }
     function open(path) {
-        openUrl(Probe.repoUrl(path));
+        openUrl(Probe.repoUrl(path.replace(/^docs\/user\/cli\//, "tests/fixtures/projects/")));
     }
     function openUrl(location) {
         Session.openProject(location);
@@ -383,12 +383,12 @@ TestCase {
             {
                 tag: "completed",
                 cancelled: false,
-                path: "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project"
+                path: "tests/fixtures/projects/pd-neut-cwl_lbco-hrpt_start-2/project"
             },
             {
                 tag: "cancelled",
                 cancelled: true,
-                path: "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof/project"
+                path: "tests/fixtures/projects/pd-neut-tof_ncaf-wish-5bank_start-fullprof/project"
             }
         ];
     }
@@ -477,7 +477,7 @@ TestCase {
         compare(Session.project.fit.unavailableReason, button().ToolTip.text, "The button shows the fit's own reason");
     }
     function test_cancel_and_blocked_edits() {
-        open("docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof/project");
+        open("tests/fixtures/projects/pd-neut-tof_ncaf-wish-5bank_start-fullprof/project");
         const project = Session.project;
         const before = FitOracle.bytes(project);
         const parameter = Probe.rows(project.parameters).find(row => row.free).parameter;
@@ -503,7 +503,7 @@ TestCase {
         tryVerify(() => FitOracle.bytes(project) === before, 10000, " gate 3 Undo restores the pre-cancel project byte-for-byte");
     }
     function test_calculation_only_refusal_dialog() {
-        open("app/examples/pd-xray-cwl_lif/project");
+        open("tests/fixtures/projects/pd-xray-cwl_lif/project");
         const before = FitOracle.modelValues(Session.project);
         // Before: a click was refused in a message. Now Fit is off and its tooltip says why (2026-11-10).
         verify(!button().clickable, " gate 5 a project without measured data cannot be fitted");
@@ -557,7 +557,7 @@ TestCase {
         ];
     }
     function test_animated_zoom_matches_instant(data) {
-        open("docs/user/cli/pd-neut-cwl_lab6-echidna_fcj-asymmetry/project");
+        open("tests/fixtures/projects/pd-neut-cwl_lab6-echidna_fcj-asymmetry/project");
         const chart = Review.find(Ui.page(appWindow), "chart");
         const controller = FitOracle.controller(chart);
         verify(controller !== null, " scope 8 animated zoom exercises the production chart controller");
@@ -729,7 +729,7 @@ TestCase {
         ];
     }
     function test_hover_readout(data) {
-        open("docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project");
+        open("tests/fixtures/projects/pd-neut-cwl_lbco-hrpt_start-2/project");
         const chart = Review.find(Ui.page(appWindow), "chart");
         verify(chart !== null, " gate 6 hover reaches the production pattern chart");
         const controller = FitOracle.controller(chart);

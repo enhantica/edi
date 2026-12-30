@@ -71,7 +71,7 @@ public:
     Q_INVOKABLE QUrl project(const QString& kind) {
         const QMap<QString, QString> projects{
             {"powder", "tests/fixtures/loop_parameter_ids/line-segment"},
-            {"single", "docs/user/cli/sc-neut-cwl_pr2nio4-5c2/project"},
+            {"single", "tests/fixtures/projects/sc-neut-cwl_pr2nio4-5c2/project"},
             {"scan", "tests/fixtures/report_evolution/project"},
             {"correlations", "tests/fixtures/correlations/polynomial-3"}};
         if (!projects.contains(kind)) return {};

@@ -23,7 +23,7 @@ MATERIALIZE = runpy.run_path(str(ROOT / 'tests/fixtures/constraint_expressions/p
     'case', ['pd-neut-cwl_cosio-d20_scan-3f', 'pd-neut-cwl_cosio-d20_scan-324f']
 )
 def test_cosio_scan_projects_restore_the_constraint_and_execute(case):
-    folder = ROOT / 'docs/user/cli' / case / 'project'
+    folder = ROOT / 'tests/fixtures/projects' / case / 'project'
     analysis = (folder / 'analysis/analysis.edi').read_text()
     assert '_alias.parameter_unique_name' in analysis, (
         'each CoSiO scan must declare both Biso aliases'

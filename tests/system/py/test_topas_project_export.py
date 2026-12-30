@@ -313,7 +313,9 @@ def test_topas_fixed_cli_matches_the_python_copy(tmp_path, interface):
 
 def test_topas_names_magnetic_scattering_in_its_refusal(tmp_path):
     root = Path(__file__).resolve().parents[3]
-    control = root / 'docs/user/cli/pd-neut-cwl_cosio-d20_2k/project/structures/cosio.edi'
+    control = (
+        root / 'tests/fixtures/projects/pd-neut-cwl_cosio-d20_2k/project/structures/cosio.edi'
+    )
     structure = control.read_text().replace('data_cosio', 'data_salt', 1)
     source = powder.write_project(tmp_path / 'source', structure=structure)
     surface.refusal(source, tmp_path / 'copy', PROGRAM, r'(?i)magnet|moment')

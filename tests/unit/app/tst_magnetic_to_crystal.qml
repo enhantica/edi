@@ -549,7 +549,7 @@ B O i 0.16 0.34 0.32 1 0.4 Biso
         }
 
         function test_crystal_preserves_zero_moment_structure(data) {
-            const example = Qt.resolvedUrl("../../../docs/user/cli/" + data.folder + "/project");
+            const example = Qt.resolvedUrl("../../../tests/fixtures/projects/" + data.folder + "/project");
             const copy = SettingsProof.copyProject(example);
             const file = "structures/" + data.structure + ".edi";
             const originalText = SettingsProof.text(copy, file);

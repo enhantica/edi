@@ -19,7 +19,7 @@ import edi  # noqa: F401 - makes the compiled module of this build findable
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
-PROJECT = ROOT / 'docs/user/cli/pd-neut-cwl_lab6-11b-echidna_basic/project'
+PROJECT = ROOT / 'tests/fixtures/projects/pd-neut-cwl_lab6-11b-echidna_basic/project'
 sys.path.insert(0, str(ROOT / 'tools/installer'))
 
 from wheel_layout import package_files  # noqa: E402

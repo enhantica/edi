@@ -39,7 +39,7 @@ Item {
             Session.closeProject();
         }
         function open(name, chart) {
-            verify(Session.openProject(Qt.resolvedUrl(`../../../docs/user/cli/${name}/project`)), Session.lastError);
+            verify(Session.openProject(Qt.resolvedUrl(`../../../tests/fixtures/projects/${name}/project`)), Session.lastError);
             tryVerify(() => Session.project.currentExperiment !== null && !Session.project.calculating, 60000);
             chart.visible = true;
             wait(800);

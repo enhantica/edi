@@ -14,6 +14,9 @@ import yaml
 ROOT = Path(__file__).resolve().parents[3]
 DESTINATION = Path(__file__).parent
 CLI = Path('docs/user/cli')
+APP = Path('app/examples')
+LEGACY_APP_PROJECT = APP / 'pd-xray-cwl_lif/project'
+FULLPROF_IMPORT = CLI / 'pd-neut-tof_ho2bacuo5-wish/fullprof'
 
 
 def payload_paths(revision: str, cases: set[str]) -> list[str]:
@@ -34,28 +37,37 @@ def freeze(revision: str) -> None:
     revision = subprocess.check_output(
         ['git', 'rev-parse', '--verify', f'{revision}^{{commit}}'], cwd=ROOT, text=True
     ).strip()
-    registry = subprocess.check_output(['git', 'show', f'{revision}:{CLI}/projects.yml'], cwd=ROOT)
-    rows = yaml.safe_load(registry)['projects']
+    for path in (CLI / 'projects.yml', APP / 'metadata.json', APP / 'tags.json'):
+        (DESTINATION / path.name).write_bytes(
+            subprocess.check_output(['git', 'show', f'{revision}:{path}'], cwd=ROOT)
+        )
+    rows = yaml.safe_load((DESTINATION / 'projects.yml').read_bytes())['projects']
     cases = {row['id'] for row in rows}
-    metadata = subprocess.check_output(
-        ['git', 'show', f'{revision}:app/examples/metadata.json'], cwd=ROOT
-    )
-    cases.update(json.loads(metadata)['examples'])
+    cases.update(json.loads((DESTINATION / 'metadata.json').read_bytes())['examples'])
     archive = subprocess.check_output(
-        ['git', 'archive', revision, '--', *payload_paths(revision, cases)], cwd=ROOT
+        [
+            'git',
+            'archive',
+            revision,
+            '--',
+            *payload_paths(revision, cases),
+            str(LEGACY_APP_PROJECT),
+            str(FULLPROF_IMPORT),
+        ],
+        cwd=ROOT,
     )
     projects = {}
     with tarfile.open(fileobj=io.BytesIO(archive)) as files:
         for member in files:
             if not member.isfile():
                 continue
-            relative = Path(member.name).relative_to(CLI)
+            source = Path(member.name)
+            relative = source.relative_to(CLI if source.is_relative_to(CLI) else APP)
             case, *parts = relative.parts
             name = Path(*parts).as_posix()
-            target = DESTINATION / relative
-            target.parent.mkdir(parents=True, exist_ok=True)
+            (DESTINATION / relative).parent.mkdir(parents=True, exist_ok=True)
             data = files.extractfile(member).read()
-            target.write_bytes(data)
+            (DESTINATION / relative).write_bytes(data)
             entry = projects.setdefault(case, {'directory': case, 'sha256': {}})
             entry['sha256'][name] = hashlib.sha256(data).hexdigest()
     manifest = {

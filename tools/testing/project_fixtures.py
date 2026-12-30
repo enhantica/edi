@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 CLI_DIR = Path('docs/user/cli')
+APP_DIR = Path('app/examples')
 FIXTURES = Path('tests/fixtures/projects')
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -44,7 +45,7 @@ def fixture_project(case: str, root: Path = ROOT) -> Path:
 
 
 def live_examples(root: Path = ROOT) -> dict:
-    metadata = root / 'app/examples/metadata.json'
+    metadata = root / APP_DIR / 'metadata.json'
     return json.loads(metadata.read_text(encoding='utf-8'))['examples']
 
 

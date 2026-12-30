@@ -2,17 +2,55 @@
 """The fixed cases remain usable when the release examples change."""
 
 import hashlib
+import json
 import shutil
 
 import pytest
 
 from tools.checks import cli_projects
-from tools.testing.project_fixtures import ROOT, fixture_manifest, fixture_project, live_case
+from tools.testing.project_fixtures import (
+    APP_DIR,
+    CLI_DIR,
+    ROOT,
+    fixture_manifest,
+    fixture_project,
+    live_case,
+)
 
 CASE = 'pd-neut-cwl_lbco-hrpt'
+LIVE_ROOTS = (CLI_DIR.as_posix(), APP_DIR.as_posix())
+
+
+def _check_release_references():
+    allowance = ROOT / 'tests/fixtures/projects/release-checks.json'
+    approved = json.loads(allowance.read_text(encoding='utf-8'))
+    references = {}
+    inventories = {'tests': ('test*.py', 'tst*.qml', '*test*.cpp'), 'app/tests': ('*.cpp',)}
+    for folder, patterns in inventories.items():
+        for path in (path for pattern in patterns for path in (ROOT / folder).rglob(pattern)):
+            rows = [
+                row.strip()
+                for row in path.read_text(encoding='utf-8').splitlines()
+                if any(root in row for root in LIVE_ROOTS)
+            ]
+            if rows:
+                references[path.relative_to(ROOT).as_posix()] = hashlib.sha256(
+                    '\n'.join(rows).encode()
+                ).hexdigest()
+    stale = {name for name, row in approved.items() if not row['reason'].strip()}
+    stale |= references.keys() ^ approved.keys()
+    stale |= {
+        name
+        for name in references.keys() & approved.keys()
+        if references[name] != approved[name]['references']
+    }
+    assert not stale, (
+        f'Example regressions use fixed inputs. Undeclared live references: {sorted(stale)}'
+    )
 
 
 def test_fixed_snapshot_matches_its_manifest():
+    _check_release_references()
     projects = fixture_manifest()['projects']
     for case, entry in projects.items():
         directory = fixture_project(case).parent

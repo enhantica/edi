@@ -61,8 +61,9 @@ TestCase {
         appWindow.destroy();
     }
     function open(path) {
-        verify(Session.openProject(Probe.repoUrl(path || "docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project")), " amended M1 project fixture opens through the real app: " + Session.lastError);
-        if (path && path.indexOf("docs/user/cli/") < 0) {
+        const source = path?.replace(/^docs\/user\/cli\//, "tests/fixtures/projects/");
+        verify(Session.openProject(Probe.repoUrl(source || "tests/fixtures/projects/pd-neut-tof_ncaf-wish-2bank_start-3/project")), " amended M1 project fixture opens through the real app: " + Session.lastError);
+        if (source && !source.startsWith("tests/fixtures/projects/")) {
             const experiments = Probe.rows(Session.project.experiments);
             compare(experiments.length, 1, " amended M1 saved fixture retains exactly one experiment");
             verify(Session.project.currentExperiment.calculationOnly, " amended M1 saved fixture retains a calculation-only grid");
@@ -259,7 +260,7 @@ TestCase {
     }
     function test_instance_readback_and_drag_retains_buffers() {
         open();
-        const expected = StructureOracle.reference("docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project");
+        const expected = StructureOracle.reference("tests/fixtures/projects/pd-neut-tof_ncaf-wish-2bank_start-3/project");
         const spheres = object("structure.view.spheres");
         const actual = StructureOracle.instances(spheres);
         compare(actual.length, expected.length, " I16 C++ sphere buffer covers the independent engine positions");
@@ -284,7 +285,7 @@ TestCase {
         verify(parameter !== undefined, " M2 real atom-site model exposes the first independent coordinate");
         const target = parameter.value + .001;
         inputField(parameter);
-        const expected = StructureOracle.reference("docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project", target)[0];
+        const expected = StructureOracle.reference("tests/fixtures/projects/pd-neut-tof_ncaf-wish-2bank_start-3/project", target)[0];
         verify(StructureOracle.arm(appWindow, view, expected), " O2 observer watches real synchronisation and swapped-frame signals");
         verify(StructureOracle.watchPublication(Session.project), " I12 actual publication signal is observed directly");
         const popup = Ui.parameterPopup(test, editField);

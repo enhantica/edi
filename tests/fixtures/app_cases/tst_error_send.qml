@@ -12,7 +12,7 @@ Item {
     width: 1200
     height: 900
 
-    readonly property string structure: ApplicationInfo.localPath(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20/project/structures/cosio.edi"))
+    readonly property string structure: ApplicationInfo.localPath(Qt.resolvedUrl("../../../tests/fixtures/projects/pd-neut-cwl_cosio-d20/project/structures/cosio.edi"))
 
     FeedbackDialog {
         id: form

@@ -34,7 +34,7 @@ Item {
         }
 
         function test_sorted_fit_cells_keep_their_miller_indices() {
-            const project = "../../../docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi/project";
+            const project = "../../../tests/fixtures/projects/sc-neut-cwl_tb2ti2o7-heidi/project";
             verify(Session.openProject(Qt.resolvedUrl(project)), Session.lastError);
             tryVerify(() => !Session.project.calculating);
             const experiment = table.experiment;

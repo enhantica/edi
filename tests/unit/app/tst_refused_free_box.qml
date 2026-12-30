@@ -15,7 +15,7 @@ Item {
     width: 1400
     height: 900
 
-    readonly property url scan: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project")
+    readonly property url scan: Qt.resolvedUrl("../../../tests/fixtures/projects/pd-neut-cwl_cosio-d20_scan-3f/project")
 
     ParametersGroup {
         id: parameters

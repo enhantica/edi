@@ -201,7 +201,7 @@ TestCase {
         compare(Number(field.text), 1e-6, "note 10: absent override uses independent crysta default 1e-6");
     }
     function test_explicit_tolerance_override() {
-        open("docs/user/cli/pd-neut-tof_si-sepd_start-2/project");
+        open("tests/fixtures/projects/pd-neut-tof_si-sepd_start-2/project");
         pane("analysis", "extras");
         const field = Review.find(group("minimizer"), "minimizer.chiSquareTolerance");
         verify(field !== null, "note 10: explicit project tolerance has a rendered field");

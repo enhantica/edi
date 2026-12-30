@@ -29,7 +29,7 @@ TestCase {
     }
 
     function openTypes(example) {
-        verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/" + example + "/project")),
+        verify(Session.openProject(Qt.resolvedUrl("../../../tests/fixtures/projects/" + example + "/project")),
                "Open a real project for the Type dialog: " + example);
         Ui.click(test, Probe, app, "appBar.tab.structure");
         Ui.click(test, Probe, app, "sideBar.tab.basic");

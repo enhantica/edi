@@ -13,7 +13,7 @@ from tests.fixtures.c06_t8.descent_contract import FORMER, RETIRED, VALID, adver
 
 ROOT = Path(__file__).resolve().parents[3]
 PRODUCT = 'edi'
-SOURCE = ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_start-1/project'
+SOURCE = ROOT / 'tests/fixtures/projects/pd-neut-cwl_cosio-d20_start-1/project'
 SCOPES = {
     'feature_docs': ('docs/dev/features.md',),
     'gui_capture': ('website/surfaces/docs/assets/gui/scan/scan-analysis-extras.json',),

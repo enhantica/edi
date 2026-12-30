@@ -22,11 +22,15 @@ series_project = nexus.series_project
 
 @pytest.fixture
 def joint_series(tmp_path):
-    fixture = ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project/experiments/d20_scan'
+    fixture = (
+        ROOT / 'tests/fixtures/projects/pd-neut-cwl_cosio-d20_scan-3f/project/experiments/d20_scan'
+    )
     source = sorted(fixture.glob('*.dat'))
     assert len(source) == 3, 'The committed D20 series contains three independent measured files'
     project = tmp_path / 'project'
-    shutil.copytree(ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_start-4/project', project)
+    shutil.copytree(
+        ROOT / 'tests/fixtures/projects/pd-neut-cwl_cosio-d20_start-4/project', project
+    )
     original = tmp_path / 'original'
     original.mkdir()
     files = [

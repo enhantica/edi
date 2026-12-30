@@ -13,7 +13,7 @@ TestCase {
     when: windowShown
     property var app
     property var oldSettings
-    readonly property string cli: "docs/user/cli/"
+    readonly property string cli: "tests/fixtures/projects/"
     readonly property string heidi: "sc-neut-cwl_tb2ti2o7-heidi"
     readonly property string lbco: "pd-neut-cwl_lbco-hrpt"
     readonly property string wish: "pd-neut-tof_ncaf-wish"

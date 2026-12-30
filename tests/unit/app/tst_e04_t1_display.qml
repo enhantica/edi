@@ -359,7 +359,7 @@ TestCase {
     }
     function test_parameter_readonly_columns(data) {
         opened = "";
-        Session.openProject(Probe.repoUrl("docs/user/cli/" + (data.fixture || "pd-neut-cwl_lbco-hrpt_start-2") + "/project"));
+        Session.openProject(Probe.repoUrl("tests/fixtures/projects/" + (data.fixture || "pd-neut-cwl_lbco-hrpt_start-2") + "/project"));
         verify(Session.hasProject, "seam 4: parameter display witness opens");
         // A narrow window hides the table's side columns.
         appWindow.width = 1300;

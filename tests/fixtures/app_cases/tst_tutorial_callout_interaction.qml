@@ -104,7 +104,7 @@ TestCase {
     }
 
     function openTiedProject() {
-        verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+        verify(Session.openProject(Qt.resolvedUrl("../../../tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
         const constraints = Session.project.analysis.constraints;
         compare(constraints.rowCount(), 1);
         // Both Ba and La are visible in Parameters after the lesson removes the saved tie.

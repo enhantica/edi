@@ -15,7 +15,7 @@ from tests.fixtures.table_display.metadata_bytes import pre_catalogue_bytes
 from tests.fixtures.unmeasured_powder import YAP, retained_yap_experiment, yap_unmeasured_points
 
 ROOT = Path(__file__).resolve().parents[3]
-PROJECT = ROOT / 'docs/user/cli' / YAP / 'project'
+PROJECT = ROOT / 'tests/fixtures/projects' / YAP / 'project'
 FULLPROF = ROOT / 'knowledge/fitting/fullprof' / YAP
 
 

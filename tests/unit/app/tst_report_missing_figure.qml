@@ -249,7 +249,7 @@ Item {
             refused(name);
         }
         function test_a_single_crystal_figure_is_saved() {
-            open(true, "docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi/project");
+            open(true, "tests/fixtures/projects/sc-neut-cwl_tb2ti2o7-heidi/project");
             const experiment = Session.project.currentExperiment.name;
             save("pattern-0", () => false, []);
             refused(experiment);

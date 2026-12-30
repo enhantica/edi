@@ -33,7 +33,7 @@ Item {
         property string folder: ""
 
         function copyOf(example) {
-            const folder = TestFiles.copyFolder(String(Qt.resolvedUrl(`../../../docs/user/cli/${example}/project`)).replace("file://", ""));
+            const folder = TestFiles.copyFolder(String(Qt.resolvedUrl(`../../../tests/fixtures/projects/${example}/project`)).replace("file://", ""));
             verify(folder !== "");
             return folder;
         }

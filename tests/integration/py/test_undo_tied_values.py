@@ -19,7 +19,9 @@ from edi.__main__ import main
 
 from tests.conftest import corpus_case_dir
 
-EXAMPLE = Path(__file__).resolve().parents[3] / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project'
+EXAMPLE = (
+    Path(__file__).resolve().parents[3] / 'tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project'
+)
 BEFORE = 0.59
 
 
