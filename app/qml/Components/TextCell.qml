@@ -257,6 +257,8 @@ EaComponents.ListViewTextInput {
     // The same original draft can emit only once while its model publishes.
     // Each genuine text/preedit event installs a new record, even identical text.
     function commit() {
+        if (AppState.holds(cell))
+            return;
         ApplicationInfo.editorCommit(ApplicationInfo.TextCellEditor);
     }
 }

@@ -112,6 +112,8 @@ EaElements.TextInput {
     signal sharedToggled(bool checked)
 
     property EaElements.Menu contextMenu: null
+    // What the menu was last opened under.
+    property Item menuAnchor: control
     // The menu's fit toggle, once the menu is made.
     property EaElements.CheckBox fitCheckBox: null
     signal fitToggled(bool checked)
@@ -123,6 +125,7 @@ EaElements.TextInput {
         if (contextMenu === null)
             contextMenu = contextMenuComponent.createObject(parentItem);
         const anchor = anchorItem ?? control;
+        menuAnchor = anchor;
         // A menu that edits opens at the cell, under it; the plain menu where the pointer is.
         if (editorComponent !== null)
             contextMenu.popup(anchor, 0, anchor.height);
@@ -176,7 +179,9 @@ EaElements.TextInput {
                 // The whole value is selected, so what is typed replaces it.
                 function editValue(): void {
                     (editorLoader.item as Item).forceActiveFocus();
-                    (editorLoader.item as EaElements.TextField)?.selectAll();
+                    // Unless it comes back with what was being typed (AppState.giveBackTyping).
+                    if (!AppState.holds(editorLoader.item as Item))
+                        (editorLoader.item as EaElements.TextField)?.selectAll();
                 }
                 onAboutToShow: if (editorLoader.item)
                     editValue()

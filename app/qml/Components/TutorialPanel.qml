@@ -2013,6 +2013,7 @@ Popup {
             return;
         // A step without a control (the introduction) has no page or control to set up: it shows once settled.
         if (!panel.stepTarget()) {
+            panel.present("");
             panel.revealed = null;
             panel.revealedInPopup = false;
             panel.revealing = false;
@@ -2028,6 +2029,7 @@ Popup {
             if (++panel.revealTries < 40) {
                 revealLater.restart();
             } else {
+                panel.present("");
                 panel.revealing = false;
                 settled.since = Date.now();
                 settled.last = "";
@@ -2040,7 +2042,7 @@ Popup {
         // else that came true since the step began, during the fade, the user did, and it counts as done.
         if (/(^|;)\s*(page|open):/.test(panel.current.check))
             panel.heldAtStart = panel.holds(panel.current.check) && !panel.doneAhead;
-        panel.showSide(window);
+        panel.present(panel.sideOfStep(window));
         const item = panel.locate(panel.current.target, false);
         panel.openTabs(window, item);
         panel.askConstraint();
@@ -2066,22 +2068,32 @@ Popup {
             constraints.leaveRow(row);
     }
 
-    // A small window shows the main view or the sidebar: the one with the step's control. A step about neither (the app
-    // bar, the status bar) leaves what is shown.
-    function showSide(window) {
+    // Where the step shown has its control: in the main view or the sidebar, one of which a small window shows, or in
+    // neither (the app bar, the status bar, no control), which asks for nothing. It counts for this run of this tutorial.
+    property var presented: null
+    Binding {
+        target: AppState
+        property: "stepAsk"
+        value: panel.opened && panel.tutorial !== null && panel.presented !== null && panel.presented.run === panel.run ? panel.presented : null
+    }
+    function present(side) {
+        panel.presented = {
+            run: panel.run,
+            side: side,
+            number: ++AppState.asked
+        };
+    }
+    function sideOfStep(window) {
         const target = panel.current.target;
         const part = name => ItemLocator.findAnywhere(window, `workflow.${panel.current.page}.${name}`);
         if (panel.current.tab || target.startsWith("sideBar."))
-            AppState.stepSide = "side";
-        else if (panel.current.mainTab || target.startsWith("mainArea."))
-            AppState.stepSide = "main";
-        else {
-            const item = panel.locate(target, false);
-            if (item && panel.isWithin(item, part("sidebarHost")))
-                AppState.stepSide = "side";
-            else if (item && panel.isWithin(item, part("mainContent")))
-                AppState.stepSide = "main";
-        }
+            return "side";
+        if (panel.current.mainTab || target.startsWith("mainArea."))
+            return "main";
+        const item = panel.locate(target, false);
+        if (item && panel.isWithin(item, part("sidebarHost")))
+            return "side";
+        return item && panel.isWithin(item, part("mainContent")) ? "main" : "";
     }
 
     // The step's sidebar and main-view tabs made current, however the step was reached. A step about a tab leaves that
@@ -4162,7 +4174,6 @@ Popup {
             panel.outlineBox.destroy();
         if (panel.tutorial !== null) {
             AppState.tutorialRunning = false;
-            AppState.stepSide = "";
             AppState.tutorialFields = [];
         }
     }
@@ -4188,7 +4199,6 @@ Popup {
         panel.introducing = false;
         panel.starting = false;
         AppState.tutorialRunning = false;
-        AppState.stepSide = "";
     }
     // A replacement or a quit ended the tutorial and brought the user's project back.
     Connections {

@@ -8424,7 +8424,7 @@ void DemoDriver::show_side_of(const QList<QQuickItem*>& items) const {
         for (const QQuickItem* up = item; up != nullptr; up = up->parentItem()) {
             const bool side = up->objectName().endsWith(QLatin1String(".sidebarHost"));
             if (!side && !up->objectName().endsWith(QLatin1String(".mainContent"))) continue;
-            state->setProperty("stepSide", side ? QStringLiteral("side") : QStringLiteral("main"));
+            QMetaObject::invokeMethod(state, "reveal", Q_ARG(QString, side ? QStringLiteral("side") : QStringLiteral("main")));
             return;
         }
 }

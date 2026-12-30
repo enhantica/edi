@@ -41,11 +41,30 @@ EaComponents.ApplicationWindow {
         for (const row of [appBar.children[0], appBar.children[2]]) {
             row.anchors.verticalCenterOffset = Qt.binding(() => window.mergedTitleBar ? 4 : 0);
         }
+        // The tabs are in the middle of the window, or as near to it as the buttons at either side leave them.
+        appBar.children[1].anchors.horizontalCenterOffset = Qt.binding(() => {
+            const half = window.appBarCentralTabs.width / 2;
+            const middle = Math.min(Math.max(appBar.width / 2, window.appBarRoomStart + half), window.appBarRoomStart + AppSizes.appBarRoom - half);
+            return Math.round(middle - appBar.width / 2);
+        });
         if (!mergedTitleBar || Qt.platform.os !== "osx")
             return;
         const left = appBar.children[0];
         const base = left.anchors.leftMargin;
         left.anchors.leftMargin = Qt.binding(() => trafficLightsLeft >= 0 ? trafficLightsLeft : base);
+    }
+    // The room for the tabs, clear of the buttons at both sides.
+    readonly property real appBarGap: Math.round(EaStyle.Sizes.fontPixelSize * 0.4)
+    readonly property real appBarRoomStart: appBar.children[0].x + appBar.children[0].width + appBarGap
+    Binding {
+        target: AppSizes
+        property: "appBarRoom"
+        value: window.appBar.children[2].x - window.appBarGap - window.appBarRoomStart
+    }
+    Binding {
+        target: AppSizes
+        property: "appBarNames"
+        value: homeTab.namedWidth + projectTab.namedWidth + structureTab.namedWidth + experimentTab.namedWidth + analysisTab.namedWidth + reportTab.namedWidth
     }
     // Dragging the empty app bar moves the window, and a double click maximizes or restores it, as a title bar does.
     // Starts on press, before any button or tab can take the press, so a drag works anywhere on the empty bar.
@@ -131,7 +150,13 @@ EaComponents.ApplicationWindow {
             ApplicationInfo.retireAssistantFocus();
     }
     function restoreAssistantFocus() {
-        if (ApplicationInfo.assistantBuilt)
+        // A field that gets back what was typed into it takes the focus itself (AppState.giveBackTyping).
+        if (AppState.heldInSide !== null) {
+            assistantPreviousFocus = null;
+            assistantPreviousPage = null;
+            assistantPreviousHost = null;
+            assistantPreviousProject = null;
+        } else if (ApplicationInfo.assistantBuilt)
             ApplicationInfo.restoreAssistantFocus();
     }
     // This binding observes the complete target/ancestor and strip geometry, including movement
@@ -274,17 +299,25 @@ EaComponents.ApplicationWindow {
     // Blue is what is shown at the right: the sidebar or the assistant (the owner, 2026-12-30).
     appBarRightButtons: [
         EaElements.ToolButton {
+            id: sideBarToggle
             objectName: "appBar.button.sideBar"
-            readonly property bool shows: enabled && AppState.sideShown && !assistantToggle.assistantSelected
+            readonly property bool shows: enabled && AppState.sideShown && !assistantToggle.checked
             fontIcon: "ed:sidebar-right"
             checked: shows
             enabled: EaGlobals.Vars.appBarCurrentIndex !== AppState.Page.Home
-            ToolTip.text: !enabled ? qsTr("The sidebar is on the project's pages") : !shows ? qsTr("Show the sidebar") : AppSizes.oneSide ? qsTr("Show the main view") : qsTr("Hide the sidebar")
-            Accessible.name: shows ? qsTr("Hide the sidebar") : qsTr("Show the sidebar")
+            // The assistant keeps the sidebar while it works with the controls there.
+            readonly property bool lent: enabled && AppState.assistantActs
+            readonly property string nextStep: !shows ? qsTr("Show the sidebar") : AppSizes.oneSide ? qsTr("Show the main view") : qsTr("Hide the sidebar")
+            // The keyboard reaches it by Tab; a click leaves the focus in the field being typed into.
+            focusPolicy: Qt.TabFocus
+            ToolTip.text: !enabled ? qsTr("The sidebar is on the project's pages") : lent ? qsTr("The assistant is using the sidebar") : nextStep
+            Accessible.name: nextStep
             onClicked: {
+                if (lent)
+                    return;
                 const show = !shows;
                 if (assistantToggle.assistantSelected)
-                    assistantToggle.click();
+                    ApplicationInfo.assistantToolbarActivated(window, assistantToggle, window.assistantPanel, Session, Preferences, assistantDesktopOnlyDialog);
                 AppState.showSideBar(show);
             }
         },
@@ -293,14 +326,30 @@ EaComponents.ApplicationWindow {
             KeyNavigation.tab: window.assistantPanelVisible && window.assistantPanelShown ? window.assistantPanel.firstFocusItem : null
             objectName: "assistant.toggle"
             readonly property bool assistantSelected: ApplicationInfo.assistantAvailable && window.assistantPanelShown
+            // Open, but out of sight for a tutorial's step or a link.
+            readonly property bool waits: assistantSelected && AppState.assistantAway
             fontIcon: "ed:assistant"
-            checked: assistantSelected
+            checked: assistantSelected && !waits
+            focusPolicy: Qt.TabFocus
             // Without the assistant built in (the web, ADR-0023 §6) the button stays, and opens the note instead.
             enabled: !ApplicationInfo.assistantBuilt || !ApplicationInfo.assistantAvailable || window.assistantWorkflowPage !== null
-            ToolTip.text: !ApplicationInfo.assistantBuilt ? qsTr("AI assistant: available in the desktop app") : !ApplicationInfo.assistantAvailable ? ApplicationInfo.assistantUnavailableReason : window.assistantWorkflowPage === null ? qsTr("Assistant is available on project workflow pages") : assistantToggle.assistantSelected ? qsTr("Close assistant") : qsTr("Open assistant")
-            Accessible.name: !ApplicationInfo.assistantAvailable ? qsTr("AI assistant unavailable") : assistantToggle.assistantSelected ? qsTr("Close assistant") : qsTr("Open assistant")
+            ToolTip.text: !ApplicationInfo.assistantBuilt ? qsTr("AI assistant: available in the desktop app") : !ApplicationInfo.assistantAvailable ? ApplicationInfo.assistantUnavailableReason : window.assistantWorkflowPage === null ? qsTr("Assistant is available on project workflow pages") : assistantToggle.waits ? qsTr("Show assistant") : assistantToggle.assistantSelected ? qsTr("Close assistant") : qsTr("Open assistant")
+            Accessible.name: !ApplicationInfo.assistantAvailable ? qsTr("AI assistant unavailable") : assistantToggle.waits ? qsTr("Show assistant") : assistantToggle.assistantSelected ? qsTr("Close assistant") : qsTr("Open assistant")
             Accessible.description: ApplicationInfo.assistantBuilt ? ApplicationInfo.assistantUnavailableReason : qsTr("The AI assistant is available in the desktop app")
-            onClicked: ApplicationInfo.assistantBuilt ? ApplicationInfo.assistantToolbarActivated(window, assistantToggle, window.assistantPanel, Session, Preferences, assistantDesktopOnlyDialog) : assistantDesktopOnlyDialog.open()
+            onClicked: {
+                if (waits) {
+                    AppState.bringAssistant();
+                    return;
+                }
+                if (ApplicationInfo.assistantBuilt)
+                    ApplicationInfo.assistantToolbarActivated(window, assistantToggle, window.assistantPanel, Session, Preferences, assistantDesktopOnlyDialog);
+                else
+                    assistantDesktopOnlyDialog.open();
+                // Opened over a step or a text in the sidebar it is seen at once; a step's main view gives way only to
+                // a second click.
+                if (waits && AppState.askedSide === "side")
+                    AppState.bringAssistant();
+            }
         },
         // The tooltip switch (the owner, 2026-11-01): a click turns tooltips off, or back on at the last level used; a right
         // click opens Preferences, where the level and the delay are.
@@ -333,6 +382,7 @@ EaComponents.ApplicationWindow {
 
     appBarCentralTabs.contentData: [
         WorkflowTabButton {
+            id: homeTab
             objectName: "appBar.tab.home"
             fontIcon: "ed:home"
             text: qsTr("Home")
@@ -866,8 +916,51 @@ EaComponents.ApplicationWindow {
     }
     Binding {
         target: AppState
-        property: "assistantBeside"
-        value: ApplicationInfo.assistantBuilt && window.assistantWorkflowPage !== null && (window.assistantPanelShown || Session.assistant.showingActions)
+        property: "assistantActs"
+        value: ApplicationInfo.assistantAvailable && window.assistantWorkflowPage !== null && Session.assistant.showingActions
+    }
+    Binding {
+        target: AppState
+        property: "assistantOpen"
+        value: ApplicationInfo.assistantAvailable && window.assistantWorkflowPage !== null && window.assistantPanelShown
+    }
+    Binding {
+        target: AppState
+        property: "assistantLeaves"
+        value: window.assistantPanelVisible && (!window.assistantPanelShown || AppState.assistantAway)
+    }
+    // A side that goes out of sight keeps what is typed there (AppState.holdTyping) and gives up the focus, which
+    // would otherwise stay with a control nobody sees; Tab goes on from the button that shows the side again.
+    function leaveHiddenSide(): void {
+        const item = window.activeFocusItem;
+        if (item === null)
+            return;
+        const side = AppState.sideOf(item);
+        if (side === "side" ? AppState.sideUsable : side !== "main" || AppState.mainShown)
+            return;
+        AppState.holdTyping(item);
+        if (side === "main" || !AppState.sideShown)
+            sideBarToggle.forceActiveFocus();
+    }
+    Connections {
+        target: AppState
+        function onSideUsableChanged() {
+            window.leaveHiddenSide();
+        }
+        function onMainShownChanged() {
+            window.leaveHiddenSide();
+        }
+    }
+    onAssistantCurrentPageChanged: Qt.callLater(AppState.giveBackTyping)
+    // A press on one of the two buttons, before it closes the menu a value is typed into (ApplicationInfo): the text is
+    // kept, and given back if the press hides nothing.
+    function pressedAt(x: real, y: real): void {
+        const over = button => button.visible && button.contains(button.mapFromItem(null, x, y));
+        if (over(sideBarToggle) || over(assistantToggle))
+            AppState.holdTyping(window.activeFocusItem);
+    }
+    function pressEnded(): void {
+        Qt.callLater(AppState.giveBackTyping);
     }
     // The width steps as last measured, so a chosen width mode holds before any project's table is laid out, and kept
     // whenever a table notes them again (the owner, 2026-11-22).
@@ -922,6 +1015,7 @@ EaComponents.ApplicationWindow {
     // project would refuse the text.
     property Item typedField: null  // a property, as it turns null if the commit rebuilds the field's row
     function finishTyping(): void {
+        AppState.takeHeldTyping();
         AppState.finishDescription();
         if (!window.textFocused || Session.project === null || Session.project.saving)
             return;
@@ -1816,5 +1910,6 @@ EaComponents.ApplicationWindow {
         setUpAppBar();
         ApplicationInfo.applyColorScheme(EaStyle.Colors.theme);
         ApplicationInfo.windowCompleted();
+        ApplicationInfo.finishUiEvent(16, window);
     }
 }

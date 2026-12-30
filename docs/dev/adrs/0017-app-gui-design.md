@@ -114,8 +114,8 @@ The decisions it rests on, unchanged here:
   the same. The block selector above the views lists the structures on the Structure tab and the experiments on the
   others. Project and Report keep their own main views.
 - **The supported minimum app size** (the owner, 2026-10-25) was 1024 × 640 logical pixels, `AppSizes.minimumAppWidth`
-  and `minimumAppHeight`, one value for both of its uses. **Amended 2026-11-21 (ADR-0103 decision 3):** 360 px wide,
-  640 px high below 800 px and 600 px high from 800 px; the rest of this point still holds. It was checked on every page at that size (`edi_app --demo
+  and `minimumAppHeight`, one value for both of its uses. **Amended 2026-11-21 and 2026-12-30 (ADR-0103
+  decision 3):** 360 px wide and 600 px high; the rest of this point still holds. It was checked on every page at that size (`edi_app --demo
   <dir> --demo-only minimum-`): every page's sidebar reaches each input by scrolling, a group's fields stay on one row,
   and every chart toolbar keeps whole groups (§15). The desktop window cannot be made smaller (its `minimumWidth` and
   `minimumHeight`). The browser's page can: below either dimension the app shows only the empty view's background, as

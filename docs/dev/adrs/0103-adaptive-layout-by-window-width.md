@@ -50,7 +50,8 @@ built from it was accepted on 2026-11-21.
    (ADR-0017 §17). All three follow the room they have, so they adapt to every width without a per-range cut-off
    (amended 2026-11-21 to the accepted proposal). In the compact range the app bar shows the pages as icons only and
    hides Redo, Clear and the tooltip switch, and the status bar hides its fit values; from 600 px the app bar shows
-   icons with labels.
+   icons with labels as soon as the names fit between the buttons at its sides (amended 2026-12-30, with the sidebar's
+   button). The tabs are in the middle of the window, or as near to it as those buttons leave them.
 
 3. **The sidebar width (rules W1-W7).** Lengths are in em, the app font's pixel size (14 px by default); the numbers
    are the owner's (2026-11-23, "the GUI acceptance numbers are the binding contract") and a change to one needs an
@@ -75,9 +76,17 @@ built from it was accepted on 2026-11-21.
      every width, changes between them; beside the main view it hides and shows the sidebar. Blue is what is shown at
      the right, so at most one of the two buttons is blue, and the robot stays a robot while the assistant is open. The
      choice is remembered, one for windows with room for both (first the sidebar) and one for small ones (first the
-     main view). A tutorial's step and the assistant bring the side they need for as long as they need it and leave the
-     choice alone (`AppState.sideShown`). The side not shown keeps its size, its tabs and its scroll position, and a
-     number half typed is treated as on any click elsewhere.
+     main view). Before that choice go, in this order (`AppState.sideShown`): the assistant while it works with the
+     controls, the step a tutorial shows or a text the Text tab refused at a save (the later of the two), and the open
+     assistant. Each is read from its owner's state now, never kept, so it ends with its owner: the step with its
+     tutorial or with a step about neither side, the text once it is settled or its project is gone, the assistant when
+     it is closed or not available. The assistant lies over the sidebar, so a step or a refused text puts it out of
+     sight (`AppState.assistantAway`); it comes back after it or with a click on the robot. A link (*Show evolution*)
+     is a switch of a small window's view, as if the user had made it, and nothing where both are shown. The side not
+     shown keeps its size, its tabs, its scroll position and what is being typed there, neither taken nor given up: the
+     field, or the menu it is in, is back with its text and the focus; a save takes it. The switch has no key of its
+     own: Tab reaches the button. Charts, the block list and the report's preview rest while
+     the main view is not shown and catch up when it is.
    - **W8** A chart's second control row (the Evolution chart's) starts and ends with the selector row above it, its
      picker taking the rest of the row without an ellipsis while its name fits, and neither edge moves as the selection
      changes (the owner, 2026-11-24).

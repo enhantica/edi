@@ -724,6 +724,7 @@ void FitViewModel::showScan(const ScanSummary& summary, bool scan_last) {
 void FitViewModel::showScanRefused(const QString& error, const QString& run_outcome, double seconds) {
     scan_.outcome = run_outcome.isEmpty() ? QStringLiteral("refused") : run_outcome;
     scan_.seconds = seconds;
+    scan_.data_points.reset();  // an earlier run's
     scan_last_ = true;
     setScanRefused(true);
     sync();
@@ -2504,9 +2505,9 @@ ScanSummary FitViewModel::jointView(const ScanSummary& summary) const {
     view.patterns_saved = patterns_saved_;
     if (parametric_) {
         view.iterations = iterations_;
-        if (const edi::FitReading fit = edi::recorded_fit(project_); fit.of == edi::FitReading::Of::series)
-            view.data_points = fit.n_data_points;
         view.joint_chi = goodness_of_fit_;
+    } else {
+        view.data_points.reset();
     }
     return view;
 }

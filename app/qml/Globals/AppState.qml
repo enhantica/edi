@@ -11,6 +11,8 @@ import edi.app
 // Which workflow pages are open and which one is shown — the original's page-unlocking flow
 // (easydiffractionbeta Globals/Vars.qml): Home opens Project; each page's Continue opens the next.
 QtObject {
+    id: appState
+
     enum Page {
         Home,
         Project,
@@ -62,6 +64,7 @@ QtObject {
         target: Session
         function onProjectChanged() {
             ApplicationInfo.resetPatternProjectView();
+            AppState.evolutionWanted = false;
             AppState.measCalcZoom = [];
             AppState.singleCrystalZoom = {};
         }
@@ -137,6 +140,12 @@ QtObject {
     signal createFailed
     // The Analysis page's Evolution tab, asked for from the results window after a scan (edi ADR-0017 §19).
     signal evolutionRequested
+    // Until the Analysis page's main view, which may still be made, has shown it.
+    property bool evolutionWanted: false
+    onEvolutionRequested: {
+        evolutionWanted = true;
+        reveal("main");
+    }
     // The window's one main view of the Structure, Experiment and Analysis pages (MainView), set by the window.
     property var mainView: null
     // Help and feedback, asked for from Home, About or the crash popup: the window's form opens on `kind` ("feedback",
@@ -165,21 +174,120 @@ QtObject {
     property bool tutorialRunning: false
     // The controls the running tutorial's card and the next ones on its page point at.
     property list<string> tutorialFields: []
-    // The side the running tutorial's step is about, "main" or "side"; empty leaves the user's choice.
-    property string stepSide: ""
-    // The assistant is open over the sidebar's place, or works with the controls there.
-    property bool assistantBeside: false
+    // What the workflow pages show: the main view and the sidebar, or one of them in a small window (the owner,
+    // 2026-12-30; ADR-0103 W7). Who asks for a side says so from its own state now, so an ask ends with its owner: the
+    // assistant while it works with the controls, the step a tutorial shows, the text the Text tab has refused, the open
+    // chat, which lies over the sidebar. Without any of them the user's choice counts.
+    property bool assistantActs: false
+    property bool assistantOpen: false
+    // The step shown, as TutorialPanel presents it: its `side` ("main", "side" or "" for neither) and its `number`.
+    property var stepAsk: null
+    // The Text tab that asked to come back to its edit; it asks for as long as that edit is unapplied (`textEdit`).
+    property var refusedEdit: null
+    property int refusedNumber: 0
+    // Asks are numbered as they come. The user's switch and a link answer those before them; the chat brought back over
+    // a step or a text (`chatOver`) lies over those before it until it is closed.
+    property int asked: 0
+    property int answered: 0
+    property int chatNumber: 0
+    property int chatOver: 0
+    onAssistantOpenChanged: if (assistantOpen)
+        chatNumber = ++asked
     readonly property bool sideChosen: AppSizes.oneSide ? Preferences.sideBarInstead : Preferences.sideBarBeside
-    // What the workflow pages show: both sides, or one of them in a small window (the owner, 2026-12-30).
-    readonly property bool sideShown: assistantBeside || stepSide === "side" || (sideChosen && !(AppSizes.oneSide && stepSide === "main"))
+    // A step about the main view asks for nothing where that is in sight anyway.
+    readonly property bool stepAsks: tutorialRunning && stepAsk !== null && stepAsk.number > answered && (stepAsk.side === "side" || stepAsk.side === "main" && AppSizes.oneSide)
+    readonly property bool textAsks: refusedEdit !== null && refusedEdit === textEdit && refusedNumber > answered
+    readonly property bool stepFirst: stepAsks && !(textAsks && refusedNumber > stepAsk.number)
+    readonly property string askedSide: stepFirst ? stepAsk.side : textAsks ? "side" : ""
+    readonly property int askedNumber: stepFirst ? stepAsk.number : textAsks ? refusedNumber : 0
+    // The open chat is in sight unless a step or a text goes before it, or a link led to a small window's other view.
+    readonly property bool assistantInFront: assistantOpen && (askedSide !== "" ? chatOver === chatNumber && chatOver > askedNumber : !AppSizes.oneSide || chatNumber > answered)
+    readonly property bool assistantAway: assistantOpen && !assistantInFront && !assistantActs
+    readonly property bool sideShown: assistantActs || assistantInFront || (askedSide !== "" ? askedSide === "side" : sideChosen)
     readonly property bool mainShown: !AppSizes.oneSide || !sideShown
-    // The user's own choice, which also ends what a tutorial's step had shown.
+    // The user's own choice, which also answers what a step or a text asked for.
     function showSideBar(shown: bool): void {
-        stepSide = "";
+        answered = ++asked;
         if (AppSizes.oneSide)
             Preferences.sideBarInstead = shown;
         else
             Preferences.sideBarBeside = shown;
+    }
+    // A link to something on one side: a small window that does not show it changes to it, as the user's switch would.
+    function reveal(side: string): void {
+        if (AppSizes.oneSide && !(side === "side" ? sideUsable : mainShown))
+            showSideBar(side === "side");
+    }
+    function returnToText(edit: var): void {
+        refusedEdit = edit;
+        refusedNumber = ++asked;
+    }
+    // The robot clicked while the chat waits, or opened over a step or a text in the sidebar.
+    function bringAssistant(): void {
+        chatNumber = ++asked;
+        chatOver = chatNumber;
+    }
+
+    // Text being typed on a side that goes out of sight stays as it is, neither taken nor given up, and has the focus
+    // again when its side is back. One editor for each side; `popupOwner` is the cell whose menu an editor is in.
+    property Item heldInSide: null
+    property Item heldInMain: null
+    // The assistant is on its way out: Qt moves the focus once more when it is gone, so typing comes back after that.
+    property bool assistantLeaves: false
+    onAssistantLeavesChanged: Qt.callLater(giveBackTyping)
+    readonly property bool sideUsable: sideShown && !assistantInFront && !assistantActs
+    onSideUsableChanged: Qt.callLater(giveBackTyping)
+    onMainShownChanged: Qt.callLater(giveBackTyping)
+    // Still as it was typed: the editor keeps its text and commits nothing.
+    function holds(editor: Item): bool {
+        return keeps(editor) && !takingTyped;
+    }
+    // The same until its text is taken: an editor that shows a shorter number at rest goes on showing what was typed.
+    property bool takingTyped: false
+    function keeps(editor: Item): bool {
+        return editor !== null && (editor === heldInSide || editor === heldInMain);
+    }
+    function sideOf(editor: var): string {
+        for (let up = editor.popupOwner?.menuAnchor ?? editor; up; up = up.parent) {
+            if (up.objectName.endsWith(".sidebarHost"))
+                return "side";
+            if (up.objectName.endsWith(".mainContent"))
+                return "main";
+        }
+        return "";
+    }
+    function holdTyping(editor: var): void {
+        const side = editor !== null && editor.cursorPosition !== undefined ? sideOf(editor) : "";
+        if (side === "side")
+            heldInSide = editor;
+        else if (side === "main")
+            heldInMain = editor;
+        else
+            return;
+        editor.popupOwner?.contextMenu.close();
+    }
+    function giveBackTyping(): void {
+        for (const place of ["heldInSide", "heldInMain"]) {
+            const editor = appState[place];
+            const at = editor?.popupOwner?.menuAnchor ?? editor;
+            if (at === null || !at.visible || !at.enabled || !(place === "heldInSide" ? sideUsable && !assistantLeaves : mainShown))
+                continue;
+            if (editor.popupOwner)
+                editor.popupOwner.openContextMenu(editor.popupOwner, at);
+            else
+                editor.forceActiveFocus();
+            appState[place] = null;
+        }
+    }
+    // Saving or closing takes what is typed, as in a field with the focus.
+    function takeHeldTyping(): void {
+        for (const place of ["heldInSide", "heldInMain"]) {
+            const editor = appState[place];
+            takingTyped = true;
+            editor?.editingFinished();
+            takingTyped = false;
+            appState[place] = null;
+        }
     }
     // A replacement or a quit brought the user's set-aside project back, which ends the running tutorial.
     signal tutorialEnded

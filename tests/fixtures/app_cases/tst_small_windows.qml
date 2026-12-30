@@ -37,13 +37,17 @@ TestCase {
         AppState.open(AppState.Page.Analysis);
         tryVerify(() => (AppSizes.mainTabsWidths["analysis"] ?? 0) > 0, 30000);
         wide = AppSizes.switchWidth;
+        openStructure();
+        button = findChild(window, "appBar.button.sideBar");
+        panel = findChild(window, "tutorialPanel");
+        verify(main && side && button && panel);
+    }
+    // Another project makes the pages anew.
+    function openStructure() {
         AppState.open(AppState.Page.Structure);
         tryVerify(() => findChild(window.contentItem, "workflow.structure.sidebarHost") !== null, 20000);
         main = findChild(window.contentItem, "workflow.structure.mainContent");
         side = findChild(window.contentItem, "workflow.structure.sidebarHost");
-        button = findChild(window, "appBar.button.sideBar");
-        panel = findChild(window, "tutorialPanel");
-        verify(main && side && button && panel);
     }
     function cleanupTestCase() {
         Session.closeProject();
@@ -53,7 +57,19 @@ TestCase {
         failOnWarning(/(WorkflowPage|AppState|Main)\.qml.*(TypeError|ReferenceError|Binding loop)/);
         Preferences.sideBarBeside = true;
         Preferences.sideBarInstead = false;
+        AppState.tutorialRunning = false;
+        AppState.takeHeldTyping();
+        ask("");
         resize(1400);
+    }
+    // Asks as a tutorial's step does: for a side, for neither (""), or with no tutorial at all.
+    function ask(side) {
+        AppState.tutorialRunning = side !== "";
+        AppState.stepAsk = side === "" ? null : {
+            run: 0,
+            side: side,
+            number: ++AppState.asked
+        };
     }
     function resize(width) {
         window.width = width;
@@ -62,7 +78,7 @@ TestCase {
     // Blue where its side is shown; a pointer over it would make it blue as well.
     function lit(item, shown) {
         mouseMove(window.contentItem, 5, window.height / 2);
-        tryVerify(() => Qt.colorEqual(item.contentItem.color, shown ? EaStyle.Colors.themeAccent : EaStyle.Colors.themeForeground));
+        tryVerify(() => Qt.colorEqual(item.contentItem.color, shown ? EaStyle.Colors.themeAccent : EaStyle.Colors.themeForeground), 5000, `${item.objectName} ${shown}`);
     }
     function both() {
         tryVerify(() => main.visible && side.visible && Math.abs(main.width + side.width - window.width) < 1);
@@ -70,7 +86,7 @@ TestCase {
     }
     function alone(item, other) {
         tryVerify(() => item.visible && !other.visible && Math.abs(item.width - window.width) < 1 && item.x === 0);
-        lit(button, item === side);
+        lit(button, item.objectName.endsWith(".sidebarHost"));
     }
 
     function test_either_side_below_the_width_for_both() {
@@ -102,28 +118,278 @@ TestCase {
         mouseClick(button);
         both();
     }
-    // The switch does what a click elsewhere does: what is typed is taken.
-    function test_nothing_typed_is_lost() {
+    function sideField(group, name) {
+        findChild(side, group).collapsed = false;
+        tryVerify(() => findChild(side, name)?.visible ?? false);
+        return findChild(side, name);
+    }
+    function type(text) {
+        for (const letter of text)
+            keyClick(letter);
+    }
+    // The groups and the sidebar slide to their places first.
+    function rests(item) {
+        let last = "";
+        tryVerify(() => {
+            const now = String(item.mapToItem(null, 0, 0));
+            const same = now === last;
+            last = now;
+            wait(150);
+            return same;
+        });
+    }
+    // The editor in the menu of a parameter's field, opened as a click on the field does.
+    function openEditor() {
+        const field = sideField("group.cell", "cell.length_a");
+        rests(field);
+        mouseClick(field);
+        const editor = popupEditor();
+        tryVerify(() => editor.activeFocus);
+        return editor;
+    }
+    function popupEditor() {
+        const find = () => ItemLocator.findAnywhere(window, "cell.length_a.menu.popup.value");
+        tryVerify(() => find() !== null);
+        return find();
+    }
+    function test_text_being_typed_stays_data() {
+        return [
+            {
+                tag: "minus by mouse",
+                typed: "-",
+                away: () => mouseClick(button)
+            },
+            {
+                tag: "exponent by mouse",
+                typed: "7e-",
+                away: () => mouseClick(button)
+            },
+            {
+                tag: "whole number by mouse",
+                typed: "3.9",
+                away: () => mouseClick(button)
+            },
+            {
+                tag: "minus over a resize",
+                typed: "-",
+                wide: true,
+                away: () => resize(800)
+            },
+            {
+                tag: "minus over a long number",
+                typed: "-",
+                from: 3.891234567,
+                away: () => mouseClick(button)
+            },
+            {
+                tag: "number for a step",
+                typed: "3.9",
+                away: () => ask("main"),
+                back: () => ask("")
+            },
+        ];
+    }
+    function test_text_being_typed_stays(data) {
+        window.requestActivate();
+        tryVerify(() => window.active);
+        if (!data.wide) {
+            resize(800);
+            mouseClick(button);
+            alone(side, main);
+        }
+        const given = Session.project.currentStructure.cell.lengthA.value;
+        if (data.from)
+            Session.project.currentStructure.cell.lengthA.value = data.from;
+        const before = Session.project.currentStructure.cell.lengthA.value;
+        const editor = openEditor();
+        type(data.typed);
+        compare(editor.text, data.typed);
+        data.away();
+        alone(main, side);
+        verify(!editor.activeFocus);
+        wait(400);
+        compare(editor.text, data.typed);
+        compare(Session.project.currentStructure.cell.lengthA.value, before);
+        if (data.back)
+            data.back();
+        else
+            mouseClick(button);
+        alone(side, main);
+        tryVerify(() => editor.activeFocus && editor.visible);
+        compare(editor.text, data.typed);
+        // Typing goes on where it stopped.
+        wait(400);
+        type("5");
+        compare(editor.text, data.typed + "5");
+        compare(Session.project.currentStructure.cell.lengthA.value, before);
+        keyClick(Qt.Key_Escape);
+        tryVerify(() => !editor.activeFocus);
+        compare(Session.project.currentStructure.cell.lengthA.value, before);
+        Session.project.currentStructure.cell.lengthA.value = given;
+    }
+    // A number is short at rest and whole while it is edited: what is typed over a long one stays all the same.
+    function test_text_typed_over_a_long_number_stays_data() {
+        return [
+            {
+                tag: "half typed",
+                typed: "7e-"
+            },
+            {
+                tag: "the short number itself",
+                typed: "0.0123"
+            },
+            {
+                tag: "another number",
+                typed: "0.0234567"
+            }
+        ];
+    }
+    function test_text_typed_over_a_long_number_stays(data) {
+        const analysis = Session.project.analysis;
+        analysis.stopRule = "shift_su";
+        analysis.shiftTolerance = 0.012345678;
+        AppState.open(AppState.Page.Analysis);
+        tryVerify(() => findChild(window.contentItem, "workflow.analysis.sidebarHost") !== null, 20000);
+        const host = findChild(window.contentItem, "workflow.analysis.sidebarHost");
+        resize(800);
+        Preferences.sideBarInstead = true;
+        tryVerify(() => host.visible);
+        findChild(host, "sideBar.tab.extras").checked = true;
+        tryVerify(() => findChild(host, "group.minimizer") !== null, 10000);
+        findChild(host, "group.minimizer").collapsed = false;
+        const field = findChild(host, "minimizer.shiftTolerance");
+        tryVerify(() => field.visible);
+        rests(field);
+        compare(field.text, "0.0123");
+        window.requestActivate();
+        tryVerify(() => window.active);
+        field.forceActiveFocus();
+        tryCompare(field, "text", "0.012345678");
+        field.selectAll();
+        type(data.typed);
+        mouseClick(button);
+        tryVerify(() => !host.visible);
+        verify(!field.activeFocus);
+        wait(300);
+        compare(field.text, data.typed);
+        compare(analysis.shiftTolerance, 0.012345678);
+        mouseClick(button);
+        tryVerify(() => host.visible && field.activeFocus);
+        compare(field.text, data.typed);
+        // Out of sight again, a save takes it: a number becomes the value, half of one is refused.
+        mouseClick(button);
+        tryVerify(() => !host.visible);
+        AppState.takeHeldTyping();
+        const number = Number(data.typed);
+        compare(analysis.shiftTolerance, isNaN(number) ? 0.012345678 : number);
+        tryCompare(field, "text", isNaN(number) || number === 0.0123 ? "0.0123" : "0.0235");
+        openStructure();
+    }
+    function test_a_cell_being_typed_into_stays() {
         resize(800);
         mouseClick(button);
         alone(side, main);
-        findChild(side, "group.atom_site").collapsed = false;
-        tryVerify(() => findChild(side, "atomSite.label.0")?.visible ?? false);
-        const field = findChild(side, "atomSite.label.0");
+        const field = sideField("group.atom_site", "atomSite.label.0");
+        const before = Session.project.currentStructure.atomSites.text(0, "label");
         window.requestActivate();
         tryVerify(() => window.active);
         field.forceActiveFocus();
         field.selectAll();
-        for (const letter of "la9")
-            keyClick(letter);
-        compare(field.text, "la9");
+        type("la9");
         mouseClick(button);
         alone(main, side);
+        compare(Session.project.currentStructure.atomSites.text(0, "label"), before);
         mouseClick(button);
         alone(side, main);
-        compare(findChild(side, "atomSite.label.0").text, "la9");
+        tryVerify(() => field.activeFocus);
+        compare(field.text, "la9");
+        keyClick(Qt.Key_Return);
         compare(Session.project.currentStructure.atomSites.text(0, "label"), "la9");
         Session.project.undo();
+    }
+    // The workflow tabs keep clear of the buttons at both sides of the app bar.
+    function test_the_app_bar_has_room_data() {
+        return [360, 480, 599, 600, 700, 800, 1400].map(width => ({
+                    tag: String(width),
+                    width: width
+                }));
+    }
+    function test_the_app_bar_has_room(data) {
+        resize(data.width);
+        const edges = item => [item.mapToItem(null, 0, 0).x, item.mapToItem(null, item.width, 0).x];
+        const buttons = window.appBar.children[0];
+        const first = findChild(window, "appBar.tab.home");
+        const last = findChild(window, "appBar.tab.report");
+        tryVerify(() => edges(first)[0] >= edges(buttons)[1] && edges(last)[1] <= edges(button)[0]);
+        if (data.width >= 800)
+            verify(Math.abs((edges(first)[0] + edges(last)[1] - window.width) / 2) < 1);
+    }
+    // The button says what a click does.
+    function test_the_button_names_its_action() {
+        compare(button.Accessible.name, "Hide the sidebar");
+        mouseClick(button);
+        compare(button.Accessible.name, "Show the sidebar");
+        resize(800);
+        compare(button.Accessible.name, "Show the sidebar");
+        mouseClick(button);
+        compare(button.Accessible.name, "Show the main view");
+    }
+    // A chart rests while its side is not shown, on the tab it had.
+    function test_the_main_view_rests_while_hidden() {
+        resize(800);
+        const view = AppState.mainView;
+        tryVerify(() => view.drawn);
+        const tab = view.tabIndex;
+        mouseClick(button);
+        alone(side, main);
+        verify(!view.drawn && view.shown);
+        mouseClick(button);
+        alone(main, side);
+        verify(view.drawn);
+        compare(view.tabIndex, tab);
+    }
+    function test_show_evolution_shows_the_main_view() {
+        AppState.open(AppState.Page.Analysis);
+        const page = "workflow.analysis.";
+        tryVerify(() => findChild(window.contentItem, page + "mainContent") !== null);
+        const plot = findChild(window.contentItem, page + "mainContent");
+        const table = findChild(window.contentItem, page + "sidebarHost");
+        resize(800);
+        mouseClick(button);
+        alone(table, plot);
+        AppState.reveal("main");
+        alone(plot, table);
+        // It is the user's switch: the window keeps it, and the other choice is not touched.
+        verify(!Preferences.sideBarInstead && Preferences.sideBarBeside);
+        resize(1400);
+        resize(800);
+        alone(plot, table);
+        mouseClick(button);
+        alone(table, plot);
+        // The robot takes nothing back where there is no assistant to show; an open one waits for its click.
+        const robot = findChild(window, "assistant.toggle");
+        if (ApplicationInfo.assistantBuilt && ApplicationInfo.assistantAvailable) {
+            openAssistant();
+            AppState.reveal("main");
+            alone(plot, table);
+            lit(robot, false);
+            mouseClick(robot);
+            lit(robot, true);
+            tryVerify(() => window.assistantPanelVisible);
+            mouseClick(robot);
+            lit(robot, false);
+        } else {
+            AppState.reveal("main");
+            alone(plot, table);
+            mouseClick(robot);
+            const note = findChild(window, "assistant.desktopOnly");
+            tryVerify(() => note.opened);
+            alone(plot, table);
+            note.close();
+            tryVerify(() => !note.visible);
+        }
+        alone(plot, table);
+        AppState.open(AppState.Page.Structure);
     }
     function test_a_tutorial_shows_the_side_of_its_step() {
         resize(800);
@@ -147,9 +413,10 @@ TestCase {
         alone(side, main);
         tryVerify(() => !panel.settling, 10000);
         verify(ItemLocator.shown(findChild(side, "cell.length_a")));
+        // The status bar is on neither side: the user's choice is back.
         panel.next();
         tryVerify(() => !panel.settling, 10000);
-        alone(side, main);
+        alone(main, side);
         panel.next();
         alone(main, side);
         panel.stop();
@@ -202,5 +469,421 @@ TestCase {
         mouseClick(button);
         lit(robot, false);
         alone(side, main);
+    }
+    function openAssistant() {
+        const robot = findChild(window, "assistant.toggle");
+        mouseClick(robot);
+        lit(robot, true);
+        tryVerify(() => window.assistantPanelVisible);
+        return robot;
+    }
+    // The sidebar can be used: nothing lies over it, and its button says so.
+    function sideFree() {
+        tryVerify(() => side.visible && !window.assistantPanelVisible);
+        lit(button, true);
+        verify(window.assistantPanelShown);
+    }
+    function test_a_step_in_the_sidebar_moves_the_assistant_data() {
+        return [
+            {
+                tag: "small",
+                width: 800
+            },
+            {
+                tag: "wide",
+                width: 1400
+            }
+        ];
+    }
+    function test_a_step_in_the_sidebar_moves_the_assistant(data) {
+        if (!ApplicationInfo.assistantBuilt || !ApplicationInfo.assistantAvailable)
+            skip("the assistant is not available here");
+        const step = (target, more) => Object.assign({
+                page: "structure",
+                target: target,
+                files: false,
+                text: "Look at this."
+            }, more ?? {});
+        panel.begin({
+            id: "fixture-small-windows",
+            title: "Both sides",
+            steps: [step("mainArea.tab.structure"), step("cell.length_a", {
+                    tab: "basic"
+                }), step("group.cell"), step("mainArea.tab.structure")]
+        }, false);
+        tryVerify(() => panel.opened && !panel.settling, 10000);
+        resize(data.width);
+        window.requestActivate();
+        tryVerify(() => window.active);
+        const robot = findChild(window, "assistant.toggle");
+        // A small window keeps the step's main view; the second click is for the assistant.
+        mouseClick(robot);
+        if (AppState.assistantAway)
+            mouseClick(robot);
+        tryVerify(() => window.assistantPanelVisible);
+        panel.next();
+        sideFree();
+        tryVerify(() => !panel.settling, 10000);
+        openEditor();
+        keyClick(Qt.Key_Escape);
+        // The user may still open it over the step, for that step.
+        mouseClick(robot);
+        tryVerify(() => window.assistantPanelVisible);
+        lit(robot, true);
+        panel.next();
+        sideFree();
+        tryVerify(() => !panel.settling, 10000);
+        panel.stop();
+        tryVerify(() => !panel.opened && window.assistantPanelVisible);
+        lit(robot, true);
+        mouseClick(robot);
+        lit(robot, false);
+    }
+    // A step asks for its side only while it is the one shown: not after a step about neither side, nor a step without
+    // a control, nor its tutorial's end, nor for the next tutorial.
+    function test_a_step_asks_until_its_end_data() {
+        return [
+            {
+                tag: "status bar, small",
+                width: 800,
+                next: "statusBar.structures"
+            },
+            {
+                tag: "status bar, wide",
+                width: 1400,
+                next: "statusBar.structures"
+            },
+            {
+                tag: "no control, small",
+                width: 800,
+                next: ""
+            },
+            {
+                tag: "no control, wide",
+                width: 1400,
+                next: ""
+            },
+            {
+                tag: "closed",
+                width: 800,
+                end: () => panel.stop()
+            },
+            {
+                tag: "another tutorial",
+                width: 800,
+                closes: true,
+                end: () => {
+                    panel.stop();
+                    begin([""]);
+                }
+            },
+            {
+                tag: "resized",
+                width: 1400,
+                end: () => {
+                    resize(800);
+                    alone(side, main);
+                    panel.stop();
+                }
+            }
+        ];
+    }
+    function begin(targets) {
+        panel.begin({
+            id: "fixture-small-windows",
+            title: "Both sides",
+            steps: targets.map(target => Object.assign({
+                    page: "structure",
+                    target: target,
+                    files: false,
+                    text: "Look at this."
+                }, target.startsWith("cell.") ? {
+                    tab: "basic"
+                } : {}))
+        }, false);
+        tryVerify(() => panel.opened && !panel.settling, 10000);
+    }
+    function test_a_step_asks_until_its_end(data) {
+        const chat = ApplicationInfo.assistantBuilt && ApplicationInfo.assistantAvailable;
+        resize(data.width);
+        // A wide window's sidebar is hidden, so that only the step shows it.
+        if (data.width === 1400)
+            mouseClick(button);
+        begin(["mainArea.tab.structure", "cell.length_a", data.next ?? ""]);
+        const robot = findChild(window, "assistant.toggle");
+        if (chat) {
+            mouseClick(robot);
+            tryVerify(() => window.assistantPanelShown);
+        }
+        panel.next();
+        tryCompare(AppState, "askedSide", "side");
+        tryVerify(() => side.visible && !window.assistantPanelVisible);
+        tryVerify(() => !panel.settling, 10000);
+        if (data.end)
+            data.end();
+        else
+            panel.next();
+        tryCompare(AppState, "askedSide", "");
+        // Starting a tutorial closes the assistant.
+        if (chat && !data.closes) {
+            tryVerify(() => window.assistantPanelVisible);
+            lit(robot, true);
+            mouseClick(robot);
+            lit(robot, false);
+        }
+        alone(main, side);
+        panel.stop();
+        tryVerify(() => !panel.opened);
+    }
+    function refuseText() {
+        rests(findChild(side, "sideBar.tab.text"));
+        mouseClick(findChild(side, "sideBar.tab.text"));
+        tryVerify(() => findChild(side, "text.view")?.visible ?? false, 10000);
+        const view = findChild(side, "text.view");
+        const before = view.text;
+        view.insert(0, "x");
+        tryVerify(() => AppState.textEdit !== null);
+        const settle = () => view.text = before;
+        return settle;
+    }
+    // A refused text asks until it is settled or gone, in a window of any width.
+    function test_a_refused_text_asks_until_its_end_data() {
+        return [
+            {
+                tag: "small to wide",
+                widths: [800, 1400]
+            },
+            {
+                tag: "wide to small",
+                widths: [1400, 800]
+            },
+            {
+                tag: "project closed",
+                widths: [800],
+                closed: true
+            }
+        ];
+    }
+    function test_a_refused_text_asks_until_its_end(data) {
+        const chat = ApplicationInfo.assistantBuilt && ApplicationInfo.assistantAvailable;
+        const free = () => tryVerify(() => side.visible && !window.assistantPanelVisible && AppState.sideUsable);
+        const settle = refuseText();
+        const robot = chat ? openAssistant() : null;
+        resize(data.widths[0]);
+        AppState.textEdit.stayRequested();
+        free();
+        if (data.closed) {
+            verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+            openStructure();
+        } else {
+            resize(data.widths[1]);
+            wait(300);
+            free();
+            settle();
+        }
+        tryVerify(() => AppState.textEdit === null);
+        tryCompare(AppState, "askedSide", "");
+        if (chat) {
+            tryVerify(() => window.assistantPanelVisible);
+            mouseClick(robot);
+            lit(robot, false);
+        }
+        resize(1400);
+        both();
+        mouseClick(findChild(side, "sideBar.tab.basic"));
+    }
+    // The user's switch answers a refused text; another refusal asks again.
+    function test_the_switch_answers_a_refused_text() {
+        const settle = refuseText();
+        resize(800);
+        AppState.textEdit.stayRequested();
+        alone(side, main);
+        mouseClick(button);
+        alone(main, side);
+        AppState.textEdit.stayRequested();
+        alone(side, main);
+        settle();
+        tryVerify(() => AppState.textEdit === null);
+        alone(main, side);
+        resize(1400);
+        both();
+        mouseClick(findChild(side, "sideBar.tab.basic"));
+    }
+    // A text the Text tab refused is shown though the assistant is open, which is back once the text is settled.
+    function test_a_refused_text_moves_the_assistant() {
+        if (!ApplicationInfo.assistantBuilt || !ApplicationInfo.assistantAvailable)
+            skip("the assistant is not available here");
+        resize(800);
+        mouseClick(button);
+        alone(side, main);
+        rests(findChild(side, "sideBar.tab.text"));
+        mouseClick(findChild(side, "sideBar.tab.text"));
+        tryVerify(() => findChild(side, "text.view")?.visible ?? false, 10000);
+        const view = findChild(side, "text.view");
+        const before = view.text;
+        view.insert(0, "x");
+        tryVerify(() => AppState.textEdit !== null);
+        const robot = openAssistant();
+        AppState.textEdit.stayRequested();
+        sideFree();
+        view.text = before;
+        tryVerify(() => AppState.textEdit === null);
+        tryVerify(() => window.assistantPanelVisible);
+        lit(robot, true);
+        // A click on the robot brings it back too.
+        view.insert(0, "x");
+        tryVerify(() => AppState.textEdit !== null);
+        AppState.textEdit.stayRequested();
+        sideFree();
+        mouseClick(robot);
+        tryVerify(() => window.assistantPanelVisible);
+        lit(robot, true);
+        mouseClick(robot);
+        lit(robot, false);
+        view.text = before;
+        tryVerify(() => AppState.textEdit === null);
+        mouseClick(findChild(side, "sideBar.tab.basic"));
+    }
+    // While the assistant works with the controls the button changes nothing, also with the chat open.
+    function test_the_actions_lock_the_button() {
+        if (!ApplicationInfo.assistantBuilt || !ApplicationInfo.assistantAvailable)
+            skip("the assistant is not available here");
+        const robot = openAssistant();
+        const acts = AppState.assistantActs;
+        AppState.assistantActs = true;
+        verify(button.lent);
+        mouseClick(button);
+        verify(window.assistantPanelShown);
+        AppState.assistantActs = acts;
+        verify(!button.lent);
+        mouseClick(robot);
+        lit(robot, false);
+    }
+    // Contents is in the sidebar: it has its boxes though the report's main view was never shown.
+    function test_report_opens_in_the_sidebar() {
+        resize(800);
+        Preferences.sideBarInstead = true;
+        AppState.open(AppState.Page.Report);
+        const boxes = () => ItemLocator.findAnywhere(window, "report.contents.charts");
+        const preview = () => findChild(window, "report.preview");
+        for (const again of [false, true]) {
+            if (again)
+                verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+            AppState.open(AppState.Page.Report);
+            tryVerify(() => preview() !== null, 20000);
+            tryVerify(() => boxes()?.visible ?? false, 20000, "Contents lists the report's parts");
+            verify(!AppState.mainShown && !preview().drawn && preview().liveModel === null, "the preview rests");
+        }
+        openStructure();
+        alone(side, main);
+    }
+    // A step about the main view is seen with the assistant open; the assistant comes back after it.
+    function test_a_step_goes_before_the_open_assistant() {
+        const robot = findChild(window, "assistant.toggle");
+        if (!ApplicationInfo.assistantBuilt || !ApplicationInfo.assistantAvailable)
+            skip("the assistant is not available here");
+        resize(800);
+        mouseClick(robot);
+        tryVerify(() => side.visible && !main.visible);
+        lit(robot, true);
+        ask("main");
+        alone(main, side);
+        lit(robot, false);
+        verify(window.assistantPanelShown);
+        tryVerify(() => !window.assistantPanelVisible);
+        mouseClick(robot);
+        lit(robot, true);
+        tryVerify(() => window.assistantPanelVisible && !main.visible);
+        // Opened during the step, it waits for the step's end.
+        mouseClick(robot);
+        ask("main");
+        alone(main, side);
+        mouseClick(robot);
+        verify(window.assistantPanelShown);
+        alone(main, side);
+        ask("");
+        lit(robot, true);
+        // A window made small with both open keeps to the order too.
+        resize(1400);
+        ask("main");
+        lit(robot, true);
+        resize(800);
+        alone(main, side);
+        ask("");
+        mouseClick(robot);
+        alone(main, side);
+        verify(!Preferences.sideBarInstead && Preferences.sideBarBeside);
+    }
+    // Text typed into the sidebar outlives the assistant laid over it.
+    function test_typing_outlives_the_assistant() {
+        const robot = findChild(window, "assistant.toggle");
+        if (!ApplicationInfo.assistantBuilt || !ApplicationInfo.assistantAvailable)
+            skip("the assistant is not available here");
+        window.requestActivate();
+        tryVerify(() => window.active);
+        const before = Session.project.currentStructure.cell.lengthA.value;
+        const editor = openEditor();
+        type("-");
+        mouseClick(robot);
+        lit(robot, true);
+        wait(600);
+        verify(!editor.activeFocus);
+        compare(editor.text, "-");
+        mouseClick(robot);
+        lit(robot, false);
+        tryVerify(() => editor.activeFocus);
+        wait(600);
+        verify(editor.activeFocus);
+        compare(editor.text, "-");
+        keyClick(Qt.Key_Escape);
+        compare(Session.project.currentStructure.cell.lengthA.value, before);
+    }
+    // Export is in the sidebar, which hides the preview in a small window: the saved report has its charts all the same.
+    Image {
+        id: figure
+        width: 600
+        height: 400
+        z: 1000
+        visible: false
+    }
+    function test_the_saved_report_has_its_charts() {
+        AppState.open(AppState.Page.Report);
+        tryVerify(() => findChild(window, "report.preview") !== null, 20000);
+        const preview = findChild(window, "report.preview");
+        let page = preview;
+        while (page.saving === undefined)
+            page = page.parent;
+        resize(800);
+        // The charts are as wide as the report's page, which follows the window a little later.
+        tryVerify(() => Math.abs(preview.width - 800) < 1, 10000);
+        figure.parent = window.contentItem;
+        const drawn = [];
+        for (const inSidebar of [false, true]) {
+            Preferences.sideBarInstead = inSidebar;
+            tryCompare(AppState, "mainShown", !inSidebar);
+            page.saving = true;
+            tryVerify(() => Session.project.report.complete && !Session.project.report.calculating, 20000);
+            wait(2000);
+            let images = undefined;
+            preview.grabFigures(made => images = made);
+            tryVerify(() => images !== undefined, 25000);
+            page.saving = false;
+            verify(images && images["pattern-0"]);
+            figure.source = images["pattern-0"].url;
+            figure.visible = true;
+            tryCompare(figure, "status", Image.Ready);
+            wait(100);
+            drawn.push(grabImage(figure));
+            figure.visible = false;
+            figure.source = "";
+        }
+        // A colour may be one step off between two drawings of the same.
+        let other = 0;
+        for (let y = 0; y < figure.height; ++y)
+            for (let x = 0; x < figure.width; ++x)
+                if (["red", "green", "blue"].some(part => Math.abs(drawn[0][part](x, y) - drawn[1][part](x, y)) > 3))
+                    ++other;
+        compare(other, 0, "the saved chart is the same with the sidebar shown");
+        AppState.open(AppState.Page.Structure);
     }
 }

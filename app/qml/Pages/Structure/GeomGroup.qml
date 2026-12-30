@@ -20,6 +20,8 @@ Column {
     // Return and leaving a field both commit. A negative or unreadable distance is refused with its reason, and the field
     // shows the held value again.
     function commit(field, distance) {
+        if (AppState.holds(field))
+            return;
         // An unchanged distance asks for nothing, so an earlier refusal is not this one's.
         Session.project?.forgetLastError();
         if (group.structure)

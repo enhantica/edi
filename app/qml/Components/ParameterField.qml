@@ -236,6 +236,8 @@ EaElements.ParamTextField {
     // Return's second signal and cannot acquire a successor draft.
     onEditingFinished: commit()
     function commit() {
+        if (AppState.holds(field))
+            return;
         if (field.fitRunning) {
             resetEditorText();
             return;

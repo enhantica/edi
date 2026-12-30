@@ -11778,6 +11778,10 @@ ScanSummary ProjectViewModel::scanSummary(const QString& run_outcome, double sec
     ScanSummary summary;
     summary.files = static_cast<int>(scan_session_->datasets().files.size());
     summary.seconds = seconds;
+    // The saved record is this run's unless the run wrote nothing or was of another folder's files.
+    if (!unwritten_outcome_ && scan_session_->index().other_folder.empty())
+        if (const edi::FitReading fit = edi::recorded_fit(*project_); fit.of == edi::FitReading::Of::series)
+            summary.data_points = fit.n_data_points;
     // The worst file's outcome: Not physical, then Refused, then Max iterations, then No step, then Not converged (no
     // reason recorded), else Success.
     static const QStringList severity{QStringLiteral("notPhysical"), QStringLiteral("refused"),

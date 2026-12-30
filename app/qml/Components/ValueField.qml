@@ -47,8 +47,10 @@ EaElements.ParamTextField {
     readonly property string fullValue: accepts === "number" && typeof fieldValue === "number" && isFinite(fieldValue) ? NumberText.plainFull(fieldValue) : writtenValue
     // A text given as it is to be shown: a number in its item's display format, or an ID that reads as a number.
     property bool asGiven: false
+    // Also while its side is hidden with something half typed: the shorter number would replace it.
+    readonly property bool editing: editable && (activeFocus || AppState.keeps(field))
     parameter: ({
-            "value": field.accepts === "number" && !field.asGiven && !(field.activeFocus && field.editable) ? NumberText.resting(field.writtenValue) : field.asGiven ? field.writtenValue : field.fullValue,
+            "value": field.accepts === "number" && !field.asGiven && !field.editing ? NumberText.resting(field.writtenValue) : field.asGiven ? field.writtenValue : field.fullValue,
             "error": 0,
             "enabled": field.editable,
             "fittable": false,
@@ -136,6 +138,8 @@ EaElements.ParamTextField {
 
     // Return and leaving the field both commit; the second of the two finds nothing new.
     function commit() {
+        if (AppState.holds(field))
+            return;
         // Typed back to what it was: nothing to commit, and the field shows its value again.
         if (text === fullValue) {
             text = Qt.binding(() => field.value);
