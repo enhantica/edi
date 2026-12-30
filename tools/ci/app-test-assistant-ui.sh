@@ -44,7 +44,7 @@ invoke() {
 for phase in qt-list qt-run; do
     start=0
     if [[ $mode == all || $mode == ordinary ]]; then
-        invoke "${ordinary[@]}"
+        EDI_OUTCOME_QT_INVENTORY=companions invoke "${ordinary[@]}"
         invoke --companion-suites
         invoke "${slow_off[@]}"
     fi

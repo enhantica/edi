@@ -168,7 +168,7 @@ def read(path: Path) -> dict:
         if part is None:
             part = {key: row[key] for key in ('platform', 'part', 'attempt')}
             part |= {key: row.get(key) for key in ('runner', 'written')}
-        elif 'qt_list' in row or 'qt_begin' in row or 'qt_end' in row:
+        elif {'qt_list', 'qt_inventory', 'qt_begin', 'qt_end'} & row.keys():
             part.setdefault('qt', {}).update(row)
         elif 'start' in row:
             test = row['start']
@@ -550,24 +550,28 @@ def qt_writer(binary: str, *, resume: bool = False) -> Writer | None:
     return Writer(folder, f'{part} {Path(binary).name} start {number}', resume=resume)
 
 
-def qt_listing(binary: str, arguments: list[str], selectors: list[str]) -> list[str]:
+def qt_listing(
+    binary: str, arguments: list[str], selectors: list[str]
+) -> tuple[list[str], list[str]]:
     result = subprocess.run(
         [binary, *arguments, '-datatags'], check=True, stdout=subprocess.PIPE, text=True
     )
     selected = set(selectors)
-    found, matched = [], set()
+    found, matched, inventory = [], set(), []
     for line in result.stdout.splitlines():
         if match := QT_TAG.fullmatch(line):
             suite, function, tag = match.groups()
             selector = f'{function}:{tag}' if tag else function
+            case = f'{suite}::{function}' + (f'[{tag}]' if tag else '')
+            inventory.append(case)
             if not selected or function in selected or selector in selected:
-                found.append(f'{suite}::{function}' + (f'[{tag}]' if tag else ''))
+                found.append(case)
                 matched.update((function, selector))
     if not found or selected - matched:
         raise ValueError(
             f'{binary}: no Qt data tags for {sorted(selected - matched) or "the suite"}'
         )
-    return found
+    return found, inventory
 
 
 def qt_list(binary: str, selectors: list[str]) -> int:
@@ -576,17 +580,23 @@ def qt_list(binary: str, selectors: list[str]) -> int:
         return 0
     with target.file:
         companion = selectors[:1] == ['--companion-suites']
+        mode = os.environ.get('EDI_OUTCOME_QT_INVENTORY')
         try:
-            plan = (
+            plan, required = (
                 qt_listing(binary, selectors, [])
                 if companion
                 else qt_listing(binary, [], selectors)
             )
+            if mode == 'companions':
+                required += qt_listing(binary, ['--companion-suites'], [])[0]
         except (OSError, ValueError, subprocess.CalledProcessError) as error:
             print(f'outcomes: {error}', file=sys.stderr)
             target.write({'qt_list': []})
             return 1
-        target.write({'qt_list': plan})
+        record = {'qt_list': plan}
+        if not selectors or mode:
+            record['qt_inventory'] = required
+        target.write(record)
     return 0
 
 

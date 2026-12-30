@@ -290,10 +290,105 @@ def test_the_shard_plan_requires_a_missing_native_start(monkeypatch):
         run_report.ci_shard, 'plan', lambda *_args, **_kw: [{'units': ['assistant_ui']}]
     )
     prefix = 'assistant interface 1/1 edi_assistant_ui_tests start'
-    parts = [{'platform': 'Linux', 'part': f'{prefix} {n}', 'qt': {}} for n in (1, 3)]
-    assert run_report.missing_qt_starts(parts) == [
-        f'Linux {prefix} 2: no native outcome record'
-    ], 'The split list requires start two even when it kept no record'
+    parts = [
+        {
+            'platform': 'Linux',
+            'part': f'{prefix} 1',
+            'qt': {'qt_inventory': ['Suite::a', 'Suite::b'], 'qt_list': ['Suite::a']},
+        },
+        {'platform': 'Linux', 'part': f'{prefix} 3', 'qt': {'qt_list': ['Suite::b']}},
+    ]
+    assert run_report.qt_plan_problems(parts) == [f'Linux {prefix} 2: no native outcome record'], (
+        'The split list requires start two even when it kept no record'
+    )
+
+
+@pytest.mark.parametrize('fault', ['', 'new tag', 'repeated group'])
+def test_whole_native_inventory_catches_unassigned_and_repeated_cases(
+    tmp_path, monkeypatch, capsys, fault
+):
+    runner = tmp_path / 'edi_assistant_ui_tests'
+    runner.write_text(
+        """#!/usr/bin/env python3
+import os
+import sys
+
+function = 'fitSequenceGoesOnPastFcjFromZero'
+if '--companion-suites' in sys.argv:
+    cases = [('Companion', 'connects', '')]
+else:
+    tags = ['Show actions off', 'Show actions on']
+    if os.environ.get('NATIVE_CONTROL') == 'new tag':
+        tags.append('Show actions delayed')
+    cases = [('Assistant', function, tag) for tag in tags]
+for suite, name, tag in cases:
+    if '-datatags' in sys.argv:
+        print(f'{suite} {name} {tag}'.rstrip())
+    elif not tag or f'{name}:{tag}' in sys.argv:
+        print(f'PASS   : {suite}::{name}({tag})')
+""",
+        encoding='utf-8',
+    )
+    runner.chmod(0o755)
+    records = tmp_path / 'outcomes-Linux-test-1-1'
+    monkeypatch.setenv('EDI_OUTCOMES', str(records))
+    monkeypatch.setenv('EDI_OUTCOME_PLATFORM', 'Linux')
+    monkeypatch.setenv('EDI_NATIVE_LINUX', 'night')
+    monkeypatch.setenv('NATIVE_CONTROL', fault)
+    groups = {
+        'ordinary': {'part': 'assistant interface', 'starts': {runner.name: 2}},
+        'shown': {'part': 'assistant shown fit', 'starts': {runner.name: 1}},
+    }
+    monkeypatch.setattr(run_report.ci_shard, 'table', lambda: {'qt_programs': groups})
+    monkeypatch.setattr(
+        run_report.ci_shard, 'plan', lambda *_args, **_kw: [{'units': [unit]} for unit in groups]
+    )
+    function = 'fitSequenceGoesOnPastFcjFromZero'
+    ending = 'off' if fault == 'repeated group' else 'on'
+    for label, number, selector in (
+        ('assistant interface 1/2', '1', f'{function}:Show actions off'),
+        ('assistant interface 1/2', '2', '--companion-suites'),
+        ('assistant shown fit 2/2', '1', f'{function}:Show actions {ending}'),
+    ):
+        monkeypatch.setenv('EDI_OUTCOME_PART', label)
+        monkeypatch.setenv('EDI_OUTCOME_START', number)
+        if label == 'assistant interface 1/2' and number == '1':
+            monkeypatch.setenv('EDI_OUTCOME_QT_INVENTORY', 'companions')
+        else:
+            monkeypatch.delenv('EDI_OUTCOME_QT_INVENTORY', raising=False)
+        assert outcomes.qt_list(str(runner), [selector]) == 0, 'Each start lists its own selection'
+        assert outcomes.qt_run(str(runner), [selector]) == 0, 'Every scheduled native case passes'
+
+    parts = [outcomes.read(path) for path in records.glob('*.jsonl')]
+    assert len(parts) == 3, 'All expected numbered starts returned'
+    assert all(not run_report.qt_problem(part) for part in parts), (
+        'Each start would pass its own reconciliation'
+    )
+    inventories = [part['qt']['qt_inventory'] for part in parts if 'qt_inventory' in part['qt']]
+    assert len(inventories) == 1 and 'Companion::connects' in inventories[0], (
+        'The owning part retains one unfiltered inventory including the companions'
+    )
+    report = SimpleNamespace(
+        outcomes=tmp_path, one_platform=True, previous='', save='', summary=''
+    )
+    monkeypatch.setattr(run_report, 'bind', lambda records, *_: (records, []))
+    status = run_report.report_outcomes(report, [], [])
+    output = capsys.readouterr().out
+    case = f'Linux {runner.name}: Assistant::{function}'
+    expected = {
+        '': [],
+        'new tag': [f'{case}[Show actions delayed] is in no starts'],
+        'repeated group': [
+            f'{case}[Show actions off] is in 2 starts',
+            f'{case}[Show actions on] is in no starts',
+        ],
+    }
+    assert status == bool(fault), 'Only exact ownership of the program cases is green'
+    assert [
+        line.removeprefix('no result: ')
+        for line in output.splitlines()
+        if line.startswith(f'no result: {case}')
+    ] == expected[fault], 'The report names every missing or repeated case of the program'
 
 
 def test_qt_start_does_not_inherit_the_previous_invocations_results(tmp_path, monkeypatch):
