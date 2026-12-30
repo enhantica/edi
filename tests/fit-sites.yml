@@ -3,6 +3,10 @@
 # the crysta corpus authority; tools/testing/fit_policy.py validates both before admitting a fit.
 schema: 1
 sites:
+  - file: tests/system/py/test_tof_bank_order_fit.py
+    generated_projects: bank_order/project.py
+    why: A joint fit and a scan keep the identities in separately authored bank and file orders.
+    assertion_feed: The two named bank orders, a two-to-one scale relation and the scan names.
   - file: tests/integration/py/test_reflection_limit_from_python.py
     generated_projects: fitting_correctness/equal_reflections.py
     why: The reflection limit set from Python chooses the reflections of a scale fit.

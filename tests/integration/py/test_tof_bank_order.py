@@ -1,0 +1,205 @@
+# SPDX-License-Identifier: BSD-3-Clause
+"""Fresh TOF bank ordering and the cases where an established order is retained."""
+
+from pathlib import Path
+
+import edi
+import pytest
+
+from tests.fixtures.bank_order.project import PHASE, SCHEMA, block, inline
+
+TOF = 'time-of-flight'
+CW = 'constant wavelength'
+FIXTURES = Path(__file__).resolve().parents[2] / 'fixtures' / 'bank_order'
+KINDS = {'radiation_probe': 'neutron', 'scattering_type': 'bragg'}
+
+
+def gsas(path, banks):
+    text = 'Authored detector banks\n'
+    for number, angle, difc in banks:
+        if angle is not None:
+            text += f'# Total flight path 16.25m, tth {angle}deg, DIFC {difc}\n'
+        text += f'BANK {number} 3 3 CONS 2000 25 0 0 FXYE\n'
+        text += ''.join(f'{2000 + i * 25} {100 + number + 20 * i} {2 + i}\n' for i in range(3))
+    path.write_text(text, encoding='ascii')
+    return path
+
+
+def load_banks(path, beam_mode=TOF):
+    return edi.ExperimentFactory.banks_from_data_path(
+        name='powder', data_path=path, beam_mode=beam_mode, **KINDS
+    )
+
+
+def bank_names(banks):
+    return [bank.name for bank in banks]
+
+
+def angle(bank):
+    return bank.instrument.setup_twotheta_bank.value
+
+
+@pytest.mark.parametrize(
+    ('authored', 'expected'),
+    [
+        ([(10, 55, 5300), (7, 150, 3200), (2, 95, 4600)], [7, 2, 10]),
+        ([(7, 55, 5300), (10, 150, 3200), (2, 150, 4600)], [10, 2, 7]),
+        ([(2, 150, 4600), (10, 150, 3200), (7, 55, 5300)], [2, 10, 7]),
+        ([(10, None, None), (2, None, None)], [2, 10]),
+    ],
+    ids=['measured-angle', 'equal-angle-10-first', 'equal-angle-2-first', 'natural-name'],
+)
+def test_fresh_gsas_banks_follow_their_measurement_metadata(tmp_path, authored, expected):
+    banks = load_banks(gsas(tmp_path / 'record.gsa', authored))
+    by_name = {bank.name: bank for bank in banks}
+    for number, degrees, difc in authored:
+        bank = by_name[f'powder_bank{number}']
+        assert len(bank.data.intensity_meas) == 3, (
+            'Each named detector still has its three observations'
+        )
+        if degrees is not None:
+            assert (angle(bank), bank.instrument.calib_d_to_tof_linear.value) == (degrees, difc), (
+                'The measured angle and DIFC stay with the bank that supplied them'
+            )
+    assert bank_names(banks) == [f'powder_bank{number}' for number in expected], (
+        'A new TOF measurement sorts descending angles, keeps equal angles stable, '
+        'and orders uncalibrated names numerically'
+    )
+
+
+def test_fresh_constant_wavelength_banks_keep_the_file_order(tmp_path):
+    banks = load_banks(gsas(tmp_path / 'constant.gsa', [(10, 50, 4000), (2, 145, 4100)]), CW)
+    assert bank_names(banks) == ['powder_bank10', 'powder_bank2'], (
+        'Constant-wavelength detector banks keep the file order even when angles differ'
+    )
+
+
+@pytest.mark.parametrize(
+    ('file', 'numbers', 'angles_or_difc'),
+    [('angles.h5', [7, 10, 2], [150, 95, 55]), ('difc.h5', [10, 2, 7], [6600, 5300, 3200])],
+    ids=['measured-angle', 'difc-without-angle'],
+)
+def test_fresh_nexus_banks_order_by_the_calibration_the_file_gives(file, numbers, angles_or_difc):
+    banks = load_banks(FIXTURES / file)
+    assert [float(bank.data.intensity_meas[0]) for bank in banks] == [100 + n for n in numbers], (
+        'Detector intensity markers follow the descending measured angle or the descending DIFC'
+    )
+    actual = [
+        angle(bank) if file == 'angles.h5' else bank.instrument.calib_d_to_tof_linear.value
+        for bank in banks
+    ]
+    assert actual == angles_or_difc, 'The sorted detector still carries its own calibration'
+
+
+def test_nexus_start_angles_do_not_replace_missing_angles():
+    banks = load_banks(FIXTURES / 'partial.h5')
+    markers = [float(bank.data.intensity_meas[0]) for bank in banks]
+    assert sorted(markers) == [102, 103, 107, 110], 'All four partially calibrated detectors load'
+    assert [value for value in markers if value in {102, 107}] == [107, 102], (
+        'The two known angles sort by angle even when their DIFC values suggest the opposite'
+    )
+    assert [value for value in markers if value in {103, 110}] == [110, 103], (
+        'An initial angle cannot tie uncalibrated detectors with different known DIFC values'
+    )
+
+
+A = 'det_bank10'
+B = 'det_bank2'
+MEASURED = [(2000, 110, 2), (2040, 130, 3), (2080, 121, 4)]
+
+
+def document(path):
+    texts = [
+        block(A, 42, 6400, data=inline(MEASURED)),
+        block(B, 151, 3200, data=inline([(2000, 102, 2), *MEASURED[1:]])),
+    ]
+    path.write_text('\n'.join(texts), encoding='ascii')
+    return path
+
+
+def test_xye_load_takes_bank_angle_and_difc_from_its_own_header(tmp_path):
+    source = tmp_path / 'bank10.xye'
+    source.write_text(
+        '# tth 152.911deg, DIFC 20752.1\n2000 110 2\n2040 130 3\n2080 121 4\n',
+        encoding='ascii',
+    )
+    banks = load_banks(source)
+    assert len(banks) == 1, 'A plain measured file is one bank'
+    bank = banks[0]
+    assert float(bank.data.intensity_meas[0]) == 110, (
+        'The first measured count belongs to this bank'
+    )
+    assert (angle(bank), bank.instrument.calib_d_to_tof_linear.value) == (152.911, 20752.1), (
+        'A plain XYE bank takes both calibration values from its measured-file header'
+    )
+
+
+def test_first_import_of_one_grouped_measurement_orders_its_banks(tmp_path):
+    path = document(tmp_path / 'det.edi')
+    project = edi.Project(name='new')
+    project.experiments.add_from_edi_path(path)
+    experiment = project.experiments['det']
+    banks = experiment.datasets[0].banks
+    actual_angles = {bank.name: angle(bank) for bank in banks}
+    assert actual_angles == {A: 42, B: 151}, 'Declared or header angles reach the matching bank'
+    assert bank_names(banks) == [B, A], (
+        'The first import sorts one TOF dataset by its known angles'
+    )
+    assert float(experiment.data.intensity_meas[0]) == 102, (
+        'The experiment shows the measured observations of the first ordered bank'
+    )
+
+
+def test_saved_project_bank_positions_survive_edits_and_replacement(tmp_path):
+    source = tmp_path / 'saved'
+    (source / 'experiments').mkdir(parents=True)
+    (source / 'project.edi').write_text(SCHEMA, encoding='ascii')
+    (source / 'structures').mkdir()
+    (source / 'structures/silicon.edi').write_text(PHASE, encoding='ascii')
+    document(source / 'experiments/det.edi')
+    project = edi.Project.load(source)
+    group = project.experiments['det']
+    assert bank_names(group.datasets[0].banks) == [A, B], (
+        'Loading a saved project preserves its authored positions'
+    )
+    assert float(group.data.intensity_meas[0]) == 110, (
+        'The saved group still shows its original first bank'
+    )
+    earlier = project.experiments[A]
+    earlier.instrument.setup_twotheta_bank.value = 25
+    assert bank_names(project.experiments['det'].datasets[0].banks) == [A, B], (
+        'Typing an angle later changes the calibration without moving a bank'
+    )
+    replacement = tmp_path / 'replacement.xye'
+    replacement.write_text(
+        '# tth 20deg, DIFC 7000\n2010 77 2\n2050 82 3\n2090 73 4\n', encoding='ascii'
+    )
+    fresh = edi.ExperimentFactory.from_data_path(
+        name='replacement', data_path=replacement, beam_mode=TOF, sample_form='powder', **KINDS
+    )
+    earlier.data = fresh.data
+    assert (
+        bank_names(project.experiments['det'].datasets[0].banks),
+        float(earlier.data.intensity_meas[0]),
+    ) == ([A, B], 77), (
+        'Replacing the measured array retains its bank position and publishes the new data'
+    )
+    # This high-angle addition must leave the existing group first.
+    project.experiments.add_from_edi_path(
+        write_single(
+            tmp_path / 'new_bank.edi', block('new_bank', 168, 8000, data=inline(MEASURED))
+        )
+    )
+    assert list(project.experiments.names) == ['det', 'new_bank'], (
+        'A higher-angle addition leaves the existing experiment first'
+    )
+    project.save_as(tmp_path / 'again')
+    reopened = edi.Project.load(tmp_path / 'again')
+    assert bank_names(reopened.experiments['det'].datasets[0].banks) == [A, B], (
+        'Save and reopen retain the existing order after edits, added data and replacement'
+    )
+
+
+def write_single(path, text):
+    path.write_text(text.replace('_edi.dataset_id pulse\n', ''), encoding='ascii')
+    return path
