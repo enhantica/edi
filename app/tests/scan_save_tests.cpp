@@ -796,7 +796,7 @@ private slots:
         });
         rewrite("experiments/standard.edi", [](QString& text) {
             text.replace(QRegularExpression(QStringLiteral(R"((_extracted_intensity\.f_squared\n)(?:annealed [^\n]+\n)+)")),
-                         QStringLiteral("\\1annealed 2 0 0 100\nannealed 0 2 0 200\nannealed 1 1 1 50\n"));
+                         QStringLiteral("\\1annealed 2 0 0 100\nannealed 0 2 0 200.0(70)\nannealed 1 1 1 50\n"));
         });
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
@@ -814,10 +814,12 @@ private slots:
             const QString text = project->currentExperiment()->text()->text();
             QStringList held;
             for (auto row = QRegularExpression(QStringLiteral("(?m)^annealed -?\\d+ -?\\d+ -?\\d+ .*$")).globalMatch(text); row.hasNext();) held.append(row.next().captured().simplified());
+            held.sort();
             return held;
         };
         const QStringList before = rows();
-        QCOMPARE(before.size(), 3);
+        const QStringList held{QStringLiteral("annealed 0 2 0 200.0(70)"), QStringLiteral("annealed 1 1 1 50"), QStringLiteral("annealed 2 0 0 100")};
+        QCOMPARE(before, held);
         QSignalSpy told(project, &edi_app::ProjectViewModel::information);
         if (by_text) {
             QCOMPARE(project->applyText(structure->text()->file(), structure->text()->withOutputs(typed), typed), QString());
@@ -825,16 +827,22 @@ private slots:
             structure->spaceGroup()->setNameHM(QStringLiteral("P m -3 m"));
         }
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
-        const QStringList joined = rows();
-        QCOMPARE(joined.size(), 2);
-        QVERIFY2(std::ranges::any_of(joined, [](const QString& row) { return row.startsWith(QLatin1String("annealed 2 0 0 150")); }), qPrintable(joined.join(QLatin1Char('|'))));
-        QVERIFY2(std::ranges::any_of(joined, [](const QString& row) { return row.startsWith(QLatin1String("annealed 1 1 1 50")); }), qPrintable(joined.join(QLatin1Char('|'))));
+        // The mean of 100 held and 200.0(70) free is free and has no s.u.; the row no other joins stays as it was.
+        const QStringList joined{QStringLiteral("annealed 1 1 1 50"), QStringLiteral("annealed 2 0 0 150()")};
+        QCOMPARE(rows(), joined);
+        QCOMPARE(structure->spaceGroup()->nameHM(), QStringLiteral("P m -3 m"));
         if (by_text)
             QVERIFY(std::ranges::any_of(told, [](const QVariantList& said) { return said.front().toString().contains(QLatin1String("'annealed' makes reflections equal: its 3 extracted intensities are now 2")); }));
         // Undo brings the rows and the group back.
         project->undo();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
         QCOMPARE(rows(), before);
+        QCOMPARE(project->structureAt(0)->spaceGroup()->nameHM(), QStringLiteral("P m m m"));
+        // A file with two rows of one reflection does not open, and both are named.
+        rewrite("structures/annealed.edi", [](QString& text) { text.replace(QLatin1String("P m m m"), QLatin1String("P m -3 m")); });
+        QVERIFY(!session->openProject(QUrl::fromLocalFile(QString::fromStdString(folder.string()))));
+        for (const char* named : {"standard", "two rows of the reflection", "'annealed'", "2 0 0", "0 2 0"})
+            QVERIFY2(session->lastError().contains(QLatin1String(named)), qPrintable(session->lastError()));
     }
 
     void tiedCellLengthsKeepWrittenParentPrecision() {
