@@ -6248,13 +6248,16 @@ static void settle_extracted_intensities(const Project& project, ExperimentBase&
             throw IoError(named + "_extracted_intensity of the structure '" +
                           detail::printable_id(structure->name.value()) + "': " + error.what());
         }
-        std::set<std::array<int, 3>> seen;
+        const auto spelled = [](const std::array<int, 3>& hkl) {
+            return std::to_string(hkl[0]) + " " + std::to_string(hkl[1]) + " " + std::to_string(hkl[2]);
+        };
+        std::map<std::array<int, 3>, std::size_t> seen;
         for (std::size_t at = 0; at < indices.size(); ++at) {
-            if (!seen.insert(keys.at(at)).second) {
-                throw IoError(named + "_extracted_intensity gives two rows of the reflection " +
-                              std::to_string(keys[at][0]) + " " + std::to_string(keys[at][1]) + " " +
-                              std::to_string(keys[at][2]) + " of the structure '" +
-                              detail::printable_id(structure->name.value()) + "'");
+            if (const auto [first, fresh] = seen.emplace(keys.at(at), at); !fresh) {
+                throw RepeatedIntensity(named + "_extracted_intensity gives two rows of the reflection " +
+                                        spelled(keys[at]) + " of the structure '" +
+                                        detail::printable_id(structure->name.value()) + "': " +
+                                        spelled(written[first->second]) + " and " + spelled(written[at]));
             }
             orbit[indices[at]] = keys[at];
         }
@@ -9668,7 +9671,9 @@ class ScratchSave {
     Project read(ProjectLoadPolicy policy, const PreparedTextEdit* prepared, const WarningSink& on_warning) const {
         // A refusal or a warning names the project's own file, never the scratch folder.
         const std::string folder = (root_ / "project").string() + "/";
-        const auto local = [&folder](std::string message) {
+        const std::string named = "project " + (root_ / "project").string() + ": ";
+        const auto local = [&folder, &named](std::string message) {
+            if (message.starts_with(named)) message.erase(0, named.size());
             for (std::size_t at = message.find(folder); at != std::string::npos; at = message.find(folder, at)) {
                 message.erase(at, folder.size());
             }
@@ -9689,6 +9694,8 @@ class ScratchSave {
                     }
                 },
                 policy, false, data_root_, prepared);
+        } catch (const RepeatedIntensity& refusal) {
+            throw RepeatedIntensity(local(refusal.what()));
         } catch (const std::exception& refusal) {
             throw IoError(local(refusal.what()));
         }

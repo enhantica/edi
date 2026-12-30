@@ -553,7 +553,7 @@ private slots:
         edited.contains(cutoff) ? edited.replace(cutoff, line) : edited.append(QLatin1Char('\n') + line + QLatin1Char('\n'));
         // Rows typed into the text are a second loop.
         const QString pasted = edited + QLatin1Char('\n') + rows;
-        QVERIFY(!session->project()->applyText(file, text()->withOutputs(pasted)).isEmpty());
+        QVERIFY(!session->project()->applyText(file, text()->withOutputs(pasted), pasted).isEmpty());
         QCOMPARE(session->project()->applyText(file, text()->withOutputs(edited)), QString());
         QTRY_VERIFY_WITH_TIMEOUT(session->project()->readyForEdit(), 30000);
         QVERIFY(text()->text().contains(line));
@@ -571,6 +571,175 @@ private slots:
         QCOMPARE(open(), QString());
         QTRY_VERIFY_WITH_TIMEOUT(session->project()->readyForEdit(), 30000);
         QVERIFY(text()->text().contains(QRegularExpression(QStringLiteral(R"(_extracted_intensity\.f_squared\n\S+ \S+ \S+ \S+ 12\.5\s)"))));
+    }
+
+    void recordsOnlyTheProgramWritesAreKeptInTheText_data() {
+        QTest::addColumn<QString>("example");
+        QTest::addColumn<QString>("page");
+        QTest::addColumn<QStringList>("categories");
+        QTest::addColumn<QString>("added");
+        QTest::newRow("project") << QStringLiteral("sc-neut-cwl_cosio-heidi") << QStringLiteral("project")
+                                 << QStringList{QStringLiteral("project_experiment")} << QString();
+        QTest::newRow("magnetic structure")
+            << QStringLiteral("pd-neut-cwl_nio-d20_synthetic") << QStringLiteral("structure")
+            << QStringList{QStringLiteral("parent_space_group"), QStringLiteral("space_group_magn_transforms")} << QString();
+        QTest::newRow("crystal") << QStringLiteral("pd-neut-cwl_lbco-hrpt") << QStringLiteral("structure")
+                                 << QStringList{QStringLiteral("edi_crystal_identity")}
+                                 << QStringLiteral("\n_edi_crystal_identity.preserve yes\n");
+        QTest::newRow("instrument file") << QStringLiteral("pd-xray-cwl_ceo2-round-robin_sample") << QStringLiteral("experiment")
+                                         << QStringList{QStringLiteral("calculator"), QStringLiteral("instrument_file"),
+                                                        QStringLiteral("instrument_file_item")}
+                                         << QString();
+        QTest::newRow("table of widths")
+            << QStringLiteral("pd-neut-cwl_lbco-hrpt") << QStringLiteral("experiment")
+            << QStringList{QStringLiteral("instrument_profile_table")}
+            << QStringLiteral("\n_instrument_profile.kind table\n\nloop_\n_instrument_profile_table.two_theta\n"
+                              "_instrument_profile_table.broad_gauss_fwhm\n_instrument_profile_table.broad_lorentz_fwhm\n"
+                              "5 0.3 0.1\n90 0.25 0.1\n170 0.6 0.2\n");
+    }
+    // What only the program or an import records is not in the editable text, and an applied text keeps it.
+    void recordsOnlyTheProgramWritesAreKeptInTheText() {
+        QFETCH(const QString, example);
+        QFETCH(const QString, page);
+        QFETCH(const QStringList, categories);
+        QFETCH(const QString, added);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const std::filesystem::path folder = root.filePath(QStringLiteral("project")).toStdString();
+        std::filesystem::copy(std::string(EDI_SOURCE_DIR "/docs/user/cli/") + example.toStdString() + "/project", folder,
+                              std::filesystem::copy_options::recursive);
+        if (!added.isEmpty()) {
+            const std::filesystem::path files = folder / (page.toStdString() + "s");
+            std::ofstream(std::filesystem::directory_iterator(files)->path(), std::ios::app) << added.toStdString();
+        }
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(QString::fromStdString(folder.string()))),
+                 qPrintable(session->lastError()));
+        auto* project = session->project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 30000);
+        const auto text = [&] {
+            return page == QLatin1String("project")     ? project->metadataText()
+                   : page == QLatin1String("structure") ? project->structureAt(0)->text()
+                                                        : project->currentExperiment()->text();
+        };
+        // The lines of one category: its items, or its loop with the rows.
+        const auto record = [&](const QString& whole, const QString& category) {
+            const QRegularExpression lines(QStringLiteral(R"((?m)(?:^loop_\n(?:_%1\.\S+\n)+(?:[^\n]+(?:\n|$))+|(?:^_%1\.[^\n]+(?:\n|$))+))").arg(category));
+            return lines.match(whole).captured().trimmed();
+        };
+        const QString file = text()->file(), before = text()->text(), input = text()->inputText();
+        QString pasted;
+        for (const QString& category : categories) {
+            const QString held = record(before, category);
+            QVERIFY2(!held.isEmpty(), qPrintable(category));
+            QVERIFY2(!input.contains(QStringLiteral("_%1.").arg(category)), qPrintable(category));
+            QCOMPARE(edi_app::category_presentation(category).tier, edi_app::CategoryListModel::Tier::Info);
+            pasted += QLatin1Char('\n') + held + QLatin1Char('\n');
+        }
+        // Another edit: the project's title, the cell or the peak's cutoff.
+        QString edited = input;
+        if (page == QLatin1String("project")) {
+            edited.replace(QRegularExpression(QStringLiteral(R"((?m)^_metadata\.title[^\n]*)")), QStringLiteral("_metadata.title \"Another title\""));
+        } else if (page == QLatin1String("structure")) {
+            edited.replace(QRegularExpression(QStringLiteral(R"((?m)^(_cell\.length_[abc]\s+\d+\.\d)\d*)")), QStringLiteral("\\19"));
+        } else {
+            edited.replace(QStringLiteral("cutoff_widths 30"), QStringLiteral("cutoff_widths 25"));
+        }
+        QVERIFY(edited != input);
+        QVERIFY2(!project->applyText(file, text()->withOutputs(edited + pasted), edited + pasted).isEmpty(), "a record typed into the text is refused");
+        QCOMPARE(project->applyText(file, text()->withOutputs(edited)), QString());
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 30000);
+        QVERIFY(text()->text() != before);
+        for (const QString& category : categories) QCOMPARE(record(text()->text(), category), record(before, category));
+    }
+
+    void recordedRowsTypedIntoTheTextAreRefused_data() {
+        QTest::addColumn<QString>("example");
+        QTest::addColumn<QString>("structure");
+        QTest::addColumn<int>("bank");
+        QTest::newRow("no rows yet") << QStringLiteral("pd-neut-cwl_lbco-hrpt") << QStringLiteral("lbco") << 0;
+        QTest::newRow("a bank without rows") << QStringLiteral("pd-neut-tof_ferrite-austenite-beer_joint") << QString() << 1;
+    }
+    // A block without extracted intensities takes none from the text either: the typed text is looked at by itself.
+    void recordedRowsTypedIntoTheTextAreRefused() {
+        QFETCH(const QString, example);
+        QFETCH(QString, structure);
+        QFETCH(const int, bank);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/%1/project").arg(example))),
+                 qPrintable(session->lastError()));
+        auto* project = session->project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        if (structure.isEmpty()) structure = project->structureAt(0)->name();
+        auto* const text = project->currentExperiment()->text();
+        const QString input = text->inputText();
+        QVERIFY(!text->text().contains(QLatin1String("_extracted_intensity")));
+        const QString rows = QStringLiteral("\nloop_\n_extracted_intensity.structure_id\n_extracted_intensity.index_h\n_extracted_intensity.index_k\n"
+                                            "_extracted_intensity.index_l\n_extracted_intensity.f_squared\n%1 1 1 1 25\n\n").arg(structure);
+        // The end of the first block, or of the text.
+        const qsizetype next = bank == 0 ? -1 : input.indexOf(QRegularExpression(QStringLiteral("(?m)^data_")), input.indexOf(QLatin1String("data_")) + 5);
+        QCOMPARE(next < 0, bank == 0);
+        for (const bool last : {true, false}) {
+            QString typed = input;
+            typed.insert(last || next < 0 ? typed.size() : next, rows);
+            const QString refusal = project->applyText(text->file(), text->withOutputs(typed), typed);
+            const auto line = typed.left(typed.indexOf(QLatin1String("_extracted_intensity"))).count(u'\n') + 1;
+            QCOMPARE(refusal, QStringLiteral("Line %1: _extracted_intensity.structure_id is written by a fit, an import or the program, "
+                                             "so this text cannot set it").arg(line));
+        }
+        QVERIFY(!text->text().contains(QLatin1String("_extracted_intensity")));
+    }
+    // A space group that makes two rows one reflection: the text names both and says what helps; the page's own
+    // control joins them.
+    void rowsAHigherSymmetryJoinsAreNamed() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const std::filesystem::path folder = root.filePath(QStringLiteral("project")).toStdString();
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-xray-cwl_ceo2-round-robin/project", folder,
+                              std::filesystem::copy_options::recursive);
+        const auto rewrite = [&](const char* file, const auto& change) {
+            std::stringstream held;
+            held << std::ifstream(folder / file).rdbuf();
+            QString text = QString::fromStdString(held.str());
+            change(text);
+            std::ofstream(folder / file) << text.toStdString();
+        };
+        rewrite("structures/annealed.edi", [](QString& text) {
+            text.replace(QLatin1String("\"F m -3 m\""), QLatin1String("\"P m m m\""));
+            text.remove(QRegularExpression(QStringLiteral(R"((?m)^_space_group\.(?:it_number|coord_system_code)[^\n]*\n)")));
+            text.remove(QRegularExpression(QStringLiteral(R"(loop_\n(?:_atom_site\.\S+\n)+(?:\w+ [^\n]+\n)+)")));
+        });
+        rewrite("experiments/standard.edi", [](QString& text) {
+            text.replace(QRegularExpression(QStringLiteral(R"((_extracted_intensity\.f_squared\n)(?:annealed [^\n]+\n)+)")),
+                         QStringLiteral("\\1annealed 2 0 0 100\nannealed 0 2 0 200\nannealed 1 1 1 50\n"));
+        });
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(QString::fromStdString(folder.string()))), qPrintable(session->lastError()));
+        auto* project = session->project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        auto* const structure = project->structureAt(0);
+        QCOMPARE(structure->name(), QStringLiteral("annealed"));
+        QString typed = structure->text()->inputText();
+        typed.replace(QLatin1String("P m m m"), QLatin1String("P m -3 m"));
+        typed.remove(QRegularExpression(QStringLiteral(R"((?m)^_space_group\.(?:it_number|IT_number|coord_system_code|IT_coordinate_system_code)[^\n]*\n)")));
+        const QString refusal = project->applyText(structure->text()->file(), structure->text()->withOutputs(typed), typed);
+        QVERIFY2(refusal.contains(QLatin1String("two rows of the reflection 2 0 0 of the structure 'annealed': 2 0 0 and 0 2 0")), qPrintable(refusal));
+        QVERIFY2(refusal.contains(QLatin1String("Rietveld and back")), qPrintable(refusal));
+        QVERIFY2(!refusal.contains(QLatin1String("edi-block-text")), qPrintable(refusal));
+        structure->spaceGroup()->setNameHM(QStringLiteral("P m -3 m"));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        const QString held = project->currentExperiment()->text()->text();
+        QVERIFY2(held.contains(QRegularExpression(QStringLiteral(R"((?m)^annealed 2 0 0 150\(?\)?\s*$)"))), qPrintable(held.mid(held.indexOf(QLatin1String("_extracted_intensity")), 400)));
+        QVERIFY(!held.contains(QLatin1String("annealed 0 2 0")));
     }
 
     void tiedCellLengthsKeepWrittenParentPrecision() {

@@ -15123,6 +15123,24 @@ std::optional<QString> unknown_category_refusal(const QString& file, const std::
     return std::nullopt;
 }
 
+// Why the text as typed is not applied when it holds what only a fit, the program or an import writes: read before the
+// project's own rows are joined to it, as a block without such rows would take the typed ones. A text the lexer refuses
+// is left to the reader.
+std::optional<QString> recorded_item_refusal(const QString& file, const QString& typed) {
+    const bool block_file = file.startsWith(QStringLiteral("structures/")) || file.startsWith(QStringLiteral("experiments/"));
+    try {
+        for (const edi::UnappliedItem& item : edi::text_tag_items(typed.toStdString(), block_file)) {
+            if (!edi::category_is_recorded(item.name.substr(1, item.name.find('.') - 1))) continue;
+            return ProjectViewModel::tr("Line %1: ").arg(shown_line(typed.toStdString(), typed.toStdString(), item.block, item.line)) +
+                   ProjectViewModel::tr("%1 is written by a fit, an import or the program, so this text cannot set it")
+                       .arg(QString::fromStdString(item.name));
+        }
+    } catch (const std::exception&) {
+        return std::nullopt;
+    }
+    return std::nullopt;
+}
+
 // Why the project does not take the text's blocks: a changed name, or a changed type of a measured experiment.
 std::optional<QString> changed_block_refusal(const edi::Project& project, const edi::Project& read) {
     // A block keeps its name: a rename is made on its page, where its references follow it.
@@ -15303,6 +15321,7 @@ QString ProjectViewModel::applyTextRefusal(const QString& file, const QString& g
                                savedFile(file.toStdString()), read_again);
     };
     if (const auto refusal = unknown_category_refusal(file, applied_text, shown, read_refusal)) return *refusal;
+    if (const auto refusal = recorded_item_refusal(file, shown_text)) return *refusal;
     // What the reader only warns about in this file (an item it does not know, a value it reads in another way) is
     // not applied either: the text is applied only as it is read. A warning about another file (a value of another
     // block outside its range, say) does not block this one: it goes to Messages, once, and leaves when it no longer
@@ -15326,6 +15345,10 @@ QString ProjectViewModel::applyTextRefusal(const QString& file, const QString& g
                     other_texts.append(QString::fromStdString(warning));
                 }
             }), &changed_modes, &mode_families, &changed_data);
+    } catch (const edi::RepeatedIntensity& refusal) {
+        return read_refusal(refusal.what()) + QStringLiteral(". ") +
+               tr("Choose the space group on the Main tab, which joins their intensities, or set the calculation to Rietveld and "
+                  "back to start them anew");
     } catch (const std::exception& refusal) {
         return read_refusal(refusal.what());
     }

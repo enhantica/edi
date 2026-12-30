@@ -61,7 +61,8 @@ Python, command line and importers.
    declared (ADR-0105). Only a fit sets the extracted intensities, so the Text tab shows them under Everything and an
    applied text keeps them, and their own group is read-only on Info (the owner, 2026-12-29). The dictionary marks the
    category as input, since a calculation needs the rows; `category_is_output` counts it with the results. A project file
-   whose rows were edited by hand opens as before.
+   whose rows were edited by hand opens as before. The typed text is read by itself first, so a block without rows takes
+   none from it either.
 5. **Analysis page.** Le Bail and Pawley intensities have no rows: every row of the table is one
    parameter with one value and its slider (the owner, 2026-11-29). They show in the Experiment page's Reflections
    table, Pawley's with their s.u. The status bar's parameter count is the table's rows, free and fixed, and names the

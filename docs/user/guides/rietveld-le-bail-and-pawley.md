@@ -81,7 +81,10 @@ For a Le Bail or Pawley structure:
   reflection falls on a nuclear one, as for a zero propagation vector, the two cannot be told apart.
 - **Files:** the structure block holds `_structure.calc_method le_bail` (or `pawley`); it is left out for Rietveld.
   The experiment file holds the extracted intensities in an `_extracted_intensity` loop, one row per structure and
-  reflection, and the next fit starts from them. The report writes the standard `_pd_calc.method` and
+  reflection, and the next fit starts from them. On the Text tab they show under **Everything**, read-only: a text you
+  apply keeps them and cannot give, free, hold or delete them. A project file in which you edited them by hand opens as
+  before. A space group of higher symmetry can make two of them one reflection: chosen on the **Main** tab it joins them
+  to their mean, and typed on the Text tab it is refused, with the two reflections named. The report writes the standard `_pd_calc.method` and
   `_refln.F_squared_meas`.
 - **FullProf:** a phase with `Jbt=2` imports as Le Bail, with its atoms when it has any, and a Le Bail structure exports
   as `Jbt=2`. A magnetic one exports without its atoms, with the reflections of its magnetic group in a reflection
