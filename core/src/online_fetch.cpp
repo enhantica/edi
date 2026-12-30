@@ -172,7 +172,7 @@ void put_in_place(const fs::path& staging, const fs::path& target, const std::st
     const auto mark = [&marker](const std::string& text) {
         try {
             write_through_staging(marker, text);
-        } catch (const IoError&) {  // NOLINT(bugprone-empty-catch) without it the next download fetches again
+        } catch (const IoError&) {  // NOLINT(bugprone-empty-catch) without it the next download asks before it replaces
         }
     };
     fs::remove(marker, ec);
@@ -384,10 +384,9 @@ std::string stored(const Placement& where, const File& file) {
         const fs::path marker = marker_of(where.folder);
         const bool marked = plain_file(marker) && read_file(marker) == lowercase(file.sha256);
         const std::string project = marked ? project_folder(where.folder) : std::string();
-        // Without a digest the folder has only the entry's id for a name, so it can be the user's own.
+        // A download is unpacked beside its folder, so one without its marker can hold the user's own work.
         std::error_code ec;
-        if (project.empty() && file.sha256.empty() &&
-            fs::symlink_status(where.folder, ec).type() != fs::file_type::not_found)
+        if (project.empty() && fs::symlink_status(where.folder, ec).type() != fs::file_type::not_found)
             throw IoError(where.folder + " exists and is not a complete download of this project; overwrite it or "
                                          "choose another destination");
         return project;
@@ -551,8 +550,8 @@ std::string download(const std::vector<std::string>& sources, const std::string&
         }
     if (chosen == nullptr) throw std::invalid_argument("Entry '" + entry.id + "' has no " + format + " file");
     const Placement where = placement(destination, entry, *chosen);
-    settled(where);  // before the network, so an old folder is back offline too
-    if (!overwrite) {
+    // Before the network, so an old folder is back offline too; the lock goes before it.
+    if (const std::shared_ptr<void> lock = settled(where); !overwrite) {
         refuse_other_entry(index, destination, entry, *chosen, where);
         if (std::string kept = stored(where, *chosen); !kept.empty()) return kept;
     }

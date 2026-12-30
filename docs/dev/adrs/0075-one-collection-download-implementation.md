@@ -60,12 +60,11 @@ prevent.
     leaves the old folder. A stopped exchange is settled before the next download looks at the folder or the network.
     A file or a link with the folder's name is refused before anything is read or written;
   - a cached project counts only when complete: its marker, a hidden `.<folder>.complete` file beside it holding the
-    archive's SHA-256, is written last after the rename (one that cannot be written does not fail the download: the
-    next one fetches again), and a later download reuses the folder only when that marker
-    is a plain file naming the index's digest and the folder and its `project.edi` are plain entries. Anything else is
-    replaced by a fresh download. An index that records no digest gives a folder named `<entry id>` alone, which can be
-    the user's own: its marker is empty, and without `overwrite` a folder there that is not a complete download is
-    refused, never replaced.
+    archive's SHA-256, is written last after the rename (one that cannot be written does not fail the download),
+    and a later download reuses the folder only when that marker is a plain file naming the index's digest and the
+    folder and its `project.edi` are plain entries. Any other folder there may hold the user's own work, since a
+    download is unpacked beside it: without `overwrite` it is refused, never replaced. An index that records no digest
+    gives a folder named `<entry id>` alone and an empty marker.
 - **The transport boundary.** The core never opens a network connection. It works as a small state machine that an
   interface drives: it names the next URL to read; the interface reads it and reports the bytes, or a failure marked as
   an outage or an answer; the core then names the next URL, or finishes with verified bytes or with the reason it
