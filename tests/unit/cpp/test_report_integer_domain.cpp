@@ -96,7 +96,7 @@ TEST_CASE("Report integer JSON controls retain signed endpoints nonzero indices 
     auto model = edi::report_from_json(text);
     model.analysis = {{"authored", "Authored ragged table", {},
         {{"first", "second"}, {{}, {"authored-cell"}, {"one", "two", "extra"}}}}};
-    for (const auto count : {0, 1, 5}) {
+    for (const std::size_t count : {0u, 1u, 5u}) {
         model.correlations->values.assign(count, 0.5);
         model.experiments.front().pattern.hover.assign(count, {"authored hover"});
         const auto imported = edi::report_from_json(edi::report_to_json(model));
