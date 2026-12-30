@@ -953,6 +953,7 @@ QString FitViewModel::stagedClick(const QString& name, const std::string& kind, 
                                   const std::vector<std::string>& subset, const QList<ParameterItem*>& items) {
     QString note;
     if (kind == "scales") note = tr("scales first");
+    if (kind == "check") note = tr("constraints only");
     if (kind == "retry") note = held.empty() ? tr("retry") : tr("retry, %1 held").arg(staged_held(held, items));
     if (const auto freed = staged_words(subset, items, false); !freed.isEmpty()) note += (note.isEmpty() ? QString() : QStringLiteral(" · ")) + freed;
     return note.isEmpty() ? name : name + QStringLiteral(" · ") + note;

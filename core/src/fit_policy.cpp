@@ -279,6 +279,7 @@ FitResultBase fit_measured_experiments(Project& project, const IterationCallback
     std::set<std::string> visible;
     for (const NamedSlot& slot : named_slots(measured)) {
         visible.insert(slot.unique_name);
+        visible.insert(slot.id);  // the other spelling an alias may have
     }
     for (const auto& alias : project.aliases) {
         if (!visible.contains(alias->parameter_unique_name.value())) {
@@ -621,6 +622,7 @@ constexpr std::size_t every_fit = static_cast<std::size_t>(-1);  // a constraint
 struct RelationOwners {
     std::map<std::string, std::optional<std::size_t>> alias_owner;  // alias id -> its experiment, if any
     std::map<std::string, std::size_t> constraint_owner;            // constraint id -> its experiment, or every_fit
+    std::map<std::string, std::string> alias_target;                // alias id -> its parameter's unique name
 };
 
 // Each experiment's own relations: an alias belongs to the experiment whose structures or data its parameter is in,
@@ -644,9 +646,15 @@ RelationOwners relation_owners(const Project& project, const std::string& surfac
             }
         }
     }
-    std::map<std::string, std::string> alias_target;
+    std::map<std::string, std::string>& alias_target = out.alias_target;
+    // An alias may name its parameter by its slot id, which does not begin with the datablock.
+    const ActiveView view(project);
+    std::map<const Parameter*, std::string> unique;
+    if (!project.aliases.empty())
+        for (const NamedSlot& slot : named_slots(const_cast<Project&>(project))) unique.emplace(slot.parameter, slot.unique_name);  // only read
     for (const auto& alias : project.aliases) {
-        const std::string& name = alias->parameter_unique_name.value();
+        std::string name = alias->parameter_unique_name.value();
+        if (const auto found = unique.find(view.resolve(name)); found != unique.end()) name = found->second;
         const auto found = datablock.find(name.substr(0, name.find('.')));
         alias_owner[alias->id.value()] = found == datablock.end() ? std::nullopt : std::optional(found->second);
         alias_target[alias->id.value()] = name;
@@ -735,6 +743,8 @@ void build_copies(std::deque<One>& fits, const Project& project, const std::opti
         std::vector<ItemVec<ParameterAlias>::Ptr> own_aliases;
         for (const auto& alias : copy.aliases) {
             if (relations.alias_owner.at(alias->id.value()) == e) {
+                // A slot id depends on how many structures the project has, and the copy may have fewer.
+                alias->parameter_unique_name = relations.alias_target.at(alias->id.value());
                 own_aliases.push_back(alias);
             }
         }
@@ -865,7 +875,7 @@ std::vector<PhaseCurves> phase_curves(const Project& project, const std::vector<
         if (std::ranges::find(names, project.experiments[at]->name.value()) == names.end()) continue;
         try {
             One one(project, at);
-            one.copy.constraints.assign({});  // the values are set, and one may name another experiment
+            one.copy.constraints.assign({});  // the values are set; the caller moves none a constraint names
             one.copy.aliases.assign({});
             one.copy.calculate(DueEstimates::Defer);
             if (!one.copy.experiment().data) continue;

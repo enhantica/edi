@@ -148,6 +148,7 @@ const std::map<std::string, const char*, std::less<>>& rule_words() {
         {"magnetic_scale_relation_leader", "held: the scale of its nuclear phase is not above zero"},
         {"magnetic_scale_relation_dearer", "held: following the nuclear phase makes the agreement worse by more than 2 %"},
         {"magnetic_scale_relation_unknown", "held: the agreement with and without following the nuclear phase could not be compared"},
+        {"magnetic_scale_relation_unchecked", "follows the scale of its nuclear phase if the run confirms that the pattern stays the same, else held"},
         {"no_tie", "no constraint to release"},
         {"relation_only", "set by constraints alone"},
         {"same_selection", "the same parameters as before"},

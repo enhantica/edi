@@ -207,6 +207,7 @@ struct FitSequenceReport {
     std::vector<FitSequenceHeld> held;  ///< the project's free parameters a rule kept out of every stage
     std::vector<std::string> undetermined;  ///< the fitted moments and modes the data do not tell, by path
     std::vector<std::string> hints;     ///< what the user can choose to describe the data better
+    std::string background_note;        ///< that of the hints on a background the run estimated, or empty
     std::vector<std::string> scale_warnings;  ///< those of the hints a refusal says too
     /// With a selection of the user's the first row is `first_fit`: all of it at once, before any stage.
     std::vector<FitSequenceStageOutcome> stages;
@@ -258,7 +259,7 @@ std::string fit_sequence_missing_data(const Project& project, const FitSequenceO
 /// What one fit of the sequence starts from: the values, the relations and the parameters it varies.
 struct FitSequenceInputs {
     std::string name;                  ///< its group, or `first_fit`, `everything` or `weak_terms`
-    std::string kind;                  ///< `first`, `retry`, or `scales`: a fit of these alone, to begin the next from
+    std::string kind;                  ///< `first`, `retry`, or `scales`: a fit of these alone, to begin the next from; `check`: no fit, only its notes
     std::string mode;                  ///< `single`, `joint` or `independent`
     std::vector<std::string> experiments;  ///< those it fits
     std::set<std::string> free;        ///< paths, those earlier stages keep free included, a tied one left out
@@ -267,6 +268,7 @@ struct FitSequenceInputs {
     std::vector<std::string> held{};             ///< what the stage's earlier fits left held
     int number = 0;                    ///< its stage's place among those that ran
     int part = 0;                      ///< its stage's, as its outcome has it
+    std::vector<std::string> notes{};  ///< what this fit decides before it starts, a sentence each
 };
 
 /// The sequence one stage, or one fit, at a time, so a caller can show each before the next starts. Every fit runs on
@@ -325,6 +327,7 @@ public:
 
 private:
     struct State;
+    bool begin_checked(Project& project);
     std::unique_ptr<State> state_;
     std::unique_ptr<State> listed_;  // what the list was made from, when the run began again: its plan stays valid
 };
