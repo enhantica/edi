@@ -1428,7 +1428,11 @@ void ProjectViewModel::finishWidgetCreation(const std::shared_ptr<WidgetCreation
 }
 void ProjectViewModel::noteLoaded(const LoadNotes& notes, const GsasNotes& gsas) {
     const QPointer<ProjectViewModel> self(this);
-    for (const auto& [name, outcome] : notes) noteLoaded(QString::fromStdString(name), outcome);
+    for (std::size_t k = 0; k < notes.size(); ++k) {
+        edi::DataLoadOutcome outcome = notes[k].second;
+        outcome.background_replaced = outcome.background_replaced && loading_new_ == 0 && k < gsas.continued.size() && gsas.continued[k];
+        noteLoaded(QString::fromStdString(notes[k].first), outcome);
+    }
     const auto say = [this, self](const QString& text) {
         if (self && !retired_) emit information(text);
     };
@@ -1483,12 +1487,16 @@ void ProjectViewModel::noteLoaded(const QString& name, const edi::DataLoadOutcom
                                  ? tr("The point of %1 at %2 was not measured: no fit takes it").arg(name, from)
                                  : tr("The points of %1 from %2 to %3 were not measured: no fit takes them").arg(name, from, to));
     }
-    if (outcome.background_replaced)
-        emit information(outcome.background_note.empty()
-                             ? tr("Loading new data replaced the background for %1. Undo restores it.").arg(name)
-                             : tr("Loading new data replaced the background for %1 (%2). Undo restores it.")
-                                   .arg(name, QString::fromStdString(outcome.background_note)));
-    else if (outcome.background_estimated)
+    if (outcome.background_replaced) {
+        const QString text = outcome.background_note.empty()
+                                 ? tr("Loading new data replaced the background for %1. Undo restores it.").arg(name)
+                                 : tr("Loading new data replaced the background for %1 (%2). Undo restores it.")
+                                       .arg(name, QString::fromStdString(outcome.background_note));
+        // Said once the load stays: its first calculation can still take it back.
+        const auto tell = [this, text](const QString& refusal) { if (refusal.isEmpty()) emit information(text); };
+        if (edit_calculation_ && edit_calculation_->load) edit_calculation_->told.push_back(tell);
+        else if (!refused_edit_) tell({});
+    } else if (outcome.background_estimated)
         emit information(outcome.background_note.empty()
                              ? tr("Background of %1 estimated automatically").arg(name)
                              : tr("Background of %1 estimated automatically: %2").arg(name, QString::fromStdString(outcome.background_note)));
@@ -4857,6 +4865,7 @@ void ProjectViewModel::prepareSeriesJob(SeriesJob& job, const std::shared_ptr<co
                 *next->experiments[g], own == chosen.end() ? path : own->second, path, false);
             if (const auto& data = next->experiments[g]->data; !banks.empty() && data)
                 edi::follow_intensity_unit(read.experiment, *data);
+            gsas.continued = {true};  // the first is the experiment itself, the others are its copies
             gsas.add(read, QString::fromStdString(std::filesystem::path(own == chosen.end() ? path : own->second).filename().string()));
             detectors.push_back(read.bin_counts);
             held.push_back(std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment)));
@@ -5226,6 +5235,7 @@ bool ProjectViewModel::linkSeriesFileAsScan(const DatasetsLoad& run, const edi::
         if (const std::string refusal = edi::moving_axis_refusal(source, path); !refusal.empty())
             return refuse(QString::fromStdString(refusal));
         auto read = readDataFile(source, path, path, false);  // the first point
+        run.gsas.continued = read.continued;
         attempt.read();
         if (copy) {
             // Copied into the project (P11): the file under scans/<name>/, read from there as a local series; a
@@ -5302,6 +5312,7 @@ bool ProjectViewModel::replaceScanByOneFile(const DatasetsLoad& run) {
         attempt.reading(files.front().toLocalFile());
         const std::string path = files.front().toLocalFile().toStdString();
         auto read = readDataFile(source, path, path, false);
+        run.gsas.continued = read.continued;
         attempt.read();
         gsas.add(read, fileName(files.front()));
         if (const QString refusal = linkSource(read, files.front()); !refusal.isEmpty())
@@ -5573,6 +5584,7 @@ bool ProjectViewModel::linkEntryAsScan(const DatasetsLoad& run) {
     try {
         attempt.reading(QString::fromStdString(first));
         auto read = readDataFile(source, first, first, false);
+        run.gsas.continued = read.continued;
         attempt.read();
         read.experiment.collection_id = link.collection_id;
         read.experiment.data_url = link.url;
@@ -5633,6 +5645,7 @@ bool ProjectViewModel::linkFolderAsScan(const DatasetsLoad& run) {
     try {
         attempt.reading(QDir(parent).filePath(names.front()));
         auto read = readDataFile(source, first, first, false);
+        run.gsas.continued = read.continued;
         attempt.read();
         make_scan_of(next, std::move(read.experiment), declared_folder(project.path, parent).toStdString(), pattern.toStdString(),
                      names.front().toStdString());
@@ -5717,6 +5730,7 @@ bool ProjectViewModel::copyFilesAsScan(const DatasetsLoad& run) {
         attempt.reading(files.front().toLocalFile());
         auto read = second_phase_ ? readDataFile(source, first, first, false)
                                   : edi::experiment_with_plain_data(source, own_file, first, false);
+        run.gsas.continued = read.continued;
         attempt.read();
         gsas.add(read, fileName(files.front()));
         gsas.bin_counts = gsas.bin_counts || converted;
@@ -6675,6 +6689,7 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
     const QString summary = load_summary(load, reflection_rows, datasets).arg(file_name, loaded_name);
     plan.gsas.experiment = QString::fromStdString(name);
     plan.gsas.add(load, file_name);
+    plan.gsas.continued = load.continued;
     const std::size_t patterns = series && plan.produced.size() == 1 ? series->points() : 1;
     plan.publish = [this, self, refuse, input, index, name, fresh, replace_project, switches, summary, patterns, file_name,
                     loaded_name](const LoadPlan& done, const LoadNotes& notes) {
@@ -7660,43 +7675,8 @@ bool ProjectViewModel::completePlanNow(const LoadPlan& plan) {
     return publishPlan(plan, notes);
 }
 
-namespace {
-std::vector<double> background_values(const edi::ExperimentBase& experiment) {
-    std::vector<double> values;
-    for (const auto& point : experiment.background)
-        values.insert(values.end(), {point->position.get(), point->intensity.value.get()});
-    for (const auto& term : experiment.background_terms)
-        values.insert(values.end(), {static_cast<double>(term->order.get()), term->coef.value.get()});
-    return values;
-}
-
-// Marks each load that gave a dataset another background in place of the one it had. The dataset a loaded one takes the
-// place of has its name, as a file's banks keep theirs, or is the first one gone, for the first loaded one, which its
-// file can have named anew.
-void mark_replaced_backgrounds(const edi::Project& before, const edi::Project& next,
-                               std::vector<std::pair<std::string, edi::DataLoadOutcome>>& notes) {
-    std::map<std::string, const edi::ExperimentBase*> after;
-    for (const auto& bank : next.experiments) after.emplace(folded_name(bank->name.value()), bank.get());
-    std::map<std::string, const edi::ExperimentBase*> replaced;
-    const edi::ExperimentBase* gone = nullptr;
-    for (const auto& bank : before.experiments) {
-        const std::string name = folded_name(bank->name.value());
-        if (after.contains(name)) replaced.emplace(name, bank.get());
-        else if (gone == nullptr) gone = bank.get();
-    }
-    if (gone != nullptr && !notes.empty()) replaced.emplace(folded_name(notes.front().first), gone);
-    for (auto& [name, outcome] : notes) {
-        const auto old = replaced.find(folded_name(name)), now = after.find(folded_name(name));
-        if (!outcome.background_estimated || old == replaced.end() || now == after.end()) continue;
-        const std::vector<double> values = background_values(*old->second);
-        outcome.background_replaced = !values.empty() && values != background_values(*now->second);
-    }
-}
-}  // namespace
-
-bool ProjectViewModel::publishPlan(const LoadPlan& plan, LoadNotes notes) {
+bool ProjectViewModel::publishPlan(const LoadPlan& plan, const LoadNotes& notes) {
     const QPointer<ProjectViewModel> self(this);
-    mark_replaced_backgrounds(*project_, *plan.next, notes);
     // Before the edit is recorded, so its step keeps the places instead of the data. A plan completed in this call
     // finds them here.
     for (std::size_t i = 0; i < plan.produced.size() && plan.produced[i] < plan.next->experiments.size(); ++i) {

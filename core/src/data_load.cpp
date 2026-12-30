@@ -581,6 +581,13 @@ void replace_excluded_regions(ExperimentBase& experiment, const DataLoadOptions&
     }
 }
 
+std::vector<double> background_values(const BackgroundState& state) {
+    std::vector<double> values;
+    for (const auto& point : state.points) values.insert(values.end(), {point.position.get(), point.intensity.value.get()});
+    for (const auto& term : state.terms) values.insert(values.end(), {static_cast<double>(term.order.get()), term.coef.value.get()});
+    return values;
+}
+
 // One background estimate for the data now held, made on a copy of the project.
 void estimate_loaded_background(const Project& project, std::size_t index, ExperimentBase& experiment,
                                 DataLoadOutcome& outcome) {
@@ -605,6 +612,8 @@ void estimate_loaded_background(const Project& project, std::size_t index, Exper
             }
             restore_background(experiment, estimated);
             outcome.background_estimated = true;
+            const std::vector<double> before = background_values(kept);
+            outcome.background_replaced = !before.empty() && before != background_values(estimated);
         } else {
             // Nothing to estimate from (every point excluded): the background stays as it was, retained against
             // the data now held (the unchecked step's rule), and the line says why.

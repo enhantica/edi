@@ -172,7 +172,7 @@ struct DataLoadOutcome {
     bool noisy_ends = false;  ///< the measured points' regions are a time-of-flight pattern's noisy ends, not a direct beam
     std::vector<UnmeasuredLine> unmeasured;  ///< the points never measured, those a stored region covers included
     bool background_estimated = false;
-    bool background_replaced = false;  ///< the dataset it took the place of had another one (set by the app)
+    bool background_replaced = false;  ///< the experiment had a background, and the estimate has other values
     bool background_kept = false;  ///< the step was off on an experiment estimating its background: the points stay
     std::string background_note;   ///< why the calculated peaks were used or not, or why no estimate was made
     std::optional<CommonScaleOutcome> scaled;  ///< when the scale step ran, for an experiment with measured data
