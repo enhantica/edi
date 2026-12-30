@@ -223,6 +223,89 @@ TestCase {
                 "The actual written file contains the original spelling after Undo");
     }
 
+    function test_fitted_value_retyped_with_one_zero_uses_its_uncertainty_when_fixed() {
+        Session.closeProject();
+        const source = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_lbco-hrpt/project"));
+        verify(Session.openProject(source), "The pinned LBCO example opens in a disposable copy");
+        Ui.click(test, Probe, appWindow, "appBar.tab.analysis");
+        Ui.click(test, Probe, appWindow, "statusBar.fit.button");
+        tryVerify(() => Session.project.fit.status !== "" && !Session.project.fit.running,
+                  20000, "The real fit publishes a terminal result before the spelling edit");
+        const dialog = findChild(appWindow, "fit.results");
+        if (dialog && dialog.visible)
+            dialog.close();
+        Ui.click(test, Probe, appWindow, "appBar.tab.structure");
+        const structure = Session.project.currentStructure;
+        const length = structure.cell.lengthA;
+        verify(length.free && length.uncertainty > 0,
+               "The cell length really carries uncertainty from the completed LBCO fit");
+        const field = findControl({page: "structure", group: "cell", control: "cell.length_a",
+                                   parameter: "lbco.cell.length_a", original: length.value});
+        const input = openValue(field, true);
+        verify(input.editor.activeFocus && input.editor.selectedText === input.editor.text,
+               "The fitted value editor selects its current token for replacement");
+        const typed = String(length.value) + "0";
+        compare(Number(typed), length.value, "The typed zero changes spelling without moving the fitted value");
+        typeDigits(typed);
+        compare(input.editor.text, typed, "The full fitted value and extra zero reach the actual editor");
+        keyClick(Qt.Key_Return, Qt.NoModifier, 0);
+        if (input.popup.visible)
+            dismiss(input);
+        verify(length.uncertainty > 0, "Retyping the same double preserves the fit uncertainty");
+
+        findControl({page: "analysis", group: "parameters", table: "parameters.list",
+                     parameter: "lbco.cell.length_a", original: length.value});
+        const table = Ui.find(Ui.page(appWindow), "parameters.list", true);
+        const row = Probe.rows(table.sourceModel).findIndex(entry =>
+            entry.parameter.fullName === "lbco.cell.length_a");
+        verify(row >= 0, "The named fitted cell length has an Analysis Free check box");
+        const free = Ui.find(table, "parameters.free." + row, true);
+        verify(free && free.checked, "The actual Free check box starts checked");
+        Ui.scrollIntoView(free);
+        Ui.clickDrawn(test, appWindow, free);
+        tryCompare(length, "free", false, 2000, "The actual Free check box fixes the retyped fitted value");
+        SaveOutcome.verifySave(test, Session, () => Session.save(), "The fixed fit result is saved");
+        const text = SettingsProof.text(source, "structures/lbco.edi");
+        compare(["a", "b", "c"].map(axis => FileSpelling.values(text, "_cell.length_" + axis)[0]),
+                ["3.890790", "3.890790", "3.890790"],
+                "The old uncertainty gives the final digits to the fixed value and its pure cubic copies");
+    }
+
+    function test_dragging_the_analysis_slider_keeps_the_same_six_digits_in_the_model_and_file() {
+        const input = Session.projectDirectoryUrl(Session.project.path);
+        const file = "experiments/hrpt.edi";
+        const text = SettingsProof.text(input, file);
+        const tag = "instrument.setup_wavelength";
+        const pattern = /^_instrument\.setup_wavelength 1\.494$/m;
+        verify(pattern.test(text), "The scratch input has the independently named fixed wavelength");
+        Session.closeProject();
+        verify(SettingsProof.write(input, file, text.replace(pattern, "_" + tag + " 12.9405601")),
+               "The disposable input gives the fixed wavelength more than six significant digits");
+        verify(Session.openProject(input), "The slider starts with the authored scratch model");
+        const cell = findControl({page: "analysis", group: "parameters", table: "parameters.list",
+                                  parameter: "hrpt." + tag, original: 12.9405601});
+        cell.forceActiveFocus(Qt.TabFocusReason);
+        const group = Ui.control(Probe, appWindow, "group.parameters");
+        tryCompare(group, "selected", cell.item, 2000, "The slider is bound to the named fixed wavelength row");
+        verify(!cell.item.free, "The slider adjusts a fixed parameter");
+        const slider = Ui.control(Probe, appWindow, "parameters.slider");
+        verify(slider && slider.enabled, "The real Analysis slider is available");
+        Ui.scrollIntoView(slider);
+        verify(Ui.exposed(slider), "The slider is reachable in the rendered window");
+        const from = slider.leftPadding + slider.availableWidth * slider.visualPosition;
+        const to = slider.leftPadding + slider.availableWidth * 0.62;
+        mouseDrag(slider, from, slider.height / 2, to - from, 0);
+        tryVerify(() => cell.item.value !== 12.9405601, 2000, "One real drag changes the model");
+        const value = cell.item.value;
+        verify(value >= slider.from && value <= slider.to, "The effective value lies within the slider bounds");
+        const rounded = Number(slider.value.toPrecision(6));
+        SaveOutcome.verifySave(test, Session, () => Session.save(), "The slider's effective value is saved");
+        const written = Number(FileSpelling.parameter(SettingsProof.text(input, file), tag));
+        const adopted = Session.project.currentExperiment.instrument.parameterNamed("setup_wavelength").value;
+        compare([value, written, adopted], [rounded, rounded, rounded],
+                "The slider assigns six significant digits before Save and both the file and model keep them");
+    }
+
     function test_replaces_or_cancels_the_selected_value(data) {
         const control = findControl(data);
         const item = control.item;
