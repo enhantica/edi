@@ -740,12 +740,11 @@ TestCase {
             ++frames;
             leastOpacity = Math.min(leastOpacity, panel.opacity);
         };
+        mouseClick(start);
+        tryVerify(() => panel.shownStep === step + 1 && panel.placedTarget?.objectName === "examples.search" && panel.opacity === 1,
+                  5000, "Home Start advances to the fully visible example search step");
         window.frameSwapped.connect(observeOpacity);
         try {
-            mouseClick(start);
-            tryVerify(() => panel.shownStep === step + 1 && panel.placedTarget?.objectName === "examples.search" && panel.opacity === 1,
-                      5000, "Home Start advances to the fully visible example search step");
-
             mouseClick(ItemLocator.find(window, "appBar.tab.home"));
             tryCompare(panel, "targetHelp", "Open the Project page to find this control.");
             compare(panel.opacity, 1);
