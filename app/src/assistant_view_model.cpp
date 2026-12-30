@@ -7076,8 +7076,9 @@ struct AssistantViewModel::State {
     static QRectF widget_row_band(const QQuickItem* field, const QQuickItem* row) {
         const auto place=field->mapRectToItem(row,QRectF(0,0,field->width(),field->height()));
         for(const auto* area=row->parentItem();area;area=area->parentItem()) {
-            if(!area->property("openHead").isValid() || row->height()+widget_wheel_turn()/120+1<=widget_free_height(area))continue;
-            const double line=std::min(place.height(),QFontMetricsF(field->property("font").value<QFont>()).height());
+            const double room=widget_free_height(area)-widget_wheel_turn()/120-1;
+            if(!area->property("openHead").isValid() || row->height()<=room)continue;
+            const double line=std::max(1.0,std::min({place.height(),QFontMetricsF(field->property("font").value<QFont>()).height(),room}));
             QPointF middle(field->width()/2,field->height()/2);
             if(field->inherits("QQuickTextField"))editableBoxCenter(*field,middle);
             return {place.x(),field->mapToItem(row,middle).y()-line/2,place.width(),line};
