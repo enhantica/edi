@@ -57,8 +57,8 @@ same class kept coming back in lessons not yet looked at.
    leaves content readable. The walk also checks that the
    card leaves the target and the controls used by this and the next step visible. The project heading, chart toolbar
    controls, parameter filters and table labels keep their visible space. Layout gaps can hold the card. The app first tries empty
-   space, then empty plot area, then unused controls. Placement reads the view and sidebar on screen. When
-   the sidebar sits below the chart, controls above it are outside the sidebar. A chart tab can use either side
+   space, then empty plot area, then unused controls. Placement reads the view and sidebar on screen. In
+   a small window the step brings the side its control is on (ADR-0103 W7). A chart tab can use either side
    when a card below it would hide the toolbar. When a preferred side has no room, try the other facing edges.
    The card stays anchored to the same midpoint as its rendered height changes when text reflows. The learner can move the card by its header grip.
    Try a wider or narrower card with the same font. The card floats over the current layout. Its placement never

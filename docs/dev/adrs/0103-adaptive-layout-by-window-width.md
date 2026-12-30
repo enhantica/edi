@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (owner, 2026-11-21: the four-range proposal)
 - **Date:** 2026-11-18, amended 2026-11-21, 2026-11-22, 2026-11-23 and 2026-11-24 (the owner's numbered rules, decisions
-  3, 4, 6 and 7) and 2026-12-10 (T5, the work to find widths)
+  3, 4, 6 and 7), 2026-12-10 (T5, the work to find widths) and 2026-12-30 (decision 3: one side at a time in a small window)
 - **Implementation:** ✅ Implemented
 - **Priority:** High
 - **Forward constraint (binding on new features):** a new control, column or status item declares its priority and its
@@ -54,8 +54,8 @@ built from it was accepted on 2026-11-21.
 
 3. **The sidebar width (rules W1-W7).** Lengths are in em, the app font's pixel size (14 px by default); the numbers
    are the owner's (2026-11-23, "the GUI acceptance numbers are the binding contract") and a change to one needs an
-   owner decision. The switch width (`AppSizes.sideBarBelowWidth`) is the narrowest window whose main view still holds
-   its widest tab bar on one line; from it the sidebar is at the side, below it at the bottom.
+   owner decision. The switch width (`AppSizes.switchWidth`) is the narrowest window whose main view still holds
+   its widest tab bar on one line; from it the window has room for both, below it for one of them (W7).
 
    - **W1** Auto depends on the window width only: the same to the pixel on every page, before and after a fit, with
      and without a project. One exception: while the Parameters table shows the Shared column (Joint mode), Auto and
@@ -65,17 +65,19 @@ built from it was accepted on 2026-11-21.
    - **W3** At the switch width the sidebar is at most half the window and shows Name, Value, s.u. and Free.
    - **W4** Auto grows with the window and never shrinks; the Analysis parameter table adds Start, Min, Max and Change
      in that order, each as soon as it fits, and once all fit Auto stops at all columns plus at most one column gap
-     (T1), at most 681 px in the 14 px font; the sidebar goes to the bottom below 913 px.
+     (T1), at most 681 px in the 14 px font; below 913 px there is room for one side.
    - **W5** At the Auto stop the empty space before Free is at most one column gap for every bundled example: the name
      budget is the widest bundled example's name.
    - **W6** Compact shows Name, Value, s.u. and Free (no unit column) and is wide enough for the three filter combos
      to show their whole text ("All categories (58)").
-   - **W7** At the bottom the sidebar is half the window's height, at most 70 % of the page, less what the chart needs:
-     120 px for the pattern's main pane and 40 px for its residual, the Bragg rows and the toolbar shown (the owner,
-     2026-11-24). It depends on the window and on the most Bragg rows a pattern of the project has (one per linked
-     structure, two for a magnetic one), never on the page, the tab or a fit. With two rows the chart needs 475 px, so
-     the sidebar has 406 px of 860x1000. A window that leaves it under 14 em keeps the half: below 790 px high with two
-     Bragg rows, 769 with one, 727 with none. It has a 1 px border along its top.
+   - **W7** Below the switch width the window shows either the main view or the sidebar, over the whole page (the owner,
+     2026-12-30; it replaces the sidebar under the main view). The app bar's sidebar button, left of the assistant's in
+     every width, changes between them; beside the main view it hides and shows the sidebar. Blue is what is shown at
+     the right, so at most one of the two buttons is blue, and the robot stays a robot while the assistant is open. The
+     choice is remembered, one for windows with room for both (first the sidebar) and one for small ones (first the
+     main view). A tutorial's step and the assistant bring the side they need for as long as they need it and leave the
+     choice alone (`AppState.sideShown`). The side not shown keeps its size, its tabs and its scroll position, and a
+     number half typed is treated as on any click elsewhere.
    - **W8** A chart's second control row (the Evolution chart's) starts and ends with the selector row above it, its
      picker taking the rest of the row without an ellipsis while its name fits, and neither edge moves as the selection
      changes (the owner, 2026-11-24).
@@ -89,10 +91,8 @@ built from it was accepted on 2026-11-21.
      Python attribute path or brackets (the owner, 2026-11-24). `ParameterItem::fullName` is the one place it is made.
 
    The width button's other modes are steps of the same table: No change (all but Change) and Fit values (Name,
-   Start, Value, s.u., the row number and Free); Manual is the width dragged. At the bottom the Analysis sidebar has
-   no name filter, its reset sits at the end of the pickers' row, and the block selector shares one row with the chart
-   toolbar while the selector keeps at least 30 em. The minimum window is 360 px wide, 640 px high below the switch
-   width and 600 px high from it.
+   Start, Value, s.u., the row number and Free); Manual is the width dragged. The minimum
+   window is 360 px wide and 600 px high.
 
 4. **Tables (rules T1-T12).** Every sidebar table declares its columns' kinds (`DataTable.columnKinds`): the row
    number, a mark, a name, short or long text, a number (value, s.u., displacement, change, or a value with its s.u. in
@@ -230,14 +230,14 @@ built from it was accepted on 2026-11-21.
      or custom line too.
    - N3 does not count the two fragments of the Home wordmark ("easy" over "diffraction"), one logo set tight, nor a
      popup (a menu, a tooltip) over the page: an overlay by design. Two texts in a popup, or two on the page, count.
-   - W7 does not apply to Home, the one page without a sidebar. On every other page a missing sidebar is a violation.
+   - W7 does not apply to Home, the one page without a sidebar.
 
    **The states** every rule holds in: every page, Project with and without a project, every main-view tab and sidebar
    tab with each group open in turn; Auto, Full, No change, Fit values and Compact (W1 in each of them, its width the
-   same); windows of 1280 × 800, 1496 × 900 and 1920 × 1080 at the side and 900 × 1000 and 700 × 900 at the bottom;
+   same); windows of 1280 × 800, 1496 × 900 and 1920 × 1080 with both sides and 900 × 1000 and 700 × 900 with either;
    `pd-neut-cwl_cosio-d20_2k` before and after a fit, `pd-neut-tof_ncaf-wish` fitted and the 213-file scan; a site
    switched to Uani, a 24-character structure name, a fast scroll, every frame of a group unfold and the first second
-   after a page switch; W7 also for a scan with three Bragg rows. The layout check in the demo driver runs one test
+   after a page switch. The layout check in the demo driver runs one test
    per rule, named by its number, over all of them.
 
    **Where a rule is asserted.** Each check below writes a finding named `<rule>:<kind>` that fails its state in
@@ -270,7 +270,7 @@ built from it was accepted on 2026-11-21.
    - The states: the report fails when a state above was reached by no run, each project state (the 2k example
      before and after a fit and with a 24-character structure name, the time-of-flight joint fit after its fit, the
      213-file scan) in each mode at each of the five windows, Project without one at each window, and the scenarios of
-     the variant states (`e58-columns`, `e58-scroll`, `e58-stable`, `e58-bottomchart`). The sweep reaches the
+     the variant states (`e58-columns`, `e58-scroll`, `e58-stable`). The sweep reaches the
      unfitted projects and `e58-states` the others.
    - The T5, T8 and T11 checks and the first-draw check leave out the two layouts that wait for the owner's decision
      on columns that do not fit: a scan's row with six extract columns in Compact and the expanded atom sites in
@@ -334,5 +334,6 @@ built from it was accepted on 2026-11-21.
 | A user-draggable splitter between the main area and the sidebar | Rejected by the owner (2026-11-18): "chosen automatically from a few fixed ratios" |
 | A fixed ratio of the window per range (the first proposal) | Replaced by the owner (2026-11-19): a width that jumps at a range boundary does not look pleasant; the smooth, never-shrinking width replaced it |
 | A drawer over the main area in narrow windows | Replaced by the owner (2026-11-19): the sidebar at the bottom, above the status bar |
+| The sidebar under the main view in small windows (2026-11-19 to 2026-12-30) | Replaced by the owner: with a row or two of an open group left it looked odd; either side has the whole page (W7) |
 | Columns sized from their contents once, at load | Rejected: still depends on the data and still changes when another project or experiment is shown (a name, ID or file column still takes its text's width, T5) |
 | More than four ranges | Rejected: the owner agreed to four; more ranges multiply the captures without a clear device class |

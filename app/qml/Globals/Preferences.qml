@@ -315,6 +315,10 @@ QtObject {
     // narrower width ("bounds", "values", "compact"), or "manual" at the width the user dragged its edge to.
     property string sideBarWidthMode: "auto"
     property int sideBarManualWidth: 0
+    // Whether the sidebar shows beside the main view, and, in a window with room for one of them, instead of it
+    // (AppState.sideShown; the owner, 2026-12-30).
+    property bool sideBarBeside: true
+    property bool sideBarInstead: false
     // The parameter table's width steps as last measured (from column types, the same for every
     // project): a chosen mode keeps its width before any project is open (the owner, 2026-11-22).
     property real sideBarStepBounds: 0
@@ -350,6 +354,8 @@ QtObject {
         category: "Layout"
         property alias sideBarWidthMode: preferences.sideBarWidthMode
         property alias sideBarManualWidth: preferences.sideBarManualWidth
+        property alias sideBarBeside: preferences.sideBarBeside
+        property alias sideBarInstead: preferences.sideBarInstead
         property alias sideBarStepBounds: preferences.sideBarStepBounds
         property alias sideBarStepValues: preferences.sideBarStepValues
         property alias sideBarStepCompact: preferences.sideBarStepCompact

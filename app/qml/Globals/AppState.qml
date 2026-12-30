@@ -165,6 +165,22 @@ QtObject {
     property bool tutorialRunning: false
     // The controls the running tutorial's card and the next ones on its page point at.
     property list<string> tutorialFields: []
+    // The side the running tutorial's step is about, "main" or "side"; empty leaves the user's choice.
+    property string stepSide: ""
+    // The assistant is open over the sidebar's place, or works with the controls there.
+    property bool assistantBeside: false
+    readonly property bool sideChosen: AppSizes.oneSide ? Preferences.sideBarInstead : Preferences.sideBarBeside
+    // What the workflow pages show: both sides, or one of them in a small window (the owner, 2026-12-30).
+    readonly property bool sideShown: assistantBeside || stepSide === "side" || (sideChosen && !(AppSizes.oneSide && stepSide === "main"))
+    readonly property bool mainShown: !AppSizes.oneSide || !sideShown
+    // The user's own choice, which also ends what a tutorial's step had shown.
+    function showSideBar(shown: bool): void {
+        stepSide = "";
+        if (AppSizes.oneSide)
+            Preferences.sideBarInstead = shown;
+        else
+            Preferences.sideBarBeside = shown;
+    }
     // A replacement or a quit brought the user's set-aside project back, which ends the running tutorial.
     signal tutorialEnded
 

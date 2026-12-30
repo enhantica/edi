@@ -112,7 +112,6 @@ SCENARIO_STATES = {
     'e58-columns': 'a site switched to Uani',
     'e58-scroll': 'a fast scroll',
     'e58-stable': 'every frame of an unfold, the first second after a page switch',
-    'e58-bottomchart': 'W7 for a scan with three Bragg rows',
 }
 REQUIRED = (
     [f'{p}/{m}/{w}' for p in PROJECT_STATES for m in MODES for w in WINDOWS]
