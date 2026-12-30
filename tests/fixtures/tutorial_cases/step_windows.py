@@ -157,6 +157,14 @@ TIME = {
             ),
         )
     }
+    # A full geometry walk can already take 141 s to reach its last
+    # observed field (retained lesson 3.2 replay). Its individual actions
+    # keep the normal native readiness and response checks.
+    | {
+        'TutorialNavigation::test_all_lesson_pointers_keep_one_size_and_touch_the_target:'
+        + lesson: 240
+        for lesson in ('interface', 'lesson-2.1', 'lesson-3.2')
+    }
     # Measured at 170, 159 and 211 s: the way to their first step is long.
     | {
         'TutorialNavigation::test_back_never_replays_an_already_satisfied_action:' + part: 400
