@@ -766,15 +766,17 @@ EaComponents.ListView {
         if (kindModel && contentWidths.length > 0)
             Qt.callLater(combineWidths);
     }
-    // Another title in a header cell: the rows' widths are used again as measured, but not once a change has asked for
-    // another measure; the titles then join that one's widths. Read late, when all that changed with the title is known.
+    // Another title in a header cell: the rows' widths are used again as measured, but only while they are these columns'
+    // and no change has asked for another measure; else the widths hold until that one is ready. Read late, when all that
+    // changed with the title is known.
     function headerChanged() {
         Qt.callLater(fitHeader);
     }
     function fitHeader() {
         if (!columnFitLife.alive)
             return;
-        if (contentWidths.length > 0 && !unfitted && (measureRunning ? measuredEnough && !measureAgain : !refitting))
+        const holds = measureRunning ? measuredEnough && !measureAgain && !measureOutdated() : !refitting && !unfitted;
+        if (contentWidths.length > 0 && contentOrder === columnOrder && holds)
             combineWidths();
         else if (!measureRunning)
             refit();
@@ -783,23 +785,15 @@ EaComponents.ListView {
     property var columnNames: []
     // Which columns the table has, in their order; a fixed column's width is no part of it.
     readonly property string columnOrder: JSON.stringify([columnKinds.map(kind => typeof kind === "number" ? "fixed" : kind), columnNames])
-    // As many columns in another order, or of other kinds: a width measured for one belongs to another now. The table is
-    // laid out as one just opened, not drawn until it is, so no text is cut in another column's width (T6).
-    property bool reordered: false
-    onColumnOrderChanged: {
-        if (!kindModel || contentWidths.length !== columnKinds.length)
-            return;
-        contentWidths = [];
-        measuredEnough = false;
-        measureRunning = false;
-        // Stops a measure in progress.
-        ++measureRun;
-        reordered = true;
-        drawn = false;
-        refit();
+    // The columns the measured widths are of, and those of the measure in progress.
+    property string contentOrder: ""
+    property string measuredOrder: ""
+    onContentWidthsChanged: contentOrder = columnOrder
+    // Whether the measure in progress is of other columns, or of rows replaced since: it is thrown away. A table without
+    // widths yet takes the replaced rows' first, or rows replaced again and again would keep it from showing.
+    function measureOutdated(): bool {
+        return kindModel && (measuredOrder !== columnOrder || contentWidths.length > 0 && measuredRevision !== modelRevision);
     }
-    onContentWidthsChanged: if (contentWidths.length > 0)
-        reordered = false
     // A change of the content fits the columns afresh to every row of the model (fitWholeModel), once the table shows.
     function refit() {
         ApplicationInfo.tableRefit();
@@ -830,7 +824,7 @@ EaComponents.ListView {
     // first drawn frame is its
     // layout, which then holds (T6, T7; the owner, 2026-11-23: tables changing their layout while a group opens). It
     // takes its place meanwhile.
-    readonly property bool laidOut: columnWidths.length > 0 && columnWidths.every(width => width !== -1) && (roomColumn === null || roomShown > 0) && (!measureRunning || measuredEnough) && !reordered
+    readonly property bool laidOut: columnWidths.length > 0 && columnWidths.every(width => width !== -1) && (roomColumn === null || roomShown > 0) && (!measureRunning || measuredEnough)
     property bool drawn: false
     onLaidOutChanged: if (laidOut)
         drawn = true
@@ -867,6 +861,7 @@ EaComponents.ListView {
     onMeasureRunChanged: {
         measuredCount = count;
         measuredRevision = modelRevision;
+        measuredOrder = columnOrder;
     }
     property var measuredWidths: null
     function measureRows(run, from) {

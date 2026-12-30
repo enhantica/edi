@@ -94,63 +94,70 @@ Item {
     }
 
     // Its columns can change places, as a generated table's do when a block names them in another order.
-    DataTable {
-        id: ordered
+    Item {
+        id: orderedGroup
 
-        property var names: ["note", "amount"]
-        // How often a frame showed a text cut.
-        property int cutFrames: 0
+        property bool collapsed: false
 
         y: 210
         width: 500
         height: 150
-        columnNames: names
-        columnKinds: ["index"].concat(names.map(() => "name"), "control")
-        sourceModel: ListModel {
-            id: orderedRows
-        }
-        function fill(): void {
-            const rows = [];
-            for (let row = 0; row < 900; ++row)
-                rows.push({
-                    note: row === 2 ? "a_name_much_longer_than_the_other_column" : "n",
-                    amount: "0.5"
-                });
-            orderedRows.clear();
-            orderedRows.append(rows);
-        }
-        header: EaComponents.ListViewHeader {
-            Repeater {
-                model: 4
-                delegate: EaComponents.ListViewLabel {
-                    required property int index
-                    text: ordered.names[index - 1] ?? ""
+
+        DataTable {
+            id: ordered
+
+            readonly property int rows: 300
+            property var names: ["note", "amount"]
+            property string mark: ""
+            // The columns' widths, noted at each change.
+            property var layouts: []
+            onColumnWidthsChanged: {
+                const layout = JSON.stringify(Array.from(columnWidths));
+                if (layouts[layouts.length - 1] !== layout)
+                    layouts.push(layout);
+            }
+
+            width: 500
+            height: 150
+            columnNames: names
+            columnKinds: ["index"].concat(names.map(() => "name"), "control")
+            sourceModel: ListModel {
+                id: orderedRows
+            }
+            function fill(): void {
+                const filled = [];
+                for (let row = 0; row < rows; ++row)
+                    filled.push({
+                        note: row === 2 ? "a_name_much_longer_than_the_other_column" : "n",
+                        amount: "0.5"
+                    });
+                orderedRows.clear();
+                orderedRows.append(filled);
+            }
+            header: EaComponents.ListViewHeader {
+                Repeater {
+                    model: 4
+                    delegate: EaComponents.ListViewLabel {
+                        required property int index
+                        text: index === 1 || index === 2 ? (ordered.names[index - 1] === "note" ? "a title as long as many names are" : "v") + ordered.mark : ""
+                    }
                 }
             }
-        }
-        delegate: TableRow {
-            id: orderedRow
+            delegate: TableRow {
+                id: orderedRow
 
-            required property string note
-            required property string amount
+                required property string note
+                required property string amount
 
-            Repeater {
-                model: 4
-                delegate: EaComponents.ListViewLabel {
-                    required property int index
-                    elide: Text.ElideRight
-                    text: index === 0 ? orderedRow.index + 1 : orderedRow[ordered.names[index - 1]] ?? ""
-                    onTruncatedChanged: ordered.cuts += truncated ? 1 : -1
-                    Component.onDestruction: if (truncated)
-                        --ordered.cuts
+                Repeater {
+                    model: 4
+                    delegate: EaComponents.ListViewLabel {
+                        required property int index
+                        elide: Text.ElideRight
+                        text: index === 0 ? orderedRow?.index + 1 : orderedRow?.[ordered.names[index - 1]] ?? ""
+                    }
                 }
             }
-        }
-        property int cuts: 0
-        FrameAnimation {
-            running: true
-            onTriggered: if (ordered.opacity > 0 && ordered.cuts > 0)
-                ++ordered.cutFrames
         }
     }
 
@@ -208,20 +215,64 @@ Item {
             compare(named.measureRun, run);
         }
 
-        // Columns in another order never show a text in the width of the column that was there before.
-        function test_another_order_cuts_no_text() {
+        function orderedAtRest(): bool {
+            return ordered.count === ordered.rows && !ordered.measureRunning && !ordered.refitting && !ordered.unfitted;
+        }
+        // Lays the table out with the long name's column first, then notes every layout it takes.
+        function startOrdered(): var {
+            orderedGroup.collapsed = false;
+            ordered.names = ["note", "amount"];
             ordered.fill();
-            tryVerify(() => ordered.drawn && ordered.count === 900 && !ordered.measureRunning && !ordered.refitting, 20000);
+            tryVerify(() => ordered.drawn && orderedAtRest(), 20000);
             wait(100);
-            const before = Array.from(ordered.columnWidths);
-            verify(before[1] > before[2], "the long name's column is the wider");
-            ordered.cutFrames = 0;
+            tryVerify(orderedAtRest, 20000);
+            verify(ordered.columnWidths[1] > 2 * ordered.columnWidths[2], "the long name's column is the wider");
+            ordered.layouts = [];
+            return Array.from(ordered.columnWidths);
+        }
+        function longNameLast(): bool {
+            return ordered.columnWidths[2] > 2 * ordered.columnWidths[1];
+        }
+        // Columns in another order keep the widths that were there until their own are measured.
+        function test_another_order_waits_for_its_own_widths() {
+            startOrdered();
             ordered.names = ["amount", "note"];
             ordered.fill();
-            tryVerify(() => ordered.drawn && ordered.columnWidths[2] > ordered.columnWidths[1] && !ordered.measureRunning && !ordered.refitting, 20000);
+            tryVerify(() => longNameLast() && orderedAtRest(), 20000);
             wait(100);
-            compare(ordered.cuts, 0);
-            compare(ordered.cutFrames, 0, "frames with a text cut");
+            compare(ordered.layouts.length, 1, JSON.stringify(ordered.layouts));
+        }
+        // A measure of an order that has gone gives no width.
+        function test_a_second_order_drops_the_measure_of_the_first() {
+            const before = startOrdered();
+            ordered.names = ["amount", "note"];
+            ordered.fill();
+            tryVerify(() => ordered.measureRunning && ordered.measuredWidths !== null);
+            ordered.names = ["note", "amount"];
+            ordered.fill();
+            tryVerify(() => ordered.measureRunning, 5000);
+            tryVerify(orderedAtRest, 20000);
+            wait(100);
+            tryVerify(orderedAtRest, 20000);
+            compare(ordered.layouts.length, 0, JSON.stringify(ordered.layouts));
+            compare(JSON.stringify(Array.from(ordered.columnWidths)), JSON.stringify(before));
+        }
+        // A table left while another order is measured, and another title then, keep the old widths too.
+        function test_a_table_left_and_shown_again_waits_for_its_own_widths() {
+            startOrdered();
+            ordered.names = ["amount", "note"];
+            ordered.fill();
+            tryVerify(() => ordered.measureRunning && ordered.measuredWidths !== null);
+            orderedGroup.collapsed = true;
+            tryVerify(() => ordered.unfitted);
+            ordered.mark = "s";
+            wait(100);
+            compare(ordered.layouts.length, 0, "layouts while it is not shown");
+            orderedGroup.collapsed = false;
+            tryVerify(() => longNameLast() && orderedAtRest(), 20000);
+            wait(100);
+            compare(ordered.layouts.length, 1, JSON.stringify(ordered.layouts));
+            ordered.mark = "";
         }
 
         // The room a cell leaves its number and the mark after it, and where that room ends.
