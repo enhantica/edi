@@ -20,6 +20,7 @@
 #include <mutex>
 #include <optional>
 #include <random>
+#include <regex>
 #include <sstream>
 #include <system_error>
 #include <utility>
@@ -29,6 +30,7 @@
 #include "crysta/model.hpp"
 #include "crysta/project_output.hpp"
 #include "edi/display.hpp"
+#include "edi/history.hpp"
 #include "edi/io.hpp"
 #include "edi/scan.hpp"
 #include "edi/nexus.hpp"
@@ -1198,6 +1200,7 @@ struct Made {
     // The files an archive unpacked into one of them held beside its project's folder.
     std::map<fs::path, std::vector<std::string>> beside;
     std::map<fs::path, std::vector<std::string>> results;  // the scan results edi read or wrote in them last
+    std::map<fs::path, std::map<std::string, std::string>> scan_folders;  // archived_scan_folder, by the declared one
     std::map<fs::path, detail::LockHandle> locks;
 
     // One that could not be removed whole keeps its lock file, so a later start removes the rest.
@@ -1377,14 +1380,23 @@ void drop_files_beside_project(const std::string& folder) {
 
 namespace {
 
+// What the lock file of the work folder `path` holds: nothing else is ever removed as a leftover.
+std::string work_folder_mark(const fs::path& path) { return "edi work folder " + path.filename().string() + "\n"; }
+
 // A directory in `base`, with a lock beside it that this process holds as long as it uses the directory.
 std::string locked_directory(const std::string& kind, const fs::path& base) {
     static std::once_flag cleaned;
     std::call_once(cleaned, remove_stale_archive_directories);
     std::string path = detail::fresh_archive_directory_at(kind, base.string());
+    std::ofstream(path + ".lock", std::ios::binary) << work_folder_mark(path);
     const detail::LockHandle held = detail::take_lock(path + ".lock");
+    if (held == detail::kNoLock) {  // never to be taken for one a crash left
+        std::error_code ignored;
+        fs::remove(path + ".lock", ignored);
+        return path;
+    }
     const std::lock_guard lock(made().mutex);
-    if (held != detail::kNoLock) made().locks[path] = held;
+    made().locks[path] = held;
     return path;
 }
 
@@ -1397,17 +1409,36 @@ std::string fresh_working_directory(const std::string& kind) {
     return fresh_archive_directory(kind);
 }
 
-std::vector<std::string> scan_results_in(const std::string& folder) {
-    std::vector<std::string> names;
+}  // namespace
+
+ScanResultFiles scan_result_files(const std::string& folder) {
+    ScanResultFiles files;
     for (const char* file : crysta::kScanRowFiles) {
         std::error_code error;
         std::string name = std::string("analysis/") + file;
-        if (fs::exists(fs::path(folder) / name, error)) names.push_back(std::move(name));
+        if (const fs::file_time_type time = fs::last_write_time(fs::path(folder) / name, error); !error) files.emplace(std::move(name), time);
     }
-    return names;
+    return files;
 }
 
-}  // namespace
+std::string archived_scan_folder(const Project& project) {
+    const std::string& folder = link_folder(project);
+    const std::string& declared = project.sequential_fit.data_dir;
+    if (folder.empty() || declared.empty()) return {};
+    const std::string file = linked_data_file(folder, declared);
+    std::error_code error;
+    const fs::path real = fs::weakly_canonical(file, error);
+    std::string name = (real.lexically_relative(fs::weakly_canonical(folder, error)) / "").generic_string();
+    if (name == "./") name.clear();
+    const bool there = fs::is_directory(file, error);
+    const std::lock_guard lock(made().mutex);
+    const auto root = recorded_root(made().paths, fs::path(folder).lexically_normal());
+    if (root == made().paths.end()) return name;
+    std::map<std::string, std::string>& known = made().scan_folders[*root];
+    if (there) known[declared] = name;
+    const auto found = known.find(declared);
+    return found == known.end() ? name : found->second;
+}
 
 std::string unpack_project_to_open(const std::string& path, const WarningSink& on_warning) {
     std::string made = fresh_working_directory("open");
@@ -1453,12 +1484,13 @@ std::string keep_working_folder(Project& project, const std::string& folder) {
         remove_archive_directory(folder);
     }
     note_scan_results(kept);
+    (void)archived_scan_folder(project);
     return kept;
 }
 
 void note_scan_results(const std::string& folder, const std::vector<std::string>& lost) {
-    std::vector<std::string> names = scan_results_in(folder);
-    names.insert(names.end(), lost.begin(), lost.end());
+    std::vector<std::string> names = lost;
+    for (const auto& [name, time] : scan_result_files(folder)) names.push_back(name);
     const std::lock_guard lock(made().mutex);
     const auto root = recorded_root(made().paths, fs::path(folder).lexically_normal());
     if (root != made().paths.end()) made().results[*root] = std::move(names);
@@ -1472,7 +1504,7 @@ std::vector<std::string> lost_scan_results(const std::string& folder) {
         if (root == made().paths.end()) return {};
         if (const auto found = made().results.find(*root); found != made().results.end()) names = found->second;
     }
-    for (const std::string& name : scan_results_in(folder)) std::erase(names, name);
+    for (const auto& [name, time] : scan_result_files(folder)) std::erase(names, name);
     return names;
 }
 
@@ -1645,7 +1677,7 @@ void remove_archive_directory(const std::string& path) {
     auto& paths=made().paths;
     const auto found=recorded_root(paths,given);
     if(found!=paths.end()) {
-        made().remove(*found);made().beside.erase(*found);made().results.erase(*found);paths.erase(found);
+        made().remove(*found);made().beside.erase(*found);made().results.erase(*found);made().scan_folders.erase(*found);paths.erase(found);
     }
 }
 
@@ -1664,9 +1696,12 @@ static bool written_lately(const fs::path& path) {
 static void remove_stale_in(const fs::path& base) {
     std::error_code error;
     if (!fs::is_directory(fs::symlink_status(base, error))) return;
+    const std::regex own_name(R"([a-z0-9-]+-\d+-\d+-\d+\.lock)");  // fresh_archive_directory_at's
     std::vector<fs::path> locks;
     for (fs::directory_iterator it(base, error), end; !error && it != end; it.increment(error))
-        if (it->path().extension() == ".lock" && fs::is_regular_file(fs::symlink_status(it->path(), error)))
+        if (std::regex_match(it->path().filename().string(), own_name) &&
+            fs::is_regular_file(fs::symlink_status(it->path(), error)) &&
+            detail::whole_file(it->path()) == work_folder_mark(fs::path(it->path()).replace_extension()))
             locks.push_back(it->path());
     for (const fs::path& lock : locks) {
         const fs::path folder = fs::path(lock).replace_extension();

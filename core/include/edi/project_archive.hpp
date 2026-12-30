@@ -4,6 +4,7 @@
 #include <map>
 #include <optional>
 #include <memory>
+#include <filesystem>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -88,11 +89,18 @@ std::string unpack_project_to_open(const std::string& path, const WarningSink& o
 /// too and returns its new place. It stays where it is when that fails or when a relative link leads out of it.
 std::string keep_working_folder(Project& project, const std::string& folder);
 
+/// The files of a scan's results in the project folder `folder`, relative to it, with their times.
+using ScanResultFiles = std::map<std::string, std::filesystem::file_time_type>;
+ScanResultFiles scan_result_files(const std::string& folder);
 /// The scan results in `folder`, an opened archive's, are as edi read or wrote them last: after an open, a run, a Reset or
 /// a save. Those in `lost` stay lost. Nothing for a folder of the user's.
 void note_scan_results(const std::string& folder, const std::vector<std::string>& lost = {});
 /// Those noted that are gone, by nothing edi did: a save of the archive would lose them.
 std::vector<std::string> lost_scan_results(const std::string& folder);
+
+/// The scan's folder relative to the project's, spelled as on the disk and in the archive (`Scans/` where the project
+/// declares `scans` on Windows or Mac), empty for the project's own. Known from an earlier call once the folder is gone.
+std::string archived_scan_folder(const Project& project);
 
 /// The files of the project in the archive at `path`, relative to the project, read from the archive's list alone. None
 /// when it cannot be read.
@@ -185,8 +193,8 @@ std::string archive_directory_root(const std::string& path);
 /// Whether `path` is in one of the folders edi unpacks archives in.
 bool in_archive_directories(const std::string& path);
 
-// Remove what a crash left behind on this computer: a directory whose lock no process holds and that nothing was written
-// in for 30 days, since it may hold the results of a scan. A process does so before it makes its first one.
+// Remove what a crash left behind on this computer: a directory edi made and marked, whose lock no process holds and that
+// nothing was written in for 30 days, since it may hold the results of a scan. A process does so before it makes its first one.
 void remove_stale_archive_directories();
 
 }  // namespace edi
