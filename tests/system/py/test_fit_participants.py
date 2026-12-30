@@ -17,10 +17,10 @@ from tools.checks.cli_projects import hold_wavelength
 
 def _cubic_s400_seed(cell_length):
     # ADR-0149 §11 projects the cubic metric invariant onto the one free quartic.
-    # S400 is h^4+k^4+l^4 and the metric target is 100^2(h^2+k^2+l^2)^2/a^4.
+    # A 100 ppm fractional width gives a full metric width of 2e-4 (h²+k²+l²)/a².
     hkl = np.array(list(product(range(-2, 3), repeat=3)))
     quartic = (hkl**4).sum(axis=1)
-    metric = (hkl**2).sum(axis=1) ** 2 * (100**2 / cell_length**4)
+    metric = (hkl**2).sum(axis=1) ** 2 * ((2e-4) ** 2 / cell_length**4)
     return (quartic @ metric) / (quartic @ quartic)
 
 

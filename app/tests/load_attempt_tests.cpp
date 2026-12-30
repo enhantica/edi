@@ -1610,7 +1610,7 @@ Item {
             for (QQuickItem* const field : fields()) {
                 const QString name = field->objectName();
                 if (name.startsWith("instrument_profile.")) six.insert(qRound(left_of(field)));
-                if (!name.contains(".strain.") || !field->property("units").toString().contains(QStringLiteral("Å⁻⁴"))) continue;
+                if (!name.contains(".strain.") || field->property("units").toString() != QStringLiteral("Å⁻⁴")) continue;
                 strain.insert(qRound(left_of(field)));
                 if (first == nullptr) first = field;
             }

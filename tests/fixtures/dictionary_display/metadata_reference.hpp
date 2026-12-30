@@ -435,7 +435,7 @@ inline constexpr MetadataCase kMetadataCases[] = {
     {"refln.time_of_flight", "TOF", "µs", "_refln.time_of_flight"},
     {"refln.size_lvol", "LVol", "nm", "_refln.size_lvol"},
     {"refln.size_larea", "LArea", "nm", "_refln.size_larea"},
-    {"refln.strain", "strain", "10⁻⁶", "_refln.strain"},
+    {"refln.strain", "strain", "", "_refln.strain"},
     {"joint_fit.weight", "weight", "", "_joint_fit.weight"},
     {"fitting_mode.type", "mode", "", "_fitting_mode.type"},
     {"minimizer.type", "minimizer", "", "_minimizer.type"},
