@@ -251,5 +251,7 @@ def test_picker_says_when_the_first_calculation_takes_back_the_load(workflow_hos
     workflow_host.check('picker_calculation_takes_back_load')
 
 
-def test_background_notices_stay_with_rapid_loads_through_cancellation(workflow_host):
+def test_background_notices_stay_with_rapid_loads_through_cancellation(workflow_host, monkeypatch):
+    # The nested waits allow up to 209 seconds, including page readiness and dialog polish.
+    monkeypatch.setattr(workflow_host, 'request_timeout', 240)
     workflow_host.check('rapid_background_notices')
