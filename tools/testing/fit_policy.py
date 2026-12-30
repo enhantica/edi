@@ -57,6 +57,7 @@ import pytest
 import yaml
 
 from tools.checks.cli_projects import fit_template_only
+from tools.testing.project_fixtures import fixture_project, live_case, live_examples
 
 try:
     import fcntl
@@ -237,7 +238,18 @@ def _catalogue_origin_matches(repo: Path, node_file: str, staged: Path) -> bool:
     actual = _catalogue_tree_bytes(staged)
     if not actual or 'project.edi' not in actual:
         return False
-    executing_projects = matches[0].get('executing_projects')
+    site = matches[0]
+    executing_projects = site.get('executing_projects')
+    if site.get('live_examples') is True:
+        candidates = live_examples(repo)
+        return any(
+            actual == _catalogue_tree_bytes(live_case(case, repo) / 'project')
+            for case in candidates
+        )
+    return _registered_catalogue_matches(repo, site, actual, rows, executing_projects)
+
+
+def _registered_catalogue_matches(repo, site, actual, rows, executing_projects):
     for row in rows:
         admitted = (
             row.get('user-facing') is True
@@ -247,11 +259,15 @@ def _catalogue_origin_matches(repo: Path, node_file: str, staged: Path) -> bool:
             and row['id'] in executing_projects
         )
         if admitted:
-            source = repo / 'docs/user/cli' / row['id'] / 'project'
+            source = (
+                fixture_project(row['id'], repo)
+                if site.get('fixed_projects') is True
+                else repo / 'docs/user/cli' / row['id'] / 'project'
+            )
             canonical = _catalogue_tree_bytes(source)
             if actual == canonical:
                 return True
-            variant = matches[0].get('analysis_variants', {}).get(row['id'])
+            variant = site.get('analysis_variants', {}).get(row['id'])
             if variant and 'analysis/analysis.edi' in canonical:
                 fixtures = repo / 'tests/fixtures'
                 analysis = (fixtures / variant).resolve()
@@ -259,9 +275,7 @@ def _catalogue_origin_matches(repo: Path, node_file: str, staged: Path) -> bool:
                     canonical['analysis/analysis.edi'] = analysis.read_bytes()
                     if actual == canonical:
                         return True
-            if row['id'] in matches[0].get('scan_templates', []) and actual == _template_bytes(
-                source
-            ):
+            if row['id'] in site.get('scan_templates', []) and actual == _template_bytes(source):
                 return True
     return False
 

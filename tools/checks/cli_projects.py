@@ -64,8 +64,11 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tools/checks'))
 import case_records  # noqa: E402
+
+from tools.testing.project_fixtures import fixture_case  # noqa: E402
 
 CLI_DIR = Path('docs') / 'user' / 'cli'
 REGISTRY = CLI_DIR / 'projects.yml'
@@ -673,9 +676,9 @@ def archived(case: Path) -> bool:
     return (case / 'project.h5').is_file() and not (case / 'project').exists()
 
 
-def run_project(root: Path, pid: str) -> list[str]:
+def run_project(root: Path, pid: str, *, fixed: bool = False) -> list[str]:
     """Run every unit of one project; return its deviations (empty ⇒ it agrees)."""
-    source = root / CLI_DIR / pid
+    source = fixture_case(pid, root) if fixed else root / CLI_DIR / pid
     expected = json.loads((source / 'expected.json').read_text(encoding='utf-8'))
     deviations: list[str] = []
     for label, conditions, quantities, change, status in _units(expected):
@@ -747,6 +750,7 @@ def main(argv: list[str] | None = None) -> int:
         action='store_true',
         help='run the offline executing projects (slow; never part of CI or pixi run verify)',
     )
+    parser.add_argument('--fixed', action='store_true', help='use the fixed test inputs and pins')
     parser.add_argument('--bank', type=Path, help='write per-project elapsed seconds (TSV) here')
     parser.add_argument(
         '--settings', type=Path, metavar='PROJECT_DIR', help='print loaded_settings() as JSON'
@@ -775,7 +779,9 @@ def main(argv: list[str] | None = None) -> int:
     for pid in selected:
         start = time.monotonic()
         try:
-            deviations = run_project(root, pid)
+            deviations = (
+                run_project(root, pid, fixed=True) if args.fixed else run_project(root, pid)
+            )
         except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
             deviations = [f'unrunnable: {exc}']
         elapsed = time.monotonic() - start

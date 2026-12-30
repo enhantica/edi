@@ -76,7 +76,7 @@ Item {
             Session.closeProject();
         }
         function test_experiment_fit_column_retains_icon_and_word_tooltip() {
-            verify(Examples.bundled(this, Session, "pd-neut-cwl_cosio-d20"), "The supplied experiment opens for its fit status column");
+            verify(Examples.fixture(Session, "pd-neut-cwl_cosio-d20"), "The supplied experiment opens for its fit status column");
             const group = createTemporaryObject(experimentsComponent, surface, {
                 project: Session.project
             });
@@ -272,7 +272,7 @@ Item {
             tryCompare(cell, "cursorPosition", 0, 2000, "An unfocused number is visible from its start");
         }
         function test_analysis_filter_units_heading_and_free_colour() {
-            verify(Examples.bundled(this, Session, "pd-neut-cwl_cosio-d20"), Session.lastError);
+            verify(Examples.fixture(Session, "pd-neut-cwl_cosio-d20"), Session.lastError);
             const group = createTemporaryObject(parametersComponent, surface, {
                 project: Session.project
             });

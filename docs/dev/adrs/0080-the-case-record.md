@@ -68,6 +68,16 @@ A lesson record ([ADR-0119](0119-lesson-records.md)) references the case records
 never copies them: the record names the case id and the files it uses, and a result check names the case value it
 expects.
 
+### Fixed projects for development tests
+
+Development tests use the project and expected result in the fixture manifest under
+`tests/fixtures/projects`. Existing CLI-only cases keep their original inputs. A test that fits
+or saves works on a disposable copy. The app catalogue, lessons and CLI documentation checks
+read the current example files. The nightly catalogue gate opens each current project, checks
+convergence and repeat fit stability, and checks physical results, the declared fit-quality
+limit and any independent publication comparisons. Simulation examples calculate their
+patterns without measured observations.
+
 ## Consequences
 
 - A case cannot be added, renamed or dropped in one place only: the registry, the project, `expected.json` and the four

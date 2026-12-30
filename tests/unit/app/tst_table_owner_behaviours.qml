@@ -66,8 +66,8 @@ TestCase {
         TooltipSettings.setLevel(Preferences, savedTooltips);
     }
     function open() {
-        verify(Examples.bundled(this, Session, "pd-neut-cwl_cosio-d20"), "The independently named scientific example opens");
-        Examples.waitForOpen(test, Session, "pd-neut-cwl_cosio-d20");
+        verify(Examples.fixture(Session, "pd-neut-cwl_cosio-d20"), "The independently named scientific example opens");
+
     }
     function pane(page, tier) {
         Ui.click(test, Probe, appWindow, "appBar.tab." + page);

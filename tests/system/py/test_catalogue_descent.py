@@ -7,8 +7,10 @@ from pathlib import Path
 import edi
 import pytest
 
+from tools.testing.project_fixtures import fixture_project
+
 ROOT = Path(__file__).resolve().parents[3]
-PROJECT = ROOT / 'docs/user/cli/pd-xray-cwl_lam7o3-p021/project'
+PROJECT = fixture_project('pd-xray-cwl_lam7o3-p021')
 
 
 def fitted(tmp_path):

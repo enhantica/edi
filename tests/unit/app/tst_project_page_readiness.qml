@@ -1,4 +1,5 @@
 import QtQuick
+import "ExampleProjects.js" as FixedExamples
 import QtQuick.Controls
 import QtTest
 import "UiInteraction.js" as Ui
@@ -135,7 +136,7 @@ TestCase {
             && loader.item === projectPageBeforeOpening;
     }
     function runOpening(route, phase) {
-        const source = Probe.repoUrl("docs/user/cli/sc-neut-tof_taurine-senju/project");
+        const source = FixedExamples.fixtureSource("sc-neut-tof_taurine-senju");
         const input = route === "folder" ? source : route === "project.edi" ? source + "/project.edi" : Probe.repoUrl("tests/fixtures/project_archive/sc-neut-tof_taurine-senju.zip");
         begin();
         const opened = route === "example" ? Session.openExample("sc-neut-tof_taurine-senju") : Session.openProject(input);

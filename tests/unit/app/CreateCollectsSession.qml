@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
+import "ExampleProjects.js" as FixedExamples
 import QtQuick.Controls
 import QtTest
 import edi.app
@@ -1367,7 +1368,7 @@ CreateEveryTypeSession {
         app.width = 1280;
         app.height = 800;
         Preferences.askDataLoadOptions = true;
-        const source = Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+        const source = FixedExamples.fixtureSource("pd-neut-cwl_lbco-hrpt");
         verify(Session.openProject(SettingsProof.copyProject(source)), "The measured project opens: " + Session.lastError);
         const project = Session.project;
         project.analysis.maxIterations = 1;

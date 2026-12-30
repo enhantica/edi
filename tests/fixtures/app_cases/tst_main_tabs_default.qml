@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
+import "../../unit/app/ExampleProjects.js" as FixedExamples
 import QtTest
 import "../../unit/app/MeasuredLoad.js" as MeasuredLoad
 
@@ -14,7 +15,7 @@ TestCase {
     when: windowShown
 
     property var window: null
-    readonly property url lbco: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")
+    readonly property url lbco: FixedExamples.fixtureSource("pd-neut-cwl_lbco-hrpt")
     readonly property url cif: Qt.resolvedUrl("../../../app/tutorials/files/lbco.cif")
     readonly property url measuredData: Qt.resolvedUrl("../../../app/tutorials/files/hrpt.xye")
 

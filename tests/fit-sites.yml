@@ -187,6 +187,11 @@ sites:
     executing_projects: [pd-neut-cwl_yap-spodi_3k]
     why: The CLI fits a disposable copy of the YAP example with its original SPODI padding.
     assertion_feed: The FullProf archive and the retained example fit references.
+  - file: tests/system/slow/test_live_example_quality.py
+    catalogue: true
+    live_examples: true
+    why: Each app example is fitted from a disposable copy of the exact packaged input.
+    assertion_feed: The published example's fit claim, its cited quantities and physical bounds.
   - file: tests/system/py/test_ceo2_roughness_example.py
     catalogue: true
     executing_projects: [pd-xray-cwl_ceo2-round-robin_sample]
@@ -701,6 +706,7 @@ sites:
     assertion_feed: The known aperture inputs and the archived CeB6 magnetic-cell multiplier.
   - file: tests/system/py/test_auto_fit_groups.py
     catalogue: true
+    fixed_projects: true
     executing_projects:
       - pd-xray-cwl_ceo2-round-robin_sample
       - sc-neut-cwl_pr2nio4-5c2
@@ -710,6 +716,7 @@ sites:
     assertion_feed: The truth and the best fit of any set of terms, computed by least squares on the formulas alone, and for the crystals what the published fits say of extinction.
   - file: tests/system/py/test_auto_fit_physical_end.py
     catalogue: true
+    fixed_projects: true
     executing_projects:
       - pd-neut-cwl_ho2banio5-d1b
       - pd-neut-cwl_y2o3-spodi
@@ -746,6 +753,7 @@ sites:
     assertion_feed: The authored cells, offsets and widths, their independent least-squares solutions, and the fitted cell lengths shared with the shipped ordinary fits.
   - file: tests/system/py/test_auto_fit_first_fit.py
     catalogue: true
+    fixed_projects: true
     executing_projects:
       - pd-neut-cwl_lbco-hrpt
       - pd-neut-cwl_lbco-hrpt_le-bail
@@ -755,6 +763,7 @@ sites:
     assertion_feed: Linear least squares of the backgrounds, and the plain fit of the same parameters of the examples.
   - file: tests/system/py/test_fit_sequence_determined_parameters.py
     catalogue: true
+    fixed_projects: true
     executing_projects:
       - pd-neut-cwl_lbco-hrpt
     generated_projects: assistant_sequence/determined_terms.py
@@ -804,6 +813,7 @@ sites:
     assertion_feed: Native fit iteration events, the reported accepted checkpoint and independently constructed zero-variance or unidentifiable directions.
   - file: tests/system/slow/test_auto_fit_after_a_fit.py
     catalogue: true
+    fixed_projects: true
     executing_projects:
       - pd-neut-cwl_lbco-hrpt
       - pd-neut-cwl_cosio-d20
@@ -815,6 +825,7 @@ sites:
     assertion_feed: The sum of squares of the first fit and the F ratio at 4.
   - file: tests/system/slow/test_auto_fit_negative_b_examples.py
     catalogue: true
+    fixed_projects: true
     executing_projects:
       - pd-neut-cwl_yalo3-al2o3-spodi
       - pd-xray-cwl_ceo2-round-robin_sample
@@ -882,6 +893,7 @@ sites:
     assertion_feed: The sums of squares where Auto fit of the published 26.20 ended, and the F ratio at 4.
   - file: tests/system/slow/test_auto_fit_cell_examples.py
     catalogue: true
+    fixed_projects: true
     executing_projects:
       - pd-neut-cwl_ceb6-d20
       - pd-neut-cwl_cosio-d20

@@ -2,6 +2,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "ExampleProjects.js" as FixedExamples
 import QtQuick.Controls
 import QtTest
 
@@ -38,7 +39,7 @@ Item {
         readonly property string pattern: "20 10 1\n30 12 1\n40 11 1\n"
 
         function initTestCase() {
-            verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), "The example opens");
+            verify(FixedExamples.fixture(Session, "pd-neut-cwl_lbco-hrpt"), "The example opens");
             tryVerify(() => !Session.project.calculating, 30000, "The example is calculated");
             page.active = true;
         }

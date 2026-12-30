@@ -237656,6 +237656,9 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_fitting_mode_weights.py:
 0.030	tests/integration/py/test_fitting_mode_weights.py::test_joint_weights_load_in_every_mode_and_save_only_in_joint[joint]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_fitting_mode_weights.py::test_joint_weights_load_in_every_mode_and_save_only_in_joint[sequential]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_fitting_mode_weights.py::test_joint_weights_load_in_every_mode_and_save_only_in_joint[single]
+0.001	tests/integration/py/test_fixed_example_projects.py::test_cli_archive_and_unregistered_case_are_distinct
+0.085	tests/integration/py/test_fixed_example_projects.py::test_fixed_snapshot_matches_its_manifest
+0.006	tests/integration/py/test_fixed_example_projects.py::test_live_edit_does_not_change_the_fixed_input
 0.010	tests/integration/py/test_free_header_declaration.py::test_analysis_free_header_declares_the_owner_radio_popup
 0.350	tests/integration/py/test_frozen_writer_bytes.py::test_c11_t4_existing_tof_writer_goldens_remain_byte_exact
 0.990	tests/integration/py/test_frozen_writer_bytes.py::test_c11_t56_datablock_bytes_match_pre_fix_regression_pins
@@ -352543,6 +352546,37 @@ UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fullprof_magnetic_ph
 UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fullprof_magnetic_phase.py::test_what_the_phase_cannot_hold_is_refused[   0.0000000   0.0000000   0.0000000 -   0.5000000   0.0000000   0.0000000 -vector]
 UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fullprof_magnetic_phase.py::test_what_the_phase_cannot_hold_is_refused[MSYM u,v,w,0.0-MSYM u,v,w,0.5-operator phase]
 UNMEASURED:not-completed-in-this-run	tests/system/slow/test_fullprof_magnetic_phase.py::test_what_the_phase_cannot_hold_is_refused[Mn1    MMN3  1 -Mn1    MMN3  2 -magnetic operator]
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_live_example_quality.py::test_live_example_quality[pd-neut-cwl_ceb6-d20]
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_live_example_quality.py::test_live_example_quality[pd-neut-cwl_cosio-d20]
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_live_example_quality.py::test_live_example_quality[pd-neut-cwl_cosio-d20_2k]
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_live_example_quality.py::test_live_example_quality[pd-neut-cwl_cosio-d20_scan-213f]
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_live_example_quality.py::test_live_example_quality[pd-neut-cwl_ho2banio5-d1b]
+1.493	tests/system/slow/test_live_example_quality.py::test_live_example_quality[pd-neut-cwl_hs-hrpt]
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_live_example_quality.py::test_live_example_quality[pd-neut-cwl_lamn-3t2]
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_live_example_quality.py::test_live_example_quality[pd-neut-cwl_lbco-hrpt]
+0.072	tests/system/slow/test_live_example_quality.py::test_live_example_quality[pd-neut-cwl_lbco_simulation]
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_live_example_quality.py::test_live_example_quality[pd-neut-cwl_lmo-echidna]
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_live_example_quality.py::test_live_example_quality[pd-neut-cwl_nio-d20_synthetic]
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_live_example_quality.py::test_live_example_quality[pd-neut-cwl_y2o3-spodi]
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_live_example_quality.py::test_live_example_quality[pd-neut-cwl_yalo3-al2o3-spodi]
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_live_example_quality.py::test_live_example_quality[pd-neut-tof_cecoal-polaris]
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_live_example_quality.py::test_live_example_quality[pd-neut-tof_ceo2-pearl]
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_live_example_quality.py::test_live_example_quality[pd-neut-tof_ferrite-austenite-beer]
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_live_example_quality.py::test_live_example_quality[pd-neut-tof_ho2bacuo5-wish]
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_live_example_quality.py::test_live_example_quality[pd-neut-tof_lbco-si-mcstas]
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_live_example_quality.py::test_live_example_quality[pd-neut-tof_ncaf-wish]
+1.371	tests/system/slow/test_live_example_quality.py::test_live_example_quality[pd-neut-tof_si-sepd]
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_live_example_quality.py::test_live_example_quality[pd-neut-tof_y2cugamn4o12-wish_scan-32p]
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_live_example_quality.py::test_live_example_quality[pd-neut-xray-cwl_pbso4-d1a-lab]
+UNMEASURED:failed-in-this-run	tests/system/slow/test_live_example_quality.py::test_live_example_quality[pd-xray-cwl_ceo2-round-robin]
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_live_example_quality.py::test_live_example_quality[pd-xray-cwl_lam7o3-p021]
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_live_example_quality.py::test_live_example_quality[pd-xray-cwl_latp-bm01_scan]
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_live_example_quality.py::test_live_example_quality[pd-xray-cwl_sucrose-11bm]
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_live_example_quality.py::test_live_example_quality[sc-neut-cwl_cosio-heidi]
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_live_example_quality.py::test_live_example_quality[sc-neut-cwl_pr2nio4-5c2]
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_live_example_quality.py::test_live_example_quality[sc-neut-cwl_tb2ti2o7-heidi]
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_live_example_quality.py::test_live_example_quality[sc-neut-cwl_tb2ti2o7-heidi_simulation]
+UNMEASURED:not-completed-in-this-run	tests/system/slow/test_live_example_quality.py::test_live_example_quality[sc-neut-tof_taurine-senju]
 0.270	tests/test_archive_export_checksum.py::test_export_zip_after_save_as_keeps_the_linked_checksum
 UNMEASURED:not-completed-in-this-run	tests/test_assistant_matrix_examples.py::test_a_started_fit_or_no_offer_fails
 UNMEASURED:not-completed-in-this-run	tests/test_assistant_matrix_examples.py::test_calculation_only_examples_stay_in_the_matrix

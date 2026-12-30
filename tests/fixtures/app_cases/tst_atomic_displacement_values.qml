@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
+import "../../unit/app/ExampleProjects.js" as FixedExamples
 import QtTest
 
 import edi.app
@@ -30,7 +31,7 @@ Item {
         }
 
         function initTestCase() {
-            verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_y2o3-spodi/project")), Session.lastError);
+            verify(FixedExamples.fixture(Session, "pd-neut-cwl_y2o3-spodi"), Session.lastError);
             tryVerify(() => cell() !== null);
         }
 

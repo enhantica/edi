@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
+import "../../unit/app/ExampleProjects.js" as FixedExamples
 import QtTest
 
 import edi.app
@@ -31,7 +32,7 @@ Item {
             ];
         }
         function test_the_next_cell_takes_the_keys(data) {
-            verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+            verify(FixedExamples.fixture(Session, "pd-neut-cwl_lbco-hrpt"), Session.lastError);
             tryVerify(() => findChild(geometry, "geom.bondRules.minDistance.0") !== null, 10000);
             const field = findChild(geometry, data.tag);
             field.forceActiveFocus();

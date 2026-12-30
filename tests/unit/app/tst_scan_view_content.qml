@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
+import "ExampleProjects.js" as FixedExamples
 import QtQuick.Window
 import QtQuick.Controls
 import QtTest
@@ -3146,7 +3147,7 @@ Rectangle {
             chart.destroy();
             chart = null;
             Session.closeProject();
-            const runningRoot = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_cosio-d20_scan-213f/project"));
+            const runningRoot = SettingsProof.copyProject(FixedExamples.fixtureSource("pd-neut-cwl_cosio-d20_scan-213f"));
             verify(Session.openProject(runningRoot), "The real 213-file scan supplies a running-fit interval");
             chart = evolutionFactory.createObject(surface, {project: Session.project,
                 width: Math.min(1100, surface.Window.window.width), height: Math.min(760, surface.Window.window.height)});
@@ -4582,7 +4583,7 @@ Rectangle {
         }
 
         function loadBankedUnmeasuredWindow(data, factor) {
-            const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ncaf-wish/project"));
+            const root = SettingsProof.copyProject(FixedExamples.fixtureSource("pd-neut-tof_ncaf-wish"));
             // One point has its own uncertainty: one value in every row says that nobody measured them (ADR-0126).
             const uncertainty = tof => tof === 10000 ? 2 : 1;
             const held = Array.from({length: 2021}, (_, i) => {
@@ -4618,7 +4619,7 @@ Rectangle {
         }
 
         function test_held_duplicate_keeps_the_banked_model(data) {
-            const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ncaf-wish/project"));
+            const root = SettingsProof.copyProject(FixedExamples.fixtureSource("pd-neut-tof_ncaf-wish"));
             const incoming = Array.from({length: 21}, (_, i) => [12000 + i, 1, 1]);
             const held = [...incoming.slice(0, 10), ...data.duplicate, ...incoming.slice(11)];
             const expected = [...incoming.slice(0, 10), data.kept, ...incoming.slice(11)];

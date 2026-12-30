@@ -191,7 +191,7 @@ Item {
         function prepare(data) {
             Style.Colors.theme = data.dark ? Style.Colors.DarkTheme : Style.Colors.LightTheme;
             if (data.table === "scatteringLengths.list") {
-                const root = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_cosio-d20/project"));
+                const root = SettingsProof.copyProject(Examples.fixtureSource("pd-neut-cwl_cosio-d20"));
                 const path = "structures/cosio.edi";
                 const source = SettingsProof.text(root, path);
                 verify(source.length > 0 && !source.includes("_scattering_length.type_symbol"),
@@ -233,8 +233,8 @@ Item {
                 verify(Session.openProject(root), "Single-crystal row input uses the actual loaded reflection model");
             } else {
                 const example = "pd-neut-cwl_cosio-d20";
-                verify(Examples.bundled(this, Session, example), "Real input uses a loaded scientific project");
-                Examples.waitForOpen(this, Session, example);
+                verify(Examples.fixture(Session, example), "Real input uses a loaded scientific project");
+
             }
             const project = Session.project, structure = project.currentStructure, experiment = project.currentExperiment;
             if (data.table === "structures.list" || data.table === "linkedStructure.list")

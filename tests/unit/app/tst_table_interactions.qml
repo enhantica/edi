@@ -137,7 +137,7 @@ Item {
             tryCompare(table, "count", 0);
         }
         function test_measured_table_hide_detach_and_reattach() {
-            verify(Examples.bundled(this, Session, "pd-neut-cwl_cosio-d20"), Session.lastError);
+            verify(Examples.fixture(Session, "pd-neut-cwl_cosio-d20"), Session.lastError);
             const group = createTemporaryObject(rangeComponent, surface, {
                 experiment: Session.project.currentExperiment
             });

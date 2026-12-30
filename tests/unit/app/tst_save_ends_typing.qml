@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
+import "ExampleProjects.js" as FixedExamples
 import QtQuick.Controls
 import QtTest
 
@@ -27,7 +28,7 @@ TestCase {
         window.visible = true;
         window.requestActivate();
         tryVerify(() => window.active && question !== null, 10000, "The main window is active");
-        folder = TestFiles.copyFolder(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project"));
+        folder = TestFiles.copyFolder(FixedExamples.fixtureSource("pd-neut-cwl_lbco-hrpt"));
         verify(folder !== "", "The example is copied");
     }
     function cleanupTestCase() {

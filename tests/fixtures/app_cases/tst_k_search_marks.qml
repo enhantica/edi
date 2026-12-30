@@ -2,6 +2,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "../../unit/app/ExampleProjects.js" as FixedExamples
 import QtTest
 
 import edi.app
@@ -12,8 +13,8 @@ TestCase {
     when: windowShown
 
     property var window: null
-    readonly property url crystalProject: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20/project")
-    readonly property url magneticProject: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20_2k/project")
+    readonly property url crystalProject: FixedExamples.fixtureSource("pd-neut-cwl_cosio-d20")
+    readonly property url magneticProject: FixedExamples.fixtureSource("pd-neut-cwl_cosio-d20_2k")
     readonly property url crystalStructure: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project/structures/lbco.edi")
 
     function initTestCase() {

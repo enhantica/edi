@@ -9,6 +9,8 @@ import subprocess
 import tarfile
 from pathlib import Path
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[3]
 DESTINATION = Path(__file__).parent
 CLI = Path('docs/user/cli')
@@ -41,7 +43,11 @@ def freeze(revision: str) -> None:
             target.write_bytes(data)
             entry = projects.setdefault(case, {'directory': case, 'sha256': {}})
             entry['sha256'][name] = hashlib.sha256(data).hexdigest()
-    manifest = {'source': revision, 'projects': projects}
+    registry = subprocess.check_output(['git', 'show', f'{revision}:{CLI}/projects.yml'], cwd=ROOT)
+    cli_only = sorted(
+        row['id'] for row in yaml.safe_load(registry)['projects'] if row['id'] not in projects
+    )
+    manifest = {'source': revision, 'projects': projects, 'cli_only': cli_only}
     (DESTINATION / 'manifest.json').write_text(
         json.dumps(manifest, indent=2, sort_keys=True) + '\n', encoding='utf-8'
     )

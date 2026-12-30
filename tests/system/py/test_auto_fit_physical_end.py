@@ -19,9 +19,9 @@ from tests.fixtures.assistant_sequence.sequence_rule_projects import write_files
 from tests.fixtures.auto_fit_groups import projects as groups
 from tests.fixtures.auto_fit_negative import projects as negative
 from tests.fixtures.auto_fit_physical.projects import ATOMS, CASES, WIDTHS, project_files
+from tools.testing.project_fixtures import fixture_project
 
 ONE_PERCENT = 1.01
-EXAMPLES = groups.ROOT / 'docs/user/cli'
 TOUCHING = [name for name, case in CASES.items() if case.touches]
 HOLMIUM = 'pd-neut-cwl_ho2banio5-d1b'
 YTTRIA = 'pd-neut-cwl_y2o3-spodi'
@@ -337,7 +337,7 @@ def test_a_negative_b_that_a_correction_cures_is_not_held(tmp_path, name):
 
 
 def test_the_end_of_ho2banio5_has_no_negative_b(tmp_path):
-    shutil.copytree(EXAMPLES / HOLMIUM / 'project', tmp_path / HOLMIUM)
+    shutil.copytree(fixture_project(HOLMIUM), tmp_path / HOLMIUM)
     project = edi.Project.load(str(tmp_path / HOLMIUM))
     for parameter in project.free_parameters:
         parameter.free = False
@@ -379,7 +379,7 @@ def test_the_end_of_ho2banio5_has_no_negative_b(tmp_path):
 
 def open_example(folder, example):
     """Open the shipped example with nothing ticked."""
-    shutil.copytree(EXAMPLES / example / 'project', folder / example)
+    shutil.copytree(fixture_project(example), folder / example)
     project = edi.Project.load(str(folder / example))
     for parameter in project.free_parameters:
         parameter.free = False

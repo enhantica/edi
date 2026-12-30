@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
+import "../../unit/app/ExampleProjects.js" as FixedExamples
 import QtTest
 
 import edi.app
@@ -67,7 +68,7 @@ Item {
         }
         // The offset moves the first point, a measured one, to -1°.
         function test_a_point_the_offset_moves_off_the_axis() {
-            verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+            verify(FixedExamples.fixture(Session, "pd-neut-cwl_lbco-hrpt"), Session.lastError);
             settled();
             const status = row => findChild(measured, `data.status.${row}`);
             tryVerify(() => status(0) !== null && status(0).status === "incl", 30000);
