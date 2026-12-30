@@ -63,8 +63,9 @@ prevent.
     archive's SHA-256, is written last after the rename (one that cannot be written does not fail the download),
     and a later download reuses the folder only when that marker is a plain file naming the index's digest and the
     folder and its `project.edi` are plain entries. Any other folder there may hold the user's own work, since a
-    download is unpacked beside it: without `overwrite` it is refused, never replaced. An index that records no digest
-    gives a folder named `<entry id>` alone and an empty marker.
+    download is unpacked beside it: without `overwrite` it is refused, never replaced, also when it appears while the
+    download is unpacked. A drive without a rename that refuses a taken name gets a plain one, which replaces no folder
+    that holds anything. An index that records no digest gives a folder named `<entry id>` alone and an empty marker.
 - **The transport boundary.** The core never opens a network connection. It works as a small state machine that an
   interface drives: it names the next URL to read; the interface reads it and reports the bytes, or a failure marked as
   an outage or an answer; the core then names the next URL, or finishes with verified bytes or with the reason it
