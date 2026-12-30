@@ -919,8 +919,12 @@ EaComponents.ListView {
     property string flexLayout: ""
     onColumnsChanged: {
         ApplicationInfo.tableColumnLayoutChanged();
-        if (fittedWidths.length !== columns.length)
+        if (fittedWidths.length !== columns.length) {
+            // At once, for the frame painted before the later fit, which takes the new titles too.
+            if (kindModel && contentWidths.length > 0)
+                combineWidths();
             fitKinds();
+        }
     }
     // The spare width follows the columns: the last data column's cells take it as padding after their content.
     onColumnWidthsChanged: ApplicationInfo.tableColumnsChanged(true)

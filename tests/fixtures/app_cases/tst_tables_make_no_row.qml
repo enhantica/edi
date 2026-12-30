@@ -2,6 +2,8 @@
 import QtQuick
 import QtTest
 
+import EasyApplication.Gui.Components as EaComponents
+
 import edi.app
 
 // Atom sites and a generated table name the texts of their columns (edi ADR-0105): the widths come from the model, as
@@ -23,6 +25,87 @@ Item {
         categoryId: "excluded_region"
     }
 
+    // A name and a status, whose text can be named or left to the rows; `reads` counts the names read for the widths.
+    Component {
+        id: namedComponent
+        DataTable {
+            id: named
+            property bool statusNamed: false
+            property bool curved: false
+            property int reads: 0
+            width: 400
+            columnKinds: ["index", "name", "text"].concat(curved ? ["number"] : [])
+            columnTexts: ["", row => {
+                    ++named.reads;
+                    return namedRows.get(row).label;
+                }, statusNamed ? "status" : ""]
+            sourceModel: ListModel {
+                id: namedRows
+                Component.onCompleted: {
+                    for (let row = 0; row < 40; ++row)
+                        append({
+                            label: `experiment ${row}`,
+                            status: "converged"
+                        });
+                }
+            }
+            header: EaComponents.ListViewHeader {
+                EaComponents.ListViewLabel {}
+                EaComponents.ListViewLabel {
+                    text: "ID"
+                }
+                EaComponents.ListViewLabel {
+                    text: "Exit reason"
+                }
+                EaComponents.ListViewLabel {
+                    visible: named.curved
+                    text: "Curve"
+                }
+            }
+            delegate: TableRow {
+                id: namedRow
+                required property string label
+                required property string status
+                EaComponents.ListViewLabel {
+                    text: namedRow.index + 1
+                }
+                EaComponents.ListViewLabel {
+                    text: namedRow.label
+                }
+                EaComponents.ListViewLabel {
+                    text: namedRow.status
+                }
+                EaComponents.ListViewLabel {
+                    visible: named.curved
+                    text: "0.5"
+                }
+            }
+        }
+    }
+
+    // Tables made anew, each with the project's own rows.
+    Component {
+        id: sitesComponent
+        AtomSitesGroup {
+            width: 624
+            structure: Session.project?.currentStructure ?? null
+        }
+    }
+    Component {
+        id: reflectionsComponent
+        ReflectionsGroup {
+            width: 624
+            experiment: Session.project?.currentExperiment ?? null
+        }
+    }
+    Component {
+        id: cellAtomsComponent
+        GeneratedGroup {
+            width: 624
+            categoryId: "expanded_atom_site"
+            source: Session.project?.currentStructure.text ?? null
+        }
+    }
     TestCase {
         name: "TablesMakeNoRow"
         when: windowShown
@@ -31,6 +114,126 @@ Item {
             group.structure = null;
             generated.source = null;
             Session.closeProject();
+        }
+        function test_the_first_frame_is_the_layout_data() {
+            return [
+                {
+                    tag: "atom sites",
+                    component: sitesComponent,
+                    list: "atomSites.list"
+                },
+                {
+                    tag: "reflections",
+                    component: reflectionsComponent,
+                    list: "reflections.list"
+                },
+                {
+                    tag: "atoms in the cell",
+                    component: cellAtomsComponent,
+                    list: "generated.expanded_atom_site.list"
+                }
+            ];
+        }
+        // Every painted frame that shows the table has its columns as they stay, the numbers of one kind equal.
+        function test_the_first_frame_is_the_layout(data) {
+            verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_ceb6-d20/project")), Session.lastError);
+            // The calculation brings the reflections and each structure's column, so a table is opened after it.
+            tryVerify(() => Session.project.currentExperiment.reflections.count > 0 && Session.project.currentExperiment.pattern.componentNames.length > 0, 20000);
+            wait(100);
+            const holder = createTemporaryObject(data.component, root);
+            const layouts = [];
+            const note = () => {
+                const table = holder.objectName === data.list ? holder : ItemLocator.findUnder(holder, data.list);
+                if (!table || !table.drawn || !table.visible || !table.itemAtIndex(0))
+                    return;
+                const widths = Array.from(table.columnWidths);
+                const layout = JSON.stringify(widths);
+                if (!layouts.includes(layout))
+                    layouts.push(layout);
+                const first = table.columnKinds.indexOf("value") >= 0 ? "value" : "number";
+                const same = widths.filter((width, column) => table.columnKinds[column] === first && width > 1 && column !== table.fillerIndex);
+                verify(same.every(width => width === same[0]), `equal ${first} columns: ${layout}`);
+            };
+            root.Window.window.afterRendering.connect(note);
+            tryVerify(() => layouts.length > 0, 20000);
+            wait(300);
+            root.Window.window.afterRendering.disconnect(note);
+            compare(layouts.length, 1, layouts.join(" then "));
+        }
+        // A shown table whose rows come later: in every painted frame the last number's room is its width without the
+        // spare, never that of another frame.
+        function test_rows_that_come_later_keep_the_spare_room() {
+            verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_ceb6-d20/project")), Session.lastError);
+            const holder = createTemporaryObject(sitesComponent, root, {
+                structure: null
+            });
+            const table = ItemLocator.findUnder(holder, "atomSites.list");
+            table.width = 700;
+            wait(100);
+            const rooms = [];
+            const note = () => {
+                const row = table.itemAtIndex(0);
+                if (!table.drawn || !row)
+                    return;
+                const cell = ItemLocator.findUnder(row, "atomSite.occupancy.0");
+                const room = Math.round(cell.width - cell.rightPadding);
+                if (!rooms.includes(room))
+                    rooms.push(room);
+            };
+            root.Window.window.afterRendering.connect(note);
+            holder.structure = Session.project.currentStructure;
+            tryVerify(() => rooms.length > 0, 20000);
+            wait(300);
+            root.Window.window.afterRendering.disconnect(note);
+            verify(table.fillerWidth > 20, `spare ${table.fillerWidth}`);
+            compare(rooms.length, 1, rooms.join(" then "));
+        }
+        // A column that comes while the table shows (a structure's curve, with its calculation) has its width in the
+        // next painted frame.
+        function test_a_new_column_comes_with_its_width() {
+            const table = createTemporaryObject(namedComponent, root, {
+                statusNamed: true
+            });
+            tryVerify(() => table.drawn && !table.refitting && table.itemAtIndex(0) !== null);
+            wait(100);
+            const layouts = [];
+            const note = () => {
+                const layout = JSON.stringify(table.columnWidths);
+                if (!layouts.includes(layout))
+                    layouts.push(layout);
+            };
+            root.Window.window.afterRendering.connect(note);
+            table.curved = true;
+            verify(table.columnWidths.every(width => width !== -1), `widths at once: ${table.columnWidths}`);
+            wait(300);
+            root.Window.window.afterRendering.disconnect(note);
+            compare(table.columnWidths.length, 4);
+            compare(layouts.length, 1, layouts.join(" then "));
+        }
+        function test_one_column_without_a_text_reads_none_data() {
+            return [
+                {
+                    tag: "one left to the rows",
+                    statusNamed: false
+                },
+                {
+                    tag: "all named",
+                    statusNamed: true
+                }
+            ];
+        }
+        function test_one_column_without_a_text_reads_none(data) {
+            const table = createTemporaryObject(namedComponent, root, {
+                statusNamed: data.statusNamed
+            });
+            verify(table);
+            tryVerify(() => table.drawn && !table.refitting && !table.measureRunning && table.contentWidths[1] > 0);
+            compare(table.measureRun > 0, !data.statusNamed, "rows made to be measured");
+            compare(table.reads > 0, data.statusNamed, `${table.reads} names read for the widths`);
+            table.sourceModel.setProperty(0, "label", "a longer experiment");
+            const before = table.contentWidths[1];
+            tryVerify(() => table.contentWidths[1] > before && !table.measureRunning && !table.refitting);
+            compare(table.reads > 0, data.statusNamed, `${table.reads} names read after a change`);
         }
         function test_a_generated_table_fits_its_drawn_cells() {
             verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);

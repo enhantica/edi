@@ -80,7 +80,7 @@ Column {
         type: {
             const types = group.structure ? group.structure.atomTypes.slice() : [];
             // A typed type the list does not hold is shown too.
-            for (let row = 0; group.sites && table.modelRevision >= 0 && row < table.count; ++row)
+            for (let row = 0; group.sites && table.modelRevision >= 0 && row < group.sites.count; ++row)
                 types.push(group.sites.text(row, "typeSymbol"));
             return types.reduce((widest, type) => typeMetrics.advanceWidth(type) > typeMetrics.advanceWidth(widest) ? type : widest, "");
         }
