@@ -177,12 +177,12 @@ void take_name(const fs::path& staging, const fs::path& target, bool overwrite) 
     if (!overwrite) {
         try {
             return edi::detail::rename_directory_no_replace(staging.string(), target.string());
-        } catch (const edi::detail::NameTakenError&) {
-            throw;
-        } catch (const IoError&) {  // NOLINT(bugprone-empty-catch) the plain rename below says why
+        } catch (const edi::detail::NoReplaceUnsupportedError&) {  // NOLINT(bugprone-empty-catch) renamed below
         }
     }
     fs::rename(staging, target, ec);
+    if (ec == std::errc::directory_not_empty || ec == std::errc::file_exists || ec == std::errc::not_a_directory)
+        throw edi::detail::NameTakenError(ec.message());
     if (ec) throw IoError(ec.message());
 }
 
@@ -202,9 +202,9 @@ void put_in_place(const fs::path& staging, const fs::path& target, const std::st
     try {
         take_name(staging, target, overwrite);
     } catch (const std::exception& refusal) {
-        const bool there = fs::exists(fs::symlink_status(target, ec));
-        if (earlier && there) mark(*earlier);
-        if (there && !overwrite) throw occupied(target.string());
+        if (earlier && fs::exists(fs::symlink_status(target, ec))) mark(*earlier);
+        if (!overwrite && dynamic_cast<const edi::detail::NameTakenError*>(&refusal) != nullptr)
+            throw occupied(target.string());
         throw IoError("Cannot put " + target.string() + " in place: " + refusal.what());
     }
     mark(digest);
