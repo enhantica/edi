@@ -151,15 +151,24 @@ void finish_permissions(const fs::path& staging, const fs::path& destination) {
     }
 }
 
+// Whether the folder `path` is in may be written into but not listed, as a drop box on a shared drive.
+bool in_unlisted_folder(const fs::path& path) {
+    const fs::path parent = path.parent_path();
+    std::error_code ec;
+    const fs::directory_iterator entries(parent.empty() ? fs::path(".") : parent, ec);
+    return ec == std::errc::permission_denied;
+}
+
 // The lock of a project folder about to be looked at or replaced, once an exchange of it that was stopped part way is
-// settled. A file or a link with its name is refused: neither is ever replaced or followed.
+// settled. Only a list of the folder it is in shows such an exchange, so without one nothing is settled. A file or a
+// link with its name is refused: neither is ever replaced or followed.
 std::shared_ptr<void> settled(const Placement& where) {
     if (where.folder.empty()) return {};
     std::error_code ec;
     if (const auto there = fs::symlink_status(where.folder, ec); fs::exists(there) && !fs::is_directory(there))
         throw IoError(where.folder + " is a file or a link, not a folder; move it away or choose another destination");
     auto lock = edi::lock_project(where.folder);
-    edi::recover_project_writes(where.folder);
+    if (!in_unlisted_folder(where.folder)) edi::recover_project_writes(where.folder);
     return lock;
 }
 
@@ -170,11 +179,12 @@ IoError occupied(const std::string& folder) {
 }
 
 // Give the complete tree `staging` the name `target`. Without `overwrite` a folder made there meanwhile is refused; a
-// drive that cannot promise that gets a plain rename, which replaces no folder that holds anything.
+// drive that cannot promise that, or a folder that cannot be listed, gets a plain rename, which replaces no folder that
+// holds anything.
 void take_name(const fs::path& staging, const fs::path& target, bool overwrite) {
     std::error_code ec;
     if (overwrite && fs::is_directory(target)) return edi::publish_folder(staging.string(), target.string());
-    if (!overwrite) {
+    if (!overwrite && !in_unlisted_folder(target)) {
         try {
             return edi::detail::rename_directory_no_replace(staging.string(), target.string());
         } catch (const edi::detail::NoReplaceUnsupportedError&) {  // NOLINT(bugprone-empty-catch) renamed below
