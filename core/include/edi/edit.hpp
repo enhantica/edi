@@ -3101,7 +3101,8 @@ class Edit {
     // constraint now sets a copy of is dropped from the live project too (Undo restores the rows with the relations).
     static void readmit_shared(Project& live, Project& candidate) {
         (void)settle_parametric_shared(candidate);
-        if (detail::has_magnetic_moments(live) || detail::has_magnetic_mode_families(live)) {
+        if ((detail::has_magnetic_moments(live) || detail::has_magnetic_mode_families(live)) &&
+            (relation_problems(live).empty() || relation_problems(candidate).empty())) {
             detail::complete_edit_relations(candidate);
             detail::check_mode_amplitude_edit(live, candidate);
         }
@@ -3114,6 +3115,16 @@ class Edit {
         }
     }
 
+    // Completes `candidate`, a changed copy of `live`. A project whose constraints do not hold already refuses only what
+    // the change adds, so several can be put right one after another.
+    static void complete_changed(const Project& live, Project& candidate) {
+        const std::vector<std::string> before = relation_problems(live);
+        const std::vector<std::string> after = before.empty() ? before : relation_problems(candidate);
+        if (const std::vector<std::string> added = added_problems(before, after); !added.empty())
+            throw std::invalid_argument("The aliases and constraints would no longer hold: " + added.front());
+        if (after.empty()) complete_relations(candidate);
+    }
+
     // FIRST ordinary relation edits: complete the prospective declaration inside
     // serialized execution, after Input observers and BEFORE the live assignment.
     static Edit constraint_append(Project& project, const ParameterConstraint& complete) {
@@ -3124,7 +3135,7 @@ class Edit {
                 candidate.constraints.push_back(std::make_shared<ParameterConstraint>(*complete));
                 if (complete->enabled.get() && candidate.structures.empty())
                     throw std::invalid_argument("An active constraint requires a structure");
-                complete_relations(candidate);
+                complete_changed(project, candidate);
                 readmit_shared(project, candidate);
             }
             auto inserted = std::make_shared<ParameterConstraint>(*complete);
@@ -3142,7 +3153,7 @@ class Edit {
                 candidate.constraints[at]->expression = text;
                 if (candidate.constraints[at]->enabled.get() && candidate.structures.empty())
                     throw std::invalid_argument("An active constraint requires a structure");
-                complete_relations(candidate);
+                complete_changed(project, candidate);
                 readmit_shared(project, candidate);
             }
             member.expression = text;
@@ -3160,7 +3171,7 @@ class Edit {
                 candidate.constraints[at]->expression = text;
                 if (candidate.constraints[at]->enabled.get() && candidate.structures.empty())
                     throw std::invalid_argument("An active constraint requires a structure");
-                complete_relations(candidate);
+                complete_changed(project, candidate);
                 readmit_shared(project, candidate);
             }
             if (member.id.value() != id) member.id = id;
@@ -3178,8 +3189,7 @@ class Edit {
                 candidate.constraints[at]->enabled = enabled;
                 if (enabled && candidate.structures.empty())
                     throw std::invalid_argument("An active constraint requires a structure");
-                // Several can tie a B to a U: they are switched off one after another.
-                if (enabled || mixed_displacements(candidate).empty()) complete_relations(candidate);
+                complete_changed(project, candidate);
                 readmit_shared(project, candidate);
             }
             member.enabled = enabled;
@@ -3328,12 +3338,9 @@ class Edit {
 
     template <typename Change>
     static void check_relation_change(Project& project, Change&& change) {
-        const bool magnetic = detail::has_magnetic_moments(project) || detail::has_magnetic_mode_families(project);
-        if (!magnetic && project.constraints.empty()) return;
+        if (!detail::has_magnetic_moments(project) && !detail::has_magnetic_mode_families(project)) return;
         Project candidate = project;
         change(candidate);
-        refuse_added_mixed_displacements(project, candidate);
-        if (!magnetic) return;
         detail::complete_edit_relations(candidate);
         detail::check_mode_amplitude_edit(project, candidate);
     }

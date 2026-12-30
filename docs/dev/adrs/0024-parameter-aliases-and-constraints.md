@@ -80,12 +80,12 @@ through crysta (ADR-0019 already reads crysta for the symmetry ties).
    While a table's question is open, a fit, a save, a report and a project export are refused with its title. It counts
    as cancelled when its page goes or its project is set aside.
 10. **Displacement values of two kinds.** A constraint names displacement values of one kind only: B, U, or the terms
-    of a β tensor. One that ties a B to a U is refused and never converted, whatever factor it holds and also through
-    another constrained parameter. The kind is the atom's type when the constraint is checked. A new or changed
-    constraint or alias is refused. A changed type stays, so that a tied pair can be moved from B to U one atom at a
-    time: the constraint is named, and nothing is calculated or fitted until it holds again. The app opens a saved
-    project with such a constraint and keeps its values, and a save writes them as they are; Python and the command
-    line refuse to load it. edi checks this itself, as crysta compares no kinds.
+    of a β tensor. crysta refuses one that ties two kinds, also through another parameter, and never converts it. A new
+    or changed constraint is refused. A changed atom type stays, so that a tied pair can be moved from B to U one atom
+    at a time: the constraint is named, and nothing is calculated, fitted or saved until it is repaired or switched
+    off. The app opens a saved project with such a constraint and keeps its values; Python and the command line refuse
+    to load it. In a project whose constraints do not hold, a change to one constraint is refused only for a problem it
+    adds.
 
 ## Consequences
 

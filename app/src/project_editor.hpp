@@ -84,6 +84,14 @@ inline int missing_parts(const edi::Project& project) {
     return missing;
 }
 
+// Every atom's displacement type, in order.
+inline std::vector<std::string> displacement_types(const edi::Project& project) {
+    std::vector<std::string> types;
+    for (const auto& structure : project.structures)
+        for (const auto& site : structure->atom_sites) types.push_back(site->adp_type.value());
+    return types;
+}
+
 // Whether a calculation was refused only for what the project still lacks: the experiments that link a structure, and
 // have the reflections they need, calculate without the others.
 inline bool refused_as_incomplete(const edi::Project& project) {

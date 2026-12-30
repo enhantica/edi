@@ -149,7 +149,6 @@
 #include "edi/threading.hpp"
 #include "edi/validation.hpp"
 #include "parameter_paths.hpp"
-#include "whole_file.hpp"
 #include "fit_policy.hpp"
 
 // The crysta adapter (ADR-0003): the ONLY edi translation unit that touches the engine, through its
@@ -10229,171 +10228,11 @@ std::string scan_target_unit(const std::string& target) {
 
 namespace {
 
-// The displacement value a parameter holds, for the check below.
-struct Displacement {
-    std::string structure, atom, type;
-    std::string term;    // "U11" or "Ueq" of a tensor; empty for an isotropic atom's one value
-    std::string family;  // B, U or beta: only values of one family may be tied
-};
-
-std::string displacement_name(const Displacement& value) {
-    return value.term.empty() ? value.atom : value.term + " of " + value.atom;
-}
-
-std::map<std::string, Displacement> named_displacements(const Project& project) {
-    static constexpr std::array<std::pair<Parameter AtomSiteAniso::*, const char*>, 6> terms{{
-        {&AtomSiteAniso::adp_11, "11"}, {&AtomSiteAniso::adp_22, "22"}, {&AtomSiteAniso::adp_33, "33"},
-        {&AtomSiteAniso::adp_12, "12"}, {&AtomSiteAniso::adp_13, "13"}, {&AtomSiteAniso::adp_23, "23"}}};
-    std::map<const Parameter*, Displacement> held;
-    for (const auto& structure : project.structures) {
-        for (const auto& site : structure->atom_sites) {
-            const std::string& type = site->adp_type.value();
-            const std::string family = type.starts_with('U') ? "U" : "B";  // an atom with a beta tensor has a Beq
-            const Displacement iso{structure->name.value(), site->id.value(), type,
-                                   is_anisotropic_adp_type(type) ? family + "eq" : std::string(), family};
-            held.emplace(&site->adp_iso, iso);
-            for (const auto& row : structure->atom_site_aniso) {
-                if (row->id.value() != site->id.value()) continue;
-                for (const auto& [member, index] : terms) {
-                    Displacement& term = held.emplace(&((*row).*member), iso).first->second;
-                    term.family = type == "beta" ? type : family;
-                    term.term = term.family + index;
-                }
-            }
-        }
-    }
-    std::map<std::string, Displacement> named;
-    for (const auto& slots : {named_parameters(project), named_dependents(project)})
-        for (const NamedParameter& slot : slots)
-            if (const auto found = held.find(slot.parameter); found != held.end())
-                named.emplace(slot.unique_name, found->second);
-    return named;
-}
-
-// What the user reads of such a constraint, here only.
-std::string mixed_displacement_text(const std::string& expression, const Displacement& one, const Displacement& other) {
-    const bool apart = one.structure != other.structure;
-    const auto shown = [apart](const Displacement& value) {
-        return displacement_name(value) + (apart ? " in " + value.structure : std::string()) + " (" + value.type + ")";
-    };
-    return "'" + expression + "' ties " + shown(one) + " to " + shown(other) +
-           (one.type == other.type
-                ? ": these are different quantities. Switch the constraint off."
-                : ": the displacement types differ. Give both atoms the same type or switch the constraint off.");
-}
-
-std::string copied_displacement_text(const std::string& value) {
-    return " Earlier versions copied the number without converting it, so the saved value of " + value + " may be wrong.";
-}
-
-// Refuses a project with such a constraint; `from_file` adds what an earlier version may have saved.
-void refuse_mixed_displacements(const Project& project, const std::set<std::string>& left_out = {}, bool from_file = false) {
-    std::vector<Diagnostic> found;
-    for (const MixedDisplacement& mixed : mixed_displacements(project, left_out))
-        found.push_back({kMixedDisplacementCode, Severity::Error, {},
-                         mixed.message + (from_file && !mixed.set.empty() ? copied_displacement_text(mixed.set) : std::string()),
-                         {}, "edi_core"});
-    if (!found.empty()) throw DomainValidationError(std::move(found));
-}
-
-// Switched off for crysta's writer, which would set each dependent from its constraint: the values are saved as they are.
-void switch_mixed_off(const Project& model, crysta::Project& project) {
-    for (const MixedDisplacement& mixed : mixed_displacements(model))
-        for (auto& constraint : project.constraints)
-            if (constraint.id == mixed.constraint) constraint.enabled = false;
-}
-
-// And the file says again which constraints are on. Its loop has a row for each constraint, in order, the switch last.
-void write_constraint_switches(const Project& model, const std::string& directory) {
-    if (mixed_displacements(model).empty()) return;
-    const std::string file = (std::filesystem::path(directory) / "analysis" / "analysis.edi").string();
-    std::string text = detail::whole_file(file).value_or(std::string());
-    const std::string tag = "\n_constraint.enabled\n";
-    const std::size_t head = text.find(tag);
-    if (head == std::string::npos) throw IoError("the saved constraints cannot be found in " + file);
-    const bool all_on = std::ranges::all_of(model.constraints, [](const auto& row) { return row->enabled.get(); });
-    std::string rows;
-    std::size_t at = head + tag.size();
-    for (const auto& constraint : model.constraints) {
-        const std::size_t end = text.find('\n', at);
-        const std::size_t last = end == std::string::npos ? end : text.rfind(' ', end);
-        if (last == std::string::npos || last < at) throw IoError("the saved constraints cannot be read in " + file);
-        rows += text.substr(at, last - at) + (all_on ? "" : constraint->enabled.get() ? " true" : " false") + '\n';
-        at = end + 1;
-    }
-    text.replace(head, at - head, (all_on ? "\n" : tag) + rows);
-    detail::replace_file(directory, file, text);
-}
-
-}  // namespace
-
-std::vector<MixedDisplacement> mixed_displacements(const Project& project, const std::set<std::string>& left_out) {
-    struct Rule {
-        const ParameterConstraint* row;
-        std::string target;
-        std::vector<std::string> sources;
-    };
-    std::map<std::string, std::string> aliases;
-    for (const auto& alias : project.aliases) aliases.emplace(alias->id.value(), alias->parameter_unique_name.value());
-    std::vector<Rule> rules;
-    for (const auto& constraint : project.constraints) {
-        if (!constraint->enabled.get() || left_out.contains(constraint->id.value())) continue;
-        try {
-            std::vector<std::string> names = detail::constraint_names(constraint->expression.value());
-            for (std::string& name : names) name = aliases.contains(name) ? aliases.at(name) : std::string();
-            rules.push_back({constraint.get(), names.front(), {names.begin() + 1, names.end()}});
-        } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch) refused for itself
-        }
-    }
-    if (rules.empty()) return {};
-    const std::map<std::string, Displacement> values = named_displacements(project);
-    const auto value_of = [&values](const std::string& name) {
-        const auto found = values.find(name);
-        return found == values.end() ? nullptr : &found->second;
-    };
-    std::vector<MixedDisplacement> mixed;
-    for (const Rule& rule : rules) {
-        const Displacement* const set = value_of(rule.target);
-        const Displacement* first = set;
-        std::set<std::string> seen{rule.target};
-        std::vector<std::string> open = rule.sources;
-        for (std::size_t at = 0; at < open.size(); ++at) {
-            const std::string name = open[at];
-            if (!seen.insert(name).second) continue;
-            if (const Displacement* value = value_of(name); value == nullptr) {
-                // Of another kind: what a constraint sets it from counts.
-                for (const Rule& other : rules)
-                    if (other.target == name && !name.empty()) open.insert(open.end(), other.sources.begin(), other.sources.end());
-            } else if (first == nullptr) {
-                first = value;
-            } else if (first->family != value->family) {
-                mixed.push_back({rule.row->id.value(), mixed_displacement_text(rule.row->expression.value(), *first, *value),
-                                 set == nullptr ? std::string() : displacement_name(*set)});
-                break;
-            }
-        }
-    }
-    return mixed;
-}
-
-bool refused_for_mixed_displacements(const Project& project, const std::string& refusal) {
-    return std::ranges::any_of(mixed_displacements(project), [&refusal](const auto& mixed) { return refusal.find(mixed.message) != std::string::npos; });
-}
-
-void refuse_added_mixed_displacements(const Project& before, const Project& candidate) {
-    if (mixed_displacements(candidate).size() > mixed_displacements(before).size()) refuse_mixed_displacements(candidate);
-}
-
-namespace {
-
 // The declared aliases and constraints cross as declared, row for row: crysta reads, checks, saves and
 // applies them; edi keeps the text. The experiment sets cross with them.
 // `ties` adds the generated phase ties below; a save leaves them out, as they are never written.
-// A calculation or fit (`ties`) refuses a constraint between displacement values of two kinds; `shown` is a copy that only
-// gives the values on screen.
 void fill_crysta_relations(const Project& model, crysta::Project& converted, const SetAside& aside = {},
-                           bool ties = true, bool shown = false) {
-    if (ties && !shown) refuse_mixed_displacements(model, aside.constraints);
+                           bool ties = true) {
     converted.aliases.clear();
     converted.aliases.reserve(model.aliases.size());
     // ADR-0129: in a fit or calculation, a relation reading a phase's copy of a shared term whose link takes
@@ -10542,13 +10381,24 @@ void append_shared_ties(const Project& model, crysta::Project& converted) {
     }
 }
 
-// crysta's coded problems as edi's DomainValidationError, each code kept (ADR-0024).
-DomainValidationError coded_refusal(const std::vector<crysta::RelationProblem>& problems) {
+// crysta's words for a problem, and what to do about a constraint between displacement values of two kinds.
+std::string problem_text(const crysta::RelationProblem& problem) {
+    if (problem.code != kMixedDisplacementCode) return problem.message;
+    return problem.message + ". Use displacement values of the same kind or switch off the constraint.";
+}
+
+// crysta's coded problems as edi's DomainValidationError, each code kept (ADR-0024). `from_file`: an earlier version
+// saved the project, and calculated with such a constraint.
+DomainValidationError coded_refusal(const std::vector<crysta::RelationProblem>& problems, bool from_file = false) {
     std::vector<Diagnostic> diagnostics;
     diagnostics.reserve(problems.size());
+    Diagnostic* mixed = nullptr;
     for (const crysta::RelationProblem& problem : problems) {
-        diagnostics.push_back({problem.code, Severity::Error, "analysis", problem.message, {}, "crysta"});
+        diagnostics.push_back({problem.code, Severity::Error, "analysis", problem_text(problem), {}, "crysta"});
+        if (problem.code == kMixedDisplacementCode) mixed = &diagnostics.back();
     }
+    if (from_file && mixed != nullptr)
+        mixed->message += " Earlier versions copied the number without converting it, so the saved value may be wrong.";
     return DomainValidationError(std::move(diagnostics));
 }
 
@@ -11030,7 +10880,7 @@ std::vector<std::string> write_fit_record_again(Project& project, const std::str
     // record and a reopened project agree. The experiment rows carry each file's size, so this comes after the last write.
     const std::shared_ptr<const crysta::FitResultBase> kept = project.link()->fit_record;
     std::vector<std::string> written;
-    if (!kept || !project.fit_result.held() || !mixed_displacements(project).empty()) {
+    if (!kept || !project.fit_result.held()) {
         return written;
     }
     with_saved_project(project, [&project, &directory, &kept, &written](crysta::Project& engine) {
@@ -11185,8 +11035,7 @@ void save_project_via_crysta(const Project& model, const std::string& directory,
     // crysta::save_project does the write: staging, atomic publish and fail-closed validation are its own.
     with_saved_project(
         model,
-        [&model, &directory, migrated_results, purpose](crysta::Project& project) {
-            switch_mixed_off(model, project);
+        [&directory, migrated_results, purpose](crysta::Project& project) {
             try {
                 if (purpose != SaveFor::Project) {
                     crysta::save_project_copy(
@@ -11216,7 +11065,6 @@ void save_project_via_crysta(const Project& model, const std::string& directory,
             }
         },
         &unsaved);
-    write_constraint_switches(model, directory);
     // A text only shown, or written from another folder first, is no save to tell of.
     if (purpose == SaveFor::Project && source == nullptr) UnsavedCorrelations::say(std::move(unsaved));
 }
@@ -11250,8 +11098,7 @@ SaveSpelling save_spelling(const Project& model) {
 #if __has_include("crysta/dictionary_items.hpp")  // drop the guard when the pin moves
     // A project a save would refuse keeps the rule's spelling: there is nothing written to match.
     try {
-        with_saved_project(model, [&model, &out](crysta::Project& project) {
-            switch_mixed_off(model, project);
+        with_saved_project(model, [&out](crysta::Project& project) {
             const crysta::SaveSpelling spelling = crysta::save_spelling(project);
             out.all_exact = spelling.all_exact;
             out.exact_cells.assign(spelling.exact_cells.begin(), spelling.exact_cells.end());
@@ -13269,7 +13116,7 @@ RelationProject relation_project(const Project& model, const SetAside& aside = {
     }
     converted.project =
         std::make_unique<crysta::Project>(std::move(structures), experiment_list(converted.banks));
-    fill_crysta_relations(model, *converted.project, aside, true, true);
+    fill_crysta_relations(model, *converted.project, aside);
     // Each dependent marked and at its relation's value, so a derived value composes it through the
     // relation instead of reading it as an input of its own. Relations that cannot hold leave it as
     // written; a calculation refuses them.
@@ -13833,9 +13680,7 @@ void mark_dependents(Project& model, const crysta::RelationGraph& relations,
 std::string relation_problem(const Project& project) {
     if (project.structures.empty()) return {};
     try {
-        const SetAside aside = set_aside(project);
-        refuse_mixed_displacements(project, aside.constraints);
-        const RelationProject converted = relation_project(project, aside);
+        const RelationProject converted = relation_project(project, set_aside(project));
         const std::vector<crysta::RelationProblem> problems = crysta::relation_problems(*converted.project);
         if (!problems.empty()) throw coded_refusal(problems);
     } catch (const std::exception& refusal) {
@@ -13857,19 +13702,13 @@ std::vector<std::string> added_problems(std::vector<std::string> before, const s
     return added;
 }
 
-bool waits_for_mixed_displacements(const Project& project) {
-    return !mixed_displacements(project).empty() && !mixed_displacements(project, set_aside(project).constraints).empty();
-}
-
 std::vector<std::string> relation_problems(const Project& project) {
     if (project.structures.empty()) return {};
     std::vector<std::string> out;
-    for (const MixedDisplacement& mixed : mixed_displacements(project))
-        out.push_back(std::string(kMixedDisplacementCode) + ": " + mixed.message);
     try {
         const RelationProject converted = relation_project(project);
         for (const crysta::RelationProblem& problem : crysta::relation_problems(*converted.project))
-            out.push_back(problem.code + ": " + problem.message);
+            out.push_back(problem.code + ": " + problem_text(problem));
     } catch (const std::exception& refusal) {
         out.push_back(refusal.what());
     }
@@ -13921,7 +13760,6 @@ std::optional<RelationProject> checked_relations(Project& project, const Warning
     if (project.structures.empty()) {
         return std::nullopt;
     }
-    refuse_mixed_displacements(project, aside.constraints, from_file);
     std::optional<RelationProject> converted;
     try {
         converted = relation_project(project, aside);
@@ -13936,7 +13774,7 @@ std::optional<RelationProject> checked_relations(Project& project, const Warning
             problems, [](const auto& problem) { return problem.code == "crysta.domain.constraint_reference"; });
         if (const std::string text = from_file && only_names ? aliases_of_nothing(project) : std::string(); !text.empty())
             throw DomainValidationError({Diagnostic{"crysta.domain.constraint_reference", Severity::Error, "analysis", text, {}, "crysta"}});
-        throw coded_refusal(problems);
+        throw coded_refusal(problems, from_file);
     }
     mark_dependents(project, crysta::compile_relations(*converted->project, false), warn, from_file,
                     aside);
@@ -14335,11 +14173,19 @@ bool groups_resolve(const Project& project) {
 }
 }  // namespace
 
+namespace {
+// Constraints that do not hold set nothing: a fit is undone without them, and what symmetry sets still follows.
+void leave_out_broken(RelationProject& converted) {
+    if (!crysta::relation_problems(*converted.project).empty()) converted.project->constraints.clear();
+}
+}  // namespace
+
 void restore_dependent_uncertainties(Project& project, bool keep_stated) {
     if (project.structures.empty() || !groups_resolve(project)) {
         return;
     }
     RelationProject converted = relation_project_with_fit(project);
+    leave_out_broken(converted);
     take_dependent_uncertainties(project, converted, crysta::compile_relations(*converted.project, false), keep_stated);
 }
 
@@ -14401,7 +14247,6 @@ void complete_relations(Project& project) {
     if (project.structures.empty()) {
         return;
     }
-    refuse_mixed_displacements(project);
     // crysta completes a converted copy, so a refusal leaves this model as it was; one with codes
     // (a non-finite value, a value outside a physical domain) keeps them.
     try {
@@ -14577,7 +14422,6 @@ bool apply_relations(Project& project, const std::vector<std::string>& names) {
     }
     try {
         const SetAside aside = set_aside(project);
-        refuse_mixed_displacements(project, aside.constraints);
         std::map<std::string, std::pair<Parameter*, double>> before;
         for (const NamedSlot& slot : named_slots(project)) {
             if (slot.parameter->dependence != Dependence::Independent && !slot.parameter->uncertainty.get().is_none())
@@ -14632,8 +14476,8 @@ void detail::complete_edit_relations(Project& candidate) {
 // present zero for none. A file has no row for a symmetry follower, so one read from it states nothing: its state is
 // that of what sets it.
 void restore_dependents(Project& project, const std::set<const Parameter*>& restored) {
-    refuse_mixed_displacements(project);
     RelationProject converted = relation_project(project);
+    leave_out_broken(converted);
     const crysta::RelationGraph relations = crysta::compile_relations(*converted.project, false);
     copy_dependents(*converted.project, project, Completion::Values);
     std::map<std::string, Parameter*> by_name;
@@ -16485,10 +16329,13 @@ CalculationResult calculate(WorkSnapshot& snapshot, const work::CancelToken& tok
         previous_estimates.emplace_back(bank->background_estimate_inputs, bank->background_estimate_points);
     }
     std::string refusal;
+    std::vector<std::string> codes;
     try {
         snapshot.project.calculate(snapshot.estimates);
     } catch (const std::exception& error) {
         refusal = type_symbol_refusal(error.what());
+        if (const auto* coded = dynamic_cast<const ValidationError*>(&error))
+            for (const Diagnostic& diagnostic : coded->diagnostics()) codes.push_back(diagnostic.code);
     } catch (...) {
         refusal = "the calculation failed";
     }
@@ -16500,6 +16347,7 @@ CalculationResult calculate(WorkSnapshot& snapshot, const work::CancelToken& tok
         return result;
     }
     result = stage_computed(snapshot.project, std::move(result.stamps), std::move(refusal));
+    result.codes = std::move(codes);
     for (std::size_t index = 0; index < experiments.size(); ++index) {
         const auto& bank = *experiments[index];
         const auto [inputs, points] = previous_estimates[index];

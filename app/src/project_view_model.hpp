@@ -2412,6 +2412,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         // Who waits to hear how the change ended: nothing when it stands, else why it went back.
         std::vector<std::function<void(const QString& refusal)>> told;
         int missing = 0;    // what the project lacked before it (missing_parts)
+        std::vector<std::string> types;  // the displacement types before it (displacement_types)
         bool redo = false;  // a Redo: refused, its step goes back to the redo steps
         // The action before it, when its calculation was still due: decided once this one is taken back.
         std::shared_ptr<EditCalculation> earlier;

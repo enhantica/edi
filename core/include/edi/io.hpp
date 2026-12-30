@@ -724,27 +724,12 @@ void check_structure_mode_edit(const Structure& before, const Structure& candida
 void check_mode_amplitude_save(const Project& project);
 }  // namespace detail
 
-// An enabled constraint that ties displacement values of two kinds, such as a B to a U: refused, never converted
-// (ADR-0024). `set` names the displacement value it sets, empty when it sets another kind of parameter. A constraint
-// whose id is in `left_out` is not looked at.
-struct MixedDisplacement {
-    std::string constraint;
-    std::string message;
-    std::string set;
-};
-inline constexpr const char* kMixedDisplacementCode = "edi.domain.constraint_displacement";
-std::vector<MixedDisplacement> mixed_displacements(const Project& project, const std::set<std::string>& left_out = {});
-// Whether a calculation is refused for one; a phase no enabled link reads does not count.
-bool waits_for_mixed_displacements(const Project& project);
-// Whether `refusal`, of a calculation of `project`, is for one and nothing else.
-bool refused_for_mixed_displacements(const Project& project, const std::string& refusal);
-// Refuses a change of the aliases or constraints that adds one.
-void refuse_added_mixed_displacements(const Project& before, const Project& candidate);
-
 // The one check of a project's whole constraint graph (every alias resolves, no parameter has two writers, no
 // cycle, every value holds): empty when it holds, else crysta's message. A user's edit and the magnetic Add are judged
 // by it alike. The project is not changed.
 std::string relation_problem(const Project& project);
+// crysta's code for a constraint between displacement values of two kinds, such as a B and a U (ADR-0024).
+inline constexpr const char* kMixedDisplacementCode = "crysta.domain.constraint_displacement";
 // Every problem the same check reports, each as crysta renders it (a conversion failure as one): what Add compares
 // as a multiset, so a new problem behind a retained one is still seen.
 std::vector<std::string> relation_problems(const Project& project);

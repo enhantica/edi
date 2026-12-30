@@ -13099,6 +13099,7 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
     try {
         if (!applying_view_ && !applying_setting_) noteShownBeforeEdit();
         const int missing = missing_parts(*project_);
+        const std::vector<std::string> types = displacement_types(*project_);
         const std::uint64_t asked = preview_->newest_request();
         if (!calculated_once_ && !uncalculated_ && !applying_view_)
             uncalculated_ = std::make_unique<edi::Project>(*project_);
@@ -13121,6 +13122,7 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
                 next.generation = preview_->newest_request();
                 next.load = load != 0;
                 next.missing = missing;
+                next.types = types;
                 next.trial = std::exchange(trial_left_, nullptr);
                 awaitCalculation(std::move(next));
             }
@@ -15570,6 +15572,7 @@ void ProjectViewModel::redo() {
     again.from = step.from;
     again.redo = true;
     again.missing = missing_parts(*project_);
+    again.types = displacement_types(*project_);
     const std::uint64_t asked = preview_->newest_request();
     if (!putStepBack(edit, extra, redone)) return;
     template_step_ = nullptr;
@@ -16691,9 +16694,17 @@ void ProjectViewModel::published(const edi::PreviewResult& result) {
     if (edit_calculation_ && result.generation >= edit_calculation_->generation) {
         // A project still being built, such as a single crystal before its structure, keeps the edit (edi ADR-0149).
         // So does an edit that added a part it lacked, and one of a project that could not be calculated before it.
-        // A changed displacement type stays too: a tied pair is moved from B to U one atom at a time (edi ADR-0024).
-        if (!result.refusal.empty() && waiting.isEmpty() && !finishing_scan &&
-            !edi::refused_for_mixed_displacements(*project_, result.refusal) &&
+        // A changed displacement type stays while a constraint ties its atom to one of another kind: a tied pair is
+        // moved from B to U one atom at a time (edi ADR-0024).
+        const auto retyped = [&] {
+            const std::vector<std::string> now = displacement_types(*project_);
+            for (const EditCalculation* each = &*edit_calculation_; each != nullptr; each = each->earlier.get())
+                if (each->types != now) return true;
+            return false;
+        };
+        const bool other_kind = !result.codes.empty() && retyped() &&
+            std::ranges::all_of(result.codes, [](const std::string& code) { return code == edi::kMixedDisplacementCode; });
+        if (!result.refusal.empty() && waiting.isEmpty() && !finishing_scan && !other_kind &&
             missing_parts(*project_) >= edit_calculation_->missing && !refused_as_incomplete(*project_) &&
             !refusedAsOpened()) {
             // The reversal is queued once the refusal is announced: an Undo queued by a listener comes first.
@@ -16794,6 +16805,7 @@ void ProjectViewModel::awaitCalculation(EditCalculation next) {
         next.loads = std::move(before->loads);
         next.told = std::move(before->told);
         next.missing = before->missing;
+        next.types = std::move(before->types);
         next.earlier = std::move(before->earlier);
         if (before->trial) next.trial = std::move(before->trial);
     } else if (before) {
@@ -16811,6 +16823,7 @@ void ProjectViewModel::awaitWithEarlier() {
     next.from = action_from_;
     next.generation = preview_->newest_request();
     next.missing = missing_parts(*project_);
+    next.types = displacement_types(*project_);
     next.trial = std::exchange(trial_left_, nullptr);
     awaitCalculation(std::move(next));
 }
