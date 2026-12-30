@@ -47,6 +47,10 @@ LABELS = {
     ),
     'home.start': ('Start', 'Begin a new analysis on the Project page.'),
     'project.create': ('Create a new project', 'Open the project-details form.'),
+    'experiments.datasets.0': (
+        'Datasets',
+        'Open the menu that replaces the measured data or adds more.',
+    ),
     'group.getStarted': ('Project', 'Create a project or open an existing one.'),
     'createProject.name': ('Name', 'Use a short project identifier.'),
     'createProject.title': ('Title', 'Give the analysis a descriptive title.'),
@@ -231,6 +235,7 @@ MAIN_VIEW_DESCRIPTIONS = {
         )
     },
 }
+EMPTY_TAB_DESCRIPTION = 'This tab holds nothing yet; use its link to share your idea.'
 SIDEBAR_DESCRIPTIONS = {
     (
         'project',
@@ -258,21 +263,52 @@ SIDEBAR_DESCRIPTIONS = {
         'project',
         'Extra',
     ): 'Choose how standard uncertainties are displayed in the project data.',
-    ('structure', 'Extra'): 'Adjust the structure appearance and scattering-length settings.',
+    ('structure', 'Extra'): 'Adjust the bond and scattering-length settings.',
     (
         'experiment',
         'Extra',
-    ): 'Configure intensity corrections, scattering sources and background estimation.',
+    ): 'Configure intensity corrections and scattering sources.',
     (
         'analysis',
         'Extra',
     ): 'Configure fitting modes, minimizers, parameter aliases and constraints.',
+    ('project', 'Info'): 'Read when the project was created and last modified.',
+    ('project', 'Tools'): EMPTY_TAB_DESCRIPTION,
+    (
+        'project',
+        'Settings',
+    ): 'Choose what a save does with measured data kept outside the project folder.',
+    ('structure', 'Info'): 'Read the symmetry operators, the atoms in the cell and the bonds.',
+    (
+        'structure',
+        'Tools',
+    ): 'Find the magnetic space groups the structure allows for a propagation vector.',
+    ('structure', 'Settings'): 'Adjust how the structure view draws atoms and polyhedra.',
+    ('experiment', 'Info'): 'Read the data source, the measured data and the reflections.',
+    (
+        'experiment',
+        'Tools',
+    ): 'Estimate the background and search for the k vector of unexplained peaks.',
+    (
+        'experiment',
+        'Settings',
+    ): 'Choose the reflection columns and see the cores used for fitting.',
+    ('analysis', 'Info'): 'Read the start values and the results of the last fit.',
+    ('analysis', 'Tools'): EMPTY_TAB_DESCRIPTION,
+    (
+        'analysis',
+        'Settings',
+    ): 'Choose which parameters are shown and how the displayed pattern updates during a scan.',
+    ('report', 'Extra'): EMPTY_TAB_DESCRIPTION,
+    (
+        'report',
+        'Info',
+    ): 'See the reports saved from this project; the tab is empty until the first one.',
+    ('report', 'Tools'): EMPTY_TAB_DESCRIPTION,
+    ('report', 'Settings'): EMPTY_TAB_DESCRIPTION,
 }
 SHARED_SIDEBAR_DESCRIPTIONS = {
     'Text': "Inspect or edit this page's project data in its text representation.",
-    'Settings': (
-        'Choose which parameters are shown and how the displayed pattern updates during a scan.'
-    ),
 }
 
 
@@ -290,7 +326,10 @@ def label(target: str, page: str, native_label: str = '') -> tuple[str, str]:
     if target.endswith('.manualSidebar'):
         return (
             'Sidebar',
-            'Use the enabled Main, Extra, Text and Settings tabs to inspect and edit this page.',
+            (
+                'Use the enabled Main, Extra, Info, Text, Tools and Settings tabs to inspect and '
+                'edit this page.'
+            ),
         )
     if target.endswith('.page'):
         return (

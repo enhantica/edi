@@ -57,8 +57,8 @@ def test_the_undetermined_width_is_held_at_zero_and_retried_without_undo(profile
     trace, ui = profile_playbacks['zero']
     clicks = trace['clicks']
     trial = next((i for i, row in enumerate(clicks) if X in row['free']), None)
-    assert trial is not None and trial + 2 < len(clicks), (
-        'The Lorentzian X trial needs a held retry followed by a scale check'
+    assert trial is not None and trial + 4 < len(clicks), (
+        'The X trial needs its held retry, scale check, second attempt and final scale fit'
     )
     retry = clicks[trial + 1]
     assert retry['visible'] and retry['pointer'] and SCALE in retry['free'], (
@@ -78,28 +78,37 @@ def test_the_undetermined_width_is_held_at_zero_and_retried_without_undo(profile
         'The retry clears only the Free flag for X'
     )
     events = [i for i, row in enumerate(ui) if control_name(row) == FIT_CONTROL]
-    assert len(events) >= 2 * (trial + 3) and visible_pair([
+    assert len(events) >= 2 * (trial + 5) and visible_pair([
         ui[i] for i in events[2 * trial + 2 : 2 * trial + 4]
     ]), 'The follow-up Fit needs its visible delivered attempt and completion'
     gap = ui[events[2 * trial + 1] + 1 : events[2 * trial + 2]]
     assert visible_held_selection(gap, trace['freeClicks'], trial + 1, X), (
         'One visible click clears the Free box for X without any intervening Undo'
     )
-    assert trace['undoClicks'] == [{'afterFits': trial + 2, 'pointer': True}], (
-        'The armed Undo button receives its only pointer click after the retry'
-    )
-    after_retry = ui[events[2 * trial + 3] + 1 : events[2 * trial + 4]]
-    undo = [row for row in after_retry if control_name(row) == UNDO_CONTROL]
-    assert visible_pair(undo, enabled_at_start=False), (
-        'The retry completes before the delivered Undo, then the scale check starts'
-    )
-    scale_check = clicks[trial + 2]
-    assert scale_check['visible'] and scale_check['pointer'] and scale_check['free'] == [SCALE], (
-        'The next visible Fit checks the scale alone'
-    )
-    assert visible_pair([ui[i] for i in events[2 * trial + 4 : 2 * trial + 6]]), (
-        'The scale check needs its visible delivered attempt and completion'
-    )
+    # ADR-0124: restarting from the project and restoring the kept fit are separate steps.
+    assert trace['undoClicks'] == [
+        {'afterFits': trial + 2, 'pointer': True},
+        {'afterFits': trial + 4, 'pointer': True},
+    ], 'Exactly two toolbar Undo clicks restore the starting values and then the kept result'
+    for after_fits, purpose in (
+        (trial + 2, 'Undo after the held retry returns to the start before fitting scale alone'),
+        (trial + 4, 'Undo after the second attempt restores the first kept fit'),
+    ):
+        gap = ui[events[2 * after_fits - 1] + 1 : events[2 * after_fits]]
+        undo = [row for row in gap if control_name(row) == UNDO_CONTROL]
+        assert visible_pair(undo, enabled_at_start=False), purpose
+
+    for offset, terms, purpose in (
+        (2, [SCALE], 'The restart first checks the scale alone'),
+        (3, sorted([SCALE, X]), 'The second attempt releases X and scale together'),
+        (4, [SCALE], 'The final fit confirms the restored scale with X held'),
+    ):
+        click = clicks[trial + offset]
+        assert click['visible'] and click['pointer'] and click['free'] == terms, purpose
+        first_event = 2 * (trial + offset)
+        assert visible_pair([ui[i] for i in events[first_event : first_event + 2]]), (
+            f'{purpose} with a delivered Fit attempt and completion'
+        )
     final = trace['final']
     # The fixture authors the width and scale and adds measurement errors of about one sigma.
     assert final['values'][X] == 0 and X not in final['free'], 'X stays held at exactly zero'

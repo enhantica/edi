@@ -51,8 +51,8 @@ if [ "${1:-all}" != style ]; then
         status=1
         failed+=(text-colours)
     fi
-    # The next release's notes stay short. It only reports until they are; then it runs with --gate.
-    if ! python3 tools/checks/release_notes.py --self-test || ! python3 tools/checks/release_notes.py; then
+    # The next release's notes stay short, as the app shows them in its update window (ADR-0072).
+    if ! python3 tools/checks/release_notes.py --self-test || ! python3 tools/checks/release_notes.py --gate; then
         status=1
         failed+=(release-notes)
     fi

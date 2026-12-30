@@ -89,7 +89,7 @@ def phase_givens(*, held=False):
 def phase_watch(mode=''):
     script = values.WATCH.replace(
         'property var log }',
-        'property var log; property var record; property bool phase; '
+        'property var log; property var record; property var openedFields; property bool phase; '
         'property bool result; property bool published }',
     ).replace(
         "property bool interrupted }', fit);",
@@ -99,6 +99,7 @@ def phase_watch(mode=''):
         '    fit.clicked.connect',
         f'    const mode = {json.dumps(mode)};\n'
         f'    const terminalScale = {json.dumps(TERMINAL_SCALE)};\n'
+        '    watch.openedFields = openedFields;\n'
         f"    watch.record = () => snapshot('settled', {{"
         f'solverCount: testAppObjects.solverCalls().length, '
         f'projectReleased: Session.project === project && ({PROJECT_RELEASED})}});\n'
@@ -249,16 +250,17 @@ def assert_scale_transfer(trace, scale, group, solvers, attempts):
     measured = solvers[attempts[0]]['result']
     following = solvers[attempts[1]]
     writes = values.transitions(trace[undo : group + 1])
+    scales = set(BEER_SCALES)
+    edits = [(undo + i, changed & scales) for i, changed in writes.items() if changed & scales]
+    assert len(edits) == 1 and edits[0][0] < group and edits[0][1] == scales, (
+        'Between Undo and the group Fit one edit must write all four authored scales'
+    )
+    edit = edits[0][0]
+    prior_fields = next(row['fields'] for row in reversed(trace[undo:edit]) if 'fields' in row)
+    assert values.shown_step_writes(trace, edit, group, scales, prior_fields) == scales, (
+        'The grouped edit must use its first editor and show all four scales before the next Fit'
+    )
     for path in BEER_SCALES:
-        edits = [undo + i for i, changed in writes.items() if path in changed]
-        assert len(edits) == 1 and edits[0] < group, (
-            f'Between Undo and the group Fit there must be exactly one authored edit of {path}'
-        )
-        edit = edits[0]
-        prior_fields = next(row['fields'] for row in reversed(trace[undo:edit]) if 'fields' in row)
-        assert values.shown_editor_write(trace, edit, group, path, prior_fields), (
-            f'The selected {path} number must be delivered and displayed by its original editor'
-        )
         number = measured[path]
         assert (
             trace[edit]['values'][path] == number
@@ -470,8 +472,13 @@ def answer_project_prompt(actor, replacement):
 @pytest.mark.parametrize('boundary', ['worker', 'published'])
 @pytest.mark.parametrize('interrupt', ['stop', 'close', 'open'])
 def test_phase_interruption_cannot_publish_or_move_its_result(
-    tmp_path, app_source, boundary, interrupt
+    tmp_path, app_source, boundary, interrupt, monkeypatch
 ):
+    if interrupt == 'open':
+        # Recent Projects excludes the app's temporary tree.
+        app_temporary = tmp_path / 'app-temp'
+        app_temporary.mkdir()
+        monkeypatch.setenv('TMPDIR', str(app_temporary))
     project = beer_project(tmp_path)
     with shown.shown_fit(tmp_path, project, None) as actor:
         replacement, baseline = (
@@ -596,22 +603,34 @@ def test_finished_scale_fit_keeps_its_rows_when_stop_interrupts_scale_edits(tmp_
             const phase = watch.log.findIndex(e => e.kind === 'phase-armed');
             const press = watch.log[phase - 1];
             if (!press || press.control !== '{FIT}') return null;
+            const fitPresses = watch.log.filter(e => e.control === '{FIT}');
+            const fitClicks = watch.log.filter(e => e.kind === 'fit');
+            if (fitPresses.length !== 1 || fitClicks.length !== 1 || !fitClicks[0].pointer)
+                return null;
             const result = testAppObjects.solverCalls()[press.solverCount];
             if (!result?.descent || result.fault) return null;
             const undo = watch.log.findIndex(
                 (e, i) => i > phase && e.kind === 'undo' && e.pointer);
-            if (undo < 0 || watch.log.slice(undo + 1).some(e => e.kind === 'fit')) return null;
-            const pending = scales.filter(path => press.values[path] !== result.result[path]);
+            if (undo < 0) return null;
+            const afterUndo = watch.log.slice(undo + 1);
             const now = testAppObjects.fitValues();
-            const written = pending.filter(path => now[path] === result.result[path]);
-            const later = pending.filter(path => now[path] === press.values[path]);
-            if (written.length !== 1 || later.length !== 3) return null;
-            const shown = watch.log.slice(undo + 1).some(e => e.fields?.some(field =>
-                written.includes(field.path) && field.number !== null &&
-                Math.abs(field.number - now[field.path]) <=
-                    1e-10 * Math.max(1, Math.abs(field.number))));
-            if (!shown) return null;
-            return {{written, later, projectHeld: !!Session.project.undoBlocked}};
+            const written = scales.filter(path => Number.isFinite(press.values[path])
+                && Number.isFinite(result.result[path])
+                && press.values[path] !== result.result[path]
+                && now[path] === result.result[path]);
+            if (written.length !== scales.length) return null;
+            const fields = watch.openedFields();
+            if (fields.length !== 1) return null;
+            const first = fields[0];
+            if (!written.includes(first.path) || !Number.isFinite(first.number) ||
+                Math.abs(first.number - now[first.path]) >
+                    1e-10 * Math.max(1, Math.abs(first.number))) return null;
+            for (const entry of afterUndo) {{
+                for (const field of entry.fields ?? []) {{
+                    if (field.path !== first.path || field.editor !== first.editor) return null;
+                }}
+            }}
+            return {{written, shown: [first.path], projectHeld: !!Session.project.undoBlocked}};
         }})())"""
         name = 'assistant.stopVisibleAction'
         try:
@@ -656,10 +675,10 @@ def assert_stopped_phase_fit(trace, solvers, chat, receipt):
     assert phase is not None, 'The stopped request must contain the delivered phase Fit'
     heading = fit_heading(trace, phase, len(trace))
     assert (
-        len(receipt['written']) == 1
-        and len(receipt['later']) == 3
-        and set(receipt['written']) | set(receipt['later']) == set(BEER_SCALES)
-    ), 'Stop must land after exactly one authored scale write with the other three pending'
+        set(receipt['written']) == set(BEER_SCALES)
+        and len(receipt['shown']) == 1
+        and receipt['shown'][0] in receipt['written']
+    ), 'Stop must land after all four scale writes with only the first editor shown'
     assert (
         [i for i, row in enumerate(trace) if row.get('control') == FIT] == [phase - 1]
         and len(delivered_fits(trace)) == 1
@@ -900,10 +919,11 @@ def assert_terminal_undo(trace, marked, press, kept):
                 f'Only authored values may change to the kept result after the terminal Undo. '
                 f'Unexpected write to {path}: {row["values"].get(path)}'
             )
-            assert values.shown_editor_write(trace, edit, len(trace), path, before), (
-                f'The kept {path} number must be set and shown in its original open editor'
-            )
-            remaining.remove(path)
+        assert values.shown_step_writes(trace, edit, len(trace) - 1, paths, before) == paths, (
+            'The kept numbers must be written through the first editor '
+            'and each shown before release'
+        )
+        remaining -= paths
         before = row.get('fields', before)
     assert not remaining and trace[-1]['kind'] == 'settled' and trace[-1]['values'] == kept, (
         f'The terminal refusal must settle to the exact kept result after its shown edits. '

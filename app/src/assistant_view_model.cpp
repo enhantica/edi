@@ -67,6 +67,9 @@
 #include <QLoggingCategory>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QStyleHints>
+#include <QFontMetricsF>
+#include <QGuiApplication>
 #include <QDir>
 #include <QDirIterator>
 #include <QTemporaryDir>
@@ -4792,6 +4795,7 @@ struct AssistantViewModel::State {
         bool stays = false;    // the Undo of a trial could not be clicked: the trial stays on the project
         quint64 told_hold = 0;  // the last hold the chat spoke of, and its dialogs: it says once for each what the fit waits for
         QList<QPointer<QObject>> told_dialogs;
+        Object last_values;     // of the failed step that set several values: how many, and the fields it opened for them
         quint64 breaks = 0;     // shown_clock.changes() when the step under way, or its pointer, last set off
         QPointer<ProjectViewModel> project;  // holds Save until the sequence's last cleanup; notes its writes
         quint64 conversation = 0;  // the chat it was started in: a later one is told nothing of it
@@ -4825,6 +4829,9 @@ struct AssistantViewModel::State {
         std::size_t parameter_at = 0;
         std::size_t parameter_asked = 0;  // the entries after these are there for the header's menu alone
         bool parameter_applied = false, parameter_uncertain = false;
+        // The values a shown Auto fit's next fit holds: the first field sets them all, the others then show theirs.
+        bool together = false, together_set = false, next_fit = false;
+        QJsonArray opened_fields;
         bool parameter_group = false, fit_undo_visible = false;
         bool parameter_filter_pending = false;
         NativeCall call;
@@ -5330,7 +5337,7 @@ struct AssistantViewModel::State {
             run->parameter=entry->parameter; run->value=entry->value; run->free=entry->free; run->go(entry->route);
             if (!widget_entry_current(run,entry)) { widget_refuse(run,widget_outcome_error); return; }
             const bool unchanged = run->tool == "set_parameters" ? entry->member->value.get()==entry->value : entry->member->free.get()==entry->free;
-            if (!unchanged) {
+            if (!unchanged || run->together_set) {
                 run->input.reset(); run->edit_scope=0; run->reveal_steps=0; run->still_waits=0; run->still_bounds={};
                 run->parameterFilter.clear();
                 run->valueText.clear();
@@ -5456,11 +5463,12 @@ struct AssistantViewModel::State {
         return false; // In particular the assistant composer is outside this tree.
     }
     bool shown_fit_plays() const noexcept { return visible_sequence && project && project->staged_fit_hold_; }
-    // Whether the user has a dialog or an unfinished text open during a shown fit. The clock stands still meanwhile, and
-    // while the user is in another application. After such a break every limit of the step begins anew.
+    // Whether the user has a dialog or an unfinished text open, or holds a slider, during a shown fit. The clock stands
+    // still meanwhile, and while the user is in another application. After such a break every limit of the step begins
+    // anew.
     bool shown_fit_hold() {
         const bool plays = shown_fit_plays() && widget_input;
-        const bool held = plays && (widget_input->dialogToClose() || widget_input->manualDraftPresent());
+        const bool held = plays && (widget_input->dialogToClose() || widget_input->manualDraftPresent() || project->adjusting());
         if (shown_clock.stand(held || (plays && shown_fit_away()))) shown_tries_anew();
         return held;
     }
@@ -6678,7 +6686,9 @@ struct AssistantViewModel::State {
                 const bool actual=entry && widget_parameter_binding_current(*entry) &&
                     (run->tool=="set_parameters" ? entry->parameter->value()==entry->value && entry->member->value.get()==entry->value :
                         entry->parameter->isFree()==entry->free && entry->member->free.get()==entry->free);
-                const bool settled=input && input->consumed && input->outcome.applied && input->outcome.published && actual;
+                const bool settled=actual && (run->together_set ? delivered : (input && input->consumed && input->outcome.applied && input->outcome.published));
+                run->together_set=run->together && (run->together_set || settled);
+                if(run->together && settled)run->opened_fields.append(entry->path);
                 run->parameter_uncertain = run->parameter_uncertain || (input && input->outcome.applied);
                 if(input && input->consumed && !input->outcome.applied && delivered)run->parameter_uncertain=false;
                 if(delivered && !settled)control_failure(run,ControlCause::Commit);
@@ -6833,6 +6843,14 @@ struct AssistantViewModel::State {
             run->input = run->tool == "set_parameters"
                 ? run->project->prepareWidgetValue(*run->parameter->parameter(), run->value)
                 : run->project->prepareWidgetFree(*run->parameter->parameter(), run->free);
+            run->input->next_fit = run->next_fit;
+            if (run->together && run->parameter_entries.empty())
+                run->input->together.emplace_back(run->parameter->parameter(), run->value);
+            if (run->together)
+                for (const auto& each : run->parameter_entries) {
+                    if (!widget_parameter_binding_current(each)) throw std::runtime_error("A parameter Auto fit sets is no longer the same one");
+                    run->input->together.emplace_back(each.member, each.value);
+                }
         }
         if(!run->parameter_entries.empty())run->parameter_uncertain=true;
         if (native_call) native_call->may_have_written = true; // Immediately before the genuine final event, not during typing.
@@ -7046,10 +7064,25 @@ struct AssistantViewModel::State {
     static bool widget_within(const QRectF& outer, const QRectF& inner) {
         return outer.adjusted(-0.5,-0.5,0.5,0.5).contains(inner);
     }
+    // The height a scrolled area leaves free: a sidebar's titles cover its top and bottom.
+    static double widget_free_height(const QQuickItem* area) {
+        return area->height()-area->property("openHead").toDouble()-area->property("coveredBelow").toDouble();
+    }
+    // How far a full turn of the wheel moves a Flickable: 24 px for each line.
+    static double widget_wheel_turn() { return 24.0*QGuiApplication::styleHints()->wheelScrollLines(); }
     // The part of a table row a step has to show, in the row's own coordinates: its full height, and from side to side
-    // the field alone.
+    // the field alone. Where a low sidebar has less room than the row and the wheel's smallest move, one line of text in
+    // the field's middle is enough: the value and the place to press. A field outside a table is its own row.
     static QRectF widget_row_band(const QQuickItem* field, const QQuickItem* row) {
         const auto place=field->mapRectToItem(row,QRectF(0,0,field->width(),field->height()));
+        for(const auto* area=row->parentItem();area;area=area->parentItem()) {
+            const double room=widget_free_height(area)-widget_wheel_turn()/120-1;
+            if(!area->property("openHead").isValid() || row->height()<=room)continue;
+            const double line=std::max(1.0,std::min({place.height(),QFontMetricsF(field->property("font").value<QFont>()).height(),room}));
+            QPointF middle(field->width()/2,field->height()/2);
+            if(field->inherits("QQuickTextField"))editableBoxCenter(*field,middle);
+            return {place.x(),field->mapToItem(row,middle).y()-line/2,place.width(),line};
+        }
         return {place.x(),0,place.width(),row->height()};
     }
     static bool widget_full_row_visible(QQuickItem* field) {
@@ -7321,12 +7354,12 @@ struct AssistantViewModel::State {
             try{widget_resume_revealed(run);}catch(...){if(widget_entry_owned(run,entry))widget_refuse(run,widget_caught());}
         });
     }
-    // The nearest scrolling area up to the sidebar that cuts the item off above or below.
-    static QPointer<QQuickItem> widget_cutting_viewport(QQuickItem* item) {
+    // The nearest scrolling area up to the sidebar that cuts these bounds of the item off above or below.
+    static QPointer<QQuickItem> widget_cutting_viewport(QQuickItem* item, const QRectF& part) {
         QPointer<QQuickItem> viewport;
         for (auto* a = item->parentItem(); a; a = a->parentItem()) {
             if (a->property("contentY").isValid() && a->property("contentHeight").isValid()) {
-                const auto bounds=item->mapRectToItem(a,QRectF(0,0,item->width(),item->height()));
+                const auto bounds=item->mapRectToItem(a,part);
                 const auto shown=shownArea(a,item);
                 if(!viewport && (bounds.top()<shown.top() || bounds.bottom()>shown.bottom()))viewport=a;
             }
@@ -7348,7 +7381,7 @@ struct AssistantViewModel::State {
             originalTable->property("sourceModel").value<QObject*>()!=source || !widget_entry_current(run,entry)) {
             widget_refuse(run,widget_outcome_error);return false;
         }
-        viewport=widget_cutting_viewport(wholeRow);
+        viewport=widget_cutting_viewport(wholeRow,widget_row_band(wanted,wholeRow));
         return true;
     }
     void widget_reveal_in_table(const std::shared_ptr<NativeWidget>& run, const NativeWidget::ParameterEntry* entry,
@@ -7385,7 +7418,7 @@ struct AssistantViewModel::State {
         const QPointer<QQuickItem>& wanted, const QPointer<QQuickItem>& group, const QPointer<QQuickItem>& viewport,
         const QPointer<QQuickItem>& wholeRow) {
         const auto* geometry=wholeRow?wholeRow.data():wanted.data();
-        const auto bounds=geometry->mapRectToItem(viewport,QRectF(0,0,geometry->width(),geometry->height()));
+        const auto bounds=geometry->mapRectToItem(viewport,widget_row_band(wanted,geometry));
         const auto shown=shownArea(viewport,geometry);
         const auto before = viewport->property("contentY").toDouble();
         if (!std::isfinite(bounds.top()) || !std::isfinite(bounds.bottom()) || !std::isfinite(before) ||
@@ -7397,6 +7430,12 @@ struct AssistantViewModel::State {
         AssistantWidgetInput::Request request;
         request.kind = AssistantWidgetInput::Kind::Scroll; request.target = viewport;
         request.scrollDirection = bounds.top() < shown.top() ? 1 : -1;
+        // A full turn can carry the control past a low free part, and the next one back again: the last turn goes only as
+        // far as needed. The room widget_row_band leaves keeps a rounded turn inside the other edge.
+        const double turn = widget_wheel_turn();
+        const double away = std::ceil(std::max(shown.top() - bounds.top(), bounds.bottom() - shown.bottom()));
+        if (wanted == field && away < turn && widget_free_height(viewport) < turn + bounds.height())
+            request.scrollAngle = static_cast<int>(std::ceil(120 * away / turn));
         request.current = [this, run, entry, viewport] { return viewport && widget_entry_current(run, entry) && widget_page_selected(run); };
         request.prepareCommit = [] { return true; }; request.finishCommit = [] {};
         const QPointer<QQuickItem> original_field(field);
@@ -7479,7 +7518,7 @@ struct AssistantViewModel::State {
             auto* title = qobject_cast<QQuickItem*>(group->property("titleArea").value<QObject*>());
             if (!title || title->window() != run->window) { control_failure(run,ControlCause::Unavailable); widget_refuse(run, QObject::tr("The actual owning group header is unavailable")); return false; }
             wanted = title;
-            viewport=widget_cutting_viewport(title);
+            viewport=widget_cutting_viewport(title,QRectF(0,0,title->width(),title->height()));
         }
         if(wanted==field && (!group || !group->property("collapsed").toBool())) {
             const auto [row,table]=widget_row_scope(wanted);
@@ -7571,13 +7610,14 @@ struct AssistantViewModel::State {
                 if(delivered && run->tool!="set_free" && run->tool!="run_fit")
                     widget_popup_route(run,cell,free_input,[this,run,entry,free_input,settle] {
                         if(free_input){parameter_popup_close(run);settle(true,{});return;}
-                        widget_apply_parameter(run,false);
+                        if(!run->together_set)widget_apply_parameter(run,false);
                         if(!widget_entry_owned(run,entry))return;
                         if(visible_sequence){visible_sequence->unseen=true;visible_sequence->touched=false;}
                         if(run->popup_editor)step_control(run->popup_editor->objectName());
                         widget_popup_shown(run,[this,run,entry]{return widget_entry_owned(run,entry);},[this,run,settle](bool shown) {
                             if(!shown){widget_refuse(run,QObject::tr("The field did not show the new value"));return;}
-                            if(visible_sequence)visible_sequence->unseen=false;
+                            // Until every value set with it is shown too, the step is not played again: it would pass them over.
+                            if(visible_sequence)visible_sequence->unseen=run->together && run->parameter_at+1<run->parameter_entries.size();
                             settle(true,{});
                         });
                     });
@@ -9239,6 +9279,10 @@ struct AssistantViewModel::State {
             // A factual applied current receipt must survive that delivery gap.
             const bool applied=run->parameter_applied || (run->input && run->input->outcome.applied);
             const bool uncertain=run->parameter_uncertain || (run->input && run->input->outcome.applied);
+            if(run->together)
+                return {{"status",applied?"edited":"refused"}, {"steps_completed",applied?1:0}, {"complete",complete}, {"atomic",true},
+                    {"values_set",applied?static_cast<qint64>(run->parameter_entries.size()):0}, {"fields_opened",run->opened_fields},
+                    {"calculation_pending",run->project && run->project->calculating()}, {"message",bounded_error(message)}};
             return {{"status",uncertain?(applied?"applied_unconfirmed":"unconfirmed"):complete?(applied?"edited":"unchanged"):applied?"partial":"refused"},
                 {"steps_completed",static_cast<qint64>(run->completed_steps)}, {"complete",complete}, {"atomic",false},
                 {"calculation_pending",run->project && run->project->calculating()}, {"message",bounded_error(message)}};
@@ -10667,6 +10711,15 @@ struct AssistantViewModel::State {
     }
     void native_retire(bool respond, bool closing = false, bool discard = false) {
         const QPointer<AssistantViewModel> receiver(&owner);
+        // A shown fit whose call goes while a field is open has no fit and no step left to tell it: its next look finds the
+        // call gone and takes back what it set.
+        const auto shown = native_call && visible_sequence && visible_sequence->record == native_call->record ? visible_sequence : nullptr;
+        const auto look = qScopeGuard([this, receiver, shown] {
+            if (!shown || !receiver || receiver->state_.get() != this || visible_sequence != shown) return;
+            if ((native_call && native_call->record == shown->record) || !shown->project || !shown->project->fitHoldsProject()) return;
+            if (shown->fit && shown->fit->running()) return;
+            try { visible_sequence_later(shown, [] {}); } catch (...) {}
+        });
         const auto binding = generation; const auto serial = native_serial; const auto account = usage_epoch;
         const auto receipt = native_receipt;
         const auto record = native_call ? native_call->record : nullptr;
@@ -12526,7 +12579,7 @@ struct AssistantViewModel::State {
                 if (run->fit) run->fit->abandonStagedSequence();
                 visible_sequence.reset();
                 // Once the project takes edits again, as every other ending's cleanup.
-                try { visible_sequence_restore_then(run, [this, run](bool) { Object told; visible_sequence_report_left(run, told); }); } catch (...) { (void)visible_sequence_rollback(run); }
+                try { visible_sequence_restore_then(run, [this, run](bool restored) { Object told{{"restored", restored}}; visible_sequence_report_left(run, told); }); } catch (...) { (void)visible_sequence_rollback(run); }
                 return;
             }
             try {
@@ -12568,6 +12621,7 @@ struct AssistantViewModel::State {
             visible_sequence_restore_then(run, [this, run, record, reason, rejected](bool restored) {
                 try {
                     Object outcome{{"status", "refused"}, {"stages", run->stages}, {"restored", restored}};
+                    if (!run->last_values.isEmpty()) outcome["last_step"] = run->last_values;
                     visible_sequence_report_left(run, outcome);
                     if (!native_call || native_call->record != record) return;
                     auto said = reason.isEmpty() ? QStringLiteral("A visible step of Auto fit did not complete") : reason;
@@ -12739,7 +12793,17 @@ struct AssistantViewModel::State {
         for (const auto& [path, value] : run->fit->stagedValues())
             values.append(QJsonObject{{"path", QString::fromStdString(path)}, {"value", value}});
         if (values.isEmpty()) return false;
+        // The calculation of a step before it still decides about that step.
+        if (project->editUndecided()) {
+            --run->sync_steps;
+            visible_sequence_later(run, [this, run] { visible_sequence_next(run); });
+            return true;
+        }
         native_start_widget("set_parameters", {{"values", values}});
+        if (native_widget) {
+            native_widget->together = true;
+            native_widget->next_fit = !run->fit->stagedSequenceFinished();
+        }
         return true;
     }
     // Clicks Fit for the next fit, first opening the Analysis page as a user would when it is not the one shown.
@@ -12772,6 +12836,8 @@ struct AssistantViewModel::State {
                 } catch (...) {}
             }
             const auto said = outcome.value("message").toString();
+            if (outcome.contains("fields_opened"))
+                run->last_values = {{"values_set", outcome.value("values_set")}, {"fields_opened", outcome.value("fields_opened")}};
             visible_sequence_fail(run, said);
             return;
         }
@@ -12803,7 +12869,7 @@ struct AssistantViewModel::State {
     void visible_sequence_report_left(const std::shared_ptr<VisibleSequence>& run, Object& outcome) {
         const auto left = std::exchange(run->left, nullptr);
         if (!left || !project || run->project != project || run->conversation != conversation) return;
-        left->project_restored = !run->stays;
+        left->project_restored = !run->stays && outcome.value("restored").toBool(true);
         sequence_report_card(outcome, *left, false);
     }
     // One chat step per played stage and closing fit, as the user saw it run.

@@ -206,8 +206,9 @@ private slots:
             items << item->childItems();
             if (!item->inherits("QQuickText") || !item->property("text").toString().startsWith("<ul>")) continue;
             QCOMPARE(item->property("textFormat").toInt(), int(Qt::RichText));
-            for (qreal y = 1; y < item->height(); y += 4)
-                for (qreal x = 1; x < item->width(); x += 4) {
+            for (int row = 0; 1 + 4 * row < item->height(); ++row)
+                for (int column = 0; 1 + 4 * column < item->width(); ++column) {
+                    const qreal x = 1 + 4 * column, y = 1 + 4 * row;
                     QString link;
                     QVERIFY(QMetaObject::invokeMethod(item, "linkAt", Q_RETURN_ARG(QString, link), Q_ARG(qreal, x), Q_ARG(qreal, y)));
                     QCOMPARE(link, QString());

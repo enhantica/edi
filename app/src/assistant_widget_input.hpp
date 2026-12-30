@@ -19,6 +19,8 @@
 
 namespace edi_app {
 
+/// The centre of a text field's editable box, in the field's coordinates.
+bool editableBoxCenter(const QQuickItem& item, QPointF& center);
 /// How fast a shown action plays: 1 is the designed pace. The assistant matrix alone sets
 /// EDI_TEST_ASSISTANT_ACTION_PACE (above 0, up to 1) to play the same moves and clicks faster.
 double assistant_action_pace();
@@ -33,6 +35,7 @@ class AssistantWidgetInput final : public QObject {
         Kind kind{};
         QPointer<QQuickItem> target;
         int scrollDirection = 0; // One ordinary wheel detent (+1/-1), only at the sidebar gutter.
+        int scrollAngle = 120; // That detent's angle; less where a full turn would go too far.
         bool visualOnlyDisabledTarget = false;
         bool opening = false; // In a menu just opened: the press waits until the menu shows it.
         int option = -1; // Actual finite ComboBox option.
