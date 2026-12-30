@@ -156,9 +156,13 @@ def test_strict_converter_refuses_unrun_or_failed_notebooks(tmp_path, invalid):
             assert re.search(rf'\bcell\s+#?{failed_number}\b', result.stderr, re.IGNORECASE), (
                 f'Gate 3: the refusal must identify notebook cell {failed_number} ({location})'
             )
-        assert 'pixi run lessons-run' in result.stderr, (
-            'Gate 3: conversion refusal tells the user to run the separate notebook task'
-        )
+            assert 'RuntimeError: DELIBERATE_NOTEBOOK_CELL_FAILURE' in result.stderr, (
+                f'Gate 3: the refusal reports the cell error type and text ({location})'
+            )
+        else:
+            assert 'pixi run lessons-run' in result.stderr, (
+                'Gate 3: the unrun notebook refusal tells the user to run the notebook task'
+            )
 
 
 def test_conversion_preserves_outputs_drops_hidden_cells_and_never_executes(tmp_path):
