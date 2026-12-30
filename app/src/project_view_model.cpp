@@ -12764,7 +12764,7 @@ QString ProjectViewModel::assign_parameter_value(edi::Parameter& parameter, doub
     widget_input_executing_ = true;
     const QPointer<ProjectViewModel> self(this);
     const auto release = qScopeGuard([self] { if (self) self->widget_input_executing_ = false; });
-    input->outcome = applyRecordedEdit(fields.empty() ? valueEdit(parameter, value) : edi::Edit::values(std::move(fields), project_.get()), false);
+    input->outcome = applyRecordedEdit(fields.empty() ? valueEdit(parameter, value) : edi::Edit::values(fields, project_.get()), false);
     return input->outcome.applied ? QString{} : input->outcome.message;
 }
 
