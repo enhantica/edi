@@ -1,5 +1,6 @@
 """A save follows its project's folder link and removes only its stopped archive draft."""
 
+import csv
 import os
 import re
 import select
@@ -131,6 +132,75 @@ def test_ordinary_project_saved_through_its_folder_link(tmp_path):
     )
 
 
+@pytest.mark.skipif(sys.platform == 'win32', reason='Requires an unprivileged directory symlink')
+def test_save_keeps_the_folder_resolved_at_opening_when_link_is_retargeted(tmp_path):
+    actual = materialize(tmp_path / 'store' / 'source')
+    other = materialize(tmp_path / 'store' / 'other')
+    link = tmp_path / 'project-link'
+    link.symlink_to(actual, target_is_directory=True)
+    old_other = members(other)
+    project = edi.Project.load(link)
+    project.metadata.title = AFTER
+    link.unlink()
+    link.symlink_to(other, target_is_directory=True)
+
+    project.save()
+
+    assert edi.Project.load(actual).metadata.title == AFTER, (
+        'Save writes to the folder opened in this session after the link has been retargeted'
+    )
+    assert members(other) == old_other, 'Save preserves the other project byte for byte'
+    assert link.is_symlink() and link.readlink() == other, (
+        'Save preserves the new target of the link without rewriting it'
+    )
+
+
+@pytest.mark.skipif(sys.platform == 'win32', reason='Requires an unprivileged directory symlink')
+def test_parent_relative_scan_data_belongs_to_the_real_project_folder(tmp_path):
+    actual = scan_project(tmp_path / 'store' / 'source')
+    scans = actual.parent / 'observations'
+    (actual / SCAN).rename(scans)
+    original = members(scans)
+    analysis = actual / 'analysis/analysis.edi'
+    analysis.write_text(analysis.read_text().replace(str(SCAN), '../observations'))
+    (tmp_path / 'links').mkdir()
+    link = tmp_path / 'links' / 'project-link'
+    link.symlink_to(actual, target_is_directory=True)
+    wrong = tmp_path / 'links' / 'observations'
+    wrong.mkdir()
+    (wrong / 'wrong.xy').write_text('20 100 1\n')
+    wrong_bytes = members(wrong)
+
+    project = edi.Project.load(link)
+    project.experiments[0].linked_structures[0].scale.free = True
+    project.fit_sequential()
+    result = actual / 'analysis' / 'results.csv'
+    assert result.is_file(), 'The fit writes its result into the real project folder'
+    with result.open(newline='') as stream:
+        measured = [Path(row['file_path']) for row in csv.DictReader(stream)]
+    actual_paths = [(actual / path).resolve() for path in measured]
+    assert actual_paths == [scans / name for name in sorted(original)], (
+        'Fit reads every original measured file in order, relative to the real folder'
+    )
+    project.metadata.title = AFTER
+    project.save()
+
+    with result.open(newline='') as stream:
+        saved = [Path(row['file_path']) for row in csv.DictReader(stream)]
+    assert [(actual / path).resolve() for path in saved] == actual_paths, (
+        'The saved result still names the same measured files from the real project folder'
+    )
+    reopened = edi.Project.load(actual)
+    assert reopened.metadata.title == AFTER and (
+        actual / reopened.analysis.sequential_fit.data_dir
+    ).samefile(scans), (
+        'Save writes the edit and the same parent-relative scan reference to the real project'
+    )
+    assert members(scans) == original and members(wrong) == wrong_bytes, (
+        'The actual measured files and the unrelated directory beside the link keep their bytes'
+    )
+
+
 @pytest.fixture(scope='module')
 def archive_pause(tmp_path_factory):
     library = tmp_path_factory.mktemp('archive-pause') / 'archive-pause.so'
@@ -230,6 +300,12 @@ def draft_mark(archive, host):
     return f'edi draft of {archive} on-{host}\n'.encode()
 
 
+def age_draft(path, days):
+    then = time.time() - days * 24 * 60 * 60
+    for member in (*path.iterdir(), path) if path.is_dir() else (path,):
+        os.utime(member, (then, then))
+
+
 def plant_draft(folder, archive, marker=None, *, extra=False):
     folder.mkdir()
     (folder / 'archive').write_bytes(archive)
@@ -282,12 +358,27 @@ def test_next_archive_save_reaps_only_the_unused_edi_draft(
         folder = plant_draft(
             tmp_path / f'publish-{stopped.pid}-0-{index}', payload, marker, extra=extra
         )
+        age_draft(folder, 31)
         protected[folder] = members(folder)
     live = plant_draft(tmp_path / f'publish-{stopped.pid}-0-4', payload, same_archive)
+    age_draft(live, 31)
     protected[live] = members(live)
 
     with hold_draft_lock(live / 'lock') as living:
         project = edi.Project.load(target)
+        project.metadata.title = 'A fresh Save leaves young interrupted work'
+        age_draft(draft.parent, 29)
+        project.save()
+        assert members(draft.parent) == draft_files, (
+            'A stopped draft younger than thirty days keeps the interrupted edit'
+        )
+        age_draft(draft.parent, 31)
+        age_draft(draft, 29)
+        project.save()
+        assert members(draft.parent) == draft_files, (
+            'A newer draft member protects an older marked folder from cleanup'
+        )
+        age_draft(draft.parent, 31)
         project.metadata.title = AFTER
         project.save()
         assert living.poll() is None, (
@@ -329,6 +420,7 @@ def test_first_archive_save_leaves_its_only_copy_if_stopped(
     assert set(first_draft) == {Path('archive')}, (
         'The only copy of a first Save As has no removable in-place draft marker'
     )
+    age_draft(draft.parent, 31)
     project = edi.Project.load(source)
     project.save_as(target)
     project.metadata.title = AFTER
