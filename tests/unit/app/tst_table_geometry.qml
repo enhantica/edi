@@ -204,6 +204,32 @@ Item {
                 `${table.objectName} at ${table.width} px: ${change} finishes measuring and expanding within two seconds`);
             verify(geometrySettled(table, expandedOwner), "Geometry capture cannot admit queued fit, unpolished layout or incomplete declared owner expansion");
         }
+        function paintedGeometry(table, data, width, change, apply, ready) {
+            const window = surface.Window.window;
+            let started, elapsed = -1;
+            function frame() {
+                const row = table.itemAtIndex(0);
+                if (elapsed < 0 && table.width === width && table.sourceModel === rows
+                        && table.count === data.rows && table.drawn && table.headerItem
+                        && row && row.visible && row.width > 0 && row.height > 0
+                        && !isPolishScheduled(table) && ready())
+                    elapsed = Date.now() - started;
+            }
+            window.frameSwapped.connect(frame);
+            try {
+                started = Date.now();
+                apply();
+                tryVerify(() => {
+                    window.update();
+                    return elapsed >= 0;
+                }, Math.max(0, 2000 - (Date.now() - started)),
+                `${table.objectName} at ${width} px: ${change} must reach a drawn frame within two seconds`);
+                verify(elapsed <= 2000,
+                    `${table.objectName} at ${width} px: ${change} first drew after ${elapsed} ms`);
+            } finally {
+                window.frameSwapped.disconnect(frame);
+            }
+        }
         function advance(text, font) {
             ink.font = font;
             ink.text = String(text);
@@ -381,7 +407,8 @@ Item {
                 padding: paddingObservation(cell),
                 nestedPadding: Render.texts(cell).map(paddingObservation).filter(pad => pad !== null)});
             return {width: table.width,
-                body: body.map(capture), head: head.map(capture), fixed, selectors};
+                body: body.map(capture), head: head.map(capture), fixed, selectors,
+                declaredKinds: table.columnKinds.slice()};
         }
         function policyErrors(data, record) {
             const errors = [];
@@ -408,18 +435,23 @@ Item {
             for (const column of data.flex)
                 if (record.body[column].alignment !== record.head[column].alignment)
                     errors.push("scientific header/body alignment");
-            if (data.equalValues) {
+            for (const kind of ["number", "value", "short"]) {
+                const sameKind = data.flex.filter(column => record.declaredKinds[column] === kind);
+                if (sameKind.length < 2)
+                    continue;
                 for (const owner of ["body", "head"]) {
-                    const contentWidths = data.flex.map(column => {
+                    const contentWidths = sameKind.map(column => {
                         const cell = record[owner][column];
                         return cell.width - cell.padding.left - cell.padding.right;
                     });
                     if (Math.max(...contentWidths) - Math.min(...contentWidths) > 1)
-                        errors.push("same-kind numbers have unequal content widths");
+                        errors.push(`same-kind numbers have unequal content widths (${owner} ${kind}: ${contentWidths})`);
                 }
             }
             for (const action of data.actions) {
                 const cell = record.body[action];
+                if (data.pinned && cell.x + cell.width > record.width + 0.6)
+                    continue; // An allowed overflow is checked after scrolling the actual view.
                 if (cell.x + cell.width > record.width + 0.6
                         || record.width - cell.x - cell.width > EaStyle.Sizes.tableColumnSpacing + 0.6)
                     errors.push("trailing action leaves the right edge");
@@ -436,7 +468,7 @@ Item {
                     if (column === data.elasticColumn)
                         continue;
                     const change = second.body[column].width - first.body[column].width;
-                    const limit = data.equalValues && data.flex.includes(column) ? 1 : 0.6;
+                    const limit = data.pinned && data.flex.includes(column) ? 1 : 0.6;
                     if (Math.abs(change) > limit)
                         errors.push("known column absorbs spare width");
                     rounding += change;
@@ -449,7 +481,7 @@ Item {
                         for (const owner of ["body", "head"]) {
                             const narrow = first[owner][data.elasticColumn];
                             const wide = second[owner][data.elasticColumn];
-                            if (Math.abs(wide.padding.right - narrow.padding.right - gain) >= (data.equalValues ? 1.01 : 0.6))
+                            if (Math.abs(wide.padding.right - narrow.padding.right - gain) >= (data.pinned ? 1.01 : 0.6))
                                 errors.push("spare width changes the numeric content viewport");
                         }
                     }
@@ -553,13 +585,61 @@ Item {
                 return cells.filter(cell => cell.visible);
             return cells;
         }
+        function checkScrollableEnd(data, table, body, head) {
+            verify(table.scrollsInSidebar && table.scrollsSideways && table.contentWidth > table.width,
+                "A permitted overflow has a real horizontal scroll range");
+            const lastNumber = data.flex[data.flex.length - 1];
+            const start = table.contentX;
+            const leading = [body, head].map(cells => cells.slice(0, data.pinned)
+                .map(cell => cell.mapToItem(table, 0, 0).x));
+            for (const cells of [body, head]) {
+                const last = cells[lastNumber];
+                if (last.mapToItem(table, last.width, 0).x > table.width + 0.6)
+                    compare(last.opacity, 0, "A trailing number or header cut by the viewport is hidden");
+            }
+            table.contentX = table.originX + table.contentWidth - table.width;
+            verify(waitForRendering(table) && table.atXEnd && table.contentX > start,
+                "The actual sideways viewport reaches and draws its right edge");
+            for (const [owner, cells] of [body, head].entries()) {
+                const last = cells[lastNumber];
+                const pin = cells[data.pinned - 1];
+                const left = last.mapToItem(table, 0, 0).x;
+                const right = last.mapToItem(table, last.width, 0).x;
+                compare(last.opacity, 1, "The last number and its header are drawn at the scroll end");
+                verify(left >= pin.mapToItem(table, pin.width, 0).x - 0.6 && right <= table.width + 0.6,
+                    "The last number and its header are wholly within the scrolling viewport");
+                const text = Probe.plainText(last.text);
+                const room = last.width - last.leftPadding - last.rightPadding;
+                const inkWidth = advance(text, last.font);
+                verify(text.length > 0 && !text.includes("…") && inkWidth <= room + 0.6,
+                    `The complete drawn ${owner ? "header" : "number"} ${text} fits ${room} px at the scroll end (ink ${inkWidth} px)`);
+                for (let column = 0; column < data.pinned; ++column)
+                    fuzzyCompare(cells[column].mapToItem(table, 0, 0).x, leading[owner][column], 0.6,
+                        "The row number and fixed identity keep their places in both header and body");
+            }
+            table.contentX = start;
+            verify(waitForRendering(table), "The table draws again at the original scroll position");
+        }
+        function test_whole_number_at_horizontal_end_data() {
+            return test_actual_column_geometry_data().filter(data => data.pinned && data.rows === 12);
+        }
+        function test_whole_number_at_horizontal_end(data) {
+            const width = 210;
+            const kind = data.tag.split("-")[0];
+            const {table} = createGeometryFixture(data, width, kind === "atoms");
+            paintedGeometry(table, data, width, "model publication", () => publishGeometryRows(table),
+                () => geometrySettled(table));
+            const body = geometryCells(table.itemAtIndex(0), kind);
+            const head = geometryCells(table.headerItem, kind);
+            checkScrollableEnd(data, table, body, head);
+        }
         function test_actual_column_geometry_data() {
             const kinds = [
                 {
                     tag: "atoms",
                     kinds: ["numbering", "text", "selector", "number", "number", "number", "selector", "number", "icon"],
                     expectedPolicy: "equal",
-                    equalValues: true,
+                    pinned: 2,
                     actions: [8],
                     component: atoms,
                     table: "atomSites.list",
@@ -625,6 +705,7 @@ Item {
                 },
                 {
                     tag: "reflections",
+                    pinned: 2,
                     kinds: ["numbering", "text", "number", "number", "number"],
                     expectedPolicy: "content",
                     actions: [],
@@ -646,9 +727,12 @@ Item {
                     }));
             return result;
         }
-        function test_actual_column_geometry(data) {
-            const kind = data.tag.split("-")[0];
+        function createGeometryFixture(data, width, atomScroll = false) {
             const p = parameter();
+            // The scroll row uses a real atom's coordinates and occupancy, not the
+            // general geometry fixture's deliberately oversized intensity value.
+            const atomSites = atomScroll ? Session.project.currentStructure.atomSites : null;
+            const atomValue = role => atomSites ? atomSites.item(0, role) : p;
             const experiment = data.tag.startsWith("experiments") ? {
                 datasetCount: 1, bankCount: 1, banked: false, firstDataset: 0,
                 fittedCount: 0, pendingData: "", typeTags: null,
@@ -659,10 +743,10 @@ Item {
                 label: "row",
                 typeSymbol: "Si",
                 wyckoffLetter: "a",
-                fractX: p,
-                fractY: p,
-                fractZ: p,
-                occupancy: p,
+                fractX: atomValue("fractX"),
+                fractY: atomValue("fractY"),
+                fractZ: atomValue("fractZ"),
+                occupancy: atomValue("occupancy"),
                 name: "bank",
                 experiment: Session.project.currentExperiment,
                 fitOutcome: "",
@@ -695,7 +779,7 @@ Item {
                     structureId: "r" + i
                 }));
             const group = createTemporaryObject(data.component, surface, {
-                width: 610
+                width: width
             });
             verify(group !== null, "Every owner-named table is the production component");
             if (data.tag.startsWith("atoms"))
@@ -706,30 +790,36 @@ Item {
                 group.experiment = Session.project.currentExperiment;
             const table = group.objectName === data.table ? group : Ui.find(group, data.table);
             verify(table !== null, "The production table consumer is discoverable");
-            table.width = 610;
+            table.width = width;
+            return {group, table};
+        }
+        function publishGeometryRows(table) {
             table.sourceModel = rows;
-            // These stand-alone consumers have no sidebar to lay them out. Give each a
-            // room that deliberately crosses a real row for the painted clipping check.
+            // These stand-alone fixtures need a viewport that crosses a real row.
             table.roomHeight = table.heightFor(4.5);
-            tryCompare(table, "count", data.rows, 2000, "The supplied numbering-length input reaches the delegate model");
-            tryVerify(() => table.drawn && table.itemAtIndex(0) && table.headerItem && !isPolishScheduled(table), 2000,
-                "The fixture paints its first row and header within two seconds of publishing its model");
-            if (data.rows === 112 && (kind === "atoms" || kind === "orientation")) {
-                // These stand-alone fixtures replace the real consumer model with a full synthetic model.
-                // Let that initial whole-model scan finish before exercising a resize or edit.
+        }
+        function test_actual_column_geometry(data) {
+            const kind = data.tag.split("-")[0];
+            const {group, table} = createGeometryFixture(data, 610);
+            const expandedOwner = data.expandedGroupBoxOwner ? group : null;
+            const offscreenFixture = data.rows === 112 && (kind === "atoms" || kind === "orientation");
+            paintedGeometry(table, data, 610, "model publication", () => publishGeometryRows(table),
+                () => offscreenFixture || geometrySettled(table, expandedOwner));
+            if (offscreenFixture) {
+                // T6 permits the initial offscreen measurement to finish after first paint.
+                // Complete that synthetic fixture work before timing any resize.
                 tryVerify(() => table.measuredCount === data.rows && table.measuredRevision === table.modelRevision
-                    && !table.measureRunning && geometrySettled(table), 10000,
+                    && !table.measureRunning && geometrySettled(table, expandedOwner), 10000,
                     "The whole synthetic fixture has completed its first measurement of the installed model revision");
             }
             const widths = [], records = [], seenIdentifiers = [];
-            const expandedOwner = data.expandedGroupBoxOwner ? group : null;
             for (const width of [610, 930]) {
-                group.width = width;
-                table.width = width;
-                table.forceLayout();
-                tryVerify(() => table.drawn && table.itemAtIndex(0) && table.headerItem && !isPolishScheduled(table), 2000,
-                    "The first laid-out row and header become available within the original display bound");
-                settleGeometry(table, expandedOwner, "width change");
+                if (width !== table.width)
+                    paintedGeometry(table, data, width, "width change", () => {
+                        group.width = width;
+                        table.width = width;
+                        table.forceLayout();
+                    }, () => geometrySettled(table, expandedOwner));
                 const delegate = table.itemAtIndex(0);
                 verify(delegate !== null, "The actual first delegate exists");
                 const body = geometryCells(delegate, kind), head = geometryCells(table.headerItem, kind);
@@ -826,18 +916,22 @@ Item {
                 }
                 widths.push(body.map(item => item.width));
                 const last = body[body.length - 1].mapToItem(table, body[body.length - 1].width, 0).x;
-                verify(last <= table.width + 0.6, "Rendered columns stay inside the table without clipping its right edge");
+                if (data.pinned && last > table.width + 0.6)
+                    checkScrollableEnd(data, table, body, head);
+                else
+                    verify(last <= table.width + 0.6, "Rendered columns stay inside the table without clipping its right edge");
                 const next = table.itemAtIndex(4);
                 verify(next !== null, "Each page consumer instantiates its next scrolling row");
                 Boundary.check(test, table, next, surface);
             }
             if (data.idColumn >= 0) {
                 const longName = "long.identifier.".repeat(100);
-                for (let i = 0; i < rows.count; ++i)
-                    for (const role of ["id", "label", "name", "structureId"])
-                        rows.setProperty(i, role, longName);
-                table.forceLayout();
-                settleGeometry(table, expandedOwner, "long-name edit");
+                paintedGeometry(table, data, 930, "long-name edit", () => {
+                    for (let i = 0; i < rows.count; ++i)
+                        for (const role of ["id", "label", "name", "structureId"])
+                            rows.setProperty(i, role, longName);
+                    table.forceLayout();
+                }, () => geometrySettled(table, expandedOwner));
                 const longCells = geometryCells(table.itemAtIndex(0), kind);
                 const longWidth = longCells[data.idColumn].width;
                 const longHead = geometryCells(table.headerItem, kind);
@@ -866,11 +960,12 @@ Item {
                     verify(longCells[column].width > 0, "Long IDs leave every real scientific cell usable");
                 for (const column of data.icons)
                     assertCellInkFits(longCells[column]);
-                for (let i = 0; i < rows.count; ++i)
-                    for (const role of ["id", "label", "name", "structureId"])
-                        rows.setProperty(i, role, "r" + i);
-                table.forceLayout();
-                settleGeometry(table, expandedOwner, "short-name edit");
+                paintedGeometry(table, data, 930, "short-name edit", () => {
+                    for (let i = 0; i < rows.count; ++i)
+                        for (const role of ["id", "label", "name", "structureId"])
+                            rows.setProperty(i, role, "r" + i);
+                    table.forceLayout();
+                }, () => geometrySettled(table, expandedOwner));
                 const shortCells = geometryCells(table.itemAtIndex(0), kind);
                 const shortHead = geometryCells(table.headerItem, kind);
                 compare(policyErrors(data, policyRecord(table, shortCells, shortHead, fixedColumns(data, shortHead), data.expectedPolicy === "equal" ? selectorBounds(group, shortCells, shortHead) : [])).length, 0, "Returning short identifiers preserve every original fixed and header/body boundary");
