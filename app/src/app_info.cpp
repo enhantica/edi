@@ -8365,7 +8365,7 @@ void ApplicationInfo::tableMeasureRows(int run, int from) const {
     }
     panelUsageContextWrite(f, "measuredEnough", QJSValue(false)); if (!editorLife(f, life)) return;
     panelUsageGlobalCall(f, "styleCells", {}); if (!editorLife(f, life)) return;
-    if (held) return;
+    if (held && !panelUsageTruth(panelUsageContextRead(f, "measureAgain"))) return;
     // The content changed while it was measured: once more, now in slices with these widths held.
     if (panelUsageTruth(panelUsageContextRead(f, "measureAgain"))) panelUsageGlobalCall(f, "refit", {});
 }
@@ -8605,12 +8605,8 @@ void ApplicationInfo::tableOwnerCallback(int kind) const {
     if (panelUsageTruth(first) && panelUsageTruth(panelUsageRead(f, first, "parent"))) projectInvoke(f, "table", "applyWidths", {panelUsageRead(f, first, "parent")});
     if (!editorLife(f, panelUsageContextRead(f, "ownerLife"))) return;
     // In a table by kinds a title that takes another form as the table gets wider or narrower changes no row: the widths
-    // are put together again from the rows as measured. A column that comes or goes measures them (tableColumnLayoutChanged).
-    if (panelUsageTruth(assistantContextField(f, "table", "kindModel"))) {
-        const int measured = panelUsageRead(f, assistantContextField(f, "table", "contentWidths"), "length").toInt();
-        if (measured > 0) { projectInvoke(f, "table", "fitKinds"); return; }
-        if (panelUsageTruth(assistantContextField(f, "table", "measureRunning"))) return;
-    }
+    // are put together again from the rows as measured, while that measure still holds (DataTable.fitHeader).
+    if (panelUsageTruth(assistantContextField(f, "table", "kindModel"))) { projectInvoke(f, "table", "headerChanged"); return; }
     // Another header measures the rows again: their cells may have changed with it.
     projectInvoke(f, "table", "refit");
 }

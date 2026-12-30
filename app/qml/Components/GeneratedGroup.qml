@@ -154,6 +154,7 @@ Column {
                 // Its texts sit in one list per row, so it is measured from its rows.
                 readonly property var dataKinds: categoryData.cells.map(cell => group.showsNumber(cell.name, cell.kind) ? (cell.parameter && !categoryData.output ? "bracketed" : atomsInCell && cell.name === "u_iso" ? "displacement" : "number") : cell.kind === "choice" || cell.kind === "readout" ? "text" : cell.kind === "flag" ? "short" : "name")
                 columnKinds: ["index"].concat(dataKinds)
+                columnNames: categoryData.cells.map(cell => cell.name)
                 readonly property bool atomsInCell: group.categoryId === "expanded_atom_site"
                 // The atoms in the cell scroll sideways once their numbers are at their shortest, the row number, ID and site
                 // kept in view (edi ADR-0103, as Atom sites).

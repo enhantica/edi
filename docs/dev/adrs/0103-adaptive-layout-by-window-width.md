@@ -137,6 +137,8 @@ built from it was accepted on 2026-11-21.
      number has no whole form that fits gains the width it lacks once all is at rest (T5). Another exception: a table shown
      before all its rows were measured (after 400 ms) widens a text column once when a later row needs more, as a text
      is cut only where the row has no room left (the owner, 2026-12-27).
+     Columns shown in another order, or of other kinds, are laid out as in a table just opened: it is drawn again once
+     they have their own widths.
      A table comes to rest after each change of its width or data: no header chooses its form again from the width that
      form gave it, also in a table not laid out yet.
      Numeric cells measure the complete decimal or scientific form, including the leading sign and the exponent.
