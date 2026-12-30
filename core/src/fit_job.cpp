@@ -1196,8 +1196,9 @@ void write_sequence_values(Project& live, Project& from, std::map<std::string, S
         const SequenceFields fields = still_owned(target, held->second);
         edited = edited || !fields.value;
         if (fields.value) {
-            if (target.value.get() != source.value.get()) {
+            if (target.value.get() != source.value.get() || target.given != source.given) {
                 target.value = source.value.get();
+                target.given = source.given;
                 target.epoch = detail::Epoch();
             }
             held->second.value = target.value.written();
@@ -1223,6 +1224,7 @@ void write_sequence_values(Project& live, Project& from, std::map<std::string, S
             Parameter& target = *targets[i].parameter;
             if (source.dependence == Dependence::Independent || target.value.get() == source.value.get()) continue;
             target.value = source.value.get();
+            target.given = source.given;
             target.epoch = detail::Epoch();
             if (const auto held = own.find(targets[i].path); held != own.end()) held->second.value = target.value.written();
         }
@@ -1439,9 +1441,10 @@ std::optional<RelationsUndo> FitJob::sequence_back() {
     for (const auto& [path, parameter] : parameters_by_path(*inputs->project)) {
         const auto before = shown.find(path);
         if (inputs->free.contains(path) || parameter->dependence != Dependence::Independent || before == shown.end() ||
-            parameter->value.get() == before->second->value.get())
+            (parameter->value.get() == before->second->value.get() && parameter->given == before->second->given))
             continue;
         parameter->value = before->second->value.get();
+        parameter->given = before->second->given;
         parameter->uncertainty = before->second->uncertainty.get();
     }
     return sequence_undo(state_->live, *inputs->project, {}, rejected, owned);

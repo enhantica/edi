@@ -269,7 +269,7 @@ AtomSite site(Inp& inp, std::vector<Tracked>& tracked, const std::string& struct
     bool occupancy = false;
     const auto put = [&](Parameter& parameter, const char* field) {
         const Value v = value(inp);
-        parameter.value = v.number;
+        take_value(parameter, v.number);
         parameter.free = v.free;
         tracked.push_back({v, structure, out.id.value(), field, {}});
     };
@@ -314,16 +314,17 @@ void cell_macro(Inp& inp, const std::string& macro, Structure& structure, std::v
     auto& cell = structure.cell;
     const std::string name = structure.name.value();
     const auto set = [&](Parameter& parameter, const Value& v, const char* field) {
-        parameter.value = v.number;
+        take_value(parameter, v.number);
         parameter.free = v.free;
         tracked.push_back({v, name, {}, field, {}});
     };
     if (macro == "Cubic" && values.size() == 1) {
         set(cell.length_a, values[0], "a");
-        cell.length_b.value = cell.length_c.value = values[0].number;
+        take_value(cell.length_b, values[0].number);
+        take_value(cell.length_c, values[0].number);
     } else if ((macro == "Tetragonal" || macro == "Hexagonal") && values.size() == 2) {
         set(cell.length_a, values[0], "a");
-        cell.length_b.value = values[0].number;
+        take_value(cell.length_b, values[0].number);
         set(cell.length_c, values[1], "c");
         if (macro == "Hexagonal") cell.angle_gamma.value = 120.;
     } else {
@@ -355,7 +356,7 @@ Phase phase(Inp& inp, std::vector<Tracked>& tracked, std::size_t count) {
             group = true;
         } else if (const auto length = lengths.find(key); length != lengths.end()) {
             const Value v = value(inp);
-            length->second->value = v.number;
+            take_value(*length->second, v.number);
             length->second->free = v.free;
             mine.push_back({v, {}, {}, key, {}});
         } else if (key == "Cubic" || key == "Tetragonal" || key == "Hexagonal") {
@@ -537,7 +538,9 @@ InstrumentFile instrument(const Inp& inp, const Pattern& pattern) {
     // K = 1/2 the two differ by the constant 4, taken into the phase scale.
     bank.item("_instrument.setup_polarization_coefficient", 0.5);
     bank.item("_instrument.setup_monochromator_twotheta", pattern.monochromator->number);
-    return instrument_file(inp.file.path, "topas", {bank});
+    InstrumentFile file = instrument_file(inp.file.path, "topas", {bank});
+    if (auto& ratio = file.banks.front().experiment.instrument.setup_wavelength_2_to_1_ratio) ratio->given.clear();  // computed
+    return file;
 }
 
 // edi's isotropic size and strain terms: CS_L and CS_G in nm with FWHM 0.1 λ / (c cos θ) radians; Strain_L and
@@ -795,7 +798,7 @@ Project convert(const std::string& path) {
         PolynomialTerm term;
         term.id = std::to_string(i + 1);
         term.order = static_cast<int>(i);
-        term.coef.value = pattern.background[i].number;
+        take_value(term.coef, pattern.background[i].number);
         term.coef.free = pattern.background[i].free;
         experiment.background_terms.push_back(term);
     }

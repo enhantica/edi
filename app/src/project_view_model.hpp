@@ -1289,7 +1289,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString apply(const edi::Edit& change, bool structural) override;
     QString apply_undoable(const edi::Edit& change) override { return apply_undoable(change, {}); }
     QString apply_undoable(const edi::Edit& change, const std::function<void(edi::Project&)>& to_template) override;
-    QString assign_parameter_value(edi::Parameter& parameter, double value) override;
+    QString assign_parameter_value(edi::Parameter& parameter, double value, const std::string& text = {}) override;
     QString assign_parameter_free(edi::Parameter& parameter, bool free) override;
     bool parameter_shared(const edi::Parameter& parameter) const override;
     const edi::Parameter* parameter_shared_leader(const edi::Parameter& parameter) const override;
@@ -3321,7 +3321,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void announceUnfittedEdits();
 
    private:
-    edi::Edit valueEdit(edi::Parameter& parameter, double value);
+    edi::Edit valueEdit(edi::Parameter& parameter, double value, const std::string& text = {});
     // What a held slider deferred, done once (release, or a save during the hold).
     void settleHeld();
     // On release the edit's and the calculation's publications run as one: the fields, texts and report once.

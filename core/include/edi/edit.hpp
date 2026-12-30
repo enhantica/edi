@@ -159,6 +159,7 @@ struct RelationsUndo {
         Uncertainty uncertainty;
         bool free = false;
         bool placeholder = false;  // not yet supplied (edi ADR-0126): Undo of a confirmation restores it
+        std::string given;         // Parameter::given
     };
     std::vector<ParameterAlias> aliases;
     std::vector<ParameterConstraint> constraints;
@@ -196,7 +197,7 @@ inline RelationsUndo capture_relations(Project& project) {
     for (const NamedSlot& slot : named_slots(project)) {
         before.parameters.push_back({slot.unique_name, slot.parameter->value.get(),
                                      slot.parameter->uncertainty.get(), slot.parameter->free.get(),
-                                     slot.parameter->placeholder});
+                                     slot.parameter->placeholder, slot.parameter->given});
     }
     return before;
 }
@@ -232,7 +233,8 @@ inline void keep_changed(RelationsUndo& before, Project& project) {
         const auto found = now.find(state.unique_name);
         return found != now.end() && found->second->value.get() == state.value &&
                found->second->uncertainty.get() == state.uncertainty &&
-               found->second->free.get() == state.free && found->second->placeholder == state.placeholder;
+               found->second->free.get() == state.free && found->second->placeholder == state.placeholder &&
+               found->second->given == state.given;
     });
 }
 
@@ -813,8 +815,12 @@ class Edit {
         return Edit(Footprint::document(), [&field, value = std::move(value)] { field = value; });
     }
     // A parameter's value, under its admissible range (assign_value).
-    static Edit value(Parameter& parameter, double value) {
-        return Edit(Footprint::parameters(), [&parameter, value] { assign_value(parameter, value); }).in_place();
+    // `text`: the value as typed, which a save then writes (give_text).
+    static Edit value(Parameter& parameter, double value, std::string text = {}) {
+        return Edit(Footprint::parameters(), [&parameter, value, text = std::move(text)] {
+            assign_value(parameter, value);
+            give_text(parameter, text);
+        }).in_place();
     }
     // Several parameters' values in one edit, each under its admissible range: a moment edited in another form (edi
     // ADR-0078), whose free components change together.
@@ -864,6 +870,7 @@ class Edit {
                     throw std::invalid_argument("The trial's parameter identities changed");
                 Parameter checked = *sources[i].parameter;
                 assign_value(checked, checked.value.get());
+                targets[i].parameter->given.reserve(sources[i].parameter->given.size());
             }
             detail::check_mode_amplitude_edit(project, *source);
             for (std::size_t i = 0; i < targets.size(); ++i) {
@@ -872,6 +879,7 @@ class Edit {
                 to.value = from.value.get(); to.uncertainty = from.uncertainty.get();
                 to.free = from.free.get(); to.start_value = from.start_value.get();
                 to.start_uncertainty = from.start_uncertainty.get();
+                to.given = from.given;
             }
             static_assert(std::is_nothrow_move_assignable_v<FitResultRecord>);
             project.fit_result = std::move(source->fit_result);
@@ -1020,13 +1028,15 @@ class Edit {
     // its value. A shared parameter's start is the whole series' one start: the group takes the value, and a start for
     // the name at any other point goes.
     static Edit point_start(Project& project, Parameter& parameter, std::string point, std::string unique_name,
-                            double value, bool shared) {
+                            double value, bool shared, std::string text = {}) {
         return Edit(Footprint::relations(), [&project, &parameter, point = std::move(point), unique_name = std::move(unique_name), value,
-                     shared] {
+                     shared, text = std::move(text)] {
             if (shared) {
                 set_group_value(project, parameter, value);
+                for (Parameter* member : shared_group(project, parameter)) give_text(*member, text);
             } else {
                 write_values(project, {{&parameter, value}});
+                give_text(parameter, text);
             }
             auto& starts = project.sequential_fit.starts;
             for (std::size_t i = starts.size(); i-- > 0;) {
@@ -1098,8 +1108,11 @@ class Edit {
             if (was != free) follow_free_flags(project, {&parameter});
         }).in_place();
     }
-    static Edit group_value(Project& project, Parameter& parameter, double value) {
-        return Edit(Footprint::parameters(), [&project, &parameter, value] { set_group_value(project, parameter, value); }).in_place();
+    static Edit group_value(Project& project, Parameter& parameter, double value, std::string text = {}) {
+        return Edit(Footprint::parameters(), [&project, &parameter, value, text = std::move(text)] {
+            set_group_value(project, parameter, value);
+            for (Parameter* member : shared_group(project, parameter)) give_text(*member, text);
+        }).in_place();
     }
     static Edit descent(Project& project, std::string id) {
         return Edit(Footprint::project({Section::Settings}), [&project, id = std::move(id)] { set_descent(project, id); }).in_place();
@@ -1294,6 +1307,7 @@ class Edit {
             check_finite_mode_amplitude(row.value.spec, value);
             const double before = row.value.value.get();
             const Uncertainty before_uncertainty = row.value.uncertainty.get();
+            const std::string before_text = row.value.given;
             put_value(row.value, value);
             try {
                 (void)follow_mode_amplitudes(structure);
@@ -1301,6 +1315,7 @@ class Edit {
                 // A refused amplitude leaves the structure as it was, and the refusal is the edit's.
                 row.value.value = before;
                 row.value.uncertainty = before_uncertainty;
+                row.value.given = before_text;
                 try {
                     (void)follow_mode_amplitudes(structure);
                 } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) the value it had was the structure's
@@ -2574,6 +2589,7 @@ class Edit {
                     slot.parameter->uncertainty = found->uncertainty;
                     slot.parameter->free = found->free;
                     slot.parameter->placeholder = found->placeholder;
+                    slot.parameter->given = found->given;
                 }
             }
             (void)apply_relations(candidate);
@@ -3049,6 +3065,7 @@ class Edit {
                     throw std::invalid_argument("undo: the parameter '" + state.unique_name +
                                                 "' is no longer in the project");
                 }
+                found->second->given.reserve(state.given.size());  // so that writing it back cannot fail
                 targets.emplace_back(found->second, &state);
             }
             std::vector<std::shared_ptr<ParameterAlias>> aliases;
@@ -3071,6 +3088,7 @@ class Edit {
                 parameter.uncertainty = state.uncertainty;
                 parameter.free = state.free;
                 parameter.placeholder = state.placeholder;
+                parameter.given = state.given;
             };
             check_relation_change(project, [&](Project& candidate) {
                 candidate.aliases = prepared_aliases;
@@ -3251,6 +3269,7 @@ class Edit {
                 into.uncertainty = kept.uncertainty.get();
                 into.start_value = kept.start_value.get();
                 into.start_uncertainty = kept.start_uncertainty.get();
+                into.given = kept.given;
                 flags.push_back(kept.free.get());
             }
             std::vector<std::shared_ptr<ParameterAlias>> alias_rows;

@@ -206,6 +206,7 @@ crysta::Parameter param(const Parameter& p, const crysta::ParameterType& type, c
     crysta::Parameter built(p.value, type, crysta::ParameterLabel(name), p.free, std::nullopt, std::nullopt);
     built.set_uncertainty_state(p.uncertainty.get());
     built.set_fit_start(p.start_value, p.start_uncertainty.get());
+    built.set_given_text(p.given);
     return built;
 }
 
@@ -255,6 +256,7 @@ void type_distortion_amplitudes(const Structure& s, crysta::Structure& built) {
                 if (item->id.value() == row.id.value()) {
                     // The host's state on the copy's own parameter, so its dictionary tag stays.
                     row.value.set_value(item->value.value.get());
+                    row.value.set_given_text(item->value.given);
                     row.value.set_free(item->value.free.get());
                     row.value.set_uncertainty_state(item->value.uncertainty.get());
                     row.value.set_fit_start(item->value.start_value.get(), item->value.start_uncertainty.get());
@@ -288,7 +290,7 @@ void give_members(const FitResultRecord& from, crysta::FitResultRecord& to) {
 }
 
 crysta::ParameterState state(const Parameter& p) {
-    return {p.value, p.free, p.uncertainty.get(), p.start_value, p.start_uncertainty.get()};
+    return {p.value, p.free, p.uncertainty.get(), p.start_value, p.start_uncertainty.get(), p.given};
 }
 
 // Resolve the model's space group through crysta's resolver — two-path selection: an optional
@@ -4292,6 +4294,7 @@ void write_phase_rows(const std::vector<PhaseRows>& rows) {
         if (row.link != nullptr) {
             Parameter& scale = row.link->scale;
             scale.value = scale.value.get() * row.scale;
+            scale.given.clear();  // converted
             scaled_su(scale.uncertainty, row.scale);
             scaled(scale.start_value, row.scale);
             scaled_su(scale.start_uncertainty, row.scale);
@@ -4849,6 +4852,7 @@ void change_adp_type(Structure& s, AtomSite& site, const std::string& adp_type) 
     // rescales what the change only rescales and drops what it cannot carry.
     const auto take = [](Parameter& to, const crysta::Parameter& from) {
         to.value = from.value();
+        to.given = from.given_text();
         to.uncertainty = from.uncertainty_state();
         to.start_value = from.start_value();
         to.start_uncertainty = from.start_uncertainty_state();
@@ -7647,27 +7651,29 @@ const PlainDataRows* calibrated_bank(PlainDataLoad& load, const PlainDataRows& r
 void take_preset(BraggPdExperiment& into, const InstrumentPreset& preset) {
     InstrumentBase& instrument = into.instrument;
     if (preset.wavelength && instrument.setup_wavelength) {
-        instrument.setup_wavelength->value = *preset.wavelength;
+        take_value(*instrument.setup_wavelength, *preset.wavelength);
         instrument.setup_wavelength->placeholder = false;  // the file supplied it
     }
     // A tube's second line and its ratio, both 0 for a beam of one wavelength, as an X-ray experiment holds them.
     if (preset.wavelength_2_to_1_ratio && into.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY) {
         const bool two = preset.wavelength_2 && *preset.wavelength_2_to_1_ratio > 0.0;
         Parameter second(two ? *preset.wavelength_2 : 0.0);
+        second.given = shortest_text(second.value.get());
         second.spec = &spec::instrument_wavelength_2;
         Parameter ratio(two ? *preset.wavelength_2_to_1_ratio : 0.0);
+        ratio.given = shortest_text(ratio.value.get());
         ratio.spec = &spec::instrument_wavelength_2_to_1_ratio;
         instrument.setup_wavelength_2 = second;
         instrument.setup_wavelength_2_to_1_ratio = ratio;
     }
-    if (preset.d_to_tof_offset) instrument.calib_d_to_tof_offset.value = *preset.d_to_tof_offset;
+    if (preset.d_to_tof_offset) take_value(instrument.calib_d_to_tof_offset, *preset.d_to_tof_offset);
     if (preset.d_to_tof_linear) {
-        instrument.calib_d_to_tof_linear.value = *preset.d_to_tof_linear;
+        take_value(instrument.calib_d_to_tof_linear, *preset.d_to_tof_linear);
         instrument.calib_d_to_tof_linear.placeholder = false;  // the file supplied it
     }
-    if (preset.d_to_tof_quadratic) instrument.calib_d_to_tof_quadratic.value = *preset.d_to_tof_quadratic;
-    if (preset.d_to_tof_reciprocal) instrument.calib_d_to_tof_reciprocal.value = *preset.d_to_tof_reciprocal;
-    if (preset.twotheta_bank) instrument.setup_twotheta_bank.value = *preset.twotheta_bank;
+    if (preset.d_to_tof_quadratic) take_value(instrument.calib_d_to_tof_quadratic, *preset.d_to_tof_quadratic);
+    if (preset.d_to_tof_reciprocal) take_value(instrument.calib_d_to_tof_reciprocal, *preset.d_to_tof_reciprocal);
+    if (preset.twotheta_bank) take_value(instrument.setup_twotheta_bank, *preset.twotheta_bank);
 }
 
 // Moves the columns of a pattern into an experiment as its measured data, with the instrument values of the file.
@@ -11940,6 +11946,7 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
             crysta::Parameter out(held.value, type, crysta::ParameterLabel(leaf, "", tag), held.free);
             out.set_uncertainty_state(held.uncertainty.get());
             out.set_fit_start(held.start_value, held.start_uncertainty);
+            out.set_given_text(held.given);
             return out;
         };
         using Family = detail::ResolutionFamily;
@@ -12620,6 +12627,7 @@ crysta::BraggPdExperiment to_crysta_experiment(const ExperimentBase& e, bool for
     }
     builder.background(std::move(background));
     crysta::BraggPdExperiment built = builder.build();
+    built.setup_twotheta_bank_text = e.instrument.setup_twotheta_bank.given;
     apply_post_build_fields(e, built);
     return crysta::BraggPdExperiment(built);  // a copy: an experiment never moves
 }
@@ -13652,6 +13660,10 @@ std::set<const Parameter*> copy_dependents(crysta::Project& converted, Project& 
         if (completion != Completion::Uncertainties && target.value.get() != relation.target->value()) {
             target.value = relation.target->value();
         }
+        // A copy has its source's text, a computed value none (crysta's rule).
+        if (completion != Completion::Uncertainties && target.given != relation.target->given_text()) {
+            target.given = relation.target->given_text();
+        }
         if (completion != Completion::Values) {
             keep_start(target);
             if (const auto su = relation.target->uncertainty_state(); target.uncertainty.get() != su) target.uncertainty = su;
@@ -14080,6 +14092,26 @@ bool holds_fitted_value(const Project& project, const Parameter& parameter, cons
     return crysta::same_fitted_value(parameter.value.get(), row.value.get(), row.uncertainty.get(),
                                      crysta::su_rule_from_name(project.su_rule).value_or(crysta::kDefaultSuRule));
 }
+
+std::string shortest_text(double value) {
+    std::array<char, 512> buffer{};  // the smallest double takes 343 characters
+    const auto end = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value, std::chars_format::fixed);
+    return {buffer.data(), end.ptr};
+}
+
+namespace {
+bool reads_as(const std::string& text, double value) {
+    double read = 0.0;
+    return detail::read_number(text, read) == detail::NumberToken::ok && read == value;
+}
+}  // namespace
+
+void give_text(Parameter& parameter, const std::string& text) {
+    if (text == kComputedText) parameter.given.clear();
+    if (reads_as(text, parameter.value.get())) parameter.given = text;
+}
+
+bool holds_given(const Parameter& parameter) { return reads_as(parameter.given, parameter.value.get()); }
 
 bool same_number(const Parameter& parameter, double value) {
     return parameter.value.get() == value ||

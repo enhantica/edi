@@ -47,7 +47,9 @@ one of them lost parameter metadata by replacing whole parameters during convers
 5. **Round-trip check.** `check_import_roundtrip` saves an imported project, opens it again and compares the value,
    the free flag and the metadata of every parameter. A free value with an s.u. is compared as the writer rounds it,
    to the s.u.'s last digit under the project's rule; any other value to six significant digits. Corpus tools and
-   tests use it. Opening a file does not run it.
+   tests use it. Opening a file does not run it. A number taken unchanged from the other program's file, or from a data
+   file that brings instrument values, is a given value, saved with all its digits
+   ([ADR-0152](0152-a-finished-fit-is-judged-on-its-values.md) point 7); a converted one has six significant digits.
 6. **Convert to what crysta already has.** An importer maps the other program's model onto crysta's existing
    models. crysta has no program-specific options and no maths that only reproduces one program. Any difference or
    missing feature is listed in the importer's ADR under "What EasyDiffraction does not have". If it is needed

@@ -927,16 +927,22 @@ Parameter parse_parameter(const std::string& token, const std::string& where) {
         const std::string uncertainty = match[2].str();
         const double value = to_double(mantissa, where);
         if (uncertainty.empty()) {
-            return Parameter(value, Uncertainty::none(), true);  // refinable, no prior esd
+            Parameter unfitted(value, Uncertainty::none(), true);  // refinable, no prior esd
+            unfitted.given = mantissa;
+            return unfitted;
         }
         const double esd = uncertainty.find('.') != std::string::npos
                                ? to_double(uncertainty, where)  // decimal su -> absolute
                                : scaled_uncertainty(uncertainty, fractional_digits(mantissa), token, where);
-        return Parameter(value, esd, true);
+        Parameter fitted(value, esd, true);
+        fitted.given = mantissa;  // a save asks the s.u. first
+        return fitted;
     }
     // No (well-formed) bracket: a bare fixed value; a malformed bracket also lands here and to_double
     // rejects it as an invalid number.
-    return Parameter(to_double(token, where));
+    Parameter fixed(to_double(token, where));
+    fixed.given = token;
+    return fixed;
 }
 
 // , review-9 F13: a cell the engine's metric refuses is a physical domain it refuses at every
@@ -1699,10 +1705,15 @@ void refuse_superspace(const Block& block, const std::string& where) {
 }
 
 bool keep_text_parameter(Parameter& edited, const Parameter& live, const Parameter& shown) {
-    const bool keep_value = edited.value.get() == shown.value.get() && edited.value.get() != live.value.get();
+    // A number typed again is the edit's own, also in other digits that are equal; its uncertainty is asked by itself.
+    const bool retyped = holds_given(shown) && edited.given != shown.given;
+    const bool keep_value = !retyped && edited.value.get() == shown.value.get() && edited.value.get() != live.value.get();
     const bool keep_su = edited.uncertainty.get() == shown.uncertainty.get() &&
                          edited.uncertainty.get() != live.uncertainty.get();
-    if (keep_value) edited.value = live.value.get();
+    if (keep_value) {
+        edited.value = live.value.get();
+        edited.given = live.given;
+    }
     if (keep_su) edited.uncertainty = live.uncertainty.get();
     return keep_value || keep_su;
 }
@@ -9075,6 +9086,8 @@ bool adopt_values(Project& project, const Project& saved) {
             parameter.value = found->second->value.get();
             changed = true;
         }
+        // Without its uncertainty in the file, a fitted value that was fixed has only its text to say its digits.
+        if (!found->second->given.empty()) parameter.given = found->second->given;
         (void)take_saved_uncertainty(parameter, *found->second);
     }
     // And the fit's own list the digits written; which parameters it names never changes.
@@ -9150,7 +9163,7 @@ bool adopt_values(Project& project, const Project& saved) {
             }
         }
     }
-    // A time-of-flight bank angle is a setting, not a fit parameter: the project takes the six digits its file holds.
+    // A time-of-flight bank angle is a setting, not a fit parameter: the project takes the digits its file holds.
     for (const auto& experiment : project.experiments) {
         for (const auto& stored : saved.experiments) {
             Parameter& bank = experiment->instrument.setup_twotheta_bank;
