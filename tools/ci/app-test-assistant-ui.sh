@@ -2,40 +2,90 @@
 # SPDX-License-Identifier: BSD-3-Clause
 set -euo pipefail
 
-runner=${1:?Path to edi_assistant_ui_tests}
+runner=${1:?Path to the Assistant or load-attempt Qt test program}
 mode=${EDI_ASSISTANT_UI_CASES:-all}
 case "$mode" in
-    all|ordinary|shown|sequence) ;;
+    all|ordinary|ordinary-first|ordinary-last|shown|sequence|shown-sequence|load-first|load-middle|load-last) ;;
     *) echo "Unknown assistant UI case group: $mode" >&2; exit 2 ;;
 esac
 export QT_QPA_PLATFORM=offscreen
 functions=$("$runner" -functions)
+status=0
+if [[ $mode == load-* ]]; then
+    # Inclusive boundaries from the complete load run's function order. Every
+    # future function in that listing goes to one of the three steps as well.
+    selectors=()
+    group=load-first
+    while IFS= read -r line; do
+        [[ $line =~ ^[[:alnum:]_]+\(\)$ ]] || continue
+        name=${line%\(\)}
+        if [[ $mode == "$group" ]]; then selectors+=("$name"); fi
+        if [[ $group == load-first && $name == createExperimentWaitsForALoadedStructure ]]; then
+            group=load-middle
+        elif [[ $group == load-middle && $name == aCopiedTemplateIsReadFromItsCopy ]]; then
+            group=load-last
+        fi
+    done <<< "$functions"
+    if [[ $group != load-last ]] || (( ${#selectors[@]} == 0 )); then
+        echo 'Could not enumerate all three groups of load-attempt cases' >&2
+        exit 1
+    fi
+    for phase in qt-list qt-run; do
+        python3 tools/ci/outcomes.py "$phase" "$runner" "${selectors[@]}" || status=1
+    done
+    exit "$status"
+fi
+
 ordinary=()
+ordinary_first=()
+ordinary_last=()
 slow_off=()
 shown=()
 sequence=()
+first=true
 while IFS= read -r line; do
     [[ $line =~ ^[[:alnum:]_]+\(\)$ ]] || continue
     name=${line%\(\)}
     case "$name" in
         fitSequenceGoesOnPastFcjFromZero|aTermHeldAtTheEndGivesTheSameRowsAsTheCommandLine|assistantSequenceAdoptsAnAutoBackground)
             slow_off+=("$name:Show actions off") ;;
-        # These take most of the time; at night Linux gives them parts of their own (ci-shards.json).
         shownFitArbitratesDeliveredUserInput) shown+=("$name") ;;
         visibleFitSequence*|everyAssistantFitIsAClick|linkedScanNotFetchedIsFittedAlikeShownOrNot|optionalTermsStartAtZeroWhenShown)
             sequence+=("$name") ;;
-        *) ordinary+=("$name") ;;
+        *)
+            ordinary+=("$name")
+            if [[ $first == true ]]; then ordinary_first+=("$name"); else ordinary_last+=("$name"); fi
+            if [[ $name == autoFitOnY2o3FitsCoordinatesAndTensors ]]; then first=false; fi
+            ;;
     esac
 done <<< "$functions"
 if (( ${#ordinary[@]} == 0 || ${#slow_off[@]} != 3 || ${#shown[@]} != 1 || ${#sequence[@]} < 4 )); then
     echo 'Could not enumerate every group of the assistant UI cases' >&2
     exit 1
 fi
+if [[ $mode == ordinary-* ]] && (( ${#ordinary_first[@]} == 0 || ${#ordinary_last[@]} == 0 )); then
+    echo 'Could not enumerate both halves of the ordinary assistant UI cases' >&2
+    exit 1
+fi
+
+body=()
+run_body=true
+companions=false
+shown_group=false
+sequence_group=false
+case "$mode" in
+    all) body=("${ordinary[@]}"); companions=true; shown_group=true; sequence_group=true ;;
+    ordinary) body=("${ordinary[@]}"); companions=true ;;
+    ordinary-first) body=("${ordinary_first[@]}") ;;
+    ordinary-last) body=("${ordinary_last[@]}"); companions=true ;;
+    shown) run_body=false; shown_group=true ;;
+    sequence) run_body=false; sequence_group=true ;;
+    shown-sequence) run_body=false; shown_group=true; sequence_group=true ;;
+esac
 
 shown_fcj='fitSequenceGoesOnPastFcjFromZero:Show actions on'
 shown_term='aTermHeldAtTheEndGivesTheSameRowsAsTheCommandLine:Show actions on'
 shown_background='assistantSequenceAdoptsAnAutoBackground:Show actions on'
-status=0
 invoke() {
     start=$((start + 1))
     EDI_OUTCOME_START="$start" python3 tools/ci/outcomes.py "$phase" "$runner" "$@" || status=1
@@ -43,19 +93,21 @@ invoke() {
 
 for phase in qt-list qt-run; do
     start=0
-    if [[ $mode == all || $mode == ordinary ]]; then
-        invoke "${ordinary[@]}"
+    if [[ $run_body == true ]]; then
+        invoke "${body[@]}"
+    fi
+    if [[ $companions == true ]]; then
         invoke --companion-suites
         invoke "${slow_off[@]}"
     fi
     # Keep the existing longer watchdogs for the three shown fit cases.
-    if [[ $mode == all || $mode == shown ]]; then
+    if [[ $shown_group == true ]]; then
         QTEST_FUNCTION_TIMEOUT=510000 invoke "$shown_fcj"
         QTEST_FUNCTION_TIMEOUT=420000 invoke "$shown_term"
         QTEST_FUNCTION_TIMEOUT=390000 invoke "$shown_background"
         invoke "${shown[@]}"
     fi
-    if [[ $mode == all || $mode == sequence ]]; then
+    if [[ $sequence_group == true ]]; then
         invoke "${sequence[@]}"
     fi
 done

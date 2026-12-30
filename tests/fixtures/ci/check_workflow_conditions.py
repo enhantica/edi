@@ -21,7 +21,7 @@ from tests.fixtures.e09_t75_workflow import (
     load_workflow,
     selector_archive_guard,
 )
-from tools.ci import run_report
+from tools.ci import ci_shard, run_report
 
 WORKFLOWS = Path(__file__).resolve().parents[3] / '.github/workflows'
 CI = load_workflow(WORKFLOWS / 'ci.yml')['jobs']
@@ -461,6 +461,7 @@ runpy.run_path(sys.argv[0], run_name='__main__')
 
 ASSISTANT_PARTS = {
     'assistant_ui': "Check the assistant's interface",
+    'assistant_ui_first': 'Check the first ordinary assistant interface cases',
     'assistant_ui_slow': 'Check the slow shown Auto fit cases',
     'assistant_ui_sequence': 'Check the shown Auto fit sequence cases',
 }
@@ -527,15 +528,8 @@ def test_the_linux_night_report_requires_each_assistant_part(tmp_path, unit, con
     assert done.returncode == expected, 'A group that was cut or did not run is red'
 
 
-@pytest.mark.skipif(os.name == 'nt', reason='the script runs on Linux and macOS')
-def test_the_assistant_groups_run_every_function_once(tmp_path):
+def assistant_selectors(tmp_path, names):
     root = WORKFLOWS.parents[1]
-    declared = re.findall(
-        r'^    void (\w+)\(\) \{',
-        (root / 'app/tests/assistant_ui_tests.cpp').read_text(encoding='utf-8'),
-        re.MULTILINE,
-    )
-    names = [name for name in dict.fromkeys(declared) if not name.endswith('_data')]
     listing = tmp_path / 'functions'
     listing.write_text(''.join(f'{name}()\n' for name in names), encoding='utf-8')
     runner = tmp_path / 'runner'
@@ -556,12 +550,45 @@ def test_the_assistant_groups_run_every_function_once(tmp_path):
         )
         return done.stdout.splitlines()
 
-    groups = [ran(mode) for mode in ('ordinary', 'shown', 'sequence')]
-    assert all(groups)
+    return ran
+
+
+def assistant_functions(source):
+    declared = re.findall(
+        r'^    void (\w+)\(\) \{', source.read_text(encoding='utf-8'), re.MULTILINE
+    )
+    return list(dict.fromkeys(declared))
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='the script runs on Linux and macOS')
+@pytest.mark.parametrize(
+    'modes',
+    [('ordinary-first', 'ordinary-last', 'shown', 'sequence'), ('ordinary', 'shown-sequence')],
+)
+def test_the_assistant_groups_run_every_function_once(tmp_path, modes):
+    root = WORKFLOWS.parents[1]
+    names = assistant_functions(root / 'app/tests/assistant_ui_tests.cpp')
+    ran = assistant_selectors(tmp_path, names)
+    groups = [ran(mode) for mode in modes]
+    assert all(groups), 'Each interface part has tests to run'
     together = [line for group in groups for line in group]
-    assert sorted(together) == sorted(ran('all'))
-    assert len(together) == len(set(together))
-    assert {line.split(':')[0] for line in together} - {'--companion-suites'} == set(names)
+    assert sorted(together) == sorted(ran('all')), 'The split keeps every original invocation'
+    assert len(together) == len(set(together)), 'No selector runs twice'
+    assert {line.split(':')[0] for line in together} - {'--companion-suites'} == set(names), (
+        'The split still covers every listed function'
+    )
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='the script runs on Linux and macOS')
+def test_the_load_attempt_steps_run_every_function_once_in_order(tmp_path):
+    root = WORKFLOWS.parents[1]
+    names = assistant_functions(root / 'app/tests/load_attempt_tests.cpp')
+    ran = assistant_selectors(tmp_path, names)
+    groups = [ran(mode) for mode in ('load-first', 'load-middle', 'load-last')]
+    assert all(groups), 'Each load step has tests to run'
+    assert [name for group in groups for name in group] == names, (
+        'Every listed load function runs once, in its original order'
+    )
 
 
 @pytest.mark.parametrize(
@@ -573,6 +600,8 @@ def test_the_assistant_groups_run_every_function_once(tmp_path):
         ('push', 'step skipped', 1),
         ('push', 'step absent', 1),
         ('push', 'step on another part', 1),
+        ('push', 'shown step skipped', 1),
+        ('push', 'load step absent', 1),
         ('platform', '', 0),
         ('platform', 'part missing', 1),
         ('platform', 'part failed', 1),
@@ -589,12 +618,33 @@ def test_the_macos_report_requires_every_planned_part(tmp_path, cadence, fault, 
     ).stdout
     parts = json.loads(planned)
     interface = "Check the assistant's interface"
-    ran_on = parts[0] if fault == 'step on another part' else parts[-1]
+    units = {
+        'assistant_ui': [interface],
+        'assistant_ui_long': ['Check the shown and sequence assistant interface cases on macOS'],
+        'assistant_load': [
+            'Check the first project-load cases',
+            'Check the middle project-load cases',
+            'Check the remaining project-load cases',
+        ],
+    }
+    absent = {'step absent': interface, 'load step absent': units['assistant_load'][1]}
+    skipped = {'step skipped': interface, 'shown step skipped': units['assistant_ui_long'][0]}
     jobs = [{'name': f'{stage} · macOS', 'conclusion': 'success'} for stage in ('native', 'build')]
-    for part in parts[:-1] if fault == 'part missing' else parts:
-        ran = cadence == 'push' and part == ran_on and fault != 'step skipped'
-        step = {'name': interface, 'conclusion': 'success' if ran else 'skipped'}
-        steps = [] if fault == 'step absent' else [step]
+    plan = ci_shard.plan(ci_shard.table(), 'macOS', cadence)
+    assert len(plan) == len(parts), 'The workflow matrix and plan name the same number of parts'
+    for part, assignment in zip(parts, plan, strict=True):
+        if part == parts[-1] and fault == 'part missing':
+            continue
+        steps = [
+            {'name': name, 'conclusion': 'skipped' if skipped.get(fault) == name else 'success'}
+            for unit in assignment['units']
+            for name in units.get(unit, ())
+            if cadence == 'push'
+            and absent.get(fault) != name
+            and (name != interface or fault != 'step on another part')
+        ]
+        if part == parts[0] and fault == 'step on another part':
+            steps.append({'name': interface, 'conclusion': 'success'})
         jobs.append({'name': f'test · macOS · {part}', 'conclusion': 'success', 'steps': steps})
     if fault == 'part failed':
         jobs[-2]['conclusion'] = 'failure'
