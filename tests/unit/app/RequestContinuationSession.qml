@@ -4,6 +4,8 @@ import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
+import OnboardingAcceptance 1.0
+import "TutorialWalk.js" as Walk
 import "UiInteraction.js" as Ui
 
 ExperimentWorkflowSession {
@@ -210,18 +212,65 @@ ExperimentWorkflowSession {
             Session.tutorialFilesFailed.disconnect(failed);
         }
     }
+    function waitForTutorialCard(panel, step) {
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(100);
+            OnboardingProbe.incubate(app);
+            return panel.underway && panel.step === step && panel.shownStep === step &&
+                   !panel.revealing && !panel.settling && panel.opacity === 1;
+        }, 5000, "The current authored card is shown and settled before the next press: " + step);
+    }
+    function pressTutorialCardButton(panel, name) {
+        const button = findChild(panel.contentItem, name);
+        verify(button && button.clickable, "The authored card has an enabled button: " + name);
+        Ui.scrollIntoView(button);
+        let exposed;
+        tryVerify(() => {
+            settle();
+            // The callout scroll bar can cover its right edge in a short window.
+            exposed = [0.5, 0.25, 0.75].map(x => Qt.point(button.width * x, button.height / 2))
+                .find(point => Ui.visiblePointerPoint(app, button, point) && !Ui.pointerCover(app, button, point));
+            return exposed !== undefined;
+        }, 2000, "The tutorial button has an uncovered point inside the card: " + name);
+        const point = Ui.pointerAfterFrame(test, app, button, exposed);
+        let clicks = 0;
+        const tally = () => ++clicks;
+        button.clicked.connect(tally);
+        try {
+            mouseClick(button, point.x, point.y);
+        } finally {
+            button.clicked.disconnect(tally);
+        }
+        compare(clicks, 1, "One press reaches the actual tutorial button: " + name);
+        settle();
+    }
     function openTutorialFilesStep() {
-        const panel = beginContinuationTutorial("lesson-2.2");
+        Session.closeProject();
+        launchTutorial("lesson-2.2");
+        const panel = tutorialPanel();
+        tryVerify(() => {
+            settle();
+            return panel.opened && panel.opacity === 1 &&
+                   (!panel.introducing || (panel.introShown && !panel.settling));
+        }, 5000, "The selected tutorial opens and settles its introduction before input");
         if (panel.introducing)
-            panel.startSteps();
-        tryVerify(() => panel.opened && !panel.introducing && !panel.starting, 3000,
-                  "Lesson 2.2 starts before its authored files step is selected");
+            pressTutorialCardButton(panel, "tutorial.start");
+
         const step = panel.steps.findIndex(entry => entry.check === "files-saved" && entry.files);
-        verify(step >= 0, "The authored lesson contains its Save tutorial files step");
-        panel.step = step;
-        panel.show();
-        tryVerify(() => panel.shownStep === step && !panel.settling, 3000,
-                  "The actual Save tutorial files card is shown before the press");
+        verify(step > panel.firstStep, "The authored lesson contains its Save tutorial files step");
+        for (let index = panel.firstStep; index < step; ++index) {
+            waitForTutorialCard(panel, index);
+            if (panel.steps[index].target === "createProject.name") {
+                const dialog = SettingsProof.creationDialog(app);
+                verify(dialog !== null && dialog.visible, "The lesson creates its project in the isolated test folder");
+                dialog.projectParentDirectory = String(SettingsProof.emptyDirectory());
+            }
+            pressTutorialCardButton(panel, "tutorial.next");
+            Walk.waitForAdvance(test, OnboardingProbe, app, panel, index, 16, 5000);
+        }
+        waitForTutorialCard(panel, step);
+        const action = findChild(panel.contentItem, "tutorial.saveFiles");
+        verify(action && action.visible && action.enabled, "The settled Save tutorial files card offers its actual link");
         return panel;
     }
     function check_tutorial_saves_where_chosen_after_a_source_change() {

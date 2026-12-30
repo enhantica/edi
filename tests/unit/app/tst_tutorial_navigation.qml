@@ -13,7 +13,7 @@ import "RenderedTable.js" as Render
 import "TutorialGeometry.js" as Geometry
 import "ExampleProjects.js" as Examples
 import EasyApplication.Gui.Style as Style
-
+import "TutorialWalk.js" as Walk
 TestCase {
     id: test
     name: "TutorialNavigation"
@@ -3894,12 +3894,12 @@ TestCase {
                     }
                 }
             }
-            tryVerify(() => {
-                OnboardingProbe.advanceClock(asyncPrefix ? 150 : 16);
-                OnboardingProbe.incubate(app);
-                return panel.step > liveIndex;
-            }, 60000, "The panel advances after the declared action completes, including asynchronous loads");
-            compare(panel.step, liveIndex + 1, "The panel reaches the next written step without skipping its target");
+            // Asynchronous actions can finish after the Next press returns.
+            Walk.waitForAdvance(test, OnboardingProbe, app, panel,
+                                liveIndex,
+                                asyncPrefix ? 150 : 16,
+                                60000);
+
             if (data.recipe && step.target === "background.estimate") {
                 verify(recipeBackgroundReset.count + recipeBackgroundInserted.count > 0, "Each taught Estimate replaces actual background rows before the lesson advances");
                 ++recipeAppliedEstimates;
