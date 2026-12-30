@@ -2,6 +2,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Shapes
+import QtQuick.Templates as Templates
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
@@ -2564,7 +2565,14 @@ TestCase {
             fuzzyCompare(dims[1], size[1], 1, "Every step keeps the same pointer length instead of stretching a wedge: " + JSON.stringify({step: step.target, box: pointer.box, card: body, target: target}));
             const frame = targetFrame();
             verify(Geometry.pointDistance(pointer.tip, frame) <= 2, "The painted tip touches the frame's edge: " + JSON.stringify({step: step.target, tip: pointer.tip, frame: frame}));
-            verify(!pointer.intersects(target), "The pointer never enters the target rectangle");
+            let clickSurface = target;
+            if (current instanceof Templates.CheckBox || current instanceof Templates.Switch) {
+                verify(Ui.rendered(current.indicator), "An anchored check or switch exposes its visible indicator");
+                clickSurface = Geometry.rect(current.indicator, app.contentItem);
+                compare(Geometry.overlap(frame, clickSurface), clickSurface.width * clickSurface.height,
+                    "The frame encloses the indicator of the actual named choice");
+            }
+            verify(!pointer.intersects(clickSurface), "The pointer never enters the visible target surface: " + step.target);
             compare(Geometry.overlap(body, target), 0, "A callout never overlaps the target it describes: " + JSON.stringify({step: step.target, card: body, target: target}));
             verify(body.x >= 0 && body.y >= 0 && body.x + body.width <= app.contentItem.width && body.y + body.height <= app.contentItem.height, "The complete callout stays inside the application window");
             const distance = Geometry.distance(body, frame);
