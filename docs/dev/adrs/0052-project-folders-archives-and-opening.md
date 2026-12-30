@@ -598,10 +598,10 @@ format.
   is held. A stop between them leaves `.earlier`, which the next start renames back. A stop leaves the earlier copy or
   the new one, never a mix. An entry whose earlier copy cannot be put back is kept and not offered.
 - **Deleted** by a published naming save, or after Don't save once the project is certainly replaced (close, Clear,
-  another project, a tutorial's Keep working) or the app quits, or by Discard. Closing sets the flag under the mutex,
-  so it waits at most for the two renames, and a write that has not reached them puts nothing in place. It then writes
-  the empty file `<id>.closed` beside the lock before it returns. A start that finds that file deletes the entry and
-  never offers it, whatever a stop left in it. When the file cannot be written, closing says so: Discard shows the
+  another project, a tutorial's Keep working) or the app quits, or by Discard. Closing waits at most for the two
+  renames, as it holds the mutex: it writes the empty file `<id>.closed` beside the lock, then sets the flag. The
+  entry's thread deletes nothing before the flag, and a write that has not reached the renames puts nothing in place
+  after it. A start that finds that file deletes the entry and never offers it, whatever a stop left in it. When the file cannot be written, closing says so: Discard shows the
   message and the log names the folder. The folder is renamed to `<id>.gone` and removed on the entry's thread, then
   the mark, and the lock goes last. A `.gone` folder a stop left is removed at the next start, on a thread of its own.
   A tutorial that sets the project aside keeps its entry with it.
