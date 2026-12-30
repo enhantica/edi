@@ -4572,7 +4572,7 @@ TestCase {
         compare(constraints.askingRow(), -1, "Acceptance closes the constraint question");
     }
 
-    function test_next_reveals_the_named_magnetic_row_before_the_card_settles() {
+    function beginMagneticListStep() {
         app.width = 1024;
         app.height = 700;
         const folder = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_cosio-d20/project"));
@@ -4591,10 +4591,13 @@ TestCase {
             listButton = requiredTargetItems("magnetic.listView")[0];
             return listButton !== undefined && listButton.enabled;
         }, 3000, "The magnetic graph is ready to switch to its list");
-        const tutorial = "lesson-5.3";
-        const steps = beginWalkAt(tutorial, 24);
+        const steps = beginWalkAt("lesson-5.3", 24);
         compare(panel.current.target, "magnetic.listView", "Lesson 5.3 starts this transition on the list button");
+        return steps.length;
+    }
 
+    function test_next_reveals_the_named_magnetic_row_before_the_card_settles() {
+        const total = beginMagneticListStep();
         let visibleAtPublication = false;
         const observe = () => {
             if (panel.shownStep !== panel.firstStep + 25)
@@ -4609,12 +4612,47 @@ TestCase {
         };
         panel.shownStepChanged.connect(observe);
         try {
-            next(26, steps.length);
+            next(26, total);
         } finally {
             panel.shownStepChanged.disconnect(observe);
         }
         compare(panel.current.target, "magnetic.listRow.7", "Lesson 5.3 names the eighth magnetic subgroup");
         verify(visibleAtPublication, "The entire eighth row is already within the viewport when the card is published");
+    }
+
+    function test_a_settled_card_leaves_the_magnetic_table_where_the_user_scrolls() {
+        const total = beginMagneticListStep();
+        next(26, total);
+        settleCard();
+        const table = requiredTargetItems("magnetic.list")[0];
+        verify(table && table.contentY > table.originY, "At the settled card the magnetic table is scrolled down to row eight");
+        {
+            const row = table.itemAtIndex(7);
+            verify(row && Ui.rendered(row), "The eighth row is exposed before the learner scrolls away");
+            const point = Ui.clickPoint(row);
+            verify(point !== null, "The eighth row receives a real wheel event");
+            mouseWheel(row, point.x, point.y, 0, 1200, Qt.NoButton, Qt.NoModifier, 0);
+        }
+        const atTop = () => Math.abs(table.contentY - table.originY) <= 1;
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(16);
+            OnboardingProbe.incubate(app);
+            return atTop() && table.itemAtIndex(7) === null;
+        }, 2000, "The learner can scroll to the first rows and the offscreen eighth row is released");
+
+        clockTicks = 0;
+        sentinel.start();
+        try {
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(100);
+                OnboardingProbe.incubate(app);
+                return clockTicks >= 10;
+            }, 2000, "The live settled card sees a full second of timer ticks after the row is released");
+            verify(atTop() && table.itemAtIndex(7) === null, "The settled card leaves the learner at the top after its timer runs");
+            compare(panel.shownStep - panel.firstStep + 1, 26, "Scrolling leaves the same tutorial card open");
+        } finally {
+            sentinel.stop();
+        }
     }
 
     function test_next_advances_after_each_stated_state_data() {

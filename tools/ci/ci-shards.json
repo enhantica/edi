@@ -77,7 +77,7 @@
     "browser_one_worker": {"when": "night", "seconds": {"WebAssembly": 800}}
   },
   "qt_function_limits": {
-    "tst_tutorial_navigation.qml": {"limit": 30, "functions": 76}
+    "tst_tutorial_navigation.qml": {"limit": 30, "functions": 77}
   },
   "qt_data_rows": {
     "tst_tutorial_navigation.qml": "tests/fixtures/tutorial_cases/short_walks.json",
