@@ -141,6 +141,9 @@ Popup {
     readonly property color progressColor: AppColors.calloutHeader
     // The step's control as revealed, shown or not.
     property Item revealed: null
+    // The step's table row has been brought into view. It is done once for a step: from then on the user scrolls the
+    // table, and the callout only follows the row while it shows.
+    property bool rowBrought: false
     // Whether the callout has been placed, with or without a target.
     property bool anchored: false
     // The step's control is in a dialog or popup, which can close under it.
@@ -1943,6 +1946,7 @@ Popup {
         panel.hideOutline();
         panel.side = "";
         panel.revealed = null;
+        panel.rowBrought = false;
         panel.revealing = true;
         changePageLater.restart();
     }
@@ -4458,6 +4462,7 @@ Popup {
             if (panel.shownStep !== panel.step && panel.tutorial !== null)
                 RunLog.note(`tutorial ${panel.tutorial.id}: step ${panel.step + 1 - panel.firstStep} of ${panel.stepCount}`);
             panel.shownStep = panel.step;
+            panel.rowBrought = panel.tableOf(panel.revealed) !== null;
             panel.settling = false;
             panel.place();
         }
@@ -4473,8 +4478,10 @@ Popup {
             panel.updateWait();
             // A page opened for the first time can still be building when the step's reveal ends: its folded group is
             // opened once the control exists, until it has been found.
-            if (panel.revealed === null && !panel.revealing && !panel.settling && panel.stepTarget())
+            if (panel.revealed === null && !panel.rowBrought && !panel.revealing && !panel.settling && panel.stepTarget()) {
                 panel.revealControl();
+                panel.rowBrought = panel.tableOf(panel.revealed) !== null;
+            }
             panel.place();
         }
     }
