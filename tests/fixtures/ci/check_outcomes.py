@@ -216,6 +216,71 @@ def test_a_started_test_without_an_end_is_unfinished(tmp_path, monkeypatch):
     }
 
 
+@pytest.mark.parametrize('mode', ['cut', 'setup', 'complete', 'unstarted'])
+def test_report_counts_native_programs_cut_after_listing(tmp_path, monkeypatch, capsys, mode):
+    runner = tmp_path / 'edi_online_search_tests'
+    runner.write_text(
+        """#!/usr/bin/env python3
+import os
+import signal
+import sys
+
+if '-datatags' in sys.argv:
+    print('OnlineSearchMore fetch (first) choice')
+    print('OnlineSearchMore fetch later')
+    print('OnlineSearchMore page')
+    sys.exit(0)
+
+mode = os.environ['NATIVE_CONTROL']
+if mode == 'setup':
+    print('FAIL!  : OnlineSearchMore::initTestCase() setup failed')
+    sys.exit(1)
+print('INFO   : OnlineSearchMore::fetch() entering', flush=True)
+print('PASS   : OnlineSearchMore::fetch((first) choice)', flush=True)
+if mode == 'cut':
+    os.kill(os.getpid(), signal.SIGTERM)
+print('PASS   : OnlineSearchMore::fetch(later)')
+print('INFO   : OnlineSearchMore::page() entering')
+print('PASS   : OnlineSearchMore::page()')
+""",
+        encoding='utf-8',
+    )
+    runner.chmod(0o755)
+    monkeypatch.setenv('EDI_OUTCOME_PLATFORM', 'Linux')
+    monkeypatch.setenv('EDI_OUTCOME_PART', 'assistant controls 2/5')
+    monkeypatch.setenv('EDI_OUTCOMES', str(tmp_path / 'outcomes-Linux-test-2-1'))
+    monkeypatch.setenv('NATIVE_CONTROL', mode)
+    assert outcomes.main(['qt-list', str(runner)]) == 0, 'List the whole program before it runs'
+    if mode != 'unstarted':
+        status = outcomes.main(['qt-run', str(runner)])
+        assert (status == 0) == (mode == 'complete'), 'The wrapper preserves the program result'
+
+    monkeypatch.setattr(run_report, 'bind', lambda records, *_: (records, []))
+    args = SimpleNamespace(outcomes=tmp_path, one_platform=True, previous='', save='', summary='')
+    status = run_report.report_outcomes(args, [], [])
+    report = capsys.readouterr().out
+    assert (status == 0) == (mode == 'complete'), (
+        'Only the fully counted program passes the report'
+    )
+    if mode == 'cut':
+        assert 'functions that did not finish: OnlineSearchMore::fetch[later]' in report, (
+            'Keep the recorded exact tag and name the pending row of the interrupted function'
+        )
+        assert 'functions that did not run: OnlineSearchMore::page' in report, (
+            'Name the later function independently of the interrupted one'
+        )
+    elif mode in {'setup', 'unstarted'}:
+        assert 'functions that did not run: OnlineSearchMore::fetch[(first) choice]' in report, (
+            'All listed functions are still accounted for when the body never starts'
+        )
+    if mode != 'complete':
+        assert 'Linux assistant controls 2/5 edi_online_search_tests:' in report, (
+            'The affected platform, part and program have a red line of their own'
+        )
+    if mode == 'unstarted':
+        assert 'the program did not run' in report, 'Distinguish a program the step never reached'
+
+
 def test_a_line_cut_by_a_lost_machine_ends_the_record(tmp_path):
     part = record(
         tmp_path,

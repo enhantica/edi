@@ -262,8 +262,9 @@ int main(int argc, char** argv) {
     edi_app::use_fresh_settings();
     OnlineSearchPaging test;
     int failed = QTest::qExec(&test, argc, argv);
-    // A function named on the command line is one of this file's.
-    if (argc == 1) failed += online_search_more_tests(argc, argv);
+    // A named test function belongs to Paging. Listing and recording cover both suites.
+    if (argc == 1 || (argc == 2 && (QByteArray(argv[1]) == "-datatags" || QByteArray(argv[1]) == "-v1")))
+        failed += online_search_more_tests(argc, argv);
     return failed;
 }
 

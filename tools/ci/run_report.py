@@ -325,11 +325,46 @@ def passes(parts: list[dict], witnesses: list[dict], head: str) -> dict[str, set
     return found
 
 
+def qt_problem(part: dict) -> str:
+    """One line for a native program with unrun or interrupted functions."""
+    label = f'{part["platform"]} {part["part"]}'
+    qt = part['qt']
+    if not qt['plan']:
+        return f'{label}: the program kept no test list'
+    remaining = set(qt['plan'])
+    unexpected = []
+    for row in part['outcomes']:
+        if row['id'] not in remaining:
+            unexpected.append(row['id'])
+        elif not final_problem(row):
+            remaining.remove(row['id'])
+    unfinished, unrun = [], []
+    for case in qt['plan']:
+        if case in remaining:
+            (unfinished if case.partition('[')[0] in qt['started'] else unrun).append(case)
+    issues = []
+    if qt['running']:
+        issues.append('the program did not finish')
+    elif not qt['launched']:
+        issues.append('the program did not run')
+    if unfinished:
+        issues.append(f'functions that did not finish: {", ".join(unfinished)}')
+    if unrun:
+        issues.append(f'functions that did not run: {", ".join(unrun)}')
+    if unexpected:
+        issues.append(f'outcomes outside its list: {", ".join(unexpected)}')
+    return f'{label}: {". ".join(issues)}' if issues else ''
+
+
 def account(expected: list[dict], parts: list[dict]) -> tuple[list[str], list[tuple[str, str]]]:
     """Tests without one final outcome, and the (platform, test) pairs that did not run there."""
     latest, problems = newest(parts)
     ran: dict[tuple[str, str], list[tuple[str, dict]]] = {}
     for part in latest:
+        if 'qt' in part:
+            if problem := qt_problem(part):
+                problems.append(problem)
+            continue
         problems.extend(cut_failures(part))
         for row in part['outcomes']:
             ran.setdefault((part['platform'], row['id']), []).append((part['part'], row))
@@ -450,12 +485,15 @@ def report_outcomes(args: argparse.Namespace, found: list[dict], executions: lis
         for job in found
         if job.get('name', '').startswith('build · ') and result(job) == 'success'
     }
-    lists = {path.stem for path in folder.glob('tests-*/*.jsonl')}
-    problems[:0] = [f'{name}: the build listed no tests' for name in sorted(built - lists)]
+    problems[:0] = [
+        f'{name}: the build listed no tests'
+        for name in sorted(built - {path.stem for path in folder.glob('tests-*/*.jsonl')})
+    ]
     problems[:0] = unbound
+    parts = newest(parts)[0]
     rows = [
         {**row, 'platform': part['platform'], 'part': part['part'], 'head': head}
-        for part in newest(parts)[0]
+        for part in parts
         for row in part['outcomes']
     ]
     if args.save:  # the release check tells a listed red from any other
@@ -476,9 +514,7 @@ def report_outcomes(args: argparse.Namespace, found: list[dict], executions: lis
         held['minutes'] = held.get('minutes', 0) + (row['duration'] or 0) / 60
     lines = [
         '',
-        f'## {len(problems)} tests without a counted result'
-        if problems
-        else '## Every test counted',
+        f'## {len(problems)} test accounting problems' if problems else '## Every test counted',
         '',
         *(f'- {cell(problem)}' for problem in problems[:100]),
         '',
@@ -493,7 +529,8 @@ def report_outcomes(args: argparse.Namespace, found: list[dict], executions: lis
             target.write('\n'.join(lines) + '\n')
     for problem in problems:
         print(f'no result: {problem}')
-    print(f'run-report: {len(expected)} tests listed, {len(rows)} outcomes, {len(problems)} wrong')
+    listed_count = len(expected) + sum(len(part.get('qt', {}).get('plan', ())) for part in parts)
+    print(f'run-report: {listed_count} tests listed, {len(rows)} outcomes, {len(problems)} wrong')
     return 1 if problems else 0
 
 

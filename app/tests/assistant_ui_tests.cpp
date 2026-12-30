@@ -14010,9 +14010,9 @@ int main(int argc, char** argv) {
             AssistantProviderProbe probe;
             return QTest::qExec(&probe, argc, argv);
         }
-        if (argc == 2 && QByteArray(argv[1]) == "--companion-suites") {
-            char* programOnly[]{argv[0], nullptr};
-            return connection_services_tests(1, programOnly) + copilot_follow_up_tests(1, programOnly);
+        if (argc > 1 && QByteArray(argv[1]) == "--companion-suites") {
+            argv[1] = argv[0];
+            return connection_services_tests(argc - 1, argv + 1) + copilot_follow_up_tests(argc - 1, argv + 1);
         }
 #endif
         // A shown fit can take Qt's limit of 5 minutes, and that limit ends the whole program. A wait inside a test is

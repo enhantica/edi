@@ -5,6 +5,8 @@
     python3 tools/ci/outcomes.py checks CADENCE FILE      list the browser checks for a build job
     python3 tools/ci/outcomes.py run CHECK -- COMMAND...  run one of those checks and record it
     python3 tools/ci/outcomes.py result CHECK STATUS SECONDS  record one that a script ran itself
+    python3 tools/ci/outcomes.py qt-list BINARY [--companion-suites] [SELECTOR...]
+    python3 tools/ci/outcomes.py qt-run BINARY [ARG...]       stream the listed program's results
 
 A part writes one JSON line when a test starts and one when it ends, to a file of its own under
 $EDI_OUTCOMES. Report compares those files with the list the platform's build job made.
@@ -98,10 +100,13 @@ def source() -> object | None:
 class Writer:
     """One part's file: a line naming the part, then a line for each start and each outcome."""
 
-    def __init__(self, folder: str | Path, part: str) -> None:
+    def __init__(self, folder: str | Path, part: str, *, resume: bool = False) -> None:
         self.lock, self.known = threading.Lock(), source()
-        path = Path(folder) / f'{re.sub(r"[^A-Za-z0-9]+", "-", part)}.jsonl'
+        path = self.path = Path(folder) / f'{re.sub(r"[^A-Za-z0-9]+", "-", part)}.jsonl'
         path.parent.mkdir(parents=True, exist_ok=True)
+        if resume and path.is_file():
+            self.file = path.open('a', encoding='utf-8', newline='\n')
+            return
         self.file = path.open('w', encoding='utf-8', newline='\n')
         attempt = int(os.environ.get('GITHUB_RUN_ATTEMPT', '1'))
         # The runner and the time name the job execution that wrote the record (run_report.bind).
@@ -163,6 +168,19 @@ def read(path: Path) -> dict:
         if part is None:
             part = {key: row[key] for key in ('platform', 'part', 'attempt')}
             part |= {key: row.get(key) for key in ('runner', 'written')}
+        elif 'qt_list' in row:
+            part['qt'] = {
+                'plan': row['qt_list'],
+                'running': 0,
+                'launched': False,
+                'started': set(),
+            }
+        elif 'qt_enter' in row:
+            part['qt']['started'].add(row['qt_enter'])
+        elif 'qt_running' in row:
+            qt = part.setdefault('qt', {'plan': [], 'running': 0, 'started': set()})
+            qt['launched'] = True
+            qt['running'] += 1 if row['qt_running'] else -1
         elif 'start' in row:
             test = row['start']
             outcomes[test] = {
@@ -524,8 +542,114 @@ def stops(test: str, status: int) -> int:
     return status
 
 
-def main(argv: list[str]) -> int:
+# Qt's -datatags includes the suite, function and optional exact tag even when initTestCase fails.
+# -v1 announces the function before its first row and then emits the normal result for each row.
+QT_NAME = r'\w+(?:::\w+)+'
+QT_TAG = re.compile(r'^(\w+(?:::\w+)*) (\w+)(?: (.*))?$')
+QT_ENTER = re.compile(rf'^INFO\s*: ({QT_NAME})\(\) entering$')
+QT_RESULT = re.compile(rf'^(PASS|FAIL!|SKIP|XPASS|BPASS|BFAIL)\s*: ({QT_NAME})\((.*)$')
+QT_STATUS = {'PASS': 'passed', 'BPASS': 'passed', 'SKIP': 'skipped', 'BFAIL': 'skipped'}
+
+
+def qt_writer(binary: str, *, resume: bool = False) -> Writer | None:
+    folder, part = os.environ.get('EDI_OUTCOMES'), os.environ.get('EDI_OUTCOME_PART')
+    return (
+        Writer(folder, f'{part} {Path(binary).name}', resume=resume) if folder and part else None
+    )
+
+
+def qt_listing(binary: str, arguments: list[str], selectors: list[str]) -> list[str]:
+    result = subprocess.run(
+        [binary, *arguments, '-datatags'], check=True, stdout=subprocess.PIPE, text=True
+    )
+    selected = set(selectors)
+    found, matched = [], set()
+    for line in result.stdout.splitlines():
+        if match := QT_TAG.fullmatch(line):
+            suite, function, tag = match.groups()
+            selector = f'{function}:{tag}' if tag else function
+            if not selected or function in selected or selector in selected:
+                found.append(f'{suite}::{function}' + (f'[{tag}]' if tag else ''))
+                matched.update((function, selector))
+    if not found or selected - matched:
+        raise ValueError(
+            f'{binary}: no Qt data tags for {sorted(selected - matched) or "the suite"}'
+        )
+    return found
+
+
+def qt_list(binary: str, selectors: list[str]) -> int:
+    target = qt_writer(binary)
+    if not target:
+        return 0
+    with target.file:
+        companion = selectors[:1] == ['--companion-suites']
+        try:
+            plan = qt_listing(binary, [], selectors[1:] if companion else selectors)
+            if companion:
+                plan += qt_listing(binary, ['--companion-suites'], [])
+        except (OSError, ValueError, subprocess.CalledProcessError) as error:
+            print(f'outcomes: {error}', file=sys.stderr)
+            target.write({'qt_list': []})
+            return 1
+        target.write({'qt_list': plan})
+    return 0
+
+
+def qt_run(binary: str, arguments: list[str]) -> int:
+    target = qt_writer(binary, resume=True)
+    command = [binary, *arguments]
+    if not target:
+        return subprocess.run(command, check=False).returncode
+    tags: dict[str, list[str]] = {}
+    for case in read(target.path).get('qt', {}).get('plan', []):
+        function, sep, tag = case.partition('[')
+        tags.setdefault(function, []).append(tag[:-1] if sep else '')
+    with (
+        target.file,
+        subprocess.Popen(
+            [*command, '-v1'],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            encoding='utf-8',
+            errors='replace',
+        ) as process,
+    ):
+        target.write({'qt_running': True})
+        began = time.monotonic()
+        for output in process.stdout:
+            print(output, end='', flush=True)
+            line = output.rstrip()
+            if match := QT_ENTER.fullmatch(line):
+                target.write({'qt_enter': match[1]})
+                began = time.monotonic()
+            elif match := QT_RESULT.fullmatch(line):
+                kind, function, tail = match.groups()
+                if function.rsplit('::', 1)[1] not in {'initTestCase', 'cleanupTestCase'}:
+                    # Both the exact Qt tag and the message can contain parentheses.
+                    tag = next(
+                        (
+                            tag
+                            for tag in sorted(tags.get(function, []), key=len, reverse=True)
+                            if tail == f'{tag})' or tail.startswith(f'{tag}) ')
+                        ),
+                        tail.partition(')')[0],
+                    )
+                    case = f'{function}[{tag}]' if tag else function
+                    status = QT_STATUS.get(kind, 'failed')
+                    message = tail.removeprefix(f'{tag})').strip()
+                    target.end(case, status, time.monotonic() - began, message or kind)
+                began = time.monotonic()
+        status = process.wait()
+        if status >= 0:
+            target.write({'qt_running': False})
+        return status if status >= 0 else 128 - status
+
+
+def main(argv: list[str]) -> int:  # noqa: PLR0911 - one return per CLI command
     """The steps that are no test program of their own."""
+    if len(argv) >= 2 and argv[0] in {'qt-list', 'qt-run'}:
+        return (qt_list if argv[0] == 'qt-list' else qt_run)(argv[1], argv[2:])
     if len(argv) == 2 and argv[0] == 'clock' and argv[1].isdigit() and int(argv[1]) > RESERVE:
         # From the job's first step when it noted the time: GitHub's clock started then, or a
         # little earlier, when the machine took the job.

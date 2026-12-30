@@ -32,21 +32,42 @@ if (( ${#ordinary[@]} == 0 || ${#slow_off[@]} != 3 || ${#shown[@]} != 1 || ${#se
     exit 1
 fi
 
+shown_fcj='fitSequenceGoesOnPastFcjFromZero:Show actions on'
+shown_term='aTermHeldAtTheEndGivesTheSameRowsAsTheCommandLine:Show actions on'
+shown_background='assistantSequenceAdoptsAnAutoBackground:Show actions on'
 status=0
+if [[ -n ${EDI_OUTCOMES:-} && -n ${EDI_OUTCOME_PART:-} ]]; then
+    selected=()
+    if [[ $mode == all || $mode == ordinary ]]; then
+        selected+=(--companion-suites "${ordinary[@]}" "${slow_off[@]}")
+    fi
+    if [[ $mode == all || $mode == shown ]]; then
+        selected+=("$shown_fcj" "$shown_term" "$shown_background" "${shown[@]}")
+    fi
+    if [[ $mode == all || $mode == sequence ]]; then
+        selected+=("${sequence[@]}")
+    fi
+    python3 tools/ci/outcomes.py qt-list "$runner" "${selected[@]}" || status=1
+fi
+
+run() {
+    python3 tools/ci/outcomes.py qt-run "$runner" "$@"
+}
+
 if [[ $mode == all || $mode == ordinary ]]; then
-    "$runner" "${ordinary[@]}" || status=1
-    "$runner" --companion-suites || status=1
-    "$runner" "${slow_off[@]}" || status=1
+    run "${ordinary[@]}" || status=1
+    run --companion-suites || status=1
+    run "${slow_off[@]}" || status=1
 fi
 # The shown FCJ row took 395 s (r190). The held-term comparison took 328 s before splitting
 # the rows, and shown Auto background took about 270 s (r187). Keep the ordinary watchdog.
 if [[ $mode == all || $mode == shown ]]; then
-    QTEST_FUNCTION_TIMEOUT=510000 "$runner" 'fitSequenceGoesOnPastFcjFromZero:Show actions on' || status=1
-    QTEST_FUNCTION_TIMEOUT=420000 "$runner" 'aTermHeldAtTheEndGivesTheSameRowsAsTheCommandLine:Show actions on' || status=1
-    QTEST_FUNCTION_TIMEOUT=390000 "$runner" 'assistantSequenceAdoptsAnAutoBackground:Show actions on' || status=1
-    "$runner" "${shown[@]}" || status=1
+    QTEST_FUNCTION_TIMEOUT=510000 run "$shown_fcj" || status=1
+    QTEST_FUNCTION_TIMEOUT=420000 run "$shown_term" || status=1
+    QTEST_FUNCTION_TIMEOUT=390000 run "$shown_background" || status=1
+    run "${shown[@]}" || status=1
 fi
 if [[ $mode == all || $mode == sequence ]]; then
-    "$runner" "${sequence[@]}" || status=1
+    run "${sequence[@]}" || status=1
 fi
 exit "$status"
