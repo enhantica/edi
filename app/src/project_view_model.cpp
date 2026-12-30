@@ -2934,12 +2934,27 @@ SaveDataPlan ProjectViewModel::saveDataPlan(bool wholeTree, bool countCarried, b
                 if (!edi::holds_measured_data(*experiment) || !experiment->data_member.empty()) continue;
                 edi::online::clear_data_link(*experiment);
             }
+            // A copy is not calculated, and the save writes the calculated values too.
+            edi::adopt_settled_project(*embedded, project);
         }
         const auto texts = embedded ? edi::project_edi_files(*embedded) : savedFiles();
         for (const auto& [name, text] : texts) {
             bytes += static_cast<qint64>(text.size());
             ++files;
             generated.insert(QString::fromStdString(name));
+        }
+        // A project opened with calculated values is calculated only later. The save writes them all the same, so until
+        // then its own files say how long they are.
+        const bool awaited = !embedded && !project_->path.empty() &&
+                             std::ranges::any_of(project_->experiments, [](const auto& experiment) {
+                                 return experiment->carried_calculation && !experiment->computed_current();
+                             });
+        if (awaited) {
+            const QDir folder(QString::fromStdString(project_->path));
+            for (const auto& [name, text] : texts) {
+                const qint64 held = QFileInfo(folder.filePath(QString::fromStdString(name))).size();
+                bytes += std::max<qint64>(0, held - static_cast<qint64>(text.size()));
+            }
         }
     } catch (const std::exception&) {
         // A save that refuses says so itself; the plan counts what it can.
