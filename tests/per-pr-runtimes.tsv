@@ -587,6 +587,8 @@ UNMEASURED:over-tier-budget-in-focused-replay	tests/integration/py/test_unmeasur
 4.640	tests/system/app/test_archive_linked_data.py::test_linked_archive_open_and_locate[moved-h5-scan]
 4.960	tests/system/app/test_archive_linked_data.py::test_linked_archive_open_and_locate[moved-zip-scan]
 4.990	tests/system/app/test_archive_linked_data.py::test_moved_26_20_scan_archive_ignores_a_same_inventory_decoy
+UNMEASURED:archived-result-mismatch	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_matches_archived_report[pd-neut-cwl_lbco-hrpt]
+UNMEASURED:awaiting-serial-fixture-cost-record	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_matches_current_engine[pd-neut-cwl_lbco-hrpt]
 4.166	tests/system/app/test_c18_t5_magnetic_isotropy.py::test_real_isotropy_dialog[isotropy_gamma_toggle_preserves_subgroups]
 2.100	tests/system/app/test_c18_t5_magnetic_isotropy.py::test_real_isotropy_dialog[isotropy_refusal_preserves_subgroup_choice]
 4.740	tests/system/app/test_calibration_transitions_app.py::test_app_export_names_or_preserves_the_thermal_offset

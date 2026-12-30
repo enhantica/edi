@@ -199,61 +199,6 @@ def reply_configured_original_usage(request, spec):
     thread.start()
 
 
-def hold_original_usage_stdin_after_reply(spec):
-    hold = spec.get('hold_stdin_after_reply')
-    if not hold:
-        return
-    owner = Path(os.environ['EDI_TEST_CODEX_PEER_INPUT']).resolve().parent
-    drain = Path(hold['drain_fifo'])
-    notify_fifo = Path(hold['notification_fifo'])
-    ready = Path(hold['ready'])
-    notify_ready = Path(hold['notification_ready'])
-    for path in (drain, notify_fifo, ready, notify_ready):
-        assert path.is_absolute() and path.parent.resolve() == owner
-    for path in (drain, notify_fifo):
-        assert (
-            not path.is_symlink()
-            and stat.S_ISFIFO(path.stat().st_mode)
-            and path.stat().st_uid == os.geteuid()
-        )
-    original_event = json.loads(json.dumps(hold['notification']))
-    assert original_event['method'] == 'account/updated', (
-        'This finite carrier releases only the original account-mode notification'
-    )
-
-    def release_account_notification():
-        descriptor = os.open(notify_fifo, os.O_RDWR)
-        try:
-            notify_ready.write_text(
-                json.dumps({
-                    'pid': os.getpid(),
-                    'parent_pid': os.getppid(),
-                    'event': original_event,
-                }),
-                encoding='utf-8',
-            )
-            assert os.read(descriptor, 1) == b'N'
-            notify(original_event['method'], original_event['params'])
-        finally:
-            os.close(descriptor)
-
-    thread = threading.Thread(target=release_account_notification, daemon=True)
-    thread.start()
-    descriptor = os.open(drain, os.O_RDWR)
-    try:
-        ready.write_text(
-            json.dumps({
-                'pid': os.getpid(),
-                'parent_pid': os.getppid(),
-                'actual_stdin_read_held': True,
-            }),
-            encoding='utf-8',
-        )
-        assert os.read(descriptor, 1) == b'D'
-    finally:
-        os.close(descriptor)
-
-
 def metadata_reply(request, value, family):
     current = json.loads(Path(os.environ['EDI_TEST_CODEX_PEER_INPUT']).read_text(encoding='utf-8'))
     gate = current.get('session_fixture', {}).get(family + '_hold')
@@ -878,7 +823,6 @@ for line in sys.stdin:
             )
             fixture_usage_response_index += 1
             reply_configured_original_usage(request, captured)
-            hold_original_usage_stdin_after_reply(captured)
         elif current.get('fixture_usage_default_response') is not None:
             reply_configured_original_usage(request, current['fixture_usage_default_response'])
         else:
