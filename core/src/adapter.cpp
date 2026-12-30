@@ -14572,18 +14572,36 @@ void note_start_adjustment(const std::string& code, const std::string& message) 
     }
 }
 
-void print_engine_diagnostics() {
-    crysta::set_diagnostic_handler(
-        [](const std::string& severity, const std::string& code, const std::string& message) {
-            note_start_adjustment(code, message);
-            if (!log_shows(severity)) return;
-            // A relation Auto fit sets for one fit, which the user does not have.
-            if (code == "crysta.domain.constraint_range" && message.starts_with("constraint 'touching_")) return;
-            const std::lock_guard<std::mutex> lock(printed_mutex);
-            if (printed.insert(std::to_string(messages_of) + '\n' + code + '\n' + message).second) {
-                std::cerr << severity << ' ' << code << ": " << message << '\n';
-            }
-        });
+void print_engine_message(const std::string& severity, const std::string& code, const std::string& message) {
+    note_start_adjustment(code, message);
+    if (!log_shows(severity)) return;
+    // A relation Auto fit sets for one fit, which the user does not have.
+    if (code == "crysta.domain.constraint_range" && message.starts_with("constraint 'touching_")) return;
+    const std::lock_guard<std::mutex> lock(printed_mutex);
+    if (printed.insert(std::to_string(messages_of) + '\n' + code + '\n' + message).second) {
+        std::cerr << severity << (code.empty() ? "" : " ") << code << ": " << message << '\n';
+    }
+}
+
+void collect_engine_message(const std::string& severity, const std::string& code, const std::string& message) {
+    note_start_adjustment(code, message);
+    if (!log_shows(severity)) return;
+    if (code == "crysta.domain.adp_not_positive_definite" || code == "crysta.domain.constraint_range") {
+        return;
+    }
+    if (engine_warnings_read != nullptr) {
+        if (std::ranges::find(*engine_warnings_read, message) == engine_warnings_read->end()) engine_warnings_read->push_back(message);
+        return;
+    }
+    EngineWarning warning{messages_here != 0 ? messages_here : messages_of.load(), message};
+    const std::lock_guard<std::mutex> lock(engine_warnings_mutex);
+    if (warning.scope >= engine_warnings_from && std::ranges::find(engine_warnings, warning) == engine_warnings.end()) {
+        engine_warnings.push_back(std::move(warning));
+    }
+}
+
+void engine_message(const std::string& severity, const std::string& code, const std::string& message) {
+    (engine_collected ? collect_engine_message : print_engine_message)(severity, code, message);
 }
 }  // namespace
 
@@ -14593,7 +14611,7 @@ void set_log_level(const std::string& level) {
         throw std::invalid_argument("log level '" + level + "' is not one of error, warning, info, debug");
     }
     message_level = rank;
-    if (!engine_collected) print_engine_diagnostics();
+    if (!engine_collected) crysta::set_diagnostic_handler(print_engine_message);
 }
 
 std::string log_level() {
@@ -14608,22 +14626,7 @@ bool log_shows(const std::string& severity) {
 
 void collect_engine_warnings() {
     engine_collected = true;
-    crysta::set_diagnostic_handler([](const std::string& severity, const std::string& code, const std::string& message) {
-        note_start_adjustment(code, message);
-        if (!log_shows(severity)) return;
-        if (code == "crysta.domain.adp_not_positive_definite" || code == "crysta.domain.constraint_range") {
-            return;
-        }
-        if (engine_warnings_read != nullptr) {
-            if (std::ranges::find(*engine_warnings_read, message) == engine_warnings_read->end()) engine_warnings_read->push_back(message);
-            return;
-        }
-        EngineWarning warning{messages_here != 0 ? messages_here : messages_of.load(), message};
-        const std::lock_guard<std::mutex> lock(engine_warnings_mutex);
-        if (warning.scope >= engine_warnings_from && std::ranges::find(engine_warnings, warning) == engine_warnings.end()) {
-            engine_warnings.push_back(std::move(warning));
-        }
-    });
+    crysta::set_diagnostic_handler(collect_engine_message);
 }
 
 std::vector<std::string> take_engine_warnings() {
@@ -19801,7 +19804,7 @@ BackgroundEstimate estimate_background(const ExperimentBase& experiment, const B
     const crysta::BackgroundEstimateInput input = engine_estimate_input(experiment, options.use_model);
     if (experiment.background_type != "line-segment") {
         // A polynomial about its origin, a Chebyshev series over its domain: the declared ones, else the middle
-        // and the range of the included data.
+        // and the range of the included data, which the estimate also takes where the declared ones do not fit it.
         const double first = input.x.empty() ? 0.0 : input.x.front();
         const double last = input.x.empty() ? 1.0 : input.x.back();
         const crysta::BackgroundEstimate estimate = crysta::estimate_background_series(
@@ -20051,12 +20054,10 @@ void apply_background_estimate(ExperimentBase& experiment, const BackgroundEstim
                                const BackgroundEstimateOptions& options) {
     if (!estimate.terms.empty()) {
         set_background_terms(experiment, estimate.terms);
-        // The origin or domain the terms are about, when the experiment declared none.
+        // The origin or domain the terms are about.
         if (experiment.background_type == "polynomial") {
-            if (!experiment.background_origin) {
-                experiment.background_origin = estimate.origin;
-            }
-        } else if (!experiment.background_x_min || !experiment.background_x_max) {
+            experiment.background_origin = estimate.origin;
+        } else {
             experiment.background_x_min = estimate.x_min;
             experiment.background_x_max = estimate.x_max;
         }
@@ -20101,7 +20102,9 @@ bool refresh_background_estimates(Project& project, std::vector<std::pair<std::s
     crysta::Project engine(to_crysta_structures(project), experiment_list(banks));
     fill_crysta_relations(project, engine);
     std::vector<std::pair<std::size_t, std::string>> engine_reasons;
-    crysta::refresh_background_estimates(engine, reasons != nullptr ? &engine_reasons : nullptr);
+    std::vector<std::pair<std::size_t, std::string>> fewer_terms;
+    crysta::refresh_background_estimates(engine, reasons != nullptr ? &engine_reasons : nullptr, &fewer_terms);
+    for (const auto& [index, text] : fewer_terms) engine_message("warning", "", project.experiments[index]->name + ": " + text);
     if (reasons != nullptr) {
         for (const auto& [index, reason] : engine_reasons) {
             reasons->emplace_back(project.experiments[index]->name, reason);

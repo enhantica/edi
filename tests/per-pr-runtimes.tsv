@@ -352598,6 +352598,14 @@ UNMEASURED:awaiting-ci	tests/test_assistant_matrix_groups.py::test_the_order_of_
 2.240	tests/test_auto_fit_with_an_instrument_file.py::test_the_values_of_the_file_are_held_and_the_size_is_fitted
 UNMEASURED:not-completed-in-this-run	tests/test_auto_fit_with_an_instrument_file.py::test_without_a_size_model_the_file_is_held_and_a_hint_names_the_way
 3.150	tests/test_auto_fit_with_an_instrument_file.py::test_without_the_file_the_profile_is_fitted_and_the_size_is_not
+0.000	tests/test_background_range.py::test_a_bank_has_terms_over_its_own_points
+0.000	tests/test_background_range.py::test_a_declared_range_that_gives_ordinary_terms_is_kept
+0.000	tests/test_background_range.py::test_a_scan_fits_every_file_with_terms_over_its_points
+0.000	tests/test_background_range.py::test_a_shorter_range_is_the_range_of_the_terms[auto-chebyshev]
+0.000	tests/test_background_range.py::test_a_shorter_range_is_the_range_of_the_terms[auto-polynomial]
+0.000	tests/test_background_range.py::test_a_shorter_range_is_the_range_of_the_terms[estimate-chebyshev]
+0.000	tests/test_background_range.py::test_a_shorter_range_is_the_range_of_the_terms[estimate-polynomial]
+0.000	tests/test_background_range.py::test_terms_a_gap_leaves_open_are_not_used
 UNMEASURED:not-completed-in-this-run	tests/test_bond_rules.py::test_a_refused_bond_rule_leaves_the_rules_unchanged[rule0]
 UNMEASURED:not-completed-in-this-run	tests/test_bond_rules.py::test_a_refused_bond_rule_leaves_the_rules_unchanged[rule1]
 UNMEASURED:not-completed-in-this-run	tests/test_bond_rules.py::test_a_refused_bond_rule_leaves_the_rules_unchanged[rule2]
