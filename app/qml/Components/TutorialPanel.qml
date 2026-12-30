@@ -2097,13 +2097,13 @@ Popup {
             panel.rowSince = Date.now();
         return made;
     }
-    // Brought once the row is in sight and has stopped moving, or its time is up.
+    // Brought once the row is in sight and has stopped moving.
     function noteRow() {
         const row = panel.tableOf(panel.revealed) !== null;
         if (row && panel.rowSince === 0)
             panel.rowSince = Date.now();
         const place = row ? panel.placeOf(panel.revealed) : "none";
-        panel.rowBrought = (place !== "none" && place === panel.rowPlace) || (panel.rowSince > 0 && Date.now() - panel.rowSince > 10000);
+        panel.rowBrought = place !== "none" && place === panel.rowPlace;
         panel.rowPlace = place;
     }
     function tableOf(item) {
@@ -4509,8 +4509,13 @@ Popup {
             // A page opened for the first time can still be building when the step's reveal ends: its folded group is
             // opened once the control exists, until it has been found.
             if ((panel.revealed === null || panel.tableOf(panel.revealed) !== null) && !panel.rowBrought && !panel.revealing && !panel.settling && panel.stepTarget()) {
-                panel.revealControl();
-                panel.noteRow();
+                // The time is looked at first: once it is up, the table is not scrolled again.
+                if (panel.rowSince > 0 && Date.now() - panel.rowSince > 10000) {
+                    panel.rowBrought = true;
+                } else {
+                    panel.revealControl();
+                    panel.noteRow();
+                }
             }
             panel.place();
         }
