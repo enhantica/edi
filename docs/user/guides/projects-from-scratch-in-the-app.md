@@ -11,8 +11,8 @@ and so on) with one oxygen atom at the origin in space group P b n m, a = 10, b 
 its space group, cell and atom sites into the structure you need. The type of an atom is picked in a
 periodic table, which lists the isotopes with their abundances, scattering lengths and cross sections.
 Coordinates entered rounded, such as 0.33 0.67 for ⅓ ⅔, can be moved onto the special position they stand for, with a
-message; to keep the atom elsewhere, name that Wyckoff letter. A plain `Eu` with a magnetic moment and no
-form factor of its own is taken as Eu²⁺: for Eu³⁺, choose that ion in the **Magnetic moments** table.
+message; to keep the atom elsewhere, name that Wyckoff letter. A plain `Eu` with a magnetic moment is
+taken as Eu²⁺ when neither an ion nor a form factor is given: for Eu³⁺, choose that ion in the **Magnetic moments** table.
 The structure is linked to no experiment yet.
 
 The toolbar of the structure view shows and hides parts of the picture with one button each: **Labels**,

@@ -10,8 +10,8 @@ you arranged them.
 - **Load project ▾** on the Project page has **Open project folder…** and **Open project zip…** (a `.zip` or a NeXus
   `.h5`), then lets you choose it. You can also drop a project folder, a `project.edi` or a `.zip` onto the window.
 - The same menu imports the project of another program: cryspy, FullProf, GSAS-II, GSAS, MAUD, TOPAS and Jana.
-  A FullProf laboratory X-ray pattern with a sample displacement (`SyCos`) and a cryspy pattern with a polarization
-  correction (`_setup_K` not 0) are refused, with the reason.
+  A FullProf X-ray pattern in Bragg-Brentano geometry with a sample displacement (`SyCos`) and a cryspy pattern with a
+  polarization correction (`_setup_K` not 0) are refused, with the reason.
 - After a crash, the app offers the last copy of a project that was never saved. A copy is kept from 3 seconds after
   an edit.
 - A project opened from a `.zip` works from a temporary unpacked copy, and **Save** writes the `.zip` again. If the
