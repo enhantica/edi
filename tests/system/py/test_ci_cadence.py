@@ -33,6 +33,7 @@ from tests.fixtures.ci_cadence.linux_changes import (
     CHANGES,
     FAST_BUILD_STEPS,
     FAST_JOBS,
+    LINUX_SYSTEM_MINUTES,
     OWN_STEPS,
     TWO_THREADS,
 )
@@ -1130,9 +1131,13 @@ def test_linux_keeps_frozen_groups_and_gate_commands(event):
         )
         return
     for route in FULL_ROUTES[event]:
-        assert not linux_errors(workflow, event, ACCEPTED_LINUX, route), (
-            'A full route keeps every accepted Linux step, apart from the named changes'
+        errors = linux_errors(workflow, event, ACCEPTED_LINUX, route)
+        assert not errors, (
+            f'A full route keeps every accepted Linux step with its reviewed changes: {errors}'
         )
+    assert workflow['jobs']['system']['timeout-minutes'] == LINUX_SYSTEM_MINUTES, (
+        'ADR-0147 gives the Linux system job the same reviewed limit as JOB_MINUTES'
+    )
     for file, job, title, command in OWN_STEPS:
         steps = document(ROOT / '.github/workflows' / file)['jobs'][job]['steps']
         found = [step for step in steps if step.get('name') == title]

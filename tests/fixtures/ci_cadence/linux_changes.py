@@ -21,10 +21,12 @@ APP_BUILD = 'Build the app host, the test runner and the image comparator'
 NATIVE_BUILD = 'Build the native code once (core-build, then edi_tests in the same tree)'
 BROWSER = 'pixi run --skip-deps wasm-parallel-check'
 TWO_THREADS = 'The two-thread witness (ThreadSanitizer)'
+LINUX_SYSTEM_MINUTES = 115  # 0e45d7b45, ADR-0147: preserve time for the seeded series.
 
 CHANGES = {
     # Every full run reads the list of known reds, the candidate too (ADR-0147).
     'changed settings': {'PYTEST_PLUGINS': KNOWN_REDS},
+    'job settings': {'system': {'JOB_MINUTES': str(LINUX_SYSTEM_MINUTES)}},
     # The only settings a step may have gained, each with its values.
     'added settings': {
         'CRYSTA_SOURCE': {''},  # ADR-0148: where crysta comes from; empty is edi's own build
@@ -211,10 +213,20 @@ CHANGES = {
 }
 
 # Reviewed additions that are required on the accepted Linux routes.
-REQUIRED_TASK_CHANGES = {'app-test-assistant-lifetime'}
+REQUIRED_TASK_CHANGES = {'app-test-assistant-lifetime', 'app-test-scan-save'}
 
 # Tasks the accepted steps call. Each change names the reviewed command it replaces.
 TASKS = {
+    # 81044912a: run the same binary and recognize only the registered native assertion.
+    'app-test-scan-save': [
+        (
+            'QT_QUICK_BACKEND=software build/app/app/edi_scan_save_tests',
+            (
+                'QT_QUICK_BACKEND=software python tools/ci/scan_save_outcomes.py '
+                'build/app/app/edi_scan_save_tests'
+            ),
+        ),
+    ],
     'app-test-assistant-lifetime': [
         (
             'tests/fixtures/assistant_fixes/check_process_lifetime.py --noconftest',
