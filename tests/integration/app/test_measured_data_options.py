@@ -10,7 +10,7 @@ import pytest
 
 from tests.fixtures import wish_banks
 from tests.fixtures.project_exports import powder
-from tests.fixtures.unmeasured_powder import BEAM_MODES, observations, plain_bragg_rows, write_xye
+from tests.fixtures.unmeasured_powder import BEAM_MODES, observations, write_xye
 from tests.integration.app.online_load_host import run_online_host
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -129,8 +129,8 @@ def region_patterns(mailbox, d20):
             unmeasured[case] = {
                 'beamMode': beam_mode,
                 'path': path.as_uri(),
-                'observations': plain_bragg_rows(rows),
-                'skippedNonpositive': int(padded),
+                'observations': rows,
+                'skippedNonpositive': 0,
                 'intervals': intervals,
             }
         rows, _ = observations(beam_mode, False)

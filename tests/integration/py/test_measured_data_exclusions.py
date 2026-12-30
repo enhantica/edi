@@ -7,7 +7,7 @@ import edi
 import pytest
 from edi.verification import restrict_to_included
 
-from tests.fixtures.unmeasured_powder import BEAM_MODES, observations, plain_bragg_rows
+from tests.fixtures.unmeasured_powder import BEAM_MODES, observations
 
 ROOT = Path(__file__).resolve().parents[3]
 D20_DATA = ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_2k/project/experiments/d20.edi'
@@ -123,7 +123,6 @@ def test_python_detects_runs_and_keeps_measured_points(tmp_path, beam_mode, padd
     rows, expected = observations(beam_mode, padded)
     project = load_powder(tmp_path, rows, beam_mode=beam_mode)
     experiment = project.experiments['pattern']
-    admitted = plain_bragg_rows(rows)
     assert (
         list(
             zip(
@@ -133,9 +132,9 @@ def test_python_detects_runs_and_keeps_measured_points(tmp_path, beam_mode, padd
                 strict=True,
             )
         )
-        == admitted
-    ), 'The plain Bragg reader drops only the nonpositive row with positive uncertainty'
-    assert len(rows) - len(admitted) == int(padded), (
+        == rows
+    ), 'The plain Bragg reader preserves each row, including a real zero or negative count'
+    assert sum(y <= 0 and su > 0 for _, y, su in rows) == int(padded), (
         'The padded fixture exercises exactly one nonpositive row with positive uncertainty'
     )
     assert sorted(detect(experiment)) == expected, (
@@ -145,5 +144,5 @@ def test_python_detects_runs_and_keeps_measured_points(tmp_path, beam_mode, padd
         'The padded and isolated runs are listed separately from stored user regions'
     )
     assert restrict_to_included(experiment, experiment.data.axis()).tolist() == [
-        x for x, _, su in admitted if su > 0
+        x for x, _, su in rows if su > 0
     ], 'The included population omits only the unmeasured observations'

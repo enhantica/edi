@@ -240890,8 +240890,8 @@ UNMEASURED:awaiting-candidate-run	tests/integration/py/test_maud_range_and_scan.
 0.010	tests/integration/py/test_measured_data_exclusions.py::test_d20_excludes_the_beam_and_its_low_angle_shoulder
 0.050	tests/integration/py/test_measured_data_exclusions.py::test_python_detects_runs_and_keeps_measured_points[measured-cwl]
 0.000	tests/integration/py/test_measured_data_exclusions.py::test_python_detects_runs_and_keeps_measured_points[measured-tof]
-0.030	tests/integration/py/test_measured_data_exclusions.py::test_python_detects_runs_and_keeps_measured_points[padded-cwl]
-0.000	tests/integration/py/test_measured_data_exclusions.py::test_python_detects_runs_and_keeps_measured_points[padded-tof]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_measured_data_exclusions.py::test_python_detects_runs_and_keeps_measured_points[padded-cwl]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_measured_data_exclusions.py::test_python_detects_runs_and_keeps_measured_points[padded-tof]
 0.000	tests/integration/py/test_measured_data_exclusions.py::test_single_crystal_load_does_not_exclude_reflections
 0.000	tests/integration/py/test_measured_data_exclusions.py::test_synthetic_scan_requires_a_completed_beam_at_its_start[near-start-peak]
 0.000	tests/integration/py/test_measured_data_exclusions.py::test_synthetic_scan_requires_a_completed_beam_at_its_start[scan-start-beam]
@@ -240994,6 +240994,10 @@ UNMEASURED:awaiting-candidate-run	tests/integration/py/test_maud_range_and_scan.
 0.050	tests/integration/py/test_missing_wyckoff_fit_publication.py::test_public_fit_publishes_admitted_orbit_for_each_missing_letter[empty]
 0.020	tests/integration/py/test_missing_wyckoff_fit_publication.py::test_public_fit_publishes_admitted_orbit_for_each_missing_letter[explicit-general-control]
 0.020	tests/integration/py/test_missing_wyckoff_fit_publication.py::test_public_fit_publishes_admitted_orbit_for_each_missing_letter[question-mark]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_mixed_adp_constraints.py::test_legacy_mixed_tie_opens_but_cannot_be_used
+0.060	tests/integration/py/test_mixed_adp_constraints.py::test_python_allows_a_tie_in_the_same_displacement_convention
+UNMEASURED:failed-in-this-run	tests/integration/py/test_mixed_adp_constraints.py::test_python_refuses_a_mixed_displacement_tie[left_adp = right_adp]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_mixed_adp_constraints.py::test_python_refuses_a_mixed_displacement_tie[right_adp = left_adp]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_model_concept_limits.py::test_user_concept_navigation_explains_model_preconditions_and_search_limits
 0.510	tests/integration/py/test_motif_sync.py::test_failed_backup_read_leaves_no_staging_or_changes
 0.510	tests/integration/py/test_motif_sync.py::test_failed_motif_sync_preserves_every_copy_and_the_pin[copy-destination]
@@ -348619,6 +348623,17 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_sequential_scan_performance.p
 0.000	tests/system/py/test_sidebar_defaults.py::test_first_group_default_and_remembered_fold_on_every_page[project]
 0.000	tests/system/py/test_sidebar_defaults.py::test_first_group_default_and_remembered_fold_on_every_page[report]
 0.000	tests/system/py/test_sidebar_defaults.py::test_first_group_default_and_remembered_fold_on_every_page[structure]
+UNMEASURED:failed-in-this-run	tests/system/py/test_signed_observations.py::test_gaussian_width_limit_leaves_the_other_bank_at_its_minimum
+UNMEASURED:failed-in-this-run	tests/system/py/test_signed_observations.py::test_invalid_uncertainty_excludes_only_its_observation[cif]
+UNMEASURED:failed-in-this-run	tests/system/py/test_signed_observations.py::test_invalid_uncertainty_excludes_only_its_observation[project]
+UNMEASURED:failed-in-this-run	tests/system/py/test_signed_observations.py::test_invalid_uncertainty_excludes_only_its_observation[python]
+UNMEASURED:failed-in-this-run	tests/system/py/test_signed_observations.py::test_invalid_uncertainty_excludes_only_its_observation[scan]
+UNMEASURED:failed-in-this-run	tests/system/py/test_signed_observations.py::test_invalid_uncertainty_excludes_only_its_observation[xye]
+1.120	tests/system/py/test_signed_observations.py::test_weighted_fit_keeps_signed_observations[cif]
+1.200	tests/system/py/test_signed_observations.py::test_weighted_fit_keeps_signed_observations[project]
+0.970	tests/system/py/test_signed_observations.py::test_weighted_fit_keeps_signed_observations[python]
+UNMEASURED:failed-in-this-run	tests/system/py/test_signed_observations.py::test_weighted_fit_keeps_signed_observations[scan]
+UNMEASURED:failed-in-this-run	tests/system/py/test_signed_observations.py::test_weighted_fit_keeps_signed_observations[xye]
 0.000	tests/system/py/test_simulation_parameter_filters.py::test_analysis_filter_availability_and_real_selection[measured]
 UNMEASURED:failed-in-this-run	tests/system/py/test_simulation_parameter_filters.py::test_analysis_filter_availability_and_real_selection[simulation]
 UNMEASURED:failed-in-this-run	tests/system/py/test_simulation_parameter_filters.py::test_measured_data_transition_keeps_analysis_filters_visible

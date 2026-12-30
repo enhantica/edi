@@ -1018,3 +1018,11 @@ sites:
       - pd-neut-cwl_nio-d20_synthetic
     why: Each example is fitted, saved and opened again, so its saved values describe the pattern.
     assertion_feed: The reduced chi-square of the fit itself, from the same measured data.
+  - file: tests/system/py/test_signed_observations.py
+    generated_projects: phase_factors/signed_observations.py
+    why: The same authored pattern reaches the measured readers and the actual fit.
+    assertion_feed: The closed-form neutron profile, weighted linear solution and declared points.
+  - file: tests/integration/py/test_mixed_adp_constraints.py
+    generated_projects: constraint_expressions/mixed_adp.py
+    why: A saved constraint between different displacement types must never run a fit.
+    assertion_feed: The authored atom identities, types and unchanged displacement values.
