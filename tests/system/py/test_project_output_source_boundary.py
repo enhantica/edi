@@ -6,7 +6,14 @@ from pathlib import Path
 
 import pytest
 
-from tests.system.py.project_output_source_scan import cpp_violations, python_violations, scan
+from tests.system.py.project_output_source_scan import (
+    cpp_tokens,
+    cpp_violations,
+    python_violations,
+    recorded_cpp_sites,
+    recorded_python_site,
+    scan,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 CPP = [
@@ -319,3 +326,23 @@ def test_operation_catalog_retains_each_reviewed_bounded_exception():
         item['source'] == 'core/include/edi/model.hpp' and item['limit'] == 1
         for item in extensions
     ), 'Row-membership additions admit one reviewed occurrence each in the existing model header'
+    review = json.loads((folder / 'source_boundary_review.json').read_text())
+    settings = next(
+        group for group in review['native'] if group['source'] == 'app/src/engine_setup.cpp'
+    )
+    copy = next(entry for entry in settings['sites'] if 'QFile :: copy' in entry[2])
+    repeated = ';\n'.join([copy[2]] * (copy[1] + 1))
+    allowed = recorded_cpp_sites(cpp_tokens(repeated), [copy])
+    extra = [word for index, word in cpp_violations(repeated, sites=True) if index not in allowed]
+    assert extra == ['copy'], (
+        'A second settings copy outside the approved occurrence count is still rejected'
+    )
+    python = review['python'][0]
+    original = python['function']
+    assert recorded_python_site(original, python) in python_violations(original), (
+        'The reviewed Python body admits only its own list removal'
+    )
+    changed = original.replace('rows = list(self)', 'rows = filesystem')
+    assert recorded_python_site(changed, python) is None and python_violations(changed), (
+        'A changed receiver cannot inherit the in-memory Python list exception'
+    )

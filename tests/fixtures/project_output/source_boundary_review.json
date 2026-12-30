@@ -1,0 +1,477 @@
+{"native": [
+  {
+    "source": "app/src/app_info.cpp",
+    "reason": "In-memory objects, model membership or serialized bytes",
+    "decision": "",
+    "sites": [
+      [16, 1, "if ( picture . isNull ( ) | | ! buffer . open ( QIODevice :: WriteOnly ) | | ! picture . save ( & buffer , \"PNG\" ) ) return false ;"],
+      [9, 1, "if ( const QPointer < edi_app :: ProjectViewModel > open = qobject_cast < edi_app :: ProjectViewModel * > ( project . toQObject ( ) ) ) {"],
+      [4, 1, ") ) ) { open - > forgetNewExperiment ( ) ;"],
+      [4, 1, ") ; if ( open ) open - > checkRunFiles ( ) ;"],
+      [4, 1, "if ( open ) open - > checkRunFiles ( ) ;"],
+      [4, 1, ") ; if ( open & & ! open - > leaveEntries ( ) ) return Leaving :: Asked ;"],
+      [6, 1, "if ( open & & ! open - > leaveEntries ( ) ) return Leaving :: Asked ;"],
+      [4, 1, "Asked ; if ( open & & open - > rowsWaiting ( ) ) return Leaving :: Unsaved ;"],
+      [5, 1, "if ( open & & open - > rowsWaiting ( ) ) return Leaving :: Unsaved ;"],
+      [4, 1, "{ auto * const open = qobject_cast < edi_app :: ProjectViewModel * > ( project . toQObject ( ) ) ;"],
+      [4, 1, ") ) ; return open ! = nullptr & & ! edi :: empty_for_population ( * open - > assistantProject ( ) ) ;"],
+      [13, 1, "return open ! = nullptr & & ! edi :: empty_for_population ( * open - > assistantProject ( ) ) ;"],
+      [13, 1, "void ApplicationInfo :: sidebarSetOpen ( const QJSValue & key , const QJSValue & open , const QJSValue & group ) const {"],
+      [4, 1, "( ) & & open . strictlyEquals ( panelUsageGlobalCall ( f , \"defaultOpen\" , { group } ) ) ) return ;"],
+      [13, 1, "textIndexWrite ( f , panelUsageContextRead ( f , \"openStates\" ) , key , open ) ; } QJSValue"],
+      [21, 1, "QObject :: connect ( parent , & QObject :: destroyed , this , [ this , parent ] { sidebar_columns_ . remove ( parent ) ; } ) ;"],
+      [4, 1, ") ; const auto open = assistantContextField ( f , \"Session\" , \"project\" ) ;"],
+      [4, 1, "; if ( ! open . isNull ( ) & & panelUsageTruth ( panelUsageRead ( f , open , \"rowsWaiting\" ) ) )"],
+      [16, 1, "if ( ! open . isNull ( ) & & panelUsageTruth ( panelUsageRead ( f , open , \"rowsWaiting\" ) ) )"],
+      [4, 1, ") ; const auto open = sessionBrowserRead ( * frame , popup , \"open\" ) ;"],
+      [5, 1, "sessionBrowserCall ( * frame , open , popup ) ;"],
+      [4, 1, "{ if ( ! write ( window , \"assistantManualTakeoverProject\" , QJSValue ( QJSValue :: NullValue ) ) ) return ;"],
+      [4, 1, "; if ( ! write ( window , \"assistantEmptyManualTakeover\" , QJSValue ( false ) ) ) return ;"],
+      [4, 1, "; if ( ! write ( window , \"assistantFocusEpoch\" , QJSValue ( epoch . toNumber ( ) + 1 ) ) ) return ;"],
+      [10, 1, "if ( ! messageScriptReady ( engine ) | | ! write ( window , \"assistantPreviousFocus\" , focus ) ) return ;"],
+      [10, 1, "if ( ! messageScriptReady ( engine ) | | ! write ( window , \"assistantPreviousPage\" , page ) ) return ;"],
+      [10, 1, "if ( ! messageScriptReady ( engine ) | | ! write ( window , \"assistantPreviousHost\" , host ) ) return ;"],
+      [10, 1, "if ( ! messageScriptReady ( engine ) | | ! write ( window , \"assistantPreviousProject\" , project ) ) return ;"],
+      [4, 1, "} if ( ! write ( window , \"assistantManualPane\" , QJSValue ( manualPane ) ) ) return ;"],
+      [4, 1, ") ) return ; write ( preferences , \"assistantShown\" , QJSValue ( show ) ) ;"]
+    ]
+  },
+  {
+    "source": "app/src/demo_driver.cpp",
+    "reason": "In-memory objects, model membership or serialized bytes",
+    "decision": "",
+    "sites": [
+      [4, 1, ") { const QString open = \"open-project:\" + folder . filePath ( project ) ;"],
+      [4, 1, ") + QStringList { open } + view } ) ;"],
+      [4, 2, ") ; const QStringList open = theme = = QLatin1String ( \"light\" )"],
+      [9, 1, "steps_ . push_back ( { name + \"1-fit\" , open + QStringList { \"mainArea.tab.pattern\" , \"save-image:mainArea.saveImage|\" + name + \"refinement.png|2\" } } ) ;"],
+      [9, 1, "steps_ . push_back ( { name + \"1-pinned\" , open + QStringList { \"theme:\" + theme , structure , basic , \"expand:group.cell\" ,"],
+      [4, 1, ") ; const QStringList open = start + open_cli_project ( cli ) +"],
+      [12, 1, "steps_ . push_back ( { \"e58-report-1-structure\" , QStringList { \"resize:1280x960\" } + open + QStringList { \"appBar.tab.report\""],
+      [4, 2, ") { const QString open = \"open-project:\" + qEnvironmentVariable ( \"EDI_DEMO_SCAN_PROJECT\" ) ;"],
+      [10, 1, "steps_ . push_back ( { \"reopensaved-1-structure\" , { \"resize:1480x800\" , open , analysis , basic , \"mainArea.tab.structure\" } } ) ;"],
+      [10, 1, "steps_ . push_back ( { \"included-1-stacked-byrun-q-off\" , { \"resize:1480x800\" , open , analysis , basic , \"mainArea.tab.stacked\" ,"],
+      [4, 1, ") { const QString open = \"open-project:\" + qEnvironmentVariable ( \"EDI_DEMO_FIT_PROJECT\" ) ;"],
+      [10, 1, "steps_ . push_back ( { \"e58-fit-1-results\" , { \"resize:1000x620\" , open , \"appBar.tab.analysis\" , \"mainArea.tab.pattern\" , \"statusBar.fit.button\" ,"],
+      [4, 1, ") continue ; QStringList open = open_example ( id ) ;"],
+      [4, 1, "( id ) ; open . insert ( 2 , QStringLiteral ( \"expand:group.examples\" ) ) ;"],
+      [9, 1, "steps_ . push_back ( { \"e58-names-\" + id , open + QStringList { \"wait-settled\" , \"appBar.tab.analysis\" , \"wait-settled\" , \"check-layout\" } } ) ;"],
+      [4, 1, ") ) ; QStringList open { \"preference:loggingLevel=Info\" , \"preference:sideBarWidthMode=auto\" , \"resize:1496x900\" , project , \"appBar.tab.experiment\" , \"wait-settled\" , \"expand:group.experiments\" } ;"],
+      [5, 1, "if ( ! scan ) open < < \"experiments.create\" < < \"choose:Create\" ;"],
+      [4, 1, "'0' ) ) , open + QStringList { \"wait-settled\" , \"wait-settled\" } } ) ;"],
+      [19, 1, "connect ( item , & QObject :: destroyed , this , [ this , item ] { trace_items_ . remove ( item ) ; } ) ;"],
+      [4, 1, "= nullptr ; bool open = true ; for"],
+      [27, 1, "if ( up - > property ( \"restingHeight\" ) . isValid ( ) & & up - > property ( \"collapsed\" ) . toBool ( ) ) open = false ; if"],
+      [4, 1, "} } if ( open & & column ! = nullptr ) byColumn [ column ] < < table ;"],
+      [10, 1, "std :: function < void ( QQuickItem * ) > open = [ & open ] ( QQuickItem * item ) {"],
+      [14, 1, "std :: function < void ( QQuickItem * ) > open = [ & open ] ( QQuickItem * item ) {"],
+      [4, 1, ") { const bool open = action . startsWith ( QLatin1String ( \"unfold:\" ) ) ;"],
+      [8, 1, "group - > setProperty ( \"collapsed\" , ! open ) ; } else"],
+      [10, 1, "QString without_tags ( QString text ) { return text . remove ( QRegularExpression ( QStringLiteral ( \"<[^>]*>\" ) ) ) . trimmed ( ) ; }"],
+      [10, 1, "QString digits = match . captured ( 1 ) . remove ( QLatin1Char ( '.' ) ) ;"],
+      [14, 1, "while ( digits . startsWith ( QLatin1Char ( '0' ) ) ) digits . remove ( 0 , 1 ) ;"],
+      [4, 1, ") ; plain . remove ( QRegularExpression ( QStringLiteral ( \"<[^>]*>\" ) ) ) ;"],
+      [11, 1, "if ( symbols . contains ( QString ( title ) . remove ( QRegularExpression ( QStringLiteral ( R\"(\\s*\\([^()]*\\)$)\" ) ) ) ) ) continue ;"],
+      [11, 1, "if ( cut | | ! QString ( drawn ) . remove ( QLatin1Char ( ' ' ) ) . contains ( QString ( whole ) . remove ( QLatin1Char ( ' ' ) ) ) )"],
+      [26, 1, "if ( cut | | ! QString ( drawn ) . remove ( QLatin1Char ( ' ' ) ) . contains ( QString ( whole ) . remove ( QLatin1Char ( ' ' ) ) ) )"]
+    ]
+  },
+  {
+    "source": "app/src/demo_driver.cpp",
+    "reason": "Demo summary, trace or capture output",
+    "decision": "ADR-0039: demo capture output",
+    "sites": [
+      [9, 2, "if ( ! summary . open ( QIODevice :: Append ) ) return ;"],
+      [9, 1, "if ( ! summary . open ( QIODevice :: Append ) | | drawn . isNull ( ) | | figure - > width ( ) < 1 ) return ;"],
+      [8, 5, "if ( summary . open ( QIODevice :: Append ) ) { QTextStream"],
+      [17, 4, "if ( QFile summary ( qEnvironmentVariable ( \"EDI_SWEEP_SUMMARY\" ) ) ; summary . open ( QIODevice :: Append ) ) { QTextStream"],
+      [8, 1, "if ( summary . open ( QIODevice :: Append ) & & groups [ index ] ) {"],
+      [8, 5, "if ( summary . open ( QIODevice :: Append ) ) QTextStream ("],
+      [22, 1, "if ( QFile list ( folder . filePath ( QStringLiteral ( \"steps.txt\" ) ) ) ; list . open ( QIODevice :: Append ) ) list ."],
+      [4, 1, ") ) list . write ( QStringLiteral ( \"%1\\t%2\\t%3\\n\" ) . arg ( now + 1 - first , 3 , 1 0 , QLatin1Char ( '0' ) ) . arg ( shown . title , shown . text ) . toUtf8 ( ) ) ;"],
+      [14, 1, "if ( QFile out ( file ) ; out . open ( QIODevice :: Append ) ) out . write ( ( id + u '\\t' + check + u '\\n' ) . toUtf8 ( ) ) ;"],
+      [19, 1, "if ( QFile out ( file ) ; out . open ( QIODevice :: Append ) ) out . write ( ( id + u '\\t' + check + u '\\n' ) . toUtf8 ( ) ) ;"],
+      [8, 1, "if ( file . open ( QIODevice :: Append ) ) { QTextStream"],
+      [13, 1, "if ( savedEvolution < evolution & & summary . open ( QIODevice :: Append ) ) QTextStream ("],
+      [9, 1, "if ( ! file . open ( QIODevice :: WriteOnly ) ) { fail"],
+      [4, 1, "; } file . write ( QJsonDocument ( records ) . toJson ( ) ) ;"],
+      [8, 1, "if ( file . open ( QIODevice :: Append ) ) QTextStream ("],
+      [9, 1, "if ( ! summary . open ( QIODevice :: Append ) | | sizes = = nullptr ) return true ;"],
+      [17, 2, "if ( QFile summary ( qEnvironmentVariable ( \"EDI_SWEEP_SUMMARY\" ) ) ; summary . open ( QIODevice :: Append ) ) QTextStream ("],
+      [8, 2, "if ( file . open ( QIODevice :: Append ) ) { file"],
+      [4, 1, ") { file . write ( QStringLiteral ( \"%1\\t%2\\t%3\\n\" ) . arg ( steps_ [ current_ ] . image , label ) . arg ( ms ) . toUtf8 ( ) ) ;"],
+      [8, 1, "if ( all . open ( QIODevice :: Append ) ) { for"],
+      [4, 1, ") { all . write ( QStringLiteral ( \"%1\\t%2\\t%3\\n\" ) . arg ( steps_ [ current_ ] . image , label ) . arg ( ms , 0 , 'f' , 3 ) . toUtf8 ( ) ) ;"],
+      [4, 1, ") { file . write ( QStringLiteral ( \"%1\\t%2 median\\t%3\\n%1\\t%2 p95\\t%4\\n%1\\t%2 max\\t%5\\n%1\\t%2 missing\\t%6\\n\" )"],
+      [9, 1, "if ( ! file . open ( QIODevice :: Append ) ) { fail"]
+    ]
+  },
+  {
+    "source": "app/src/engine_setup.cpp",
+    "reason": "Move or copy app settings under the organisation’s settings and app-data roots",
+    "decision": "ADR-0039: app settings and configuration",
+    "sites": [
+      [4, 1, ") ; QFile :: remove ( store ) ;"],
+      [5, 1, "if ( ! QFile :: copy ( legacy , store ) ) {"],
+      [7, 1, "if ( ! QDir ( ) . rename ( old [ i ] , current [ i ] ) ) {"]
+    ]
+  },
+  {
+    "source": "app/src/experiment_models.cpp",
+    "reason": "In-memory objects, model membership or serialized bytes",
+    "decision": "",
+    "sites": [
+      [4, 1, "} void LinkedStructureListModel :: remove ( int row ) {"]
+    ]
+  },
+  {
+    "source": "app/src/experiment_models.hpp",
+    "reason": "In-memory objects, model membership or serialized bytes",
+    "decision": "",
+    "sites": [
+      [4, 1, ") ; Q_INVOKABLE void remove ( int row ) ;"]
+    ]
+  },
+  {
+    "source": "app/src/report_view_model.cpp",
+    "reason": "Format callback dispatches to the existing native or browser report writer",
+    "decision": "",
+    "sites": [
+      [4, 1, "; failed = ! write ( \"cif\" , QByteArray :: fromStdString ( edi :: cif_report_file ( text ) ) , edi :: fnv1a64 ( text ) ) ;"]
+    ]
+  },
+  {
+    "source": "app/src/session.cpp",
+    "reason": "In-memory objects, model membership or serialized bytes",
+    "decision": "",
+    "sites": [
+      [4, 1, "text ; text . remove ( cif_code ) ;"],
+      [4, 5, "if ( const QString open = project_ - > questionRefusal ( ) ; ! open . isEmpty ( ) ) {"],
+      [14, 5, "if ( const QString open = project_ - > questionRefusal ( ) ; ! open . isEmpty ( ) ) {"],
+      [4, 2, ") ; setLastError ( open ) ; return false"],
+      [4, 1, ") ; setLastError ( open ) ; return std"],
+      [4, 2, "{ emit refused ( open ) ; return false"],
+      [4, 1, "if ( import . open = = open_request_ & & import . project = = project_ ) ( void ) openImport ( import , files ) ;"],
+      [4, 1, "example_request_ ; const quint64 open = + + open_request_ ;"],
+      [9, 1, "const auto current = [ receiver , request , open , binding , before ] {"],
+      [19, 1, "return receiver & & receiver - > example_request_ = = request & & receiver - > open_request_ = = open & & receiver -"],
+      [4, 1, "; const auto & open = current_untitled_ ; if"],
+      [4, 1, "current_untitled_ ; if ( open & & ! open - > settled ( ) & & open - > state ( ) = = UntitledOperation :: State :: Asking & & open - > origin ( ) = = origin & &"],
+      [6, 1, "if ( open & & ! open - > settled ( ) & & open - > state ( ) = = UntitledOperation :: State :: Asking & & open - > origin ( ) = = origin & &"],
+      [14, 1, "if ( open & & ! open - > settled ( ) & & open - > state ( ) = = UntitledOperation :: State :: Asking & & open - > origin ( ) = = origin & &"],
+      [29, 1, "if ( open & & ! open - > settled ( ) & & open - > state ( ) = = UntitledOperation :: State :: Asking & & open - > origin ( ) = = origin & &"],
+      [4, 1, "= origin & & open - > action = = action & & open - > owner ( ) = = project_ & & open - > replacement ( ) = = replacement_generation_ )"],
+      [9, 1, "open - > action = = action & & open - > owner ( ) = = project_ & & open - > replacement ( ) = = replacement_generation_ )"],
+      [20, 1, "open - > action = = action & & open - > owner ( ) = = project_ & & open - > replacement ( ) = = replacement_generation_ )"],
+      [4, 1, "= replacement_generation_ ) return open - > id ( ) ;"],
+      [4, 1, "; if ( ! open ) return false ;"],
+      [4, 1, "return ; const QString open = project_ - > questionRefusal ( ) ;"],
+      [6, 1, "if ( const QString refusal = open . isEmpty ( ) ? project_ - > prepareSave ( ) : open ; ! refusal . isEmpty ( ) ) {"],
+      [19, 1, "if ( const QString refusal = open . isEmpty ( ) ? project_ - > prepareSave ( ) : open ; ! refusal . isEmpty ( ) ) {"]
+    ]
+  },
+  {
+    "source": "app/src/session.cpp",
+    "reason": "Remove a copied empty staging folder or relocate a private archive working copy",
+    "decision": "ADR-0039: save scratch and temporary project copies; ADR-0052: archive working copy",
+    "sites": [
+      [23, 1, "if ( ! copiedScratch . isEmpty ( ) & & QFileInfo :: exists ( copiedScratch ) & & ! QDir ( ) . rmdir ( copiedScratch ) )"],
+      [4, 1, "std :: filesystem :: copy ( std :: filesystem :: path ( from ) , std :: filesystem :: path ( to ) ,"]
+    ]
+  },
+  {
+    "source": "app/src/session.cpp",
+    "reason": "Browser project-store delegation",
+    "decision": "ADR-0052 decision 9: browser saves",
+    "sites": [
+      [7, 2, "WebStorage :: instance ( ) - > write ( place . key"],
+      [4, 1, "web_writing_ = true ; write ( place ) ;"],
+      [7, 1, "if ( answer . ok ) return write ( { answer . key , QStringLiteral ( \"zip\" ) , answer . name } ) ;"]
+    ]
+  },
+  {
+    "source": "app/src/session.cpp",
+    "reason": "Schedule a current model snapshot in application recovery storage",
+    "decision": "ADR-0052: The recovery copy",
+    "sites": [
+      [4, 1, "{ recovery_ - > write ( project_ - > recoveryModel ( ) ) ;"]
+    ]
+  },
+  {
+    "source": "app/src/structure_view_model.cpp",
+    "reason": "In-memory objects, model membership or serialized bytes",
+    "decision": "",
+    "sites": [
+      [4, 1, ") ; text . remove ( tag ) ;"],
+      [4, 1, "} void PropagationVectorListModel :: remove ( int row ) {"]
+    ]
+  },
+  {
+    "source": "app/src/structure_view_model.hpp",
+    "reason": "In-memory objects, model membership or serialized bytes",
+    "decision": "",
+    "sites": [
+      [4, 1, ") ; Q_INVOKABLE void remove ( int row ) ;"]
+    ]
+  },
+  {
+    "source": "app/src/web_files.cpp",
+    "reason": "DOM and request-map removal",
+    "decision": "",
+    "sites": [
+      [4, 1, ") ; input . remove ( ) ; const"],
+      [5, 1, "owner - > m_folders . remove ( request ) ;"]
+    ]
+  },
+  {
+    "source": "app/src/web_files.cpp",
+    "reason": "Discard files in the browser upload’s private virtual folder",
+    "decision": "ADR-0039: browser virtual files",
+    "sites": [
+      [14, 1, "if ( clean_path ( file ) ! = all . reported ) QFile :: remove ( file ) ;"]
+    ]
+  },
+  {
+    "source": "core/include/edi/model.hpp",
+    "reason": "In-memory objects, model membership or serialized bytes",
+    "decision": "",
+    "sites": [
+      [4, 1, "> { static void link ( AtomSiteMoment & row , const std :: shared_ptr < detail :: Membership > & record ) noexcept {"],
+      [4, 1, "; } static void unlink ( AtomSiteMoment & row ) noexcept { row . row . unlink ( ) ; }"],
+      [4, 1, "> { static void link ( MagneticFormFactor & row , const std :: shared_ptr < detail :: Membership > & record ) noexcept {"],
+      [4, 1, "; } static void unlink ( MagneticFormFactor & row ) noexcept { row . row . unlink ( ) ; }"],
+      [4, 1, "> { static void link ( ModeAmplitude & row , const std :: shared_ptr < detail :: Membership > & record ) noexcept {"],
+      [10, 1, "> & record ) noexcept { row . row . link ( record ) ; } static void unlink ( ModeAmplitude"],
+      [4, 1, "; } static void unlink ( ModeAmplitude & row ) noexcept { row . row . unlink ( ) ; }"],
+      [14, 1, "static void unlink ( ModeAmplitude & row ) noexcept { row . row . unlink ( ) ; }"],
+      [4, 1, "> { static void link ( PeakTableRow & row , const std :: shared_ptr < detail :: Membership > & record ) noexcept { row . row . link ( record ) ; }"],
+      [26, 1, "static void link ( PeakTableRow & row , const std :: shared_ptr < detail :: Membership > & record ) noexcept { row . row . link ( record ) ; }"],
+      [4, 1, "; } static void unlink ( PeakTableRow & row ) noexcept { row . row . unlink ( ) ; }"],
+      [14, 1, "static void unlink ( PeakTableRow & row ) noexcept { row . row . unlink ( ) ; }"],
+      [4, 1, "> { static void link ( InstrumentFileItem & row , const std :: shared_ptr < detail :: Membership > & record ) noexcept { row . row . link ( record ) ; }"],
+      [26, 1, "static void link ( InstrumentFileItem & row , const std :: shared_ptr < detail :: Membership > & record ) noexcept { row . row . link ( record ) ; }"],
+      [4, 1, "; } static void unlink ( InstrumentFileItem & row ) noexcept { row . row . unlink ( ) ; }"],
+      [14, 1, "static void unlink ( InstrumentFileItem & row ) noexcept { row . row . unlink ( ) ; }"],
+      [4, 1, "> { static void link ( ExcludedReflection & row , const std :: shared_ptr < detail :: Membership > & record ) noexcept { row . row . link ( record ) ; }"],
+      [26, 1, "static void link ( ExcludedReflection & row , const std :: shared_ptr < detail :: Membership > & record ) noexcept { row . row . link ( record ) ; }"],
+      [4, 1, "; } static void unlink ( ExcludedReflection & row ) noexcept { row . row . unlink ( ) ; }"],
+      [14, 1, "static void unlink ( ExcludedReflection & row ) noexcept { row . row . unlink ( ) ; }"],
+      [4, 1, "> { static void link ( ExtractedIntensity & row , const std :: shared_ptr < detail :: Membership > & record ) noexcept { row . row . link ( record ) ; }"],
+      [26, 1, "static void link ( ExtractedIntensity & row , const std :: shared_ptr < detail :: Membership > & record ) noexcept { row . row . link ( record ) ; }"],
+      [4, 1, "; } static void unlink ( ExtractedIntensity & row ) noexcept { row . row . unlink ( ) ; }"],
+      [14, 1, "static void unlink ( ExtractedIntensity & row ) noexcept { row . row . unlink ( ) ; }"],
+      [4, 1, "> { static void link ( SpecialReflection & row , const std :: shared_ptr < detail :: Membership > & record ) noexcept { row . row . link ( record ) ; }"],
+      [26, 1, "static void link ( SpecialReflection & row , const std :: shared_ptr < detail :: Membership > & record ) noexcept { row . row . link ( record ) ; }"],
+      [4, 1, "; } static void unlink ( SpecialReflection & row ) noexcept { row . row . unlink ( ) ; }"],
+      [14, 1, "static void unlink ( SpecialReflection & row ) noexcept { row . row . unlink ( ) ; }"],
+      [13, 3, "auto & link = current . live_ - > removed ; link . link ( found - > detached ) ; link . unlink ( ) ;"],
+      [23, 3, "auto & link = current . live_ - > removed ; link . link ( found - > detached ) ; link . unlink ( ) ; current"],
+      [10, 1, "> & record ) noexcept { row . row . link ( record ) ; } static void unlink ( LinkedStructure"],
+      [14, 1, "static void unlink ( LinkedStructure & row ) noexcept { row . row . unlink ( ) ; }"],
+      [10, 1, "> & record ) noexcept { row . row . link ( record ) ; } static void unlink ( PrefOrient"],
+      [14, 1, "static void unlink ( PrefOrient & row ) noexcept { row . row . unlink ( ) ; }"],
+      [4, 1, "> { static void link ( SampleBroadening & row , const std :: shared_ptr < detail :: Membership > & record ) noexcept {"],
+      [10, 1, "> & record ) noexcept { row . row . link ( record ) ; } static void unlink ( SampleBroadening"],
+      [4, 1, "; } static void unlink ( SampleBroadening & row ) noexcept { row . row . unlink ( ) ; }"],
+      [14, 1, "static void unlink ( SampleBroadening & row ) noexcept { row . row . unlink ( ) ; }"],
+      [4, 1, "> { static void link ( MicrostructureShape & row , const std :: shared_ptr < detail :: Membership > & record ) noexcept {"],
+      [10, 1, "> & record ) noexcept { row . row . link ( record ) ; } static void unlink ( MicrostructureShape"],
+      [4, 1, "; } static void unlink ( MicrostructureShape & row ) noexcept { row . row . unlink ( ) ; }"],
+      [14, 1, "static void unlink ( MicrostructureShape & row ) noexcept { row . row . unlink ( ) ; }"],
+      [4, 1, "> { static void link ( SizeCoefficient & row , const std :: shared_ptr < detail :: Membership > & record ) noexcept { row . row . link ( record ) ; }"],
+      [26, 1, "static void link ( SizeCoefficient & row , const std :: shared_ptr < detail :: Membership > & record ) noexcept { row . row . link ( record ) ; }"],
+      [4, 1, "; } static void unlink ( SizeCoefficient & row ) noexcept { row . row . unlink ( ) ; }"],
+      [14, 1, "static void unlink ( SizeCoefficient & row ) noexcept { row . row . unlink ( ) ; }"],
+      [4, 1, "> { static void link ( StrainCoefficient & row , const std :: shared_ptr < detail :: Membership > & record ) noexcept { row . row . link ( record ) ; }"],
+      [26, 1, "static void link ( StrainCoefficient & row , const std :: shared_ptr < detail :: Membership > & record ) noexcept { row . row . link ( record ) ; }"],
+      [4, 1, "; } static void unlink ( StrainCoefficient & row ) noexcept { row . row . unlink ( ) ; }"],
+      [14, 1, "static void unlink ( StrainCoefficient & row ) noexcept { row . row . unlink ( ) ; }"],
+      [6, 1, "experiment . absorption . row . link ( record ) ;"],
+      [6, 1, "experiment . surface_roughness . row . link ( record ) ;"],
+      [6, 1, "experiment . absorption . row . unlink ( ) ; experiment"],
+      [6, 1, "experiment . surface_roughness . row . unlink ( ) ; experiment"]
+    ]
+  },
+  {
+    "source": "core/src/adapter.cpp",
+    "reason": "In-memory objects, model membership or serialized bytes",
+    "decision": "",
+    "sites": [
+      [4, 1, "parts ; const auto open = label . find ( '(' , k_end ) ;"],
+      [4, 1, ") ; if ( open = = std :: string_view :: npos | | open = = k_end + 1 ) return parts ;"],
+      [12, 1, "if ( open = = std :: string_view :: npos | | open = = k_end + 1 ) return parts ;"],
+      [5, 1, "std :: size_t close = open ; for ( int"],
+      [12, 1, "parts . irrep = label . substr ( k_end + 1 , open - k_end - 1 ) ;"],
+      [8, 1, "parts . direction = label . substr ( open , close - open + 1 ) ;"],
+      [12, 1, "parts . direction = label . substr ( open , close - open + 1 ) ;"],
+      [4, 1, "ranges ) ; bool open = false ; for"],
+      [4, 1, "; if ( ! open | | breaks [ i ] ! = 0 ) to . push_back ( kNothing ) ;"],
+      [4, 1, "i ] ) ; open = true ; }"],
+      [4, 1, "= from ; bool open = true ; for"],
+      [4, 1, "- > second ; open = at < to ;"],
+      [4, 1, "; } if ( open ) left . emplace_back ( at , to ) ;"],
+      [7, 3, "const auto & saved = model . link ( ) - > saved_scan_names ;"],
+      [14, 1, "const std :: shared_ptr < const crysta :: FitResultBase > kept = project . link ( ) - > fit_record ;"],
+      [4, 1, ") ; model . link ( ) - > saved_scan_names = names ? std :: make_shared < SavedScanNames > ( SavedScanNames { std :: move ( names ) } )"],
+      [23, 1, "[ index ] ) , stamps . experiments , stamps . structures , stamps . edits , stamps . edits_at , live . link ( ) , stamps . aliases , stamps . constraints , stamps . relations } ) ; } for ("],
+      [31, 1, "geometry_source = std :: make_shared < const detail :: GeometrySource > ( detail :: GeometrySource { detail :: geometry_inputs ( * live . structures [ index ] ) , live . link ( ) , stamps . aliases , stamps . constraints , stamps . relations } ) ; } }"],
+      [4, 1, ") { model . link ( ) - > fit_record . reset ( ) ;"],
+      [4, 1, "; } model . link ( ) - > fit_record = std :: make_shared < const crysta :: FitResultBase > ( result ) ;"],
+      [7, 1, "const auto & saved = project . link ( ) - > saved_scan_names ;"],
+      [5, 1, "const auto & saved = link ( ) - > saved_scan_names ;"]
+    ]
+  },
+  {
+    "source": "core/src/fit_job.cpp",
+    "reason": "Worker state, in-memory fit record or callback to the engine results writer",
+    "decision": "",
+    "sites": [
+      [4, 1, "FitSolverClock solver_clock ; bool open = true ; work"],
+      [6, 3, "if ( ! self - > open ) return ; if"],
+      [6, 1, "if ( ! self - > open | | self - > ticket = = 0 | | self - > preview_worker = = nullptr | | self - > preview_ticket ! = 0 | |"],
+      [5, 1, "if ( self - > open & & self - > ticket ! = 0 & & ! frame . empty ( ) & & self - > hooks . frame ) {"],
+      [5, 1, "if ( self - > open & & self - > hooks . finishing ) self - > hooks . finishing ( ) ;"],
+      [5, 1, "if ( self - > open & & self - > hooks . scan_started ) {"],
+      [22, 1, "write_record ( self , [ write = std :: move ( outcome . write_record ) , ended = * result ] { write ( ended ) ; } ) ;"],
+      [14, 1, "explicit Files ( std :: function < void ( ) > writing ) : write ( std :: move ( writing ) ) { }"],
+      [5, 1, "if ( self - > open & & self - > hooks . record_written ) self - > hooks . record_written ( ) ;"],
+      [6, 1, "if ( ! self - > open ) { return ;"],
+      [5, 1, "outcome . fitted - > link ( ) - > fit_record . reset ( ) ;"],
+      [4, 1, "{ state_ - > open = false ; state_"],
+      [6, 1, "if ( ! self - > open | | ! self - > hooks . file_completed ) return ;"],
+      [5, 1, "if ( self - > open & & self - > hooks . parametric_iterate ) {"],
+      [5, 1, "if ( self - > open & & self - > hooks . joint_round ) {"],
+      [5, 1, "if ( self - > open & & self - > hooks . work_progress )"],
+      [5, 2, "if ( self - > open & & self - > hooks . iterated ) self - > hooks . iterated ( record ) ;"],
+      [5, 2, "if ( self - > open & & self - > hooks . started ) self - > hooks . started ( preamble ) ;"],
+      [5, 2, "if ( self - > open & & self - > hooks . sequence_counted ) self - > hooks . sequence_counted ( counts ) ;"],
+      [5, 2, "if ( self - > open ) stage ( done ) ;"],
+      [5, 1, "if ( self - > open & & self - > hooks . frame ) self - > hooks . frame ( frame ) ;"],
+      [4, 1, "; if ( auto open = sequence_open_row ( ) ) report - > stages . push_back ( std :: move ( * open ) ) ;"],
+      [21, 1, "if ( auto open = sequence_open_row ( ) ) report - > stages . push_back ( std :: move ( * open ) ) ; if"]
+    ]
+  },
+  {
+    "source": "core/src/io.cpp",
+    "reason": "In-memory membership and writer callbacks that delegate to the owner save",
+    "decision": "",
+    "sites": [
+      [25, 1, "rename ! = nullptr & & ! rename - > structure . empty ( ) & & datablock_key ( name , \"structure\" ) = = rename - > structure ;"],
+      [4, 1, "; } project . link ( ) - > files = as_read ;"],
+      [4, 1, ") ; project . link ( ) - > files = files ;"],
+      [4, 2, ") ; project . link ( ) - > fit_record . reset ( ) ;"],
+      [4, 1, ") ; to . link ( ) - > fit_record = from . link ( ) - > fit_record ;"],
+      [11, 1, "to . link ( ) - > fit_record = from . link ( ) - > fit_record ;"],
+      [4, 1, ") ; project . link ( ) - > saved_scan_names . reset ( ) ;"],
+      [11, 1, "if ( adopt_values ( project , read ( ) ) ) write ( ) ; }"],
+      [4, 1, "( changed ) { write ( ) ; settle_saved_values"],
+      [4, 1, "( project ) ; write ( ) ; settle_saved_values"],
+      [4, 1, "source ) ; } write ( project ) ;"],
+      [4, 1, "; } } void write ( const Project & project ) {"],
+      [26, 1, "project , [ & scratch ] { return scratch . saved_values ( ) ; } , [ & scratch , & project ] { scratch . write ( project ) ; } ) ;"],
+      [4, 1, ") { project . link ( ) - > files = copy . link ( ) - > files ;"],
+      [11, 2, "project . link ( ) - > files = copy . link ( ) - > files ;"],
+      [4, 1, "; } project . link ( ) - > files = copy . link ( ) - > files ;"]
+    ]
+  },
+  {
+    "source": "core/src/io.cpp",
+    "reason": "Prepare, populate or clean only the private text-save scratch tree",
+    "decision": "ADR-0039: scratch folder that prepares the save texts",
+    "sites": [
+      [4, 1, "try { fs :: create_directories ( source ) ;"],
+      [7, 1, "std :: error_code ignored ; fs :: remove_all ( root_ , ignored ) ; throw ; }"],
+      [4, 1, "relative ; fs :: create_directories ( path . parent_path ( ) ) ;"],
+      [6, 1, "if ( other_disk ) fs :: copy_file ( file , source / name ) ;"]
+    ]
+  },
+  {
+    "source": "core/src/io.cpp",
+    "reason": "Reserve a new sibling folder for a fit refused at its original path",
+    "decision": "ADR-0137 decision 10: keep the fitted project beside its original",
+    "sites": [
+      [5, 1, "if ( ! fs :: create_directory ( beside , error ) ) {"]
+    ]
+  },
+  {
+    "source": "core/src/json.cpp",
+    "reason": "JSON serialization into an in-memory string",
+    "decision": "",
+    "sites": [
+      [4, 1, "} std :: string write ( const Value & value ) {"]
+    ]
+  },
+  {
+    "source": "core/src/json.hpp",
+    "reason": "JSON serialization declaration returning a string",
+    "decision": "",
+    "sites": [
+      [4, 1, "; std :: string write ( const Value & value ) ;"]
+    ]
+  },
+  {
+    "source": "core/src/live_preview.cpp",
+    "reason": "In-memory preview lifetime flag",
+    "decision": "",
+    "sites": [
+      [6, 1, "if ( ! self - > open ) return ; self"],
+      [6, 1, "if ( ! self - > open | | self - > in_flight ! = 0 ) return ;"],
+      [6, 1, "if ( ! self - > open ) return ; work"],
+      [6, 1, "if ( ! self - > open | | ( self - > in_flight = = generation & & self - > owed ) ) {"],
+      [5, 2, "if ( self - > open & & self - > hooks . published ) {"],
+      [5, 2, "if ( ! s . open ) return ; s"],
+      [5, 1, "if ( ! s . open ) return ; const"],
+      [5, 1, "if ( ! s . open ) return ; if"],
+      [4, 2, "if ( s . open ) State :: request ( self ) ;"]
+    ]
+  },
+  {
+    "source": "core/src/report_json.cpp",
+    "reason": "JSON serialization into an in-memory string",
+    "decision": "",
+    "sites": [
+      [14, 1, "for ( Value & trace : traces ) curves . push_back ( json :: write ( member ( trace , \"y\" ) - > second ) ) ;"],
+      [6, 1, "grids . push_back ( json :: write ( x - > second ) ) ;"],
+      [22, 1, "const auto curve = std :: find ( curves . begin ( ) , curves . end ( ) , json :: write ( back - > second ) ) ;"],
+      [4, 1, "{ return json :: write ( document ) ;"],
+      [4, 1, "; return json :: write ( with_more ) ;"]
+    ]
+  },
+  {
+    "source": "core/src/worker.cpp",
+    "reason": "In-memory worker lifetime flag",
+    "decision": "",
+    "sites": [
+      [15, 1, "state_ - > post ( [ state = state_ , keep = state_ - > open , ticket ] {"]
+    ]
+  },
+  {
+    "source": "core/src/pattern_export.cpp",
+    "reason": "Copy existing result bytes into a fresh private snapshot",
+    "decision": "ADR-0145 decision 7: snapshot results under the project lock",
+    "sites": [
+      [4, 1, "\"analysis\" ; fs :: create_directory ( into ) ;"],
+      [4, 1, ") ; std :: ofstream out ( into / name , std :: ios :: binary ) ;"],
+      [4, 1, ") ; out . write ( bytes . data ( ) , static_cast < std :: streamsize > ( bytes . size ( ) ) ) ;"]
+    ]
+  },
+  {
+    "source": "core/src/pattern_export.cpp",
+    "reason": "Delegation to the approved pattern write and removal helpers",
+    "decision": "",
+    "sites": [
+      [4, 1, "+ e ) { write ( patterns . names ( place ) [ e ] , texts [ e ] ) ;"],
+      [4, 1, "} void FittedPatternFiles :: write ( const std :: string & name , const std :: string & text ) {"],
+      [11, 2, "for ( const std :: string & name : names ) remove ( name ) ;"],
+      [21, 1, "for ( std :: size_t e = 0 ; e < texts . size ( ) ; + + e ) write ( names [ e ] , texts [ e ] ) ;"],
+      [4, 1, "} void FittedPatternFiles :: remove ( const std :: string & name ) {"]
+    ]
+  }
+], "python": [
+  {
+    "source": "lib/edi/__init__.py",
+    "reason": "Remove a reflection from its in-memory Python list",
+    "function": "def remove(self, h: int, k: int, l: int) -> None:  # noqa: E741\n    \"\"\"Put the listed reflection ``h k l`` back; refused when it is not listed.\"\"\"\n    rows = list(self)\n    if (h, k, l) not in rows:\n        raise ValueError(f'reflection ({h}, {k}, {l}) is not excluded')\n    rows.remove((h, k, l))\n    self._experiment.excluded_reflections = rows",
+    "operation": "remove"
+  }
+]}
