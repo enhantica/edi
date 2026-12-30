@@ -4758,13 +4758,6 @@ QString shownNumberText(const QString& text, bool fixedDecimals = false) {
     return QString::fromStdString(edi::table_number(number, text.trimmed().toStdString(), true, fixedDecimals));
 }
 
-// A parameter as the file writes it ("0.00000012367(67)"), which a table shows with its power of ten below 0.0001 as any
-// other number; from there up it stays as it is.
-QString writtenParameterText(const QString& text) {
-    static const QRegularExpression number(QStringLiteral(R"(^\s*([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)(?:\(\d+\))?\s*$)"));
-    const double value = number.match(text).captured(1).toDouble();
-    return value != 0.0 && std::abs(value) < 1e-4 ? QString::fromStdString(edi::table_text(value, text.trimmed().toStdString(), true)) : text;
-}
 }  // namespace
 
 QJSValue ApplicationInfo::parameterBound(const QJSValue& value) const {
@@ -4913,8 +4906,10 @@ void parameterTextRefit(const PanelUsageFrame& f, bool textCell, bool digits) {
     const bool numeric = textCell && panelUsageTruth(panelUsageContextRead(f, "numeric"));
     const auto numberText = panelUsageContextRead(f, "NumberText");
     if (numeric && !focused) shown = panelUsageMemberCall(f, numberText, "compact", {shown, panelUsageContextRead(f, "fixedDecimals")});
-    if (textCell && !numeric && !focused && shown.isString() && panelUsageTruth(panelUsageContextRead(f, "parameterValue")))
-        shown = QJSValue(writtenParameterText(shown.toString()));
+    // A number held as text, a parameter with its s.u. in brackets or a limit in a row still being filled.
+    if (textCell && !numeric && !focused && !panelUsageTruth(panelUsageContextRead(f, "entryKept")) &&
+        (panelUsageTruth(panelUsageContextRead(f, "parameterValue")) || panelUsageTruth(panelUsageContextRead(f, "showsNumber"))))
+        shown = panelUsageMemberCall(f, numberText, "resting", {shown});
     if (digits && !focused) {
         QJSValue number = textCell ? (numeric ? panelUsageContextRead(f, "displayNumber") : panelUsageMemberCall(f, numberText, "numberOf", {shown}))
                                    : panelUsageContextRead(f, "item");
@@ -9444,6 +9439,11 @@ QJSValue ApplicationInfo::numberPresentation(NumberOperation operation, const QJ
     case NumberOwnUncertainty: return shownSu(value, second);
     case NumberCompact: return value.isString() ? QJSValue(shownNumberText(value.toString(), second.toBool())) : value;
     case NumberWrittenNarrow: return value.isString() ? QJSValue(shownNumberText(value.toString())) : value;
+    case NumberResting: {
+        if (value.isNumber()) return QJSValue(QString::fromStdString(edi::resting_number(value.toNumber(), finiteNumber(second) ? second.toNumber() : 0.0, suRule()).value));
+        const auto number = edi::parameter_text_value(value.toString().trimmed().toStdString());
+        return number ? QJSValue(QString::fromStdString(edi::resting_number(number->first, number->second, suRule()).bracketed)) : value;
+    }
     case NumberAxisFormat:
     case NumberAxisTick:
     case NumberAxisStep: return QJSValue();  // answered above

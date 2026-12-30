@@ -464,6 +464,19 @@ std::string table_text(double value, const std::string& text, bool display) {
     return display && power > 0 && shown_width(scientific) >= shown_width(number + rest) ? number + rest : scientific;
 }
 
+RestingNumber resting_number(double value, double su, const std::string& su_rule) {
+    if (!std::isfinite(value) || !std::isfinite(su) || su <= 0.0) {
+        const std::string digits = expanded(edit_text(value));
+        // The form is chosen with at least three digits, as in a table, so that 100000 stays plain.
+        const int three = static_cast<int>(digits.size()) - (value < 0.0 ? 4 : 3);
+        const std::string shown = std::isfinite(value) ? trimmed(shown_decimal(digits, std::clamp(three, 0, ending_zeros(digits)))) : digits;
+        return {shown, {}, shown};
+    }
+    const SuText rounded = su_text(value, su, su_rule);
+    auto [shown, shown_su] = table_value_su(value, rounded.value, rounded.su, true, su_rule);
+    return {std::move(shown), std::move(shown_su), table_text(value, rounded.value + "(" + rounded.bracket + ")", true)};
+}
+
 std::string display_exponents(const std::string& text) {
     std::string out;
     std::size_t at = 0;

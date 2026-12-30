@@ -35,16 +35,19 @@ EaElements.ParamTextField {
     // text is red while typed against it, as a filterable combo box's is, and a commit of it is refused.
     property var admits: null
     property string admitsRule: ""
-    readonly property bool typedAdmitted: admits === null || text === "" || admits(text)
+    readonly property bool typedAdmitted: admits === null || text === "" || text === field.value || admits(text)
     // Why the last commit was refused; empty once a commit takes or the value changes.
     property string refusal: ""
     signal committed(string text)
 
-    // A number of an item shows as the project file spells it, any other number by the app's rule for numbers
-    // (NumberText). Display only: the model keeps the full value, and an unedited field commits nothing. Anything
-    // else (a name, a token, a whole number) is shown as it is.
+    // A number of an item is edited as the project file spells it, any other number by the app's rule for numbers
+    // (NumberText); while not edited it shows as every number does (NumberText.resting). Display only: the model keeps the
+    // full value, and an unedited field commits nothing. Anything else (a name, a token, a whole number) is shown as it is.
+    readonly property string writtenValue: accepts !== "number" || typeof fieldValue !== "number" ? String(fieldValue) : uid !== "" ? Session.written(uid, fieldValue) : NumberText.plainFull(fieldValue)
+    // A text given as it is to be shown: a number in its item's display format, or an ID that reads as a number.
+    property bool asGiven: false
     parameter: ({
-            "value": field.accepts === "number" && typeof field.fieldValue === "number" ? (field.uid !== "" ? Session.written(field.uid, field.fieldValue) : NumberText.plain(field.fieldValue, 10)) : String(field.fieldValue),
+            "value": field.accepts === "number" && !field.asGiven && !(field.activeFocus && field.editable) ? NumberText.resting(field.writtenValue) : field.writtenValue,
             "error": 0,
             "enabled": field.editable,
             "fittable": false,
@@ -121,6 +124,11 @@ EaElements.ParamTextField {
 
     // Return and leaving the field both commit; the second of the two finds nothing new.
     function commit() {
+        // Typed back to what it was: nothing to commit, and the field shows its value again.
+        if (text === writtenValue) {
+            text = Qt.binding(() => field.value);
+            return;
+        }
         ApplicationInfo.commitValueField(() => {
             text = Qt.binding(() => field.value);
         });
