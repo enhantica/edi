@@ -2304,4 +2304,34 @@ TestCase {
                     "Refusing an invalid magnetic CIF preserves the saved structures");
         }
     }
+
+    function test_compact_sidebar_ion_can_be_selected() {
+        Ui.inCompactWindow(test, appWindow, () => {
+            groups("structure", "basic");
+            Ui.expandGroup(test, Probe, appWindow, "group.atom_site_moment");
+            const table = findChild(Ui.page(appWindow), "atomSiteMoments.list");
+            let ion;
+            tryVerify(() => table?.itemAtIndex(0) && (ion = findChild(table.itemAtIndex(0), "atomSiteMoment.ion.0")),
+                      5000, "The compact Structure view renders the cobalt row and its Ion selector");
+            compare(ion.currentText, "Co2+", "The compact row starts with the authored cobalt ion");
+            const point = Ui.compactClickPoint(test, ion);
+            mouseClick(ion, point.x, point.y);
+            tryCompare(ion.popup, "opened", true, 2000, "The Ion list opens from the scrolled compact sidebar");
+            const index = Array.from({length: ion.count}, (_, i) => i).find(i => ion.textAt(i) === "none");
+            verify(index !== undefined, "The real Ion list offers none for the cobalt site");
+            const list = ion.popup.contentItem;
+            tryVerify(() => list.itemAtIndex(index) !== null, 2000, "The list renders the none choice");
+            const option = list.itemAtIndex(index);
+            const choice = Ui.compactClickPoint(test, option);
+            mouseClick(option, choice.x, choice.y);
+            tryVerify(() => {
+                const currentTable = findChild(Ui.page(appWindow), "atomSiteMoments.list");
+                const row = currentTable?.itemAtIndex(0);
+                if (!row) return false;
+                const selector = findChild(row, "atomSiteMoment.ion.0");
+                const moment = findChild(row, "atomSiteMoment.mx.0");
+                return selector?.currentText === "none" && moment && moment.item === null;
+            }, 3000, "The clicked Ion choice shows none and removes the moment from the same cobalt row");
+        });
+    }
 }
