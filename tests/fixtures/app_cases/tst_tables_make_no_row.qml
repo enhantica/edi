@@ -340,21 +340,28 @@ Item {
             tryVerify(() => table.drawn && !table.refitting && table.count > 0 && table.contentWidths[1] > 0, 20000);
             wait(50);
             compare(table.measureRun, 0, "no row is made to be measured");
-            let widest = 0;
-            for (let row = 0; row < table.count; ++row) {
-                table.positionViewAtIndex(row, ListView.Contain);
-                table.forceLayout();
-                widest = Math.max(widest, ItemLocator.findUnder(table, `parameters.name.${row}`).implicitWidth);
-            }
-            verify(table.contentWidths[1] >= widest, `${table.contentWidths[1]} px hold the widest name's ${widest} px`);
-            fuzzyCompare(table.contentWidths[1], widest, 1, "the name");
-            // An edit, a filter and another width of the table make no row either.
-            const parameter = table.sourceModel.parameterAt(0);
+            const namesAreWhole = when => {
+                let widest = 0;
+                for (let row = 0; row < table.count; ++row) {
+                    table.positionViewAtIndex(row, ListView.Contain);
+                    table.forceLayout();
+                    widest = Math.max(widest, ItemLocator.findUnder(table, `parameters.name.${row}`).implicitWidth);
+                }
+                verify(table.contentWidths[1] >= widest, `${when}: ${table.contentWidths[1]} px hold the widest name's ${widest} px`);
+                fuzzyCompare(table.contentWidths[1], widest, 1, when);
+            };
+            namesAreWhole("opened");
+            // An edit and a filter make no row either, and the column still holds the whole names of the rows shown.
+            const parameter = table.sourceModel.parameterAt(0), all = table.count;
             parameter.value = parameter.value + 0.001;
             table.sourceModel.nameFilter = "scale";
             wait(1300);
+            tryVerify(() => table.count > 0 && table.count < all && !table.refitting);
+            namesAreWhole("filtered");
             table.sourceModel.nameFilter = "";
-            tryVerify(() => table.count > 1 && !table.refitting);
+            tryVerify(() => table.count === all && !table.refitting);
+            wait(50);
+            namesAreWhole("the filter taken away");
             compare(table.measureRun, 0);
         }
         // The other tables whose texts are named: a moment's ion with its list's arrow, a structure's name, and the
