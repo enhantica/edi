@@ -121,8 +121,8 @@ not the project being read (measured with the app's software renderer, as on the
    name in one step; the copy checks that the name still is its file before it says success. One that stops part way
    stays, since the name may be another program's by then, and the save asks for another name.
    On both kinds of drive a new folder is refused in plain words that suggest a .zip or .h5 file there or a folder on
-   this computer: no other way to add a folder there is sure not to replace one another program made at that moment. *Create* keeps its own Replace question. *Create* keeps its own Replace question
-   (owner, 2026-11-04). The web app's places still follow their own rule; it changes separately.
+   this computer: no other way to add a folder there is sure not to replace one another program made at that moment.
+   *Create* keeps its own Replace question (owner, 2026-11-04). The web app's places still follow their own rule; it changes separately.
 
    `edi export <project> -o <file>.zip` and `Project.export_zip(path)` write the project's folder as last saved, as one archive; a project
    opened from an archive exports the unpacked folder, one with no folder yet a temporary save of it.
