@@ -230,8 +230,12 @@ def replayed_view_case(case):
         return None
     lesson, _, number = context.rpartition('-')
     entry = next(item for item in SCRIPTS if item['id'] == lesson)
-    step = entry['steps'][int(number) - 1]
-    target = step['target']
+    position = int(number) - 1
+    target = entry['steps'][position]['target']
+    previous = entry['steps'][position - 1] if position > 0 else {}
+    load_menu = previous.get('target', '').startswith(
+        'experiments.loadData.'
+    ) and 'menu:' + target in previous.get('check', '').split(';')
     # Use the authored path where a live fit, magnetic analysis or an earlier
     # workflow action has to create the very control we are about to inspect.
     target_paths = {
@@ -248,15 +252,17 @@ def replayed_view_case(case):
         'lesson-6.1': r'^chart\.toolbar\.structureCurves$',
     }
     pattern = target_paths.get(lesson)
+    sidebar_field = (
+        kind == 'field_has_an_explicit_group_and_tab_predecessor'
+        and target in AUTHORED_GROUP_FIELDS.get(lesson, ())
+    )
     if (
-        (
-            kind == 'field_has_an_explicit_group_and_tab_predecessor'
-            and target in AUTHORED_GROUP_FIELDS.get(lesson, ())
-        )
+        sidebar_field
         or (pattern and re.search(pattern, target))
+        or load_menu
         or re.match(r'^(fit\.results\.(agreement|value\.)|experiments\.loadData\.)', target)
     ):
-        return lesson, int(number), kind, target
+        return lesson, position + 1, kind, target
     return None
 
 
