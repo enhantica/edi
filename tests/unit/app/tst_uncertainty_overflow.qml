@@ -529,20 +529,22 @@ TestCase {
         return "";
     }
     function test_latp_own_exponent(data) {
+        const narrow = data.layout === "narrow";
+        if (narrow)
+            appWindow.width = 1600;
         Preferences.sideBarWidthMode = "auto";
         openLatp(data.rule);
         const rows = Probe.rows(table.sourceModel), failures = [];
-        const narrow = data.layout === "narrow";
         let wideWidth = 0;
         if (narrow) {
-            settleWindowWidth(1600);
-            wideWidth = sidebarWidth("analysis");
+            const timeLeft = Ui.readinessDeadline(test, 2000, "the Compact Analysis sidebar");
+            wideWidth = sidebarWidth("analysis", timeLeft);
             Preferences.sideBarWidthMode = "compact";
-            tryVerify(() => compactSidebarFault(wideWidth) === "", 2000,
+            tryVerify(() => compactSidebarFault(wideWidth) === "", timeLeft(),
                       "The real Analysis sidebar narrows to its Compact preset beside the chart");
-            verify(waitForPolish(table), "The LATP table finishes layout in the Compact sidebar");
+            verify(waitForPolish(table, timeLeft()), "The LATP table finishes layout in the Compact sidebar");
             appWindow.update();
-            verify(waitForRendering(table), "The Compact sidebar draws the production LATP table");
+            verify(waitForRendering(table, timeLeft()), "The Compact sidebar draws the production LATP table");
         }
         const checkLayout = narrow ? () => compare(compactSidebarFault(wideWidth), "",
                                                     "Each measured LATP cell is in the drawn Compact landscape sidebar") : null;
@@ -583,8 +585,8 @@ TestCase {
             compare(fault, "", "The LATP uncertainty draws a whole permitted form at the table's width");
         }
     }
-    function sidebarWidth(page) {
-        Ui.waitForWorkflowPage(test, appWindow);
+    function sidebarWidth(page, timeLeft = ms => ms) {
+        Ui.waitForWorkflowPage(test, appWindow, null, timeLeft);
         const sidebar = Ui.find(Ui.page(appWindow), "workflow." + page + ".sidebarHost", true);
         verify(sidebar !== null, "The active workflow page exposes its real sidebar host");
         const left = sidebar.mapToItem(appWindow.contentItem, 0, 0).x;
