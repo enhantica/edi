@@ -28,7 +28,7 @@ terms, and its FullProf and GSAS-II imports folded anisotropic models away or re
    (`size_index_h`, `size_index_k`, `size_index_l`) is in `_microstructure`, since those models have no shape row; `_microstructure_shape`
    holds the shape, its orthorhombic cylinder axis, lengths, angles and τ. Python also reaches a phase's shape items
    from its `microstructure` row. An experiment saves as `_edi.schema_version 6`, or 7 with
-   a surface roughness ([0154](0154-surface-roughness-group.md)). The computed
+   a surface roughness ([0154](0154-surface-roughness-group.md)), or 8 with a number of point 10. The computed
    `_refln` size and strain columns and the shape's crystallite values are written by crysta.
 3. **Calculation.** The adapter passes the rows to crysta beside the linked structures. A row or
    coefficient naming a structure the experiment does not link is refused, as for texture.
@@ -106,6 +106,16 @@ terms, and its FullProf and GSAS-II imports folded anisotropic models away or re
    fit, shared-parameter and constraint references, and use the original experiment version for
    semantic moves such as X and Y. Foreign CIF names keep their own read aliases. A save writes
    current names; independent project and structure envelopes keep their own declarations.
+10. **Plain units.** A size or strain coefficient and a reflection's strain are plain numbers with a unit a reader can
+    check, with no power of ten hidden in the definition: Stephens's S_HKL in Å⁻⁴ as in Stephens' paper, a platelet or
+    needle term and a harmonic one in Å⁻¹, a term of the quadratic form in Å⁻³, the strain a fraction. They used to be
+    FullProf's scaled numbers. A file with such a number is of `_edi.schema_version 8`, in the experiment, in
+    `analysis.edi` and as the last column of a scan's results. An older file is converted when it is opened, its
+    uncertainties, starts, results and constraints too, and an older program refuses the newer file. In a file of
+    version 8 a value below 10⁻⁴ is written with a power of ten, `6.52e-9(84)`.
+    crysta holds the one table of the factors and units. Every surface asks `units_label` with the coefficient's basis
+    label, and the FullProf and GSAS-II readers and writers change to and from the other program's units at their own
+    edge, so nothing between them knows a scaled number.
 
 ## Consequences
 

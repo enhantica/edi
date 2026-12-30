@@ -140,6 +140,11 @@ std::vector<std::string> files_changed_elsewhere(const Project& project, const s
     return changed_files(*known, *there);
 }
 
+void take_project_files(const Project& project, const std::shared_ptr<const ProjectFiles>& since,
+                        std::shared_ptr<const ProjectFiles> written) {
+    if (project.link()->files == since) project.link()->files = std::move(written);
+}
+
 void accept_project_files(const Project& project, std::shared_ptr<const ProjectFiles> seen) {
     if (seen) project.link()->files = beside_archive(project.link()->files, std::move(seen));
 }

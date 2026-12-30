@@ -26,6 +26,7 @@
 #include "edi/fittability.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
+#include "edi/project_files.hpp"
 #include "edi/scan.hpp"
 #include "edi/selectors.hpp"
 #include "edi/threading.hpp"
@@ -103,6 +104,9 @@ struct Outcome {
     std::string refusal;
     bool scan = false;
     std::vector<std::uint64_t> used_starts;  // a scan's, by each edit's own number, however it ended
+    // A scan's: what is known of the project's files when it started and when it ended, however it ended.
+    std::shared_ptr<const ProjectFiles> files_before;
+    std::shared_ptr<const ProjectFiles> files_after;
     std::shared_ptr<FitSequenceReport> sequence;  // a standard fitting sequence's report
     std::shared_ptr<const Project> start;  // where a sequence whose stages were shown on the live project began
     std::map<std::string, SequenceWrites> own;  // and which values on it are still the sequence's
@@ -478,6 +482,7 @@ struct FitJob::State {
         report.refusal = std::move(outcome.refusal);
         report.used_starts = std::move(outcome.used_starts);
         report.scan = outcome.scan;
+        if (outcome.scan) take_project_files(self->live, outcome.files_before, std::move(outcome.files_after));
         if (outcome.sequence) {
             finish_sequence(self, outcome, report);
             return;
@@ -627,7 +632,8 @@ bool FitJob::start(const Project* scan_template, bool save_patterns) {
 #endif
     const std::shared_ptr<State> self = state_;
     state_->ticket = state_->worker.submit(
-        kChannel, [self, snapshot, inputs, budget, starts_before = std::move(starts_before), fit, offload](
+        kChannel, [self, snapshot, inputs, budget, starts_before = std::move(starts_before), fit, offload,
+                   files = snapshot->project.link()->files](
                       const work::CancelToken& token, const work::Emit& emit) -> work::Delivery {
             auto outcome = std::make_shared<Outcome>();
             outcome->stamps = snapshot->stamps;
@@ -649,7 +655,18 @@ bool FitJob::start(const Project* scan_template, bool save_patterns) {
             const PreambleCallback on_start = State::start_sender(self, emit);
             const IterationCallback on_iteration =
                 State::iteration_sender(self, emit, preview, fit, offload, self->hooks.frame && !outcome->scan);
-            const ScanStartCallback on_scan_start = State::scan_start_sender(self, emit);
+            const ScanStartCallback send_scan_start = State::scan_start_sender(self, emit);
+            // The files the scan wrote again before its first fit are known to the open project from here on.
+            const ScanStartCallback on_scan_start = [&self, &emit, &snapshot, &files, &send_scan_start](
+                                                         const ScanPreamble& preamble) {
+                if (snapshot->project.link()->files != files) {
+                    // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
+                    emit([self, files, written = snapshot->project.link()->files] {
+                        if (self->open) take_project_files(self->live, files, written);
+                    });
+                }
+                if (send_scan_start) send_scan_start(preamble);
+            };
             // A followed file's pattern waits here for its completion event, and goes right after it.
             std::optional<std::pair<std::string, FitFrame>> file_frame;
             FileFittedCallback on_file_fitted;
@@ -826,7 +843,11 @@ bool FitJob::start(const Project* scan_template, bool save_patterns) {
             }
             self->end_work();
             if (fit_work) self->solver_clock.finish(std::chrono::steady_clock::now());
-            if (outcome->scan) outcome->used_starts = starts_used(snapshot->project, starts_before);
+            if (outcome->scan) {
+                outcome->used_starts = starts_used(snapshot->project, starts_before);
+                outcome->files_before = files;
+                outcome->files_after = snapshot->project.link()->files;
+            }
             if (whole && !outcome->scan) return [self, outcome, token] { State::finish_unless_stopped(self, token, *outcome); };
             return [self, outcome] { State::finish(self, *outcome); };
         });
