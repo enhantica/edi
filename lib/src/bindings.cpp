@@ -1445,6 +1445,14 @@ static void save_to_new_folder(edi::Project& self, const std::filesystem::path& 
     edi::remember_project_files(self, where);
 }
 
+static void warn_python(const std::string& message);
+
+// Before anything is written at a new name: a save there goes through with the measured files that are left.
+static void warn_missing_files(const edi::Project& self) {
+    if (const std::string missing = edi::missing_measured_text(self, self); !missing.empty())
+        warn_python("The new project is incomplete: " + missing + " can no longer be found.");
+}
+
 // The folder or archive the project was opened from or last saved to, whose permissions a new archive of it takes.
 static const std::string& own_place(const edi::Project& self) { return self.archive.empty() ? self.path : self.archive; }
 
@@ -1515,6 +1523,7 @@ static void resave_archive(edi::Project& self, bool overwrite, const std::string
                                    ". " + beside_advice);
             }
         }
+        edi::require_measured_files(self, self);
         edi::recover_project_writes(self.path);
         edi::recover_scan_publication(self.path);
         std::filesystem::copy(std::filesystem::path(self.path), std::filesystem::path(stage),
@@ -7683,9 +7692,12 @@ NB_MODULE(_edi, m) {
                 suffix = edi::ascii_lower(std::move(suffix));
                 if (suffix == ".h5" || suffix == ".zip") {
                     refuse_taken_name(new_name_target(directory));
+                    warn_missing_files(self);
                     save_archive_then_adopt(self, archive_stage(),
                                             core_path(new_name_target(directory)), true);
                 } else {
+                    refuse_taken_name(new_name_target(directory));
+                    warn_missing_files(self);
                     save_to_new_folder(self, directory);
                 }
                 warn_unsaved(left_out);
@@ -7702,6 +7714,7 @@ NB_MODULE(_edi, m) {
             "_save_as_new_archive",
             [](edi::Project& self, const std::filesystem::path& archive) {
                 warn_unfitted_edits(self);
+                warn_missing_files(self);
                 save_archive_then_adopt(self, archive_stage(),
                                         core_path(std::filesystem::absolute(archive)), true);
             },
@@ -7788,6 +7801,7 @@ NB_MODULE(_edi, m) {
                 // opened from an archive exports the folder it was unpacked into; one with no folder yet is written
                 // to a temporary folder first. Both lock waits, for the name and for the folder the archive is read
                 // from, may wait for another Python thread, so they run without the interpreter.
+                warn_missing_files(self);
                 const nb::gil_scoped_release unlocked;
                 std::string folder = !self.path.empty() ? self.path : self.scan_data_root;
                 if (folder.empty()) {

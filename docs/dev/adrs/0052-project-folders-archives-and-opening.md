@@ -72,7 +72,18 @@ not the project being read (measured with the app's software renderer, as on the
    temporary folder (an unpacked archive, a zip-saved project's working folder, a copy on its way into an archive)
    carries its process's id. The app releases a project's folder when the project is replaced, saved elsewhere or
    closed; a process removes the rest of its own when it ends; and each start of the app removes those a crashed
-   process left (`remove_stale_archive_directories`).
+   process left (`remove_stale_archive_directories`), as does the first use in Python or on the command line.
+
+   These folders are in the user's own state folder, `EasyDiffraction/EasyDiffraction/projects` under
+   `XDG_STATE_HOME` (`~/.local/state`), `~/Library/Application Support` or `%LOCALAPPDATA%`; `EDI_WORK_DIR` names
+   another place. The system's temporary folder is cleaned after some days, even of files an open project needs, and a
+   cache at any time. It is still used where the state folder cannot be written or has no room for the archive, and in
+   the browser, whose files are in memory. Each computer has a folder of its own there, as a home folder can be shared
+   and a process id tells of one computer alone; what another one left goes once nothing in it was written for 30 days.
+
+   A measured file can still go missing from the folder. *Save* and `save()` then refuse, naming it, since they would
+   remove it from the archive. A save under a new name goes through with what is there and names the missing files
+   before it writes. A scan is not fitted until they are back. A file the project does not read stops no save.
 
 1. **Save as, and export.** The desktop app has one *Save project as…* (owner, 2026-10-25). A small dialog first asks
    for the format, a folder or a zip archive, and whether to save a copy, keeping the project where it is (the check box

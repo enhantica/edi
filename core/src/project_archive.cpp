@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -34,6 +35,7 @@
 #include "edi/online_link.hpp"
 #include "edi/project_files.hpp"
 #include "edi/safe_names.hpp"
+#include "environment.hpp"
 #include "miniz.h"
 #include "whole_file.hpp"
 
@@ -783,6 +785,7 @@ static std::shared_ptr<const ProjectFiles> write_project_archive_impl(const std:
         written = std::make_shared<ProjectFiles>(*read_project_files(staged.string()));
         written->place = fs::weakly_canonical(target).string();
         written->digests = {{target.filename().string(), written->digests.at(staged.filename().string())}};
+        written->members = members;
     }
     if (!replace) {
         detail::publish_fresh_project_path(staged.string(), target.string());
@@ -1141,10 +1144,47 @@ std::string unpack_project_file(const std::string& path, const std::string& targ
 
 namespace {
 
-fs::path archive_base() {
+fs::path temporary_base() {
     std::error_code error;
     return fs::temp_directory_path(error) / "edi-archives";
 }
+
+// Where opened archives are unpacked: the user's state folder, which stays while a project is open however long. A
+// temporary folder is cleaned by the system after some days, and a cache whenever it likes. Empty where there is none.
+fs::path own_base() {
+    if (const std::string chosen = detail::environment("EDI_WORK_DIR"); !chosen.empty()) return fs::absolute(chosen);
+#if defined(__EMSCRIPTEN__)
+    return {};
+#else
+    fs::path base;
+#if defined(_WIN32)
+    base = detail::environment("LOCALAPPDATA");
+#elif defined(__APPLE__)
+    base = fs::path(detail::environment("HOME")) / "Library" / "Application Support";
+#else
+    base = detail::environment("XDG_STATE_HOME");
+    if (!base.is_absolute()) base = fs::path(detail::environment("HOME")) / ".local" / "state";
+#endif
+    return base.is_absolute() ? base / "EasyDiffraction" / "EasyDiffraction" / "projects" : fs::path();
+#endif
+}
+
+// This computer's folder there: a home folder can be shared by several, and a process id tells of one alone.
+std::string computer_name() {
+#if defined(_WIN32)
+    std::string name = detail::environment("COMPUTERNAME");
+#else
+    std::string name(256, '\0');
+    if (::gethostname(name.data(), name.size() - 1) != 0) name.assign(1, '\0');
+    name.resize(name.find('\0'));
+#endif
+    std::string plain = "on-";
+    for (const char c : name) plain += std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '-' ? c : '_';
+    return plain;
+}
+
+// The state folder could not be written (a quota, a read-only home folder): this process uses the temporary one.
+std::atomic<bool> only_temporary{false};
 
 long this_process() {
 #if defined(_WIN32)
@@ -1249,7 +1289,9 @@ static std::vector<std::string> zip_members(Reader& reader) {
     return names;
 }
 
-bool holds_project(const std::string& path) {
+// The names in the list of the archive at `path`, read without its files; none for a file of another kind. IoError when
+// the list cannot be read.
+static std::vector<std::string> archive_names(const std::string& path) {
     std::vector<std::string> names;
     try {
         if (h5_name(path)) {
@@ -1287,6 +1329,32 @@ bool holds_project(const std::string& path) {
     } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): a file that cannot be read has no names
     }
     std::erase_if(names, [](const std::string& name) { return system_member(name); });
+    return names;
+}
+
+std::vector<std::string> project_members_in(const std::string& path) {
+    std::vector<std::string> names;
+    try {
+        names = archive_names(path);
+    } catch (const IoError&) {  // NOLINT(bugprone-empty-catch): it was read or written whole just now
+    }
+    std::string top;
+    for (const std::string& name : names) {
+        if (name == "project.edi") {
+            top.clear();
+            break;
+        }
+        if (const std::size_t cut = name.find('/'); cut != std::string::npos && name.substr(cut) == "/project.edi")
+            top = name.substr(0, cut + 1);
+    }
+    std::vector<std::string> members;
+    for (const std::string& name : names)
+        if (name.starts_with(top) && !name.ends_with('/')) members.push_back(name.substr(top.size()));
+    return members;
+}
+
+bool holds_project(const std::string& path) {
+    const std::vector<std::string> names = archive_names(path);
     if (names.empty()) return false;
     if (std::ranges::find(names, "project.edi") != names.end()) return true;
     const std::string folder = names.front().substr(0, names.front().find('/')) + '/';
@@ -1316,8 +1384,46 @@ void drop_files_beside_project(const std::string& folder) {
     if (root != made().paths.end()) made().beside.erase(*root);
 }
 
+std::string unpack_project_to_open(const std::string& path, const WarningSink& on_warning) {
+    const std::string made = fresh_archive_directory("open");
+    try {
+        return unpack_project_file(path, made, on_warning);
+    } catch (const IoError&) {
+        remove_archive_directory(made);
+        std::error_code error;
+        if (own_base().empty() || only_temporary.exchange(true)) throw;
+    }
+    // The user's folder may be full: once more in the temporary one, which stays in use only if that works.
+    const std::string temporary = fresh_archive_directory("open");
+    try {
+        return unpack_project_file(path, temporary, on_warning);
+    } catch (...) {
+        remove_archive_directory(temporary);
+        only_temporary = false;
+        throw;
+    }
+}
+
+bool in_archive_directories(const std::string& path) {
+    const fs::path given = fs::weakly_canonical(fs::path(path));
+    return std::ranges::any_of(std::array{own_base(), temporary_base()}, [&given](const fs::path& base) {
+        if (base.empty()) return false;
+        const fs::path real = fs::weakly_canonical(base);
+        return std::mismatch(real.begin(), real.end(), given.begin(), given.end()).first == real.end();
+    });
+}
+
 std::string fresh_archive_directory(const std::string& kind) {
-    return detail::fresh_archive_directory_at(kind,archive_base().string());
+    static std::once_flag cleaned;
+    std::call_once(cleaned, remove_stale_archive_directories);
+    if (!only_temporary) {
+        try {
+            if (const fs::path own = own_base(); !own.empty())
+                return detail::fresh_archive_directory_at(kind, (own / computer_name()).string());
+        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the temporary folder is left
+        }
+    }
+    return detail::fresh_archive_directory_at(kind,temporary_base().string());
 }
 std::string detail::fresh_archive_directory_at(const std::string& kind,const std::string& parent) {
     static std::atomic<unsigned> counter{0};
@@ -1480,9 +1586,9 @@ void remove_archive_directory(const std::string& path) {
     }
 }
 
-void remove_stale_archive_directories() {
+static void remove_stale_in(const fs::path& base) {
     std::error_code error;
-    for (const fs::directory_entry& entry : fs::directory_iterator(archive_base(), error)) {
+    for (const fs::directory_entry& entry : fs::directory_iterator(base, error)) {
         // <kind>-<pid>-<random>-<count>
         const std::string name = entry.path().filename().string();
         const std::size_t first = name.find('-');
@@ -1501,6 +1607,35 @@ void remove_stale_archive_directories() {
             std::error_code ignored;
             fs::remove_all(entry.path(), ignored);
         }
+    }
+}
+
+// Whether anything in `folder` was written in the last 30 days, or cannot be told.
+static bool written_lately(const fs::path& folder) {
+    const auto since = fs::file_time_type::clock::now() - std::chrono::hours(24 * 30);
+    std::error_code error;
+    if (fs::last_write_time(folder, error) > since || error) return true;
+    for (fs::recursive_directory_iterator it(folder, error), end; !error && it != end; it.increment(error))
+        if (fs::last_write_time(it->path(), error) > since || error) return true;
+    return static_cast<bool>(error);
+}
+
+void remove_stale_archive_directories() {
+    remove_stale_in(temporary_base());
+    try {
+        const fs::path own = own_base();
+        if (own.empty()) return;
+        const std::string here = computer_name();
+        remove_stale_in(own / here);
+        std::error_code error;
+        for (const fs::directory_entry& computer : fs::directory_iterator(own, error)) {
+            const std::string name = computer.path().filename().string();
+            if (!name.starts_with("on-") || name == here || !computer.is_directory(error)) continue;
+            std::error_code ignored;
+            for (const fs::directory_entry& left : fs::directory_iterator(computer.path(), ignored))
+                if (!written_lately(left.path())) fs::remove_all(left.path(), ignored);
+        }
+    } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): what stays is asked about at the next start
     }
 }
 

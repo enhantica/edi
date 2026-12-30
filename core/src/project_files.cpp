@@ -12,6 +12,7 @@
 #include "edi/model.hpp"
 #include "edi/online_fetch.hpp"
 #include "edi/online_link.hpp"
+#include "edi/project_archive.hpp"
 #include "identity_bridge.hpp"
 #include "whole_file.hpp"
 #if __has_include("crysta/seen_documents.hpp")  // drop the guard when the pin moves
@@ -120,7 +121,9 @@ std::vector<std::string> changed_files(const ProjectFiles& before, const Project
 }
 
 void remember_project_files(const Project& project, const std::string& place) {
-    project.link()->files = beside_archive(project.link()->files, read_project_files(place));
+    auto now = std::make_shared<ProjectFiles>(*read_project_files(place));
+    if (now->one_file) now->members = project_members_in(now->place);
+    project.link()->files = beside_archive(project.link()->files, std::move(now));
 }
 
 void remember_project_file(const Project& project, const std::string& place, const std::string& name) {
@@ -141,7 +144,16 @@ std::vector<std::string> files_changed_elsewhere(const Project& project, const s
 }
 
 void accept_project_files(const Project& project, std::shared_ptr<const ProjectFiles> seen) {
-    if (seen) project.link()->files = beside_archive(project.link()->files, std::move(seen));
+    if (!seen) return;
+    const std::shared_ptr<const ProjectFiles> known = project.link()->files;
+    const ProjectFiles* const earlier = !known || known->one_file ? known.get() : known->archive.get();
+    if (seen->one_file && seen->members.empty() && earlier != nullptr) {
+        // Another program's file: the project's own files are still those of the archive it was read from.
+        auto both = std::make_shared<ProjectFiles>(*seen);
+        both->members = earlier->members;
+        seen = std::move(both);
+    }
+    project.link()->files = beside_archive(known, std::move(seen));
 }
 
 std::string named_files(const std::vector<std::string>& names) {
@@ -152,6 +164,20 @@ std::string named_files(const std::vector<std::string>& names) {
     }
     if (names.size() > named) text += " and " + std::to_string(names.size() - named) + " more";
     return text;
+}
+
+std::string missing_measured_text(const Project& project, const Project& noted) {
+    const std::vector<std::string> missing = missing_measured_files(project, noted);
+    if (missing.empty()) return {};
+    return (missing.size() == 1 ? "the measured file " : "the measured files ") + named_files(missing);
+}
+
+void require_measured_files(const Project& project, const Project& noted) {
+    const std::string missing = missing_measured_text(project, noted);
+    if (missing.empty()) return;
+    throw IoError("Not saved: " + missing + " can no longer be found, and the save would remove " +
+                  (missing.starts_with("the measured files") ? "them" : "it") +
+                  " from the project's file. Save the project under a new name to keep your changes.");
 }
 
 void require_unchanged_files(const Project& project, const std::string& place, const std::string& advice) {

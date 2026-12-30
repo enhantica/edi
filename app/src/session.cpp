@@ -336,7 +336,7 @@ void Session::initializeSession() {
 #endif
     // crysta's warnings reach Messages, never only the terminal (the owner, 2026-10-23).
     edi::collect_engine_warnings();
-    // What a crash left in the temporary directory (edi ADR-0052).
+    // What a crash left of unpacked archives (edi ADR-0052).
     edi::remove_stale_archive_directories();
     // The web app keeps a project's unsaved state a few seconds after its last edit (edi ADR-0052 §9).
     keep_timer_ = new QTimer(this);
@@ -598,6 +598,7 @@ bool Session::openExample(const QString& exampleId) {
 
 bool Session::isTemporaryPath(const QString& path) const {
     if (path.isEmpty()) return false;
+    if (edi::in_archive_directories(path.toStdString())) return true;
     const QString clean = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
     const QString temporary = QDir::cleanPath(QFileInfo(QDir::tempPath()).canonicalFilePath());
     const QString given = QDir::cleanPath(QDir::tempPath());
@@ -911,6 +912,12 @@ bool Session::saveWith(const SaveOperation& operation) {
     if (!owns(operation)) return false;
     // A Save moves the open project to what it writes: changed since the plan, it is planned again (edi ADR-0069).
     if (!planned(operation)) return queueReplan(operation), false;
+    try {
+        edi::require_measured_files(*operation.snapshot, project_->project());
+    } catch (const std::exception& refusal) {
+        setLastError(QString::fromUtf8(refusal.what()));
+        return false;
+    }
     if (WebFiles::available()) {
         if (web_writing_) {
             setLastError(tr("The project is still being saved: save again once it is written."));
@@ -1347,6 +1354,11 @@ QString Session::writeBackReports() {
     if (const QString refusal = project_->prepareSave(); !refusal.isEmpty()) return failed.arg(archive_location_, refusal);
     folder_wait_left_ = folder_wait_per_save;
     const auto hold = holdProject();
+    try {
+        edi::require_measured_files(project_->savedModel(), project_->project());
+    } catch (const std::exception& refusal) {
+        return failed.arg(archive_location_, QString::fromUtf8(refusal.what()));
+    }
     QJsonObject frames;
     const QString receipt = project_->linkedInputsKey(true, &frames);
     QString root;
@@ -1702,6 +1714,10 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
     const auto current=[&]{return receiver && target && receiver->project_==target &&
         receiver->replacement_generation_==replacement && !target->retired_ &&
         (!untitled || (untitled==receiver->current_untitled_ && !untitled->settled() && !untitled->superseding()));};
+    if(!current())return false;
+    // A new project takes the measured files that are left, and says so before it is written.
+    if(const auto missing=edi::missing_measured_text(*operation.snapshot,target->project());!missing.empty() && !replanning_)
+        emit target->information(tr("The new project is incomplete: %1 can no longer be found.").arg(QString::fromStdString(missing)));
     if(!current())return false;
     if(!destination.isLocalFile() || destination.toLocalFile().isEmpty()) {
         setLastError(tr("A fresh project destination must be a local file or folder."));return false;
