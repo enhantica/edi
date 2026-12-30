@@ -11,128 +11,132 @@ import pytest
 from tests.system.app import test_visible_staged_fit as shown
 from tests.system.py import test_e11_t5_dev_native_integration as native
 
-pytestmark = pytest.mark.skipif(sys.platform != 'linux', reason='Uses the Linux desktop probe')
+pytestmark = pytest.mark.skipif(
+    sys.platform != 'linux',
+    reason='Exact window sizes require the qualified Linux offscreen actor',
+)
 
 WATCH_EDIT = r"""
 (function () {
     const assistant = Session.assistant;
-    const watch = Qt.createQmlObject('import QtQml; QtObject { property var log }', window);
-    watch.objectName = 'lowWindowEditObserver';
-    watch.log = {wheels: [], openings: [], presses: []};
-    const sideBars = [];
-    const fields = [];
-    let approach = null;
-
-    function bounds(item) {
-        const first = item.mapToItem(null, 0, 0);
-        const last = item.mapToItem(null, item.width, item.height);
-        return [first.x, first.y, last.x, last.y];
-    }
-    function viewport(item) {
-        if (!item)
-            return null;
+    const objects = () => testAppObjects.snapshot();
+    function parentWith(item, matches) {
         for (let parent = item.parent; parent; parent = parent.parent) {
-            if (parent.groups !== undefined && parent.openGroup !== undefined)
+            if (matches(parent))
                 return parent;
         }
         return null;
     }
+    const structurePage = item => parentWith(item, parent => parent.pageName === 'structure');
+    const loader = objects().find(item =>
+        item.objectName === 'sideBar.content.basic' && structurePage(item));
+    const sidebar = loader?.item;
+    if (!sidebar || sidebar.contentY === undefined)
+        return false;
+    const page = structurePage(loader);
+
+    const watch = Qt.createQmlObject('import QtQml; QtObject { property var read }', window);
+    watch.objectName = 'lowWindowEditObserver';
+    const positions = [sidebar.contentY];
+    let field = null, point = null, approach = null, pressClear = null, opening = null;
+    sidebar.contentYChanged.connect(() => {
+        positions.push(sidebar.contentY);
+        approach = null;
+    });
+
     function occupancy() {
-        return testAppObjects.snapshot().find(item => {
-            if (item.objectName !== 'atomSite.occupancy.0' || !item.visible || !item.enabled)
-                return false;
-            const sideBar = viewport(item);
-            return sideBar && sideBar.openGroup
-                && sideBar.openGroup.objectName === 'group.atom_site'
-                && sideBar.openGroup.onScreen;
-        });
+        return objects().find(item => item.objectName === 'atomSite.occupancy.0'
+            && item.visible && item.enabled && parentWith(item, parent => parent === sidebar)
+            && sidebar.openGroup?.objectName === 'group.atom_site' && sidebar.openGroup.onScreen);
     }
-    function overlaps(a, b) {
-        return a[0] < b[2] - 0.5 && b[0] < a[2] - 0.5
-            && a[1] < b[3] - 0.5 && b[1] < a[3] - 0.5;
-    }
-    function contained(a, b) {
-        return a[0] >= b[0] - 0.5 && a[1] >= b[1] - 0.5
-            && a[2] <= b[2] + 0.5 && a[3] <= b[3] + 0.5;
-    }
+    const rect = item => item.mapToItem(null, 0, 0, item.width, item.height);
     function view(item) {
-        const sideBar = viewport(item);
-        const field = bounds(item);
-        const clips = [[0, 0, window.width, window.height]];
-        let below = null;
+        const fieldBox = rect(item);
+        const clips = [Qt.rect(0, 0, window.width, window.height)];
         for (let parent = item.parent; parent; parent = parent.parent) {
             if (parent.clip)
-                clips.push(bounds(parent));
-            if (parent.headerItem && parent.headerItem.visible)
-                clips.push([0, bounds(parent.headerItem)[3], window.width, window.height]);
-            if (parent.pageName === 'structure' && parent.mainArea)
-                below = bounds(sideBar)[1] >= bounds(parent.mainArea)[3] - 0.5;
-        }
-        const titles = [];
-        for (const group of sideBar.groups) {
-            if (group.titleShade && group.titleShade.visible)
-                titles.push(bounds(group.titleShade));
-        }
-        for (const line of sideBar.openGroup.parent.children) {
-            if ((line.objectName === 'sideBar.lineAbove'
-                    || line.objectName === 'sideBar.lineBelow') && line.visible) {
-                const background = line.children.find(child => child.height > 1);
-                if (background)
-                    titles.push(bounds(background));
+                clips.push(rect(parent));
+            if (parent.headerItem?.visible) {
+                const top = rect(parent.headerItem).bottom;
+                clips.push(Qt.rect(0, top, window.width, window.height - top));
             }
         }
-        return {field, clips, titles, below,
-            fullyVisible: clips.every(clip => contained(field, clip))
-                && titles.every(title => !overlaps(field, title))};
+        const shades = sidebar.groups.map(group => group.titleShade);
+        for (const row of sidebar.openGroup.parent.children) {
+            if (['sideBar.lineAbove', 'sideBar.lineBelow'].includes(row.objectName) && row.visible)
+                shades.push(row.children.find(child => child.height > 1));
+        }
+        const titles = shades.filter(shade => shade?.visible).map(rect);
+        return {field: fieldBox, clips, titles,
+            fullyVisible: clips.every(clip =>
+                fieldBox.x >= clip.x - 0.5 && fieldBox.y >= clip.y - 0.5
+                && fieldBox.right <= clip.right + 0.5 && fieldBox.bottom <= clip.bottom + 0.5)
+                && !titles.some(title =>
+                    fieldBox.x < title.right - 0.5 && title.x < fieldBox.right - 0.5
+                    && fieldBox.y < title.bottom - 0.5 && title.y < fieldBox.bottom - 0.5)};
     }
-
-    let point = null;
-    function reaches(field, position) {
-        const local = field.mapFromItem(null, position.x, position.y);
-        return local.x >= 0 && local.x < field.width && local.y >= 0 && local.y < field.height;
+    function reaches(item, position) {
+        const local = item.mapFromItem(null, position.x, position.y);
+        return local.x >= 0 && local.x < item.width && local.y >= 0 && local.y < item.height;
     }
     assistant.actionPointerMoved.connect(position => {
         point = position;
-        const field = occupancy();
-        if (!field)
+        const current = occupancy();
+        if (!current || opening)
             return;
-        const sideBar = viewport(field);
-        if (!sideBars.includes(sideBar)) {
-            sideBars.push(sideBar);
-            const wheel = Qt.createQmlObject(
-                'import QtQuick; WheelHandler { target: null; blocking: false }', sideBar);
-            wheel.wheel.connect(event => {
-                if (viewport(occupancy()) !== sideBar || watch.log.openings.length)
-                    return;
-                approach = null;
-                watch.log.wheels.push({
-                    delta: event.angleDelta.y || event.pixelDelta.y, contentY: sideBar.contentY,
-                });
+        if (field !== current) {
+            field = current;
+            approach = pressClear = null;
+            current.popupOpenChanged.connect(() => {
+                if (!opening && current.popupOpen && occupancy() === current)
+                    opening = {approach, pressClear, at: view(current),
+                        below: rect(sidebar).y >= rect(page.mainArea).bottom - 0.5,
+                        size: [window.width, window.height]};
             });
         }
-        if (!fields.includes(field)) {
-            fields.push(field);
-            field.popupOpenChanged.connect(() => {
-                if (field.popupOpen && occupancy() === field)
-                    watch.log.openings.push({approach, onOpen: view(field)});
-            });
-        }
-        if (!field.popupOpen && reaches(field, position))
-            approach = view(field);
+        if (reaches(current, position))
+            approach = view(current);
     });
     assistant.actionPointerHidden.connect(() => { point = null; });
     assistant.actionPointerPressed.connect(() => {
-        const field = occupancy();
-        if (field && point && reaches(field, point))
-            watch.log.presses.push({approach, onPress: view(field)});
+        if (!opening && point && field && occupancy() === field && reaches(field, point))
+            pressClear = pressClear !== false
+                && Boolean(approach?.fullyVisible && view(field).fullyVisible);
     });
+    watch.read = () => {
+        const cell = occupancy();
+        return {positions, opening, shown: cell && {
+            text: cell.displayText, value: cell.item?.value, closed: !cell.popupOpen,
+            exposed: view(cell).fullyVisible
+                && cell.contentWidth <= cell.width - cell.leftPadding - cell.rightPadding + 0.5,
+        }};
+    };
     return true;
 })()
 """
 
 OBSERVATION = (
-    "testAppObjects.snapshot().find(item => item.objectName === 'lowWindowEditObserver').log"
+    "testAppObjects.snapshot().find(item => item.objectName === 'lowWindowEditObserver').read()"
 )
+
+
+def reverses(positions):
+    # Compare against extrema so several small steps back still count as a reversal.
+    low = high = positions[0]
+    rose = fell = False
+    for y in positions:
+        rose |= y > low + 0.5
+        fell |= y < high - 0.5
+        low, high = min(low, y), max(high, y)
+    return rose and fell
+
+
+def clear_at_input(receipt):
+    return (
+        receipt
+        and (receipt['approach'] or {}).get('fullyVisible')
+        and receipt['at']['fullyVisible']
+    )
 
 
 @pytest.mark.parametrize(
@@ -180,7 +184,9 @@ def test_shown_sidebar_edit_is_reached_without_wheel_reversal(tmp_path, width, h
             "testAppObjects.snapshot().some(item => item.objectName === 'assistant.showActions'"
             ' && item.visible && item.checked)',
         ), f'{size}: Show actions must be on in the actual Assistant'
-        assert native.qml(actor, WATCH_EDIT), f'{size}: Observe the real sidebar wheel and press'
+        assert native.qml(actor, WATCH_EDIT), (
+            f'{size}: Observe the real sidebar position before the shown request'
+        )
         actor.request('Set the Si atom occupancy to 0.73.')
         result = shown.await_playback(
             actor,
@@ -192,39 +198,37 @@ def test_shown_sidebar_edit_is_reached_without_wheel_reversal(tmp_path, width, h
             seconds=45,
         )
         recorded = native.qml(actor, OBSERVATION)
+        if result['success'] and recorded['shown'] and not recorded['shown']['closed']:
+            # The edit is committed. Dismiss its popup to read the cell the user returns to.
+            actor.command('manual_key', key='escape')
+            actor.until(lambda _row: native.qml(actor, OBSERVATION + '.shown?.closed'))
+            recorded['shown'] = native.qml(actor, OBSERVATION + '.shown')
         (folder / 'sidebar-edit.json').write_text(
             json.dumps({'window': [width, height], 'reply': result, **recorded}, indent=2) + '\n'
         )
-        message = f'{size}: {result["value"].get("message")}; wheel {recorded["wheels"]}'
-        directions = {wheel['delta'] > 0 for wheel in recorded['wheels'] if wheel['delta']}
-        assert len(directions) <= 1, (
-            f'{message}: The wheel must not reverse over the occupancy field'
+        message = f'{size}: {result["value"].get("message")}; sidebar {recorded["positions"]}'
+        assert recorded['positions'] and not reverses(recorded['positions']), (
+            f'{message}: The sidebar position must not reverse during the shown edit'
         )
         assert result['success'] and 'Genuine widget input completed' in result['value'].get(
             'message', ''
         ), f'{message}: The shown edit must finish through the visible editor'
-        # A shown numeric edit points at its cell, then opens its original editor. Observe
-        # the last position before it opens and before any press addressed to the cell.
-        openings = recorded['openings']
-        assert openings and all(
-            opening['approach']
-            and opening['approach']['fullyVisible']
-            and opening['onOpen']['fullyVisible']
-            for opening in openings
-        ), f'{size}: The full occupancy field must be clear of the sidebar titles before opening'
-        assert all(
-            press['approach']
-            and press['approach']['fullyVisible']
-            and press['onPress']['fullyVisible']
-            for press in recorded['presses']
-        ), f'{size}: An occupancy field press must follow a fully visible approach'
-        assert all(opening['approach']['below'] is (width == 800) for opening in openings), (
-            f'{size}: The compact sidebar is below the page, the wide sidebar beside it'
+        opening = recorded['opening']
+        assert clear_at_input(opening), (
+            f'{size}: The full occupancy field must be clear of the sidebar titles before opening'
         )
-        assert native.qml(
-            actor,
-            "testAppObjects.snapshot().some(item => item.objectName === 'atomSite.occupancy.0'"
-            ' && item.visible && item.item && Math.abs(item.item.value - 0.73) < 1e-9)',
-        ), f'{size}: The visible occupancy field must contain the requested value'
+        assert opening['pressClear'] is not False, (
+            f'{size}: An occupancy field press must follow a fully visible approach'
+        )
+        assert opening['size'] == [width, height] and opening['below'] is (width == 800), (
+            f'{size}: The editor opens at the requested size with the sidebar on the expected side'
+        )
+        displayed = recorded['shown']
+        assert displayed and displayed['value'] == pytest.approx(0.73, abs=1e-9, rel=0), (
+            f'{size}: The model stores the requested occupancy after the shown edit'
+        )
+        assert displayed['closed'] and displayed['exposed'] and displayed['text'] == '0.73', (
+            f'{size}: The exposed, closed occupancy field displays 0.73, got {displayed}'
+        )
     finally:
         actor.close()
