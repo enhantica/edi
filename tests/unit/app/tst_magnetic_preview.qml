@@ -33,7 +33,7 @@ TestCase {
         priorMessageLevel = Preferences.loggingLevel;
         scratch = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/magnetic_pnma/app-project"));
         verify(Session.openProject(scratch), "The magnetic preview opens the independent cobalt input");
-        appWindow = application.createObject(null, { width: 1400, height: 1000, visible: true });
+        appWindow = Ui.createTestWindow(application, 1400, 1000);
         verify(appWindow !== null, "Magnetic display checks use the production application window");
         tryVerify(() => appWindow.pagesBuilt > 0 && appWindow.pagesBuilt === appWindow.pagesWanted, 10000, "The magnetic project builds its real pages");
         tryCompare(Session.project, "calculating", false, 15000, "The initial magnetic calculation finishes");
@@ -143,10 +143,7 @@ TestCase {
             return table !== undefined;
         }, 3000, "The real Info table lists the magnetic operators");
         for (let i = 0; i < table.count; ++i) {
-            table.positionViewAtIndex(i, ListView.Contain);
-            table.forceLayout();
-            tryVerify(() => Ui.rendered(table.itemAtIndex(i)), 1000, "Each magnetic operator row is reachable");
-            const row = table.itemAtIndex(i);
+            const row = revealMagneticRow(table, i);
             verify(Render.texts(row).some(cell => /^[^,]*[xyz][^,]*,/.test(cell.text)),
                    "Each operator row visibly displays its coordinate expression");
             const editors = Render.descendants(row).filter(item => item.visible &&
@@ -155,6 +152,21 @@ TestCase {
                 verify(cell.readOnly === true || !cell.enabled,
                        "The magnetic operator field is read-only: " + cell.objectName);
         }
+    }
+    function revealMagneticRow(table, index) {
+        tryVerify(() => {
+            table.positionViewAtIndex(index, ListView.Contain);
+            table.forceLayout();
+            const row = table.itemAtIndex(index);
+            if (row)
+                Ui.scrollIntoView(row);
+            return row && row.index === index && Ui.rendered(row);
+        }, 2000, "The actual magnetic table exposes row " + index + " before inspection");
+        appWindow.update();
+        verify(waitForRendering(table, 2000), "The revealed magnetic row is drawn before its cells are inspected: " + index);
+        const row = table.itemAtIndex(index);
+        verify(row && row.index === index && Ui.rendered(row), "The drawn magnetic row still has its requested index: " + index);
+        return row;
     }
     function test_main_order_all_sites_ids_ions_and_symmetry_form() {
         click("appBar.tab.structure");
@@ -740,25 +752,25 @@ TestCase {
         verify(table !== null, "The moments group exposes its rendered table");
         const headers = Render.cells(table.headerItem);
         verify(headers.some(cell => cell.visible && String(cell.text) === "Ion"), "The moment choice column is headed Ion");
-        const boxes = [];
-        for (let i = 0; i < table.count; ++i) {
-            const box = findChild(table.itemAtIndex(i), "atomSiteMoment.ion." + i);
-            verify(box && box.visible && box.width > 0, "Each site has a laid-out magnetic combo box");
-            boxes.push(box);
-        }
-        compare(boxes.length, 6, "Every cobalt, silicon and oxygen site has its own choice");
-        compare(boxes.map(box => box.currentText), ["Co2+", "Co2+", "none", "none", "none", "none"], "Nonmagnetic sites display none and the cobalt sites display their ion");
         const bounds = cell => [cell.mapToItem(moments, 0, 0).x, cell.mapToItem(moments, cell.width, 0).x];
-        const [left, right] = bounds(boxes[0].parent);
-        for (const box of boxes) {
+        const labels = [];
+        let firstColumn;
+        for (let i = 0; i < table.count; ++i) {
+            const box = findChild(revealMagneticRow(table, i), "atomSiteMoment.ion." + i);
+            verify(box && box.visible && box.width > 0, "Each site has a laid-out magnetic combo box");
+            labels.push(box.currentText);
             const [columnLeft, columnRight] = bounds(box.parent);
+            firstColumn = firstColumn ?? [columnLeft, columnRight];
             const [boxLeft, boxRight] = bounds(box);
-            verify(Math.abs(columnLeft - left) <= 1 && Math.abs(columnRight - right) <= 1,
+            verify(Math.abs(columnLeft - firstColumn[0]) <= 1 && Math.abs(columnRight - firstColumn[1]) <= 1,
                    "Each Ion choice occupies the same aligned table column");
             verify(boxLeft >= columnLeft - 1 && boxRight <= columnRight + 1,
                    "Each rendered ion selector fits within its aligned column");
         }
-        const co = boxes[0];
+        compare(labels.length, 6, "Every cobalt, silicon and oxygen site has its own choice");
+        compare(labels, ["Co2+", "Co2+", "none", "none", "none", "none"], "Nonmagnetic sites display none and the cobalt sites display their ion");
+        const co = findChild(revealMagneticRow(table, 0), "atomSiteMoment.ion.0");
+        verify(co !== null, "The first cobalt site keeps its selector when the table returns to it");
         const none = Array.from({length: co.count}, (_, i) => i).find(i => co.textAt(i) === "none");
         verify(none !== undefined, "A magnetic site offers none as an explicit choice");
         chooseCombo(co, none);
@@ -1942,6 +1954,12 @@ TestCase {
         console.log("MAGNETIC_FIT_STARTS " + JSON.stringify({baseline, fromZero}));
     }
     function clickSidebarControl(name) { Ui.click(test, Probe, appWindow, name, true); }
+    function clickPropagationControl(name) {
+        let control;
+        tryVerify(() => (control = Ui.find(Ui.page(appWindow), name, true)) !== null, 3000,
+                  "The propagation group contains its named control: " + name);
+        Ui.clickDrawn(test, appWindow, control);
+    }
     function propagationTable(group) {
         const table = findChild(group, "propagationVectors.list");
         verify(table !== null, "Propagation vectors are displayed in the real row table");
@@ -1958,8 +1976,7 @@ TestCase {
     }
     function enterPropagation(table, row, value) {
         const target = propagationEditor(table, row);
-        Ui.scrollIntoView(target);
-        clickSidebarControl(target.objectName);
+        Ui.clickDrawn(test, appWindow, target);
         let editor;
         tryVerify(() => {
             editor = findChild(table.itemAtIndex(row), "propagationVector.vector." + row);
@@ -2022,10 +2039,7 @@ TestCase {
         return {number, name};
     }
     function chooseCombo(box, index) {
-        Ui.scrollIntoView(box);
-        const point = Ui.clickPoint(box);
-        verify(point !== null, "The choice control exposes a pointer target: " + box.objectName);
-        mouseClick(box, point.x, point.y);
+        Ui.clickDrawn(test, appWindow, box);
         tryCompare(box.popup, "opened", true, 2000, "Pointer input opens the choice list: " + box.objectName);
         const list = box.popup.contentItem;
         if (box.searchable) {
@@ -2073,7 +2087,7 @@ TestCase {
         compare(propagationRows(table), [["1", "0,0,0"]], "Primitive cobalt starts with its one zero propagation row");
         Ui.saveProject(this, Session, "The primitive model saves before the refused addition");
         const before = SettingsProof.text(scratch, "structures/cosio.edi");
-        clickSidebarControl("propagationVectors.append");
+        clickPropagationControl("propagationVectors.append");
         renderedRefusal(text => /'1' and '2' are the same vector/i.test(text), "the duplicate zero proposal");
         compare(propagationRows(table), [["1", "0,0,0"]], "A refused Add keeps the one original propagation vector");
         const editor = enterPropagation(table, 0, "1/2,0,0");
@@ -2107,7 +2121,7 @@ TestCase {
         verify(add && add.width > vectors.width * .6 &&
                add.mapToItem(vectors, 0, 0).y >= table.mapToItem(vectors, 0, table.height).y,
                "A wide Add vector button sits below the propagation table");
-        clickSidebarControl(add.objectName);
+        clickPropagationControl(add.objectName);
         tryCompare(table, "count", 2, 3000, "Add creates a second row with the distinct zero vector");
         compare(propagationRows(table), [["1", other], ["2", "0,0,0"]],
                 "Add keeps the half-order vector and proposes zero");
@@ -2118,7 +2132,7 @@ TestCase {
                   "The typed alternative spelling of the half-order row is accepted");
         Ui.saveProject(this, Session, "The two accepted propagation rows save");
         const before = SettingsProof.text(scratch, file);
-        clickSidebarControl(add.objectName);
+        clickPropagationControl(add.objectName);
         renderedRefusal(text => /'2' and '3' are the same vector/i.test(text), "duplicate zero rows 2 and 3");
         compare(propagationRows(table), held, "The duplicate Add preserves both accepted rows");
         for (const value of [data.duplicate + ",0,0", "1/3,0,0"]) {
@@ -2134,10 +2148,12 @@ TestCase {
             compare(SettingsProof.text(scratch, file), before, "Duplicate and incompatible edits preserve every saved propagation row");
         }
         verify(removes().length === 2 && removes().every(item => item.enabled), "Every row can be removed while another remains");
-        clickSidebarControl("propagationVector.remove.1");
+        clickPropagationControl("propagationVector.remove.1");
         tryCompare(table, "count", 1, 3000, "Removing a propagation row leaves its peer intact");
         compare(propagationRows(table), [["1", half]], "Removal preserves the original half-order row");
-        verify(removes().length === 1 && !removes()[0].enabled, "Removal disables again at the last remaining row");
+        const lastRow = revealMagneticRow(table, 0);
+        const remove = findChild(lastRow, "propagationVector.remove.0");
+        verify(removes().length === 1 && remove && !remove.enabled, "Removal disables as soon as the last remaining row is drawn");
     }
     function test_named_magcif_import_uses_the_app_loader_data() {
         return [{tag: "isodistort", file: "isodistort.mcif"}, {tag: "fullprof", file: "cosio1.mcif"}];
