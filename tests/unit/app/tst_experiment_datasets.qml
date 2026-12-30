@@ -901,12 +901,145 @@ TestCase {
                 break;
         }
         compare(observed, afterDrops, "Shrinking the real selector removes auxiliary pieces in the approved order and keeps number and name");
-        const label = Render.texts(line).find(item => item.text === name);
-        verify(label && label.elide === Text.ElideMiddle, "A narrowed selector elides the name in the middle");
+    }
+
+    FontMetrics {
+        id: selectorFont
+    }
+
+    SignalSpy {
+        id: selectorFrames
+        target: app
+        signalName: "frameSwapped"
+    }
+
+    Component {
+        id: selectorReference
+        Binding {}
+    }
+
+    function selectorCrop(box) {
+        const root = app.contentItem;
+        const previous = selectorFrames.count;
+        app.update();
+        tryVerify(() => selectorFrames.count > previous, 1500, "The selector has a completed window frame");
+        const frame = grabImage(root);
+        const sx = frame.width / root.width, sy = frame.height / root.height;
+        const pixels = [];
+        for (let y = Math.ceil(box.y * sy); y < Math.floor((box.y + box.height) * sy); ++y)
+            for (let x = Math.ceil(box.x * sx); x < Math.floor((box.x + box.width) * sx); ++x)
+                pixels.push(frame.pixel(x, y));
+        return pixels;
+    }
+
+    function inkCoverage(pixels, blank, foreground) {
+        const distance = (a, b) => Math.max(Math.abs(a.r - b.r), Math.abs(a.g - b.g), Math.abs(a.b - b.b));
+        return pixels.map((pixel, index) => distance(pixel, blank[index]) / Math.max(distance(foreground, blank[index]), 0.1));
+    }
+
+    function assertPaintedSelectorName(combo, label, samples, message) {
+        tryVerify(() => !Ui.moving(app.contentItem) && !combo.hovered &&
+            String(combo.background.color) === String(combo.backgroundColor) &&
+            String(label.color) === String(label.modelData.color ?? label.parent.parent.textColor),
+            3000, message + ": movement, hover and colour transitions finish");
+        const root = app.contentItem;
+        const box = label.mapToItem(root, 0, 0, label.width, label.height);
+        for (let ancestor = label.parent; ancestor; ancestor = ancestor.parent) {
+            if (ancestor === root || ancestor.clip) {
+                const bounds = label.mapToItem(ancestor, 0, 0, label.width, label.height);
+                verify(bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= ancestor.width
+                    && bounds.y + bounds.height <= ancestor.height, message + ": the composed label is inside its clip");
+            }
+        }
+        const drawn = selectorCrop(box);
+        // Qt keeps the uncut string in Text.text. Draw the blank and the literal
+        // references in the same window crop as the original.
+        const name = label.text;
+        const width = selectorReference.createObject(test, {target: label, property: "width", value: label.width});
+        const text = selectorReference.createObject(test, {target: label, property: "text", value: ""});
+        verify(width && text, message + ": the literal reference is available in the original label box");
+        try {
+            const blank = selectorCrop(box);
+            const actual = inkCoverage(drawn, blank, label.color);
+            // Solid glyph pixels must have ink at the same location in both
+            // directions. Faint antialias edges can change with rasterization.
+            verify(samples.some(sample => {
+                text.value = sample;
+                if (label.truncated)
+                    return false;
+                const literal = inkCoverage(selectorCrop(box), blank, label.color);
+                return literal.some(value => value >= 0.55) &&
+                    literal.every((value, index) => (value < 0.55 || actual[index] >= 0.2) &&
+                        (actual[index] < 0.55 || value >= 0.2));
+            }), message);
+        } finally {
+            text.destroy();
+            width.destroy();
+            tryCompare(label, "text", name, 1500, message + ": the original label binding is restored");
+        }
+    }
+
+    function assertSelectorName(box, name) {
+        const line = selectorLine(box);
+        const label = () => Render.texts(line).find(item => item.text === name);
+        const originalWidth = box.width;
+        const fullWidth = Math.floor(app.width / 3);
+        box.width = fullWidth;
+        tryVerify(() => label() && !label().truncated, 1500, "The full " + box.blockKind + " selector fits " + name);
+        selectorFont.font = label().font;
+        assertPaintedSelectorName(line.parent, label(), [name], "The full " + box.blockKind + " selector draws " + name);
+
+        // Use the fixture's recognizable ends to choose the space left for name ink.
+        // Andrew Sazonov, 8 December (edi 39b7c1b7): keep the end if both ends do not fit.
+        const bothEnds = selectorFont.advanceWidth("WIS…Z9");
+        const widths = [
+            {room: Math.ceil(bothEnds) - 2, both: false},
+            {room: Math.ceil(selectorFont.advanceWidth("…Z9")) + 2, both: false},
+            {room: Math.ceil(selectorFont.advanceWidth(name.slice(0, 4) + "…" + name.slice(-8))) + 2, both: true}
+        ];
+        for (const {room, both} of widths) {
+            let min = 0;
+            let max = fullWidth;
+            for (let attempt = 0; attempt < 12; ++attempt) {
+                box.width = (min + max) / 2;
+                verify(waitForPolish(app.contentItem), "The resized " + box.blockKind + " selector has settled");
+                const available = label()?.width ?? 0;
+                if (Math.abs(available - room) < 1)
+                    break;
+                if (available < room)
+                    min = box.width;
+                else
+                    max = box.width;
+            }
+            const narrowed = label();
+            const at = box.blockKind + " selector with " + narrowed?.width + " px for " + name;
+            verify(narrowed && Math.abs(narrowed.width - room) < 1, at + ": the requested legibility width is reached");
+            verify(narrowed.truncated && selectorFont.advanceWidth(name) > narrowed.width, at + ": the full name really overflows");
+            // Text layout and FontMetrics may round a marginal glyph differently.
+            const mode = both ? Qt.ElideMiddle : Qt.ElideLeft;
+            const samples = [...new Set([0, -1, 1].map(delta => selectorFont.elidedText(name, mode, narrowed.width + delta)))]
+                .filter(text => text.includes("…") && text.endsWith("Z9") &&
+                    (both ? text.startsWith("WIS") : text.startsWith("…")));
+            verify(samples.length > 0, at + ": a reference shows the required ends of the name");
+            assertPaintedSelectorName(line.parent, narrowed, samples, at + " draws " + samples.join(" or "));
+        }
+        box.width = originalWidth;
     }
 
     function test_selector_lines_drop_auxiliary_pieces_in_order() {
-        const page = open(ordinaryWish(), "experiment");
+        app.requestActivate();
+        tryCompare(app, "active", true, 2000, "The application window receives the selector keyboard input");
+        const experimentName = "WISH_instrument_setup_Z9";
+        const datasetName = "WISH_measured_pattern_Z9";
+        const source = ordinaryWish();
+        const originalFile = "experiments/wish.edi";
+        const data = SettingsProof.text(source, originalFile).replace(/^data_wish_1_10$/m, "data_" + datasetName);
+        const analysis = "analysis/analysis.edi";
+        const fit = SettingsProof.text(source, analysis).replace(/^wish_1_10 /m, datasetName + " ");
+        verify(SettingsProof.write(source, "experiments/" + experimentName + ".edi", data) && SettingsProof.remove(source, originalFile),
+            "The copied WISH setup and its first dataset have long, distinguishable names");
+        verify(SettingsProof.write(source, analysis, fit), "The renamed first dataset keeps its authored joint-fit weight");
+        const page = open(source, "experiment");
         const band = exposed(page, "mainArea.blockSelectorRow");
         const boxes = blockSelectors(band);
         compare(boxes.map(item => item.blockKind), ["experiment", "dataset"], "The unlabelled multi-dataset setup has separate experiment and dataset selectors");
@@ -914,7 +1047,7 @@ TestCase {
         const file = exposed(dataRow, "datasets.file.0").text;
         verify(/\.edi$/i.test(file), "The selected dataset row has a visible EDI file name");
         const closedWidth = boxes[0].width;
-        assertDropOrder(boxes[0], "wish", "×5", ["number icon fit name tail", "number icon fit name", "number icon name", "number name"]);
+        assertDropOrder(boxes[0], experimentName, "×5", ["number icon fit name tail", "number icon fit name", "number icon name", "number name"]);
         verify(closedWidth > boxes[0].width, "The drop-order witness reached an actually shorter width");
         clickItem(Render.descendants(boxes[0]).find(item => item.objectName === boxes[0].objectName + ".box"));
         tryCompare(boxes[0].popup, "opened", true, 1500, "The experiment selector opens its real list");
@@ -925,12 +1058,15 @@ TestCase {
         clickItem(Render.descendants(boxes[1]).find(item => item.objectName === boxes[1].objectName + ".box"));
         tryCompare(boxes[1].popup, "opened", true, 1500, "The dataset selector opens its real list");
         const datasetChoices = boxes[1].popup.contentItem;
-        compare(exposed(datasetChoices, "datasets.popup.name.0").text, banks[0], "The open selector labels the unbanked dataset by its block name");
+        compare(exposed(datasetChoices, "datasets.popup.name.0").text, datasetName, "The open selector labels the unbanked dataset by its block name");
         verify(!Render.texts(datasetChoices).some(item => item.text === file), "The open dataset selector leaves the file label to the table");
         keyClick(Qt.Key_Escape);
         tryCompare(boxes[1].popup, "visible", false, 1500, "Escape closes the dataset choices before changing the selector width");
-        assertDropOrder(boxes[1], banks[0], file, ["number icon fit name", "number icon name", "number name"]);
-        compare(file, "wish.edi", "The Datasets table names the file containing the selected dataset");
+        assertDropOrder(boxes[1], datasetName, file, ["number icon fit name", "number icon name", "number name"]);
+        compare(file, experimentName + ".edi", "The Datasets table names the file containing the selected dataset");
+        mouseMove(app.contentItem, app.width - 3, app.height - 3);
+        assertSelectorName(boxes[0], experimentName);
+        assertSelectorName(boxes[1], datasetName);
     }
 
     function test_open_experiment_selector_aligns_the_dataset_count_column() {
