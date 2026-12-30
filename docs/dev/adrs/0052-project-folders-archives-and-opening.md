@@ -96,8 +96,8 @@ not the project being read (measured with the app's software renderer, as on the
    an export is copied to its name instead: every file and folder is made new, which refuses an existing one, and
    written through the descriptor that made it. Nothing there is ever renamed over or removed, since a name may be
    another program's by then. The price is that such a copy is not whole at once: one that stops part way (a full or
-   unplugged drive, another program's file inside) stays, and the save says "The copy at ... is not complete. Remove it,
-   or save under another name." There is no recovery of it. `project.edi` is made first and written last, so an
+   unplugged drive, another program's file inside) stays, and the save says "The copy at ... is not complete. Save
+   under another name." There is no recovery of it. `project.edi` is made first and written last, so an
    unfinished folder does not open as a project. The assistant's work report and result are not copied so: they are
    refused there. Only *Save* updates files, at the project's own place. *Create* keeps its own Replace question
    (owner, 2026-11-04). The web app's places still follow their own rule; it changes separately.

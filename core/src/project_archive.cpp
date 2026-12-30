@@ -1338,7 +1338,7 @@ void copy_to_new_name(const fs::path& from, const fs::path& to) {
         whole = fill_new_file(from, made);
     }
     if (!whole)
-        throw IncompleteCopyError("The copy at " + to.string() + " is not complete. Remove it, or save under another name.");
+        throw IncompleteCopyError("The copy at " + to.string() + " is not complete. Save under another name.");
     std::error_code ignored;
     fs::remove_all(from, ignored);  // as after a move
 }
