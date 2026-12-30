@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Templates as T
 
 import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Elements as EaElements
@@ -31,11 +32,25 @@ TypeTagsCell {
     signal tokenToggled(string token, bool on)
 
     tags: family !== "" && token !== "" ? [Session.tag(family, token)] : []
-    onClicked: menu.popup(cell, 0, cell.height)
+    onClicked: {
+        if (menu.visible && !menu.closing) {
+            menu.close();
+            return;
+        }
+        // Qt ignores a menu asked to open while it still fades out, so that closing is ended first.
+        if (menu.closing)
+            AppState.retirePopup(menu);
+        menu.popup(cell, 0, cell.height);
+    }
 
     EaElements.Menu {
         id: menu
         objectName: cell.objectName !== "" ? `${cell.objectName}.menu` : ""
+        // A press on the cell leaves the menu to the cell's click.
+        closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutsideParent
+        property bool closing: false
+        onAboutToHide: closing = true
+        onClosed: closing = false
         Instantiator {
             model: cell.entries ? cell.entries.length : cell.options && cell.options.revision >= 0 ? cell.options.count : 0
             delegate: MenuOption {
