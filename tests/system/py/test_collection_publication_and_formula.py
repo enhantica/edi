@@ -17,6 +17,7 @@ FIXTURE = ROOT / 'tests/fixtures/online_popup_contract'
 FORMULA = 'Ba0.5 Co La0.5 O3'
 DECLARED_FORMULA = 'Ba0.25 Co La0.75 O3'
 ELEMENTS = ['Ba', 'Co', 'La', 'O']
+ELEMENT_ONLY_FORMULA = 'Ba Co La O'
 REFERENCE = {
     'authors': 'Smith; Jones',
     'journal': 'Phys. Rev. B',
@@ -156,11 +157,19 @@ def test_every_generated_kind_carries_its_sample_formula_and_elements(generated,
     _, value = generated[declared]
     rows = [entry for entry in value['entries'] if entry['kind'] == kind]
     assert rows, 'The producer corpus actually exercises every owner-declared collection kind'
+    tutorial_id = {'structure': 'tutorial-lbco', 'data': 'tutorial-hrpt'}.get(kind)
+    if tutorial_id is not None:
+        assert sum(entry['id'] == tutorial_id for entry in rows) == 1, (
+            f'The authored tutorial witness {tutorial_id} occurs exactly once in {kind}'
+        )
     for entry in rows:
-        tutorial_formula = DECLARED_FORMULA if declared else FORMULA
-        expected = tutorial_formula if entry['id'].startswith('tutorial-') else FORMULA
+        if entry['id'] == tutorial_id:
+            expected = DECLARED_FORMULA if declared else ELEMENT_ONLY_FORMULA
+        else:
+            expected = FORMULA
         assert entry.get('formula') == expected and entry.get('elements') == ELEMENTS, (
-            f'Every entry carries the declared formula or its observed element list: {entry}'
+            'Entries use the declared Hill formula or sample symbols without guessing counts: '
+            f'{entry["id"]} has {entry.get("formula")!r}, expected {expected!r}'
         )
 
 
@@ -193,9 +202,19 @@ def test_check_refuses_missing_composition_when_files_define_a_structure(tmp_pat
         damaged['entries'][0].pop(field)
     index.write_text(json.dumps(damaged))
     result = check(tmp_path)
-    assert result.returncode != 0 and 'Traceback' not in result.stderr, (
-        'Check cleanly refuses absent formula or elements when the entry files define a structure'
-    )
+    if missing == 'elements':
+        assert result.returncode == 0, (
+            'The collection accepts omitted elements when its formula already defines them'
+        )
+        entry = edi.load_collection(tmp_path).find('witness')
+        assert (entry['formula'], entry['elements']) == (FORMULA, ELEMENTS), (
+            'The shared reader recovers the exact Hill-ordered symbols from the retained formula'
+        )
+    else:
+        assert result.returncode != 0 and 'no formula' in result.stderr, (
+            'Check refuses an absent formula when the entry files define one'
+        )
+        assert 'Traceback' not in result.stderr, 'The checker gives a refusal without a crash'
 
 
 @pytest.mark.parametrize('present', [False, True])

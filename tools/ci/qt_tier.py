@@ -20,6 +20,7 @@ import json
 import math
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -251,6 +252,39 @@ def shown(unit: Unit) -> str:
     return case.name if count == 1 else f'{case.name} ({piece + 1}/{count})'
 
 
+def native_command(command: list[str], case: Path) -> tuple[list[str], bool]:
+    if sys.platform.startswith('linux') and case.name == 'tst_pattern_polish_drawn.qml':
+        launcher = ROOT / 'tests/fixtures/scan_views/run.sh'
+        return ['bash', str(launcher), *command], True
+    return command, False
+
+
+def stop_case(process: subprocess.Popen, *, isolated: bool) -> None:
+    if not isolated:
+        process.kill()
+        return
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+        process.wait(timeout=1)
+    except ProcessLookupError:
+        pass
+    except subprocess.TimeoutExpired:
+        os.killpg(process.pid, signal.SIGKILL)
+
+
+def run_case(command: list[str], case: Path, timeout: float | None) -> int:
+    command, isolated = native_command(command, case)
+    if not isolated:
+        return subprocess.run(command, check=False, timeout=timeout).returncode
+    # The OpenGL pixel suite owns a private display server as well as a Qt process.
+    with subprocess.Popen(command, start_new_session=True) as process:
+        try:
+            return process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            stop_case(process, isolated=isolated)
+            raise
+
+
 def completed_rows(log: Path, offset: int, function: str) -> tuple[int, set[str]]:
     """Read new, complete Qt Test results for this function only."""
     rows: set[str] = set()
@@ -268,15 +302,22 @@ def completed_rows(log: Path, offset: int, function: str) -> tuple[int, set[str]
 
 
 def execute_with_row_progress(
-    command: list[str], log: Path, function: str, limit: float, left: float | None
+    command: list[str],
+    log: Path,
+    function: str,
+    limit: float,
+    left: float | None,
+    *,
+    case: Path | None = None,
 ) -> tuple[int | None, bool]:
     """Allow a new row its own interval without extending the job deadline."""
+    command, isolated = native_command(command, case) if case is not None else (command, False)
     began = time.monotonic()
     inactive = began + limit
     job_deadline = math.inf if left is None else began + left
     seen: set[str] = set()
     offset = 0
-    with subprocess.Popen(command) as process:
+    with subprocess.Popen(command, start_new_session=isolated) as process:
         while process.poll() is None:
             offset, rows = completed_rows(log, offset, function)
             if rows - seen:
@@ -285,7 +326,7 @@ def execute_with_row_progress(
             deadline = min(inactive, job_deadline)
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                process.kill()
+                stop_case(process, isolated=isolated)
                 return None, job_deadline <= inactive
             try:
                 return process.wait(timeout=min(remaining, 0.1)), False
@@ -314,12 +355,12 @@ def execute(
         log = Path(folder) / 'report.txt'
         command = [runner, '-input', str(case), '-o', f'{log},txt', '-o', '-,txt', *batch]
         if limit is not None and aggregate:
-            status, out_of_time = execute_with_row_progress(command, log, batch[0], limit, left)
+            status, out_of_time = execute_with_row_progress(
+                command, log, batch[0], limit, left, case=case
+            )
         else:
             try:
-                status = subprocess.run(
-                    command, check=False, timeout=None if stop is None else max(stop, 1)
-                ).returncode
+                status = run_case(command, case, None if stop is None else max(stop, 1))
             except subprocess.TimeoutExpired:
                 status = None
                 out_of_time = stop == left
