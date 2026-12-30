@@ -3624,6 +3624,11 @@ Cu Cu 0 0 0 1 0.3 Biso
         const double candidate = parent_case == "wrong" || parent_case == "disabled"
             ? magneticReviewTiedScale(project, bank, "alternative") : reference;
         measureMagneticReviewPattern(project, {{&follower, candidate}});
+        if (follows) {
+            auto& background = bank.background[7]->intensity;
+            background.value = background.value.get() + 0.05;
+            options.subset.push_back(reviewEntry(project, &background).path);
+        }
         if (!follows) {
             auto free_moments = project;
             auto with_moments = options;
@@ -3640,11 +3645,11 @@ Cu Cu 0 0 0 1 0.3 Biso
         }
         const auto report = edi::run_fit_sequence(project, options);
         if (follows) {
-            QVERIFY2(report.status == "completed" && report.reason == "relation_only", (report.status + ": " + report.reason).c_str());
+            QVERIFY2(report.status == "completed" && report.result, (report.status + ": " + report.reason).c_str());
             QCOMPARE(report.relations_added.size(), std::size_t{1});
             QVERIFY(std::abs(follower.value.get() - reference) < 1e-12);
             QCOMPARE(follower.dependence, edi::Dependence::Constrained);
-            QVERIFY(!report.result);
+            QCOMPARE(report.n_free, std::size_t{1});
         } else {
             QVERIFY2(report.status == "completed" && report.result, (report.status + ": " + report.reason).c_str());
             QVERIFY(report.relations_added.empty());
@@ -3717,11 +3722,13 @@ Cu Cu 0 0 0 1 0.3 Biso
         QVERIFY(!reviewScale(opened.experiment(), "ceb6").uncertainty.get().is_known());
         QVERIFY(follower.free.get());
         edi::FitSequenceOptions options;
-        options.subset = {reviewEntry(opened, &follower).path};
+        auto& background = opened.experiment().background[7]->intensity;
+        background.value = background.value.get() + 0.05;
+        options.subset = {reviewEntry(opened, &follower).path, reviewEntry(opened, &background).path};
         const auto report = edi::run_fit_sequence(opened, options);
-        QCOMPARE(report.status, std::string("completed"));
-        QCOMPARE(report.reason, std::string("relation_only"));
-        QVERIFY(report.stages.empty() && !report.result && !std::isfinite(report.reduced_chi_square));
+        QVERIFY2(report.status == "completed" && report.result, (report.status + ": " + report.reason).c_str());
+        QCOMPARE(report.n_free, std::size_t{1});
+        QVERIFY(std::isfinite(report.reduced_chi_square));
         QVERIFY(std::abs(follower.value.get() - expected) < 1e-12);
         QCOMPARE(follower.dependence, edi::Dependence::Constrained);
         QVERIFY(!follower.free.get());
@@ -3770,10 +3777,14 @@ Cu Cu 0 0 0 1 0.3 Biso
             physical_scales.emplace_back(&second_child, 2. * left_ratio);
         }
         measureMagneticReviewPattern(project, physical_scales);
+        const auto scale_count = options.subset.size();
+        auto& background = first.background[7]->intensity;
+        background.value = background.value.get() + 0.05;
+        options.subset.push_back(reviewEntry(project, &background).path);
         const auto report = edi::run_fit_sequence(project, options);
-        QVERIFY2(report.status == "completed" && report.reason == "relation_only", (report.status + ": " + report.reason).c_str());
-        QCOMPARE(report.relations_added.size(), options.subset.size());
-        QVERIFY(!report.result);
+        QVERIFY2(report.status == "completed" && report.result, (report.status + ": " + report.reason).c_str());
+        QCOMPARE(report.relations_added.size(), scale_count);
+        QCOMPARE(report.n_free, std::size_t{1});
         QCOMPARE(left.dependence, edi::Dependence::Constrained);
         QVERIFY(!left.free.get());
         QVERIFY(std::abs(left.value.get() - 2. * left_ratio) < 1e-12);
@@ -3850,6 +3861,20 @@ Cu Cu 0 0 0 1 0.3 Biso
 
         edi::FitSequenceRun run(project, options);
         run.begin();
+        const auto listed = run.next_inputs();
+        QVERIFY(listed.has_value());
+        QCOMPARE(run.report().relations_added.size(), std::size_t{0});
+        for (std::size_t index = 0; index < names.size(); ++index) {
+            const auto& [parent, child] = names[index];
+            auto& bank = *listed->project->experiments[index];
+            auto& follower = reviewScale(bank, child);
+            const auto target = reviewEntry(*listed->project, &follower).path;
+            QCOMPARE(follower.dependence, edi::Dependence::Independent);
+            QVERIFY(!listed->free.contains(target));
+            QVERIFY(std::ranges::any_of(run.plan().held, [&](const auto& row) {
+                return row.path == target && row.rule == "structure.scale:magnetic_scale_relation_unchecked";
+            }));
+        }
         bool refused_together = false;
         bool refused_first_bank = false;
         bool retried_first_bank = false;
@@ -3857,27 +3882,33 @@ Cu Cu 0 0 0 1 0.3 Biso
         int attempts = 0;
         while (const auto next = run.next_inputs()) {
             QVERIFY2(++attempts <= 24, "The refusal must lead to a finite retry sequence");
-            auto& trial = *next->project;
-            QStringList banks;
-            for (const auto& bank : next->experiments) banks << QString::fromStdString(bank);
-            attempted << QString::fromStdString(next->name + "/" + next->kind) + " " + banks.join(",");
-            for (std::size_t index = 0; index < names.size(); ++index) {
-                auto& bank = *trial.experiments[index];
-                if (std::ranges::find(next->experiments, bank.name.value()) == next->experiments.end()) continue;
-                const auto [parent, child] = names[index];
-                auto& follower = reviewScale(bank, child);
-                const auto target = reviewEntry(trial, &follower).path;
-                if (follower.dependence != edi::Dependence::Constrained || next->free.contains(target) ||
-                    std::abs(follower.value.get() - ratios[index] * reviewScale(bank, parent).value.get()) > 1e-12)
-                    wrong_trials << QString::fromStdString(next->name + "/" + next->kind + " " + std::string(bank.name.value()));
-            }
-            const bool first_attempt = next->name == "first_fit" && next->kind == "first";
-            const bool only_first_bank = next->experiments == std::vector<std::string>{"bank"};
-            const bool reject_both = first_attempt && next->experiments.size() == 2 && !refused_together;
-            const bool reject_bank = first_attempt && only_first_bank && !refused_first_bank;
-            retried_first_bank |= refused_first_bank && only_first_bank && next->name == "first_fit" && next->kind == "scales";
+            bool reject_both = false, reject_bank = false;
             edi::FitSequenceCallbacks callbacks;
-            if (reject_both || reject_bank) callbacks.on_iteration = [&](const edi::IterationRecord&) {
+            callbacks.on_counts = [&](const edi::FitSequenceCounts&) {
+                const auto checked = run.next_inputs();
+                QVERIFY(checked.has_value());
+                auto& trial = *checked->project;
+                QStringList banks;
+                for (const auto& bank : checked->experiments) banks << QString::fromStdString(bank);
+                attempted << QString::fromStdString(checked->name + "/" + checked->kind) + " " + banks.join(",");
+                for (std::size_t index = 0; index < names.size(); ++index) {
+                    auto& bank = *trial.experiments[index];
+                    if (std::ranges::find(checked->experiments, bank.name.value()) == checked->experiments.end()) continue;
+                    const auto [parent, child] = names[index];
+                    auto& follower = reviewScale(bank, child);
+                    const auto target = reviewEntry(trial, &follower).path;
+                    if (follower.dependence != edi::Dependence::Constrained || checked->free.contains(target) ||
+                        std::abs(follower.value.get() - ratios[index] * reviewScale(bank, parent).value.get()) > 1e-12)
+                        wrong_trials << QString::fromStdString(checked->name + "/" + checked->kind + " " + std::string(bank.name.value()));
+                }
+                const bool first_attempt = checked->name == "first_fit" && checked->kind == "first";
+                const bool only_first_bank = checked->experiments == std::vector<std::string>{"bank"};
+                reject_both = first_attempt && checked->experiments.size() == 2 && !refused_together;
+                reject_bank = first_attempt && only_first_bank && !refused_first_bank;
+                retried_first_bank |= refused_first_bank && only_first_bank && checked->name == "first_fit" && checked->kind == "scales";
+            };
+            callbacks.on_iteration = [&](const edi::IterationRecord&) {
+                if (!reject_both && !reject_bank) return;
                 refused_together |= reject_both;
                 refused_first_bank |= reject_bank;
                 throw std::runtime_error("The test refuses the first solver attempt");
@@ -4039,7 +4070,7 @@ Cu Cu 0 0 0 1 0.3 Biso
     void nativeMagneticRelationAloneChecksItsPattern_data() {
         QTest::addColumn<bool>("valid");
         QTest::addColumn<bool>("fit_background");
-        QTest::newRow("valid-undo-redo") << true << false;
+        QTest::newRow("valid-scale-alone-refused") << true << false;
         QTest::newRow("opened-chi-square-and-undo") << true << true;
         QTest::newRow("unusable-width") << false << false;
     }
@@ -4089,9 +4120,15 @@ Cu Cu 0 0 0 1 0.3 Biso
             adopted = presented && report.adopted();
         });
         QTRY_VERIFY_WITH_TIMEOUT(completion.has_value(), 15000);
-        if (!valid) {
+        if (!fit_background) {
             QVERIFY(!adopted && !completion->adopted() && !completion->result);
-            QVERIFY(!completion->sequence || completion->sequence->relations_added.empty());
+            if (valid) QVERIFY(completion->sequence);
+            if (completion->sequence) {
+                QCOMPARE(completion->sequence->status, std::string("refused"));
+                QCOMPARE(completion->sequence->reason, std::string("no_eligible_parameter"));
+                QVERIFY(completion->sequence->relations_added.empty());
+                QVERIFY(completion->sequence->stages.empty());
+            }
             QCOMPARE(edi::project_edi_files(view.project()), before);
             QCOMPARE(view.canUndo(), can_undo);
             QCOMPARE(view.undoLabel(), undo_label);
@@ -4100,24 +4137,21 @@ Cu Cu 0 0 0 1 0.3 Biso
         QVERIFY(adopted && completion->sequence);
         const auto& sequence = *completion->sequence;
         QCOMPARE(sequence.relations_added.size(), std::size_t{1});
-        if (fit_background) {
-            QVERIFY(completion->result && sequence.start_as_opened);
-            QCOMPARE(sequence.n_free, std::size_t{1});
-            QCOMPARE(sequence.n_points, objective->observations.size());
-            const double expected = objective->sum(objective->opened) / static_cast<double>(sequence.n_points - 1);
-            QVERIFY(std::abs(sequence.reduced_chi_square_start - expected) < 1e-6 * expected);
-            const auto bar = view.fit()->goodnessOfFit().split(QChar(u'→'));
-            QCOMPARE(bar.size(), 2);
-            QCOMPARE(bar.front().trimmed(), QString::fromStdString(edi::shown_text("fit_result.reduced_chi_square", expected)));
-        } else {
-            QVERIFY(!completion->result);
-            QCOMPARE(sequence.reason, std::string("relation_only"));
-        }
+        QVERIFY(completion->result && sequence.start_as_opened);
+        QCOMPARE(sequence.n_free, std::size_t{1});
+        QCOMPARE(sequence.n_points, objective->observations.size());
+        const double expected = objective->sum(objective->opened) / static_cast<double>(sequence.n_points - 1);
+        QVERIFY(std::abs(sequence.reduced_chi_square_start - expected) < 1e-6 * expected);
+        const auto bar = view.fit()->goodnessOfFit().split(QChar(u'→'));
+        QCOMPARE(bar.size(), 2);
+        QCOMPARE(bar.front().trimmed(), QString::fromStdString(edi::shown_text("fit_result.reduced_chi_square", expected)));
         const auto after = edi::project_edi_files(view.project());
         QVERIFY(after != before && view.canUndo());
         view.undo();
         QTRY_VERIFY_WITH_TIMEOUT(view.readyForEdit() && !view.calculating(), 15000);
         QCOMPARE(edi::project_edi_files(view.project()), before);
+        QCOMPARE(view.canUndo(), can_undo);
+        QCOMPARE(view.undoLabel(), undo_label);
         QVERIFY(view.canRedo());
         view.redo();
         QTRY_VERIFY_WITH_TIMEOUT(view.readyForEdit() && !view.calculating(), 15000);
@@ -4425,9 +4459,7 @@ Cu Cu 0 0 0 1 0.3 Biso
         for (const auto& path : held) QVERIFY2(!fitted.contains(path), path.c_str());
     }
 
-    // With the nuclear scale held and only the magnetic one asked for, the relation is the whole of it: it stays on the
-    // project and nothing is fitted.
-    void magneticScaleRelationAloneIsKept() {
+    void magneticScaleAloneIsRefused() {
         QTemporaryDir project_dir;
         QVERIFY(project_dir.isValid());
         auto project = magneticReviewProject(project_dir.path());
@@ -4446,20 +4478,27 @@ Cu Cu 0 0 0 1 0.3 Biso
         const double entered = 3. * follows;
         magnetic->value = entered;
         measureMagneticReviewPattern(project, {{magnetic, follows}});
-        const auto constraints = project.constraints.size();
-        int fits = 0;
-        edi::FitSequenceCallbacks callbacks;
-        callbacks.on_start = [&](const edi::FitPreamble&) { ++fits; };
-        const auto report = edi::run_fit_sequence(project, options, callbacks);
-        QVERIFY2(report.status == "completed", (report.status + ": " + report.reason).c_str());
-        QCOMPARE(report.reason, std::string("relation_only"));
-        QVERIFY(!report.project_restored && !report.result);
-        QCOMPARE(report.relations_added.size(), std::size_t{1});
-        QCOMPARE(fits, 0);
-        QCOMPARE(project.constraints.size(), constraints + 1);
+        const auto before = edi::project_edi_files(project);
+        const auto calculations = edi::engine_calculations().load();
+        options.shown = true;
+        edi::FitSequenceRun run(project, options);
+        run.begin();
+        QVERIFY(run.finished());
+        QVERIFY(!run.next_inputs().has_value());
+        const auto& report = run.report();
+        QCOMPARE(report.status, std::string("refused"));
+        QCOMPARE(report.reason, std::string("no_eligible_parameter"));
+        QVERIFY(report.project_restored && !report.result);
+        QVERIFY(report.relations_added.empty() && report.stages.empty());
+        QVERIFY(std::ranges::any_of(report.held, [&](const auto& row) {
+            return row.path == options.subset.front() && row.rule == "structure.scale:magnetic_scale_relation_alone" &&
+                   row.value == entered;
+        }));
+        QCOMPARE(edi::engine_calculations().load(), calculations);
+        QCOMPARE(edi::project_edi_files(project), before);
         QCOMPARE(nuclear->value.get(), held);
-        QCOMPARE(magnetic->dependence, edi::Dependence::Constrained);
-        QVERIFY(std::abs(magnetic->value.get() - follows) < 1e-12 && magnetic->value.get() != entered);
+        QCOMPARE(magnetic->dependence, edi::Dependence::Independent);
+        QCOMPARE(magnetic->value.get(), entered);
         (void)edi::fit_sequence_report_json(report);
         (void)edi::fit_sequence_report_text(report);
     }

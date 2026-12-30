@@ -15,8 +15,11 @@
 #include <string>
 #include <string_view>
 
+#include "../../unit/cpp/e04_t9_support.hpp"
 #include "assistant_relation_edits.hpp"
 #include "edi/background_estimate.hpp"
+#include "edi/categories.hpp"
+#include "edi/fit_job.hpp"
 #include "edi/fit_sequence.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
@@ -96,6 +99,19 @@ CheckedFit check_first_fit(edi::FitSequenceRun& run, edi::Project& project) {
     run.run_fit(project, callbacks);
     REQUIRE(checked.project != nullptr);
     return checked;
+}
+
+void check_unchecked(const edi::FitSequenceRun& run, const edi::FitSequenceInputs& inputs,
+                     const std::string& path, double entered, std::string_view phase,
+                     std::string_view bank, std::string_view parent) {
+    const std::string sentence = "The scale of " + std::string(phase) + " in " + std::string(bank) +
+        " follows the scale of " + std::string(parent) +
+        " if the fit gets no more than 2 % worse in any dataset, else it stays as it is.";
+    CHECK(std::ranges::find(inputs.notes, sentence) != inputs.notes.end());
+    CHECK_MESSAGE(std::ranges::any_of(run.plan().held, [&](const auto& row) {
+        return row.path == path && row.rule == "structure.scale:magnetic_scale_relation_unchecked" && row.value == entered;
+    }), "The shown held row records the unchecked tie and its opening value");
+    CHECK(!inputs.free.contains(path));
 }
 
 edi::Project ceb6_with_parent() {
@@ -190,7 +206,7 @@ TEST_CASE("Magnetic scale checks start NiO moments at the inverse square root of
             edi::assistant::detail::prepare_relation_append(project, {{"affected_moment", affected}, {"knot", background}},
                 {{"keep_moment", "knot = 80 + affected_moment", form == "constraint on"}})();
         }
-        // Inadmissible compensation leaves a valid relation-only change: the observations prefer the tied scale
+        // For inadmissible compensation, the observations prefer the tied scale
         // with the initial moments. In the admissible rows the observed profile is the one at the opening.
         if (limited || constrained) scale.value = tied;
         observed_profile(project);
@@ -210,7 +226,10 @@ TEST_CASE("Magnetic scale checks start NiO moments at the inverse square root of
         REQUIRE_MESSAGE(next.has_value(), "The shown sequence waits before fitting the selected moments");
         const bool deferred = limited || constrained;
         CHECK(run.report().relations_added.size() == (deferred ? 0u : 1u));
-        if (deferred) CHECK(scale_of(next->project->experiment(), "nio").value.get() == entered);
+        if (deferred) {
+            CHECK(scale_of(next->project->experiment(), "nio").value.get() == entered);
+            check_unchecked(run, *next, follower, entered, "nio", project.experiment().name.value(), "parent");
+        }
         CHECK_MESSAGE(edi::project_edi_files(project) == before, "Listing leaves the live project unchanged");
         const auto checked = deferred ? check_first_fit(run, project) : CheckedFit{next->project, run.report(), next->free};
         REQUIRE_MESSAGE(checked.report.relations_added.size() == 1, "The relation passes before the solver starts");
@@ -280,7 +299,10 @@ TEST_CASE("Magnetic scale checks preserve the CeB6 mode pattern before the first
         const auto next = run.next_inputs();
         REQUIRE(next.has_value());
         CHECK(run.report().relations_added.size() == (constrained ? 0u : 1u));
-        if (constrained) CHECK(scale_of(next->project->experiment(), "ceb6_55_360").value.get() == entered);
+        if (constrained) {
+            CHECK(scale_of(next->project->experiment(), "ceb6_55_360").value.get() == entered);
+            check_unchecked(run, *next, options.subset.front(), entered, "ceb6_55_360", project.experiment().name.value(), "ceb6");
+        }
         const auto checked = constrained ? check_first_fit(run, project) : CheckedFit{next->project, run.report(), next->free};
         REQUIRE_MESSAGE(checked.report.relations_added.size() == 1, "The tie passes before the mode solver starts");
         auto& prepared = *checked.project;
@@ -363,6 +385,7 @@ TEST_CASE("Joint Show actions keeps the X-ray scale independent of the neutron m
     CHECK(run.report().relations_added.empty());
     CHECK(scale_of(*next->project->experiments[0], "ceb6_55_360").dependence == edi::Dependence::Independent);
     CHECK(next->free.contains(xray_path));
+    check_unchecked(run, *next, options.subset.front(), tied, "ceb6_55_360", "neutron", "ceb6");
     const auto checked = check_first_fit(run, project);
     REQUIRE(checked.report.relations_added.size() == 1);
     auto& prepared_neutron = scale_of(*checked.project->experiments[0], "ceb6_55_360");
@@ -458,7 +481,10 @@ TEST_CASE("Show actions lists the full WISH example within half a second and lea
     for (std::size_t i = 0; i < project.experiments.size(); ++i) {
         const auto& scale = scale_of(*listed->project->experiments[i], "Ho2BaCuO5");
         CHECK(scale.dependence == edi::Dependence::Independent);
-        CHECK(scale.value.get() == scale_of(*project.experiments[i], "Ho2BaCuO5").value.get());
+        const auto& bank = *project.experiments[i];
+        const double entered = scale_of(*project.experiments[i], "Ho2BaCuO5").value.get();
+        CHECK(scale.value.get() == entered);
+        check_unchecked(run, *listed, options.subset[i], entered, "Ho2BaCuO5", bank.name.value(), "parent");
     }
     CHECK_MESSAGE(seconds < 0.5, "Show actions must finish within 0.5 s, took " << seconds << " s");
     const auto checked = check_first_fit(run, project);
@@ -468,6 +494,80 @@ TEST_CASE("Show actions lists the full WISH example within half a second and lea
     std::cout << "WISH First Fit check calculations: " << edi::engine_calculations().load() - calculations << '\n';
     for (auto& bank : checked.project->experiments)
         CHECK(scale_of(*bank, "Ho2BaCuO5").dependence == edi::Dependence::Constrained);
+}
+
+TEST_CASE("With extinction, First Fit keeps only the bank within the magnetic tie allowance") {
+    auto fixture = wish_with_parent();
+    auto& [project, options, points] = fixture;
+    while (project.experiments.size() > 2) project.experiments.erase_at(project.experiments.size() - 1);
+    options.subset.erase(options.subset.begin() + 2, options.subset.begin() + 4);
+    constexpr std::string_view child = "Ho2BaCuO5";
+    project.calculate(edi::DueEstimates::Defer);
+    const auto tied_banks = project;
+    std::vector<double> entered;
+    for (auto& bank : project.experiments) {
+        REQUIRE(std::ranges::any_of(bank->linked_structures, [&](const auto& link) {
+            return link->structure_id.value() == child && link->has_extinction();
+        }));
+        auto& scale = scale_of(*bank, child);
+        entered.push_back(0.95 * scale.value.get());
+        scale.value = entered.back();
+    }
+    project.calculate(edi::DueEstimates::Defer);
+    auto proposed = tied_banks;
+    for (std::size_t i = 0; i < project.experiments.size(); ++i) {
+        auto& opening = project.experiments[i]->data.value();
+        auto& tied = proposed.experiments[i]->data.value();
+        const double ratio = i == 0 ? 1.0199 : 1.0201;
+        const double fraction = 1.0 / (1.0 + std::sqrt(ratio));
+        auto measured = opening.intensity_meas.get();
+        for (std::size_t point = 0; point < measured.size(); ++point)
+            if (opening.calc_status[point] == "incl")
+                measured[point] = std::lerp(opening.intensity_calc[point], tied.intensity_calc[point], fraction);
+        opening.intensity_meas = measured;
+        tied.intensity_meas = std::move(measured);
+        const double opening_sum = residual_sum(opening);
+        const double tied_sum = residual_sum(tied);
+        CAPTURE(i);
+        REQUIRE(opening_sum > 0.0);
+        REQUIRE(tied_sum / opening_sum == doctest::Approx(ratio).epsilon(1e-8));
+        std::cout << project.experiments[i]->name.value() << " magnetic tie WSS " << opening_sum
+                  << " -> " << tied_sum << ", ratio " << tied_sum / opening_sum << '\n';
+    }
+    std::map<std::string, double> moments;
+    for (const auto& entry : edi::parameter_entries(project))
+        if (entry.parameter && entry.category == "atom_site_moment")
+            moments.emplace(entry.path, entry.parameter->value.get());
+    REQUIRE(!moments.empty());
+    const auto before = edi::project_edi_files(project);
+    edi::FitSequenceRun run(project, options);
+    run.begin();
+    const auto listed = run.next_inputs();
+    REQUIRE(listed.has_value());
+    CHECK(run.report().relations_added.empty());
+    for (std::size_t i = 0; i < project.experiments.size(); ++i)
+        check_unchecked(run, *listed, options.subset[i], entered[i], child, project.experiments[i]->name.value(), "parent");
+
+    const auto checked = check_first_fit(run, project);
+    REQUIRE(checked.report.relations_added.size() == 1);
+    const auto& kept = scale_of(*checked.project->experiments[0], child);
+    const auto& held = scale_of(*checked.project->experiments[1], child);
+    CHECK(kept.dependence == edi::Dependence::Constrained);
+    CHECK(kept.value.get() == doctest::Approx(scale_of(*proposed.experiments[0], child).value.get()));
+    CHECK(held.dependence == edi::Dependence::Independent);
+    CHECK(held.value.get() == entered[1]);
+    CHECK(std::ranges::any_of(checked.report.held, [&](const auto& row) {
+        return row.path == options.subset[1] && row.rule == "structure.scale:magnetic_scale_relation_dearer" &&
+               row.value == entered[1];
+    }));
+    for (const auto& entry : edi::parameter_entries(*checked.project)) {
+        const auto opened = moments.find(entry.path);
+        if (opened == moments.end()) continue;
+        CAPTURE(entry.path);
+        CHECK(entry.parameter->value.get() == opened->second);
+        CHECK(!checked.free.contains(entry.path));
+    }
+    CHECK(edi::project_edi_files(project) == before);
 }
 
 TEST_CASE("Shared neutron patterns compensate moments only when they all change the scale alike") {
@@ -520,7 +620,10 @@ TEST_CASE("Shared neutron patterns compensate moments only when they all change 
         REQUIRE_MESSAGE(next.has_value(), "The sequence waits for the selected moment fit");
         CHECK(edi::engine_calculations().load() == calculations);
         CHECK(run.report().relations_added.size() == (matching ? 2u : 0u));
-        if (!matching) CHECK(scale_of(*next->project->experiments[0], "nio").dependence == edi::Dependence::Independent);
+        if (!matching) {
+            CHECK(scale_of(*next->project->experiments[0], "nio").dependence == edi::Dependence::Independent);
+            check_unchecked(run, *next, options.subset.front(), tied / 4.0, "nio", "east", "parent");
+        }
         const auto checked = matching ? CheckedFit{next->project, run.report(), next->free} : check_first_fit(run, project);
         auto& prepared = *checked.project;
         if (!negative_leader) {
@@ -573,9 +676,18 @@ TEST_CASE("Magnetic scale checks discard only the second tie when their cumulati
     REQUIRE_MESSAGE(after_both > 1.02 * after_neither, "Both ties together must exceed the allowance");
 
     edi::FitSequenceOptions options;
-    options.subset = {path_of(project, first), path_of(project, second_scale)};
-    const auto report = edi::run_fit_sequence(project, options);
-    REQUIRE_MESSAGE((report.status == "completed" && report.reason == "relation_only"), report.status << ": " << report.reason);
+    options.shown = true;
+    options.subset = {path_of(project, first), path_of(project, second_scale), path_of(project, bank.background[7]->intensity)};
+    edi::FitSequenceRun run(project, options);
+    run.begin();
+    const auto listed = run.next_inputs();
+    REQUIRE(listed.has_value());
+    CHECK(run.report().relations_added.empty());
+    check_unchecked(run, *listed, options.subset[0], entered, "ceb6_55_360", bank.name.value(), "ceb6");
+    check_unchecked(run, *listed, options.subset[1], entered, "second", bank.name.value(), "ceb6");
+    run.run_fit(project);
+    const auto& report = run.finish(project);
+    REQUIRE_MESSAGE((report.status == "completed" && report.result), report.status << ": " << report.reason);
     CHECK_MESSAGE(report.relations_added.size() == 1, "Only the first checked relation survives");
     CHECK_MESSAGE(first.value.get() == doctest::Approx(tied), "The first accepted relation is kept");
     CHECK_MESSAGE(second_scale.value.get() == entered, "The rejected second scale stays at its opening value");
@@ -612,15 +724,27 @@ TEST_CASE("Magnetic scale checks use the per-point rounding allowance when the o
         scale.value = entered;
         const auto before = edi::project_edi_files(project);
         edi::FitSequenceOptions options;
-        options.subset = {path_of(project, scale)};
-        const auto report = edi::run_fit_sequence(project, options);
+        options.shown = true;
+        options.subset = {path_of(project, scale), path_of(project, bank.background[7]->intensity)};
+        edi::FitSequenceRun run(project, options);
+        run.begin();
+        const auto listed = run.next_inputs();
+        REQUIRE(listed.has_value());
+        check_unchecked(run, *listed, options.subset.front(), entered, "ceb6_55_360", bank.name.value(), "ceb6");
+        const auto checked = check_first_fit(run, project);
+        const auto& prepared_scale = scale_of(checked.project->experiment(), "ceb6_55_360");
         if (multiple < 1.0) {
-            CHECK_MESSAGE(report.relations_added.size() == 1, "The rounding allowance admits this tie without a fit");
+            CHECK_MESSAGE(checked.report.relations_added.size() == 1, "The rounding allowance admits this tie before the solver");
+            CHECK(prepared_scale.value.get() == doctest::Approx(tied));
+            CHECK(prepared_scale.dependence == edi::Dependence::Constrained);
         } else {
-            CHECK_MESSAGE((report.relations_added.empty() && report.project_restored),
-                          "A rise over the allowance refuses the tie and leaves the project as opened");
-            CHECK_MESSAGE(edi::project_edi_files(project) == before, "Refusal leaves the scale and relation declarations untouched");
+            CHECK_MESSAGE((checked.report.relations_added.empty() && prepared_scale.value.get() == entered),
+                          "A rise over the allowance refuses the tie and keeps the entered scale");
+            CHECK(std::ranges::any_of(checked.report.held, [&](const auto& row) {
+                return row.path == options.subset.front() && row.rule == "structure.scale:magnetic_scale_relation_dearer";
+            }));
         }
+        CHECK(edi::project_edi_files(project) == before);
     }
 }
 
@@ -651,7 +775,9 @@ TEST_CASE("First Fit holds a magnetic scale whose tie would worsen the pattern")
     options.subset = {path, path_of(project, knot)};
     edi::FitSequenceRun run(project, options);
     run.begin();
-    REQUIRE(run.next_inputs().has_value());
+    const auto listed = run.next_inputs();
+    REQUIRE(listed.has_value());
+    check_unchecked(run, *listed, path, entered, "ceb6_55_360", bank.name.value(), "ceb6");
     CHECK(run.report().relations_added.empty());
     CHECK(run.report().scale_warnings.empty());
     bool inspected = false;
@@ -677,7 +803,7 @@ TEST_CASE("First Fit holds a magnetic scale whose tie would worsen the pattern")
     CHECK(std::ranges::find(report.scale_warnings, warning) != report.scale_warnings.end());
 }
 
-TEST_CASE("Show actions checks and sets ties when only magnetic scales are free") {
+TEST_CASE("Show actions refuses a run whose only selected scales would be tied") {
     auto project = ceb6_with_parent();
     auto& bank = project.experiment();
     auto& scale = scale_of(bank, "ceb6_55_360");
@@ -685,8 +811,10 @@ TEST_CASE("Show actions checks and sets ties when only magnetic scales are free"
     auto& second_scale = add_second_ceb6_link(project);
     scale.value = second_scale.value = tied;
     observed_profile(project);
-    scale.value = second_scale.value = tied / 3.0;
+    const double entered = tied / 3.0;
+    scale.value = second_scale.value = entered;
     scale.free = second_scale.free = true;
+    const auto before = edi::project_edi_files(project);
     edi::FitSequenceOptions options;
     options.shown = true;
     const auto calculations = edi::engine_calculations().load();
@@ -695,21 +823,25 @@ TEST_CASE("Show actions checks and sets ties when only magnetic scales are free"
     REQUIRE(run.finished());
     CHECK(!run.next_inputs().has_value());
     const auto& report = run.report();
-    REQUIRE_MESSAGE((report.status == "completed" && report.reason == "relation_only"), report.status << ": " << report.reason);
-    CHECK(report.relations_added.size() == 2);
+    CHECK(report.status == "refused");
+    CHECK(report.reason == "no_eligible_parameter");
+    CHECK(report.relations_added.empty());
+    CHECK(!report.result);
     CHECK(report.stages.empty());
-    CHECK(scale.value.get() == doctest::Approx(tied));
-    CHECK(second_scale.value.get() == doctest::Approx(tied));
-    CHECK_MESSAGE(edi::engine_calculations().load() - calculations == 2,
-                  "One calculation checks both ties and one verifies the resulting pattern before adoption");
-    const auto published = edi::project_edi_files(project);
+    for (const auto* follower : {&scale, &second_scale}) {
+        const auto path = path_of(project, *follower);
+        CHECK(std::ranges::any_of(report.held, [&](const auto& held) {
+            return held.path == path && held.rule == "structure.scale:magnetic_scale_relation_alone" &&
+                   held.value == entered;
+        }));
+    }
     run.begin();
-    CHECK(edi::project_edi_files(project) == published);
-    CHECK(run.report().relations_added.size() == 2);
-    CHECK(edi::engine_calculations().load() - calculations == 2);
+    CHECK(!run.next_inputs().has_value());
+    CHECK(edi::project_edi_files(project) == before);
+    CHECK(edi::engine_calculations().load() == calculations);
 }
 
-TEST_CASE("Magnetic scale preparation names the bank whose agreement is unavailable") {
+TEST_CASE("A shown First Fit preserves the engine refusal and gives the opening project back") {
     auto project = nio_with_parent();
     project.experiment().name = "east";
     auto west = std::make_shared<edi::BraggPdExperiment>(project.experiment());
@@ -717,26 +849,73 @@ TEST_CASE("Magnetic scale preparation names the bank whose agreement is unavaila
     project.experiments.push_back(west);
     project.fitting_mode = "joint";
     auto& scale = scale_of(project.experiment(), "nio");
-    scale.value = tied_scale(*project.structures.back(), *project.structures.front(), 6.4);
+    auto& west_scale = scale_of(*west, "nio");
+    const double tied = tied_scale(*project.structures.back(), *project.structures.front(), 6.4);
+    scale.value = west_scale.value = tied;
     observed_profile(project);
     west->peak.broad_gauss_u->value = 0.0;
     west->peak.broad_gauss_v->value = 0.0;
     west->peak.broad_gauss_w->value = -10.0;
     const auto before = edi::project_edi_files(project);
     edi::FitSequenceOptions options;
-    options.subset = {path_of(project, scale)};
-    const auto report = edi::run_fit_sequence(project, options);
-    CHECK_MESSAGE((report.relations_added.empty() && report.project_restored),
-                  "A valid east pattern cannot justify a tie with an unavailable comparison in west");
-    CHECK_MESSAGE(std::ranges::any_of(report.scale_warnings, [](const auto& warning) {
-        return warning.find("in east") != std::string::npos && warning.find("broken_west could not be compared") != std::string::npos;
-    }), "The reason distinguishes where the tie was requested from which bank could not calculate");
-    CHECK_MESSAGE(!std::isfinite(report.reduced_chi_square_start),
-                  "An unavailable opening comparison is not replaced by a value from the tied start");
-    CHECK_MESSAGE(edi::project_edi_files(project) == before, "There is no partial relation or value change after refusal");
+    options.shown = true;
+    options.subset = {path_of(project, scale), path_of(project, west_scale),
+                      path_of(project, project.experiment().background[7]->intensity)};
+    edi::FitSequenceRun run(project, options);
+    run.begin();
+    const auto listed = run.next_inputs();
+    REQUIRE(listed.has_value());
+    check_unchecked(run, *listed, options.subset[0], tied, "nio", "east", "parent");
+    check_unchecked(run, *listed, options.subset[1], tied, "nio", "broken_west", "parent");
+    unsigned kept = 0;
+    bool started = false;
+    edi::FitSequenceCallbacks callbacks;
+    callbacks.on_kept = [&](const edi::Project&) { ++kept; };
+    callbacks.on_counts = [&](const edi::FitSequenceCounts&) {
+        if (started) return;
+        started = true;
+        const auto inputs = run.next_inputs();
+        REQUIRE(inputs.has_value());
+        CHECK(scale_of(*inputs->project->experiments[0], "nio").dependence == edi::Dependence::Constrained);
+        CHECK(scale_of(*inputs->project->experiments[1], "nio").dependence == edi::Dependence::Independent);
+        CHECK(std::ranges::any_of(run.report().held, [&](const auto& held) {
+            return held.path == options.subset[1] && held.rule == "structure.scale:magnetic_scale_relation_unknown";
+        }));
+    };
+    run.run_fit(project, callbacks);
+    REQUIRE(started);
+    const auto& report = run.finish(project, callbacks);
+    CAPTURE(report.reason);
+    CHECK(report.status == "refused");
+    CHECK(report.reason.starts_with("engine_refusal: "));
+    CHECK(report.reason.find("Gaussian width") != std::string::npos);
+    CHECK(report.project_restored);
+    CHECK(report.relations_added.empty());
+    CHECK(!report.result);
+    CHECK(!run.trial());
+    CHECK(kept == 0);
+    CHECK(!std::isfinite(report.reduced_chi_square_start));
+    CHECK(edi::project_edi_files(project) == before);
+
+    e04_t9::OwnerQueue queue;
+    edi::work::Worker worker([&](auto delivery) { queue.post(std::move(delivery)); });
+    edi::FitJob job(project, worker, {});
+    REQUIRE(job.begin_sequence(options));
+    REQUIRE(job.sequence_inputs().has_value());
+    while (!job.sequence_finished()) {
+        bool ended = false;
+        REQUIRE(job.start_sequence_fit([&](const std::vector<edi::FitSequenceStageOutcome>&) { ended = true; }));
+        while (!ended) queue.one();
+        CHECK(!job.show_sequence_stage());
+        CHECK(!job.sequence_shown());
+        CHECK(edi::project_edi_files(project) == before);
+    }
+    REQUIRE(job.sequence_report());
+    CHECK(job.sequence_report()->reason == report.reason);
+    CHECK(job.sequence_report()->relations_added.empty());
 }
 
-TEST_CASE("Stopping before the magnetic scale checks finish leaves the opening project intact") {
+TEST_CASE("Stopping during the magnetic scale check leaves the opening project intact") {
     auto project = ceb6_with_parent();
     auto& bank = project.experiment();
     auto& scale = scale_of(bank, "ceb6_55_360");
@@ -746,21 +925,86 @@ TEST_CASE("Stopping before the magnetic scale checks finish leaves the opening p
     scale.value = tied / 3.0;
     scale.free = true;
     scale.uncertainty = edi::Uncertainty::known(0.004);
+    auto& knot = bank.background[7]->intensity;
+    knot.value = knot.value.get() + 0.05;
     edi::FitSequenceOptions options;
-    options.subset = {path_of(project, scale)};
+    options.shown = true;
+    options.subset = {path_of(project, scale), path_of(project, knot)};
     auto stopped = project;
     const auto before = edi::project_edi_files(stopped);
     const auto unstopped = edi::run_fit_sequence(project, options);
-    REQUIRE_MESSAGE((unstopped.relations_added.size() == 1 && unstopped.reason == "relation_only"),
-                    "Without Stop these data approve the tie");
+    REQUIRE_MESSAGE((unstopped.relations_added.size() == 1 && unstopped.result), "Without Stop these data approve the tie and fit");
+    auto calculations = edi::engine_calculations().load();
+    edi::FitSequenceRun run(stopped, options);
+    run.begin();
+    const auto listed = run.next_inputs();
+    REQUIRE(listed.has_value());
+    check_unchecked(run, *listed, options.subset.front(), tied / 3.0, "ceb6_55_360", bank.name.value(), "ceb6");
+    REQUIRE(edi::engine_calculations().load() == calculations);
     edi::FitSequenceCallbacks callbacks;
-    callbacks.should_cancel = [] { return true; };
+    callbacks.should_cancel = [&] { return edi::engine_calculations().load() > calculations; };
     callbacks.on_start = [](const edi::FitPreamble&) { FAIL("Stop must precede any solver call"); };
-    const auto report = edi::run_fit_sequence(stopped, options, callbacks);
+    run.run_fit(stopped, callbacks);
+    const auto& report = run.finish(stopped, callbacks);
+    CHECK(edi::engine_calculations().load() - calculations == 1);
     CHECK_MESSAGE((report.status == "cancelled" && report.project_restored && report.relations_added.empty()),
-                  "A stopped preparation publishes neither a fit nor its relation");
+                  "A stopped check publishes neither a fit nor its relation");
     CHECK_MESSAGE(edi::project_edi_files(stopped) == before,
                   "Stop preserves all values, uncertainties, flags and relation declarations");
+}
+
+TEST_CASE("A magnetic scale named by slot ID can drive a background without being tied") {
+    auto project = ceb6_with_parent();
+    auto& bank = project.experiment();
+    auto& scale = scale_of(bank, "ceb6_55_360");
+    auto& knot = bank.background[7]->intensity;
+    const auto slot = [&] {
+        const auto slots = edi::named_slots(project);
+        const auto found = std::ranges::find(slots, &scale, &edi::NamedSlot::parameter);
+        REQUIRE(found != slots.end());
+        return *found;
+    }();
+    REQUIRE(!slot.id.empty());
+    REQUIRE(slot.id != slot.unique_name);
+    REQUIRE(edi::ActiveView(project).resolve(slot.id) == &scale);
+    const auto scale_path = path_of(project, scale);
+    const auto knot_path = path_of(project, knot);
+    const double tied = tied_scale(*project.structures.front(), *project.structures.back(), scale_of(bank, "ceb6").value.get());
+    // The calculated observations would accept a tie. The user relation takes precedence even then.
+    scale.value = tied;
+    edi::assistant::detail::prepare_relation_append(project, {{"mag_scale", scale_path}, {"driven_knot", knot_path}},
+        {{"my_background", "driven_knot = 80 + mag_scale", true}})();
+    auto& alias = *project.aliases.front();
+    REQUIRE(alias.id.value() == "mag_scale");
+    alias.parameter_unique_name = slot.id;
+    edi::complete_relations(project);
+    REQUIRE(knot.dependence == edi::Dependence::Constrained);
+    REQUIRE(knot.value.get() == doctest::Approx(80.0 + tied));
+    observed_profile(project);
+    auto& free_knot = bank.background[8]->intensity;
+    free_knot.value = free_knot.value.get() + 0.05;
+    edi::FitSequenceOptions options;
+    options.shown = true;
+    options.subset = {scale_path, path_of(project, free_knot)};
+    edi::FitSequenceRun run(project, options);
+    const auto calculations = edi::engine_calculations().load();
+    run.begin();
+    const auto listed = run.next_inputs();
+    REQUIRE(listed.has_value());
+    CHECK(edi::engine_calculations().load() == calculations);
+    CHECK(run.report().relations_added.empty());
+    CHECK(std::ranges::none_of(run.plan().held, [&](const auto& row) {
+        return row.path == scale_path && row.rule == "structure.scale:magnetic_scale_relation_unchecked";
+    }));
+    run.run_fit(project);
+    const auto& report = run.finish(project);
+    REQUIRE_MESSAGE((report.status == "completed" && report.result), report.status << ": " << report.reason);
+    CHECK(report.relations_added.empty());
+    CHECK(scale.dependence == edi::Dependence::Independent);
+    REQUIRE(project.constraints.size() == 1);
+    CHECK(project.constraints.front()->expression.value() == "driven_knot = 80 + mag_scale");
+    CHECK(project.aliases.front()->parameter_unique_name.value() == slot.id);
+    CHECK(knot.value.get() == doctest::Approx(80.0 + scale.value.get()));
 }
 
 TEST_CASE("A tied fit reports the opening residual with the degrees of freedom of the result it kept") {
@@ -802,41 +1046,73 @@ TEST_CASE("A tied fit reports the opening residual with the degrees of freedom o
 }
 
 TEST_CASE("A tied fit explains an estimated background when it changes the opening comparison") {
-    auto project = ceb6_with_parent();
-    auto& bank = project.experiment();
-    auto& leader = scale_of(bank, "ceb6");
-    auto& follower = scale_of(bank, "ceb6_55_360");
-    const double measured_leader = leader.value.get();
-    follower.value = tied_scale(*project.structures.front(), *project.structures.back(), measured_leader);
-    observed_profile(project);
-    bank.background.clear();
-    leader.value = 0.9 * measured_leader;
-    follower.value = tied_scale(*project.structures.front(), *project.structures.back(), leader.value.get());
-    project.calculate(edi::DueEstimates::Defer);
-    const double opened_sum = residual_sum(bank.data.value());
-    REQUIRE_MESSAGE(bank.background.empty(), "The measurement opens without background knots");
-    edi::FitSequenceOptions options;
-    options.subset = {path_of(project, follower), path_of(project, leader)};
-    auto with_estimate = project;
-    auto& estimated_bank = with_estimate.experiment();
-    const auto settings = edi::background_estimate_options(estimated_bank);
-    const auto estimate = edi::estimate_background(estimated_bank, settings);
-    edi::apply_background_estimate(estimated_bank, estimate, settings);
-    with_estimate.calculate(edi::DueEstimates::Defer);
-    const double estimated_sum = residual_sum(estimated_bank.data.value());
-    const auto report = edi::run_fit_sequence(project, options);
-    REQUIRE_MESSAGE((report.status == "completed" && report.result && report.start_as_opened),
-                    report.status << ": " << report.reason);
-    REQUIRE_MESSAGE(!bank.background.empty(), "Auto fit estimated missing background knots");
-    REQUIRE_MESSAGE(report.n_points > report.n_free, "There are observations for an opening reduced chi-square");
-    const double dof = static_cast<double>(report.n_points - report.n_free);
-    const std::string notice = "The project had no background: it was estimated first, and the reduced chi-square at the start is with it.";
-    CHECK(report.reduced_chi_square_start == doctest::Approx(estimated_sum / dof));
-    CHECK(report.reduced_chi_square_start != doctest::Approx(opened_sum / dof));
-    const auto reported = std::ranges::find(report.hints, notice);
-    CHECK(reported != report.hints.end());
-    CHECK(edi::fit_sequence_report_text(report).find(notice) != std::string::npos);
-    std::cout << "CeB6 opening reduced chi-square " << opened_sum / dof << ", after estimation "
-              << report.reduced_chi_square_start << ". "
-              << (reported == report.hints.end() ? "Estimate notice missing." : *reported) << '\n';
+    for (const auto [entered_points, give_back] : {std::pair{0u, false}, {1u, false}, {1u, true}}) {
+        CAPTURE(entered_points);
+        CAPTURE(give_back);
+        auto project = ceb6_with_parent();
+        auto& bank = project.experiment();
+        auto& leader = scale_of(bank, "ceb6");
+        auto& follower = scale_of(bank, "ceb6_55_360");
+        const double measured_leader = leader.value.get();
+        follower.value = tied_scale(*project.structures.front(), *project.structures.back(), measured_leader);
+        observed_profile(project);
+        while (bank.background.size() > entered_points) bank.background.erase_at(bank.background.size() - 1);
+        leader.value = 0.9 * measured_leader;
+        follower.value = tied_scale(*project.structures.front(), *project.structures.back(), leader.value.get());
+        project.calculate(edi::DueEstimates::Defer);
+        const double opened_sum = residual_sum(bank.data.value());
+        REQUIRE(bank.background.size() == entered_points);
+        edi::FitSequenceOptions options;
+        options.subset = {path_of(project, follower), path_of(project, leader)};
+        auto with_estimate = project;
+        auto& estimated_bank = with_estimate.experiment();
+        const auto settings = edi::background_estimate_options(estimated_bank);
+        const auto estimate = edi::estimate_background(estimated_bank, settings);
+        edi::apply_background_estimate(estimated_bank, estimate, settings);
+        with_estimate.calculate(edi::DueEstimates::Defer);
+        const double estimated_sum = residual_sum(estimated_bank.data.value());
+        const auto before = edi::project_edi_files(project);
+        if (give_back) {
+            options.shown = true;
+            edi::FitSequenceRun run(project, options);
+            run.begin();
+            const auto next = run.next_inputs();
+            REQUIRE(next.has_value());
+            REQUIRE(next->project->experiment().background.size() > entered_points);
+            edi::FitSequenceCallbacks callbacks;
+            callbacks.on_iteration = [](const edi::IterationRecord&) { throw std::runtime_error("background fit refused"); };
+            run.run_fit(project, callbacks);
+            const auto& report = run.finish(project, callbacks);
+            CHECK(report.status == "refused");
+            CHECK(report.reason == "engine_refusal: background fit refused");
+            CHECK(report.project_restored);
+            CHECK(report.background_note.empty());
+            CHECK(!std::isfinite(report.reduced_chi_square_start));
+            const auto text = edi::fit_sequence_report_text(report);
+            CHECK(text.find("was estimated first") == std::string::npos);
+            CHECK(text.find("an estimated one took its place") == std::string::npos);
+            CHECK(text.find("Reduced chi-square at the start") == std::string::npos);
+            CHECK(edi::project_edi_files(project) == before);
+            continue;
+        }
+        const auto report = edi::run_fit_sequence(project, options);
+        REQUIRE_MESSAGE((report.status == "completed" && report.result && report.start_as_opened),
+                        report.status << ": " << report.reason);
+        REQUIRE_MESSAGE(bank.background.size() > entered_points, "Auto fit estimated the background knots");
+        REQUIRE_MESSAGE(report.n_points > report.n_free, "There are observations for an opening reduced chi-square");
+        const double dof = static_cast<double>(report.n_points - report.n_free);
+        const std::string notice = (entered_points == 0
+            ? std::string("The project had no background: it was estimated first.")
+            : "The background had a single point: an estimated one took its place.") +
+            " The reduced chi-square at the start is with the estimated background.";
+        CHECK(report.background_note == notice);
+        CHECK(report.reduced_chi_square_start == doctest::Approx(estimated_sum / dof));
+        CHECK(report.reduced_chi_square_start != doctest::Approx(opened_sum / dof));
+        const auto reported = std::ranges::find(report.hints, notice);
+        CHECK(reported != report.hints.end());
+        CHECK(edi::fit_sequence_report_text(report).find(notice) != std::string::npos);
+        std::cout << "CeB6 opening reduced chi-square " << opened_sum / dof << ", after estimation "
+                  << report.reduced_chi_square_start << ". "
+                  << (reported == report.hints.end() ? "Estimate notice missing." : *reported) << '\n';
+    }
 }
