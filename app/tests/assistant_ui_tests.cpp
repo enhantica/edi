@@ -12048,6 +12048,7 @@ private slots:
             QCOMPARE(ends, int(running && action == "Stop"));
             const auto* chat = session.assistant()->messages();
             QStringList clicks, reports;  // the fits as steps of the chat, and the report cards
+            int waits = 0;
             for (int row = 0; row < chat->rowCount(); ++row) {
                 // A step's title is its caption.
                 const auto payload = chat->get(row, "payload").toMap();
@@ -12058,9 +12059,14 @@ private slots:
                     reports << payload.value("report_tables").toString();
                 }
                 if (payload.value("type") != "fitSequenceStage") continue;
+                if (said == "The fit goes on when the open dialog is closed") {  // the refused edit's message, no fit
+                    ++waits;
+                    continue;
+                }
                 if (last == 1) QVERIFY2(!said.contains("accepted"), qPrintable("A result that was not kept: " + said));
                 clicks << said;
             }
+            QCOMPARE(waits, int(action == "Edit"));
             if (cleared) {
                 QVERIFY2(waited, "The new chat must be ready before the old fit has gone back, and after it when the fit was stopped");
                 QCOMPARE(chat->rowCount(), 0);
