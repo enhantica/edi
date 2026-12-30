@@ -166,6 +166,8 @@ EaComponents.ListView {
     // column): its row numbers stay at the left edge, over their row's own background, while it scrolls (the owner,
     // 2026-11-30, item (i)).
     property bool scrollsInSidebar: false
+    // The current row's marker stays with its number.
+    markerX: EaStyle.Sizes.borderThickness + (scrollsInSidebar ? contentX - originX : 0)
     // Such a table narrows its number columns before it scrolls, as far as the shortest whole forms of its own numbers, a
     // kind's columns equal (Atom sites, Atomic displacement): `columnNumbers` gives a column's text in a row, by the
     // column's index.
@@ -227,11 +229,7 @@ EaComponents.ListView {
         const rows = numberRows();
         for (const column in columnNumbers) {
             const textOf = columnNumbers[column];
-            const texts = new Set(rows.map(row => textOf(row)));
-            let widest = 0;
-            for (const text of texts)
-                if (text !== "")
-                    widest = Math.max(widest, NumberText.shortestWidth(text, readOnly ? metrics : boldMetrics));
+            const widest = NumberText.widestShortest(new Set(rows.map(row => textOf(row))), readOnly ? metrics : boldMetrics);
             needs[column] = Math.max(needs[column] ?? 0, Math.ceil(widest) + 1 + 2 * AppSizes.tableCellMargin);
         }
         // A table without rows yet is read again with its first ones.
@@ -395,6 +393,14 @@ EaComponents.ListView {
             anchors.fill: parent
             anchors.leftMargin: -gap
             z: -1
+            // As the rest of the row under the pointer.
+            Rectangle {
+                readonly property Rectangle tint: (parent.row as TableRow)?.tint ?? null
+                anchors.fill: parent
+                visible: tint !== null
+                color: tint?.color ?? "transparent"
+                opacity: tint?.opacity ?? 0
+            }
             // Under the kept cell's own content, over the cells scrolled beneath it.
             MouseArea {
                 anchors.fill: parent

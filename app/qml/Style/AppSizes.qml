@@ -55,6 +55,9 @@ QtObject {
     // holds them (the owner, 2026-11-24).
     readonly property real paneMinimum: 120
     readonly property real residualMinimum: 40
+    // A plot lower or narrower than this, four lines of text, cannot be read: a tutorial step on it frames its view and asks
+    // for a larger window (TutorialPanel.lacksRoom).
+    readonly property real readablePlot: EaStyle.Sizes.fontPixelSize * 4
     // What the main view needs there for them: its tab bar, the block selector's row, the chart toolbar's with its gaps,
     // the x labels and title, and the panes with the project's most Bragg rows (PatternChart's own lengths).
     function bottomMainNeed(braggRows: int): real {

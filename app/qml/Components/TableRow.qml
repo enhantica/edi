@@ -25,6 +25,8 @@ EaComponents.ListViewDelegate {
     // The table that styled this row's cells, which forgets them when the row goes.
     property DataTable styledBy: null
     property Item styledCells: null
+    // The base's hover tint, which the fill behind the kept columns repeats (DataTable.pinColumns).
+    property Rectangle tint: null
     Component.onDestruction: ApplicationInfo.tableRowDestroyed()
 
     // The row becomes current as soon as one of its editors takes focus, by a click or by Tab.
@@ -60,6 +62,7 @@ EaComponents.ListViewDelegate {
 
     Component.onCompleted: {
         ApplicationInfo.tableRowCompleted((child, hover) => {
+            row.tint = child;
             child.opacity = Qt.binding(() => hover !== null && hover.enabled && hover.hovered ? 1 : 0);
         });
         anchorContentLeft();

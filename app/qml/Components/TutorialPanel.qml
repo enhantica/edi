@@ -2852,7 +2852,8 @@ Popup {
         return chain;
     }
     function anchorItem(window) {
-        const shown = item => item && ItemLocator.shown(item) && panel.onCurrentTabs(item);
+        const area = item => panel.framesView(item) ? panel.mainViewOf(item)?.pane ?? null : null;
+        const shown = item => item && (ItemLocator.shown(item) || ItemLocator.shown(area(item))) && panel.onCurrentTabs(item);
         if (shown(panel.revealed) && !panel.current.target.includes("@"))
             return panel.revealed;
         const again = panel.locate(panel.current.target, false);
@@ -2860,6 +2861,14 @@ Popup {
             panel.revealed = again;
             panel.revealedInPopup = panel.popupOf(again) !== null;
             return again;
+        }
+        // A plot without room, in the tab shown: the search above finds in the main view only what is drawn.
+        const view = AppState.mainView as MainView;
+        const held = view?.shown && view.pageKey === panel.current.page && view.displayedItem ? panel.named(view.displayedItem, panel.current.target).find(item => shown(item)) ?? null : null;
+        if (held) {
+            panel.revealed = held;
+            panel.revealedInPopup = false;
+            return held;
         }
         // An entry of the Free menu once the menu has closed (chosen by hand, or closed): the menu's header, which
         // opens it again, so the step keeps its callout. The same for a toolbar's More chart options.
@@ -3027,6 +3036,30 @@ Popup {
     function standsForAll(item) {
         return item.standsForView === true && !panel.ancestors(item).some(ancestor => ancestor !== item && ancestor.standsForView === true);
     }
+    // Whether a step on `item` frames its view: it stands for the view, or it is a part (`partOfView`) with less than half
+    // of it in sight, as in a window too low for it. A view is there once its area is, whether or not its plot is drawn.
+    function framesView(item) {
+        if (panel.standsForAll(item))
+            return true;
+        if (item.partOfView !== true || panel.mainViewOf(item) === null)
+            return false;
+        const seen = ItemLocator.visibleRect(item);
+        return seen.width * seen.height < item.width * item.height / 2 || !ItemLocator.shown(item);
+    }
+    // Whether a step on `item` has the frame on its view though what it names cannot be read there: less than half of that
+    // is in sight, or its plot is lower or narrower than a readable one. An empty plot is not a matter of room.
+    function lacksRoom(item) {
+        if (!panel.framesView(item) || item.drawsNothing === true)
+            return false;
+        if (!panel.standsForAll(item))
+            return true;
+        const seen = ItemLocator.visibleRect(item), plot = item.plotArea ?? seen;
+        if (Math.min(seen.width, seen.height, plot.width, plot.height) < AppSizes.readablePlot)
+            return true;
+        // A text is as long as it is: only its pane has to be in sight.
+        const pane = panel.mainViewOf(item)?.pane ?? panel.visualTarget(item);
+        return seen.width * seen.height < Math.min(item.width, pane.width) * Math.min(item.height, pane.height) / 2;
+    }
     // The part of `element`, a part of a view in `main`, whose frame crosses none of the buttons at the bottom left: it ends
     // above them, or, where that takes more than a third of it, starts at their right.
     function clearOfButtons(main, item, element) {
@@ -3055,8 +3088,8 @@ Popup {
         // A view as a whole fills its area, with the tabs, the sidebar and the status bar at its edges: they hold the frame.
         // The Text tab and the report have no main view around them and are their area themselves.
         const main = panel.mainViewOf(item);
-        const standsForAll = panel.standsForAll(item);
-        const area = main ? ItemLocator.visibleRect(main.pane) : standsForAll ? ItemLocator.visibleRect(panel.visualTarget(item)) : null;
+        const framesView = panel.framesView(item);
+        const area = main ? ItemLocator.visibleRect(main.pane) : framesView ? ItemLocator.visibleRect(panel.visualTarget(item)) : null;
         const edges = area ? {
             x: area.x,
             y: area.y,
@@ -3064,7 +3097,7 @@ Popup {
             height: area.height,
             cornerRadius: 0
         } : null;
-        if (standsForAll) {
+        if (framesView) {
             const element = area;
             const frame = panel.frameAround(element, true, 0, edges);
             return {
@@ -3537,6 +3570,8 @@ Popup {
     property Item placedTarget: null
     property rect placedTargetRect
     property string targetHelp: ""
+    // The step's view has the frame, but the window is too small for what the step names (lacksRoom).
+    property bool needsRoom: false
     // The step's control is not on screen; the walk of the lessons stops there (DemoDriver).
     property bool targetMissing: false
     // The card lies over controls this step does not use, so that it can point at its target.
@@ -3684,7 +3719,8 @@ Popup {
         panel.placedTarget = item;
         const page = panel.current.page;
         const label = target && !item ? panel.pageLabel(window, page) : "";
-        panel.targetHelp = !target || item ? "" : label && EaGlobals.Vars.appBarCurrentIndex !== panel.pages[page] ? qsTr("Open the %1 page to find this control.").arg(label) : "";
+        panel.needsRoom = item !== null && panel.lacksRoom(item);
+        panel.targetHelp = panel.needsRoom ? qsTr("Make the window larger to see this.") : !target || item ? "" : label && EaGlobals.Vars.appBarCurrentIndex !== panel.pages[page] ? qsTr("Open the %1 page to find this control.").arg(label) : "";
         panel.targetMissing = !!target && !item;
         panel.hideOutline();
 
@@ -3736,11 +3772,13 @@ Popup {
                 rect: r,
                 popup
             });
+        // Last, in a window narrower than the usual card, one as wide as the window: a long text fits below a view only so.
+        const otherWidths = [32, 20, 36, 16].map(size => size * em).concat(width < 28 * em ? [width - em, width - em / 2] : []);
         let cardWidth = preferredWidth;
         let position = panel.introducing ? null : panel.choosePlacement(geometry, sides, keepClear, plots, controls, cardWidth, panel.heightAtWidth(cardWidth));
         if (!panel.introducing && panel.draggedStep !== panel.step && (!position || position.covered > 0 || (item && (!position.side || position.tier > 0)))) {
             // Try a taller or shorter card before giving up the fixed arrow. Keep the original font and padding.
-            for (const candidateWidth of [32, 20, 36, 16].map(size => size * em)) {
+            for (const candidateWidth of otherWidths) {
                 if (Math.abs(candidateWidth - preferredWidth) < 1)
                     continue;
                 const candidate = panel.choosePlacement(geometry, sides, keepClear, plots, controls, candidateWidth, panel.heightAtWidth(candidateWidth));
@@ -3763,7 +3801,7 @@ Popup {
                 if (next === 3)
                     firm.push(...panel.listRoom(item));
                 const yielding = panel.yieldingRects(keepClear, controls, next);
-                for (const candidateWidth of [preferredWidth].concat([32, 20, 36, 16].map(size => size * em))) {
+                for (const candidateWidth of [preferredWidth].concat(otherWidths)) {
                     const candidate = panel.choosePlacement(geometry, sides, firm, plots, yielding, candidateWidth, panel.heightAtWidth(candidateWidth));
                     if (candidate?.side && candidate.covered === 0 && (!nearest || candidate.tier < nearest.tier || (candidate.tier === nearest.tier && candidate.overControls < nearest.overControls))) {
                         nearest = candidate;
@@ -4561,7 +4599,8 @@ Popup {
     readonly property Column cardBody: Column {
         parent: cardScroll.contentItem
         width: panel.availableWidth
-        spacing: EaStyle.Sizes.fontPixelSize * 0.75
+        // Closer in a small window whose card has a line more, so that a long last step still fits below its view.
+        spacing: EaStyle.Sizes.fontPixelSize * (panel.needsRoom ? 0.5 : 0.75)
 
         // The step's title, and Step N of M at the right of the same line.
         Item {

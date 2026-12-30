@@ -12229,7 +12229,7 @@ struct AssistantViewModel::State {
     // the filters leave in that category count. `rows` alone when that takes no fewer clicks or is not certain.
     SequenceBoxes visible_sequence_tick_all(const QJsonArray& rows, const std::set<QString>& clear) const {
         constexpr std::size_t menu_clicks = 2;
-        const SequenceBoxes asked{rows, static_cast<std::size_t>(rows.size())};
+        SequenceBoxes asked{rows, static_cast<std::size_t>(rows.size())};
         auto* table = widget_named("parameters.list");
         const auto* filter = table ? qobject_cast<ParameterFilterModel*>(table->property("sourceModel").value<QObject*>()) : nullptr;
         const auto* registry = widget_parameter_registry();

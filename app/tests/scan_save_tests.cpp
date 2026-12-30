@@ -454,7 +454,7 @@ private slots:
             in.close();
             for (const auto& [from, to] : changes) {
                 const std::size_t at = text.find(from);
-                if (at == std::string::npos) throw std::invalid_argument("no '" + from + "' in " + text);
+                if (at == std::string::npos) throw std::invalid_argument(std::string("no '").append(from).append("' in ").append(text));
                 text.replace(at, from.size(), to);
             }
             std::ofstream(copy + file) << text;
@@ -1473,8 +1473,8 @@ private slots:
         if (tabbed) {
             const double shift = table->property("contentX").toDouble() - table->property("originX").toDouble();
             QVERIFY(shift > 4);
-            for (double at = shift; at >= 0; at -= 4) {
-                table->setProperty("contentX", table->property("originX").toDouble() + at);
+            for (int step = 0; 4.0 * step <= shift; ++step) {
+                table->setProperty("contentX", table->property("originX").toDouble() + (shift - 4.0 * step));
                 QCOMPARE(cut(), QString());
             }
             table->setProperty("contentX", table->property("originX").toDouble());
@@ -1603,8 +1603,8 @@ private slots:
         const QList<double> kept{left(cells[0]), left(cells[1]), left(cells[2])};
         QSet<qsizetype> reached;
         const double last = table->property("rowsWidth").toDouble() - table->width();
-        for (double at = 0; at < last + 4; at += 4) {
-            table->setProperty("contentX", table->property("originX").toDouble() + std::min(at, last));
+        for (int step = 0; 4.0 * step < last + 4; ++step) {
+            table->setProperty("contentX", table->property("originX").toDouble() + std::min(4.0 * step, last));
             QTest::qWait(1);
             for (int pinned : {0, 1, 2}) QVERIFY2(std::abs(left(cells[pinned]) - kept[pinned]) < 0.5 && cells[pinned]->opacity() == 1, qPrintable(QStringLiteral("%1 at %2, kept at %3").arg(pinned).arg(left(cells[pinned])).arg(kept[pinned])));
             for (qsizetype column = 3; column < columns; ++column)
@@ -1618,7 +1618,7 @@ private slots:
     // The table and the fields made from the dictionary take a count from its type, not from how the number is written: a
     // ratio written 1 is 100 under its title's percent, beside one written 0.1432.
     void aGeneratedRatioWrittenWholeIsInPercent() {
-        const std::string text = "data_analysis\n\n_fit_result.success true\n_fit_result.iterations 17\n_fit_result.prof_wr_factor 1\n"
+        std::string text = "data_analysis\n\n_fit_result.success true\n_fit_result.iterations 17\n_fit_result.prof_wr_factor 1\n"
                                  "_fit_result.prof_r_factor 0.1432\n\nloop_\n_fit_result_bank.experiment_id\n_fit_result_bank.n_data_points\n"
                                  "_fit_result_bank.prof_r_factor\n_fit_result_bank.prof_wr_factor\n_fit_result_bank.chi_square\nfirst 1 1 0 8\nsecond 1234567 0.1432 -0 7.89\n";
         edi_app::BlockText block([&text] { return text; }, nullptr);
@@ -2798,15 +2798,16 @@ private slots:
         std::size_t clicks = 0;
         std::optional<std::size_t> refused;
         while (!run.finished()) {
-            const auto inputs = run.next_inputs();
-            QVERIFY(inputs);
-            const bool refuse = inputs->kind == "scales" && --which == 0;
+            const auto next = run.next_inputs();
+            QVERIFY(next);
+            const auto& inputs = present(next);
+            const bool refuse = inputs.kind == "scales" && --which == 0;
             edi::FitSequenceCallbacks callbacks;
             if (refuse) callbacks.on_iteration = [](const edi::IterationRecord&) { throw std::runtime_error("refused here"); };
             (void)run.run_fit(live, callbacks);
             if (refuse) {
                 refused = clicks;
-                const auto clicked = inputs->project;
+                const auto clicked = inputs.project;
                 QVERIFY(!run.trial());
                 QVERIFY(run.rejected());
                 const auto back = run.returns();
@@ -2820,9 +2821,10 @@ private slots:
         std::vector<edi::FitSequenceFit> fits;
         for (const auto& stage : run.report().stages) fits.insert(fits.end(), stage.fits.begin(), stage.fits.end());
         QCOMPARE(fits.size(), clicks);
-        QCOMPARE(fits[*refused].kind, std::string("scales"));
-        QVERIFY2(fits[*refused].reason.starts_with("engine_refusal"), fits[*refused].reason.c_str());
-        QVERIFY(!std::isfinite(fits[*refused].chi_square));
+        const auto& row = fits[present(refused)];
+        QCOMPARE(row.kind, std::string("scales"));
+        QVERIFY2(row.reason.starts_with("engine_refusal"), row.reason.c_str());
+        QVERIFY(!std::isfinite(row.chi_square));
         QCOMPARE(run.report().status, std::string("completed"));
     }
     // With every scale and the background held there is nothing to ask the phases with: the user's fit starts at once.
@@ -2856,7 +2858,7 @@ private slots:
                 if (entry.path.ends_with("broad_lorentz_y")) term = entry.parameter;
             }
             QVERIFY(term);
-            const double value = term->value.get();
+            const double value = present(term).value.get();
             term->placeholder = true;
             QObject owner;
             edi::work::Worker worker([&owner](edi::work::Delivery delivery) {
@@ -3315,7 +3317,7 @@ private slots:
             QCOMPARE(report.status, std::string("refused"));
             QCOMPARE(report.reason, std::string("internal_error: The fitted experiments do not match"));
             QVERIFY(report.project_restored && !report.result);
-            QCOMPARE(edi::project_edi_files(project), *after_edit);
+            QCOMPARE(edi::project_edi_files(project), present(after_edit));
             const auto warnings = scale_warnings(report);
             QCOMPARE(warnings.size(), std::size_t{1});
             QVERIFY(warnings.front().find("ceb6_55_360") != std::string::npos);
@@ -3355,12 +3357,14 @@ private slots:
             job.cancel();
             std::exchange(final_delivery, {})();
             QVERIFY(done && done->sequence);
-            QCOMPARE(done->status, edi::FitStatus::CANCELLED);
-            QCOMPARE(done->sequence->status, std::string("cancelled"));
-            QVERIFY(done->sequence->project_restored && !done->result && !done->sequence->result);
+            const auto& ended = present(done);
+            const auto& sequence = present(ended.sequence);
+            QCOMPARE(ended.status, edi::FitStatus::CANCELLED);
+            QCOMPARE(sequence.status, std::string("cancelled"));
+            QVERIFY(sequence.project_restored && !ended.result && !sequence.result);
             QCOMPARE(edi::project_edi_files(project), before);
-            QVERIFY(scale_warnings(*done->sequence).empty());
-            QVERIFY(done->sequence->scale_warnings.empty());
+            QVERIFY(scale_warnings(sequence).empty());
+            QVERIFY(sequence.scale_warnings.empty());
             return;
         }
 
@@ -7222,6 +7226,148 @@ private slots:
         QVERIFY2(session->save(), qPrintable(session->lastError()));
         QVERIFY(QFileInfo(run).isFile());
         QVERIFY2(session->save(), qPrintable(session->lastError()));
+    }
+    // A calculated value of a reflection has a table's three digits at every size, a measured one and a position keep six;
+    // the hover text has them all.
+    void calculatedReflectionValuesHaveThreeDigits() {
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick; import QtQuick.Controls; import edi.app; ApplicationWindow { width: 1200; height: 700; visible: true;"
+                          "Column { width: 1200;"
+                          "ReflectionsGroup { width: parent.width; sourceModel: ListModel { ListElement { hkl: \"1 0 0\"; dSpacing: 2.5; position: 40094.5;"
+                          "fSquaredCalc: 1234.56; fMPerpSquaredCalc: 0.000123456; fSquaredTotalCalc: 45678.9; fSquaredMeas: 1234.56; fSquaredMeasSu: 0.5;"
+                          "sizeLvol: 1234.56; sizeLarea: 2345.67; strain: 0.000123456 } } }"
+                          "SingleCrystalTable { width: parent.width; sourceModel: ListModel { ListElement { h: 1; k: 0; l: 0; dSpacing: 2.5; sinThetaOverLambda: 0.2;"
+                          "intensityMeas: 1234.56; intensityMeasSu: 2.5; intensityCalc: 1235.67; residual: 0.5; wavelength: 1.5; status: \"o\"; fitUse: 1 } } } } }", QUrl());
+        const std::unique_ptr<QObject> made(component.create());
+        QVERIFY2(made, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(made.get());
+        if (!window) QFAIL("no window");
+        const auto cell = [window](const QString& name) -> QQuickItem* {
+            QQuickItem* found = nullptr;
+            std::function<void(QQuickItem*)> walk = [&](QQuickItem* parent) {
+                for (QQuickItem* child : parent->childItems()) {
+                    if (child->objectName() == name) found = child;
+                    walk(child);
+                }
+            };
+            walk(window->contentItem());
+            return found;
+        };
+        struct Cell {
+            QString name, text, whole;
+            bool drawn;
+        };
+        const std::vector<Cell> cells{{"reflection.fSquaredCalc.0", "1230", "1234.56", true},
+                                      {"singleCrystal.reflections.intensityCalc.0", "1240", "1235.67", true},
+                                      // Not drawn without moments, sizes or an extracted F².
+                                      {"reflection.fMPerpSquared.0", "0.000123", "0.000123456", false},
+                                      {"reflection.fSquaredTotal.0", "45700", "45678.9", false},
+                                      {"reflection.sizeLvol.0", "1230", "1234.56", false},
+                                      {"reflection.sizeLarea.0", "2350", "2345.67", false},
+                                      {"reflection.strain.0", "0.000123", "0.000123456", false},
+                                      {"reflection.fSquaredMeas.0", "1234.56", "1234.56", false}};
+        const auto wide = [&cell](const Cell& want) {
+            const auto* item = cell(want.name);
+            return item && item->width() > 0;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(wide(cells[0]) && wide(cells[1]), 20000);
+        QStringList wrong;
+        for (const Cell& want : cells) {
+            const auto* item = cell(want.name);
+            if (!item) QFAIL(qPrintable(want.name + " is not there"));
+            if (want.drawn) QVERIFY2(item->isVisible() && item->width() > 0, qPrintable(want.name));
+            const QString text = item->property("text").toString();
+            if (text != want.text) wrong.append(want.name + " shows " + text + ", not " + want.text);
+            if (want.drawn && !item->property("shortened").toBool()) wrong.append(want.name + " has no hover text");
+            QCOMPARE(item->property("full").toString(), want.whole);
+        }
+        // The number columns of the single crystal's table stay equally wide, each with room for all of 1234.56; the last
+        // takes the spare width besides.
+        const QQuickItem* calculated = cell("singleCrystal.reflections.intensityCalc.0");
+        const QQuickItem* single = cell("singleCrystal.reflections");
+        if (!calculated || !single) QFAIL("no single-crystal table");
+        QTRY_VERIFY(single->property("drawn").toBool());
+        const QVariantList widths = single->property("columnWidths").value<QJSValue>().toVariant().toList();
+        QVERIFY(widths.size() > 9);
+        const double padding = calculated->property("leftPadding").toDouble() + calculated->property("rightPadding").toDouble();
+        QVERIFY(widths[4].toDouble() >= QFontMetricsF(calculated->property("font").value<QFont>()).horizontalAdvance("1234.56") + padding);
+        for (qsizetype column = 5; column < 9; ++column) QCOMPARE(widths[column].toDouble(), widths[4].toDouble());
+        QVERIFY(widths[9].toDouble() >= widths[4].toDouble());
+        QVERIFY2(wrong.isEmpty(), qPrintable(wrong.join("; ")));
+    }
+    // The same on Experiment, Info, Reflections of a project whose file holds a calculation: each value stands whole in a
+    // cell with room for all its digits, the last columns once the table is scrolled to them.
+    void calculatedReflectionValuesAreSeenWithThreeDigits() {
+        AliasPage page;
+        const QString project = page.folder.filePath("project");
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco_simulation/project", project.toStdString(), std::filesystem::copy_options::recursive);
+        std::ofstream(project.toStdString() + "/experiments/hrpt.edi", std::ios::app)
+            << "\n\nloop_\n_refln.id\n_refln.structure_id\n_refln.d_spacing\n_refln.index_h\n_refln.index_k\n_refln.index_l\n"
+               "_refln.f_squared_calc\n_refln.f_m_perp_squared_calc\n_refln.f_squared_total_calc\n_refln.two_theta\n"
+               "_refln.size_lvol\n_refln.size_larea\n_refln.strain\n1 lbco 2.5 1 0 0 3456.78 1234.56 4691.34 34.5 2345.67 5678.91 1234.56\n";
+        edi_app::configure_engine(page.engine);
+        page.engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!page.engine.rootObjects().isEmpty());
+        page.window = qobject_cast<QQuickWindow*>(page.engine.rootObjects().constFirst());
+        if (!page.window) QFAIL("no window");
+        page.window->resize(1480, 900);
+        page.window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(page.window));
+        auto* session = page.engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        if (!session) QFAIL("no session");
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(project)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 30000);
+        QQuickItem* item = nullptr;
+        for (const char* tab : {"appBar.tab.experiment", "sideBar.tab.info"}) {
+            QTRY_VERIFY_WITH_TIMEOUT(take(item, page.shown(tab)) && item->isEnabled(), 20000);
+            page.click(item);
+        }
+        QQuickItem* group = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(take(group, page.shown("group.refln")), 20000);
+        auto* preferences = page.engine.singletonInstance<QObject*>("edi.app", "Preferences");
+        if (!preferences) QFAIL("no preferences");
+        QVERIFY(preferences->setProperty("experimentReflectionSizes", true));
+        QVERIFY(group->setProperty("collapsed", false));
+        QQuickItem* table = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(take(table, page.shown("reflections.list")) && table->property("drawn").toBool(), 20000);
+        // A cell of the first row, also one beyond the table's edge.
+        const auto cell_named = [table](const char* name) -> QQuickItem* {
+            QList<QQuickItem*> items{table};
+            for (qsizetype at = 0; at < items.size(); ++at) {
+                if (items.at(at)->objectName() == QLatin1String(name) && items.at(at)->isVisible()) return items.at(at);
+                items += items.at(at)->childItems();
+            }
+            return nullptr;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(cell_named("reflection.strain.0"), 20000);
+        QTRY_VERIFY(!group->property("folding").toBool());
+        QStringList wrong;
+        for (const auto& [name, text, whole] : std::vector<std::array<const char*, 3>>{{"reflection.fSquaredCalc.0", "3460", "3456.78"},
+                                                                                      {"reflection.fMPerpSquared.0", "1230", "1234.56"},
+                                                                                      {"reflection.fSquaredTotal.0", "4690", "4691.34"},
+                                                                                      {"reflection.sizeLvol.0", "2350", "2345.67"},
+                                                                                      {"reflection.sizeLarea.0", "5680", "5678.91"},
+                                                                                      {"reflection.strain.0", "1230", "1234.56"}}) {
+            QQuickItem* cell = cell_named(name);
+            if (!cell) QFAIL(name);
+            const auto left = [&] { return cell->mapToItem(table, QPointF()).x(); };
+            const auto seen = [&] {
+                const QRectF place = cell->mapRectToItem(table, QRectF(0, 0, cell->width(), cell->height()));
+                const QRectF onPage = cell->mapRectToScene(QRectF(0, 0, cell->width(), cell->height()));
+                return cell->opacity() == 1 && place.left() >= 0 && place.right() <= table->width() + 0.5 && place.bottom() <= table->height() + 0.5 &&
+                       onPage.right() <= page.window->width() + 0.5 && onPage.bottom() <= page.window->height();
+            };
+            if (!seen()) table->setProperty("contentX", table->property("contentX").toDouble() + left() + cell->width() - table->width());
+            QTRY_VERIFY2(seen(), name);
+            const double room = cell->width() - cell->property("leftPadding").toDouble() - cell->property("rightPadding").toDouble();
+            QVERIFY2(QFontMetricsF(cell->property("font").value<QFont>()).horizontalAdvance(QLatin1String(whole)) <= room, name);
+            if (cell->property("text").toString() != QLatin1String(text))
+                wrong.append(QStringLiteral("%1 shows %2, not %3").arg(QLatin1String(name), cell->property("text").toString(), QLatin1String(text)));
+            QCOMPARE(cell->property("full").toString(), QLatin1String(whole));
+        }
+        QVERIFY2(wrong.isEmpty(), qPrintable(wrong.join("; ")));
     }
 private:
     // The datasets of one HDF5 file outside the project, loaded as a linked series or copied in.
