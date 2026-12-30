@@ -8,12 +8,16 @@ import runpy
 import shutil
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
+from pytest_split.algorithms import Algorithms
 
 from tests.fixtures.e09_t75_workflow import active, artifact_options, ci_route, load_workflow
 from tests.fixtures.native_process import environment_bash
+from tools.ci import app_test_shard, ci_shard
 
 ROOT = Path(__file__).resolve().parents[3]
 TABLE = Path('tools/ci/ci-shards.json')
@@ -287,6 +291,71 @@ def test_edi_shard_fanout_follows_changed_counts_in_the_one_table(platform, tmp_
             assert not active(
                 jobs[key], 'workflow_dispatch', states={producer: 'skipped'}, **route
             ), f'{platform} must keep its shards out of a run without a build'
+
+
+@pytest.mark.parametrize(
+    ('cadence', 'total', 'before', 'core_count'),
+    [('night', 63, 2, 54), ('pr', 6, 0, 5)],
+    ids=['night', 'pr'],
+)
+def test_linux_core_plan_routes_every_test_to_one_outer_part(cadence, total, before, core_count):
+    plan = ci_shard.plan(ci_shard.table(), 'Linux', cadence, qt=False)
+    assert len(plan) == total, 'The actual Linux plan has its published job count'
+    core_parts = [p['core_shard'] for p in plan]
+    assert core_parts == [
+        *(['none'] * before),
+        *(f'{part}/{core_count}' for part in range(1, core_count + 1)),
+        *(['none'] * (total - before - core_count)),
+    ], 'Each core shard appears once and dedicated parts carry no core shard'
+
+    items = [
+        SimpleNamespace(nodeid=f'tests/integration/py/test_example.py::test_case[{k}]')
+        for k in range(core_count * 2)
+    ]
+    timings = {case.nodeid: float(k % 7 + 1) for k, case in enumerate(items)}
+    splits = Algorithms.least_duration.value(core_count, items, timings)
+    assigned = [
+        case.nodeid
+        for shard in core_parts
+        if shard != 'none'
+        for case in splits[int(shard.partition('/')[0]) - 1].selected
+    ]
+    assert Counter(assigned) == Counter(timings.keys()), (
+        'The workflow numbering sends every collected core case to exactly one test job'
+    )
+
+
+def test_linux_night_app_plan_keeps_each_case_in_one_part():
+    start, pinned = app_test_shard.part_starts(ci_shard.table(), 'Linux', 'night')
+    assert set(pinned.values()) == {0, 1}, 'The first two jobs pin their own setup-heavy app files'
+    weight = 61.0
+    free_file = 'tests/integration/app/test_unpinned_example.py'
+    files = [*pinned, free_file]
+    cases = [
+        SimpleNamespace(nodeid=f'{file}::test_case[{k}]') for file in files for k in range(12)
+    ]
+    assigned = app_test_shard.plan_files(
+        [case.nodeid for case in cases],
+        {case.nodeid: weight for case in cases},
+        len(start),
+        start,
+        pinned,
+    )
+    routed = {}
+    for part, selectors in enumerate(assigned):
+        items = list(cases)
+        app_test_shard.keep(items, selectors, set())
+        for item in items:
+            routed.setdefault(item.nodeid, []).append(part)
+    assert routed.keys() == {case.nodeid for case in cases}, 'The app plan covers every case'
+    assert all(len(parts) == 1 for parts in routed.values()), (
+        'Whole files and split app files give each case one job'
+    )
+    assert all(
+        routed[case.nodeid] == [pinned[file]]
+        for case in cases
+        if (file := case.nodeid.partition('::')[0]) in pinned
+    ), 'Pinned app cases stay together in their designated jobs'
 
 
 def test_crysta_linux_python_fanout_follows_the_shared_table(tmp_path):

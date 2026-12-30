@@ -944,10 +944,10 @@ def app_shard_outputs(jobs, job, platform, event, route, full):
     linux_night = full and platform == 'Linux'
     assistant_parts = {'assistant_ui': '1/6'} if platform == 'Linux' else {}
     if linux_night:
-        assert matrix == [f'{part}/55' for part in range(1, 56)], (
-            'Linux night has all 53 base parts and two final app hand-backs in order'
+        assert matrix == [f'{part}/63' for part in range(1, 64)], (
+            'Linux night has all 61 base parts and two final app hand-backs in order'
         )
-        assistant_parts = dict(zip(ASSISTANT_PARTS, ('51/55', '52/55', '53/55'), strict=True))
+        assistant_parts = dict(zip(ASSISTANT_PARTS, ('59/63', '60/63', '61/63'), strict=True))
     observed_long_nodes = []
     for index, shard in enumerate(matrix):
         with redirect_stdout(StringIO()) as output:

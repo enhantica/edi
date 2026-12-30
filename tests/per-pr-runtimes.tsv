@@ -4572,6 +4572,9 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_platform_shards.py::t
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_platform_shards.py::test_edi_shard_fanout_follows_changed_counts_in_the_one_table[WebAssembly]
 0.740	tests/integration/py/test_ci_platform_shards.py::test_edi_shard_fanout_follows_changed_counts_in_the_one_table[Windows]
 0.670	tests/integration/py/test_ci_platform_shards.py::test_edi_shard_fanout_follows_changed_counts_in_the_one_table[macOS]
+0.007	tests/integration/py/test_ci_platform_shards.py::test_linux_core_plan_routes_every_test_to_one_outer_part[night]
+0.002	tests/integration/py/test_ci_platform_shards.py::test_linux_core_plan_routes_every_test_to_one_outer_part[pr]
+0.026	tests/integration/py/test_ci_platform_shards.py::test_linux_night_app_plan_keeps_each_case_in_one_part
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_boundary.py::test_cold_and_warm_sdk_handoffs_never_implicitly_save_the_archive_directory
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_boundary.py::test_compiler_cache_can_never_restore_entries_from_before_output_checks[actions/wasm-cache/action.yml-ccache-wasm-]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_boundary.py::test_compiler_cache_can_never_restore_entries_from_before_output_checks[workflows/ci.yml-ccache-app-]
@@ -242206,6 +242209,10 @@ UNMEASURED:awaiting-candidate-run	tests/integration/py/test_refused_save_keeps_f
 0.470	tests/integration/py/test_release_candidate_ci.py::test_replaced_caches_go_when_the_saving_jobs_have_ended[push]
 0.490	tests/integration/py/test_release_candidate_ci.py::test_replaced_caches_go_when_the_saving_jobs_have_ended[red]
 0.490	tests/integration/py/test_release_candidate_ci.py::test_replaced_caches_go_when_the_saving_jobs_have_ended[stopped]
+0.010	tests/integration/py/test_release_candidate_ci.py::test_report_counts_an_incomplete_part_from_its_recorded_plan[complete-listed]
+0.016	tests/integration/py/test_release_candidate_ci.py::test_report_counts_an_incomplete_part_from_its_recorded_plan[cut]
+0.010	tests/integration/py/test_release_candidate_ci.py::test_report_counts_an_incomplete_part_from_its_recorded_plan[plan-only]
+0.011	tests/integration/py/test_release_candidate_ci.py::test_report_counts_an_incomplete_part_from_its_recorded_plan[torn-header]
 0.005	tests/integration/py/test_release_candidate_ci.py::test_report_reconciles_build_inventory_against_newest_part_attempt[cut]
 0.005	tests/integration/py/test_release_candidate_ci.py::test_report_reconciles_build_inventory_against_newest_part_attempt[duplicate]
 0.005	tests/integration/py/test_release_candidate_ci.py::test_report_reconciles_build_inventory_against_newest_part_attempt[lost-part]
