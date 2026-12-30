@@ -4382,8 +4382,8 @@ private slots:
     void keyedAliasAndBackgroundNamingShown_data() {
         QTest::addColumn<bool>("alias");
         // What the user types in the shown search: "click" after a click into it as soon as the list is seen, "opening" once
-        // it has the focus, "shown" once the name is typed there. "there": an input aid writes it, without a key, and the
-        // alias was there before.
+        // it has the focus, "shown" once the name is typed there. "there", "shorter" and "other": an input aid writes it,
+        // without a key, as the list opens or once the name is typed there, and the alias was there before.
         QTest::addColumn<QString>("when");
         QTest::addColumn<QList<int>>("keys");
         QTest::newRow("background-position-button") << false << QString() << QList<int>{};
@@ -4392,6 +4392,8 @@ private slots:
         QTest::newRow("letter typed and deleted") << true << QString("opening") << QList<int>{Qt::Key_X, Qt::Key_Backspace};
         QTest::newRow("click and letter") << true << QString("click") << QList<int>{Qt::Key_X};
         QTest::newRow("letter of an input aid, an alias that was there") << true << QString("there") << QList<int>{Qt::Key_X};
+        QTest::newRow("name shortened by an input aid") << true << QString("shorter") << QList<int>{Qt::Key_Backspace};
+        QTest::newRow("name replaced by an input aid") << true << QString("other") << QList<int>{Qt::Key_X};
         QTest::newRow("letter in the shown search") << true << QString("shown") << QList<int>{Qt::Key_X};
         QTest::newRow("backspace in the shown search") << true << QString("shown") << QList<int>{Qt::Key_Backspace};
     }
@@ -4410,7 +4412,8 @@ private slots:
             }
         });
         qputenv("EDI_CODEX_DEVELOPMENT_EXECUTABLE", QCoreApplication::applicationFilePath().toUtf8());
-        qputenv("EDI_UI_TOOL", when == "there" ? "edit_relation" : alias ? "add_relations" : "edit_background");
+        const bool aid = when == "there" || when == "shorter" || when == "other", named = when == "shown" || when == "shorter" || when == "other";
+        qputenv("EDI_UI_TOOL", aid ? "edit_relation" : alias ? "add_relations" : "edit_background");
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
         edi_app::test::assistant_defaults();
@@ -4456,12 +4459,12 @@ private slots:
         }
         QCOMPARE(path, QString("structure.atom_sites[La].adp_iso"));
         QCOMPARE(uniqueName, QString("lbco.atom_site.La.adp_iso"));
-        if (when == "there") {
+        if (aid) {
             project->analysis()->aliases()->append();
             QVERIFY(project->analysis()->aliases()->setText(0, "id", "la_adp"));
             QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->viewSettled(), 10000);
         }
-        const QJsonObject arguments = when == "there"
+        const QJsonObject arguments = aid
             ? QJsonObject{{"purpose", "Point the alias at the La isotropic displacement"}, {"operation", "alias_target"}, {"id", "la_adp"}, {"value", path}}
             : alias ? QJsonObject{{"purpose", "Alias the La isotropic displacement"},
                 {"aliases", QJsonArray{QJsonObject{{"id", "la_adp"}, {"path", path}}}}, {"constraints", QJsonArray{}}}
@@ -4501,12 +4504,12 @@ private slots:
                 field = header ? header->findChild<QQuickItem*>("comboBox.search") : nullptr;
             }
             if (!field || field->objectName() != QLatin1String("comboBox.search") ||
-                (when == "shown") == field->property("text").toString().isEmpty()) return;
+                named == field->property("text").toString().isEmpty()) return;
             userSearch = field;
             targetBefore = QString::fromStdString(project->assistantProject()->aliases.front()->parameter_unique_name.value());
             if (click) QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, field->mapToScene(QPointF(field->width() / 2, field->height() / 2)).toPoint());
             // Straight to the window: the turn may end meanwhile, and the chat it then opens takes the focus.
-            if (when == "there") field->setProperty("text", "x");
+            if (aid) field->setProperty("text", when == "shorter" ? uniqueName.chopped(1) : QString("x"));
             else for (const int key : keys) {
                 const QString text = key == Qt::Key_X ? QString("x") : QString();
                 QKeyEvent press(QEvent::KeyPress, key, Qt::NoModifier, text), release(QEvent::KeyRelease, key, Qt::NoModifier, text);
@@ -4536,7 +4539,7 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 30000);
         searchObserver.stop();
         if (!when.isEmpty()) {
-            const QString expected = when == "shown" ? (keys.front() == Qt::Key_X ? uniqueName + "x" : uniqueName.chopped(1))
+            const QString expected = when == "shown" || when == "shorter" ? (keys.front() == Qt::Key_X ? uniqueName + "x" : uniqueName.chopped(1))
                                                      : keys.size() == 1 ? QString("x") : QString();
             const auto& aliases = project->assistantProject()->aliases;
             QCOMPARE(aliases.size(), std::size_t(1));
@@ -4709,6 +4712,76 @@ private slots:
         }
         assistant->clearHistory();
     }
+    // The user works in the search of an alias a shown Auto fit adds, once its name is typed there: the fit ends, what it
+    // changed goes back, and the row stays with the user's text.
+    void userTypesInAShownFitsAlias_data() {
+        QTest::addColumn<int>("key");  // 0: a click, -1: an input aid's text, without a key
+        QTest::addColumn<int>("held");  // the aliases there by then, the last of them the one being filled
+        QTest::newRow("key") << int(Qt::Key_Backspace) << 1;
+        QTest::newRow("click") << 0 << 1;
+        QTest::newRow("input aid") << -1 << 1;
+        QTest::newRow("key in the second alias") << int(Qt::Key_Backspace) << 2;
+    }
+    void userTypesInAShownFitsAlias() {
+        QFETCH(int, key);
+        QFETCH(int, held);
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        QObject observer;
+        QPointer<QQuickItem> search;
+        QString text;
+        const auto aliases = [](const edi::Project& model) {
+            QStringList rows;
+            for (const auto& row : model.aliases)
+                rows << QString::fromStdString(std::string(row->id.value()) + " " + std::string(row->parameter_unique_name.value()));
+            return rows;
+        };
+        const auto free = [](edi::Project& model) {
+            QStringList names;
+            for (const auto& entry : edi::parameter_entries(model))
+                if (entry.parameter->free) names << QString::fromStdString(entry.path);
+            return names;
+        };
+        QStringList before, after, start, end;
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
+            start = free(*session.project()->assistantProject());
+            auto* sample = new QTimer(&observer);
+            connect(sample, &QTimer::timeout, &observer, [&, root = &window, project = session.project()] {
+                auto* field = root->activeFocusItem();
+                if (search || !field || field->objectName() != QLatin1String("comboBox.search") || field->property("text").toString().isEmpty()) return;
+                before = aliases(*project->assistantProject());
+                if (before.size() < held) return;
+                search = field;
+                const QString name = field->property("text").toString();
+                if (key > 0) QTest::keyClick(root, Qt::Key(key));
+                else if (key == 0) QTest::mouseClick(root, Qt::LeftButton, Qt::NoModifier, sceneBox(*field).center().toPoint());
+                else field->setProperty("text", name.chopped(1));
+                text = key == 0 ? name : name.chopped(1);
+            });
+            sample->start(5);
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* project = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!project->fit()->running() && !project->fitHoldsProject() && !project->calculating(), 30000);
+            after = aliases(*project->assistantProject());
+            end = free(*project->assistantProject());
+            QVERIFY2(search && search->isVisible(), "The search the user works in stays");
+            QCOMPARE(search->property("text").toString(), text);
+            QVERIFY(project->assistantProject()->constraints.empty());
+        };
+        QList<QJsonObject> out;
+        toolAnswers(untied_lbco(), storage.filePath("fit"),
+                    {QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", QJsonObject{{"purpose", "Fit the model with Auto fit"}}}}},
+                    true, out, watch, settled, 120000);
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(!before.isEmpty());
+        QCOMPARE(after, QStringList{before.last()});
+        QCOMPARE(end, start);  // the Free flags the fit changed went back
+        QVERIFY(!out.front().value("adopted").toBool());
+    }
+
     void loadDataReplaysShownActions_data() {
         QTest::addColumn<bool>("show");
         QTest::newRow("shown") << true;

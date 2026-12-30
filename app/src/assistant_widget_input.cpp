@@ -880,6 +880,13 @@ void AssistantWidgetInput::advance() noexcept {
         const bool valid = current(id);
         // cppcheck-suppress identicalConditionAfterEarlyExit ; what it calls can delete this object
         if (!self) return;
+        // An entry is chosen only while the search reads what was written there for it: any other text is the user's.
+        if (request && request->kind == Kind::SearchChoice && (step_ == Step::ChoiceReveal || step_ == Step::ChoicePress || step_ == Step::ChoiceRelease) &&
+            choicePopupOwned() && search_editor_ &&
+            (search_editor_->property("text").toString() != request->value || search_editor_->property("inputMethodComposing").toBool())) {
+            fail(request, id, ControlCause::ManualInput, QT_TR_NOOP("Finish the current manual input first"), false);
+            return;
+        }
         const bool rowStep=step_==Step::ChoicePress || step_==Step::ChoiceRelease;
         const bool searchStep=step_==Step::SearchPress || step_==Step::SearchRelease;
         const auto geometryTarget=rowStep?choice_row_:searchStep?search_editor_:request?request->target:QPointer<QQuickItem>{};

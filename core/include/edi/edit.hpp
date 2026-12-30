@@ -3084,7 +3084,19 @@ class Edit {
                 }
             });
             const auto estimated = recorded_backgrounds(project);
-            project.aliases = std::move(prepared_aliases);
+            // Where aliases only go, those that stay are the same rows: a table keeps what the user has open on one.
+            const auto stays = [&](const auto& now) {
+                return std::ranges::any_of(before.aliases, [&](const ParameterAlias& row) {
+                    return now->id.value() == row.id.value() &&
+                           now->parameter_unique_name.value() == row.parameter_unique_name.value();
+                });
+            };
+            if (static_cast<std::size_t>(std::ranges::count_if(project.aliases, stays)) == before.aliases.size()) {
+                for (std::size_t i = project.aliases.size(); i > 0; --i)
+                    if (!stays(project.aliases[i - 1])) project.aliases.erase_at(i - 1);
+            } else {
+                project.aliases = std::move(prepared_aliases);
+            }
             project.constraints = std::move(prepared_constraints);
             project.sequential_fit.shared = std::move(prepared_shared);
             project.sequential_fit.starts = std::move(prepared_starts);
