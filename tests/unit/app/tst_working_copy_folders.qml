@@ -25,8 +25,8 @@ TestCase {
 
     function test_a_copy_goes_with_its_project_data() {
         return [
-            {tag: "one-dataset", folder: "docs/user/cli/pd-neut-cwl_lbco-hrpt/project"},
-            {tag: "scan", folder: "docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project"}
+            {tag: "one-dataset", folder: "tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project"},
+            {tag: "scan", folder: "tests/fixtures/projects/pd-neut-cwl_cosio-d20_scan-3f/project"}
         ];
     }
     function test_a_copy_goes_with_its_project(data) {

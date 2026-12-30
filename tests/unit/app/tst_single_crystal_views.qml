@@ -838,8 +838,8 @@ TestCase {
         Style.Colors.theme = Style.Colors.LightTheme;
         Ui.click(test, Probe, appWindow, "appBar.tab.home");
         Ui.click(test, Probe, appWindow, "home.start");
-        Session.openExample("sc-neut-tof_taurine-senju");
-        tryVerify(() => Session.hasProject && Session.openedExample === "sc-neut-tof_taurine-senju", 10000, "The taurine example must open");
+        verify(Session.openProject(Probe.repoUrl("tests/fixtures/projects/sc-neut-tof_taurine-senju/project")),
+               "The fixed taurine project must open");
         const project = Session.project;
         tryVerify(() => !project.calculating && project.currentExperiment.singleCrystalReflections.calculatedShown, 20000, "The taurine example must calculate after it opens");
         // A start well away from the solution: a fit of a few steps can end before its first picture is drawn.

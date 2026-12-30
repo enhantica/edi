@@ -14,7 +14,7 @@ Item {
     width: 1100
     height: 700
 
-    readonly property url scan: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project")
+    readonly property url scan: Qt.resolvedUrl("../../../tests/fixtures/projects/pd-neut-cwl_cosio-d20_scan-3f/project")
     readonly property string out: StandardPaths.writableLocation(StandardPaths.TempLocation)
 
     SaveDataButton {

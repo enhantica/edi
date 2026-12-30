@@ -25,7 +25,7 @@ const std::string wavelength = "experiment.instrument.setup_wavelength";
 const std::string cell = "structure.cell.length_a";
 
 edi::Project example(const std::string& name) {
-    const auto directory = std::filesystem::path(__FILE__).parent_path() / "../../../docs/user/cli" / name / "project";
+    const auto directory = std::filesystem::path(__FILE__).parent_path() / "../../../tests/fixtures/projects" / name / "project";
     return edi::load_project(directory.string());
 }
 

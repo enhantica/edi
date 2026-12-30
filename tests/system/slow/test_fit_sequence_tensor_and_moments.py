@@ -11,14 +11,14 @@ import edi
 import pytest
 
 from tests.fixtures.assistant_sequence.after_first_fit import check_what_follows
+from tools.testing.project_fixtures import fixture_case, fixture_project
 
 ROOT = Path(__file__).resolve().parents[3]
-EXAMPLES = ROOT / 'docs/user/cli'
 
 
 def _copy(case: str, tmp_path: Path) -> Path:
     target = tmp_path / case
-    shutil.copytree(EXAMPLES / case / 'project', target)
+    shutil.copytree(fixture_project(case), target)
     return target
 
 
@@ -127,7 +127,7 @@ MARKED_CASES = {
 
 @pytest.mark.parametrize('case', sorted(MARKED_CASES))
 def test_every_free_parameter_is_fitted_or_held_by_a_rule(case, tmp_path):
-    expected = json.loads((EXAMPLES / case / 'expected.json').read_text(encoding='utf-8'))
+    expected = json.loads((fixture_case(case) / 'expected.json').read_text(encoding='utf-8'))
     reference = expected['quantities']['n_free']['value']
     project = edi.Project.load(str(_copy(case, tmp_path)))
     report = project.fit_sequence()

@@ -26,7 +26,7 @@ edi::Project two_banks_two_phases() {
     // Read once, its measured points left out: no test here needs them.
     static const edi::Project loaded = [] {
         edi::Project read =
-            edi::load_project("docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project",
+            edi::load_project("tests/fixtures/projects/pd-neut-tof_ferrite-austenite-beer_joint/project",
                               [](const std::string&) {});
         for (const auto& experiment : read.experiments) experiment->data.reset();
         return read;

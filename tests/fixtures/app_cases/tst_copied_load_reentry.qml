@@ -16,7 +16,7 @@ TestCase {
     when: windowShown
 
     readonly property url lbco: FixedExamples.fixtureSource("pd-neut-cwl_lbco-hrpt")
-    readonly property string d20: "../../../docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project/experiments/d20_scan/"
+    readonly property string d20: "../../../tests/fixtures/projects/pd-neut-cwl_cosio-d20_scan-3f/project/experiments/d20_scan/"
     readonly property var files: ["all594687.dat", "all594791.dat", "all594842.dat"].map(name => Qt.resolvedUrl(d20 + name))
 
     property bool armed: false

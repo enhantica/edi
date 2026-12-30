@@ -11,7 +11,7 @@ TestCase {
     name: "ScanKeepsTemplateBackground"
     when: windowShown
 
-    readonly property url scan: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project")
+    readonly property url scan: Qt.resolvedUrl("../../../tests/fixtures/projects/pd-neut-cwl_cosio-d20_scan-3f/project")
 
     function settle() {
         tryVerify(() => !Session.project.calculating && Session.project.fit.available, 60000,

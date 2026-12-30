@@ -68,7 +68,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tools/checks'))
 import case_records  # noqa: E402
 
-from tools.testing.project_fixtures import fixture_case  # noqa: E402
+from tools.testing.project_fixtures import fixture_case, fixture_manifest  # noqa: E402
 
 CLI_DIR = Path('docs') / 'user' / 'cli'
 REGISTRY = CLI_DIR / 'projects.yml'
@@ -762,8 +762,8 @@ def main(argv: list[str] | None = None) -> int:
 
     root = args.root.resolve()
     try:
-        projects = registry(root)
-    except (OSError, ValueError, TypeError, yaml.YAMLError) as exc:
+        projects = fixture_manifest(root)['cli'] if args.fixed else registry(root)
+    except (OSError, ValueError, TypeError, KeyError, yaml.YAMLError) as exc:
         print(f'cli-projects: REFUSED — {exc}', file=sys.stderr)
         return 1
     executing = [row['id'] for row in projects if row['executing']]

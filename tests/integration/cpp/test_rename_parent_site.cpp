@@ -19,7 +19,7 @@
 namespace {
 const std::filesystem::path kStructure =
     std::filesystem::path(__FILE__).parent_path() /
-    "../../../docs/user/cli/pd-neut-tof_y2cugamn4o12-wish_scan-32p/project/structures/"
+    "../../../tests/fixtures/projects/pd-neut-tof_y2cugamn4o12-wish_scan-32p/project/structures/"
     "y2cugamn4o12_137_513.edi";
 
 // The example's magnetic structure (first) with its crystal parent, rebuilt from the record the

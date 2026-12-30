@@ -30,7 +30,7 @@ class Scan {
     Scan() {
         std::random_device random;
         root = fs::temp_directory_path() / ("edi-numbered-scan-" + std::to_string(random()) + std::to_string(random()));
-        fs::copy(fs::path(__FILE__).parent_path() / "../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project", root,
+        fs::copy(fs::path(__FILE__).parent_path() / "../../../tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project", root,
                  fs::copy_options::recursive);
         fs::create_directories(root / "scan");
         for (const std::string& name : kByNumber) std::ofstream(root / "scan" / name)

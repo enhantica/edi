@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Copy the app projects and historical output records from a Git revision."""
+"""Copy test inputs and expected records from a Git revision."""
 
 import argparse
 import hashlib
@@ -16,19 +16,34 @@ DESTINATION = Path(__file__).parent
 CLI = Path('docs/user/cli')
 
 
+def payload_paths(revision: str, cases: set[str]) -> list[str]:
+    tracked = subprocess.check_output(
+        ['git', 'ls-tree', '-r', '--name-only', revision, '--', str(CLI)], cwd=ROOT, text=True
+    ).splitlines()
+    payloads = {'project', 'project.h5', 'expected.json', 'data', 'scan'}
+    return sorted({
+        str(CLI.joinpath(*parts[:2]))
+        for path in tracked
+        if (parts := Path(path).relative_to(CLI).parts)[0] in cases
+        and len(parts) > 1
+        and parts[1] in payloads
+    })
+
+
 def freeze(revision: str) -> None:
     revision = subprocess.check_output(
         ['git', 'rev-parse', '--verify', f'{revision}^{{commit}}'], cwd=ROOT, text=True
     ).strip()
+    registry = subprocess.check_output(['git', 'show', f'{revision}:{CLI}/projects.yml'], cwd=ROOT)
+    rows = yaml.safe_load(registry)['projects']
+    cases = {row['id'] for row in rows}
     metadata = subprocess.check_output(
         ['git', 'show', f'{revision}:app/examples/metadata.json'], cwd=ROOT
     )
-    paths = [
-        str(CLI / case / entry)
-        for case in sorted(json.loads(metadata)['examples'])
-        for entry in ('project', 'expected.json')
-    ]
-    archive = subprocess.check_output(['git', 'archive', revision, '--', *paths], cwd=ROOT)
+    cases.update(json.loads(metadata)['examples'])
+    archive = subprocess.check_output(
+        ['git', 'archive', revision, '--', *payload_paths(revision, cases)], cwd=ROOT
+    )
     projects = {}
     with tarfile.open(fileobj=io.BytesIO(archive)) as files:
         for member in files:
@@ -43,11 +58,13 @@ def freeze(revision: str) -> None:
             target.write_bytes(data)
             entry = projects.setdefault(case, {'directory': case, 'sha256': {}})
             entry['sha256'][name] = hashlib.sha256(data).hexdigest()
-    registry = subprocess.check_output(['git', 'show', f'{revision}:{CLI}/projects.yml'], cwd=ROOT)
-    cli_only = sorted(
-        row['id'] for row in yaml.safe_load(registry)['projects'] if row['id'] not in projects
-    )
-    manifest = {'source': revision, 'projects': projects, 'cli_only': cli_only}
+    manifest = {
+        'source': revision,
+        'projects': projects,
+        'cli': [
+            {key: row[key] for key in ('id', 'executing', 'offline') if key in row} for row in rows
+        ],
+    }
     (DESTINATION / 'manifest.json').write_text(
         json.dumps(manifest, indent=2, sort_keys=True) + '\n', encoding='utf-8'
     )

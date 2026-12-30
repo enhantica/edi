@@ -19,7 +19,7 @@ namespace {
 
 using Texts = std::vector<std::string>;
 const std::filesystem::path kExamples =
-    std::filesystem::path(__FILE__).parent_path() / "../../../docs/user/cli";
+    std::filesystem::path(__FILE__).parent_path() / "../../../tests/fixtures/projects";
 
 edi::Structure example_structure(const std::string& path) {
     std::ifstream in(kExamples / path);

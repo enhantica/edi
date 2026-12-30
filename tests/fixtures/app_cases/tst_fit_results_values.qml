@@ -36,7 +36,7 @@ Item {
             return found;
         }
         function test_every_value_shows_whole() {
-            verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_basic/project")), Session.lastError);
+            verify(Session.openProject(Qt.resolvedUrl("../../../tests/fixtures/projects/sc-neut-cwl_tb2ti2o7-heidi_basic/project")), Session.lastError);
             const fit = Session.project.fit;
             tryVerify(() => fit.available, 30000);
             fit.start();

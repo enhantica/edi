@@ -128,7 +128,7 @@ TEST_CASE(
     "a project with strain coefficients calculates the same pattern after its structure is "
     "renamed") {
     edi::Project project =
-        edi::load_project("docs/user/cli/pd-neut-cwl_lamn-3t2/project", [](const std::string&) {});
+        edi::load_project("tests/fixtures/projects/pd-neut-cwl_lamn-3t2/project", [](const std::string&) {});
     project.calculate();
     const auto pattern = [&project] {
         const auto& column = project.experiment().data->intensity_calc;
@@ -285,7 +285,7 @@ TEST_CASE("an experiment rename names the left row that holds the new name") {
 
 TEST_CASE("a left dataset row is gone after a save") {
     edi::Project project =
-        edi::load_project("docs/user/cli/pd-neut-cwl_lamn-3t2/project", [](const std::string&) {});
+        edi::load_project("tests/fixtures/projects/pd-neut-cwl_lamn-3t2/project", [](const std::string&) {});
     edi::ExperimentDataset left;
     left.dataset_id = "gone";
     left.experiment_id = "run";

@@ -23,7 +23,7 @@ from tests.fixtures.assistant_sequence.determined_terms import (
 )
 from tests.fixtures.assistant_sequence.sequence_rule_projects import plain_fit
 
-EXAMPLE = Path(__file__).parents[3] / 'docs/user/cli/pd-neut-cwl_lab6-11b-echidna_basic/project'
+EXAMPLE = Path(__file__).parents[3] / 'tests/fixtures/projects/pd-neut-cwl_lab6-11b-echidna_basic/project'
 
 
 def held_rows(report):

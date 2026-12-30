@@ -26,10 +26,9 @@ function fixtureSource(id) {
     const root = Qt.resolvedUrl("../../../");
     const fixtures = "tests/fixtures/projects/";
     const manifest = JSON.parse(Acceptance.SettingsProof.text(root, fixtures + "manifest.json"));
-    const frozen = Object.prototype.hasOwnProperty.call(manifest.projects, id);
-    if (!frozen && !manifest.cli_only.includes(id))
+    if (!Object.prototype.hasOwnProperty.call(manifest.projects, id))
         throw new Error("Unknown fixed example or CLI fixture: " + id);
-    const directory = frozen ? fixtures + manifest.projects[id].directory : "docs/user/cli/" + id;
+    const directory = fixtures + manifest.projects[id].directory;
     const relative = directory + "/project";
     if (!Acceptance.SettingsProof.fileObservation(root, relative + "/project.edi").exists)
         throw new Error("Missing example project: " + id);

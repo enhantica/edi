@@ -13,7 +13,7 @@ TestCase {
     name: "SharedCalibrationWrite"
     when: windowShown
 
-    readonly property url lab: Qt.resolvedUrl("../../../docs/user/cli/pd-xray-cwl_pbso4-lab/project")
+    readonly property url lab: Qt.resolvedUrl("../../../tests/fixtures/projects/pd-xray-cwl_pbso4-lab/project")
 
     function cleanup() {
         Session.closeProject();

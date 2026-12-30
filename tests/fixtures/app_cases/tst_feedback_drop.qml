@@ -13,8 +13,8 @@ Item {
     width: 1200
     height: 900
 
-    readonly property url structure: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20/project/structures/cosio.edi")
-    readonly property url project: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_cosio-d20/project/project.edi")
+    readonly property url structure: Qt.resolvedUrl("../../../tests/fixtures/projects/pd-neut-cwl_cosio-d20/project/structures/cosio.edi")
+    readonly property url project: Qt.resolvedUrl("../../../tests/fixtures/projects/pd-neut-cwl_cosio-d20/project/project.edi")
 
     FeedbackDialog {
         id: form

@@ -62,7 +62,7 @@ class RoundRobin {
         std::random_device random;
         root = fs::temp_directory_path() / ("edi-exact-widths-" + std::to_string(random()) + std::to_string(random()));
         fs::create_directories(root);
-        fs::copy(fs::path(__FILE__).parent_path() / "../../../docs/user/cli/pd-xray-cwl_ceo2-round-robin/project",
+        fs::copy(fs::path(__FILE__).parent_path() / "../../../tests/fixtures/projects/pd-xray-cwl_ceo2-round-robin/project",
                  root / "project", fs::copy_options::recursive);
         std::string text = thinned(read(root / "project/experiments/standard.edi"), standard_alone ? 40 : 10);
         for (const auto& [name, value] : kWidths) text = with_item(text, "_instrument_profile." + name, value);

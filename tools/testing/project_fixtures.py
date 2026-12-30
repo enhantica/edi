@@ -15,23 +15,19 @@ def fixture_manifest(root: Path = ROOT) -> dict:
 
 
 def fixture_case(case: str, root: Path = ROOT) -> Path:
-    """Resolve a fixed app case or an existing CLI-only fixture."""
+    """Resolve a project and its recorded companions in the fixed corpus."""
     manifest = fixture_manifest(root)
-    frozen = manifest['projects']
-    if case in frozen:
-        directory = root / FIXTURES / frozen[case]['directory']
-        if (
-            not (directory / 'expected.json').is_file()
-            or not (directory / 'project/project.edi').is_file()
-        ):
-            raise ValueError(f'Incomplete fixed example project: {case}')
-        return directory
-
-    if case in manifest['cli_only']:
-        directory = root / CLI_DIR / case
+    entry = manifest['projects'].get(case)
+    if entry is None:
+        raise ValueError(f'Unknown fixed example or CLI fixture: {case}')
+    directory = root / FIXTURES / entry['directory']
+    if 'expected.json' in entry['sha256'] and not (directory / 'expected.json').is_file():
+        raise ValueError(f'Incomplete fixed example project: {case}')
+    try:
         project_path(directory)
-        return directory
-    raise ValueError(f'Unknown fixed example or CLI fixture: {case}')
+    except ValueError as exc:
+        raise ValueError(f'Incomplete fixed example project: {case}') from exc
+    return directory
 
 
 def project_path(directory: Path) -> Path:

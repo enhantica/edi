@@ -34,7 +34,7 @@ struct Example {
                           std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
 
     explicit Example(bool narrow, double high = 64.0) {
-        fs::copy(fs::path(__FILE__).parent_path() / "../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project",
+        fs::copy(fs::path(__FILE__).parent_path() / "../../../tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project",
                  directory, fs::copy_options::recursive);
         if (!narrow) return;
         // Keep just the measured points in the chosen range.

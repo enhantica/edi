@@ -58,7 +58,7 @@ Item {
             return [best[0], best[1], best[2], best[4]];
         }
         function test_the_record_keeps_the_fit_admission_after_a_cell_edit() {
-            const copy = TestFiles.copyFolder(Qt.resolvedUrl("../../../docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_exclusions/project"));
+            const copy = TestFiles.copyFolder(Qt.resolvedUrl("../../../tests/fixtures/projects/sc-neut-cwl_tb2ti2o7-heidi_exclusions/project"));
             verify(copy !== "", "a scratch copy of the example");
             const measured = measuredReflections(copy);
             verify(Session.openProject(TestFiles.url(copy)), Session.lastError);

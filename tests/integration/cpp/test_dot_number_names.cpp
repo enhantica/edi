@@ -50,7 +50,7 @@ TEST_CASE("a project archive keeps the files whose name is a number with a dot i
 TEST_CASE("a scan lists the files whose name is a number with a dot in front") {
     const Folder folder;
     const fs::path root = folder.root / "project";
-    fs::copy("docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project", root,
+    fs::copy("tests/fixtures/projects/pd-neut-cwl_cosio-d20_scan-3f/project", root,
              fs::copy_options::recursive);
     const fs::path scan = root / "experiments/d20_scan";
     fs::copy_file(scan / "all594687.dat", scan / ".5K.dat");

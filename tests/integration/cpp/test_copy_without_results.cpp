@@ -21,7 +21,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-const std::string kExample = "docs/user/cli/pd-neut-cwl_lbco-hrpt/project";
+const std::string kExample = "tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project";
 
 struct Folder {
     fs::path path =

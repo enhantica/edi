@@ -22,7 +22,7 @@ namespace {
 
 using Texts = std::vector<std::string>;
 const std::filesystem::path kExamples =
-    std::filesystem::path(__FILE__).parent_path() / "../../../docs/user/cli";
+    std::filesystem::path(__FILE__).parent_path() / "../../../tests/fixtures/projects";
 
 const char* const kHo2BaNiO5 = "pd-neut-cwl_ho2banio5-d1b/project/structures/Ho2BaNiO5_14_80.edi";
 

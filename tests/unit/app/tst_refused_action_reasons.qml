@@ -24,13 +24,13 @@ TestCase {
     property var used: null
     readonly property var project: Session.project
     readonly property string reason: "The project cannot be edited while a fit is running"
-    readonly property string scan: "docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project"
-    readonly property string powder: "docs/user/cli/pd-neut-cwl_lbco-hrpt/project"
-    readonly property string magnetic: "docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project"
-    readonly property string isotopes: "docs/user/cli/pd-neut-cwl_lab6-11b-echidna_basic/project"
-    readonly property string phases: "docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/project"
-    readonly property string textured: "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project"
-    readonly property string crystal: "docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_exclusions/project"
+    readonly property string scan: "tests/fixtures/projects/pd-neut-cwl_cosio-d20_scan-3f/project"
+    readonly property string powder: "tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project"
+    readonly property string magnetic: "tests/fixtures/projects/pd-neut-cwl_nio-d20_synthetic/project"
+    readonly property string isotopes: "tests/fixtures/projects/pd-neut-cwl_lab6-11b-echidna_basic/project"
+    readonly property string phases: "tests/fixtures/projects/pd-neut-cwl_yalo3-al2o3-spodi/project"
+    readonly property string textured: "tests/fixtures/projects/pd-neut-cwl_lbco-hrpt_start-2/project"
+    readonly property string crystal: "tests/fixtures/projects/sc-neut-cwl_tb2ti2o7-heidi_exclusions/project"
     // Saved with the correlations of its fit.
     readonly property string fitted: "tests/fixtures/report_context/joint"
 

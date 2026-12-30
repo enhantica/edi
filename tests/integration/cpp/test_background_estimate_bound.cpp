@@ -18,7 +18,7 @@ namespace {
 // LiF with Cu K-alpha: FullProf's calculated profile, zero between the peaks, with no background of its own.
 edi::Project calculated_profile(double background) {
     auto project = edi::load_project(
-        (fs::path(__FILE__).parent_path() / "../../../docs/user/cli/pd-xray-cwl_lif_single/project").string());
+        (fs::path(__FILE__).parent_path() / "../../../tests/fixtures/projects/pd-xray-cwl_lif_single/project").string());
     auto& data = *project.experiments.front()->data;
     std::vector<double> intensity = data.intensity_meas.get();
     for (double& value : intensity) value += background;

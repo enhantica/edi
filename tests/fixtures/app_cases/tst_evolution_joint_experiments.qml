@@ -103,7 +103,7 @@ Item {
         // The banks of one experiment (the five-bank example, in a scratch copy): before any point is fitted, each
         // bank lists the free parameters its own rows will write.
         function test_b_the_banks_of_one_experiment_before_any_point() {
-            const copy = TestFiles.copyFolder(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project"));
+            const copy = TestFiles.copyFolder(Qt.resolvedUrl("../../../tests/fixtures/projects/pd-neut-tof_ncaf-wish-5bank_scan-6p/project"));
             verify(copy !== "", "a scratch copy of the five-bank example");
             open(TestFiles.url(copy));
             verify(evolution.banks, "five banks of one experiment file");
@@ -137,7 +137,7 @@ Item {
         function test_c_recorded_columns_follow_accepted_points() {
             const copy = TestFiles.copyFolder(Qt.resolvedUrl("evolution_joint"));
             verify(copy !== "", "a scratch copy of the fixture");
-            const data = decodeURIComponent(String(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project/data")).replace(/^file:\/\//, ""));
+            const data = decodeURIComponent(String(Qt.resolvedUrl("../../../tests/fixtures/projects/pd-neut-tof_ncaf-wish-5bank_scan-6p/project/data")).replace(/^file:\/\//, ""));
             const analysis = copy + "/analysis/analysis.edi";
             const plan = TestFiles.readText(analysis);
             const onePoint = plan.replace(/^_sequential_fit\.data_dir .*$/m, `_sequential_fit.data_dir "${data}"`).replace('"*_wish_1_10.xye"', '"*0_wish_1_10.xye"').replace('"*_wish_2_9.xye"', '"*0_wish_2_9.xye"');

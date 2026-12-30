@@ -20,7 +20,7 @@ struct Copy {
     Copy(const std::string& example, const std::string& name)
         : root(fs::temp_directory_path() / ("edi-dot-files-" + name)) {
         fs::remove_all(root);
-        fs::copy(fs::path("docs/user/cli") / example / "project", root,
+        fs::copy(fs::path("tests/fixtures/projects") / example / "project", root,
                  fs::copy_options::recursive);
     }
     ~Copy() { fs::remove_all(root); }

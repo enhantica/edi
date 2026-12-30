@@ -27,7 +27,7 @@ class AssistantEditCaller : public QObject {
     // there was one, `before` lists the flags it reports, and `value` and `free` are those of length_a afterwards.
     Q_INVOKABLE QVariantMap call(const QString& tool, const QString& arguments) const {
         edi::Project project = edi::load_project(QUICK_TEST_SOURCE_DIR
-                                                 "/../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project");
+                                                 "/../../../tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project");
         std::vector<std::pair<std::string, bool>> flags;
         QVariantMap result{{"refusal", QString()}, {"made", false}};
         try {

@@ -6,6 +6,7 @@ import shutil
 
 import pytest
 
+from tools.checks import cli_projects
 from tools.testing.project_fixtures import ROOT, fixture_manifest, fixture_project, live_case
 
 CASE = 'pd-neut-cwl_lbco-hrpt'
@@ -23,7 +24,7 @@ def test_fixed_snapshot_matches_its_manifest():
         assert actual == entry['sha256'], f'The fixed fixture retains every declared byte: {case}'
 
 
-def test_live_edit_does_not_change_the_fixed_input(tmp_path):
+def test_live_edit_does_not_change_the_fixed_input(tmp_path, monkeypatch):
     for source in (
         ROOT / 'app/examples/metadata.json',
         ROOT / 'tests/fixtures/projects/manifest.json',
@@ -46,6 +47,16 @@ def test_live_edit_does_not_change_the_fixed_input(tmp_path):
     assert replacement in edited.read_bytes(), 'The release path reads the changed app input'
     fixed = fixture_project(CASE, tmp_path) / 'project.edi'
     assert fixed.read_bytes() == payload, 'A release edit leaves the fixed regression input intact'
+    (tmp_path / 'docs/user/cli/projects.yml').unlink()
+    seen = []
+    monkeypatch.setattr(
+        cli_projects, 'run_project', lambda _root, case, *, fixed: seen.append((case, fixed)) or []
+    )
+    arguments = ['--root', str(tmp_path), '--project', CASE]
+    assert cli_projects.main([*arguments, '--fixed']) == 0 and seen == [(CASE, True)], (
+        'The development CLI selects its case even after the live registry is removed'
+    )
+    assert cli_projects.main(arguments) == 1, 'The release CLI requires its own live registry'
     fixed.unlink()
     with pytest.raises(ValueError, match='Incomplete fixed example project'):
         fixture_project(CASE, tmp_path)

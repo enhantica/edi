@@ -24,8 +24,9 @@ from pathlib import Path
 import edi
 import pytest
 
+from tools.testing.project_fixtures import fixture_project
+
 ROOT = Path(__file__).resolve().parents[3]
-EXAMPLES = ROOT / 'docs/user/cli'
 TABLE = ROOT / 'tests/fixtures/auto_fit_rule/release-26.20.csv'
 AS_GOOD = 4
 # A repeated fit ends within this part of the same sum of squares.
@@ -60,7 +61,7 @@ FITTED = [
 
 def test_every_row_of_the_table_is_a_shipped_example():
     listed = {row['example'] for row in ROWS}
-    assert all((EXAMPLES / name / 'project').is_dir() for name in listed), (
+    assert all(fixture_project(name).is_dir() for name in listed), (
         'Every row of the table names a shipped example'
     )
     assert {row['selection'] for row in ROWS} == {'as shipped', 'nothing selected'}, (
@@ -92,7 +93,7 @@ def unknown_names(folder, names):
 def test_every_term_of_the_table_is_a_parameter_of_the_example_today(tmp_path):
     # A renamed term would count as not fitted and allow a higher end for nothing.
     for example in sorted({row['example'] for row in FITTED}):
-        shutil.copytree(EXAMPLES / example / 'project', tmp_path / example)
+        shutil.copytree(fixture_project(example), tmp_path / example)
     for row in FITTED:
         assert not unknown_names(tmp_path / row['example'], row['physical_terms'].split()), (
             f'{row["example"]}, {row["selection"]}: each term of the release has the same name now'
@@ -126,7 +127,7 @@ def kept_sum(project):
 )
 def test_auto_fit_ends_no_worse_than_the_release(tmp_path, row):
     target = tmp_path / 'project'
-    shutil.copytree(EXAMPLES / row['example'] / 'project', target)
+    shutil.copytree(fixture_project(row['example']), target)
     project = edi.Project.load(str(target))
     if row['selection'] == 'nothing selected':
         # As the table was made: the intensities of a Pawley fit are cleared too.
@@ -164,7 +165,7 @@ def test_auto_fit_ends_no_worse_than_the_release(tmp_path, row):
 @pytest.mark.parametrize('example', ['pd-neut-tof_ferrite-austenite-beer'])
 def test_no_width_the_pattern_needs_is_left_at_its_start(tmp_path, example):
     target = tmp_path / 'project'
-    shutil.copytree(EXAMPLES / example / 'project', target)
+    shutil.copytree(fixture_project(example), target)
     project = edi.Project.load(str(target))
     for parameter in project.free_parameters:
         parameter.free = False
@@ -183,7 +184,7 @@ def test_no_width_the_pattern_needs_is_left_at_its_start(tmp_path, example):
         # A plain fit of the end with this one width more. The open project keeps its values when
         # its folder gets the shipped files back.
         shutil.rmtree(target)
-        shutil.copytree(EXAMPLES / example / 'project', target)
+        shutil.copytree(fixture_project(example), target)
         width.free = True
         result = project.analysis.fit(verbosity='off')
         freedom = report['n_points'] - len(project.free_parameters)
