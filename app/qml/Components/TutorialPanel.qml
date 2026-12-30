@@ -2832,11 +2832,8 @@ Popup {
         }
         const host = panel.current ? ItemLocator.findAnywhere(window, `workflow.${panel.current.page}.sidebarHost`) : null;
         const rows = [];
-        const walk = item => {
-            if (item.objectName.startsWith("parameters.row.") && item.visible && typeof item.path === "string" && panel.dotted(item.path).endsWith(wanted))
-                rows.push(item);
-            for (const child of item.children)
-                walk(child);
+        const walk = root => {
+            rows.push(...ItemLocator.namedFrom(root, "parameters.row.").filter(item => item.visible && typeof item.path === "string" && panel.dotted(item.path).endsWith(wanted)));
         };
         walk(host ? host.parent : window.contentItem);
         let built = null;
@@ -2880,15 +2877,7 @@ Popup {
         return Overlay.overlay ? panel.named(Overlay.overlay, "onlineLoad.content").find(item => item.visible)?.owner ?? null : null;
     }
     function named(root, name) {
-        const found = [];
-        const walk = item => {
-            if (item.objectName === name)
-                found.push(item);
-            for (const child of item.children)
-                walk(child);
-        };
-        walk(root);
-        return found;
+        return ItemLocator.named(root, name);
     }
     // The index of the sidebar tab holding `item`, -1 outside the sidebar.
     function sidebarTabOf(item) {
@@ -3377,21 +3366,9 @@ Popup {
     }
 
     function placementItems(root, plots, controls) {
-        if (!root || !root.visible)
-            return;
-        if (typeof root.tutorialPlotted === "function" && ItemLocator.shown(root))
-            plots.push(root);
-        if ((root as T.AbstractButton) !== null || (root as T.ComboBox) !== null || root instanceof TextInput || root.collapsible !== undefined) {
-            const r = ItemLocator.visibleRect(root);
-            if (r.width > 0 && r.height > 0) {
-                const h = root.collapsible !== undefined ? Math.min(r.height, EaStyle.Sizes.fontPixelSize * 2.5) : r.height;
-                controls.push(Qt.rect(r.x, r.y, r.width, h));
-            }
-            if (root.collapsible === undefined)
-                return;
-        }
-        for (const child of root.children)
-            panel.placementItems(child, plots, controls);
+        const found = ItemLocator.cardObstacles(root, EaStyle.Sizes.fontPixelSize * 2.5);
+        plots.push(...found.plots);
+        controls.push(...found.controls);
     }
 
     // Measured the same way for the width the card has and for any other, so two places are compared alike.
@@ -3457,9 +3434,23 @@ Popup {
         };
     }
 
+    // What the charts said in this placing of their data under a rectangle, which goes through all their points: the same
+    // rectangles come again for every width and level the card tries.
+    readonly property var plottedSaid: new Map()
+    function plottedUnder(plot, outer) {
+        const key = `${panel.plottedPlots.indexOf(plot)} ${outer.x} ${outer.y} ${outer.width} ${outer.height}`;
+        let said = panel.plottedSaid.get(key);
+        if (said === undefined) {
+            said = plot.tutorialPlotted(outer);
+            panel.plottedSaid.set(key, said);
+        }
+        return said;
+    }
+    property var plottedPlots: []
+
     // What a card there lies over: a chart's data 3, a control 2, a chart without data 1, nothing 0.
     function coverTier(outer, controls, plots, plotRects) {
-        const overData = plots.some((plot, i) => panel.intersects(plotRects[i], outer) && plot.tutorialPlotted(outer));
+        const overData = plots.some((plot, i) => panel.intersects(plotRects[i], outer) && panel.plottedUnder(plot, outer));
         return overData ? 3 : controls.some(r => panel.intersects(r, outer)) ? 2 : plotRects.some(r => panel.intersects(r, outer)) ? 1 : 0;
     }
 
@@ -3834,6 +3825,8 @@ Popup {
         panel.placementItems(popup ?? main, plots, controls);
         if (!popup)
             panel.placementItems(sidebar, plots, controls);
+        panel.plottedSaid.clear();
+        panel.plottedPlots = plots;
         const keepClear = panel.protectedControls(window, item);
         if (item)
             keepClear.push({

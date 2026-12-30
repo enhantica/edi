@@ -6,6 +6,8 @@
 #include <QQuickWindow>
 #include <QRectF>
 #include <QString>
+#include <QVariantList>
+#include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 
 namespace edi_app {
@@ -43,6 +45,14 @@ class ItemLocator : public QObject {
     Q_INVOKABLE QQuickItem* find(QQuickWindow* window, const QString& objectName) const;
     Q_INVOKABLE QQuickItem* findAnywhere(QQuickWindow* window, const QString& objectName) const;
     Q_INVOKABLE QQuickItem* findUnder(QQuickItem* root, const QString& objectName) const;
+    // Every item below and including `root` named `name`, or whose name starts with `start`, shown or not, depth first in
+    // the order of their parents' children.
+    Q_INVOKABLE QVariantList named(QQuickItem* root, const QString& name) const;
+    Q_INVOKABLE QVariantList namedFrom(QQuickItem* root, const QString& start) const;
+    // What a tutorial card should not lie over in `root`: `plots`, the visible charts that tell where their data are
+    // (`tutorialPlotted`), and `controls`, the seen rectangles of the buttons, choices and fields, and of each group's
+    // title, `titleHeight` high.
+    Q_INVOKABLE QVariantMap cardObstacles(QQuickItem* root, double titleHeight) const;
     Q_INVOKABLE bool shown(QQuickItem* item) const;
     Q_INVOKABLE QRectF sceneRect(QQuickItem* item) const;
     Q_INVOKABLE QRectF visibleRect(QQuickItem* item) const;
