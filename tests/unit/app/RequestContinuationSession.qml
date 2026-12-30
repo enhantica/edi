@@ -228,19 +228,27 @@ ExperimentWorkflowSession {
         const step = panel.step;
         const folder = name => SettingsProof.childUrl(mailbox, "tutorial-" + name);
         const refusal = /hrpt\.xye.*Choose another folder/;
-        chooseTutorialFilesFolder(panel, folder("conflict"));
-        tryVerify(() => panel.waiting && refusal.test(panel.waitText), 5000,
-                  "The lesson shows the conflicting filename and asks for another folder");
-        const note = findChild(panel.contentItem, "tutorial.waiting");
-        verify(note !== null && note.visible && note.children.some(item => item.visible && refusal.test(item.text)),
-               "The refusal is visible in the actual callout");
-        compare(panel.step, step, "A refused folder leaves the user at the files step");
-        verify(!panel.filesSaved, "A refused folder does not count as saving the files");
+        for (const kind of ["conflict", "link", "directory"]) {
+            chooseTutorialFilesFolder(panel, folder(kind));
+            tryVerify(() => !panel.savingRequest && panel.waiting && refusal.test(panel.saveFailure), 5000,
+                      "The chosen " + kind + " receives its own named refusal with folder advice");
+            const note = findChild(panel.contentItem, "tutorial.waiting");
+            verify(note !== null && note.visible && note.children.some(item => item.visible && refusal.test(item.text)),
+                   "The refusal for the chosen " + kind + " is visible in the actual callout");
+            compare(panel.step, step, "A refused folder leaves the user at the files step");
+            verify(!panel.filesSaved, "A refused folder does not count as saving the files");
+        }
 
         chooseTutorialFilesFolder(panel, folder("retry"));
         verify(!panel.filesSaved, "The files are still on their way when the sources change");
         changeSources();
         tryVerify(() => panel.filesSaved, 5000, "Saving the tutorial's files comes to its end without a second click");
+        for (const name of ["lbco.cif", "hrpt.xye"]) {
+            const expected = SettingsProof.fileObservation(folder("reference"), name);
+            const first = SettingsProof.fileObservation(folder("retry"), name);
+            verify(expected.exists && first.exists && first.base64 === expected.base64,
+                   "The first successful save already contains the exact input: " + name);
+        }
         compare(panel.saveFailure, "", "The new request clears the first folder's refusal");
         if (panel.step === step) {
             const next = findChild(panel.contentItem, "tutorial.next");
@@ -253,11 +261,6 @@ ExperimentWorkflowSession {
                "A second save into the same folder succeeds with both files already there");
         verify(saveTutorialFilesResult(folder("identical")).saved,
                "An untouched file counts as already saved while the other input is written");
-        for (const kind of ["link", "directory"]) {
-            const result = saveTutorialFilesResult(folder(kind));
-            verify(!result.saved && refusal.test(result.reason),
-                   "A " + kind + " at the tutorial filename is refused with the named folder advice");
-        }
     }
     function check_tutorial_files_retry_after_write_failure_data() {
         return [{tag: "partial"}, {tag: "rival"}];

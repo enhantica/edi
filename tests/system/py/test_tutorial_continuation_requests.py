@@ -83,8 +83,11 @@ def test_tutorial_files_are_saved_where_chosen_after_a_source_change(continuatio
     retry = root / 'tutorial-retry'
     linked = root / 'tutorial-link'
     directory = root / 'tutorial-directory'
-    for folder in (conflict, identical, retry, linked, directory):
+    reference = root / 'tutorial-reference'
+    for folder in (conflict, identical, retry, linked, directory, reference):
         folder.mkdir()
+    (reference / 'lbco.cif').write_bytes(structure)
+    (reference / 'hrpt.xye').write_bytes(pattern)
     (conflict / 'hrpt.xye').write_bytes(edited)
     original = identical / 'hrpt.xye'
     original.write_bytes(pattern)
