@@ -14,7 +14,7 @@ The structure is linked to no experiment yet.
 
 The toolbar of the structure view shows and hides parts of the picture with one button each: **Labels**,
 **Bonds**, **Polyhedra**, **Cell** (the outline of the unit cell), the magnetic moments and **Axes**. The unit
-cell was a tick box in the sidebar before version 26.21.
+cell was a tick box in the sidebar before version 27.1.
 
 Removing a structure also removes every experiment's link to it, in one step that **Undo** puts back,
 and the status bar's Messages names the experiments that lost the link.
