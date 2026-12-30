@@ -100,6 +100,7 @@
 #include "crysta/scale_estimate.hpp"
 #include "crysta/sharing.hpp"
 #include "crysta/scan_intensities.hpp"
+#include "crysta/stored_results.hpp"
 #include "crysta/partype.hpp"
 #include "crysta/microstructure_names.hpp"
 #include "crysta/pattern.hpp"
@@ -8055,6 +8056,9 @@ void check_scan_header(const Project& project, ScanResultIndex& index) {
     index.success = required("fit_result.success");
     index.iterations = required("fit_result.iterations");
     std::set<std::size_t> taken{index.file, index.chi, index.success, index.iterations};
+    for (std::size_t i = 0; i < header.size(); ++i) {
+        if (crysta::StoredResultUnits::is_mark(header[i])) taken.insert(i);
+    }
     if (has_scan_conditions(header)) {
         for (const char* name : kScanConditionColumns) taken.insert(required(name));
     }
@@ -8461,7 +8465,7 @@ RecordedBanks recorded_banks(const Project& project, const std::vector<std::stri
         throw std::invalid_argument("analysis/results_experiments.csv: its recorded header is invalid");
     }
     for (std::size_t c = fixed.size(); c < stored.size(); ++c) {
-        if (is_scan_factor_column(stored[c])) {
+        if (is_scan_factor_column(stored[c]) || crysta::StoredResultUnits::is_mark(stored[c])) {
             continue;
         }
         if (stored[c].empty() || stored[c].ends_with(".uncertainty") ||
@@ -8515,6 +8519,9 @@ std::string recorded_bank_refusal(const std::vector<std::string>& names,
     }
     for (std::size_t c = RecordedBanks::first_parameter; c < names.size(); ++c) {
         const auto& name = names[c];
+        if (crysta::StoredResultUnits::is_mark(name)) {
+            continue;  // checked as the row was read
+        }
         if (is_scan_factor_column(name)) {
             if (!cells[c].empty() && cells[c] != "nan" && (!number(cells[c], value) || value < 0.0)) {
                 return "has no finite, non-negative agreement factor '" + name + "'";
@@ -8575,6 +8582,7 @@ void check_series_bank_rows(const Project& project, const ScanDatasets& datasets
     }
     const std::vector<std::string> header = split_scan_row(line);
     const auto recorded_header = recorded_banks(project, header);
+    const crysta::StoredResultUnits units(header, "analysis/results_experiments.csv");
     const std::string directory = scan_rows_directory(project);
     std::map<std::string, std::set<std::string>> rows_of;
     const auto rp_column = static_cast<std::size_t>(std::ranges::find(header, "fit_result.r_p") - header.begin());
@@ -8590,6 +8598,7 @@ void check_series_bank_rows(const Project& project, const ScanDatasets& datasets
             break;
         }
         std::vector<std::string> cells = split_scan_row(line);
+        units.to_present(cells, number - 1);
         const std::string where = "row " + std::to_string(number);
         if (cells.size() != recorded_header.width) {
             refuse(where + " has " + std::to_string(cells.size()) + " cells for " + std::to_string(recorded_header.width) +
@@ -8760,6 +8769,8 @@ ScanResultIndex index_scan_rows(const Project& project, const ScanDatasets& data
         std::int64_t offset = input.tellg();
         index.end = offset;
         const bool inline_conditions = has_scan_conditions(index.header);
+        const crysta::StoredResultUnits units(index.header, "analysis/results.csv");
+        std::size_t number = 0;
         LedgerReader reasons(scan_results_path(project).parent_path() / "results-provenance.csv", !inline_conditions);
         while (std::getline(input, line)) {
             if (input.eof()) {
@@ -8769,7 +8780,8 @@ ScanResultIndex index_scan_rows(const Project& project, const ScanDatasets& data
                 throw std::invalid_argument("analysis/results.csv: its last row is not complete");
             }
             const std::int64_t next = input.tellg();
-            const std::vector<std::string> cells = split_scan_row(line);
+            std::vector<std::string> cells = split_scan_row(line);
+            units.to_present(cells, ++number);
             if (cells.size() == index.header.size() && datasets.is_incomplete(cells[index.file])) {
                 if (!inline_conditions) reasons.next(cells[index.file]);
                 offset = next;
@@ -8822,10 +8834,14 @@ std::vector<std::string> read_scan_row_locked(const Project& project, std::int64
     }
     std::ifstream input(scan_results_path(project), std::ios::binary);
     std::string line;
-    if (!input || offset < 0 || !input.seekg(offset) || !std::getline(input, line) || input.eof()) {
+    std::string header;
+    if (!input || offset < 0 || !std::getline(input, header) || !input.seekg(offset) || !std::getline(input, line) ||
+        input.eof()) {
         throw std::invalid_argument("analysis/results.csv has no complete row at byte " + std::to_string(offset));
     }
-    return split_scan_row(line);
+    std::vector<std::string> cells = split_scan_row(line);
+    crysta::StoredResultUnits(split_scan_row(header), "analysis/results.csv").to_present(cells, 1);
+    return cells;
 }
 }  // namespace
 
@@ -9142,7 +9158,7 @@ std::map<std::string, std::vector<std::string>> point_experiment_rows(const Proj
         std::string line;
         for (const std::int64_t start : starts) {
             const bool read = static_cast<bool>(input.seekg(start)) && static_cast<bool>(std::getline(input, line));
-            const std::vector<std::string> cells = read ? split_scan_row(line) : std::vector<std::string>{};
+            std::vector<std::string> cells = read ? split_scan_row(line) : std::vector<std::string>{};
             if (cells.empty() || cells[0] != point) {
                 stale = true;
                 break;
@@ -9157,6 +9173,7 @@ std::map<std::string, std::vector<std::string>> point_experiment_rows(const Proj
             if (cells_of.contains(cells[1])) {
                 refuse("repeats experiment " + cells[1]);
             }
+            crysta::StoredResultUnits(header, "analysis/results_experiments.csv").to_present(cells, 1);
             cells_of.emplace(cells[1], cells);
             input.clear();
         }
@@ -9865,10 +9882,13 @@ void evolution_series(const Project& project, const ScanPlaces& places, const Sc
         return;
     }
     const bool extracted = by_value && !project.sequential_fit.extract.empty() && !index.extract.empty();
+    const crysta::StoredResultUnits units(index.header, "analysis/results.csv");
+    std::size_t number = 0;
     std::int64_t offset = input.tellg();
     while (offset < index.end && std::getline(input, line) && !input.eof()) {
         offset = input.tellg();
-        const std::vector<std::string> cells = split_scan_row(line);
+        std::vector<std::string> cells = split_scan_row(line);
+        units.to_present(cells, ++number);
         if (cells.size() != index.header.size()) {
             continue;
         }
@@ -11082,6 +11102,11 @@ std::string saved_scan_template_identity(const Project& model) {
     return root.empty() ? std::string() : crysta::saved_scan_template_identity(root);
 }
 
+std::string older_scan_template_identity(const Project& model) {
+    const auto& root = model.path.empty() ? model.scan_data_root : model.path;
+    return root.empty() ? std::string() : crysta::older_scan_template_identity(root);
+}
+
 SaveSpelling save_spelling(const Project& model) {
     SaveSpelling out;
 #if __has_include("crysta/dictionary_items.hpp")  // drop the guard when the pin moves
@@ -11317,9 +11342,51 @@ int experiment_schema_version(std::string_view token) { return crysta::experimen
 
 int current_experiment_schema_version() { return crysta::current_experiment_schema; }
 
-int newest_experiment_schema_version() { return crysta::roughness_experiment_schema; }
+int newest_experiment_schema_version() { return crysta::plain_unit_experiment_schema; }
 
 bool experiment_schema_is_newer(std::string_view token) { return crysta::experiment_schema_is_newer(token); }
+
+bool holds_older_units(std::string_view version) {
+    return experiment_schema_version(version) < crysta::plain_unit_experiment_schema;
+}
+
+namespace {
+crysta::microstructure::UnitChange unit_change(std::string_view category, std::string_view label) {
+    return category.ends_with(crysta::microstructure::kStrainCoefficientCategory)
+               ? crysta::microstructure::strain_coefficient_change(label)
+               : crysta::microstructure::size_coefficient_change(label);
+}
+
+NumberChange number_change(crysta::microstructure::UnitChange change) {
+    return [change](double stored) { return crysta::microstructure::present_value(stored, change); };
+}
+}  // namespace
+
+NumberChange coefficient_unit_change(std::string_view category, std::string_view label) {
+    return number_change(unit_change(category, label));
+}
+
+double coefficient_unit(std::string_view category, std::string_view label) {
+    return unit_change(category, label).factor();
+}
+
+double scaled_coefficient(std::string_view category, std::string_view label, double present) {
+    return crysta::microstructure::older_value(present, unit_change(category, label));
+}
+
+NumberChange reflection_strain_unit_change() { return number_change(crysta::microstructure::kReflectionStrainChange); }
+
+std::optional<std::string> constraint_in_present_units(
+    const std::string& text, const std::function<std::optional<CoefficientName>(const std::string&)>& coefficient) {
+    try {
+        return crysta::microstructure::constraint_in_present_units(text, [&coefficient](const std::string& name) {
+            const std::optional<CoefficientName> found = coefficient(name);
+            return found ? unit_change(found->category, found->label) : crysta::microstructure::UnitChange{};
+        });
+    } catch (const crysta::ExpressionError&) {
+        return std::nullopt;  // no expression: the relations refuse it with their own message
+    }
+}
 
 bool has_legacy_experiment_widths(std::string_view version) {
     return experiment_schema_version(version) < 5;
@@ -18170,18 +18237,10 @@ std::optional<ScanFileRecord> scan_record_from_cells(const std::vector<std::stri
 }
 
 // A committed results.csv line (plain comma-joined cells) as a record — the resume read.
-std::optional<ScanFileRecord> scan_record_from_row(const std::string& line) {
-    std::vector<std::string> cells;
-    std::size_t start = 0;
-    while (start <= line.size()) {
-        const std::size_t comma = line.find(',', start);
-        if (comma == std::string::npos) {
-            cells.push_back(line.substr(start));
-            break;
-        }
-        cells.push_back(line.substr(start, comma - start));
-        start = comma + 1;
-    }
+std::optional<ScanFileRecord> scan_record_from_row(const std::string& line, const crysta::StoredResultUnits& units,
+                                                   std::size_t number) {
+    std::vector<std::string> cells = split_scan_row(line);
+    units.to_present(cells, number);
     return scan_record_from_cells(cells);
 }
 
@@ -18208,9 +18267,12 @@ std::vector<ScanFileRecord> read_scan_rows(const std::filesystem::path& csv_path
     std::string line;
     bool header = true;
     std::optional<std::size_t> termination;
+    crysta::StoredResultUnits units;
+    std::size_t number = 0;
     while (std::getline(in, line)) {
         if (header) {
             const auto columns = split_scan_row(line);
+            units = crysta::StoredResultUnits(columns, "analysis/results.csv");
             if (!has_scan_conditions(columns)) {
                 admit_sidecar(csv_path);
                 if (output_csv != csv_path) admit_sidecar(output_csv);
@@ -18223,7 +18285,7 @@ std::vector<ScanFileRecord> read_scan_rows(const std::filesystem::path& csv_path
         if (line.empty()) {
             continue;
         }
-        std::optional<ScanFileRecord> record = scan_record_from_row(line);
+        std::optional<ScanFileRecord> record = scan_record_from_row(line, units, ++number);
         if (record.has_value()) {
             if (termination && *termination < record->cells.size()) record->termination = record->cells[*termination];
             rows.push_back(std::move(*record));
@@ -18467,6 +18529,28 @@ std::optional<ScanPreamble> scan_start_facts(const Project& project, const cryst
     return std::nullopt;
 }
 
+// The first fit of a scan kept in older units writes the saved project in the present ones, as the rows it adds are.
+// Done here, before the fit would do it, so that the files it writes are known as edi's own: a later save would take
+// them for another program's changes. A file another program had changed before stays one.
+void store_scan_in_present_units(const Project& project, const crysta::Project& engine) {
+    const auto has_coefficients = [](const auto& experiment) {
+        const auto* powder = dynamic_cast<const BraggPdExperiment*>(experiment.get());
+        return powder != nullptr && (!powder->size_coefficients.empty() || !powder->strain_coefficients.empty());
+    };
+    if (project.path.empty() || !project.scan_data_root.empty() ||
+        std::none_of(project.experiments.begin(), project.experiments.end(), has_coefficients)) {
+        return;
+    }
+    const std::shared_ptr<const ProjectFiles> before = read_project_files(project.path);
+    const std::vector<std::string> foreign = files_changed_elsewhere(project, project.path);
+    crysta::store_in_present_units(engine);
+    for (const std::string& name : changed_files(*before, *read_project_files(project.path))) {
+        if (std::find(foreign.begin(), foreign.end(), name) == foreign.end()) {
+            remember_project_file(project, project.path, name);
+        }
+    }
+}
+
 // Takes the start values a scan used out of the project when the run ends, however it ends.
 struct ReturnStarts {
     ReturnStarts(Project& model_in, const crysta::Project& engine_in)
@@ -18698,10 +18782,11 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         if (!parametric) pattern_files.emplace(*this, working_root, sequential_fit.save_patterns);
         // Each file's event carries its own fit result, so its correlations are crysta's from its covariance, as a
         // single fit's are, over the template project its labels name.
-        // Where the termination cell sits in a row: by the header, since derived columns may follow the conditions.
-        auto termination_at = std::make_shared<std::optional<std::size_t>>();
+        // The header of the file the run writes: where the termination cell sits, since derived columns may follow the
+        // conditions, and whether the rows say which units they are in.
+        auto header = std::make_shared<std::vector<std::string>>();
         const crysta::FileResultCallback engine_file_result =
-            [file_history, last_file_history, completed_files, scan, &on_file_complete, &cproject, termination_at](const std::vector<std::string>& row, const crysta::FitResultBase& file_result) {
+            [file_history, last_file_history, completed_files, scan, &on_file_complete, &cproject, header](const std::vector<std::string>& row, const crysta::FitResultBase& file_result) {
                 ++*completed_files;
                 std::swap(*last_file_history, *file_history);
                 file_history->clear();
@@ -18716,19 +18801,16 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                 scan->results[record->file_name] = record->result;
                 scan->fitted.insert(record->file_name);
                 if (on_file_complete) {
-                    if (!termination_at->has_value()) {
+                    if (header->empty()) {
                         std::ifstream header_in(std::filesystem::path(cproject.path.get()) / "analysis" / "results.csv");
                         std::string first;
-                        if (std::getline(header_in, first)) {
-                            const std::vector<std::string> columns = split_scan_row(first);
-                            const auto found = std::find(columns.begin(), columns.end(), kScanConditionColumns[3]);
-                            if (found != columns.end()) {
-                                *termination_at = static_cast<std::size_t>(found - columns.begin());
-                            }
-                        }
+                        if (std::getline(header_in, first)) *header = split_scan_row(first);
                     }
-                    record->termination =
-                        termination_at->has_value() && **termination_at < row.size() ? row[**termination_at] : std::string();
+                    const auto termination = static_cast<std::size_t>(
+                        std::ranges::find(*header, std::string_view(kScanConditionColumns[3])) - header->begin());
+                    record->termination = termination < row.size() ? row[termination] : std::string();
+                    // The cells as the file has them: a listener places the row by their length.
+                    record->cells = crysta::stored_result_cells(*header, row, cproject.sequential_fit);
                     on_file_complete(*record);
                 }
             };
@@ -18760,6 +18842,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         // remove them from their copy as the point's row is written. Whatever this run leaves pending comes back to
         // this project, however the run ends.
         const ReturnStarts return_starts(*this, cproject);
+        store_scan_in_present_units(*this, cproject);
         const crysta::FitResultBase result = crysta::fit_project(
             cproject, engine_callback, should_cancel, crysta::FileCompleteCallback{}, engine_file_fitted,
             engine_file_result, engine_point_end);

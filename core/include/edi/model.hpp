@@ -4963,7 +4963,7 @@ struct PowderReflnDataBase {
     ComputedColumn<double> f_squared_meas;
     ComputedColumn<double> f_squared_meas_su;
     ComputedColumn<double> position;
-    // ADR-0129: the reflection's volume- and area-weighted apparent sizes (nm) and its apparent strain (10⁻⁶),
+    // ADR-0129: the reflection's volume- and area-weighted apparent sizes (nm) and its apparent strain (a fraction),
     // as crysta reports them for a phase with a size or strain model (NaN for a part it does not model); empty when
     // no phase has one.
     ComputedColumn<double> size_lvol;

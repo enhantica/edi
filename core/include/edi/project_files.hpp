@@ -42,6 +42,10 @@ void remember_project_file(const Project& project, const std::string& place, con
 /// they are there.
 std::vector<std::string> files_changed_elsewhere(const Project& project, const std::string& place,
                                                  std::shared_ptr<const ProjectFiles>* now = nullptr);
+/// `written` is the note of the copy of `project` a fit ran on, which wrote files of the project: `project` takes it,
+/// unless a save or a load of its own has replaced `since`, the note it had when the copy was made.
+void take_project_files(const Project& project, const std::shared_ptr<const ProjectFiles>& since,
+                        std::shared_ptr<const ProjectFiles> written);
 /// The user chose to save over the files as they were in `seen`: a later change is asked about again.
 void accept_project_files(const Project& project, std::shared_ptr<const ProjectFiles> seen);
 
