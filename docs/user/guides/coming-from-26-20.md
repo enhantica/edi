@@ -46,8 +46,8 @@ stop a script. Keep a copy of a project you still need in 26.20 before you save 
 
 ### Structures and scattering
 
-- **Europium.** A plain `Eu` with a magnetic moment and no ion named is taken as Eu²⁺; 26.20 took Eu³⁺. A message says so
-  when the project opens. For Eu³⁺, choose that ion in the **Magnetic moments** table.
+- **Europium.** A plain `Eu` with a magnetic moment is taken as Eu²⁺ when neither an ion nor a form factor is given; 26.20
+  took Eu³⁺. A message says so when the project opens. For Eu³⁺, choose that ion in the **Magnetic moments** table.
 - **X-ray values.** Misprinted dispersion values are corrected for Ta at Cu, I at Fe and Co, Ca at Co and U at W
   wavelengths, and so are the form factors of Bi⁵⁺ and Ru⁴⁺.
 - **Special positions.** Coordinates you enter rounded, such as 0.33 0.67 for ⅓ ⅔, can be moved onto the special position
@@ -56,7 +56,12 @@ stop a script. Keep a copy of a project you still need in 26.20 before you save 
 - **Space groups.** F 4/m m m, C 4/m m m, C 42/m c m and C 6/m m m are read as tetragonal or hexagonal, not as
   orthorhombic. Open the original file again.
 - **Magnetic structures.** A structure made in 26.20 from rounded coordinates, such as 0.3333 0.6667, can hold extra atoms
-  and keeps them. Build it again from its crystal.
+  and keeps them. Build it again from its crystal. In a structure given by its operators alone, such an atom could be
+  counted more than once and now counts once, so its pattern can change without an edit.
+- **Python with decimal commas.** In a script that set a language with decimal commas, 26.20 could read the magnetic form
+  factors wrongly. The magnetic intensities are now right and can differ.
+- **Constraints and weights written as single items.** 26.20 ignored a constraint or a joint-fit weight that a project
+  file gives as single items instead of a table row. It now takes part in the fit.
 - **Natural Sm, Eu, Gd and Cd** are not new here: as in 26.20, only the real part of their neutron scattering length is
   used. With the default scattering lengths Sm scatters nothing and Gd about a third of its coherent intensity.
 
@@ -67,6 +72,8 @@ stop a script. Keep a copy of a project you still need in 26.20 before you save 
 - **FullProf, time of flight.** Extinction is read rightly for rhombohedral axes and for occupancies given as multiples.
   Import such a file again: a project saved from it before keeps the wrong value.
 - **FullProf, X-ray with a sample displacement.** An export of 26.20 had other line positions. Export the project again.
+- **FullProf, other exports of 26.20.** A time-of-flight export left out the extinction and the special reflections, and
+  the data file of a powder export had one point too many at its end. Export such projects again.
 - **Now refused.** A FullProf file of a laboratory X-ray pattern with a sample displacement (`SyCos`) is not imported,
   because FullProf moves the lines by another rule. A cryspy file with a polarization correction (`_setup_K` not 0) is
   not imported either; 26.20 opened it and left the correction out.
