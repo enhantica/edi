@@ -303,9 +303,14 @@ def check_replayed_view(receipt, row):
         if state['step'] == number
     ]
     if target in AUTHORED_GROUP_FIELDS.get(lesson, ()):
-        assert len(arrivals) == 1, (
-            f'The authored walk records the group of the expected sidebar field {lesson} '
-            f'step {number} {target} exactly once'
+        total = next(step['total'] for step in reached if step['step'] == number)
+        routes = ['Next', 'Back', 'jump'] if number < total else ['Next', 'jump']
+        assert [state['route'] for state in arrivals] == routes, (
+            f'The authored Next arrival for {lesson} step {number} {target} is recorded '
+            'before each later navigation route'
+        )
+        assert len({state['group'] for state in arrivals}) == 1, (
+            f'Every route reaches the same sidebar group for {lesson} step {number} {target}'
         )
     for state in arrivals:
         assert state['open'] is True, (
