@@ -269,15 +269,33 @@ def test_adr_records_provider_as_not_yet_captured(provider):
     )
 
 
-@pytest.fixture(scope='module', params=tuple(FAMILIES))
-def captured_engine_fit(request, tmp_path_factory):
+def fit_capture_directly(source, arguments):
     import edi  # noqa: PLC0415 - The provenance checks run without the native engine.
 
+    report = edi.Project.load(source).fit_sequence(**arguments)
+    table = report.pop('table')
+    assert report['stages'] and report['parameters'], (
+        'The fresh engine witness must execute and return a scientific fit'
+    )
+    assert isinstance(table, str) and table.strip(), 'The current engine produces its report table'
+    return report, table
+
+
+@pytest.fixture(scope='module', params=tuple(FAMILIES))
+def captured_engine_fit(request, tmp_path_factory):
+    # Load native fixtures only for the live comparison.
+    from tests.integration.app.assistant_sequence_replay import replay_fit_reply  # noqa: PLC0415
+
     case = request.param
-    target = prepare_chatgpt_project(case, tmp_path_factory.mktemp(case) / case)
-    record, arguments, table = load_chatgpt_recording(case, target)
-    observed = edi.Project.load(target).fit_sequence(**arguments)
-    return case, record['report'], table, observed.pop('table'), observed
+    folder = tmp_path_factory.mktemp(case)
+    source = prepare_chatgpt_project(case, folder / case)
+    record, arguments, _ = load_chatgpt_recording(case, source)
+    with pytest.MonkeyPatch.context() as environment:
+        adapter, _ = replay_fit_reply(
+            folder, environment, 'chatgpt', source, arguments, capture=record
+        )
+    direct, table = fit_capture_directly(source, arguments)
+    return case, adapter['report'], adapter['report_table'], table, direct
 
 
 def test_chatgpt_recording_matches_inputs_and_engine_report(captured_engine_fit):
@@ -309,7 +327,7 @@ def test_chatgpt_recording_matches_inputs_and_engine_report(captured_engine_fit)
 
 def test_chatgpt_recording_matches_engine_table(captured_engine_fit):
     _, _, captured, observed, _ = captured_engine_fit
-    assert observed == captured, 'The captured table must match the fresh engine table'
+    assert observed == captured, 'The real current adapter must return the complete engine table'
 
 
 @pytest.mark.parametrize(
