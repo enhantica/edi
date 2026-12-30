@@ -955,4 +955,24 @@ TestCase {
         tryCompare(retained, "valueText", "Best state kept", 2000,
                    "The application names the lower state when the saved stopping rule records a best state");
     }
+
+    function test_compact_sidebar_calculation_can_be_selected() {
+        Ui.inCompactWindow(test, app, () => {
+            openProject("tests/fixtures/magnetic_stall/frame");
+            page("structure");
+            const chip = structureChip(0, "calculation");
+            compare(chip.token, "rietveld", "The compact row starts with its authored Rietveld method");
+            const point = Ui.compactClickPoint(test, chip);
+            mouseClick(chip, point.x, point.y);
+            const menu = findChild(chip, chip.objectName + ".menu");
+            tryCompare(menu, "opened", true, 2000, "The Calculation dropdown opens in the compact sidebar");
+            compare(Array.from({length: menu.count}, (_, index) => menu.itemAt(index).text), methods,
+                    "The compact dropdown renders all three Calculation options");
+            const entry = menu.itemAt(1);
+            const option = Ui.compactClickPoint(test, entry);
+            mouseClick(entry, option.x, option.y);
+            tryCompare(chip, "token", "le_bail", 2000, "The clicked Le Bail option becomes the Calculation method");
+            tryVerify(() => atomGroups().length === 0, 2000, "The compact view hides atoms and moments after the edit");
+        });
+    }
 }

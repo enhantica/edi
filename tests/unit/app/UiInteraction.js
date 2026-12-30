@@ -74,6 +74,54 @@ function scrollIntoView(control) {
     }
 }
 
+// Resize the real window after its startup geometry was restored.
+function inCompactWindow(testCase, window, testBody) {
+    const [width, height] = [window.width, window.height];
+    try {
+        window.width = 800;
+        window.height = 800;
+        testCase.tryCompare(window, "width", 800);
+        testCase.tryCompare(window, "height", 800);
+        window.update();
+        testCase.verify(testCase.waitForRendering(window.contentItem), "The 800 × 800 window draws after resizing");
+        testBody();
+    } finally {
+        window.width = width;
+        window.height = height;
+    }
+}
+
+// Wheel over a scrollable viewport, leaving its clipping and overlay rules active.
+function compactClickPoint(testCase, item) {
+    for (let viewport = item.parent; viewport; viewport = viewport.parent) {
+        if (typeof viewport.contentY !== "number" || !viewport.interactive)
+            continue;
+        for (let step = 0; step < 12; ++step) {
+            const center = item.mapToItem(viewport, item.width / 2, item.height / 2);
+            const top = viewport.coveredAbove || 0;
+            const bottom = viewport.height - (viewport.coveredBelow || 0);
+            const dx = viewport.contentWidth <= viewport.width ? 0 :
+                center.x < 0 ? 120 : center.x >= viewport.width ? -120 : 0;
+            const dy = viewport.contentHeight <= viewport.height ? 0 :
+                center.y < top ? 120 : center.y >= bottom ? -120 : 0;
+            if ((!dx && !dy) || bottom <= top)
+                break;
+            const point = clickPoint(viewport);
+            if (!point)
+                break;
+            const x = viewport.contentX;
+            const y = viewport.contentY;
+            testCase.mouseWheel(viewport, point.x, point.y, dx, dy);
+            testCase.tryCompare(viewport, "moving", false, 2000, "The compact viewport finishes scrolling");
+            if (viewport.contentX === x && viewport.contentY === y)
+                break;
+        }
+    }
+    const point = clickPoint(item);
+    testCase.verify(item.enabled && point, "The 800 × 800 window exposes the scrolled control: " + item.objectName);
+    return point;
+}
+
 function rendered(item) {
     if (!item || !item.visible || item.width <= 0 || item.height <= 0)
         return false;
