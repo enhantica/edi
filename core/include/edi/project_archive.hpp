@@ -142,8 +142,13 @@ class NameTakenError : public IoError {
 public:
     using IoError::IoError;
 };
+/// The drive has no rename that refuses a taken name.
+class NoReplaceUnsupportedError : public IoError {
+public:
+    using IoError::IoError;
+};
 /// Rename `from` to `to`, refusing (NameTakenError) when anything already exists at `to`: what a save publishes never
-/// replaces something made meanwhile.
+/// replaces something made meanwhile. A drive that cannot promise that is refused too (NoReplaceUnsupportedError).
 void rename_directory_no_replace(const std::string& from, const std::string& to);
 /// Who may open the new project folder `made`, by the rule of every save (ADR-0137): a copy takes the mode and group
 /// of the project folder `source`, no more open than the umask allows, and its owner may write; a folder that hands its

@@ -3507,6 +3507,7 @@ NB_MODULE(_edi, m) {
     // The blocking download flow lives in the core (ADR-0075); Python supplies only the transport.
     const auto python_transport = [](const nb::callable& transport) {
         return edi::online::Transport([transport](const std::string& url, std::uint64_t limit) {
+            const nb::gil_scoped_acquire gil;
             const nb::tuple answer = nb::cast<nb::tuple>(transport(url, limit));
             edi::online::Reply reply;
             if (answer[0].is_none()) {
@@ -3586,9 +3587,14 @@ NB_MODULE(_edi, m) {
                                                      const std::string& name, const std::string& kind,
                                                      const std::string& format, const std::string& destination,
                                                      bool overwrite, const nb::callable& transport) {
-        return python_path_text(edi::online::download(sources, text, name, kind, format,
-                                                      core_path_text(destination), overwrite,
-                                                      python_transport(transport)));
+        const edi::online::Transport read = python_transport(transport);
+        std::string stored;
+        {
+            // It waits for the folder's lock: another Python thread may hold it while it needs the interpreter.
+            const nb::gil_scoped_release unlocked;
+            stored = edi::online::download(sources, text, name, kind, format, core_path_text(destination), overwrite, read);
+        }
+        return python_path_text(stored);
     }, "sources"_a, "text"_a, "name"_a, "kind"_a, "format"_a, "destination"_a, "overwrite"_a, "transport"_a);
     m.def("_fill_linked_data", [python_transport](edi::Project& project, const std::vector<std::string>& sources,
                                                   const nb::callable& transport, const nb::object& ranges,
