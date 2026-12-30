@@ -4315,6 +4315,164 @@ TestCase {
                 "A calculated reflection carries both crystallite sizes and its apparent strain");
         }
     }
+    Component {
+        id: readAheadAction
+        Button {
+            objectName: "test.readAhead.action"
+            x: 190
+            y: 190
+            text: "Show the result"
+            checkable: true
+            Label {
+                objectName: "test.readAhead.result"
+                anchors.top: parent.bottom
+                text: "The result is ready"
+                visible: parent.checked
+            }
+        }
+    }
+    function tutorialStatus(number, total) {
+        const status = one(app, "statusBar.tutorial.progress");
+        const wanted = "Step " + number + " of " + total;
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(16);
+            app.update();
+            verify(waitForRendering(app.contentItem), "The tutorial observation samples a drawn frame");
+            return Ui.rendered(status) && status.text === wanted;
+        }, 5000, "The visible tutorial status reaches " + wanted + "; observed " + status.text);
+        return status;
+    }
+    function readAheadStays(number) {
+        const status = tutorialStatus(number, 4);
+        for (let frame = 0; frame < 24; ++frame) {
+            OnboardingProbe.advanceClock(16);
+            app.update();
+            verify(waitForRendering(app.contentItem), "An idle tutorial frame is drawn while the completed action still holds");
+            compare(status.text, "Step " + number + " of 4", "A held check, Back, or the end of the lesson never jumps a card");
+        }
+    }
+    function test_reading_step_observes_only_a_new_following_action_data() {
+        return [
+            {tag: "new-action"},
+            {tag: "already-held"},
+            {tag: "back-and-last"}
+        ];
+    }
+    function test_reading_step_observes_only_a_new_following_action(data) {
+        OnboardingProbe.startClock();
+        beating = true;
+        const action = createTemporaryObject(readAheadAction, app.contentItem);
+        verify(action && action.visible, "The four-step tutorial has a real clickable action in the window");
+        if (data.tag === "already-held")
+            press(action, "Do the next action before the tutorial appears", false, false);
+        const step = (text, target = "", check = "") => ({page: "home", target, check, text});
+        const result = () => Ui.rendered(one(action, "test.readAhead.result"));
+        panel.begin({id: "fixture-read-ahead", title: "Read ahead", steps: [
+            step("Read this note before the action."),
+            step("Show the result.", action.objectName, "shown:test.readAhead.result"),
+            step("Read the result."),
+            step("This is the end.")
+        ]}, false);
+        tutorialStatus(1, 4);
+        function navigate(name, why) {
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(16);
+                return !panel.settling && panel.opacity > 0.99;
+            }, 5000, "The current card is fully drawn before clicking " + name);
+            press(one(panel, "tutorial." + name), why, false, false);
+        }
+        if (data.tag === "already-held") {
+            verify(result(), "The following step's check already held when the reading card appeared");
+            readAheadStays(1);
+        } else if (data.tag === "new-action") {
+            verify(!result(), "The following action is still outstanding when the reading card appears");
+            press(action, "Do the following action without pressing Next", false, false);
+            verify(result(), "The real click fulfils the following step's check");
+            tutorialStatus(3, 4);
+        } else {
+            navigate("next", "Read on to the action");
+            tutorialStatus(2, 4);
+            press(action, "Complete the visible action step", false, false);
+            tutorialStatus(3, 4);
+            navigate("back", "Back to the completed step");
+            readAheadStays(2);
+            navigate("back", "Back to the reading card");
+            readAheadStays(1);
+            for (let number = 2; number <= 4; ++number) {
+                navigate("next", "Read on to step " + number);
+                tutorialStatus(number, 4);
+            }
+            press(action, "Use the same application control on the last card", false, false);
+            readAheadStays(4);
+            verify(panel.atEnd, "The final card retains its completion controls");
+        }
+    }
+    function test_lesson_5_2_analyse_from_reading_step() {
+        start("lesson-5.2");
+        walkRequiredTutorial({tutorial: "lesson-5.2"}, 22);
+        beating = true;
+        const first = panel.firstStep, total = panel.steps.length - first;
+        tutorialStatus(24, total);
+        compare(panel.current.target, "chart.kVector.0", "Lesson 5.2 step 24 reads the ranked vectors");
+        verify(!panel.current.check, "The reading step does not itself ask for an action");
+        compare(panel.steps[first + 24].check, "shown:magnetic.toolbar", "The following authored step asks for symmetry analysis");
+        const analyse = "chart.kVectorPopup.analyse";
+        tryVerify(() => requiredStepItems(analyse).length === 1, 5000, "The real ranked-vectors popup exposes Analyse at step 24");
+        compare(requiredStepItems("magnetic.toolbar").length, 0, "Symmetry analysis is closed before the actual click");
+        press(requiredStepItems(analyse)[0], "Click Analyse on the ranked vectors", false, false);
+        tryVerify(() => requiredStepItems("magnetic.toolbar").length === 1, 5000, "Analyse opens the real magnetic symmetry dialog");
+        tutorialStatus(26, total);
+        compare(panel.current.target, "magnetic.node.15.card", "The lesson reads the candidate groups after Analyse");
+    }
+    Component {
+        id: coveringDialog
+        Dialog {
+            objectName: "test.unexpectedDialog"
+            title: "Another window"
+            standardButtons: Dialog.Close
+            modal: true
+            width: 270
+            height: 170
+        }
+    }
+    function test_unexpected_dialog_hides_only_the_card_until_closed() {
+        OnboardingProbe.startClock();
+        beating = true;
+        const action = createTemporaryObject(readAheadAction, app.contentItem);
+        verify(action && action.visible, "The tutorial's real target is available before another window opens");
+        panel.begin({id: "fixture-covered-card", title: "Covered control", steps: [
+            {page: "home", target: action.objectName, text: "Read about the control."},
+            {page: "home", target: "", text: "Keep reading."}
+        ]}, false);
+        const status = tutorialStatus(1, 2);
+        const cardOpacity = () => panel.visible ? panel.opacity * panel.contentItem.opacity * panel.background.opacity : 0;
+        function waitForCard(shown) {
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(16);
+                app.update();
+                verify(waitForRendering(app.contentItem), "The covering window and card are observed in the drawn scene");
+                compare(status.text, "Step 1 of 2", "The visible status strip retains the tutorial's step while the card is covered");
+                verify(Ui.rendered(status), "The status strip stays on screen while the tutorial card is hidden");
+                return shown ? cardOpacity() > 0.99 : cardOpacity() < 0.001;
+            }, 5000, shown ? "The card is fully drawn when its control is uncovered" : "A window covering the control makes the tutorial card disappear");
+        }
+        waitForCard(true);
+        const overlay = app.contentItem.Overlay.overlay;
+        verify(overlay !== null, "The covering window belongs to the actual application's overlay");
+        const at = action.mapToItem(overlay, action.width / 2, action.height / 2);
+        const dialog = createTemporaryObject(coveringDialog, overlay);
+        verify(dialog !== null, "An unrelated modal dialog can open while the tutorial is running");
+        dialog.x = at.x - dialog.width / 2;
+        dialog.y = at.y - dialog.height / 2;
+        dialog.open();
+        tryCompare(dialog, "opened", true, 5000, "The unrelated window is open over the step's control");
+        const point = action.mapToItem(dialog.contentItem, action.width / 2, action.height / 2);
+        verify(dialog.contentItem.contains(point), "The unrelated window actually covers the step's control");
+        waitForCard(false);
+        press(dialog.standardButton(Dialog.Close), "Close the unrelated window", false, false);
+        tryCompare(dialog, "visible", false, 5000, "The closing action removes the window that covered the control");
+        waitForCard(true);
+    }
     function test_required_tutorial_replays_to_its_last_step(data) {
         start(data.tutorial);
         if (data.tutorial === "lesson-3.16") {
