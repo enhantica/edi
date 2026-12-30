@@ -331,7 +331,7 @@ function(qt_add_resources target resource)
   endif()
   file(SHA256 "${{absolute}}" digest)
   set(row "${{target}}\\t${{resource}}\\t${{ARG_PREFIX}}/${{relative}}")
-  file(APPEND "{receipt.as_posix()}" "${{row}}\\t${{digest}}\\n")
+  file(APPEND "{receipt.as_posix()}" "${{row}}\\t${{digest}}\\t${{absolute}}\\n")
  endforeach()
 endfunction()
 function(qt_add_qml_module target)
@@ -389,10 +389,13 @@ file(WRITE "{(scratch / 'targets.txt').as_posix()}" "${{target_text}}\\n")
         + result.stderr
     )
     reachable = set((scratch / 'targets.txt').read_text().splitlines())
-    effective = [
-        line for line in receipt.read_text().splitlines() if line.split('\t')[0] in reachable
+    records = [
+        row
+        for line in receipt.read_text().splitlines()
+        if (row := line.split('\t', 4))[0] in reachable
     ]
-    assert_lesson_archives(scratch / 'build/examples', effective)
+    assert_resource_archives(records, web)
+    effective = ['\t'.join(row[:4]) for row in records]
     return effective, (scratch / 'build/examples/index.txt').read_text().splitlines()
 
 
@@ -403,42 +406,48 @@ LESSON_STARTS = {
     'pd-neut-tof_ferrite-austenite-beer',
     'pd-xray-cwl_latp-bm01_scan',
 }
+LESSON_ADDRESSES = {f'/edi/examples/projects/{project}.zip': project for project in LESSON_STARTS}
 
 
-def assert_lesson_archives(folder, resources):
-    for _target, resource, address, digest in (row.split('\t') for row in resources):
-        if resource != 'edi_lesson_start':
+def assert_resource_archives(records, web):
+    excluded = excluded_scan_hashes() if web else set()
+    for _target, _resource, address, digest, path in records:
+        lesson = LESSON_ADDRESSES.get(address)
+        if not (lesson or web):
             continue
-        filename = Path(address).name
-        project = Path(filename).stem
-        assert project in LESSON_STARTS and address == f'/edi/examples/projects/{project}.zip', (
-            'Examples: each built-in lesson ZIP keeps its approved name and address'
+        archive_file = Path(path)
+        if not zipfile.is_zipfile(archive_file):
+            assert lesson is None, f'Examples: {address} must contain a lesson ZIP'
+            continue
+        assert hashlib.sha256(archive_file.read_bytes()).hexdigest() == digest, (
+            f'Examples: the member check reads exactly the reachable archive at {address}'
         )
-        archive_file = folder / filename
-        assert archive_file.is_file() and hashlib.sha256(
-            archive_file.read_bytes()
-        ).hexdigest() == (digest), (
-            'Examples: the member check reads exactly the reachable lesson archive'
-        )
-        source = ROOT / 'docs/user/cli' / project / 'project'
-        expected = {
-            entry.relative_to(source).as_posix(): hashlib.sha256(entry.read_bytes()).hexdigest()
-            for entry in source.rglob('*.edi')
-            if entry.is_file()
-        }
         with zipfile.ZipFile(archive_file) as archive:
-            members = archive.infolist()
-            actual = {
-                member.filename: hashlib.sha256(archive.read(member)).hexdigest()
-                for member in members
-            }
-        assert (
-            'project.edi' in expected and len(members) == len(expected) and actual == expected
-        ), (
-            f'Examples: {project} lesson ZIP contains exactly the authored project documents '
-            f'and their bytes; extra={sorted(actual.keys() - expected.keys())}, '
-            f'missing={sorted(expected.keys() - actual.keys())}'
-        )
+            members = [
+                (member.filename, hashlib.sha256(archive.read(member)).hexdigest())
+                for member in archive.infolist()
+            ]
+        if lesson:
+            assert_lesson_members(lesson, members)
+        for name, payload in members:
+            assert payload not in excluded, (
+                f'Examples: web archive {address} contains excluded full-scan member {name}'
+            )
+
+
+def assert_lesson_members(project, members):
+    source = ROOT / 'docs/user/cli' / project / 'project'
+    expected = {
+        entry.relative_to(source).as_posix(): hashlib.sha256(entry.read_bytes()).hexdigest()
+        for entry in source.rglob('*.edi')
+        if entry.is_file()
+    }
+    actual = dict(members)
+    assert 'project.edi' in expected and len(members) == len(expected) and actual == expected, (
+        f'Examples: {project} lesson ZIP contains exactly the authored project documents '
+        f'and their bytes; extra={sorted(actual.keys() - expected.keys())}, '
+        f'missing={sorted(expected.keys() - actual.keys())}'
+    )
 
 
 def bundled_inputs(files, project_id):
@@ -471,12 +480,16 @@ def assert_bundled_index(files, index):
     )
 
 
-def assert_web_exclusion(files, index):
-    full = 'pd-neut-cwl_cosio-d20_scan-324f'
+def excluded_scan_hashes():
     corpus = json.loads((ROOT / 'tests/fixtures/c11_t62/scan-inputs.json').read_text())['files']
-    full_hashes = {
+    return {
         digest for name, digest in corpus.items() if name.startswith('experiments/d20_scan/')
     }
+
+
+def assert_web_exclusion(files, index):
+    full = 'pd-neut-cwl_cosio-d20_scan-324f'
+    full_hashes = excluded_scan_hashes()
     assert full not in index and not any(full in line.split('\t')[2] for line in files), (
         'Examples: the full scan has no resource address on web under any label or target'
     )
@@ -680,12 +693,12 @@ def test_effective_bundle_contains_selected_scan_payloads(tmp_path, web, downloa
     )
     lesson_addresses = [
         address
-        for _, resource, address, _ in (row.split('\t') for row in files)
-        if resource == 'edi_lesson_start'
+        for _, _, address, _ in (row.split('\t') for row in files)
+        if address in LESSON_ADDRESSES
     ]
-    assert sorted(lesson_addresses) == sorted(
-        f'/edi/examples/projects/{project}.zip' for project in LESSON_STARTS
-    ), 'Examples: the effective resource set carries every approved lesson archive once'
+    assert sorted(lesson_addresses) == sorted(LESSON_ADDRESSES), (
+        'Examples: the effective resource set carries every approved lesson archive once'
+    )
     for case, count in [('pd-neut-cwl_cosio-d20_scan', 155), ('pd-xray-cwl_latp-bm01_scan', 73)]:
         assert any(entry.startswith(case.split('_scan')[0] + '_scan') for entry in index), (
             'Each scan family remains discoverable in the deployed catalogue'
@@ -790,6 +803,22 @@ def assert_web_observer_refuses_hidden_scan(tmp_path, cmake):
         AssertionError, match='lesson ZIP contains exactly.*' + re.escape(name)
     ):
         resource_inventory(tmp_path / 'nested', True, changed_zip)
+
+    wrapped = tmp_path / 'wrapped.bin'
+    with zipfile.ZipFile(wrapped, 'w') as archive:
+        archive.write(
+            ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_scan-324f/project/experiments/d20_scan'
+            / name,
+            'renamed.dat',
+        )
+    wrapped_resource = (
+        '\nqt_add_resources(edi_app "unrelated_resource" PREFIX "/elsewhere" '
+        f'BASE "{tmp_path.as_posix()}" FILES "{wrapped.as_posix()}")\n'
+    )
+    with pytest.raises(
+        AssertionError, match=r'web archive /elsewhere/wrapped[.]bin.*renamed[.]dat'
+    ):
+        resource_inventory(tmp_path / 'wrapped', True, cmake + wrapped_resource)
 
 
 @pytest.mark.parametrize('dimension', ['prefix', 'target', 'metadata', 'alias', 'index', 'hidden'])
