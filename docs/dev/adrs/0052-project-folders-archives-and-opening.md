@@ -81,14 +81,15 @@ not the project being read (measured with the app's software renderer, as on the
    project then works on in the temporary folder, as it does in the browser, whose files are in memory.
 
    Each computer has a folder of its own there, as a home folder can be shared, and no other computer cleans it. A
-   process holds a lock beside each folder it uses, there and in the temporary folder. What a crash left is removed once no
-   process holds its lock and nothing in it was written for 30 days, since it can hold the only copy of a scan's results
-   (`remove_stale_archive_directories`, at the first use in each process).
+   process holds a lock beside each folder it uses, there and in the temporary folder; the lock file names the folder as
+   edi's. What a crash left is removed once no process holds its lock and nothing in it was written for 30 days, since it
+   can hold the only copy of a scan's results (`remove_stale_archive_directories`, at the first use in each process).
 
    A measured file can still go missing from the folder. *Save* and `save()` then refuse, naming it, since they would
    remove it from the archive. A save under a new name goes through with what is there and names the missing files
-   before it writes. The same holds for a scan's results that are gone, unless a Reset or a new run took them away. A
-   scan is not fitted until its measured files are back. A file the project does not read stops no save.
+   before it writes. The same holds for a scan's results that are gone, until a Reset or a run that writes a new set of
+   results; a Continue or a stopped run does not make up for them. A scan is not fitted until its measured files are
+   back. A file the project does not read stops no save.
 
 1. **Save as, and export.** The desktop app has one *Save project as…* (owner, 2026-10-25). A small dialog first asks
    for the format, a folder or a zip archive, and whether to save a copy, keeping the project where it is (the check box

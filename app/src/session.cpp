@@ -52,6 +52,7 @@
 #include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
 #include "edi/project_import.hpp"
+#include "edi/history.hpp"
 #include "edi/project_archive.hpp"
 #include "edi/project_files.hpp"
 #include "edi/parameter_walk.hpp"
@@ -858,6 +859,18 @@ bool Session::save() {
     return follow([this] { return saveNow(); });
 }
 
+QString Session::lossRefusal(const edi::Project& saved) const {
+    try {
+        edi::require_project_files(saved, project_->project());
+        return {};
+    } catch (const std::exception& refusal) {
+        const QString text = QString::fromUtf8(refusal.what());
+        return edi::lost_scan_results(edi::link_folder(project_->project())).empty()
+                   ? text
+                   : tr("%1 To go on without the lost results, choose Reset fits.").arg(text);
+    }
+}
+
 bool Session::saveNow() {
     if (project_ == nullptr) return false;
     if (const QString waiting = project_->unappliedRefusal(); !waiting.isEmpty()) {
@@ -886,6 +899,11 @@ bool Session::saveNow() {
         setLastError(QStringLiteral("this project has no directory of its own yet: save it as"));
         return false;
     }
+    if (const QString lost = lossRefusal(project_->savedModel()); !lost.isEmpty()) {
+        setLastError({});  // said again at every press
+        setLastError(lost);
+        return false;
+    }
     if (askAboutForeignFiles()) return false;
     // A Save into the project's folder writes its texts; a .zip or a browser place is written whole (edi ADR-0069).
     const auto operation = beginSave(web || !archive_location_.isEmpty(), web || !archive_location_.isEmpty(),
@@ -912,10 +930,8 @@ bool Session::saveWith(const SaveOperation& operation) {
     if (!owns(operation)) return false;
     // A Save moves the open project to what it writes: changed since the plan, it is planned again (edi ADR-0069).
     if (!planned(operation)) return queueReplan(operation), false;
-    try {
-        edi::require_project_files(*operation.snapshot, project_->project());
-    } catch (const std::exception& refusal) {
-        setLastError(QString::fromUtf8(refusal.what()));
+    if (const QString lost = lossRefusal(*operation.snapshot); !lost.isEmpty()) {
+        setLastError(lost);
         return false;
     }
     if (WebFiles::available()) {
@@ -1354,11 +1370,7 @@ QString Session::writeBackReports() {
     if (const QString refusal = project_->prepareSave(); !refusal.isEmpty()) return failed.arg(archive_location_, refusal);
     folder_wait_left_ = folder_wait_per_save;
     const auto hold = holdProject();
-    try {
-        edi::require_project_files(project_->savedModel(), project_->project());
-    } catch (const std::exception& refusal) {
-        return failed.arg(archive_location_, QString::fromUtf8(refusal.what()));
-    }
+    if (const QString lost = lossRefusal(project_->savedModel()); !lost.isEmpty()) return failed.arg(archive_location_, lost);
     QJsonObject frames;
     const QString receipt = project_->linkedInputsKey(true, &frames);
     QString root;

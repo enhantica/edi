@@ -6955,15 +6955,7 @@ std::vector<std::string> missing_measured_files(const Project& project, const Pr
     const ProjectFiles* const note = files == nullptr || files->one_file ? files : files->archive.get();
     if (note == nullptr || !project.sequential_fit.declared() || hdf5_series_experiment(project) != nullptr) return missing;
     // The archive's files in the scan's folder that the scan's patterns select.
-    std::string top = fs::path(linked_data_file(place, project.sequential_fit.data_dir)).lexically_relative(folder).generic_string();
-    if (top.empty() || top.starts_with("..")) return missing;
-    if (top == "." || top == "./") top.clear();
-    else if (!top.ends_with('/')) top += '/';
-    // On Windows and Mac the archive may spell the folder in other capitals.
-    const auto in_scan = [&](const std::string& in) {
-        std::error_code error;
-        return in == top || (ascii_lower(in) == ascii_lower(top) && fs::equivalent(folder / fs::path(in), folder / fs::path(top), error));
-    };
+    const std::string top = archived_scan_folder(project);
     crysta::SequentialFitConfig config;
     fill_crysta_sequential(scan_runtime_config(project), config);
     std::vector<std::string> patterns;
@@ -6972,7 +6964,7 @@ std::vector<std::string> missing_measured_files(const Project& project, const Pr
     for (const std::string& member : note->members) {
         const std::string name = member.substr(member.rfind('/') + 1);
         if (std::ranges::any_of(patterns, [&name](const std::string& pattern) { return scan_glob_match(pattern, name); }) &&
-            gone(member) && in_scan(member.substr(0, member.size() - name.size())) && std::ranges::find(missing, member) == missing.end())
+            gone(member) && member == top + name && std::ranges::find(missing, member) == missing.end())
             missing.push_back(member);
     }
     return missing;
@@ -11053,9 +11045,7 @@ void publish_folder(const std::string& staged, const std::string& root,
 
 void change_project_files(const std::string& root, const std::vector<std::pair<std::string, std::string>>& files,
                           const std::vector<std::string>& removed) {
-    const std::vector<std::string> lost = lost_scan_results(root);  // what this removes is none
     crysta::output::change_files(root, files, removed);
-    note_scan_results(root, lost);
 }
 
 std::shared_ptr<void> set_project_aside(const std::string& root) {
@@ -18735,27 +18725,26 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                 scan_state_present(data_root / "analysis" / name, std::string("analysis/") + name);
             }
         }
-        // From crysta's decision on, the results there are this run's, however it ends.
+        // Results lost before this run stay lost, unless it publishes a new set: a Continue adds to the set there is, and
+        // a run stopped before its first change leaves it. What crysta itself removes is no loss.
         struct RunResults {
             const std::string& root;
-            std::string csv;
-            bool began = false;
+            std::vector<std::string> lost;
+            std::optional<ScanResultFiles> replaces;  // the files as a run that makes a new set found them
             ~RunResults() {
-                std::error_code error;
                 try {
-                    if (began && std::filesystem::exists(csv, error)) note_scan_results(root);
-                    else note_scan_results(root, lost_scan_results(root));
+                    note_scan_results(root, replaces && *replaces != scan_result_files(root) ? std::vector<std::string>() : lost);
                 } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): a save then refuses once more
                 }
             }
-        } run_results{working_root, csv_path.string()};
+        } run_results{working_root, lost_scan_results(working_root), {}};
         std::optional<ScanPreamble> held_preamble;  // sent at the scan's own decision (crysta::ScanPassScope)
         if (on_scan_start) held_preamble = scan_start_facts(*this, cproject, runtime, working_root, data_root, csv_path);
         const bool preamble_delivered = held_preamble.has_value();
         // The preamble goes out when crysta's scan driver takes its decision, before its first fit: a new pass
         // (a complete scan, a pending start on a fitted point, a Joint fit of the scan) carries none of the rows there.
-        const crysta::ScanPassScope scan_pass([&held_preamble, &on_scan_start, &run_results](bool new_pass) {
-            run_results.began = true;
+        const crysta::ScanPassScope scan_pass([&held_preamble, &on_scan_start, &run_results, &csv_path](bool new_pass) {
+            if (new_pass || !std::filesystem::exists(csv_path)) run_results.replaces = scan_result_files(run_results.root);
             if (!held_preamble) return;
             held_preamble->new_pass = new_pass;
             if (new_pass) held_preamble->completed_rows.clear();
