@@ -37,9 +37,16 @@ def widths(project):
 
 def test_zero_fcj_start_reaches_the_nonzero_start_minimum(tmp_path):
     zero = project_from(tmp_path / 'zero', (0.0, 0.0), (True, False))
-    result = zero.analysis.fit()
     positive = project_from(tmp_path / 'positive', (0.08, 0.0), (True, False))
+    # Resolve the shallow aperture minimum before comparing the two fitted widths.
+    for project in (zero, positive):
+        project._minimizer_chi_square_tolerance = 1e-8
+    result = zero.analysis.fit()
     reference = positive.analysis.fit()
+    assert all(
+        fit.stopping_rule == 'chi_square_change' and fit.stopping_value <= 1e-8
+        for fit in (result, reference)
+    ), 'Both starting widths must reach the requested objective precision'
     assert widths(zero)[0] != 0, 'The single free aperture leaves zero'
     assert widths(zero)[1] == 0, 'The fixed detector aperture stays at zero'
     assert result.reduced_chi_square == pytest.approx(reference.reduced_chi_square, rel=2e-5), (
