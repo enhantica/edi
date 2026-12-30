@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import signal
 import subprocess
 from pathlib import Path
 
@@ -20,6 +21,7 @@ from tests.fixtures.scan_screen import normal_app
 
 ROOT = Path(__file__).resolve().parents[3]
 MODES = ('adaptive', 'every', 'second', 'end')
+BROWSER_TOOLCHAIN_FETCH_LIMIT = 120
 
 
 def prepare_browser_toolchain(env):
@@ -30,13 +32,50 @@ def prepare_browser_toolchain(env):
         toolchain / 'playwright/node_modules/playwright-core/index.mjs',
         toolchain / 'chrome-146.0.7680.153/.edi-installed',
     )
-    if not all(path.exists() for path in required):
-        subprocess.run(
-            ['pixi', 'run', '-e', 'app', 'wasm-toolchain'],
-            cwd=ROOT,
-            env=env,
-            check=True,
-        )
+    if all(path.exists() for path in required):
+        return
+
+    command = ['pixi', 'run', '-e', 'app', 'wasm-toolchain']
+    fetch = 'Browser toolchain fetch (pixi run -e app wasm-toolchain)'
+    failure = None
+    for attempt in (1, 2):
+        try:
+            process = subprocess.Popen(
+                command, cwd=ROOT, env=env, start_new_session=os.name == 'posix'
+            )
+        except OSError as error:
+            raise RuntimeError(f'{fetch} could not start: {error}') from error
+        finished = False
+        try:
+            code = process.wait(timeout=BROWSER_TOOLCHAIN_FETCH_LIMIT)
+            finished = True
+        except subprocess.TimeoutExpired as timeout:
+            failure = timeout
+        else:
+            if code == 0:
+                return
+            failure = subprocess.CalledProcessError(code, command)
+        finally:
+            if not finished:
+                stop_browser_toolchain_fetch(process, fetch)
+        if attempt == 1:
+            print(f'{fetch} failed ({failure}); retrying once', flush=True)
+    raise RuntimeError(f'{fetch} failed after two attempts: {failure}') from failure
+
+
+def stop_browser_toolchain_fetch(process, fetch):
+    # A timeout or interruption must leave no fetch writing into the shared cache.
+    try:
+        if os.name == 'posix':
+            os.killpg(process.pid, signal.SIGKILL)
+        else:
+            process.kill()
+    except ProcessLookupError:
+        pass
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired as stopped:
+        raise RuntimeError(f'{fetch} did not stop after cancellation') from stopped
 
 
 def pinned_browser(toolchain):
