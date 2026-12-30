@@ -22,7 +22,6 @@
 #include <locale>
 #include <limits>
 #include <map>
-#include <cstring>
 #include <optional>
 #include <regex>
 #include <sstream>
@@ -480,19 +479,24 @@ RestingNumber resting_number(double value, double su, const std::string& su_rule
 }
 
 std::string typed_number_text(const std::string& text) {
-    static const std::pair<const char*, const char*> kPlain[] = {
-        {"−", "-"}, {"⁻", "-"}, {"⁺", "+"}, {"⁰", "0"}, {"¹", "1"}, {"²", "2"}, {"³", "3"}, {"⁴", "4"}, {"⁵", "5"}, {"⁶", "6"},
-        {"⁷", "7"}, {"⁸", "8"}, {"⁹", "9"}, {"×", "x"}, {"·", "x"}, {"\u00A0", " "}, {"\u2009", " "}, {"\u202F", " "}};
-    std::string plain = text;
-    for (const auto& [shown, typed] : kPlain) {
-        const std::string from = shown;
-        for (std::size_t at = 0; (at = plain.find(from, at)) != std::string::npos; at += std::strlen(typed)) plain.replace(at, from.size(), typed);
-    }
-    static const std::regex number(R"(\s*([-+]?(?:\d+\.?\d*|\.\d+))(\((?:\d+\.?\d*|\.\d+)\))?(?:\s*x\s*10\^?([-+]?\d+)|[eE]([-+]?\d+))?\s*)");
+    // Matched on the text as it is: a digit above the line counts only as part of the power of ten (2² is not 22).
+    static const std::string space = "(?: |\u00A0|\u2009|\u202F)*", digits = R"((\d+\.?\d*|\.\d+))";
+    static const std::regex report("\\s*(-|\u2212|\\+)?" + digits + R"((?:\((?:\d+\.?\d*|\.\d+)\))?)" + space + "(?:×|·|x)" + space +
+                                   "10(?:\\^(-|\u2212|\\+)?(\\d+)|(⁻|⁺)?((?:⁰|¹|²|³|⁴|⁵|⁶|⁷|⁸|⁹)+))\\s*");
     std::smatch part;
-    if (!std::regex_match(plain, part, number)) return text;
-    const std::string power = part[3].matched ? part[3].str() : part[4].str();
-    return part[1].str() + (power.empty() ? "" : "e" + power);
+    if (!std::regex_match(text, part, report)) return text;
+    const auto minus = [](const std::string& sign) { return sign.empty() || sign == "+" || sign == "⁺" ? "" : "-"; };
+    std::string power = part[4].str();
+    if (part[6].matched) {
+        static const std::array<std::string, 10> raised{"⁰", "¹", "²", "³", "⁴", "⁵", "⁶", "⁷", "⁸", "⁹"};
+        const std::string shown = part[6].str();
+        for (std::size_t at = 0; at < shown.size();) {
+            const auto digit = std::find_if(raised.begin(), raised.end(), [&](const std::string& one) { return shown.compare(at, one.size(), one) == 0; });
+            power += static_cast<char>('0' + (digit - raised.begin()));
+            at += digit->size();
+        }
+    }
+    return minus(part[1].str()) + part[2].str() + "e" + minus(part[3].str() + part[5].str()) + power;
 }
 
 std::string display_exponents(const std::string& text) {
