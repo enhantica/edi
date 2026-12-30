@@ -30,8 +30,7 @@
         "tests/system/app/test_shown_fit_history.py::test_kept_shown_fit_is_one_reversible_edit[hand-back-modified]"
       ],
       "seconds_per_node": 1200,
-      "timeout_minutes": 50,
-      "job_timeout_minutes": 55
+      "timeout_minutes": 24
     },
     "macos-platform": {
       "tiers": ["unit/app", "integration/app", "system/app"],

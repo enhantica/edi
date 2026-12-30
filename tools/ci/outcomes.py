@@ -468,20 +468,6 @@ def verdict(reports: list) -> tuple[str, str]:
     return 'passed', ''
 
 
-def set_long_app_limits(args: list[str]) -> None:
-    """Use the dedicated limits only when the invocation selects the long app rows."""
-    from tools.ci.ci_shard import long_app_group  # noqa: PLC0415 - pytest recorder only
-
-    group = long_app_group()
-    if not args or not set(args) <= set(group['nodes']):
-        return
-    start = os.environ.get('EDI_JOB_START', '')
-    began = int(start) if start.isdigit() else int(time.time())
-    os.environ['EDI_TEST_MINUTES'] = str(group['timeout_minutes'])
-    # The recorder's hard stop includes its grace period.
-    os.environ['EDI_JOB_DEADLINE'] = str(began + (group['job_timeout_minutes'] - GRACE) * 60)
-
-
 def pytest_configure(config) -> None:
     """List or record, as the step asks. A local run does neither."""
     part = os.environ.pop('EDI_OUTCOME_PART', '')
@@ -499,7 +485,6 @@ def pytest_configure(config) -> None:
     if listed:
         config.pluginmanager.register(Lister(listed, part))
     else:
-        set_long_app_limits(config.args)
         config.pluginmanager.register(Recorder(config, Writer(folder, part)))
 
 
