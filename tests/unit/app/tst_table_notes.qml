@@ -159,12 +159,12 @@ Item {
                 {
                     tag: "at-small",
                     value: 0.0001,
-                    text: "0.000100"
+                    text: "0.0001"
                 },
                 {
                     tag: "below-small",
-                    value: 0.00009999,
-                    text: "0.000100"
+                    value: 0.0000999,
+                    text: "9.99×10⁻⁵"
                 },
                 {
                     tag: "zero",
@@ -179,7 +179,7 @@ Item {
                 {
                     tag: "negative-small",
                     value: -0.00001,
-                    text: "-0.0000100"
+                    text: "-1×10⁻⁵"
                 },
                 {
                     tag: "owner-intensity",
@@ -189,8 +189,8 @@ Item {
             ];
         }
         function test_number_thresholds(data) {
-            compare(NumberText.parameter(data.value, 0, 64), data.text, "The display uses decimals when they are shorter or tie the three-digit power of ten");
-            compare(NumberText.parameter(data.value, 0, 3), data.text, "The three-digit boundary cases give the same shorter form at either cap");
+            compare(NumberText.parameter(data.value, 0, 64), data.text, "Nonzero magnitudes below 0.0001 use a power of ten and the boundary stays decimal");
+            compare(NumberText.parameter(data.value, 0, 3), data.text, "The three-digit cap preserves the fixed notation boundary");
         }
         function test_explicit_digit_caps_data() {
             return [
