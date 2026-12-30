@@ -12010,7 +12010,7 @@ def test_abandoned_original_deferred_open_settles_intent_and_unblocks_real_attac
 # Exact genuine app/provider persistence is copied into normal fresh paths before
 # Session construction. Scientific inputs and their physical identities stay put.
 def _capture_exact_cache_manifest(actor, label):
-    app_root = Path(actor.last['test_settings']['app_local_data'])
+    app_root = _app_local_data(actor)
     folder = actor.folder / ('genuine-cache-' + label)
     folder.mkdir()
     entries = []
