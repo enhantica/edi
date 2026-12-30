@@ -1557,6 +1557,7 @@ Item {
             QVERIFY2(bank.open(QIODevice::ReadOnly), "Read the actual saved experiment");
             QVERIFY2(bank.readAll().contains("\nLaMnO3 S040 6.518e-9(840)\n"),
                      "Saving keeps all the fitted S040 digits when rounding breaks the calculation");
+            session->closeProject();
             QVERIFY2(session->openProject(QUrl::fromLocalFile(saved)), qPrintable(session->lastError()));
             QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
         }
@@ -1629,17 +1630,20 @@ Item {
             QTest::qWait(60);
             QSet<int> six, strain;
             std::map<int, QSet<int>> rows;
+            qsizetype strain_fields = 0;
             QQuickItem* fitted = nullptr;
             for (QQuickItem* const field : fields()) {
                 const QString name = field->objectName();
                 const int edge = qRound(left_of(field));
                 if (name.startsWith("instrument_profile.")) six.insert(edge);
                 if (!name.contains(".strain.") || !field->property("units").toString().contains(QStringLiteral("Å⁻⁴"))) continue;
+                ++strain_fields;
                 strain.insert(edge);
                 rows[qRound(field->mapToScene(QPointF()).y())].insert(edge);
                 if (name == QLatin1String("microstructure.LaMnO3.strain.S040")) fitted = field;
             }
             QCOMPARE(six.size(), 6);
+            QCOMPARE(strain_fields, 6);
             QCOMPARE(strain.size(), 3);
             QCOMPARE(rows.size(), 2);
             for (const auto& [top, edges] : rows)
