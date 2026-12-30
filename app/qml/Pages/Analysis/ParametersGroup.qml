@@ -432,21 +432,8 @@ SideBarGroup {
             // Its columns by kind, measured from their content (DataTable.columnKinds); the widths are this table's
             // own rule below, which drops columns in a narrow sidebar.
             columnKinds: ["index", "name", "value", "value", "unit", "uncertainty", "change", "number", "number"].concat(group.measured ? ["control", "control", "control"] : [])
-            columnTexts: ["", row => nameLine(parameterFilter.parameterAt(row))]
-            // The lines handed out for their widths, by all that a width hangs on: an edit, a filter or a new width of the
-            // sidebar makes none of 1000 again. Names that differ in their row's label alone take one line's other pieces.
+            columnTexts: ["", row => ParameterNames.widthLine(parameterFilter.parameterAt(row), nameLines)]
             property var nameLines: new Map()
-            function nameLine(item) {
-                const kind = [EaStyle.Sizes.fontPixelSize, item.blockKind, item.category, item.phaseIndex, item.name, item.tableName, item.rowLabel === ""].join("|");
-                const key = `${kind}|${item.rowLabel}`;
-                if (!nameLines.has(kind))
-                    nameLines.set(kind, ParameterNames.segments(item));
-                if (!nameLines.has(key))
-                    nameLines.set(key, nameLines.get(kind).map(piece => piece.elides ? Object.assign({}, piece, {
-                            "text": item.rowLabel
-                        }) : piece));
-                return nameLines.get(key);
-            }
             onRowActivated: row => group.selected = parameterFilter.parameterAt(row)
 
             // A layout of its own (the owner, 2026-10-27): every column as wide as its type (ADR-0103 decision 4), the

@@ -8223,7 +8223,8 @@ std::optional<std::vector<double>> tableDeclaredContent(const PanelUsageFrame& f
             beside = panelUsageContextRead(f, "codeInset").toNumber() + (arrow > 0 ? std::ceil(arrow) + 1 : 0);
         }
         const bool line = widest > std::floor(widest);  // the texts alone are rounded already
-        const double width = widest + margin + beside;
+        const bool bare = text.isObject() && text.property(QStringLiteral("bare")).toBool();
+        const double width = widest + (bare ? 0 : margin + beside);
         // An input, a list and a line of icons take whole pixels.
         widths[static_cast<std::size_t>(index)] = code || edited || line ? std::ceil(width) : width;
     }

@@ -25,12 +25,13 @@ width that the sidebar learned only then (Structure 605 to 615 px on the moments
    margins. No row is made for it. A model over 1000 rows is read for its first 200, as before. A text put together from
    roles (a Wyckoff position with its multiplicity) is named by a function of the row in the role's place. A text with
    icons (a parameter's name) or with a list's arrow is a function that gives the pieces of the line, as IconLine takes
-   them: their widths come from the fonts and the pieces' set widths.
+   them: their widths come from the fonts and the pieces' set widths. `{role, bare: true}` is a cell that draws its text
+   without the cell margins (Fit start).
 3. When every column of a table is answered by 1 or 2, the table reads nothing else: its widths are known while its
    group is folded or its page hidden, a changed row reads only the model, and a first unfold changes no width. Where a
    wider name narrows the other columns, a changed text's width comes a second after the last change.
 4. A table with one column that names no text keeps the row measure for all of them, and none of its declared texts is
-   read. Today: Examples, Aliases, Fit start, Linked structures, Magnetic form factors, Excluded regions on a single
+   read. Today: Examples, Aliases, Linked structures, Magnetic form factors, Excluded regions on a single
    crystal, and the generated category tables with a selector, a flag or a parameter's name. The Analysis parameter
    table names its texts and keeps its own rule for which columns it shows; it takes its columns with its new width, so
    no painted frame has the one without the other.

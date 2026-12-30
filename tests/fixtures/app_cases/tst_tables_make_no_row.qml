@@ -39,6 +39,13 @@ Item {
         }
     }
     Component {
+        id: fitStartComponent
+        FitStartGroup {
+            width: 624
+            analysis: Session.project?.analysis ?? null
+        }
+    }
+    Component {
         id: momentsComponent
         AtomSiteMomentGroup {
             width: 624
@@ -396,6 +403,26 @@ Item {
             verify(frames > 5, `${frames} frames`);
             verify(layouts.length > 5, `${layouts.length} layouts`);
             compare(late.length, 0, late.join("\n"));
+        }
+        // The values a fit started from: the name is the parameters' line, drawn without margins.
+        function test_the_fit_start_values_fit_their_drawn_names() {
+            verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+            tryVerify(() => !Session.project.calculating, 20000);
+            Session.project.analysis.maxIterations = 1;
+            Session.project.fit.start();
+            tryVerify(() => Session.project.analysis.fitStart.rowCount() > 0 && !Session.project.fit.running, 30000);
+            const table = createTemporaryObject(fitStartComponent, root);
+            tryVerify(() => table.drawn && !table.refitting && !table.measureRunning && table.itemAtIndex(0) !== null, 20000);
+            wait(50);
+            compare(table.measureRun, 0, "no row is made to be measured");
+            let widest = 0;
+            for (let row = 0; row < table.count; ++row) {
+                table.positionViewAtIndex(row, ListView.Contain);
+                table.forceLayout();
+                widest = Math.max(widest, ItemLocator.findUnder(table, `fitStart.name.${row}`).implicitWidth);
+            }
+            verify(widest > 0 && table.contentWidths[1] >= widest, `${table.contentWidths[1]} px hold ${widest} px`);
+            fuzzyCompare(table.contentWidths[1], widest, 1, "the widest name");
         }
         // The other tables whose texts are named: a moment's ion with its list's arrow, a structure's name, and the
         // measured points, whose status is an icon.
