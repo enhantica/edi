@@ -127,7 +127,8 @@ a value outside its documented range.
    while it reads back as exactly the number held, so nothing has to clear it and Undo makes it count again. A number
    set in Python or by the assistant has its shortest exact digits. A free value no fit has reached keeps its text too,
    before its `()`. A fitted value that is fixed keeps the digits its last uncertainty gives it. A computed value has
-   six significant digits, one converted to another type or unit included.
+   six significant digits, one converted to another type or unit included. So has a number a slider sets, or a moment's
+   component worked out from the one typed: it is rounded where it is set, so the open project holds what a save writes.
 
 ## Consequences
 
