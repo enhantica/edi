@@ -758,6 +758,62 @@ def test_a_split_qt_file_applies_the_qt_deadline_and_continues(tmp_path, monkeyp
     assert '240 s limit' in rows[0]['message'], 'The timed-out outcome names its selector deadline'
 
 
+@pytest.mark.parametrize(
+    ('rows', 'ends', 'left', 'expected'),
+    [
+        ([(1, 'one'), (2.5, 'two')], 3.5, None, (0, False)),
+        ([(1, 'one'), (2, 'one'), (2.5, '')], 6, None, (None, False)),
+        ([(1, 'one'), (2, 'two')], 6, 2.5, (None, True)),
+    ],
+)
+def test_an_aggregate_qt_deadline_follows_completed_data_rows(
+    tmp_path, monkeypatch, rows, ends, left, expected
+):
+    log = tmp_path / 'report.txt'
+    clock = 0.0
+    schedule = iter(rows)
+    next_row = next(schedule, None)
+
+    class Process:
+        returncode = None
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc):
+            return False
+
+        def poll(self):
+            return self.returncode
+
+        def wait(self, *, timeout):
+            nonlocal clock, next_row
+            clock += timeout
+            while next_row and next_row[0] <= clock:
+                row = next_row[1]
+                with log.open('a', encoding='utf-8') as report:
+                    if row:
+                        report.write(f'PASS   : edi_app::Tabs::test_rows({row})\n')
+                    else:
+                        report.write('QINFO  : edi_app::Tabs::test_rows(two) still busy\n')
+                next_row = next(schedule, None)
+            if clock < ends:
+                raise subprocess.TimeoutExpired('runner', timeout)
+            self.returncode = 0
+            return self.returncode
+
+        def kill(self):
+            self.returncode = -9
+
+    monkeypatch.setattr(qt_tier.time, 'monotonic', lambda: clock)
+    monkeypatch.setattr(qt_tier.subprocess, 'Popen', lambda *_args: Process())
+    result = qt_tier.execute_with_row_progress(['runner'], log, 'Tabs::test_rows', 2, left)
+    assert result == expected, (
+        'Distinct completed data rows buy their own interval, chatter cannot extend it, '
+        'and the job deadline always wins'
+    )
+
+
 def test_a_crash_costs_only_the_function_it_came_in(tmp_path, monkeypatch):
     case = tmp_path / 'tests/unit/app/tst_tabs.qml'
     monkeypatch.setattr(qt_tier, 'ROOT', tmp_path)
