@@ -12,10 +12,10 @@ file may have a sidecar `<file>.meta.json` holding what the file does not say ab
 name, a description, the facility); `populate` writes those from the examples' metadata, and
 `index` folds them into the entries with the file's sha256 and size. The schema is
 `edi-data-index/1`: entries with an id, a kind (structure, experiment, data or project), name,
-description, formula (Hill notation, when the file states one), elements (the symbols present,
-Hill order), space_group, cell, radiation, technique, instrument, facility, source and files,
-each file with path, format, sha256 and bytes. A case's project entry also carries its case
-record as `case` (edi ADR-0080), which readers that do not know it ignore.
+description, formula (Hill notation, as the file states it or counted from its atom sites),
+elements (the symbols present, Hill order), space_group, cell, radiation, technique, instrument,
+facility, source and files, each file with path, format, sha256 and bytes. A case's project entry
+also carries its case record as `case` (edi ADR-0080), which readers that do not know it ignore.
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import re
 import shutil
 import sys
@@ -45,6 +46,7 @@ try:
 except ImportError:  # pragma: no cover - the environment decides
     edi = None
 
+SAME_PLACE = 0.005  # in fractions of the cell: a file's rounded 0.3333 is a third
 SCHEMA = 'edi-data-index/1'
 KINDS = ('structure', 'experiment', 'data', 'project')
 FOLDERS = {
@@ -70,6 +72,12 @@ FORMATS = {
     '.irf': 'irf',
     '.zip': 'zip',
 }
+GROUP_NAMES = (
+    '_space_group.name_h_m',
+    '_space_group.name_H-M_alt',
+    '_space_group_name_H-M_alt',
+    '_symmetry_space_group_name_H-M',
+)
 ELEMENT = re.compile(r'^[A-Z][a-z]?')
 
 
@@ -119,16 +127,82 @@ def hill_formula(formula: str) -> str:
     return ' '.join(symbol + counts[symbol] for symbol in hill(list(counts)).split())
 
 
+def site_multiplicity(text: str, fields: dict) -> int:
+    """How many atoms a site puts in the cell: as its row says, else by the space group's symmetry.
+
+    0 when neither tells it, as in a magnetic group that the rows give no multiplicity for.
+    """
+    for tag in ('multiplicity', 'site_symmetry_multiplicity', 'symmetry_multiplicity'):
+        if (stated := fields.get(tag, '')).isdigit():
+            return int(stated)
+    name = next((v for v in (cif_value(text, tag) for tag in GROUP_NAMES) if v), '')
+    code = cif_value(text, '_space_group.coord_system_code')
+    group = gemmi.find_spacegroup_by_name(
+        f'{name}:{code}'.upper() if code in {'1', '2', 'h', 'r'} else name
+    )
+    group = group or gemmi.find_spacegroup_by_name(name)
+    place = [number(fields.get(f'fract_{axis}', '')) for axis in 'xyz']
+    if group is None or None in place:
+        return 0
+    orbit = []
+    for operation in group.operations():
+        image = operation.apply_to_xyz(place)
+        if not any(
+            all(
+                abs((a - b + 0.5) % 1 - 0.5) < SAME_PLACE
+                for a, b in zip(image, other, strict=True)
+            )
+            for other in orbit
+        ):
+            orbit.append(image)
+    return len(orbit)
+
+
+def counted_formula(sites: list[tuple[str, int, float]]) -> str:
+    """The formula of sites given as element, multiplicity and occupancy, like `Ba0.5 Co La0.5 O3`.
+
+    The counts are per formula unit: the atoms in the cell over the multiplicities' common factor,
+    and over that of the counts when these are whole.
+    """
+    unit = math.gcd(*(multiplicity for _, multiplicity, _ in sites))
+    counts = dict.fromkeys((symbol for symbol, _, _ in sites), 0.0)
+    for symbol, multiplicity, occupancy in sites:
+        counts[symbol] += multiplicity * occupancy / unit
+    if all(abs(count - round(count)) < 1e-6 and count > 0.5 for count in counts.values()):
+        common = math.gcd(*(round(count) for count in counts.values()))
+        counts = {symbol: count / common for symbol, count in counts.items()}
+    texts = {symbol: f'{round(count, 3):g}' for symbol, count in counts.items()}
+    return ' '.join(
+        symbol + (texts[symbol] if texts[symbol] != '1' else '')
+        for symbol in hill([symbol for symbol in counts if texts[symbol] != '0']).split()
+    )
+
+
+def atom_sites(text: str) -> list[tuple[str, int, float]]:
+    """The element, multiplicity (0 when not known) and occupancy of each atom site of a file."""
+    loop = re.search(r'loop_\s*((?:_atom_site[._][A-Za-z_]+\s*)+)((?:.+\n)+?)(?:\n|loop_|$)', text)
+    if not loop:
+        return []
+    names = [re.sub(r'^_atom_site[._]', '', tag) for tag in loop.group(1).split()]
+    sites = []
+    for row in loop.group(2).splitlines():
+        site = dict(zip(names, row.split(), strict=False))
+        kind = site.get('type_symbol', '')
+        if match := ELEMENT.match('D' if kind == '2H' else kind):
+            occupancy = number(site.get('occupancy', ''))
+            sites.append((
+                match.group(0),
+                site_multiplicity(text, site),
+                1.0 if occupancy is None else occupancy,
+            ))
+    return sites
+
+
 def structure_facts(text: str) -> dict:
     """What a structure file says about itself: space group, cell and the elements present."""
     facts = {}
     group = ''
-    for tag in (
-        '_space_group.name_h_m',
-        '_space_group.name_H-M_alt',
-        '_space_group_name_H-M_alt',
-        '_symmetry_space_group_name_H-M',
-    ):
+    for tag in GROUP_NAMES:
         group = group or cif_value(text, tag)
     formula = cif_value(text, '_chemical_formula_sum') or cif_value(text, '_chemical_formula.sum')
     if formula:
@@ -150,27 +224,13 @@ def structure_facts(text: str) -> dict:
     ]
     if all(v is not None for v in cell):
         facts['cell'] = cell
-    loop = re.search(r'loop_\s*((?:_atom_site[._][A-Za-z_]+\s*)+)((?:.+\n)+?)(?:\n|loop_|$)', text)
-    if loop:
-        columns = loop.group(1).split()
-        column = -1
-        for tag in ('_atom_site.type_symbol', '_atom_site_type_symbol'):
-            if tag in columns:
-                column = columns.index(tag)
-                break
-        if column >= 0:
-            symbols = []
-            for row in loop.group(2).splitlines():
-                fields = row.split()
-                if len(fields) > column:
-                    match = ELEMENT.match(fields[column])
-                    if match:
-                        symbols.append(match.group(0))
-            if symbols:
-                facts['elements'] = hill(symbols).split()
-                # A file that states no formula gives its elements as one, without counts: enough
-                # for the amount-free search and an honest column.
-                facts.setdefault('formula', ' '.join(facts['elements']))
+    if sites := atom_sites(text):
+        facts['elements'] = hill([symbol for symbol, _, _ in sites]).split()
+        # A file that states no formula gives the one its sites have, or its elements without
+        # counts when the multiplicity of a site is not known.
+        if 'formula' not in facts:
+            known = all(multiplicity for _, multiplicity, _ in sites)
+            facts['formula'] = (known and counted_formula(sites)) or ' '.join(facts['elements'])
     return facts
 
 
@@ -368,9 +428,9 @@ def write_sidecar(path: Path, meta: dict) -> None:
 def sample_facts(structure_texts: list[str]) -> dict:
     """The sample's formula and elements from a project's structure files.
 
-    One structure gives its formula; several phases give the union of their elements as one
-    formula without counts, which is what the amount-free search needs. Empty when no file names
-    an element.
+    One structure, or several with the same formula, give that formula; other phases give the
+    union of their elements as one formula without counts, which is what the amount-free search
+    needs. Empty when no file names an element.
     """
     formulas = []
     symbols: set[str] = set()
@@ -382,7 +442,7 @@ def sample_facts(structure_texts: list[str]) -> dict:
     out: dict = {}
     if symbols:
         out['elements'] = hill(sorted(symbols)).split()
-    if len(formulas) == 1:
+    if len(set(formulas)) == 1:
         out['formula'] = formulas[0]
     elif symbols:
         out['formula'] = ' '.join(out['elements'])
@@ -641,16 +701,16 @@ def _listed_files(entry: dict) -> list[dict]:
     return [f for f in files if isinstance(f, dict) and isinstance(f.get('path'), str)]
 
 
-def _defined_formula(output: Path, entry: dict) -> str:
-    """The formula the entry's own files define: a structure file's, or a project's structures'."""
+def _defined_facts(output: Path, entry: dict) -> dict:
+    """What the entry's files say of the sample: a structure file, or a project's structures."""
     files = _listed_files(entry)
     if not files or not RELATIVE_PATH.fullmatch(files[0]['path']):
-        return ''
+        return {}
     path = output / files[0]['path']
     if not path.is_file():
-        return ''
+        return {}
     if entry.get('kind') == 'structure':
-        return structure_facts(path.read_text(errors='replace')).get('formula', '')
+        return structure_facts(path.read_text(errors='replace'))
     if entry.get('kind') == 'project' and path.suffix == '.zip':
         try:
             with zipfile.ZipFile(path) as archive:
@@ -660,18 +720,24 @@ def _defined_formula(output: Path, entry: dict) -> str:
                     if '/structures/' in name and name.endswith(('.edi', '.cif'))
                 ]
         except (zipfile.BadZipFile, OSError):
-            return ''  # its digest or size check reports the damaged file
-        return sample_facts(texts).get('formula', '')
-    return ''
+            return {}  # its digest or size check reports the damaged file
+        return sample_facts(texts)
+    return {}
 
 
 def _entry_problems(output: Path, entry: dict, seen: set) -> list[str]:
     entry_id = entry.get('id')
     where = f'entry {entry_id!r}'
     problems = []
-    # Every entry carries its sample formula where its files define one (the owner, 2026-11-04).
-    if not entry.get('formula') and _defined_formula(output, entry):
-        problems.append(f'{where} has no formula although its files define one')
+    # Every entry carries its sample's formula and elements where its files define them (the owner,
+    # 2026-11-04).
+    missing = [key for key in ('formula', 'elements') if not entry.get(key)]
+    defined = _defined_facts(output, entry) if missing else {}
+    problems.extend(
+        f'{where} has no {key} although its files define {"one" if key == "formula" else "them"}'
+        for key in missing
+        if defined.get(key)
+    )
     if not entry_id:
         problems.append('an entry has no id')
     elif not isinstance(entry_id, str):
