@@ -42,6 +42,7 @@
 #include "fullprof_data.hpp"
 #include "gsas_records.hpp"
 #include "identity_bridge.hpp"
+#include "number_token.hpp"
 #include "import_symmetry.hpp"
 
 namespace edi::detail {
@@ -219,6 +220,7 @@ struct SampleTerm : Coded {
 };
 
 struct Refinement {
+    std::set<double> read;  // the control file's numbers; a value not among them was converted
     std::map<Parameter*, Coded> codes;
     std::vector<WidthBeside> widths_beside;
     std::vector<std::pair<double, double>> transformed_independent_pairs;
@@ -235,6 +237,7 @@ struct Refinement {
 
     void set(Parameter& parameter, Coded coded) {
         parameter.value = coded.value;
+        if (read.contains(coded.value)) take_value(parameter, coded.value);
         if (coded.code != 0.) {
             codes.emplace(&parameter, coded);
         }
@@ -1326,7 +1329,7 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
             refine.set(instrument.calib_d_to_tof_linear, {zero[2], zero[3]});
             refine.set(instrument.calib_d_to_tof_quadratic, {zero[4], zero[5]});
             refine.set(instrument.calib_d_to_tof_reciprocal, reciprocal);
-            instrument.setup_twotheta_bank.value = zero.back();
+            take_value(instrument.setup_twotheta_bank, zero.back());
         }
     } else {
         pattern.background_origin = values[3];
@@ -5271,6 +5274,12 @@ Project import_fullprof_project(const std::string& path, const WarningSink& on_w
         const auto& title = pcr.lines.front().text;
         project.metadata.title = title.starts_with("COMM ") ? trim(std::string_view(title).substr(5)) : title;
         Refinement refine;
+        for (const auto& line : pcr.lines) {
+            for (const auto& word : words(line.text)) {
+                double value = 0.;
+                if (detail::read_number(std::string(word), value) == detail::NumberToken::ok) refine.read.insert(value);
+            }
+        }
         auto patterns = patterns_from_header(pcr, phases, multi, cry == 1., project, refine);
         if (patterns.front().single_crystal() != (cry == 1.)) {
             pcr.fail("FullProf integrated-intensity settings Cry and Irf disagree", phase_declaration);
