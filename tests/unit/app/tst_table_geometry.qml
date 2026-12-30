@@ -1044,11 +1044,12 @@ Item {
         }
         function test_actual_column_geometry(data) {
             const kind = data.tag.split("-")[0];
-            const {group, table} = createGeometryFixture(data, 610);
+            const initialWidth = 610, wideWidth = 930;
+            const {group, table} = createGeometryFixture(data, initialWidth);
             const expandedOwner = data.expandedGroupBoxOwner ? group : null;
             const offscreenFixture = data.rows === 112 && (kind === "atoms" || kind === "orientation");
             const initialFrames = [];
-            paintedGeometry(table, data, 610, "model publication", () => publishGeometryRows(table),
+            paintedGeometry(table, data, initialWidth, "model publication", () => publishGeometryRows(table),
                 () => offscreenFixture || geometrySettled(table, expandedOwner),
                 offscreenFixture ? (row, visible) => initialFrames.push(initialGeometry(table, row, kind, visible)) : null,
                 offscreenFixture ? () => table.measuredCount === data.rows
@@ -1057,7 +1058,8 @@ Item {
             if (offscreenFixture)
                 checkFirstGeometry(data, initialFrames);
             const widths = [], records = [], seenIdentifiers = [];
-            for (const width of [610, 930]) {
+            const viewports = [initialWidth];
+            for (const width of viewports) {
                 if (width !== table.width)
                     paintedGeometry(table, data, width, "width change", () => {
                         group.width = width;
@@ -1085,7 +1087,6 @@ Item {
                 const fixed = fixedColumns(data, head);
                 const selectors = data.expectedPolicy === "equal" ? selectorBounds(group, body, head) : [];
                 const margin = 3 * EaStyle.Sizes.tableColumnSpacing;
-                let naturalTotal = 0;
                 const needs = [], naturalInkNeeds = [];
                 const rowSpacing = body[0].parent.spacing;
                 verify(typeof rowSpacing === "number" && rowSpacing >= 0, "The actual row supplies its declared nonnegative layout spacing");
@@ -1094,13 +1095,10 @@ Item {
                     const selector = selectors.find(item => item.column === column);
                     if (fixedColumn) {
                         needs[column] = fixedColumn.width;
-                        naturalTotal += needs[column];
                     } else if (selector) {
-                        needs[column] = selector.minimum + margin;
-                        naturalTotal += needs[column];
+                        needs[column] = Math.max(selector.minimum + margin, selector.maximum);
                     } else if (column === 0) {
                         needs[column] = needed + 2 * AppSizes.fieldSpacing;
-                        naturalTotal += needs[column];
                     } else {
                         let natural = naturalCellNeed(data, column, body[column], head[column]);
                         if (column === data.idColumn)
@@ -1108,12 +1106,27 @@ Item {
                                 + declaredChrome(data, column, "body"));
                         needs[column] = natural + margin;
                         naturalInkNeeds[column] = natural;
-                        naturalTotal += needs[column];
                     }
                 }
-                const roomy = naturalTotal + rowSpacing * (data.count - 1) <= width;
-                console.log("TABLE_POLICY_NATURAL " + JSON.stringify({tag: data.tag, width, naturalTotal, rowSpacing, roomy, needs, fixed, selectors}));
-                verify(width !== 930 || roomy, "The authored wide viewport genuinely has room for independent natural content, declared chrome and margins");
+                // T5 reserves the largest independently measured need for every column of its kind.
+                for (const columns of Object.values(data.numericGroups)) {
+                    const reserve = Math.max(...columns.map(column => needs[column]));
+                    for (const column of columns)
+                        needs[column] = reserve;
+                }
+                const minimumRoomy = needs.reduce((sum, need) => sum + Math.ceil(need), 0)
+                    + rowSpacing * (data.count - 1);
+                const roomy = width > minimumRoomy;
+                if (width === initialWidth) {
+                    const firstRoomy = Math.floor(minimumRoomy) + 1;
+                    verify(firstRoomy < wideWidth, "The wider viewport has room for the declared columns");
+                    if (!roomy)
+                        viewports.push(firstRoomy);
+                    viewports.push(wideWidth);
+                } else {
+                    verify(roomy, "The spare-width comparison starts only above the declared reserves");
+                }
+                console.log("TABLE_POLICY_NATURAL " + JSON.stringify({tag: data.tag, width, minimumRoomy, rowSpacing, roomy, needs, fixed, selectors}));
                 for (let column = 0; column < body.length; ++column) {
                     if (roomy && naturalInkNeeds[column] !== undefined) {
                         verify(body[column].width + 0.6 >= naturalInkNeeds[column], "Roomy columns retain independent complete header/content ink and source-owned chrome");
@@ -1124,7 +1137,8 @@ Item {
                 record.needs = needs;
                 console.log("TABLE_POLICY " + JSON.stringify({tag: data.tag, consumer: data.table, record}));
                 compare(policyErrors(data, record).join(", "), "", "The actual geometry follows the independently declared per-kind policy");
-                records.push(record);
+                if (roomy)
+                    records.push(record);
                 for (const column of data.icons) {
                     assertCellInkFits(body[column]);
                 }
@@ -1158,7 +1172,8 @@ Item {
                     compare(body[column].horizontalAlignment, alignment, "Scientific columns retain their declared numeric or text alignment");
                     compare(head[column].horizontalAlignment, alignment, "Scientific headers retain the corresponding independently declared alignment");
                 }
-                widths.push(body.map(item => item.width));
+                if (roomy)
+                    widths.push(body.map(item => item.width));
                 const last = body[body.length - 1].mapToItem(table, body[body.length - 1].width, 0).x;
                 if (data.pinned && last > table.width + 0.6)
                     checkScrollableEnd(data, table, body, head);
@@ -1170,7 +1185,7 @@ Item {
             }
             if (data.idColumn >= 0) {
                 const longName = "long.identifier.".repeat(100);
-                paintedGeometry(table, data, 930, "long-name edit", () => {
+                paintedGeometry(table, data, wideWidth, "long-name edit", () => {
                     for (let i = 0; i < rows.count; ++i)
                         for (const role of ["id", "label", "name", "structureId"])
                             rows.setProperty(i, role, longName);
@@ -1204,7 +1219,7 @@ Item {
                     verify(longCells[column].width > 0, "Long IDs leave every real scientific cell usable");
                 for (const column of data.icons)
                     assertCellInkFits(longCells[column]);
-                paintedGeometry(table, data, 930, "short-name edit", () => {
+                paintedGeometry(table, data, wideWidth, "short-name edit", () => {
                     for (let i = 0; i < rows.count; ++i)
                         for (const role of ["id", "label", "name", "structureId"])
                             rows.setProperty(i, role, "r" + i);
@@ -1217,6 +1232,7 @@ Item {
                 for (const authored of identifierInputs(data, seenIdentifiers))
                     assertSuppliedTextFits(shortCells[data.idColumn], authored, identityTitle(data));
             }
+            compare(records.length, 2, "Two viewports leave spare room above the declared column reserves");
             compare(transitionErrors(data, records[0], records[1]).length, 0, "A wider roomy viewport gives its spare room to the declared elastic column alone");
             armPolicyEscapes(data, records[0], records[1]);
             verify(Math.abs(widths[1][0] - widths[0][0]) < 0.6, "Numbering remains content-sized as the sidebar grows");
