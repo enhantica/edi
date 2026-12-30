@@ -51575,8 +51575,8 @@
         "param.cell_length_c.uncertainty": "0.0001204271867",
         "param.microstructure.size_lorentz.value": "0.03174419054",
         "param.microstructure.size_lorentz.uncertainty": "0.001346438118",
-        "param.microstructure_strain_coefficient.S040.value": "1629.426111",
-        "param.microstructure_strain_coefficient.S040.uncertainty": "209.2953196",
+        "param.microstructure_strain_coefficient.S040.value": "6.517704444e-9",
+        "param.microstructure_strain_coefficient.S040.uncertainty": "8.371812784e-10",
         "param.scale.value": "0.08618892183",
         "param.scale.uncertainty": "0.0004020802091",
         "x-edi.correlations": "351"
@@ -51879,8 +51879,8 @@
           "free": false
         },
         {
-          "value": 1629.4261109700672,
-          "uncertainty": 209.29531961503056,
+          "value": 6.5177044438802688e-9,
+          "uncertainty": 8.3718127846012224e-10,
           "free": true
         },
         {
@@ -52061,12 +52061,12 @@
         "param.cell_length_b.uncertainty": "0.0001218891592",
         "param.cell_length_c.value": "7.694170702",
         "param.cell_length_c.uncertainty": "0.0001726612441",
-        "param.microstructure_strain_coefficient.S004.value": "14.12781346",
-        "param.microstructure_strain_coefficient.S004.uncertainty": "177.2943386",
-        "param.microstructure_strain_coefficient.S022.value": "2343.761764",
-        "param.microstructure_strain_coefficient.S022.uncertainty": "903.3692629",
-        "param.microstructure_strain_coefficient.S040.value": "2914.781081",
-        "param.microstructure_strain_coefficient.S040.uncertainty": "690.9140626",
+        "param.microstructure_strain_coefficient.S004.value": "5.651125384e-11",
+        "param.microstructure_strain_coefficient.S004.uncertainty": "7.091773544e-10",
+        "param.microstructure_strain_coefficient.S022.value": "9.375047056e-9",
+        "param.microstructure_strain_coefficient.S022.uncertainty": "3.613477052e-9",
+        "param.microstructure_strain_coefficient.S040.value": "1.165912432e-8",
+        "param.microstructure_strain_coefficient.S040.uncertainty": "2.763656250e-9",
         "param.scale.value": "512.1710284",
         "param.scale.uncertainty": "6.143415999",
         "x-edi.correlations": "406"
@@ -52324,13 +52324,13 @@
           "free": false
         },
         {
-          "value": 2914.7810807885326,
-          "uncertainty": 690.9140626043139,
+          "value": 1.16591243231541304e-8,
+          "uncertainty": 2.7636562504172556e-9,
           "free": true
         },
         {
-          "value": 14.127813464561527,
-          "uncertainty": 177.2943385807937,
+          "value": 5.6511253858246108e-11,
+          "uncertainty": 7.091773543231748e-10,
           "free": true
         },
         {
@@ -52344,8 +52344,8 @@
           "free": false
         },
         {
-          "value": 2343.761763775865,
-          "uncertainty": 903.3692629142993,
+          "value": 9.375047055103460e-9,
+          "uncertainty": 3.6134770516571972e-9,
           "free": true
         },
         {

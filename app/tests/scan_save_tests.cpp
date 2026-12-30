@@ -7349,7 +7349,7 @@ private slots:
                                                                                       {"reflection.fSquaredTotal.0", "4690", "4691.34"},
                                                                                       {"reflection.sizeLvol.0", "2350", "2345.67"},
                                                                                       {"reflection.sizeLarea.0", "5680", "5678.91"},
-                                                                                      {"reflection.strain.0", "1230", "1234.56"}}) {
+                                                                                      {"reflection.strain.0", "0.00123", "0.00123456"}}) {
             QQuickItem* cell = cell_named(name);
             if (!cell) QFAIL(name);
             const auto left = [&] { return cell->mapToItem(table, QPointF()).x(); };

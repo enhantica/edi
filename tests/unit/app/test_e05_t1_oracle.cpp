@@ -64,7 +64,7 @@ class FitOracle final : public QObject {
             if(row.toObject()["path"].toString()==path) return row.toObject();
         return {};
     }
-    static bool near(double a,double b) {return std::abs(a-b)<=std::max(5e-10,5e-9*std::abs(b));}
+    static bool near(double a,double b,double absolute=5e-10) {return std::abs(a-b)<=std::max(absolute,5e-9*std::abs(b));}
    public:
     using QObject::QObject;
     Q_INVOKABLE QVariantList cases() const {
@@ -214,10 +214,11 @@ class FitOracle final : public QObject {
                 continue;
             }
             const auto value=expected[static_cast<int>(at-ordered.begin())].toObject();
-            if(!near(table->get(row,"value").toDouble(),value["value"].toDouble())) return false;
+            const double absolute = field->category == "microstructure_strain_coefficient" ? 2e-21 : 5e-10;
+            if(!near(table->get(row,"value").toDouble(),value["value"].toDouble(),absolute)) return false;
             const bool has=!value["uncertainty"].isNull();
             if(table->get(row,"hasUncertainty").toBool()!=has) return false;
-            if(has && !near(table->get(row,"uncertainty").toDouble(),value["uncertainty"].toDouble())) return false;
+            if(has && !near(table->get(row,"uncertainty").toDouble(),value["uncertainty"].toDouble(),absolute)) return false;
             if(table->get(row,"free").toBool()!=value["free"].toBool()) return false;
             ++checked;
         }
