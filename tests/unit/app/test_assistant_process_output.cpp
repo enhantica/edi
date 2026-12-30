@@ -9,7 +9,6 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QObject>
-#include <QProcessEnvironment>
 #include <QStringList>
 #include <QTimer>
 #include <QVariantList>
@@ -17,6 +16,7 @@
 
 #include "assistant_process.hpp"
 #include "assistant_process_receipt.hpp"
+#include "report_observer_environment.hpp"
 
 class AssistantOutputReader : public QObject {
     Q_OBJECT
@@ -43,10 +43,10 @@ class AssistantOutputReader : public QObject {
                     overLimit = kind == FailureKind::LocalCapacity;
                     loop.quit();
                 });
-        const bool started =
-            process.start(edi_app::AssistantProcess::guardExecutable(), program, {"-c", script},
-                          QDir::tempPath(), QProcessEnvironment::systemEnvironment());
-        receipt.watch(process);
+        const bool started = receipt.observeStart(process, [&] {
+            return process.start(edi_app::AssistantProcess::guardExecutable(), program, {"-c", script},
+                                 QDir::tempPath(), edi_app::test::assistantStandInEnvironment());
+        });
         if (started && ends.isEmpty()) {
             QTimer::singleShot(20000, &loop, &QEventLoop::quit);
             loop.exec();

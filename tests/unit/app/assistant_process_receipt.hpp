@@ -2,7 +2,9 @@
 #pragma once
 
 #include <QByteArray>
+#include <QList>
 #include <QObject>
+#include <QPointer>
 #include <QProcess>
 #include <QString>
 
@@ -13,10 +15,7 @@ class AssistantProcessReceipt : public QObject {
     QByteArray stderr_;
     QString exit_ = QStringLiteral("unavailable");
 
-public:
-    void watch(const QObject& owner) {
-        auto* process = owner.findChild<QProcess*>(QString(), Qt::FindDirectChildrenOnly);
-        if (!process) return;
+    void watch(QProcess* process) {
         connect(process, &QProcess::channelReadyRead, this, [this, process](int channel) {
             if (channel != QProcess::StandardError || stderr_.size() > limit) return;
             // Qt announces the channel before readyReadStandardError drains it.
@@ -30,6 +29,25 @@ public:
                     exit_ = QString::number(code);
                     if (status == QProcess::CrashExit) exit_ += QStringLiteral(" (guard crashed)");
                 });
+    }
+
+public:
+    template <typename Start>
+    bool observeStart(QObject& owner, Start start) {
+        const QPointer<QObject> alive(&owner);
+        QList<QPointer<QProcess>> earlier;
+        // A finished guard can still be waiting for deleteLater() when the
+        // next start creates its own guard.
+        for (auto* child : owner.findChildren<QProcess*>(QString(), Qt::FindDirectChildrenOnly))
+            earlier.append(QPointer<QProcess>(child));
+        const bool started = start();
+        if (!alive) return started;
+        for (auto* child : alive->findChildren<QProcess*>(QString(), Qt::FindDirectChildrenOnly)) {
+            if (earlier.contains(QPointer<QProcess>(child))) continue;
+            watch(child);
+            break;
+        }
+        return started;
     }
 
     QString text() const {

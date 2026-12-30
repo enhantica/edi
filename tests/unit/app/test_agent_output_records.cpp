@@ -15,6 +15,7 @@
 
 #include "assistant_process_receipt.hpp"
 #include "codex_agent.hpp"
+#include "report_observer_environment.hpp"
 
 class AgentOutputPeer : public QObject {
     Q_OBJECT
@@ -126,9 +127,9 @@ class AgentOutputPeer : public QObject {
         connect(agent_, &Agent::failed, this, [this](const QString& explanation) {
             add(QStringLiteral("failed %1").arg(explanation), true);
         });
-        const bool started = agent_->start(program, folder_.path());
-        if (agent_) receipt_.watch(*agent_);
-        return started;
+        return receipt_.observeStart(*agent_, [&] {
+            return agent_->start(program, folder_.path(), edi_app::test::assistantStandInEnvironment());
+        });
     }
 
    signals:
