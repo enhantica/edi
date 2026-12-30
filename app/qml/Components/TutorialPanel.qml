@@ -2021,6 +2021,7 @@ Popup {
             panel.heldAtStart = panel.holds(panel.current.check) && !panel.doneAhead;
         const item = panel.locate(panel.current.target, false);
         panel.openTabs(window, item);
+        panel.askConstraint();
         if (item && panel.current.open && ItemLocator.shown(item))
             (item as T.AbstractButton)?.click();
         panel.revealing = false;
@@ -2029,6 +2030,18 @@ Popup {
         settled.last = "";
         settled.start();
         panel.place();
+    }
+
+    // A step about the question a new constraint asks: reached by Next, nobody has left the row yet, so it is left here,
+    // once. A question the user has closed stays closed until Next.
+    function askConstraint() {
+        const clause = panel.current.target === "entry.question.ok" ? panel.checkClauses(panel.current.check).find(one => one.startsWith("constraint:")) : undefined;
+        if (clause === undefined || !Session.project)
+            return;
+        const constraints = Session.project.analysis.constraints;
+        const row = panel.constraintRow(constraints, panel.namedConstraint(clause.slice("constraint:".length)), true);
+        if (row >= 0)
+            constraints.leaveRow(row);
     }
 
     // The step's sidebar and main-view tabs made current, however the step was reached. A step about a tab leaves that
