@@ -614,7 +614,7 @@ Item {
             verify(chart !== undefined && chart !== null, "Toolbar acceptance observes the actual page's live chart instance");
             // A wide application must leave the chart wide after its adaptive sidebar.
             const minimum = win.minimumWidth, wide = Math.max(2000, minimum + 1000);
-            const requested = data.width === 420 ? minimum : data.width === 740 ? Math.round((minimum + wide) / 2) : wide;
+            const requested = data.width === 420 ? minimum : data.width === 740 ? 740 : wide;
             win.width = requested;
             win.height = Math.max(win.minimumHeight, 900);
             tryVerify(() => Math.abs(win.width - requested) <= 1, 2000, "Toolbar geometry uses the actual supported minimum, middle or wide application width");
@@ -654,7 +654,10 @@ Item {
             });
             compare(new Set(handles.map(item => item.y)).size, 1, "ADR-0090 places the shown controls on one line");
             const left = Math.min(...handles.map(item => item.left)), right = Math.max(...handles.map(item => item.right));
-            const availableLeft = selector.mapToItem(chart, selector.sharesRow ? selector.width + selector.margin : 0, 0).x;
+            const selectorBox = selector.mapToItem(chart, 0, 0, selector.width, selector.height);
+            verify(selectorBox.y + selectorBox.height <= handles[0].y + 1,
+                   "The block selector has its own row above the chart controls at every width");
+            const availableLeft = selectorBox.x;
             const availableRight = selector.mapToItem(chart, selector.rowRoom, 0).x;
             if (data.width === 1200)
                 verify(overflow.every(item => item.toolbarInMore === true), "The wide view has room for every control configured for the row");
@@ -740,7 +743,8 @@ Item {
 
             const wide = win.width;
             const narrow = 360;
-            verify(!body.sideBarBelow && wide > narrow, "The initial wide window has its sidebar alongside the chart");
+            const sidebar = findChild(body, "workflow.analysis.sidebarHost");
+            verify(sidebar && Ui.exposed(sidebar) && wide > narrow, "The wide control exposes the sidebar beside the chart");
 
             const observations = [];
             for (const end of [narrow, wide]) {
@@ -762,8 +766,8 @@ Item {
                 }
                 win.width = end;
                 tryCompare(win, "width", end, 2000, "The native window reaches the requested width");
-                tryCompare(body, "sideBarBelow", end === narrow, 2000,
-                           "The sidebar moves beneath the chart at the compact width and beside it again when wide");
+                tryVerify(() => Ui.exposed(sidebar) === (end === wide), 2500,
+                          "The compact main view uses the full width and the wide view restores its visible sidebar");
                 if (delayed) {
                     tryVerify(() => Math.abs(view.width - before) > 1, 2000,
                               "The outer view accepts the resize before its delayed viewport");
@@ -839,6 +843,12 @@ Item {
             tryVerify(() => pageBody(data.page) && pageReady(data.page), 3000, "The minimum-size witness reaches the actual selected page including Home");
             tryVerify(() => !Ui.moving(win.contentItem), 2000, "Page movement finishes before minimum-size geometry is inspected");
             verify(waitForPolish(win.contentItem) && waitForRendering(win.contentItem), "Every page at exactly the minimum has a completed frame");
+            if (data.index > 0) {
+                Ui.click(test, Probe, win, "appBar.button.sideBar");
+                const sidebar = findChild(pageBody(data.page), "workflow." + data.page + ".sidebarHost");
+                tryVerify(() => Ui.exposed(sidebar) && Math.abs(sidebar.width - win.width) <= 1, 2000,
+                          "The selected sidebar is usable across the whole minimum-width page");
+            }
             const current = pageBody(data.page), image = grabImage(win.contentItem);
             verify(current !== undefined && current !== null && pageReady(data.page) && image.width > 0, "Every real page produces a minimum-size capture");
             const fields = Render.descendants(current).filter(item => item.visible && item.width > 0 && item.height > 0 && (combo(item) || (typeof item.cursorPosition === "number" && typeof item.readOnly === "boolean") || item.objectName.startsWith("group.")) && Ui.inPane(item));
@@ -882,11 +892,39 @@ Item {
             compare(AppSizes.minimumAppWidth, 360, "ADR-0103 sets the supported width to 360 logical pixels");
             compare(win.minimumWidth, 360, "The native window publishes that minimum width to its window manager");
             win.width = 360;
-            tryCompare(win, "minimumHeight", 640, 2000, "ADR-0103 sets the minimum height to 640 logical pixels with the sidebar below");
-            win.height = 640;
+            tryCompare(win, "minimumHeight", 600, 2000, "The single-pane desktop keeps the 600 px minimum height at the narrowest width");
+            win.height = 600;
             verify(waitForPolish(win.contentItem) && waitForRendering(win.contentItem), "The compact layout renders at the published native minimum");
             verify(win.width >= win.appBarCentralTabs.width && win.height > 2 * AppSizes.toolbarControlSize, "The published native minimum leaves room for the workflow controls");
         }
+        function test_four_stacked_banks_fit_the_low_window() {
+            open("stacked", 4);
+            chart.destroy();
+            chart = null;
+            const win = window();
+            win.width = 800;
+            win.height = 600;
+            tryCompare(win, "height", 600, 2000, "The native window actually reaches the low desktop height");
+            const cover = findChild(win, "app.tooSmall");
+            tryVerify(() => cover && !cover.visible, 2000, "The low narrow window exposes the workflow instead of the undersize overlay");
+            Ui.click(test, Probe, win, "appBar.tab.analysis");
+            tryVerify(() => pageReady("analysis"), 3000, "The low-window witness reaches the real Analysis page");
+            Ui.click(test, Probe, win, "mainArea.tab.stacked");
+            tryVerify(() => {
+                chart = Render.descendants(pageBody("analysis")).find(item =>
+                    item.objectName === "scanView.stacked" && item.shown && Ui.exposed(item));
+                return chart && chart.scan && chart.scan.loaded === 4;
+            }, 5000, "The actual Stacked plot loads all four authored banks");
+            settled(chart);
+            const axes = named("axes");
+            const layer = named("layer");
+            tryVerify(() => [0, 1, 2, 3].every(index => {
+                const label = findChild(chart, "scanView.stacked.rowLabel." + index);
+                return Ui.exposed(label) &&
+                    layer.rowOf(index) >= axes.axisY.min && layer.peakOf(index) <= axes.axisY.max;
+            }), 3000, "Each of the four independent banks has a visible label and fits from baseline to peak");
+        }
+
         function test_placeholder_boundary_and_state() {
             open("stacked");
             chart.destroy();

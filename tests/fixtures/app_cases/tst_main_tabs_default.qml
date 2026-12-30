@@ -96,7 +96,7 @@ TestCase {
         }
     }
 
-    // A window made narrow, with the sidebar below, and wide again shows the selected tab's page in every frame.
+    // A window made narrow and wide again keeps the visible main pane on its selected tab.
     function test_c_a_resize_keeps_the_page() {
         show("experiment", AppState.Page.Experiment);
         click("experiment", "measCalc");
@@ -105,6 +105,9 @@ TestCase {
             offsets = [];
             window.width = width;
             wait(400);
+            const sidebar = findChild(window, "workflow.experiment.sidebarHost");
+            tryCompare(sidebar, "visible", width >= AppSizes.sideBarBelowWidth, 2000,
+                       "The selected main pane fills narrow windows and keeps the separate wide sidebar");
             verify(offsets.length > 0, "frames were drawn at " + width);
             verify(offsets.every(offset => Math.abs(offset) <= 1), "off the page at " + width + ": " + offsets.map(Math.round));
         }

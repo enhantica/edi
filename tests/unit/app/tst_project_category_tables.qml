@@ -381,6 +381,11 @@ TestCase {
                   "The window reaches the supported minimum for its compact width");
         for (const page of ["project", "structure", "experiment", "analysis", "report"]) {
             click("appBar.tab." + page);
+            const sidebar = findChild(Ui.page(appWindow), "workflow." + page + ".sidebarHost");
+            if (!Ui.exposed(sidebar))
+                click("appBar.button.sideBar");
+            tryVerify(() => Ui.exposed(sidebar) && Math.abs(sidebar.width - appWindow.width) <= 1, 2000,
+                      "The chosen sidebar fills the actual narrow page before opening its Text tab");
             click("sideBar.tab.text");
             verify(waitForPolish(appWindow.contentItem) && waitForRendering(appWindow.contentItem), "Every Text tab completes a frame at the supported minimum size");
             const current = Ui.page(appWindow);

@@ -2950,6 +2950,61 @@ TestCase {
         }
         return {page: app.appBarCentralTabs.currentIndex, tabs: selectedContext(), shown: !name || control !== null, folded: name.startsWith("group.") && control !== null && control.collapsed};
     }
+    function test_narrow_step_reveals_its_own_side_and_restores_the_choice_data() {
+        return [
+            {tag: "from-main", fromSide: false, lesson: "lesson-2.1", target: "cell.length_a"},
+            {tag: "from-sidebar", fromSide: true, lesson: "interface", target: "mainArea.tab.pattern"}
+        ];
+    }
+
+    function test_narrow_step_reveals_its_own_side_and_restores_the_choice(data) {
+        OnboardingProbe.startClock();
+        verify(Examples.fixture(Session, "pd-neut-cwl_lbco-hrpt"), "The narrow tutorial starts with the authored LBCO project");
+        AppState.open(AppState.Page.Structure);
+        app.width = 800;
+        let main, side;
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(100);
+            OnboardingProbe.incubate(app);
+            const page = Ui.page(app);
+            main = findChild(page, "workflow.structure.mainContent");
+            side = findChild(page, "workflow.structure.sidebarHost");
+            return app.appBarCentralTabs.currentIndex === AppState.Page.Structure && main && side;
+        }, 5000, "The tutorial observes both actual Structure pane hosts after page incubation");
+        Ui.waitForWorkflowPage(test, app, () => OnboardingProbe.advanceClock(100));
+        const expectSide = showSide => {
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(100);
+                OnboardingProbe.incubate(app);
+                return Ui.exposed(side) === showSide && Ui.exposed(main) === !showSide;
+            }, 3000, "Only the expected Structure pane is exposed in the narrow lesson: sidebar=" + showSide);
+        };
+        if (Ui.exposed(main) !== Ui.exposed(side) && Ui.exposed(side) !== data.fromSide)
+            Ui.click(test, Probe, app, "appBar.button.sideBar");
+        expectSide(data.fromSide);
+        const entry = scripts().find(tutorial => tutorial.id === data.lesson);
+        verify(entry, "The relevant tutorial is a shipped authored lesson");
+        const index = entry.steps.findIndex(step => step.page === "structure" && step.target === data.target);
+        verify(index >= 0, "The shipped lesson declares the control on the opposite pane");
+        panel.begin(entry, false);
+        selectAuthoredStep(index);
+        panel.show();
+        settleCard(true);
+        compare(authoredStep, index, "The actual tutorial presents the selected authored step");
+        expectSide(!data.fromSide);
+        const host = data.fromSide ? main : side;
+        tryVerify(() => {
+            const control = Ui.find(host, data.target);
+            return control && Ui.exposed(control) && panel.visible;
+        }, 4000, "The visible tutorial card has its actual target exposed on the newly revealed pane");
+        panel.stop();
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(100);
+            return panel.tutorial === null;
+        }, 3000, "The actual tutorial ends");
+        expectSide(data.fromSide);
+    }
+
     function test_tour_context_survives_page_and_tab_changes(data) {
         // Compare one real forward transition with the same destination reached through Back or a jump.
         OnboardingProbe.startClock();

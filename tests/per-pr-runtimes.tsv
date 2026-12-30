@@ -247309,6 +247309,7 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_shown_press_hits.py::test_sh
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_press_hits.py::test_shown_press[row-decoration]
 1.870	tests/system/app/test_shown_press_hits.py::test_shown_press[search-cover]
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_press_hits.py::test_shown_press[search-decoration]
+UNMEASURED:failed-in-this-run	tests/system/app/test_small_window_restart.py::test_small_window_remembers_the_last_choice_after_restart
 3.181	tests/system/app/test_stability_feedback.py::test_error_feedback_actions[a_previous_crash_has_send_and_ok]
 3.050	tests/system/app/test_stability_feedback.py::test_error_feedback_actions[b_caught_event_error_shows_diagnostic_actions]
 3.290	tests/system/app/test_stability_feedback.py::test_error_feedback_actions[b_failed_project_open_shows_diagnostic_actions]

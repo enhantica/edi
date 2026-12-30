@@ -667,16 +667,20 @@ OnlineLoadSession {
             app.height = 760;
             prepare("powder");
             app.width = data.width;
-            app.height = data.width === 360 ? 640 : 760;
+            app.height = data.width === 360 ? 600 : 760;
             tryCompare(app, "width", data.width, 5000, "The pointer check uses the requested window width");
             Ui.waitForWorkflowPage(this, app, () => settle());
             const narrow = data.width === 360;
+            if (narrow)
+                Ui.click(this, Probe, app, "appBar.button.sideBar");
             tryVerify(() => {
                 settle();
                 const page = Ui.page(app)?.item;
                 const sidebar = page && Ui.find(page, "workflow.experiment.sidebarHost");
-                return page?.sideBarBelow === narrow && sidebar && (!narrow || sidebar.width === data.width);
-            }, 5000, "The Experiment sidebar is laid out for the requested window");
+                const main = page && Ui.find(page, "workflow.experiment.mainContent");
+                return sidebar && Ui.exposed(sidebar) &&
+                    (narrow ? Math.abs(sidebar.width - data.width) <= 1 && !Ui.exposed(main) : Ui.exposed(main));
+            }, 5000, "The actual Experiment sidebar is usable in the selected single-pane or two-pane layout");
             const create = pageControl("experiments.create");
             tryVerify(() => {
                 settle();

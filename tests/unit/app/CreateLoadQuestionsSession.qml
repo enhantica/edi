@@ -52,8 +52,17 @@ LoadFileMenuSession {
             verify(project.setNewExperimentType("beamMode", "time-of-flight"),
                    "The uncalibrated TOF data have a time-of-flight draft");
         app.width = data.width;
+        if (data.width === 360)
+            app.height = 600;
         tryCompare(app, "width", data.width, 5000, "The production window uses the requested viewport width");
         settle();
+        if (data.width === 360) {
+            const sidebar = findChild(Ui.page(app), "workflow.experiment.sidebarHost");
+            if (!Ui.exposed(sidebar))
+                Ui.click(this, Probe, app, "appBar.button.sideBar");
+            tryVerify(() => { settle(); return Ui.exposed(sidebar) && Math.abs(sidebar.width - data.width) <= 1; },
+                      5000, "The actual narrow Experiment sidebar is exposed before opening Create");
+        }
         const draft = createDialog();
         verify(draft.opened, "The actual Create experiment remains the owner beneath the load questions");
         return {project, draft};
