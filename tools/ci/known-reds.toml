@@ -208,204 +208,6 @@ expires = 2027-01-15
 issue = "529"
 
 [[test]]
-nodeid = "tests/system/py/test_scan_collection_delivery.py::test_bundled_project_load_and_save_as_use_the_writable_copy_routes"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_scan_collection_delivery.py:317"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_collection_delivery.py::test_effective_bundle_contains_selected_scan_payloads[desktop]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_scan_collection_delivery.py:317"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_collection_delivery.py::test_effective_bundle_contains_selected_scan_payloads[web]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_scan_collection_delivery.py:317"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_accepts_a_separately_linked_example_library"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_scan_collection_delivery.py:317"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_distinguishes_executable_and_library_interfaces[INTERFACE]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_scan_collection_delivery.py:317"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_distinguishes_executable_and_library_interfaces[PRIVATE]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_scan_collection_delivery.py:317"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_distinguishes_executable_and_library_interfaces[PUBLIC]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_scan_collection_delivery.py:317"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_distinguishes_executable_and_library_interfaces[library-interface]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_scan_collection_delivery.py:317"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_refuses_non_compilation_target_sources[\"$<IF:$<BOOL:1>,resource.dat,source.cpp>\"]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_scan_collection_delivery.py:317"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_refuses_non_compilation_target_sources[resource.dat]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_scan_collection_delivery.py:317"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_refuses_non_compilation_target_sources[resource.qrc]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_scan_collection_delivery.py:317"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_rejects_a_second_payload_at_the_index_address"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_scan_collection_delivery.py:317"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_rejects_comment_only_and_inactive_bundle_calls"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_scan_collection_delivery.py:317"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_rejects_excluded_payload_in_the_live_qml_module[alias]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_scan_collection_delivery.py:317"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_rejects_excluded_payload_in_the_live_qml_module[default]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_scan_collection_delivery.py:317"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_rejects_excluded_payload_in_the_live_qml_module[prefix]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_scan_collection_delivery.py:317"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_rejects_wrong_prefix_target_metadata_index_and_hidden_web_payload[alias]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_scan_collection_delivery.py:317"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_rejects_wrong_prefix_target_metadata_index_and_hidden_web_payload[hidden]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_scan_collection_delivery.py:317"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_rejects_wrong_prefix_target_metadata_index_and_hidden_web_payload[index]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_scan_collection_delivery.py:317"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_rejects_wrong_prefix_target_metadata_index_and_hidden_web_payload[metadata]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_scan_collection_delivery.py:317"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_rejects_wrong_prefix_target_metadata_index_and_hidden_web_payload[prefix]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_scan_collection_delivery.py:317"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_collection_delivery.py::test_resource_observer_rejects_wrong_prefix_target_metadata_index_and_hidden_web_payload[target]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The test's copied build tree no longer configures against dev's CMake (a new Qt package, directory-scoped properties); dev's full runs have not reached their system tests since 2026-12-10."
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_scan_collection_delivery.py:317"
-issue = "529"
-
-[[test]]
 nodeid = "tests/system/py/test_atom_position_contract.py::test_random_atom_obeys_general_position_and_injected_stream[all-used-next-free]"
 platforms = ["Linux"]
 owner = "slot B"
@@ -1220,111 +1022,21 @@ error = "AssertionError tests/system/py/test_adp_site_symmetry.py:33"
 issue = "529"
 
 [[test]]
-nodeid = "tests/system/py/test_collection_publication_and_formula.py::test_check_refuses_missing_composition_when_files_define_a_structure[elements]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The index says first_page where the test asks for firstpage, and the formulas differ from those of the sample files."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_collection_publication_and_formula.py:192"
-issue = "529"
-
-[[test]]
 nodeid = "tests/system/py/test_collection_publication_and_formula.py::test_every_generated_kind_carries_its_sample_formula_and_elements[data-formula-sum]"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The index says first_page where the test asks for firstpage, and the formulas differ from those of the sample files."
+reason = "The published tutorial entry preserves the deposited formula order instead of Hill order."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_collection_publication_and_formula.py:154"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_collection_publication_and_formula.py::test_every_generated_kind_carries_its_sample_formula_and_elements[data-occupancies]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The index says first_page where the test asks for firstpage, and the formulas differ from those of the sample files."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_collection_publication_and_formula.py:154"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_collection_publication_and_formula.py::test_every_generated_kind_carries_its_sample_formula_and_elements[experiment-formula-sum]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The index says first_page where the test asks for firstpage, and the formulas differ from those of the sample files."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_collection_publication_and_formula.py:154"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_collection_publication_and_formula.py::test_every_generated_kind_carries_its_sample_formula_and_elements[experiment-occupancies]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The index says first_page where the test asks for firstpage, and the formulas differ from those of the sample files."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_collection_publication_and_formula.py:154"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_collection_publication_and_formula.py::test_every_generated_kind_carries_its_sample_formula_and_elements[project-formula-sum]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The index says first_page where the test asks for firstpage, and the formulas differ from those of the sample files."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_collection_publication_and_formula.py:154"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_collection_publication_and_formula.py::test_every_generated_kind_carries_its_sample_formula_and_elements[project-occupancies]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The index says first_page where the test asks for firstpage, and the formulas differ from those of the sample files."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_collection_publication_and_formula.py:154"
+error = "AssertionError tests/system/py/test_collection_publication_and_formula.py:171"
 issue = "529"
 
 [[test]]
 nodeid = "tests/system/py/test_collection_publication_and_formula.py::test_every_generated_kind_carries_its_sample_formula_and_elements[structure-formula-sum]"
 platforms = ["Linux"]
 owner = "slot B"
-reason = "The index says first_page where the test asks for firstpage, and the formulas differ from those of the sample files."
+reason = "The published tutorial entry preserves the deposited formula order instead of Hill order."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_collection_publication_and_formula.py:154"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_collection_publication_and_formula.py::test_every_generated_kind_carries_its_sample_formula_and_elements[structure-occupancies]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The index says first_page where the test asks for firstpage, and the formulas differ from those of the sample files."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_collection_publication_and_formula.py:154"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_collection_publication_and_formula.py::test_optional_publication_fields_survive_index_reads[cli-True]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The index says first_page where the test asks for firstpage, and the formulas differ from those of the sample files."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_collection_publication_and_formula.py:78"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_collection_publication_and_formula.py::test_optional_publication_fields_survive_index_reads[python-True]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The index says first_page where the test asks for firstpage, and the formulas differ from those of the sample files."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_collection_publication_and_formula.py:78"
-issue = "529"
-
-[[test]]
-nodeid = "tests/system/py/test_collection_publication_and_formula.py::test_reference_sidecars_survive_the_actual_index_generator[True]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The index says first_page where the test asks for firstpage, and the formulas differ from those of the sample files."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_collection_publication_and_formula.py:211"
+error = "AssertionError tests/system/py/test_collection_publication_and_formula.py:171"
 issue = "529"
 
 [[test]]
@@ -17829,15 +17541,6 @@ error = "AssertionError tests/system/py/test_collection_extraction_contract.py:3
 issue = "501"
 
 [[test]]
-nodeid = "tests/system/py/test_scan_collection_delivery.py::test_working_copy_observer_rejects_copy_to_an_unrelated_destination"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Collections and downloads: the published lessons index answers an error, an injected collection is missing, recorded fixtures are not built."
-expires = 2027-01-15
-setup_error = "AssertionError tests/system/py/test_scan_collection_delivery.py:317"
-issue = "501"
-
-[[test]]
 nodeid = "tests/system/py/test_report_explicit_output_path.py::test_explicit_html_path_creates_every_missing_parent[existing-absolute-saved]"
 platforms = ["Linux"]
 owner = "slot C"
@@ -18144,7 +17847,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "Atom sites column geometry fails its declared layout at 12 rows."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(741) (atoms-#) The actual geometry follows the independently declared per-kind policy"
+error = "tests/unit/app/tst_table_geometry.qml(1126) (atoms-#) The actual geometry follows the independently declared per-kind policy"
 issue = "pending-table-column-geometry"
 single_failure = true
 
@@ -18164,7 +17867,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "Background column geometry fails its declared layout at 12 rows."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(741) (background-#) The actual geometry follows the independently declared per-kind policy"
+error = "tests/unit/app/tst_table_geometry.qml(1126) (background-#) The actual geometry follows the independently declared per-kind policy"
 issue = "pending-table-column-geometry"
 single_failure = true
 
@@ -18174,7 +17877,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "Background column geometry fails its declared layout at 112 rows."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(741) (background-#) The actual geometry follows the independently declared per-kind policy"
+error = "tests/unit/app/tst_table_geometry.qml(1126) (background-#) The actual geometry follows the independently declared per-kind policy"
 issue = "pending-table-column-geometry"
 single_failure = true
 
@@ -18184,7 +17887,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "Excluded regions column geometry fails its declared layout at 12 rows."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(741) (exclusions-#) The actual geometry follows the independently declared per-kind policy"
+error = "tests/unit/app/tst_table_geometry.qml(1126) (exclusions-#) The actual geometry follows the independently declared per-kind policy"
 issue = "pending-table-column-geometry"
 single_failure = true
 
@@ -18194,7 +17897,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "Excluded regions column geometry fails its declared layout at 112 rows."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(741) (exclusions-#) The actual geometry follows the independently declared per-kind policy"
+error = "tests/unit/app/tst_table_geometry.qml(1126) (exclusions-#) The actual geometry follows the independently declared per-kind policy"
 issue = "pending-table-column-geometry"
 single_failure = true
 
@@ -18204,7 +17907,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "Preferred orientation column geometry fails its declared layout at 12 rows."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(741) (orientation-#) The actual geometry follows the independently declared per-kind policy"
+error = "tests/unit/app/tst_table_geometry.qml(1126) (orientation-#) The actual geometry follows the independently declared per-kind policy"
 issue = "pending-table-column-geometry"
 single_failure = true
 
@@ -18224,7 +17927,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "Reflections column geometry fails its declared layout at 12 rows."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(741) (reflections-#) The actual geometry follows the independently declared per-kind policy"
+error = "tests/unit/app/tst_table_geometry.qml(1126) (reflections-#) The actual geometry follows the independently declared per-kind policy"
 issue = "pending-table-column-geometry"
 single_failure = true
 
@@ -18234,7 +17937,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "Reflections column geometry fails its declared layout at 112 rows."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(741) (reflections-#) The actual geometry follows the independently declared per-kind policy"
+error = "tests/unit/app/tst_table_geometry.qml(1126) (reflections-#) The actual geometry follows the independently declared per-kind policy"
 issue = "pending-table-column-geometry"
 single_failure = true
 
@@ -18254,7 +17957,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "At minimum width the scan Datablock ellipsis keeps fewer than ten characters."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(976) () 'The middle ellipsis preserves both ends and at least ten name characters: e…A in #.# px' returned FALSE. ()"
+error = "tests/unit/app/tst_table_geometry.qml(1381) () 'The middle ellipsis preserves both ends and at least ten name characters: e…A in #.# px' returned FALSE. ()"
 issue = "pending-scan-table-minimum-width"
 single_failure = true
 
@@ -18264,7 +17967,7 @@ platforms = ["Linux"]
 owner = "slot B"
 reason = "The ordinary Experiments table Instrument file header overflows at 360 px and emits a width binding loop warning."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(942) () 'The header cell experiments.header.instrument overflows the minimum-width table: #.# in # px' returned FALSE. ()"
+error = "tests/unit/app/tst_table_geometry.qml(1347) () 'The header cell experiments.header.instrument overflows the minimum-width table: #.# in # px' returned FALSE. ()"
 issue = "pending-experiments-table-minimum-width"
 message_contains = "Binding loop detected for property \"ruledWidths\""
 
@@ -19398,7 +19101,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
 expires = 2027-01-15
-error = "tests/unit/app/tst_report_settings.qml(457) () 'The run count is a read-only line with a Preferences link' returned FALSE. ()"
+error = "tests/unit/app/tst_report_settings.qml(466) () 'The run count is a read-only line with a Preferences link' returned FALSE. ()"
 issue = "507"
 
 [[test]]
@@ -19407,7 +19110,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
 expires = 2027-01-15
-error = "tests/unit/app/tst_report_settings.qml(615) (experiment) 'Each chart keeps its actionable y-axis selector after Settings duplication is removed' returned FALSE. ()"
+error = "tests/unit/app/tst_report_settings.qml(624) (experiment) 'Each chart keeps its actionable y-axis selector after Settings duplication is removed' returned FALSE. ()"
 issue = "507"
 
 [[test]]
@@ -19425,7 +19128,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
 expires = 2027-01-15
-error = "tests/unit/app/tst_report_settings.qml(388) (structure) Structure Settings contains both moved view groups in order"
+error = "tests/unit/app/tst_report_settings.qml(397) (structure) Structure Settings contains both moved view groups in order"
 issue = "507"
 
 [[test]]
@@ -19461,7 +19164,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
 expires = 2027-01-15
-error = "tests/unit/app/tst_report_settings.qml(768) () 'After Session.openProject returns for C, QSettings Projects/recent contains C B A in <path>"
+error = "tests/unit/app/tst_report_settings.qml(777) () 'After Session.openProject returns for C, QSettings Projects/recent contains C B A in <path>"
 issue = "507"
 
 [[test]]
@@ -19470,7 +19173,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
 expires = 2027-01-15
-error = "tests/unit/app/tst_report_settings.qml(643) () 'The open Project group materializes its real Create button' returned FALSE. ()"
+error = "tests/unit/app/tst_report_settings.qml(652) () 'The open Project group materializes its real Create button' returned FALSE. ()"
 issue = "507"
 
 [[test]]
@@ -19479,7 +19182,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
 expires = 2027-01-15
-error = "tests/unit/app/tst_report_settings.qml(571) (experiment) 'The chart retains its visible y-axis type selector on each pattern page' returned FALSE. ()"
+error = "tests/unit/app/tst_report_settings.qml(580) (experiment) 'The chart retains its visible y-axis type selector on each pattern page' returned FALSE. ()"
 issue = "507"
 
 [[test]]
@@ -20246,7 +19949,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_magnetic_preview.qml(567) () Derived values inherit three input decimals without s.u.: Cartesian shows # for #.#"
+error = "tests/unit/app/tst_magnetic_preview.qml(601) () Derived values inherit three input decimals without s.u.: Cartesian shows # for #.#"
 issue = "508"
 
 [[test]]
@@ -20264,7 +19967,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_magnetic_preview.qml(879) () A real click opens the approximation choices"
+error = "tests/unit/app/tst_magnetic_preview.qml(928) () A real click opens the approximation choices"
 issue = "508"
 
 [[test]]
@@ -20282,7 +19985,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_magnetic_preview.qml(294) () Every cobalt cell draws its full value and uncertainty: Co# mx shows #.#, expected #.#(#)"
+error = "tests/unit/app/tst_magnetic_preview.qml(323) () Every cobalt cell draws its full value and uncertainty: Co# mx shows #.#, expected #.#(#)"
 issue = "508"
 
 [[test]]
@@ -20300,7 +20003,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_magnetic_preview.qml(545) () Moment table layout follows the approved forms: Cartesian headers do not use U+#: , ID, Ion, Mx (x ‖ a), My, Mz (z ‖ c*), |M|, Symmetry"
+error = "tests/unit/app/tst_magnetic_preview.qml(574) () Moment table layout follows the approved forms: Cartesian headers do not use U+#: , ID, Ion, Mx (x ‖ a), My, Mz (z ‖ c*), |M|, Symmetry"
 issue = "508"
 
 [[test]]
@@ -20309,7 +20012,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_magnetic_preview.qml(577) () Each form displays the magnitude once"
+error = "tests/unit/app/tst_magnetic_preview.qml(615) () Each form displays the magnitude once"
 issue = "508"
 
 [[test]]
@@ -20318,7 +20021,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_magnetic_preview.qml(2155) (isodistort) The admitted mode names and amplitudes match the independent MagCIF rows"
+error = "tests/unit/app/tst_magnetic_preview.qml(2243) (isodistort) The admitted mode names and amplitudes match the independent MagCIF rows"
 issue = "508"
 
 [[test]]
@@ -20336,7 +20039,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_magnetic_preview.qml(1893) () The published project starts at Co# (#, #, #) and Co# My"
+error = "tests/unit/app/tst_magnetic_preview.qml(1977) () The published project starts at Co# (#, #, #) and Co# My"
 issue = "508"
 
 [[test]]
@@ -20723,7 +20426,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/UiInteraction.js(238) () I#/I#: real input selects the requested tab: appBar.tab.structure"
+error = "tests/unit/app/UiInteraction.js(318) () I#/I#: real input selects the requested tab: appBar.tab.structure"
 issue = "508"
 
 [[test]]
@@ -20759,7 +20462,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/UiInteraction.js(238) () I#/I#: real input selects the requested tab: appBar.tab.structure"
+error = "tests/unit/app/UiInteraction.js(318) () I#/I#: real input selects the requested tab: appBar.tab.structure"
 issue = "508"
 
 [[test]]
@@ -20768,7 +20471,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/UiInteraction.js(238) (independent) I#/I#: real input selects the requested tab: appBar.tab.analysis"
+error = "tests/unit/app/UiInteraction.js(318) (independent) I#/I#: real input selects the requested tab: appBar.tab.analysis"
 issue = "508"
 
 [[test]]
@@ -20777,7 +20480,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/UiInteraction.js(238) () I#/I#: real input selects the requested tab: appBar.tab.experiment"
+error = "tests/unit/app/UiInteraction.js(318) () I#/I#: real input selects the requested tab: appBar.tab.experiment"
 issue = "508"
 
 [[test]]
@@ -20821,7 +20524,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_pattern_owner_styles.qml(368) (report-dark) 'The report background style carries the same dashed contract' returned FALSE. ()"
+error = "tests/unit/app/tst_pattern_owner_styles.qml(392) (report-dark) 'The report background style carries the same dashed contract' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -21118,7 +20821,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_uncertainty_overflow.qml(502) () Only the next priority column joins the Analysis base as room grows at #"
+error = "tests/unit/app/tst_uncertainty_overflow.qml(675) () Only the next priority column joins the Analysis base as room grows at #"
 issue = "508"
 
 [[test]]
@@ -21127,7 +20830,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_uncertainty_overflow.qml(95) (iucr_#-su-resize) 'Every shown TOF asymmetry parameter has an independent saved-decimal reference' returned FALSE. ()"
+error = "tests/unit/app/tst_uncertainty_overflow.qml(115) (iucr_#-su-resize) 'Every shown TOF asymmetry parameter has an independent saved-decimal reference' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -21136,7 +20839,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_uncertainty_overflow.qml(561) (Dark) 'Both shared-green themes retain actual OpenGL captures' returned FALSE. ()"
+error = "tests/unit/app/tst_uncertainty_overflow.qml(733) (Dark) 'Both shared-green themes retain actual OpenGL captures' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -21145,7 +20848,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_uncertainty_overflow.qml(95) (iucr_#-su) 'Every shown TOF asymmetry parameter has an independent saved-decimal reference' returned FALSE. ()"
+error = "tests/unit/app/tst_uncertainty_overflow.qml(115) (iucr_#-su) 'Every shown TOF asymmetry parameter has an independent saved-decimal reference' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -21163,7 +20866,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_uncertainty_overflow.qml(280) (iucr_#) 'The saved project retains every independently inventoried asymmetry parameter' returned FALSE. ()"
+error = "tests/unit/app/tst_uncertainty_overflow.qml(448) (iucr_#) 'The saved project retains every independently inventoried asymmetry parameter' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -21172,7 +20875,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_uncertainty_overflow.qml(419) (report) 'The landscape sidebar uses the real right edge of the application viewport' returned FALSE. ()"
+error = "tests/unit/app/tst_uncertainty_overflow.qml(594) (report) 'The landscape sidebar uses the real right edge of the application viewport' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -23064,10 +22767,11 @@ error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
 nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[invisible_target_has_an_explained_panel_fallback]"
 platforms = ["Linux"]
 owner = "slot A"
-reason = "The card does not say that its control is not shown: An invisible target explains why this step is shown at the panel fallback."
+reason = "The tutorial still displays its card after the authored app-bar target disappears."
 issue = "493"
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_navigation.py:242"
+error = "AssertionError tests/system/py/test_tutorial_navigation.py:400"
+message_contains = "A missing app-bar target leaves no visible card or stale outline"
 
 [[test]]
 nodeid = "tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[named_parameter_rows_survive_view_changes:lesson-3.5-all-ascending]"
@@ -23641,7 +23345,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(646) () 'An invisible target explains why this step is shown at the panel fallback' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(653) () 'A missing app-bar target leaves no visible card or stale outline' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_elapsed_time_never_advances_the_tour"
@@ -23706,7 +23410,7 @@ owner = "slot C"
 reason = "The approved light callout header title, drag grip and step counter give 4.26:1 contrast against the callout background. The owner will review these colours in 26.22."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1651) (light) 'The callout header retains #.#:# contrast:"
+error = "tests/unit/app/tst_tutorial_navigation.qml(1894) (light) 'The callout header retains #.#:# contrast:"
 message_contains = 'The callout header retains 4.5:1 contrast: [["tutorial.grip","grip-vertical","#9a6a20","#fff2dc"],["tutorial.progress","Step 1 of 41","#9a6a20","#fff2dc"],["tutorial.title","Workflow tabs","#9a6a20","#fff2dc"]]'
 single_failure = true
 
@@ -23728,7 +23432,7 @@ owner = "slot C"
 reason = "The approved dark callout header title, drag grip and step counter give 3.83:1 contrast against the callout background. The owner will review these colours in 26.22."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1651) (dark) 'The callout header retains #.#:# contrast:"
+error = "tests/unit/app/tst_tutorial_navigation.qml(1894) (dark) 'The callout header retains #.#:# contrast:"
 message_contains = 'The callout header retains 4.5:1 contrast: [["tutorial.grip","grip-vertical","#c9a46a","#5e4522"],["tutorial.progress","Step 1 of 41","#c9a46a","#5e4522"],["tutorial.title","Workflow tabs","#c9a46a","#5e4522"]]'
 
 [[test]]
@@ -23764,7 +23468,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1835) () The written step resolves one currently visible control, including dialog fields"
+error = "tests/unit/app/tst_tutorial_navigation.qml(2122) () The written step resolves one currently visible control, including dialog fields"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_status_strip_stays_fixed_and_drives_the_same_tutorial"
@@ -23822,7 +23526,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(2983) () 'Every group in the live page/tab census has a tour step: project:sideBar.tab.basic:group.getStarted' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(3353) () 'Every group in the live page/tab census has a tour step: project:sideBar.tab.basic:group.getStarted' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_analysis_order_and_every_filter_control_are_explained"
@@ -23831,7 +23535,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(3015) () 'Every live parameter filter control has its own numbered lesson step: parameters.variability' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(3385) () 'Every live parameter filter control has its own numbered lesson step: parameters.variability' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_tour_next_runs_fit_before_results_pattern_and_correlations"
@@ -23840,7 +23544,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1864) () 'The modal and callout are painted before their actual compositing is inspected' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(2151) () 'The modal and callout are painted before their actual compositing is inspected' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_rightmost_strip_does_not_move_when_fit_status_appears"
@@ -23891,7 +23595,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(306) (interface) 'Every actual navigation input publishes the requested step and total after its injected transition' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(309) (interface) 'Every actual navigation input publishes the requested step and total after its injected transition' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_table_notes.qml::TableNotes::test_experiment_fit_column_retains_icon_and_word_tooltip"
@@ -23963,7 +23667,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/UiInteraction.js(238) (structure) I#/I#: real input selects the requested tab: appBar.tab.structure"
+error = "tests/unit/app/UiInteraction.js(318) (structure) I#/I#: real input selects the requested tab: appBar.tab.structure"
 
 [[test]]
 nodeid = "tests/unit/app/tst_table_interactions.qml::TableInteractions::test_recent_open_missing_and_remove_use_real_input"
@@ -24444,7 +24148,7 @@ owner = "slot A"
 reason = "The edit of a relation leaves nothing to undo, so the Undo button stays disabled; the test expects one step."
 issue = "498"
 expires = 2027-01-15
-error = "tests/unit/app/UiInteraction.js(218) (constraint-duplicate) 'I#/I#: real input target is enabled and inside the visible viewport: appBar.button.undo' returned FALSE. ()"
+error = "tests/unit/app/UiInteraction.js(303) (constraint-duplicate) 'I#/I#: real input target is enabled and inside the visible viewport: appBar.button.undo' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_c34_t26_equal_gui_writes.qml::C34T26EqualGuiWrites::test_equal_gui_write"
@@ -24515,7 +24219,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/UiInteraction.js(238) (magcif) I#/I#: real input selects the requested tab: appBar.tab.structure"
+error = "tests/unit/app/UiInteraction.js(318) (magcif) I#/I#: real input selects the requested tab: appBar.tab.structure"
 
 [[test]]
 nodeid = "tests/unit/app/tst_magnetic_operator_workflow.qml::MagneticOperatorWorkflow::test_start_below_cancellation_cutoff"
@@ -24533,7 +24237,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/UiInteraction.js(238) (experiment) I#/I#: real input selects the requested tab: appBar.tab.experiment"
+error = "tests/unit/app/UiInteraction.js(318) (experiment) I#/I#: real input selects the requested tab: appBar.tab.experiment"
 
 [[test]]
 nodeid = "tests/integration/app/test_e04_t1_projects.py::test_each_registered_example_executes_in_the_production_host[pd-neut-cwl_hs-hrpt]"
@@ -25473,7 +25177,7 @@ owner = "slot B"
 reason = "The search counts remove() of a list as the removal of a file."
 issue = "526"
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:64"
+error = "AssertionError tests/system/py/test_project_output_source_boundary.py:71"
 
 [[test]]
 nodeid = "tests/system/py/test_project_output_source_boundary.py::test_additions_in_every_production_source_reach_the_scan[existing-nonwriter-native]"
@@ -25482,7 +25186,7 @@ owner = "slot B"
 reason = "The search counts remove() of a list as the removal of a file."
 issue = "526"
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:231"
+error = "AssertionError tests/system/py/test_project_output_source_boundary.py:255"
 
 [[test]]
 nodeid = "tests/system/py/test_project_output_source_boundary.py::test_additions_in_every_production_source_reach_the_scan[existing-allowed-native]"
@@ -25491,43 +25195,7 @@ owner = "slot B"
 reason = "The search counts remove() of a list as the removal of a file."
 issue = "526"
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:231"
-
-[[test]]
-nodeid = "tests/system/py/test_project_output_source_boundary.py::test_additions_in_every_production_source_reach_the_scan[declared-writer-python]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The search counts remove() of a list as the removal of a file."
-issue = "526"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:231"
-
-[[test]]
-nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[app/src/analysis_view_model.cpp]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The search counts remove() of a list as the removal of a file."
-issue = "526"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:267"
-
-[[test]]
-nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[app/src/analysis_view_model.hpp]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The search counts remove() of a list as the removal of a file."
-issue = "526"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:267"
-
-[[test]]
-nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[app/src/app_info.cpp]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The search counts remove() of a list as the removal of a file."
-issue = "526"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:267"
+error = "AssertionError tests/system/py/test_project_output_source_boundary.py:255"
 
 [[test]]
 nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[app/src/demo_driver.cpp]"
@@ -25536,7 +25204,7 @@ owner = "slot B"
 reason = "The search counts remove() of a list as the removal of a file."
 issue = "526"
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:267"
+error = "AssertionError tests/system/py/test_project_output_source_boundary.py:291"
 
 [[test]]
 nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[app/src/engine_setup.cpp]"
@@ -25545,34 +25213,7 @@ owner = "slot B"
 reason = "The search counts remove() of a list as the removal of a file."
 issue = "526"
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:267"
-
-[[test]]
-nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[app/src/experiment_models.cpp]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The search counts remove() of a list as the removal of a file."
-issue = "526"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:267"
-
-[[test]]
-nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[app/src/experiment_models.hpp]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The search counts remove() of a list as the removal of a file."
-issue = "526"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:267"
-
-[[test]]
-nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[app/src/report_view_model.cpp]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The search counts remove() of a list as the removal of a file."
-issue = "526"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:267"
+error = "AssertionError tests/system/py/test_project_output_source_boundary.py:291"
 
 [[test]]
 nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[app/src/session.cpp]"
@@ -25581,25 +25222,7 @@ owner = "slot B"
 reason = "The search counts remove() of a list as the removal of a file."
 issue = "526"
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:267"
-
-[[test]]
-nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[app/src/structure_view_model.cpp]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The search counts remove() of a list as the removal of a file."
-issue = "526"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:267"
-
-[[test]]
-nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[app/src/structure_view_model.hpp]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The search counts remove() of a list as the removal of a file."
-issue = "526"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:267"
+error = "AssertionError tests/system/py/test_project_output_source_boundary.py:291"
 
 [[test]]
 nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[app/src/web_files.cpp]"
@@ -25608,16 +25231,7 @@ owner = "slot B"
 reason = "The search counts remove() of a list as the removal of a file."
 issue = "526"
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:267"
-
-[[test]]
-nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[core/include/edi/model.hpp]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The search counts remove() of a list as the removal of a file."
-issue = "526"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:267"
+error = "AssertionError tests/system/py/test_project_output_source_boundary.py:291"
 
 [[test]]
 nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[core/src/adapter.cpp]"
@@ -25626,16 +25240,7 @@ owner = "slot B"
 reason = "The search counts remove() of a list as the removal of a file."
 issue = "526"
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:267"
-
-[[test]]
-nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[core/src/fit_job.cpp]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The search counts remove() of a list as the removal of a file."
-issue = "526"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:267"
+error = "AssertionError tests/system/py/test_project_output_source_boundary.py:291"
 
 [[test]]
 nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[core/src/io.cpp]"
@@ -25644,52 +25249,7 @@ owner = "slot B"
 reason = "The search counts remove() of a list as the removal of a file."
 issue = "526"
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:267"
-
-[[test]]
-nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[core/src/json.cpp]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The search counts remove() of a list as the removal of a file."
-issue = "526"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:267"
-
-[[test]]
-nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[core/src/json.hpp]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The search counts remove() of a list as the removal of a file."
-issue = "526"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:267"
-
-[[test]]
-nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[core/src/live_preview.cpp]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The search counts remove() of a list as the removal of a file."
-issue = "526"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:267"
-
-[[test]]
-nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[core/src/report_json.cpp]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The search counts remove() of a list as the removal of a file."
-issue = "526"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:267"
-
-[[test]]
-nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[core/src/worker.cpp]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The search counts remove() of a list as the removal of a file."
-issue = "526"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_project_output_source_boundary.py:267"
+error = "AssertionError tests/system/py/test_project_output_source_boundary.py:291"
 
 [[test]]
 nodeid = "tests/system/py/test_cli_progress_table.py::test_real_tty_hosts_resize_each_actual_completion_without_wrapping[native]"
@@ -26126,6 +25686,6 @@ platforms = ["Linux"]
 owner = "edi"
 reason = "Auto fit can finish with the magnetic scale still at its starting value instead of following the held nuclear scale."
 expires = 2027-01-15
-error = "app/tests/scan_save_tests.cpp(3213) 'std::abs(magnetic->value.get() - follows) < 1e-12 * std::abs(follows)' returned FALSE."
+error = "app/tests/scan_save_tests.cpp(3216) 'std::abs(magnetic->value.get() - follows) < 1e-12 * std::abs(follows)' returned FALSE."
 message_contains = "(0.0029297)"
 issue = "pending-held-nuclear-scale"

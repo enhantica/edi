@@ -825,29 +825,82 @@ private slots:
         }
         return forms;
     }
+    // The width of the shortest whole form of a tied number of smallDisplacements, written out here by the rule of
+    // ADR-0017 §21; below zero for a number that is not one of them.
+    static qreal shortestWidth(double value, const QFontMetricsF& metrics) {
+        static const std::vector<std::pair<double, QStringList>> known{
+            {0.0, {QStringLiteral("0")}},
+            {0.25, {QStringLiteral("0.3")}},
+            {0.5, {QStringLiteral("0.5")}},
+            {0.00111, {QStringLiteral("0.001"), QString::fromUtf8("1×10⁻³")}},
+            {0.00007, {QStringLiteral("0.00007"), QString::fromUtf8("7×10⁻⁵")}},
+            {-0.00009, {QStringLiteral("-0.00009"), QString::fromUtf8("-9×10⁻⁵")}},
+            {-0.00000000009, {QStringLiteral("-0.00000000009"), QString::fromUtf8("-9×10⁻¹¹")}},
+        };
+        for (const auto& [number, forms] : known) {
+            if (std::abs(value - number) > std::abs(number) * 1e-12) continue;
+            qreal width = metrics.horizontalAdvance(forms.constFirst());
+            for (const QString& form : forms) width = std::min(width, metrics.horizontalAdvance(form));
+            return width;
+        }
+        return -1;
+    }
 private:
     struct MarkFit {
         qreal numberWidth;
         qreal room;
 
         qreal spare() const { return room - numberWidth; }
-        // The same one-pixel advance-versus-ink tolerance as cellFault.
-        bool matches(bool hidden) const { return std::abs(spare()) <= 1 || hidden == (spare() < 0); }
+        bool matches(bool hidden) const { return hidden == (spare() < -0.01); }
         bool confirms(bool hidden) const { return hidden ? spare() < -1 : spare() > 1; }
     };
     static MarkFit measuredMarkFit(const QQuickItem* cell, double value) {
         const QFontMetricsF metrics(cell->property("font").value<QFont>());
         const auto forms = markNumberForms(value, cell->property("valueText").toString());
-        qreal numberWidth = metrics.horizontalAdvance(forms.front());
+        qreal numberWidth = shortestWidth(value, metrics);
+        if (numberWidth < 0) return {-1, 0};
         for (const QString& candidate : forms)
             numberWidth = std::min(numberWidth, metrics.horizontalAdvance(candidate));
-        // Reserve the mark's space even when it is hidden.
-        return {numberWidth, cell->width() - cell->property("leftPadding").toReal() - cell->property("fullRightPadding").toReal()};
+        // Reserve the mark's space even when it is hidden, including the actual margin of the cell.
+        const qreal reserve = std::max(cell->property("fullRightPadding").toReal(),
+                                       cell->property("padding").toReal() + cell->property("markWidth").toReal());
+        return {numberWidth, cell->width() - cell->property("leftPadding").toReal() - reserve};
     }
 
-private slots:
-    // What is wrong with one parameter cell, or nothing. `marked` counts the marks drawn, `gave` those that gave way.
-    static QString cellFault(QQuickItem* cell, int& marked, int& gave) {
+    // The parameters that the symmetry of smallDisplacements' structure ties or fixes, written out here from the sites of
+    // I a -3: Y1 on a twofold axis (x, 0, 1/4), Y2 on a threefold one (1/4, 1/4, 1/4), O1 in a general position.
+    static bool tiedBySymmetry(const ParameterItem& item) {
+        static const QStringList known{
+            "atom_site.fract_y Y1", "atom_site.fract_z Y1", "atom_site.fract_x Y2", "atom_site.fract_y Y2", "atom_site.fract_z Y2",
+            "atom_site_aniso.adp_12 Y1", "atom_site_aniso.adp_13 Y1", "atom_site_aniso.adp_22 Y2", "atom_site_aniso.adp_33 Y2",
+            "atom_site_aniso.adp_13 Y2", "atom_site_aniso.adp_23 Y2"};
+        return known.contains(item.uid() + ' ' + item.rowLabel());
+    }
+    // Whether all of `place`, in the scene, is on screen: no parent cuts it or is transparent there.
+    static bool onScreen(const QQuickItem* cell, const QRectF& place) {
+        for (const QQuickItem* item = cell; item != nullptr; item = item->parentItem()) {
+            if (!item->isVisible() || item->opacity() < 0.99) return false;
+            if (item->clip() && !item->mapRectToScene(QRectF(QPointF(), item->size())).adjusted(-0.5, -0.5, 0.5, 0.5).contains(place)) return false;
+        }
+        return QRectF(QPointF(), cell->window()->size()).contains(place);
+    }
+    // How many pixels in the place of `mark` differ from the ground of its cell, which shows at the cell's left edge.
+    // The number's last digit may pass its own width by a pixel.
+    static int drawnPixels(const QImage& shot, const QQuickItem* cell, const QQuickItem* mark) {
+        const qreal ratio = shot.devicePixelRatio();
+        const QRectF place = mark->mapRectToScene(QRectF(1, 0, mark->implicitWidth() - 1, mark->implicitHeight()));
+        const QRect pixels = QRectF(place.topLeft() * ratio, place.size() * ratio).toAlignedRect().intersected(shot.rect());
+        const QColor ground = shot.pixelColor((cell->mapToScene(QPointF(1, cell->height() / 2)) * ratio).toPoint());
+        int drawn = 0;
+        for (int y = pixels.top(); y <= pixels.bottom(); ++y)
+            for (int x = pixels.left(); x <= pixels.right(); ++x) {
+                const QColor seen = shot.pixelColor(x, y);
+                drawn += std::abs(seen.red() - ground.red()) + std::abs(seen.green() - ground.green()) + std::abs(seen.blue() - ground.blue()) > 60;
+            }
+        return drawn;
+    }
+    // What is wrong with one parameter cell of `shot`, or nothing. `marked` counts the marks drawn, `gave` those that gave way.
+    static QString cellFault(const QImage& shot, QQuickItem* cell, int& marked, int& gave) {
         const auto* item = cell->property("item").value<ParameterItem*>();
         const QString text = cell->property("text").toString();
         const QString where = QStringLiteral("%1 %2 in %3: ").arg(cell->objectName(), text).arg(cell->width());
@@ -860,8 +913,8 @@ private slots:
         QQuickItem* mark = nullptr;
         for (QQuickItem* child : cell->childItems())
             if (child->objectName().startsWith(QStringLiteral("valueBadge."))) mark = child;
-        const bool tied = cell->property("markWidth").toReal() > 0;
-        if (tied != (mark != nullptr)) return where + QStringLiteral("mark missing");
+        const bool tied = tiedBySymmetry(*item);
+        if (tied != (mark != nullptr)) return where + QStringLiteral("%1 %2 has %3").arg(item->uid(), item->rowLabel(), mark ? QStringLiteral("a mark") : QStringLiteral("no mark"));
         const qreal room = cell->width() - left - cell->property("rightPadding").toReal();
         // The ink of a raised 4 passes its own width by a pixel.
         if (content > room + 1)
@@ -873,14 +926,18 @@ private slots:
             return where + QStringLiteral("hover");
         const bool hidden = !mark->isVisible();
         const MarkFit fit = measuredMarkFit(cell, item->value());
+        if (fit.numberWidth < 0) return where + QStringLiteral("%1 is not one of the project's tied numbers").arg(item->value(), 0, 'g', 17);
         if (!fit.matches(hidden))
             return where + QStringLiteral("mark hidden %1, shortest number %2 px in %3 px").arg(hidden).arg(fit.numberWidth).arg(fit.room);
+        if (QFontMetricsF(font).horizontalAdvance(text) > room + 0.01) return where + QStringLiteral("the number has no room");
         if (!hidden) {
             ++marked;
             const qreal start = cell->property("effectiveHorizontalAlignment").toInt() == Qt::AlignRight ? room - content
                                 : cell->property("effectiveHorizontalAlignment").toInt() == Qt::AlignLeft ? 0 : (room - content) / 2;
             if (mark->x() + 1 < left + start + content) return where + QStringLiteral("mark over the number");
             if (mark->x() + mark->implicitWidth() > end + 1) return where + QStringLiteral("mark outside");
+            if (onScreen(cell, mark->mapRectToScene(QRectF(QPointF(), QSizeF(mark->implicitWidth(), mark->implicitHeight())))))
+                if (const int drawn = drawnPixels(shot, cell, mark); drawn < 10) return where + QStringLiteral("mark of %1 pixels").arg(drawn);
             return {};
         }
         ++gave;
@@ -1150,17 +1207,18 @@ Item {
             table->setWidth(widths.at(at));
             QTest::qWait(at == 0 || at + 1 == widths.size() ? 300 : 20);
             int marked = 0, gave = 0;
+            const QImage shot = window->grabWindow();
             for (int row = 0; row < 3; ++row)
                 for (const QString& name : names) {
                     auto* current = cell(name, row);
                     const auto* parameter = current->property("item").value<ParameterItem*>();
                     if (!parameter) continue;
-                    const QString fault = cellFault(current, marked, gave);
+                    const QString fault = cellFault(shot, current, marked, gave);
                     QVERIFY2(fault.isEmpty(), qPrintable(QStringLiteral("at %1: %2").arg(widths.at(at)).arg(fault)));
                     if (!sawRoomForMark && current->property("markWidth").toReal() > 0)
                         sawRoomForMark = measuredMarkFit(current, parameter->value()).confirms(false);
                 }
-            QVERIFY(marked + gave >= 6);
+            QCOMPARE(marked + gave, 6);
             // The mark gone, its colour stays.
             if (gave > 0) QTRY_COMPARE(cell("ani23", 1)->property("color").value<QColor>(), window->property("grey").value<QColor>());
             zeros.insert(cell("ani23", 0)->property("text").toString());
@@ -1197,13 +1255,18 @@ Item {
                      "The tied cell must have enough mark space to keep its number whole");
             const MarkFit initial = measuredMarkFit(controlled, parameter->value());
             const qreal boundary = controlled->width() - initial.spare();
-            for (const bool mustHide : {false, true, false}) {
-                controlled->setWidth(boundary + (mustHide ? -offset : offset));
+            // The font can keep every mark once the real table reaches its content floor. Check each
+            // side both within a pixel of the boundary and outside the advance-versus-ink tolerance.
+            for (const qreal distance : {offset, -offset, 0.75, -0.75, offset}) {
+                const bool mustHide = distance < 0;
+                controlled->setWidth(boundary + distance);
                 const MarkFit fit = measuredMarkFit(controlled, parameter->value());
-                QVERIFY2(fit.confirms(mustHide), qPrintable(QStringLiteral("Controlled mark sample must have %1 room: shortest number %2 px in %3 px")
+                const bool qualified = std::abs(distance) > 1 ? fit.confirms(mustHide)
+                    : (fit.spare() < 0) == mustHide && std::abs(fit.spare()) < 1;
+                QVERIFY2(qualified, qPrintable(QStringLiteral("Controlled mark sample must have %1 room: shortest number %2 px in %3 px")
                                                              .arg(mustHide ? "too little" : "enough").arg(fit.numberWidth).arg(fit.room)));
                 int marked = 0, gave = 0;
-                const QString fault = cellFault(controlled, marked, gave);
+                const QString fault = cellFault(window->grabWindow(), controlled, marked, gave);
                 QVERIFY2(fault.isEmpty(), qPrintable(fault));
                 QCOMPARE(marked, mustHide ? 0 : 1);
                 QCOMPARE(gave, mustHide ? 1 : 0);
@@ -2423,9 +2486,10 @@ Item {
                 const auto faults = [&] {
                     QStringList found;
                     marked = gave = cells = 0;
+                    const QImage shot = window->grabWindow();
                     for (QQuickItem* cell : items([](QQuickItem* item) { return item->property("markGivesWay").isValid() && item->property("item").value<ParameterItem*>() != nullptr; })) {
                         ++cells;
-                        if (const QString fault = cellFault(cell, marked, gave); !fault.isEmpty()) found.append(fault);
+                        if (const QString fault = cellFault(shot, cell, marked, gave); !fault.isEmpty()) found.append(fault);
                     }
                     return found;
                 };

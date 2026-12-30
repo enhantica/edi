@@ -118,7 +118,8 @@ def generated(tmp_path_factory):
         sample = project / 'structures/lbco.edi'
         sample.write_text(sample.read_text() + "\n_chemical_formula_sum '" + FORMULA + "'\n")
         if declaration:
-            text += "\n_chemical_formula_sum '" + DECLARED_FORMULA + "'\n"
+            # The deposited order differs from the publication's Hill order.
+            text += "\n_chemical_formula_sum 'La0.75 Ba0.25 Co O3'\n"
         tutorials = case / 'tutorials'
         tutorials.mkdir()
         (tutorials / 'lbco.cif').write_text(text)

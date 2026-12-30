@@ -367,9 +367,11 @@ def scan(root=ROOT):
     review = json.loads((fixtures / 'source_boundary_review.json').read_text())
     native_sites = {}
     for item in operations:
-        native_sites.setdefault(item['source'], []).append(
-            (item['offset'], item['limit'], item['context'])
-        )
+        native_sites.setdefault(item['source'], []).append((
+            item['offset'],
+            item['limit'],
+            item['context'],
+        ))
     for group in review['native']:
         native_sites.setdefault(group['source'], []).extend(group['sites'])
     python_sites = {item['source']: item for item in review['python']}
