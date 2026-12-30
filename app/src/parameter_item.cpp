@@ -23,6 +23,7 @@
 #include "edi/report.hpp"
 #include "edi/report_model.hpp"
 #include "crysta/dictionary_items.hpp"
+#include "crysta/su_format.hpp"
 #include "project_editor.hpp"
 #include "project_view_model.hpp"
 
@@ -259,7 +260,9 @@ void ParameterItem::refreshFileText() {
             // save keeps more digits than the rounded display, so an assistant told "the file's text" would read a
             // spelling the file does not hold.
             if (exact_) shows_file_text = text.value == shown && text.su == shown_su;
-            saved = QString::fromStdString(text.value);
+            // A size or strain coefficient's field has the power of ten its file has.
+            const crysta::FileNumbers numbers(isCoefficient());
+            saved = QString::fromStdString(edi::file_text(*parameter_, su_rule_, exact_).value);
             value = QString::fromStdString(shown);
             su = QString::fromStdString(shown_su);
         } else if (mode_amplitude) {

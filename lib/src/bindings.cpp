@@ -3919,7 +3919,14 @@ NB_MODULE(_edi, m) {
         // Metadata (read-only; the spec is shared static data, never per-instance). The leaf
         // name (diffraction-lib `GenericDescriptorBase.name`), from the spec.
         .def_prop_ro("name", [](const edi::Parameter& p) { return require_spec(p).name; })
-        .def_prop_ro("units", [](const edi::Parameter& p) { return require_spec(p).units; })
+        // A size or strain coefficient's unit follows its basis label, so it is the one its value is shown with.
+        .def_prop_ro("units",
+                     [](edi::Parameter& p) {
+                         const std::string uid = edi::uid_of(require_spec(p));
+                         const bool coefficient = uid == "microstructure_size_coefficient.value" ||
+                                                  uid == "microstructure_strain_coefficient.value";
+                         return coefficient ? shown_parameter(p).units : std::string(require_spec(p).units);
+                     })
         .def_prop_ro("description",
                      [](const edi::Parameter& p) { return edi::description(edi::uid_of(require_spec(p))); })
         .def_prop_ro("min_value", [](const edi::Parameter& p) { return require_spec(p).range.min; })

@@ -8557,8 +8557,8 @@ private slots:
         QVERIFY2(format() == QLatin1String("7"), "Redo of the roughness needs format 7 again");
 
         const QString held = text();
-        const QString refusal = project->applyText(file, stating("8", true));
-        QVERIFY2(refusal.contains(QStringLiteral("newer version")) && refusal.contains(QStringLiteral("8")), qPrintable(refusal));
+        const QString refusal = project->applyText(file, stating("9", true));
+        QVERIFY2(refusal.contains(QStringLiteral("newer version")) && refusal.contains(QStringLiteral("9")), qPrintable(refusal));
         QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
         QVERIFY2(text() == held, "A refused text changes nothing");
 

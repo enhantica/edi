@@ -5322,12 +5322,17 @@ void convert_older_constraints(const Block& analysis, const std::string& where, 
                 return found == older.end() ? std::nullopt : std::optional(found->second);
             }));
     }
+    // A project saved without a name goes by its folder's, as in the app.
+    std::string named = project.metadata.name;
+    const std::string folder = std::filesystem::path(where).parent_path().parent_path().filename().string();
+    if (named == ProjectMetadata{}.name && !folder.empty()) named = folder;
     std::size_t place = 0;
     for (const auto& constraint : project.constraints) {
         const std::optional<std::string>& text = present[place++];
         if (!text) continue;
-        warn(detail::joined({"the units of size and strain changed, so the constraint '", constraint->expression.value(),
-                             "' now reads '", *text, "'; it means the same: ", where}));
+        warn(detail::joined({"The units of size and strain changed, so the constraint '", constraint->expression.value(),
+                             "' of the project '", named, "' now reads '", *text,
+                             "'. It means the same."}));
         constraint->expression = *text;
     }
 }

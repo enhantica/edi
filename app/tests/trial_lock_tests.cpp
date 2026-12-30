@@ -549,6 +549,19 @@ private slots:
                      zero->displayText(zero->sliderUpper()).contains(QStringLiteral("10")),
                  qPrintable(zero->displayText(zero->sliderUpper())));
     }
+    // A fitted coefficient in a field of the Peak profile group is as its file has it, not in plain decimals; the
+    // Analysis table has its own form.
+    void fittedCoefficientHasAPowerOfTenInItsField() {
+        edi::Project fitted = edi::load_project(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lamn-3t2/project");
+        for (const auto& row : fitted.experiments.begin()->get()->strain_coefficients)
+            if (row->label.value() == "S040") row->value.uncertainty = edi::Uncertainty::known(8.4e-10);
+        ProjectViewModel project(std::move(fitted), nullptr);
+        const ParameterItem* item = project.parameterNamed(QStringLiteral("pattern.microstructure_strain_coefficient.LaMnO3.S040.value"));
+        QVERIFY(item != nullptr);
+        QCOMPARE(item->fileSavedValue(), QStringLiteral("6.62e-9"));
+        QCOMPARE(item->fileValue(), QStringLiteral("6.62×10⁻⁹"));
+        QCOMPARE(item->fileSu(), QStringLiteral("8.4×10⁻¹⁰"));
+    }
     // The size coefficients of each model, all zero: the span of each is a step its unit gives a meaning.
     void sliderMovesInASizeCoefficientsScale_data() {
         QTest::addColumn<QString>("model");
