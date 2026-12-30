@@ -883,6 +883,33 @@ def check_program_export_keeps_failed_fit_refusal(folder):
                 )
 
 
+def read_fit_csv(root, name):
+    with (root / 'analysis' / name).open(newline='', encoding='utf-8') as stream:
+        return list(csv.DictReader(stream))
+
+
+def dry_fit_csv(source, destination):
+    project = edi.Project.load(source)
+    project._dry_run_into(destination)
+    with edi._edi._HeldFitRecord() as record:
+        result = project.analysis.fit()
+        assert result.converged, (
+            'The same unrounded specimen converges in the dry output directory'
+        )
+        assert not (destination / 'analysis/results.csv').exists(), (
+            'The command owns publication of the held fit'
+        )
+        record.write(result)
+    (summary,) = read_fit_csv(destination, 'results.csv')
+    experiments = read_fit_csv(destination, 'results_experiments.csv')
+    assert summary['fit_result.success'] == 'True', 'The dry CSV records the success of the solve'
+    written_chi = summary['fit_result.reduced_chi_square']
+    assert at_written_precision(result.reduced_chi_square, written_chi), (
+        'The dry CSV retains the fit result at its written precision'
+    )
+    return summary, experiments
+
+
 def check_command_save_reports_rounded_status(crossing, mode, command, prefix):
     reference = specimen(crossing, 'rounding-sign', route=mode)
     dry = command('fit', '--report', 'machine', '--dry', project=crossing, prefix=prefix)
@@ -890,8 +917,21 @@ def check_command_save_reports_rounded_status(crossing, mode, command, prefix):
     assert original.get('status') == 'done' and original.get('converged') == 'true', (
         'The unrounded command reports a successful fit'
     )
-    assert not (crossing / 'analysis/results.csv').exists(), (
-        'The dry control did not publish the fit row examined after Save'
+    names = ('results.csv', 'results_experiments.csv')
+    assert all(not (crossing / 'analysis' / name).exists() for name in names), (
+        'Neither dry command publishes a fit CSV in its input project'
+    )
+    dry_directory = crossing.with_name(crossing.name + '-dry-output')
+    dry_directory.mkdir()
+    fit_row, fit_banks = dry_fit_csv(crossing, dry_directory)
+    assert len(fit_banks) == (1 if mode == 'single' else 2), (
+        'The dry fit copy records every participating experiment'
+    )
+    assert at_written_precision(
+        original['reduced_chi_square'], fit_row['fit_result.reduced_chi_square']
+    ), 'The command dry result agrees with the fit copy written to the disposable output'
+    assert all(not (crossing / 'analysis' / name).exists() for name in names), (
+        'Writing the held result to the dry destination leaves the input CSVs absent'
     )
     saved = command('fit', '--report', 'machine', project=crossing, prefix=prefix)
     assert re.search(r'negative.*roughness|roughness.*negative', saved.stderr, re.IGNORECASE), (
@@ -911,14 +951,25 @@ def check_command_save_reports_rounded_status(crossing, mode, command, prefix):
     assert terminal.get('stopping_rule') == record.find_value('_fit_result.stopping_rule'), (
         'The saving command and the saved record give the same physical stop reason'
     )
-    with (crossing / 'analysis/results.csv').open(newline='') as stream:
-        (row,) = list(csv.DictReader(stream))
+    (row,) = read_fit_csv(crossing, 'results.csv')
     assert row['fit_result.success'].lower() == record.find_value('_fit_result.success'), (
         'The analysis CSV describes the same unsuccessful saved fit as the project'
     )
     assert row['fit_result.termination'] == terminal['status'], (
         'The analysis CSV gives the physical outcome reported by the command'
     )
+    status_columns = {'fit_result.success', 'fit_result.termination'}
+    assert {key: value for key, value in row.items() if key not in status_columns} == {
+        key: value for key, value in fit_row.items() if key not in status_columns
+    }, 'The global CSV retains the unrounded fit contents when the new calculation refuses'
+    banks = read_fit_csv(crossing, 'results_experiments.csv')
+    assert len(banks) == len(fit_banks), 'The refused save records every fitted experiment'
+    for bank, dry_bank in zip(banks, fit_banks, strict=True):
+        # The dry directory has no experiment file receipt.
+        columns = bank.keys() - {'file_size', 'file_modified'}
+        assert {key: bank[key] for key in columns} == {key: dry_bank[key] for key in columns}, (
+            'Each experiment CSV row comes from the fit copy'
+        )
 
 
 @pytest.mark.parametrize('route', ['sequential', 'joint-series'])

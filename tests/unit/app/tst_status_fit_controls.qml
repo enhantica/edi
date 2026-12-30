@@ -10,6 +10,7 @@ import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Style as EaStyle
 import "UiInteraction.js" as Ui
 import "E04Review.js" as View
+import "SaveOutcome.js" as SaveOutcome
 
 TestCase {
     id: test
@@ -593,6 +594,111 @@ TestCase {
                 return false;
         }
         return true;
+    }
+    Component {
+        id: fitRecordField
+        ParameterField {
+            objectName: "fitRecord.scale"
+            x: 120
+            y: 120
+            width: 220
+            height: 40
+            z: 100
+        }
+    }
+    function fitRecordScale(project, bank) {
+        project.currentExperimentIndex = bank;
+        return Probe.rows(project.currentExperiment.linkedStructures)[0].scale;
+    }
+    function fitRecordFiles(directory) {
+        return ["results.csv", "results_experiments.csv"].map(name => {
+            const file = SettingsProof.fileObservation(directory, "analysis/" + name);
+            verify(!file.error && file.exists && file.base64.length > 0,
+                   "The real fit recorded nonempty bytes for " + name + ": " + file.error);
+            verify(file.text.trim().split("\n").length > 1, name + " contains a result row");
+            return file.base64;
+        });
+    }
+    function changeFitRecordScale(scale, value) {
+        const field = createTemporaryObject(fitRecordField, appWindow.contentItem, {item: scale});
+        verify(field !== null && waitForPolish(field), "The live fit parameter has an editable field");
+        const popup = Ui.parameterPopup(this, field);
+        if (value === undefined) {
+            const free = Ui.parameterPopupItem(this, field, popup, "free");
+            verify(free !== null && scale.free, "The fit term starts checked");
+            click(free);
+            tryCompare(scale, "free", false, 2000, "Unticking the fit term changes its live flag");
+        } else {
+            const editor = Ui.parameterValue(this, field, popup);
+            Ui.focusParameter(this, editor);
+            verify(SettingsProof.type(editor, String(value)), "The numerical edit comes from key events");
+            verify(SettingsProof.key(editor, Qt.Key_Return), "Return commits the typed scale");
+            tryCompare(scale, "value", value, 2000, "The live scale receives the typed number");
+        }
+        popup.close();
+        tryCompare(popup, "visible", false, 2000, "The scale popup closes before saving");
+        field.visible = false;
+    }
+    function test_fit_record_survives_edits_data() {
+        return ["fitted-value", "other-bank-held", "typed-back", "term-unticked"].map(tag => ({tag}));
+    }
+    function test_fit_record_survives_edits(data) {
+        open("single");
+        const project = Session.project;
+        verify(project.duplicateExperiment(), "The other bank is a second measured experiment");
+        project.analysis.fittingMode = "joint";
+        fitRecordScale(project, 1).free = false;
+        const fitted = fitRecordScale(project, 0);
+        verify(fitted.free, "Only the first bank scale is free for this fit");
+        // Persist the two-bank input before the fit so both experiments have their own files.
+        const first = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "original");
+        SaveOutcome.verifySave(this, Session, () => Session.saveAs(first), "Save the two-bank fit input");
+        tryVerify(() => !Session.project.calculating, 10000, "The saved joint fit input settles");
+        click(shortcut());
+        finish();
+
+        const actualProject = Session.project;
+        const bank = data.tag === "other-bank-held" ? 1 : 0;
+        const scale = fitRecordScale(actualProject, bank);
+        compare(scale.free, bank === 0, "The edited scale has the intended free or held state");
+        const preEdit = scale.value, typed = Math.ceil(preEdit) + 2;
+        verify(isFinite(preEdit) && typed !== preEdit, "A distinct physical scale can be typed");
+        const fittedBytes = fitRecordFiles(first);
+        if (data.tag === "term-unticked")
+            changeFitRecordScale(scale);
+        else
+            changeFitRecordScale(scale, typed);
+
+        SaveOutcome.verifySave(this, Session, () => Session.save(), "Save the post-fit edit");
+        compare(fitRecordFiles(first), fittedBytes, "Save preserves both fit CSVs exactly");
+        if (data.tag === "typed-back") {
+            changeFitRecordScale(fitRecordScale(Session.project, bank), preEdit);
+            SaveOutcome.verifySave(this, Session, () => Session.save(), "Save the retyped fitted value");
+            compare(fitRecordFiles(first), fittedBytes, "Retyping the fitted value retains both CSVs");
+        }
+        const settledScale = fitRecordScale(Session.project, bank).value;
+        const originalName = Session.project.name;
+        const folder = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "saved-as");
+        SaveOutcome.verifySave(this, Session, () => Session.saveAs(folder), "Save As writes the edited project");
+        compare(fitRecordFiles(folder), fittedBytes, "The Save As folder carries both original fit CSVs");
+        Session.closeProject();
+        verify(Session.openProject(folder), "The saved folder reopens: " + Session.lastError);
+        compare(Session.project.name, originalName, "The saved folder reopens the tested project");
+        compare(fitRecordFiles(folder), fittedBytes, "Reopening the saved folder retains the CSVs");
+
+        const archive = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "saved.zip");
+        SaveOutcome.verifySave(this, Session, () => Session.saveProjectAs(archive, true, false), "Save As packages the edited project");
+        verify(SettingsProof.projectArchiveBytes(archive).length > 0, "The native archive is nonempty");
+        Session.closeProject();
+        verify(Session.openProject(archive), "The native ZIP reopens: " + Session.lastError);
+        compare(Session.projectLocation, SettingsProof.localPath(archive), "The reopened project came from the tested ZIP");
+        const unpacked = Session.projectDirectoryUrl(Session.project.path);
+        compare(fitRecordFiles(unpacked), fittedBytes, "The reopened archive contains both original fit CSVs");
+        const reopened = fitRecordScale(Session.project, bank);
+        compare(reopened.free, bank === 0 && data.tag !== "term-unticked", "The edit to the Free flag survives persistence");
+        compare(reopened.value, settledScale, "The settled scale survives persistence alongside the original fit");
+        if (data.tag === "fitted-value" || data.tag === "other-bank-held")
+            compare(reopened.value, typed, "The saved scale is the user's distinct typed value");
     }
     function test_scan_controls_data() {
         return ["single", "joint", "scan", "independent", "scan-single"].map(kind => ({
