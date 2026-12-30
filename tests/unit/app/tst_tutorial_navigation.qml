@@ -846,6 +846,9 @@ TestCase {
             }
         }
         verify(names.length > 0, "The real page contributes a nonempty tab or key-group census: " + data.page + " " + data.kind);
+        const defaultViews = {structure: ["mainArea.tab.structure", "structure.view.plot"],
+            experiment: ["mainArea.tab.pattern", "chart.view.main"]};
+        const defaultView = data.kind === "main" ? defaultViews[data.page] : null;
         const tourIds = data.kind === "sidebar" ? ["interface", "tour-sidebar"] :
             [data.kind === "groups" ? "tour-sidebar" : "interface"];
         for (const id of tourIds) {
@@ -857,17 +860,19 @@ TestCase {
                     // Getting around introduces Project by taking the learner there from Home.
                     if (name === "appBar.tab.project" && id === "interface")
                         return step.page === "home" && step.target === "home.start" && step.check === "page:project";
+                    if (defaultView && name === defaultView[0] && step.target === defaultView[1])
+                        return step.page === data.page;
                     return step.target === name && (step.page === data.page || step.check === "page:" + data.page);
                 });
                 verify(found >= 0, "Every applicable page tab and key group has its own written step: " + data.page + " " + name);
-                return found;
-            }).sort((a, b) => a - b);
+                return {index: found, name};
+            }).sort((a, b) => a.index - b.index);
             if (!indices.length)
                 continue;
             AppState.open(AppState.Page.Home);
             start(id);
             let current = 0;
-            for (const index of indices) {
+            for (const {index, name} of indices) {
                 while (current < index) {
                     next(current + 2, steps.length);
                     ++current;
@@ -889,7 +894,20 @@ TestCase {
                     verify(item.checked, "The tour opens the tab it explains: " + step.target);
                 const anchor = Ui.target(item);
                 verify(Ui.rendered(anchor), "The described tab or group header is visible beside its callout");
-                verify(Geometry.distance(Geometry.rect(panel.background, app.contentItem), Geometry.rect(anchor, app.contentItem)) <= 2 * one(panel, "tutorial.text").font.pixelSize, "Every tab and key-group callout is beside its own visible control");
+                if (defaultView && name === defaultView[0] && step.target === defaultView[1]) {
+                    verify(target(name).checked, "The whole-view explanation shows its actual default tab");
+                    let view = item;
+                    while (view && !view.pane)
+                        view = view.parent;
+                    verify(view !== null && Ui.rendered(view.pane), "The default chart belongs to a visible main-view pane");
+                    const pane = Geometry.rect(view.pane, app.contentItem), frame = targetFrame();
+                    for (const edge of ["left", "right", "top", "bottom"])
+                        fuzzyCompare(frame[edge], pane[edge], 4, "The default view is framed to its pane edge: " + edge);
+                    verify(Geometry.distance(bodyBox(), frame) <= 2 * one(panel, "tutorial.text").font.pixelSize,
+                        "The whole-view callout stays beside its pane frame");
+                } else {
+                    verify(Geometry.distance(Geometry.rect(panel.background, app.contentItem), Geometry.rect(anchor, app.contentItem)) <= 2 * one(panel, "tutorial.text").font.pixelSize, "Every tab and key-group callout is beside its own visible control");
+                }
                 if (mainAreaStep(step))
                     pageAreaCallout(step);
                 else
@@ -3535,17 +3553,27 @@ TestCase {
         }
     }
     function test_project_text_apply_is_explained_exactly_once() {
-        const steps = tourSteps(), applies = steps.map((step, index) => ({
-                    step: step,
-                    index: index
-                })).filter(entry => entry.step.target === "text.apply");
-        compare(applies.length, 1, "The tour explains the text apply button exactly once across all pages");
-        const at = applies[0].index;
-        verify(at > 0 && applies[0].step.page === "project" && steps[at - 1].page === "project" && steps[at - 1].target === "sideBar.tab.text", "The sole apply step immediately follows Project's Text tab step");
-        verify(/Editable/.test(applies[0].step.text) && /Read.only/i.test(applies[0].step.text), "The apply instruction also names the adjacent Editable/Read-only choice");
-        reach(at);
-        const input = target("text.apply");
-        verify(Geometry.distance(bodyBox(), Geometry.rect(input, app.contentItem)) <= 2 * one(panel, "tutorial.text").font.pixelSize, "The apply instruction is anchored beside the actual Project apply control");
+        // Keep the selector while the aggregate known-red entries use it. Sidebar in depth
+        // teaches the save-icon action once on each page's Text tab.
+        const steps = tourSteps("tour-sidebar");
+        for (const page of ["project", "structure", "experiment", "analysis", "report"]) {
+            const cards = steps.filter(step => step.page === page && step.target === "sideBar.tab.text");
+            compare(cards.length, 1, "Sidebar in depth introduces Text once on " + page);
+            verify(/edit.*apply.*save button beside Show/i.test(cards[0].text),
+                "Each Text introduction tells the learner where to apply the edit: " + page);
+        }
+        const at = steps.findIndex(step => step.page === "project" && step.target === "sideBar.tab.text");
+        start("tour-sidebar");
+        for (let index = 1; index <= at; ++index)
+            next(index + 1, steps.length);
+        const tab = target("sideBar.tab.text"), apply = target("text.apply"), show = target("text.show");
+        verify(tab.checked, "The Project Text instruction visibly opens its own tab");
+        const tabBox = Geometry.rect(tab, app.contentItem), applyBox = Geometry.rect(apply, app.contentItem);
+        const showBox = Geometry.rect(show, app.contentItem);
+        verify(applyBox.left >= showBox.right && Geometry.distance(applyBox, showBox) <= 2 * one(panel, "tutorial.text").font.pixelSize,
+            "The real Apply control is placed beside Show as the tour describes");
+        verify(Geometry.distance(bodyBox(), tabBox) <= 2 * one(panel, "tutorial.text").font.pixelSize,
+            "The Text instruction stays beside the actual Project Text tab");
     }
     function test_disabled_tabs_have_exact_text_and_enabled_tabs_are_specific() {
         start("interface");
