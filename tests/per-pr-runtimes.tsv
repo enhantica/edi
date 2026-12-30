@@ -246572,6 +246572,20 @@ UNMEASURED:awaiting-candidate-run	tests/system/app/test_assistant_message_input.
 0.000	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_displays_native_table[pd-xray-cwl_pbso4-lab]
 0.000	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_displays_native_table[sc-neut-cwl_pr2nio4-5c2]
 0.000	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_displays_native_table[sc-neut-tof_taurine-senju]
+UNMEASURED:archived-result-mismatch	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_matches_archived_report[pd-neut-cwl_lbco-hrpt]
+UNMEASURED:archived-result-mismatch	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_matches_archived_report[pd-neut-tof_ferrite-austenite-beer_joint]
+UNMEASURED:archived-result-mismatch	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_matches_archived_report[pd-neut-tof_si-sepd]
+UNMEASURED:archived-result-mismatch	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_matches_archived_report[pd-neut-xray-cwl_pbso4-d1a-lab]
+UNMEASURED:archived-result-mismatch	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_matches_archived_report[pd-xray-cwl_pbso4-lab]
+UNMEASURED:archived-result-mismatch	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_matches_archived_report[sc-neut-cwl_pr2nio4-5c2]
+UNMEASURED:archived-result-mismatch	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_matches_archived_report[sc-neut-tof_taurine-senju]
+UNMEASURED:awaiting-serial-fixture-cost-record	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_matches_current_engine[pd-neut-cwl_lbco-hrpt]
+UNMEASURED:awaiting-serial-fixture-cost-record	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_matches_current_engine[pd-neut-tof_ferrite-austenite-beer_joint]
+UNMEASURED:awaiting-serial-fixture-cost-record	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_matches_current_engine[pd-neut-tof_si-sepd]
+UNMEASURED:awaiting-serial-fixture-cost-record	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_matches_current_engine[pd-neut-xray-cwl_pbso4-d1a-lab]
+UNMEASURED:awaiting-serial-fixture-cost-record	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_matches_current_engine[pd-xray-cwl_pbso4-lab]
+UNMEASURED:awaiting-serial-fixture-cost-record	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_matches_current_engine[sc-neut-cwl_pr2nio4-5c2]
+UNMEASURED:awaiting-serial-fixture-cost-record	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_matches_current_engine[sc-neut-tof_taurine-senju]
 0.002	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_reaches_the_real_adapter[pd-neut-cwl_lbco-hrpt]
 0.000	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_reaches_the_real_adapter[pd-neut-tof_ferrite-austenite-beer_joint]
 0.010	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_reaches_the_real_adapter[pd-neut-tof_si-sepd]
@@ -338845,6 +338859,7 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_inte
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_archive_preserves_real_account_and_active_operation_admission_boundaries[pending_identity]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_archive_preserves_real_account_and_active_operation_admission_boundaries[sign_out]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_archive_retires_original_inflight_history_before_later_same_current_read[actual_notice]
+UNMEASURED:awaiting-serial-fixture-cost-record	tests/system/py/test_e11_t5_dev_native_integration.py::test_archive_retires_original_inflight_history_before_later_same_current_read[actual_notice_second_send]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_archive_retires_original_inflight_history_before_later_same_current_read[root_ack]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_attachment_admission_is_six_per_pending_message_preserving_existing_draft
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_automatic_step_report_precedes_final_and_retains_latest_assessment
@@ -339159,7 +339174,6 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_inte
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_original_successful_native_save_folder_link_uses_os_handler_without_replacing_project[off]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_original_successful_native_save_folder_link_uses_os_handler_without_replacing_project[on]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_original_usage_ready_loading_coalescing_empty_error_and_zero_keep_truthful_current_data
-UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_original_usage_waiting_last_drain_before_same_account_reply_continues_without_replay
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_original_viewed_thread_repeated_pending_add_remove_persists_without_execution_thread_or_other_draft_graft
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_outgoing_session_name_remains_human_and_valid_unicode[Task {"cwd":"/tmp/run"}]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_e11_t5_dev_native_integration.py::test_outgoing_session_name_remains_human_and_valid_unicode[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\U0001f9eaz]
