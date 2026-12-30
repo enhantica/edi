@@ -11,6 +11,7 @@ import edi.app
 Column {
     id: card
     required property AssistantViewModel assistant
+    property bool userTypes: false  // in a text field outside the chat
     visible: assistant.pendingQuestion.question_id !== ""
     spacing: AppSizes.unit * 0.5
     // Sent and waiting for the assistant to read it: nothing on the card can be changed.
@@ -77,15 +78,16 @@ Column {
         // Kept as it is typed, so the text survives a card that ends before Enter.
         onTextChanged: card.assistant.setQuestionDraft(card.assistant.pendingQuestion.question_id, text)
         onAccepted: card.assistant.answerQuestion(card.assistant.pendingQuestion.question_id, text)
-        // A free answer is written here, never in the message box: the field takes focus as each question shows.
+        // A free answer is written here, never in the message box: the field takes focus as each question shows, except
+        // from a text field outside the chat.
         Connections {
             target: card.assistant
             function onPendingQuestionChanged() {
-                if (answer.visible)
+                if (answer.visible && !card.userTypes)
                     answer.forceActiveFocus();
             }
         }
-        Component.onCompleted: if (visible)
+        Component.onCompleted: if (visible && !card.userTypes)
             forceActiveFocus()
     }
     EaElements.Label {

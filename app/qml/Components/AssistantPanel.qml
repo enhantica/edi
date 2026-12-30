@@ -177,6 +177,7 @@ Popup {
     readonly property Item firstFocusItem: connectionButton
     readonly property bool tutorialAllowsEmptyArea: true
     property bool shown: Preferences.assistantShown
+    property bool userTypes: false  // in a text field outside the chat, which then keeps the keyboard
     onShownChanged: ApplicationInfo.panelShownChanged()
     visible: ApplicationInfo.assistantAvailable && shown
     x: 0
@@ -553,6 +554,7 @@ Popup {
                         AssistantQuestion {
                             width: parent.width
                             assistant: panel.assistant
+                            userTypes: panel.userTypes
                         }
                         AssistantTrial {
                             width: parent.width
@@ -688,6 +690,7 @@ Popup {
                     id: composer
                     Layout.fillWidth: true
                     assistant: panel.assistant
+                    userTypes: panel.userTypes
                     toggleControl: panel.toggleControl
                     popupBoundary: panel.contentItem
                     previousFocusItem: composer.actionsControl.enabled ? composer.actionsControl : usageButton

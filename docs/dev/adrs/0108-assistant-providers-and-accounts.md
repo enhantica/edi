@@ -202,7 +202,9 @@ starts the server as its own child, so the server is a small bridge to the app:
   shared text beside the list) reads its header followed by that shared text, or the shared text alone when it is the
   only question or when the header would take it over the card's text limit. While a card waits, the composer does not
   send: Send is off and the composer shows "Answer the question above". A free answer goes in the card's own field,
-  which takes the focus as each question shows. An answer is recorded by the control that gave it, a choice or the
+  which takes the focus as each question shows. While the user is in a text field outside the chat, nothing in the chat
+  takes the keyboard by itself: a question, an answer or a text from the microphone shows and the field keeps the focus,
+  also under the chat. An answer is recorded by the control that gave it, a choice or the
   field, never by comparing text. The card's answers stay in edi until the runtime itself reports reading the final write
   of the whole card, for that very call: for ChatGPT, Codex's `serverRequest/resolved` for that request once the
   answer has left edi; for Copilot, the `tool_call_update` with status completed for the call's own id; for Claude,
