@@ -5649,7 +5649,6 @@ struct AssistantViewModel::State {
         const auto receiver = run->receiver;
         widget_end_page_wait(run);
         parameter_popup_close(run);
-        if (run->project) run->project->resumeCalculation();  // of its values, when it ended before the last one
         if (!receiver || receiver->state_.get() != this || native_widget != run) return;
         // Same original settlement owner, before disposable input cleanup.
         native_retain_fit_undo(run->call);
@@ -6834,10 +6833,6 @@ struct AssistantViewModel::State {
             run->input = run->tool == "set_parameters"
                 ? run->project->prepareWidgetValue(*run->parameter->parameter(), run->value)
                 : run->project->prepareWidgetFree(*run->parameter->parameter(), run->free);
-            const auto& entries = run->parameter_entries;
-            run->input->follows = run->tool == "set_parameters" && run->parameter_at < entries.size() &&
-                std::any_of(entries.begin() + static_cast<std::ptrdiff_t>(run->parameter_at) + 1, entries.end(),
-                            [](const auto& later) { return later.member->value.get() != later.value; });
         }
         if(!run->parameter_entries.empty())run->parameter_uncertain=true;
         if (native_call) native_call->may_have_written = true; // Immediately before the genuine final event, not during typing.
