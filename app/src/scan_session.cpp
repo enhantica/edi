@@ -28,6 +28,7 @@
 #include "crysta/project_output.hpp"
 #include "crysta/results_publication.hpp"
 #include "edi/io.hpp"
+#include "edi/project_archive.hpp"
 
 namespace edi_app {
 namespace {
@@ -789,6 +790,7 @@ QString ScanSession::clearFiles(const edi::Project& project, Cleared& taken, boo
         }
         return why;
     }
+    edi::note_scan_results(working_root(project).string());
     taken.run = std::exchange(run_, {});
     return {};
 }
