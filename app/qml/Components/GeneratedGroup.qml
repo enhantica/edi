@@ -153,7 +153,6 @@ Column {
                 // operation, a site's label, an ID) is a name: its own text's width, left, never cut while there is room.
                 readonly property var dataKinds: categoryData.cells.map(cell => group.showsNumber(cell.name, cell.kind) ? (cell.parameter && !categoryData.output ? "bracketed" : atomsInCell && cell.name === "u_iso" ? "displacement" : "number") : cell.kind === "choice" || cell.kind === "readout" ? "text" : cell.kind === "flag" ? "short" : "name")
                 columnKinds: ["index"].concat(dataKinds)
-                columnNames: categoryData.cells.map(cell => cell.name)
                 // A name's text is its value as written. A selector, a flag and a parameter's name with its icon come with
                 // more than their letters: a table with one is measured from its rows.
                 columnTexts: [""].concat(categoryData.cells.map((cell, index) => dataKinds[index] !== "name" || cell.kind === "parameter" ? "" : ({

@@ -8279,11 +8279,6 @@ bool tableTextOutgrew(const PanelUsageFrame& f, const QJSValue& drawn, const QJS
 void ApplicationInfo::tableMeasureRows(int run, int from) const {
     const auto f = panelUsageEngine(this); const auto life = panelUsageContextRead(f, "columnFitLife"); if (!tableAlive(f, life)) return;
     if (panelUsageContextRead(f, "measureRun").toInt() != run) return;
-    if (panelUsageTruth(panelUsageGlobalCall(f, "measureOutdated", {}))) {
-        panelUsageContextWrite(f, "measureRunning", QJSValue(false)); if (!editorLife(f, life)) return;
-        panelUsageGlobalCall(f, "refit", {});
-        return;
-    }
     if (!tableMeasurable(f)) {
         panelUsageContextWrite(f, "measureRunning", QJSValue(false));
         panelUsageContextWrite(f, "refitting", QJSValue(false));

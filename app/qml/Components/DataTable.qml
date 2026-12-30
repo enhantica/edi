@@ -767,34 +767,30 @@ EaComponents.ListView {
         if (kindModel && contentWidths.length > 0)
             Qt.callLater(combineWidths);
     }
-    // Another title in a header cell: the rows' widths are used again as measured, but only while they are these columns'
-    // and no change has asked for another measure; else the widths hold until that one is ready. Read late, when all that
-    // changed with the title is known.
-    function headerChanged() {
-        Qt.callLater(fitHeader);
+    // Another title in a header cell: the rows' widths are used again as measured, but only while that measure holds. It
+    // is these columns', and neither runs nor has been asked for again; else the rows are measured again.
+    function measureHolds(): bool {
+        return contentWidths.length > 0 && measuredKinds === kindsInOrder && !measureRunning && !refitting && !unfitted;
     }
+    function headerChanged() {
+        if (measureHolds())
+            Qt.callLater(fitHeader);
+        else
+            refit();
+    }
+    // Late, when all that changed with the title is known. A measure asked for since then takes the title in.
     function fitHeader() {
         if (!columnFitLife.alive)
             return;
-        const holds = measureRunning ? measuredEnough && !measureAgain && !measureOutdated() : !refitting && !unfitted;
-        if (contentWidths.length > 0 && contentOrder === columnOrder && holds)
+        if (measureHolds())
             combineWidths();
-        else if (!measureRunning)
+        else if (!measureRunning && !refitting)
             refit();
     }
-    // The names of the columns, where a table can show them in another order (GeneratedGroup).
-    property var columnNames: []
-    // Which columns the table has, in their order; a fixed column's width is no part of it.
-    readonly property string columnOrder: JSON.stringify([columnKinds.map(kind => typeof kind === "number" ? "fixed" : kind), columnNames])
-    // The columns the measured widths are of, and those of the measure in progress.
-    property string contentOrder: ""
-    property string measuredOrder: ""
-    onContentWidthsChanged: contentOrder = columnOrder
-    // Whether the measure in progress is of other columns, or of rows replaced since: it is thrown away. A table without
-    // widths yet takes the replaced rows' first, or rows replaced again and again would keep it from showing.
-    function measureOutdated(): bool {
-        return kindModel && (measuredOrder !== columnOrder || contentWidths.length > 0 && measuredRevision !== modelRevision);
-    }
+    // The columns' kinds, a fixed column's without its width, and those the measured widths are of.
+    readonly property string kindsInOrder: columnKinds.map(kind => typeof kind === "number" ? "fixed" : kind).join()
+    property string measuredKinds: ""
+    onContentWidthsChanged: measuredKinds = kindsInOrder
     // A change of the content fits the columns afresh to every row of the model (fitWholeModel), once the table shows.
     function refit() {
         ApplicationInfo.tableRefit();
@@ -862,7 +858,6 @@ EaComponents.ListView {
     onMeasureRunChanged: {
         measuredCount = count;
         measuredRevision = modelRevision;
-        measuredOrder = columnOrder;
     }
     property var measuredWidths: null
     function measureRows(run, from) {
