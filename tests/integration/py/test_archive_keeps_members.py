@@ -20,6 +20,7 @@ LINK = 'data/observed.xy'
 def cleaner(tmp_path, monkeypatch):
     own = tmp_path / 'temporary'
     own.mkdir()
+    monkeypatch.setenv('EDI_WORK_DIR', str(own / 'work'))
     for key in ('TMPDIR', 'TMP', 'TEMP'):
         monkeypatch.setenv(key, str(own))
     return own.resolve()
@@ -420,6 +421,30 @@ def test_save_handles_new_fit_results_missing_from_both_locations(
     assert original.read_bytes() == initial, (
         'The new-name rescue leaves the earlier archive intact'
     )
+
+
+@pytest.mark.parametrize('extension', ['zip', 'h5'])
+def test_repeated_save_cannot_discard_the_archived_fit_results(tmp_path, cleaner, extension):
+    original, project, working, _ = opened_corpus_archive(tmp_path, cleaner, extension)
+    authored = fit_witness(project, working)
+    project.save()
+    earlier = original.read_bytes()
+    project, working = open_project(original, cleaner)
+    member = 'analysis/results.csv'
+    results = working / member
+    assert results.read_bytes() == authored, (
+        'The original archive actually holds the finished result rows'
+    )
+    results.unlink()
+    project.metadata.title = 'Edits made after the results disappeared'
+
+    for _ in range(2):
+        with pytest.raises(edi.IoError) as refusal:
+            project.save()
+        assert member in save_note(refusal.value), (
+            'Each Save refusal names the missing fitted results'
+        )
+        unchanged_archive(original, earlier)
 
 
 @pytest.mark.parametrize('extension', ['zip', 'h5'])
