@@ -44,7 +44,9 @@ same class kept coming back in lessons not yet looked at.
    and cover neither tabs, sidebar nor status bar. The item that stands for its whole view says so (`standsForView`) and
    the main view gives the area (`MainView.pane`). The Text tab and the report fill their pane the same way and are framed
    as their own area; a figure inside the report is a part. Such a step is shown once its area is, also in a window so low
-   that the plot in it has no room and is not drawn; a part (`partOfView`) less than half in sight gives its view the frame. In a
+   that the plot in it has no room and is not drawn; a part (`partOfView`) less than half in sight gives its view the frame.
+   When the view has the frame but what the step names cannot be read there (less than half in sight, or a plot under
+   four lines of text), the card adds "Make the window larger to see this." until the window is large enough. In a
    window narrower than the usual card a long text may take the window's width, so that it fits beside the view. A text
    about one part (the difference, the ticks, a selector) points at that part. A step on one part of a view keeps the frame around that part,
    held by the same area. Where its line would cross the buttons at the bottom left it ends above them, or starts at their right

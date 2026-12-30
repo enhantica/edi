@@ -553,7 +553,9 @@ Item {
             // A tutorial step on it is about the whole view (TutorialPanel.standsForAll), Meas vs calc: the chart serves the
             // Pattern and Stacked tabs too.
             readonly property bool standsForView: !chart.onAxis && !chart.stacked
-            visible: !chart.stacked && !(chart.experiment && chart.hiddenRows.includes(chart.experiment.name))
+            // Hidden by hand, however large the window (TutorialPanel.lacksRoom).
+            readonly property bool drawsNothing: !!chart.experiment && chart.hiddenRows.includes(chart.experiment.name)
+            visible: !chart.stacked && !drawsNothing
             anchors.fill: parent
             color: AppColors.experiment(0, chart.colors.isDarkPalette)
             // Filled light, as the pattern band is (the owner, 2026-11-16).
