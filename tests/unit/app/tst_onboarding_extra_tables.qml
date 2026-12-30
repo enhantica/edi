@@ -57,19 +57,21 @@ TestCase {
             app.destroy();
         app = null;
     }
-    function tables(pageIndex, inspect) {
+    function tables(pageIndex, inspect, tier = "extras", only = "") {
         if (pageIndex === AppState.Page.Structure)
             tryCompare(Session.project, "calculating", false, 15000, "LBCO derived structure content is ready before the Extra-table census");
         Ui.click(test, Probe, app, "appBar.tab." + ["home", "project", "structure", "experiment", "analysis", "report"][pageIndex]);
-        verify(waitForPolish(app), "The selected workflow page finishes layout before its Extra tab is found");
+        Ui.waitForWorkflowPage(test, app);
+        verify(waitForPolish(app), "The selected workflow page finishes layout before its sidebar tab is found");
         const page = Ui.page(app);
-        const matches = Probe.objectsWithProperty(page, "objectName").filter(item => item.objectName === "sideBar.tab.extras");
+        const matches = Probe.objectsWithProperty(page, "objectName").filter(item => item.objectName === "sideBar.tab." + tier);
         const tab = matches.length === 1 ? matches[0] : null;
-        verify(tab !== null, "Each workflow page has an actual Extra tab to census");
+        verify(tab !== null, "The workflow page has the named sidebar tab to census: " + tier);
         if (!tab.enabled)
             return [];
-        Ui.click(test, Probe, app, "sideBar.tab.extras");
-        const groups = Render.descendants(page).filter(item => item.objectName.startsWith("group.") && Ui.inPane(Ui.target(item)));
+        const pane = Ui.selectSidebarTab(test, page, tier, null, app);
+        const groups = Render.descendants(pane).filter(item => item.objectName.startsWith("group.")
+            && Ui.inPane(Ui.target(item)) && (!only || item.objectName === "group.expanded_atom_site"));
         // Reach Atoms in the cell before the other groups release its lazy content.
         groups.sort((a, b) => Number(b.objectName === "group.expanded_atom_site") - Number(a.objectName === "group.expanded_atom_site"));
         const found = [];
@@ -86,6 +88,8 @@ TestCase {
             verify(waitForRendering(app.contentItem), "The expanded group is rendered before its live table census");
             for (const item of Render.descendants(group)) {
                 if (typeof item.itemAtIndex !== "function" || item.columnWidths === undefined || found.includes(item.objectName))
+                    continue;
+                if (only && item.objectName !== only)
                     continue;
                 Ui.scrollIntoView(item);
                 item.forceLayout();
@@ -199,7 +203,7 @@ TestCase {
     }
     function settledTable(table) {
         tryVerify(() => table.laidOut && table.drawn && !table.measureRunning && !table.refitting, 5000,
-            "The alias table has finished laying out its measured columns");
+            "The live table has finished laying out its measured columns");
     }
     function test_every_extra_table_sizes_columns_from_content_data() {
         return ["structure", "project", "experiment", "analysis", "report"].map(page => ({
@@ -215,19 +219,22 @@ TestCase {
             analysis: AppState.Page.Analysis,
             report: AppState.Page.Report
         }[data.page];
-        const found = tables(pageIndex, table => {
+        function inspect(table) {
             Ui.scrollIntoView(table);
             verify(waitForPolish(table), "Ordinary-width Extra tables finish layout before column measurements");
             const aliases = data.page === "analysis" && table.objectName === "aliases.list";
+            settledTable(table);
             if (aliases) {
-                settledTable(table);
                 compare(table.count, aliasSites.length, "The committed LBCO table draws both saved alias rows");
             }
             const headers = Render.cells(table.headerItem), needs = headers.map(cell => natural(cell));
             verify(headers.length > 0, "Each live table exposes real header cells for independent font measurement");
             let cells = headers;
             for (let row = 0; row < table.count; ++row) {
-                cells = rowCells(table, row);
+                rowCells(table, row);
+                const delegate = table.itemAtIndex(row);
+                verify(delegate.styledCells !== null, "The displayed row owns the full set of actual cells");
+                cells = Array.from(delegate.styledCells.children);
                 for (let column = 0; column < cells.length; ++column) {
                     const cell = cells[column];
                     if (aliases && column === aliasParameterColumn) {
@@ -256,7 +263,15 @@ TestCase {
             });
             table.width = original + 120;
             verify(waitForPolish(table), "The spare-width witness applies a wider available table viewport");
-            const after = table.count ? rowCells(table, table.count - 1) : Render.cells(table.headerItem);
+            verify(waitForRendering(app.contentItem), "The widened table paints the new column geometry");
+            let after;
+            if (table.count) {
+                rowCells(table, table.count - 1);
+                after = Array.from(table.itemAtIndex(table.count - 1).styledCells.children);
+            } else {
+                after = Render.cells(table.headerItem);
+            }
+            compare(after.length, widths.length, "The same full set of live columns is measured at both widths");
             for (let column = 0; column < widths.length; ++column)
                 fuzzyCompare(after[column].width - widths[column], column === filler ? 120 : 0, 1, "All spare width goes to the filler, never to the widest content columns");
             if (aliases) {
@@ -267,9 +282,8 @@ TestCase {
                 }
             }
             table.width = original;
-        });
-        if (data.page === "structure")
-            verify(found.includes("generated.expanded_atom_site.list"), "The class census reaches the actual Atoms in the cell table");
+        }
+        const found = tables(pageIndex, inspect);
         if (data.page === "analysis")
             verify(found.includes("aliases.list") && found.includes("constraints.list"),
                 "The Analysis census reaches the actual saved alias and constraint tables");
@@ -329,10 +343,19 @@ TestCase {
     }
     function test_numeric_cells_follow_atom_sites_and_cartesian_zero() {
         let numbers = 0, cartesianZeros = 0;
-        tables(AppState.Page.Structure, table => {
+        function inspect(table) {
+            settledTable(table);
             for (let row = 0; row < table.count; ++row) {
                 for (const root of rowCells(table, row)) {
                     for (const cell of Render.descendants(root)) {
+                        // Generated Cartesian coordinates are read-only file tokens on Info.
+                        if (table.objectName === "generated.expanded_atom_site.list"
+                            && /(?:^|\.)cartn_[xyz](?:\.|$)/i.test(cell.objectName)
+                            && typeof cell.text === "string" && String(cell.value).trim() !== ""
+                            && Math.abs(Number(cell.value)) < 1e-10) {
+                            ++cartesianZeros;
+                            compare(cell.text, "0", "Cartesian values within the independent 1e-10 zero tolerance display as 0");
+                        }
                         if (typeof cell.value !== "number" || typeof cell.text !== "string" || !isFinite(cell.value))
                             continue;
                         ++numbers;
@@ -340,14 +363,16 @@ TestCase {
                         const reference = NumberText.parameter(cell.value, 0, 6);
                         if (!/[eE][+-]?\d/.test(reference))
                             verify(!/[eE][+-]?\d/.test(cell.text), "An Extra-table value stays fixed when the Atom sites formatter uses fixed notation");
-                        if (/cartn|cartesian/i.test(cell.uid || cell.objectName) && Math.abs(cell.value) < 1e-10) {
-                            ++cartesianZeros;
-                            compare(cell.text, "0", "Cartesian values within the independent 1e-10 zero tolerance display as 0");
-                        }
+
                     }
                 }
             }
-        });
+        }
+        tables(AppState.Page.Structure, inspect);
+        verify(numbers > 0, "LBCO exercises numeric Extra cells");
+        const found = tables(AppState.Page.Structure, inspect, "info", "generated.expanded_atom_site.list");
+        verify(found.includes("generated.expanded_atom_site.list"),
+               "The numeric witness actually reaches Atoms in the cell");
         verify(numbers > 0 && cartesianZeros > 0, "LBCO exercises numeric Extra cells and near-zero Cartesian coordinates: numbers=" + numbers + " zeros=" + cartesianZeros);
     }
     function test_scattering_lengths_explains_standard_values_without_overrides() {

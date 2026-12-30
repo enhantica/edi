@@ -87,7 +87,13 @@ TestCase {
         click("appBar.tab." + page);
         tryVerify(() => Math.abs(Ui.page(appWindow).mapToItem(appWindow.contentItem, 0, 0).x) < 1,
                   2000, ": workflow page reaches the main viewport before sidebar input");
-        const tab = Ui.control(Probe, appWindow, "sideBar.tab." + tier);
+        let tab = Ui.control(Probe, appWindow, "sideBar.tab." + tier);
+        if (tier === "text") {
+            tryVerify(() => {
+                tab = Ui.control(Probe, appWindow, "sideBar.tab.text");
+                return tab && tab.enabled;
+            }, 2000, "The sidebar has drawn and enabled its Text tab before input");
+        }
         if (tab && !tab.checked) {
             click("sideBar.tab." + tier);
             verify(waitForRendering(appWindow.contentItem), ": sidebar transition starts rendering");
@@ -124,6 +130,13 @@ TestCase {
     }
     function test_analysis_groups_fixed_and_untitled(data) {
         open(); pane("analysis", "basic");
+        if (data.group === "fitting") {
+            verify(Review.findGroup(Ui.page(appWindow), "group.fitting") === null,
+                   "Analysis Basic leaves fitting controls to the status bar");
+            tryVerify(() => Ui.control(Probe, appWindow, "statusBar.fit.button") !== null, 2000,
+                      "The actual status bar retains the Fit action while Analysis is open");
+            return;
+        }
         const box = Review.findGroup(Ui.page(appWindow), "group." + data.group);
         verify(box !== null, "note 8: Analysis retains the requested group content");
         compare(box.title, "", "note 8: original Analysis groups have no title");
@@ -550,8 +563,14 @@ TestCase {
     }
     function test_text_tabs_selector_and_alignment(data) {
         open(); pane(data.page, "text");
-        const view = Ui.control(Probe, appWindow, "text.view");
-        verify(view !== null, "note 12: each Text tab renders its block text");
+        let view;
+        tryVerify(() => {
+            const tab = Ui.control(Probe, appWindow, "sideBar.tab.text");
+            if (!tab || !tab.checked)
+                return false;
+            view = Ui.control(Probe, appWindow, "text.view");
+            return view !== null;
+        }, 2000, "Each selected Text tab renders its block text after its pane opens");
         verify(Ui.control(Probe, appWindow, "sideBar.blocks") === null,
                "ADR-0017: the Text tab has no separate block selector");
         const selector = Ui.control(Probe, appWindow, "mainArea.blocks");
@@ -799,6 +818,9 @@ TestCase {
         const mark = kind(parent) === "ValueMark" ? fieldRole(parent) : null;
         const axis = figureAxisPair(item);
         const figure = inReportFigure(item);
+        if (item.objectName === "structure.view.unavailable"
+            && owner(item, node => kind(node) === "StructureView"))
+            return [figure ? printPair(ink.secondary) : ink.secondary];
         if (atom || axis)
             return [figure ? printPair(atom ?? axis) : atom ?? axis];
         if (item.text === "\uf00c" && item.font.family === "Font Awesome 5 Free")
