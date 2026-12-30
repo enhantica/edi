@@ -1537,11 +1537,12 @@ Every number the app and the report show is written in plain decimals unless the
 a power of ten are strictly shorter as shown, each superscript character counting one; a tie stays plain (the owner,
 2026-12-10). So 4677.88 with s.u. 0.56, 4680 and 10000 are plain, so is 12500000, and 125000000 is `1.25×10⁸`. Small numbers
 have a fixed limit instead: one below 0.0001 always has its power of ten and one from there to 1 never, with or without an
-s.u. and whatever the width of its column (the owner, 2026-12-30), so 0.00012 is plain and 0.00009 is `9×10⁻⁵`. Where the
+s.u. and whatever the width of its column (the owner, 2026-12-30), so 0.00012 is plain and 0.00009 is `9×10⁻⁵`. The
+limit is that of the number as shown: 0.00009994 shortened to one digit is 0.0001, never `1×10⁻⁴`. Where the
 length decided, -0.0000900 stood beside `-9.0×10⁻⁵` in one table. A value without an s.u. has no zeros at its end, also
 before a power of ten (0.0005, `5×10⁻⁷`; the owner, 2026-12-29); one with an s.u. keeps those its s.u. gives it (0.0500
 with 0.0012). The form is chosen before the zeros go, so 100000 stays plain. Statistics, agreement factors and
-percentages keep their fixed decimals (6.70 % beside 6.72 %), and so do axis labels theirs. A value without an
+percentages keep their fixed decimals (6.70 % beside 6.72 %), and a small one its three digits (0.000120), and so do axis labels theirs. A value without an
 s.u. has at most six significant digits (the owner, 2026-11-22 and 2026-12-10). A parameter field on a page shows every
 digit of such a value where it fits, and fewer where it does not (the owner's table, 2026-12-10), so a cell length of
 3.890915 reads 3.890915; a table cell has three outside 0.001 to 1000. The parameter's popup and the field being edited keep every digit.

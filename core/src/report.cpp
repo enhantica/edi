@@ -399,7 +399,8 @@ std::string table_number(double value, const std::string& decimal, bool display,
         const std::string text = std::format("{:.2e}", value);
         const std::size_t e = text.find('e');
         // The form is chosen with all three digits, so that a round number is written as its neighbours are.
-        return trimmed(shorter_form(text.substr(0, e), std::stoi(text.substr(e + 1))));
+        const std::string form = shorter_form(text.substr(0, e), std::stoi(text.substr(e + 1)));
+        return fixed_decimals ? form : trimmed(form);
     }
     const int power = power_of(value);
     const std::string text = std::format("{:.2f}", value / std::pow(10.0, power));
