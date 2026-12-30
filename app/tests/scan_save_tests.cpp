@@ -200,7 +200,8 @@ struct AliasPage {
         QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 30000);
         QQuickItem* item = nullptr;
         for (const char* tab : {"appBar.tab.analysis", "sideBar.tab.extras"}) {
-            QTRY_VERIFY_WITH_TIMEOUT(take(item, shown(tab)) && item->isEnabled(), 20000);
+            // A page slides in from the right: until it stands, a click on its tab can fall outside the window.
+            QTRY_VERIFY_WITH_TIMEOUT(take(item, shown(tab)) && item->isEnabled() && !window->property("pagesSlide").toBool(), 20000);
             click(item);
         }
         QTRY_VERIFY_WITH_TIMEOUT(take(item, shown("group.alias")), 20000);

@@ -25,6 +25,8 @@
 
 #include "engine_setup.hpp"
 #include "online_search.hpp"
+#include "project_view_model.hpp"
+#include "session.hpp"
 
 using edi_app::OnlineSearch;
 
@@ -92,6 +94,7 @@ class OnlineSearchMore : public QObject {
     Q_OBJECT
 
     QTemporaryDir empty_;
+    QTemporaryDir folder_;
     Database database_;
     std::unique_ptr<QQmlApplicationEngine> engine_;
     std::unique_ptr<QObject> window_;
@@ -137,10 +140,15 @@ class OnlineSearchMore : public QObject {
                                           .arg(database_.serverPort()).arg(QUrl::fromLocalFile(empty_.path()).toString()).toUtf8());
         engine_ = std::make_unique<QQmlApplicationEngine>();
         edi_app::configure_engine(*engine_);
+        // The dialog opens only for a project that takes what is found.
+        auto* session = engine_->singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->createProject("search", {}, folder_.filePath("search")), qPrintable(session->lastError()));
+        QVERIFY(soon([&] { return session->project() && session->project()->takesChanges(); }));
         QQmlComponent component(engine_.get());
         component.setData("import QtQuick.Controls\nimport edi.app\n"
                           "ApplicationWindow { width: 1200; height: 900; visible: true; property alias dialog: online\n"
-                          "OnlineLoadDialog { id: online; lastSource: ({structure: 'cod'}) } }", QUrl());
+                          "OnlineLoadDialog { id: online; project: Session.project; lastSource: ({structure: 'cod'}) } }", QUrl());
         window_.reset(component.create());
         QVERIFY2(window_, qPrintable(component.errorString()));
         dialog_ = window_->property("dialog").value<QObject*>();
