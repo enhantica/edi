@@ -67,7 +67,9 @@ A collection entry is saved by its id instead of an address (`_data_source.colle
 In the desktop app, the same box appears when you load one measured-data file from your computer. Untick it and the
 experiment reads the file where it is: the saved project keeps the file's location (`_data_source.path`) instead of
 its data, with no checksum and no download. Opening the project reads the file from that location, with no data
-cache and no network; if the file is not there, the project still opens, without that experiment's data.
+cache and no network; if the file is not there, the project still opens, without that experiment's data. The Experiment
+page then says **Data not found**: choose **Locate file…**, or **Locate folder…** for a scan
+that reads a folder.
 
 In the web app a file chosen from your computer is kept only in the page while it is open, so it is always
 copied into the project and the box is not shown. Link only data from the collection or a web address there. Choosing to link also keeps linked data linked when

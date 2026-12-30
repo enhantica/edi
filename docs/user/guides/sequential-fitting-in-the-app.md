@@ -35,6 +35,11 @@ Set the fitting mode to `sequential` or `independent` on the Analysis page and p
 status bar. A sequential run starts each file from the previous file's fitted values; an independent
 run starts every file from the template. The run writes one row per file to
 `analysis/results.csv` as it goes.
+The columns `start.<column>` hold the values a fit started from and can be empty, so a script finds columns by name,
+not by position.
+
+Files whose names begin with a dot, such as `.DS_Store`, are left out, unless the file pattern begins with a dot too or a
+digit follows the dot.
 
 With **Save patterns** ticked in the Analysis page's **Sequential fit** group, each dataset's measured and
 calculated pattern is also saved as a CSV file in the project's `analysis/patterns` folder as it is fitted. A joint
