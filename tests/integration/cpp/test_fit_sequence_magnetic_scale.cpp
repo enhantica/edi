@@ -106,12 +106,23 @@ void check_unchecked(const edi::FitSequenceRun& run, const edi::FitSequenceInput
                      std::string_view bank, std::string_view parent) {
     const std::string sentence = "The scale of " + std::string(phase) + " in " + std::string(bank) +
         " follows the scale of " + std::string(parent) +
-        " if the fit gets no more than 2 % worse in any dataset, else it stays as it is.";
+        " if chi-square after setting the tie is no more than 2 % higher than at the start in any dataset, else it stays as it is.";
     CHECK(std::ranges::find(inputs.notes, sentence) != inputs.notes.end());
     CHECK_MESSAGE(std::ranges::any_of(run.plan().held, [&](const auto& row) {
         return row.path == path && row.rule == "structure.scale:magnetic_scale_relation_unchecked" && row.value == entered;
     }), "The shown held row records the unchecked tie and its opening value");
     CHECK(!inputs.free.contains(path));
+}
+
+void check_given_back(edi::FitJob& job) {
+    CHECK(job.sequence_finished());
+    CHECK(job.sequence_given_back());
+    CHECK(job.sequence_trial() == edi::FitTrial::None);
+    CHECK(!job.sequence_accepted());
+    CHECK(!job.sequence_free());
+    CHECK(job.sequence_values().empty());
+    CHECK(!job.sequence_back().has_value());
+    CHECK(!job.show_sequence_stage());
 }
 
 edi::Project ceb6_with_parent() {
@@ -913,6 +924,65 @@ TEST_CASE("A shown First Fit preserves the engine refusal and gives the opening 
     REQUIRE(job.sequence_report());
     CHECK(job.sequence_report()->reason == report.reason);
     CHECK(job.sequence_report()->relations_added.empty());
+}
+
+TEST_CASE("A refused final pattern calculation gives back a shown fit with its own reason") {
+    auto project = ceb6_with_parent();
+    auto& measured = project.experiment();
+    measured.name = "measured";
+    auto& knot = measured.background[7]->intensity;
+    observed_profile(project);
+    knot.value = knot.value.get() + 0.25;
+    auto outside = std::make_shared<edi::BraggPdExperiment>(measured);
+    outside->name = "outside";
+    outside->data.reset();
+    outside->calculation_only = true;
+    project.experiments.push_back(outside);
+    project.fitting_mode = "joint";
+    edi::FitSequenceOptions options;
+    options.shown = true;
+    options.experiments = {"measured"};
+    options.subset = {path_of(project, knot)};
+    const auto before = edi::project_edi_files(project);
+    const double entered = knot.value.get();
+
+    auto solver_only = project;
+    const auto fitted = edi::run_fit_sequence(solver_only, options);
+    REQUIRE_MESSAGE((fitted.status == "completed" && fitted.result), fitted.status << ": " << fitted.reason);
+    CHECK(fitted.n_free == 1);
+    CHECK(solver_only.experiment().background[7]->intensity.value.get() < entered);
+    REQUIRE_THROWS_WITH_AS(solver_only.calculate(edi::DueEstimates::Defer),
+        doctest::Contains("experiment carries no data node"), std::invalid_argument);
+
+    e04_t9::OwnerQueue queue;
+    edi::work::Worker worker([&](auto delivery) { queue.post(std::move(delivery)); });
+    std::optional<edi::FitReport> completion;
+    edi::FitJob::Hooks hooks;
+    hooks.finished = [&](const edi::FitReport& ended) { completion = ended; };
+    edi::FitJob job(project, worker, std::move(hooks));
+    REQUIRE(job.begin_sequence(options));
+    REQUIRE(job.sequence_inputs().has_value());
+    std::string pattern_refusal;
+    bool ended = false;
+    REQUIRE(job.start_sequence_fit([&](const std::vector<edi::FitSequenceStageOutcome>& outcomes) {
+        const auto failure = std::ranges::find(outcomes, std::string("error"), &edi::FitSequenceStageOutcome::status);
+        if (failure != outcomes.end()) pattern_refusal = failure->reason;
+        ended = true;
+    }));
+    while (!ended) queue.one();
+    CHECK(pattern_refusal.starts_with("internal_error: edi calculate: experiment carries no data node"));
+    check_given_back(job);
+    CHECK(edi::project_edi_files(project) == before);
+    REQUIRE(job.finish_sequence());
+    while (!completion) queue.one();
+    REQUIRE(completion->sequence);
+    CHECK(completion->status == edi::FitStatus::ERROR);
+    CHECK(!completion->adopted());
+    CHECK(!completion->result);
+    CHECK(completion->sequence->status == "refused");
+    CHECK(completion->sequence->reason == pattern_refusal);
+    CHECK(completion->sequence->project_restored);
+    CHECK(edi::project_edi_files(project) == before);
 }
 
 TEST_CASE("Stopping during the magnetic scale check leaves the opening project intact") {

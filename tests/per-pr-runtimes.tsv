@@ -2083,6 +2083,7 @@ UNMEASURED:failed-in-this-run	tests/integration/cpp/test_edit_factory_contract.c
 0.447	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories width_model/declare_separate_instrument_and_sample_widths
 0.395	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories wyckoff_letter/declare_second_cubic_site_letter
 UNMEASURED:awaiting-ci	tests/integration/cpp/test_fit_sequence_magnetic_scale.cpp::A magnetic scale named by slot ID can drive a background without being tied
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_fit_sequence_magnetic_scale.cpp::A refused final pattern calculation gives back a shown fit with its own reason
 UNMEASURED:awaiting-ci	tests/integration/cpp/test_fit_sequence_magnetic_scale.cpp::A shown First Fit preserves the engine refusal and gives the opening project back
 UNMEASURED:awaiting-ci	tests/integration/cpp/test_fit_sequence_magnetic_scale.cpp::A ticked magnetic scale is fitted with held moments on the CeB6 difference pattern
 UNMEASURED:awaiting-ci	tests/integration/cpp/test_fit_sequence_magnetic_scale.cpp::A tied fit explains an estimated background when it changes the opening comparison
