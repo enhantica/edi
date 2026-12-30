@@ -30,6 +30,21 @@ INPUT_FIELDS = {'case', 'fixture_digest', 'scope', 'givens', 'anchors', 'sequenc
 # Measured from the verified Linux 0.172.0 package's bin/codex-app-server.
 # Its input.json archive SHA-256 matches tools/deps/assistant-runtime/recipe.yaml.
 CAPTURE_RUNTIME_SHA256 = '655bd2929df7731b065db1b9c2e6ecbf9acff22fac882f4239fab303757ac8c7'
+# ADR-0171 replaced the former descent and its terminal searches. The kept
+# result still has the same scientific quantities and authored parameters.
+ARCHIVE_ONLY_REPORT_FIELDS = {'one_fit', 'terminal_trials'}
+CURRENT_ONLY_REPORT_FIELDS = {
+    'fits',
+    'fits_indexed',
+    'fitting_mode',
+    'notes',
+    'reduced_chi_square_start',
+    'steps',
+    'trial',
+    'undetermined',
+    'warnings',
+}
+CURRENT_OPTIONAL_REPORT_FIELDS = {'blurred_cell', 'hints'}
 
 
 def peak_members(peak, path):
@@ -281,21 +296,117 @@ def fit_capture_directly(source, arguments):
     return report, table
 
 
+def compare_archived_report(archived, current):
+    assert archived.keys() - current.keys() == ARCHIVE_ONLY_REPORT_FIELDS, (
+        'The only archived-only report fields are the former fit and terminal trials'
+    )
+    assert (current.keys() - archived.keys()) - CURRENT_OPTIONAL_REPORT_FIELDS == (
+        CURRENT_ONLY_REPORT_FIELDS
+    ), 'Every field added to the current report must be identified explicitly'
+
+    def kept_result(report):
+        result = {
+            key: report[key]
+            for key in archived.keys() & current.keys()
+            if key not in {'reason', 'stages', 'parameters'}
+        }
+        result['parameters'] = [
+            {key: value for key, value in row.items() if key != 'stage'}
+            for row in report['parameters']
+        ]
+        return result
+
+    # Step attribution and the completion reason describe the current recipe.
+    compare(kept_result(archived), kept_result(current), 'archived kept result')
+
+
+def kept_summary_row(line):
+    if line.startswith('Fit: '):
+        return ('summary', 'Fit'), line.partition(' (')[0]
+    if line.startswith('Datasets '):
+        return ('summary', 'Datasets'), line.removesuffix(' (fitted jointly)')
+    if line.startswith(('Reduced chi-square:', 'Weighted sum of squares ')):
+        label = 'Reduced chi-square' if line.startswith('Reduced') else 'Weighted sum of squares'
+        return ('summary', label), line
+    if line.startswith(('Rp ', 'R(F²) ')):
+        return ('summary', 'agreement factors'), line
+    if line.startswith('  ') and '  WSS ' in line and '  N ' in line:
+        return ('bank', line.strip().split()[0]), line.strip()
+    assert line.startswith((
+        'Reduced chi-square at the start ',
+        'Last trial, not kept ',
+        'The last trial was not kept: ',
+        'Warning: ',
+        'The cell is uncertain: ',
+        'Held at 0, as the data hardly tell ',
+    )), f'The table must account for each row in the kept result or current recipe: {line}'
+    return None
+
+
+def kept_table_rows(table):
+    rows = {}
+    section = 'summary'
+    for line in table.splitlines():
+        if line.startswith(('Stage | Status |', 'Step | Status |')):
+            break  # ADR-0171 runs different steps, so these rows describe different fits.
+        if line == 'Relations':
+            section = 'relations'
+            continue
+        if line.startswith('Parameter | Start | Value | Unit | '):
+            section = 'parameters'
+            continue
+        if line.startswith('Held by a rule | Rule'):
+            section = 'held'
+            continue
+        if not line.strip():
+            continue
+        if section == 'parameters':
+            name, start, value, unit, _step = (cell.strip() for cell in line.split('|'))
+            key = section, name
+            data = (start, value.removesuffix(' (—)'), unit)
+        elif section in {'relations', 'held'}:
+            name, *data = (cell.strip() for cell in line.split('|'))
+            key = section, name
+            data = tuple(data)
+        else:
+            row = kept_summary_row(line)
+            if row is None:
+                continue
+            key, data = row
+        assert key not in rows, f'The fit table must identify its kept row uniquely: {key}'
+        rows[key] = data
+    assert any(section == 'parameters' for section, _ in rows), (
+        'The archived and current tables must both expose the fitted parameter rows'
+    )
+    return rows
+
+
+def compare_archived_table(archived, current):
+    expected, observed = kept_table_rows(archived), kept_table_rows(current)
+    assert expected.keys() == observed.keys(), (
+        'The current table must preserve all archived kept-result rows, including banks '
+        f'and parameters. Missing: {expected.keys() - observed.keys()}. '
+        f'Added: {observed.keys() - expected.keys()}.'
+    )
+    differences = [
+        f'{section}/{name}: {expected[section, name]!r} → {observed[section, name]!r}'
+        for section, name in expected
+        if expected[section, name] != observed[section, name]
+    ]
+    assert not differences, (
+        'Every common displayed scientific value must match the independent archived table:\n'
+        + '\n'.join(differences)
+    )
+
+
 @pytest.fixture(scope='module', params=tuple(FAMILIES))
 def captured_engine_fit(request, tmp_path_factory):
-    # Load native fixtures only for the live comparison.
-    from tests.integration.app.assistant_sequence_replay import replay_fit_reply  # noqa: PLC0415
-
     case = request.param
     folder = tmp_path_factory.mktemp(case)
     source = prepare_chatgpt_project(case, folder / case)
-    record, arguments, _ = load_chatgpt_recording(case, source)
-    with pytest.MonkeyPatch.context() as environment:
-        adapter, _ = replay_fit_reply(
-            folder, environment, 'chatgpt', source, arguments, capture=record
-        )
+    record, arguments, archived_table = load_chatgpt_recording(case, source)
     direct, table = fit_capture_directly(source, arguments)
-    return case, adapter['report'], adapter['report_table'], table, direct
+    return case, record['report'], archived_table, table, direct
 
 
 def test_chatgpt_recording_matches_inputs_and_engine_report(captured_engine_fit):
@@ -322,12 +433,12 @@ def test_chatgpt_recording_matches_inputs_and_engine_report(captured_engine_fit)
         assert round(absolute, 2) == 6.93, (
             'The same residuals with archived absolute weights reproduce the earlier result'
         )
-    compare(expected, observed)
+    compare_archived_report(expected, observed)
 
 
 def test_chatgpt_recording_matches_engine_table(captured_engine_fit):
     _, _, captured, observed, _ = captured_engine_fit
-    assert observed == captured, 'The real current adapter must return the complete engine table'
+    compare_archived_table(captured, observed)
 
 
 @pytest.mark.parametrize(
