@@ -82,6 +82,22 @@ struct OutRequest {
 thread_local OutRequest* out_request = nullptr;
 }  // namespace
 
+namespace {
+std::function<void()>& copy_hook() {
+    static std::function<void()> hook;
+    return hook;
+}
+}  // namespace
+
+void set_scan_copy_hook(std::function<void()> hook) { copy_hook() = std::move(hook); }
+
+void scan_copy_point() {
+    if (out_request == nullptr) return;
+    if (copy_hook()) copy_hook()();
+    if (waits_ended) throw ScanClosed("a scan file");
+}
+bool scan_waits_ended() { return waits_ended; }
+
 std::function<void()> defer_scan_request() {
     if (out_request == nullptr || out_request->deferred || !out_request->settled) return {};
     out_request->deferred = true;

@@ -54,6 +54,8 @@
 #include <QScopeGuard>
 #include <QSettings>
 #include "staged_fit_screen.hpp"
+#include "held_lock.hpp"
+#include "scan_downloader.hpp"
 #include "scan_layer.hpp"
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -8110,7 +8112,8 @@ private:
         process.setProcessEnvironment(with);
         process.setProcessChannelMode(QProcess::MergedChannels);
         process.start(QCoreApplication::applicationFilePath(),
-                      {QStringLiteral("%1:%2").arg(QLatin1String(QTest::currentTestFunction()), QLatin1String(QTest::currentDataTag()))});
+                      {QLatin1String(QTest::currentTestFunction()) +
+                       (QTest::currentDataTag() == nullptr ? QString() : QLatin1Char(':') + QLatin1String(QTest::currentDataTag()))});
         const bool ended = process.waitForFinished(60000);
         if (!ended) {
             process.kill();
@@ -8136,6 +8139,7 @@ private:
             QThreadPool::globalInstance()->clear();
             QThreadPool::globalInstance()->waitForDone();
             session.reset();
+            edi_app::ScanDownloader::settle();
         } else {
             const QPointer<edi_app::ProjectViewModel> leaving(session->project());
             took.start();
@@ -8159,6 +8163,97 @@ private:
     }
 
 private slots:
+    // The app quits just after its project closed, with a scan file held in the middle of its way into the cache: the
+    // copy stops there, nothing half copied stays, and no thread is left that uses the cache.
+    void copyIntoTheCacheEndsWithTheApp_data() {
+        QTest::addColumn<QString>("held");  // the file being written when the app quits; empty: its bytes just came
+        QTest::newRow("its bytes just came") << QString();
+        QTest::newRow("being kept") << QStringLiteral("*.partial");
+        QTest::newRow("being copied into the view") << QStringLiteral("*.part");
+    }
+    void copyIntoTheCacheEndsWithTheApp() {
+        if (const auto wrong = inItsOwnProcess()) {
+            QVERIFY2(wrong->isEmpty(), qPrintable(*wrong));
+            return;
+        }
+        QFETCH(const QString, held);
+        const QTemporaryDir cache;
+        edi::online::set_cache_root(cache.path().toStdString());
+        const std::string bytes(std::size_t{8} << 20, '1');
+        std::vector<edi::online::ListedFile> members(1);
+        members[0].name = "a.xy";
+        members[0].sha256 = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex().toStdString();
+        members[0].bytes = static_cast<long long>(bytes.size());
+        edi::online::DataLink link;
+        link.digest = edi::online::file_list_digest(members);
+        link.file_count = 1;
+        const auto view = edi::online::demand_view(link);
+        std::atomic<bool> there{false};
+        // The copying thread itself stops at the third block of the stage, until the app ends.
+        const auto hold = [&there] {
+            there = true;
+            while (!edi::scan_waits_ended()) QThread::msleep(1);
+        };
+        // However the test ends, the copying thread is gone before what it uses here.
+        const auto drained = qScopeGuard([] {
+            edi_app::ScanDownloader::settle();
+            edi::set_scan_copy_hook({});
+        });
+        edi::set_scan_copy_hook([&, blocks = 0]() mutable {
+            if (held.isEmpty()) return;
+            QDirIterator files(cache.path(), {held}, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
+            if (files.hasNext() && ++blocks == 3) hold();
+        });
+        const auto demand = std::make_shared<edi::ScanDemand>(link, members, [&](const edi::online::ListedFile&) {
+            if (held.isEmpty()) hold();
+            return edi::online::MemberReply{true, bytes, {}, false};
+        }, view.path);
+        auto downloads = std::make_unique<edi_app::ScanDownloader>();
+        downloads->setScan(demand, {{"a.xy"}});
+        QTRY_VERIFY_WITH_TIMEOUT(there, 30000);
+        downloads.reset();  // the project closes, then the app ends
+        edi_app::ScanDownloader::settle();
+        QCOMPARE(demand.use_count(), 1L);
+        QVERIFY2(!demand->local("a.xy"), "the whole file was still copied");
+        QDirIterator left(cache.path(), {QStringLiteral("*.partial"), QStringLiteral("*.part")}, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
+        QVERIFY2(!left.hasNext(), qPrintable(left.next()));
+    }
+    // Another running app holds the lock of the view for as long as it likes: this one still ends.
+    void lockedCacheDoesNotHoldUpTheEnd() {
+        edi::online::DataLink link;
+        link.digest = std::string(64, 'a');
+        if (!qEnvironmentVariableIsSet("EDI_TEST_OWN_PROCESS")) {
+            const QTemporaryDir cache;
+            QVERIFY(QDir(cache.path()).mkpath("views"));
+            const auto lock = held_lock(QFileInfo(cache.filePath("views/" + QString::fromStdString(link.digest) + ".lock")).filesystemFilePath());
+            QVERIFY(lock != nullptr);
+            qputenv("EDI_TEST_CACHE", cache.path().toUtf8());
+            const std::optional<QString> wrong = inItsOwnProcess();
+            qunsetenv("EDI_TEST_CACHE");
+            QVERIFY2(wrong->isEmpty(), qPrintable(*wrong));
+            return;
+        }
+        edi::online::set_cache_root(qEnvironmentVariable("EDI_TEST_CACHE").toStdString());
+        std::atomic<bool> begun{false}, refused{false};
+        const auto drained = qScopeGuard([] {
+            edi_app::stop_worker_reads();
+            QThreadPool::globalInstance()->waitForDone();
+        });
+        QThreadPool::globalInstance()->start([&] {  // as a scan is prepared
+            begun = true;
+            try {
+                edi::online::demand_view(link);
+            } catch (const std::invalid_argument&) {
+                refused = true;
+            }
+        });
+        QTRY_VERIFY(begun);
+        QTest::qWait(200);
+        QVERIFY(!refused);  // it waits for the lock
+        edi_app::ScanDownloader::settle();
+        QVERIFY(QThreadPool::globalInstance()->waitForDone(10000));
+        QVERIFY(refused);
+    }
     // A save that copied a linked file: an earlier state names the copy, with the member it has there, and any other
     // file where it was (edi ADR-0149).
     void earlierStatesNameTheCopyASaveMade() {
