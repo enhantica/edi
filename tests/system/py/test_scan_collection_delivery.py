@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import zipfile
+from pathlib import Path
 
 import pytest
 
@@ -170,6 +171,12 @@ def assert_copy_routes(session):
         'Save As wiring: the selected destination follows its planned operation',
     )
     fresh = block(session, 'bool Session::saveProjectAsFreshWith(')
+    for declaration in (
+        r'const QFileInfo requested\(QDir::cleanPath\(destination\.toLocalFile\(\)\)\);',
+        r'const auto parent\s*=\s*QDir\(requested\.absolutePath\(\)\)\.canonicalPath\(\);',
+        r"const auto where\s*=\s*parent\+QLatin1Char\('/'\)\+requested\.fileName\(\);",
+    ):
+        require(fresh, declaration, 'Save As wiring: the fresh route retains the chosen name')
     require(
         fresh,
         r'!readyToWrite\(operation,staged\)\s*\|\|\s*'
@@ -385,7 +392,53 @@ file(WRITE "{(scratch / 'targets.txt').as_posix()}" "${{target_text}}\\n")
     effective = [
         line for line in receipt.read_text().splitlines() if line.split('\t')[0] in reachable
     ]
+    assert_lesson_archives(scratch / 'build/examples', effective)
     return effective, (scratch / 'build/examples/index.txt').read_text().splitlines()
+
+
+LESSON_STARTS = {
+    'pd-neut-cwl_nio-d20_synthetic',
+    'pd-neut-cwl_lamn-3t2',
+    'sc-neut-tof_taurine-senju',
+    'pd-neut-tof_ferrite-austenite-beer',
+    'pd-xray-cwl_latp-bm01_scan',
+}
+
+
+def assert_lesson_archives(folder, resources):
+    for _target, resource, address, digest in (row.split('\t') for row in resources):
+        if resource != 'edi_lesson_start':
+            continue
+        filename = Path(address).name
+        project = Path(filename).stem
+        assert project in LESSON_STARTS and address == f'/edi/examples/projects/{project}.zip', (
+            'Examples: each built-in lesson ZIP keeps its approved name and address'
+        )
+        archive_file = folder / filename
+        assert archive_file.is_file() and hashlib.sha256(
+            archive_file.read_bytes()
+        ).hexdigest() == (digest), (
+            'Examples: the member check reads exactly the reachable lesson archive'
+        )
+        source = ROOT / 'docs/user/cli' / project / 'project'
+        expected = {
+            entry.relative_to(source).as_posix(): hashlib.sha256(entry.read_bytes()).hexdigest()
+            for entry in source.rglob('*.edi')
+            if entry.is_file()
+        }
+        with zipfile.ZipFile(archive_file) as archive:
+            members = archive.infolist()
+            actual = {
+                member.filename: hashlib.sha256(archive.read(member)).hexdigest()
+                for member in members
+            }
+        assert (
+            'project.edi' in expected and len(members) == len(expected) and actual == expected
+        ), (
+            f'Examples: {project} lesson ZIP contains exactly the authored project documents '
+            f'and their bytes; extra={sorted(actual.keys() - expected.keys())}, '
+            f'missing={sorted(expected.keys() - actual.keys())}'
+        )
 
 
 def bundled_inputs(files, project_id):
@@ -625,6 +678,14 @@ def test_effective_bundle_contains_selected_scan_payloads(tmp_path, web, downloa
         'The deployed index retains catalogue order plus exactly '
         'the declared app-only cases on each platform'
     )
+    lesson_addresses = [
+        address
+        for _, resource, address, _ in (row.split('\t') for row in files)
+        if resource == 'edi_lesson_start'
+    ]
+    assert sorted(lesson_addresses) == sorted(
+        f'/edi/examples/projects/{project}.zip' for project in LESSON_STARTS
+    ), 'Examples: the effective resource set carries every approved lesson archive once'
     for case, count in [('pd-neut-cwl_cosio-d20_scan', 155), ('pd-xray-cwl_latp-bm01_scan', 73)]:
         assert any(entry.startswith(case.split('_scan')[0] + '_scan') for entry in index), (
             'Each scan family remains discoverable in the deployed catalogue'
@@ -710,6 +771,27 @@ def delivery_inputs(downloaded_control, bundle_control):
     return downloaded_control, bundle_control
 
 
+def assert_web_observer_refuses_hidden_scan(tmp_path, cmake):
+    name = next(name for name in example_inventory(324) if name.startswith('02_'))
+    injection = (
+        '\nqt_add_resources(edi_app "other_label" PREFIX "/hidden" BASE ${_cli} '
+        'FILES ${_cli}/pd-neut-cwl_cosio-d20_scan-324f/project/experiments/d20_scan/'
+        + name
+        + ')\n'
+    )
+    hidden, index = resource_inventory(tmp_path / 'hidden', True, cmake + injection)
+    with pytest.raises(AssertionError, match='web'):
+        assert_web_exclusion(hidden, index)
+    command = '--format=zip -- ${_lesson_files}'
+    member = '${_cli}/pd-neut-cwl_cosio-d20_scan-324f/project/experiments/d20_scan/' + name
+    changed_zip = cmake.replace(command, f'{command} "{member}"', 1)
+    assert changed_zip != cmake, 'Examples: the other escape inserts the scan into the ZIP'
+    with pytest.raises(
+        AssertionError, match='lesson ZIP contains exactly.*' + re.escape(name)
+    ):
+        resource_inventory(tmp_path / 'nested', True, changed_zip)
+
+
 @pytest.mark.parametrize('dimension', ['prefix', 'target', 'metadata', 'alias', 'index', 'hidden'])
 def test_resource_observer_rejects_wrong_prefix_target_metadata_index_and_hidden_web_payload(
     tmp_path, dimension, bundle_control, downloaded_control
@@ -720,16 +802,7 @@ def test_resource_observer_rejects_wrong_prefix_target_metadata_index_and_hidden
     assert_downloaded_scan(original, 155)
     full = 'pd-neut-cwl_cosio-d20_scan'
     if dimension == 'hidden':
-        name = next(name for name in example_inventory(324) if name.startswith('02_'))
-        injection = (
-            '\nqt_add_resources(edi_app "other_label" PREFIX "/hidden" BASE ${_cli} '
-            'FILES ${_cli}/pd-neut-cwl_cosio-d20_scan-324f/project/experiments/d20_scan/'
-            + name
-            + ')\n'
-        )
-        hidden, index = resource_inventory(tmp_path / 'hidden', True, cmake + injection)
-        with pytest.raises(AssertionError, match='web'):
-            assert_web_exclusion(hidden, index)
+        assert_web_observer_refuses_hidden_scan(tmp_path, cmake)
         return
     changed = tmp_path / 'changed'
     shutil.copytree(original, changed)
@@ -830,10 +903,17 @@ def test_working_copy_observer_rejects_copy_to_an_unrelated_destination(monkeypa
         ),
         (
             current.replace(
-                'readyToWrite(operation, staged) || !publishStaged',
+                '!readyToWrite(operation, staged) || !publishStaged',
                 'false || !publishStaged',
             ),
             'validation precedes publication',
+        ),
+        (
+            current.replace(
+                "const auto where=parent+QLatin1Char('/')+requested.fileName();",
+                'const auto where=parent+QLatin1Char(\'/\')+QStringLiteral("another-name");',
+            ),
+            'the fresh route retains the chosen name',
         ),
         (
             current.replace(
