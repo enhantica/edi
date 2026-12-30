@@ -187,6 +187,10 @@ sites:
     executing_projects: [pd-neut-cwl_yap-spodi_3k]
     why: The CLI fits a disposable copy of the YAP example with its original SPODI padding.
     assertion_feed: The FullProf archive and the retained example fit references.
+  - file: tests/system/py/test_tutorial_display_tables.py
+    case: cosio-d20-s1
+    why: The displayed table and CLI and notebook progress fit separate copies of the same corpus start.
+    assertion_feed: The published table vocabulary and the CLI's actual progress stream.
   - file: tests/system/py/test_ceo2_roughness_example.py
     catalogue: true
     executing_projects: [pd-xray-cwl_ceo2-round-robin_sample]
