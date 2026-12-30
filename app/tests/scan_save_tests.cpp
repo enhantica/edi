@@ -5444,21 +5444,24 @@ Cu Cu 0 0 0 1 0.3 Biso
         QVERIFY(job.begin_sequence(options));
         if (magnetic) {
             const auto next = job.sequence_inputs();
-            QVERIFY2(next && next->project->constraints.size() == starting_rules + 1,
-                     "Preparation must pass and supply the magnetic tie before any stage is shown");
-            const auto owned = job.sequence_owned();
-            auto prepared_relations = edi::capture_relations(*next->project);
-            prepared_relations.parameters.clear();
-            edi::Edit::restore_relations(live, std::move(prepared_relations))();
-            job.sequence_wrote(owned);
-            QVERIFY(job.rebase_sequence({}, true));
+            QVERIFY(next.has_value());
+            QCOMPARE(next->project->constraints.size(), starting_rules);
         }
         bool staged = false;
         QVERIFY(job.start_sequence_fit([&](const std::vector<edi::FitSequenceStageOutcome>&) { staged = true; }));
         QTRY_VERIFY_WITH_TIMEOUT(staged && job.sequence_accepted(), 120000);
+        if (magnetic) QCOMPARE(job.sequence_accepted()->constraints.size(), starting_rules + 1);
         // The stage's values are shown on the project, as the app shows them.
         QVERIFY(job.show_sequence_stage());
         QVERIFY(values() != before);
+        if (magnetic) {
+            const auto owned = job.sequence_owned();
+            auto fitted = *job.sequence_accepted();
+            auto fitted_relations = edi::capture_relations(fitted);
+            fitted_relations.parameters.clear();
+            edi::Edit::restore_relations(live, std::move(fitted_relations))();
+            job.sequence_wrote(owned);
+        }
         QVERIFY(job.rebase_sequence({}, magnetic));
         if (magnetic) QCOMPARE(live.constraints.size(), starting_rules + 1);
         hold = ended;
