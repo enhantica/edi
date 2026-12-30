@@ -901,18 +901,128 @@ TestCase {
                 break;
         }
         compare(observed, afterDrops, "Shrinking the real selector removes auxiliary pieces in the approved order and keeps number and name");
-        const label = Render.texts(line).find(item => item.text === name && item.visible);
-        const textLine = Render.descendants(line).find(item => item.objectName === selector.objectName + ".line");
-        verify(label && textLine, "The narrow selector draws its original name after its row number");
-        // Once the auxiliary pieces are gone, the name has the room after the row number.
-        // In very little room the distinguishing end stays visible (owner, 2026-12-08).
-        const nameRoom = textLine.width - label.mapToItem(textLine, 0, 0).x;
-        const elision = nameRoom < 4 * Style.Sizes.fontPixelSize ? Text.ElideLeft : Text.ElideMiddle;
-        compare(label.elide, elision, "Keep the distinguishing end below four em, with middle elision when both ends have room");
+    }
+
+    FontMetrics {
+        id: selectorFont
+    }
+
+    Component {
+        id: selectorTextReference
+
+        Item {
+            id: reference
+            required property Item label
+            required property real sampleWidth
+            property string sample
+
+            Binding {
+                target: reference.label
+                property: "width"
+                value: reference.sampleWidth
+            }
+            Binding {
+                target: reference.label
+                property: "text"
+                value: reference.sample
+            }
+        }
+    }
+
+    function selectorInk(label, folder, file) {
+        let saved;
+        const path = Qt.url(folder + "/" + file);
+        verify(label.grabToImage(result => saved = result.saveToFile(path)), "The renderer accepts the selector label capture");
+        tryVerify(() => saved !== undefined, 1500, "The renderer returns the selector label capture");
+        verify(saved, "The captured selector label can be saved");
+        const png = SettingsProof.fileObservation(folder, file).base64;
+        verify(png, "The captured selector label has image bytes");
+        return png;
+    }
+
+    function assertPaintedSelectorName(line, label, expected, folder, message) {
+        const bounds = label.mapToItem(line, 0, 0, label.width, label.height);
+        verify(Ui.rendered(label) && bounds.x >= 0 && bounds.y >= 0 &&
+            bounds.x + bounds.width <= line.width && bounds.y + bounds.height <= line.height,
+            message + ": the label is inside the visible selector box");
+        const drawn = selectorInk(label, folder, "drawn.png");
+        // Qt Text.text is still the full input after elision. Compare the live ink
+        // with a literal rendering in the same box, font and background.
+        const reference = selectorTextReference.createObject(test, {
+            label: label,
+            sampleWidth: label.width,
+            sample: expected
+        });
+        verify(reference !== null, message + ": the literal reference is available");
+        try {
+            verify(!label.truncated, message + ": the literal reference fits");
+            const literal = selectorInk(label, folder, "literal.png");
+            reference.sample = "";
+            verify(literal !== selectorInk(label, folder, "blank.png"), message + ": the literal reference has visible ink");
+            verify(drawn === literal, message);
+        } finally {
+            reference.destroy();
+            wait(0);
+        }
+    }
+
+    function assertSelectorName(box, name) {
+        const line = selectorLine(box);
+        const label = () => Render.texts(line).find(item => item.text === name);
+        const originalWidth = box.width;
+        const fullWidth = Math.floor(app.width / 3);
+        const folder = SettingsProof.emptyDirectory();
+        box.width = fullWidth;
+        tryVerify(() => label() && !label().truncated, 1500, "The full " + box.blockKind + " selector fits " + name);
+        selectorFont.font = label().font;
+        assertPaintedSelectorName(line, label(), name, folder, "The full " + box.blockKind + " selector draws " + name);
+
+        // Use the fixture's recognizable ends to choose the space left for name ink.
+        // Andrew Sazonov, 8 December (edi 39b7c1b7): keep the end if both ends do not fit.
+        const bothEnds = selectorFont.advanceWidth("WIS…Z9");
+        const widths = [
+            {room: Math.ceil(bothEnds) - 2, both: false},
+            {room: Math.ceil(selectorFont.advanceWidth("…Z9")) + 2, both: false},
+            {room: Math.ceil(selectorFont.advanceWidth(name.slice(0, 4) + "…" + name.slice(-8))) + 2, both: true}
+        ];
+        for (const {room, both} of widths) {
+            let min = 0;
+            let max = fullWidth;
+            for (let attempt = 0; attempt < 12; ++attempt) {
+                box.width = (min + max) / 2;
+                verify(waitForPolish(app.contentItem), "The resized " + box.blockKind + " selector has settled");
+                const available = label()?.width ?? 0;
+                if (Math.abs(available - room) < 1)
+                    break;
+                if (available < room)
+                    min = box.width;
+                else
+                    max = box.width;
+            }
+            const narrowed = label();
+            const at = box.blockKind + " selector with " + narrowed?.width + " px for " + name;
+            verify(narrowed && Math.abs(narrowed.width - room) < 1, at + ": the requested legibility width is reached");
+            verify(narrowed.truncated && selectorFont.advanceWidth(name) > narrowed.width, at + ": the full name really overflows");
+            const expected = selectorFont.elidedText(name, both ? Qt.ElideMiddle : Qt.ElideLeft, narrowed.width);
+            verify(expected.includes("…") && expected.endsWith("Z9"), at + ": the reference retains the distinguishing Z9");
+            verify(both ? expected.startsWith("WIS") : expected.startsWith("…"), at + ": the reference retains the ends that fit");
+            assertPaintedSelectorName(line, narrowed, expected, folder, at + " draws " + expected);
+        }
+        box.width = originalWidth;
     }
 
     function test_selector_lines_drop_auxiliary_pieces_in_order() {
-        const page = open(ordinaryWish(), "experiment");
+        const experimentName = "WISH_instrument_setup_Z9";
+        const datasetName = "WISH_measured_pattern_Z9";
+        const source = ordinaryWish();
+        const originalFile = "experiments/wish.edi";
+        const data = SettingsProof.text(source, originalFile).replace(/^data_wish_1_10$/m, "data_" + datasetName);
+        const analysis = "analysis/analysis.edi";
+        const fit = SettingsProof.text(source, analysis).replace(/^wish_1_10 /m, datasetName + " ");
+        verify(SettingsProof.write(source, "experiments/" + experimentName + ".edi", data) && SettingsProof.remove(source, originalFile),
+            "The copied WISH setup and its first dataset have long, distinguishable names");
+        verify(SettingsProof.write(source, analysis, fit), "The renamed first dataset keeps its authored joint-fit weight");
+        const page = open(source, "experiment");
         const band = exposed(page, "mainArea.blockSelectorRow");
         const boxes = blockSelectors(band);
         compare(boxes.map(item => item.blockKind), ["experiment", "dataset"], "The unlabelled multi-dataset setup has separate experiment and dataset selectors");
@@ -920,7 +1030,7 @@ TestCase {
         const file = exposed(dataRow, "datasets.file.0").text;
         verify(/\.edi$/i.test(file), "The selected dataset row has a visible EDI file name");
         const closedWidth = boxes[0].width;
-        assertDropOrder(boxes[0], "wish", "×5", ["number icon fit name tail", "number icon fit name", "number icon name", "number name"]);
+        assertDropOrder(boxes[0], experimentName, "×5", ["number icon fit name tail", "number icon fit name", "number icon name", "number name"]);
         verify(closedWidth > boxes[0].width, "The drop-order witness reached an actually shorter width");
         clickItem(Render.descendants(boxes[0]).find(item => item.objectName === boxes[0].objectName + ".box"));
         tryCompare(boxes[0].popup, "opened", true, 1500, "The experiment selector opens its real list");
@@ -931,12 +1041,14 @@ TestCase {
         clickItem(Render.descendants(boxes[1]).find(item => item.objectName === boxes[1].objectName + ".box"));
         tryCompare(boxes[1].popup, "opened", true, 1500, "The dataset selector opens its real list");
         const datasetChoices = boxes[1].popup.contentItem;
-        compare(exposed(datasetChoices, "datasets.popup.name.0").text, banks[0], "The open selector labels the unbanked dataset by its block name");
+        compare(exposed(datasetChoices, "datasets.popup.name.0").text, datasetName, "The open selector labels the unbanked dataset by its block name");
         verify(!Render.texts(datasetChoices).some(item => item.text === file), "The open dataset selector leaves the file label to the table");
         keyClick(Qt.Key_Escape);
         tryCompare(boxes[1].popup, "visible", false, 1500, "Escape closes the dataset choices before changing the selector width");
-        assertDropOrder(boxes[1], banks[0], file, ["number icon fit name", "number icon name", "number name"]);
-        compare(file, "wish.edi", "The Datasets table names the file containing the selected dataset");
+        assertDropOrder(boxes[1], datasetName, file, ["number icon fit name", "number icon name", "number name"]);
+        compare(file, experimentName + ".edi", "The Datasets table names the file containing the selected dataset");
+        assertSelectorName(boxes[0], experimentName);
+        assertSelectorName(boxes[1], datasetName);
     }
 
     function test_open_experiment_selector_aligns_the_dataset_count_column() {
