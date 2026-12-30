@@ -7649,27 +7649,29 @@ const PlainDataRows* calibrated_bank(PlainDataLoad& load, const PlainDataRows& r
 void take_preset(BraggPdExperiment& into, const InstrumentPreset& preset) {
     InstrumentBase& instrument = into.instrument;
     if (preset.wavelength && instrument.setup_wavelength) {
-        instrument.setup_wavelength->value = *preset.wavelength;
+        take_value(*instrument.setup_wavelength, *preset.wavelength);
         instrument.setup_wavelength->placeholder = false;  // the file supplied it
     }
     // A tube's second line and its ratio, both 0 for a beam of one wavelength, as an X-ray experiment holds them.
     if (preset.wavelength_2_to_1_ratio && into.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY) {
         const bool two = preset.wavelength_2 && *preset.wavelength_2_to_1_ratio > 0.0;
         Parameter second(two ? *preset.wavelength_2 : 0.0);
+        second.given = shortest_text(second.value.get());
         second.spec = &spec::instrument_wavelength_2;
         Parameter ratio(two ? *preset.wavelength_2_to_1_ratio : 0.0);
+        ratio.given = shortest_text(ratio.value.get());
         ratio.spec = &spec::instrument_wavelength_2_to_1_ratio;
         instrument.setup_wavelength_2 = second;
         instrument.setup_wavelength_2_to_1_ratio = ratio;
     }
-    if (preset.d_to_tof_offset) instrument.calib_d_to_tof_offset.value = *preset.d_to_tof_offset;
+    if (preset.d_to_tof_offset) take_value(instrument.calib_d_to_tof_offset, *preset.d_to_tof_offset);
     if (preset.d_to_tof_linear) {
-        instrument.calib_d_to_tof_linear.value = *preset.d_to_tof_linear;
+        take_value(instrument.calib_d_to_tof_linear, *preset.d_to_tof_linear);
         instrument.calib_d_to_tof_linear.placeholder = false;  // the file supplied it
     }
-    if (preset.d_to_tof_quadratic) instrument.calib_d_to_tof_quadratic.value = *preset.d_to_tof_quadratic;
-    if (preset.d_to_tof_reciprocal) instrument.calib_d_to_tof_reciprocal.value = *preset.d_to_tof_reciprocal;
-    if (preset.twotheta_bank) instrument.setup_twotheta_bank.value = *preset.twotheta_bank;
+    if (preset.d_to_tof_quadratic) take_value(instrument.calib_d_to_tof_quadratic, *preset.d_to_tof_quadratic);
+    if (preset.d_to_tof_reciprocal) take_value(instrument.calib_d_to_tof_reciprocal, *preset.d_to_tof_reciprocal);
+    if (preset.twotheta_bank) take_value(instrument.setup_twotheta_bank, *preset.twotheta_bank);
 }
 
 // Moves the columns of a pattern into an experiment as its measured data, with the instrument values of the file.

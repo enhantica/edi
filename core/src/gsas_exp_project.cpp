@@ -179,7 +179,7 @@ Structure structure_model(const Exp& exp, int p, bool keep_charge) {
     const auto cell = structure.cell.parameters();
     for (std::size_t i = 0; i < 6; ++i) {
         const Record& record = i < 3 ? abc : angles;
-        cell[i]->value = exp.number(record, 10 * (i % 3), 10 * (i % 3) + 10);
+        take_value(*cell[i], exp.number(record, 10 * (i % 3), 10 * (i % 3) + 10));
         cell[i]->free = cell_free;
     }
 
@@ -199,10 +199,10 @@ Structure structure_model(const Exp& exp, int p, bool keep_charge) {
         AtomSite site;
         site.id = detail::imported_name(Exp::cut(a.first, 50, 58), "atom_");
         site.type_symbol = atom_type(Exp::cut(a.first, 2, 10), keep_charge);
-        site.fract_x.value = exp.number(a, 10, 20);
-        site.fract_y.value = exp.number(a, 20, 30);
-        site.fract_z.value = exp.number(a, 30, 40);
-        site.occupancy.value = exp.number(a, 40, 50);
+        take_value(site.fract_x, exp.number(a, 10, 20));
+        take_value(site.fract_y, exp.number(a, 20, 30));
+        take_value(site.fract_z, exp.number(a, 30, 40));
+        take_value(site.occupancy, exp.number(a, 40, 50));
         const bool positions = Exp::flag(b.first, 64, 'X');
         site.fract_x.free = site.fract_y.free = site.fract_z.free = positions;
         site.occupancy.free = Exp::flag(b.first, 63, 'F');
@@ -210,7 +210,7 @@ Structure structure_model(const Exp& exp, int p, bool keep_charge) {
         const std::string kind = Exp::cut(b.first, 62, 63);
         if (kind == "I") {
             site.adp_type = "Uiso";
-            site.adp_iso.value = exp.number(b, 0, 10);
+            take_value(site.adp_iso, exp.number(b, 0, 10));
             site.adp_iso.free = adp_free;
         } else if (kind == "A") {
             site.adp_type = "Uani";
@@ -219,7 +219,7 @@ Structure structure_model(const Exp& exp, int p, bool keep_charge) {
             // U11 U22 U33 U12 U13 U23, as the components are listed.
             const auto components = tensor.parameters();
             for (std::size_t i = 0; i < components.size(); ++i) {
-                components[i]->value = exp.number(b, 10 * i, 10 * i + 10);
+                take_value(*components[i], exp.number(b, 10 * i, 10 * i + 10));
                 components[i]->free = adp_free;
             }
             structure.atom_site_aniso.push_back(tensor);
@@ -476,7 +476,7 @@ void background(const Exp& exp, const Histogram& histogram, BraggPdExperiment& e
             PolynomialTerm term;
             term.id = std::to_string(i + 1);
             term.order = i;
-            term.coef.value = terms[static_cast<std::size_t>(i)];
+            take_value(term.coef, terms[static_cast<std::size_t>(i)]);
             term.coef.free = free;
             experiment.background_terms.push_back(term);
         }
@@ -489,7 +489,7 @@ void background(const Exp& exp, const Histogram& histogram, BraggPdExperiment& e
         LineSegment point;
         point.id = std::to_string(i + 1);
         point.position = type == 7 ? low + f * (high - low) : 1. / (1. / low + f * (1. / high - 1. / low));
-        point.intensity.value = terms[static_cast<std::size_t>(i)];
+        take_value(point.intensity, terms[static_cast<std::size_t>(i)]);
         point.intensity.free = free;
         experiment.background.push_back(point);
     }
@@ -537,7 +537,7 @@ void preferred_orientation(const Exp& exp, const Histogram& histogram, int p, Br
     if (histogram.type == "PNT") exp.file.fail("March-Dollase texture in a time-of-flight histogram is not read", record.second);
     PrefOrient row;
     row.structure_id = structure;
-    row.march_r.value = ratio;
+    take_value(row.march_r, ratio);
     row.march_r.free = free;
     int index[3];
     for (std::size_t i = 0; i < 3; ++i) {

@@ -1480,6 +1480,12 @@ bool same_number(const Parameter& parameter, double value);
 std::string shortest_text(double value);
 // `text` as the value of `parameter` as given, when it reads as the number it holds; any other text changes nothing.
 void give_text(Parameter& parameter, const std::string& text);
+// A number read from a file and kept unchanged, with its shortest text as the value as given. A converted number is set
+// without a text, and a save gives it six significant digits (ADR-0098).
+inline void take_value(Parameter& parameter, double value) {
+    parameter.value = value;
+    parameter.given = shortest_text(value);
+}
 // Whether `given` still reads as the number the parameter holds.
 bool holds_given(const Parameter& parameter);
 

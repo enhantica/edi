@@ -237,11 +237,14 @@ Parameter number(const std::string& text, const std::string& what) {
             su = Uncertainty::known(units * std::pow(10.0, shift - decimals));
         }
     }
-    return Parameter(value, su, bracket != std::string::npos);
+    Parameter out(value, su, bracket != std::string::npos);
+    if (su.is_none()) give_text(out, digits);
+    return out;
 }
 
 void set(Parameter& target, const Parameter& source) {
     target.value = source.value.get();
+    target.given = source.given;
     target.uncertainty = source.uncertainty.get();
     target.free = source.free.get();
 }
