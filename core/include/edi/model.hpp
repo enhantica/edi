@@ -1478,6 +1478,8 @@ bool same_number(const Parameter& parameter, double value);
 
 // The fewest digits that read back as `value`, without an exponent.
 std::string shortest_text(double value);
+// In place of a typed text: the program worked the number out, so it has none.
+inline constexpr std::string_view kComputedText = "computed";
 // `text` as the value of `parameter` as given, when it reads as the number it holds; any other text changes nothing.
 void give_text(Parameter& parameter, const std::string& text);
 // A number read from a file and kept unchanged, with its shortest text as the value as given. A converted number is set

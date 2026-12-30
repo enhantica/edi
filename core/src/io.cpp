@@ -1706,7 +1706,10 @@ void refuse_superspace(const Block& block, const std::string& where) {
 }
 
 bool keep_text_parameter(Parameter& edited, const Parameter& live, const Parameter& shown) {
-    const bool keep_value = edited.value.get() == shown.value.get() && edited.value.get() != live.value.get();
+    // A number typed again is the edit's own, also one that is equal: other digits, or another uncertainty beside it.
+    const bool retyped = (holds_given(shown) && edited.given != shown.given) ||
+                         edited.uncertainty.get() != shown.uncertainty.get();
+    const bool keep_value = !retyped && edited.value.get() == shown.value.get() && edited.value.get() != live.value.get();
     const bool keep_su = edited.uncertainty.get() == shown.uncertainty.get() &&
                          edited.uncertainty.get() != live.uncertainty.get();
     if (keep_value) {

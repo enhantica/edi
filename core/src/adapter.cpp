@@ -4294,6 +4294,7 @@ void write_phase_rows(const std::vector<PhaseRows>& rows) {
         if (row.link != nullptr) {
             Parameter& scale = row.link->scale;
             scale.value = scale.value.get() * row.scale;
+            scale.given.clear();  // converted
             scaled_su(scale.uncertainty, row.scale);
             scaled(scale.start_value, row.scale);
             scaled_su(scale.start_uncertainty, row.scale);
@@ -4851,6 +4852,7 @@ void change_adp_type(Structure& s, AtomSite& site, const std::string& adp_type) 
     // rescales what the change only rescales and drops what it cannot carry.
     const auto take = [](Parameter& to, const crysta::Parameter& from) {
         to.value = from.value();
+        to.given = from.given_text();
         to.uncertainty = from.uncertainty_state();
         to.start_value = from.start_value();
         to.start_uncertainty = from.start_uncertainty_state();
@@ -13658,6 +13660,10 @@ std::set<const Parameter*> copy_dependents(crysta::Project& converted, Project& 
         if (completion != Completion::Uncertainties && target.value.get() != relation.target->value()) {
             target.value = relation.target->value();
         }
+        // A copy has its source's text, a computed value none (crysta's rule).
+        if (completion != Completion::Uncertainties && target.given != relation.target->given_text()) {
+            target.given = relation.target->given_text();
+        }
         if (completion != Completion::Values) {
             keep_start(target);
             if (const auto su = relation.target->uncertainty_state(); target.uncertainty.get() != su) target.uncertainty = su;
@@ -14101,6 +14107,7 @@ bool reads_as(const std::string& text, double value) {
 }  // namespace
 
 void give_text(Parameter& parameter, const std::string& text) {
+    if (text == kComputedText) parameter.given.clear();
     if (reads_as(text, parameter.value.get())) parameter.given = text;
 }
 

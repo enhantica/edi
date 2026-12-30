@@ -58,7 +58,8 @@ std::optional<RelationsUndo> sequence_undo(Project& live, Project& target, const
         const auto to = wanted.find(entry.path);
         if (!entry.parameter || to == wanted.end()) continue;
         auto fields = owned(entry);
-        fields.value = fields.value && entry.parameter->value.get() != to->second->value.get();
+        fields.value = fields.value && (entry.parameter->value.get() != to->second->value.get() ||
+                                        entry.parameter->given != to->second->given);
         fields.uncertainty = fields.uncertainty && entry.parameter->uncertainty.get() != to->second->uncertainty.get();
         if (!fields.value && !fields.uncertainty) continue;
         back.emplace(entry.parameter, Back{to->second, fields});

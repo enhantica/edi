@@ -23,6 +23,7 @@
 #include "edi/report.hpp"
 #include "edi/report_model.hpp"
 #include "crysta/dictionary_items.hpp"
+#include "crysta/su_format.hpp"
 #include "project_editor.hpp"
 #include "project_view_model.hpp"
 
@@ -493,6 +494,13 @@ QString symmetry_refusal() { return QObject::tr("the space group fixes this para
 }  // namespace
 
 void ParameterItem::setTypedValue(const QString& text, double value) { assign(value, text.trimmed().toStdString()); }
+
+void ParameterItem::setSliderValue(double value, double lower, double upper) {
+    if (!std::isfinite(value)) return;
+    // Worked out by the program: the six digits of a computed value (ADR-0152), and a limit is taken as it is.
+    const double set = std::min(std::max(crysta::round_plain(value), lower), upper);
+    if (set != value_) assign(set, set == crysta::round_plain(set) ? std::string(edi::kComputedText) : std::string());
+}
 
 void ParameterItem::assign(double value, const std::string& text) {
     if (own_ != nullptr) {
