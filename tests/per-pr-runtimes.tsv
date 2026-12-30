@@ -243155,6 +243155,12 @@ UNMEASURED:awaiting-candidate-run	tests/integration/py/test_save_as_second_run.p
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_save_as_second_run.py::test_a_scan_tutorial_follows_a_changed_name[d20]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_save_as_second_run.py::test_a_taken_name_is_refused_with_the_ways_on[export_zip]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_save_as_second_run.py::test_a_taken_name_is_refused_with_the_ways_on[save_as]
+UNMEASURED:requires-the-archive-cleanup-repair	tests/integration/py/test_save_link_and_archive_drafts.py::test_next_archive_save_reaps_only_the_unused_edi_draft[h5]
+UNMEASURED:requires-the-archive-cleanup-repair	tests/integration/py/test_save_link_and_archive_drafts.py::test_next_archive_save_reaps_only_the_unused_edi_draft[zip]
+0.100	tests/integration/py/test_save_link_and_archive_drafts.py::test_project_opened_through_folder_link_can_be_saved[folder]
+0.200	tests/integration/py/test_save_link_and_archive_drafts.py::test_project_opened_through_folder_link_can_be_saved[h5]
+UNMEASURED:requires-the-folder-link-save-repair	tests/integration/py/test_save_link_and_archive_drafts.py::test_project_opened_through_folder_link_can_be_saved[save]
+0.180	tests/integration/py/test_save_link_and_archive_drafts.py::test_project_opened_through_folder_link_can_be_saved[zip]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_save_over_foreign_changes.py::test_a_change_within_the_same_time_and_size_asks
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_save_over_foreign_changes.py::test_a_changed_archive_stops_the_save
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_save_over_foreign_changes.py::test_a_changed_file_stops_the_save_and_is_named[analysis]
