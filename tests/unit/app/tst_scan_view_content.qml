@@ -551,38 +551,57 @@ Rectangle {
             tryVerify(() => (point = scanHit(control)) !== null, 2000,
                       "The scan selector finishes its transition in the active input viewport: " + control.objectName);
             const popup = control.popup;
-            clickScanSelector(control, point, morePopup, original.parent);
-            const list = popup.contentItem;
-            list.positionViewAtIndex(index, ListView.Contain);
-            const window = control.Window.window;
-            const deadline = Date.now() + 2000;
             let option;
-            tryVerify(() => {
-                const candidate = list.itemAtIndex(index);
-                const first = Ui.visiblePointerPoint(window, candidate);
-                const remaining = deadline - Date.now();
-                if (first === null || !popup.visible || list.moving || remaining <= 0 ||
-                    isPolishScheduled(list))
-                    return false;
-                const start = candidate.mapToItem(window.contentItem, first.x, first.y);
-                window.update();
-                if (!waitForRendering(candidate, Math.min(100, remaining)))
-                    return false;
-                option = list.itemAtIndex(index);
-                point = Ui.visiblePointerPoint(window, option);
-                if (option !== candidate || point === null || !popup.visible || list.moving)
-                    return false;
-                const drawn = option.mapToItem(window.contentItem, point.x, point.y);
-                return Math.hypot(drawn.x - start.x, drawn.y - start.y) <= 0.5;
-            }, 2000, "The live scan selector draws the settled requested option: " + control.textAt(index));
+            let optionPressed = false;
+            let hidBeforePress = false;
+            const notePress = () => {
+                if (option.pressed)
+                    optionPressed = true;
+            };
+            const noteHide = () => {
+                if (!optionPressed)
+                    hidBeforePress = true;
+            };
             const chosen = [];
             const noteChoice = index => chosen.push(index);
-            control.activated.connect(noteChoice);
+            popup.aboutToHide.connect(noteHide);
             try {
-                mouseClick(option, point.x, point.y);
+                clickScanSelector(control, point, morePopup, original.parent);
+                const list = popup.contentItem;
+                list.positionViewAtIndex(index, ListView.Contain);
+                const window = control.Window.window;
+                const deadline = Date.now() + 2000;
+                tryVerify(() => {
+                    const candidate = list.itemAtIndex(index);
+                    const first = Ui.visiblePointerPoint(window, candidate);
+                    const remaining = deadline - Date.now();
+                    if (first === null || !popup.visible || list.moving || remaining <= 0 ||
+                        isPolishScheduled(list))
+                        return false;
+                    const start = candidate.mapToItem(window.contentItem, first.x, first.y);
+                    window.update();
+                    if (!waitForRendering(candidate, Math.min(100, remaining)))
+                        return false;
+                    option = list.itemAtIndex(index);
+                    point = Ui.visiblePointerPoint(window, option);
+                    if (option !== candidate || point === null || !popup.visible || list.moving)
+                        return false;
+                    const drawn = option.mapToItem(window.contentItem, point.x, point.y);
+                    return Math.hypot(drawn.x - start.x, drawn.y - start.y) <= 0.5;
+                }, 2000, "The live scan selector draws the settled requested option: " + control.textAt(index));
+                option.pressedChanged.connect(notePress);
+                control.activated.connect(noteChoice);
+                try {
+                    mouseClick(option, point.x, point.y);
+                } finally {
+                    if (option)
+                        option.pressedChanged.disconnect(notePress);
+                    control.activated.disconnect(noteChoice);
+                }
             } finally {
-                control.activated.disconnect(noteChoice);
+                popup.aboutToHide.disconnect(noteHide);
             }
+            verify(!hidBeforePress, "The scan selector does not start closing before the option receives the press");
             compare(chosen, [index], "One real pointer press activates the requested selector entry");
             tryCompare(popup, "visible", false, 2000, "The real selection popup closes before another scan input");
             tryCompare(original, "currentIndex", index, 2000, "Pointer input commits the requested scan axis or palette to the toolbar");
