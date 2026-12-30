@@ -97,11 +97,25 @@ def test_cif_equal_weights_are_literal(tmp_path):
 def test_cif_all_zero_weights_explains_why_refinement_has_no_points(tmp_path):
     body = ''.join(f'{20 + i} {100 + i} 0\n' for i in range(12))
     source = write(tmp_path / 'zero.cif', MEASURED + WEIGHT + body)
-    with pytest.raises(
-        (ValueError, RuntimeError),
-        match=r'(?is)(?:weights?[^.\n]*\bzero\b|no positive (?:least.squares )?weights?)',
-    ):
+    with pytest.raises((ValueError, RuntimeError)) as caught:
         load(source)
+    message = str(caught.value).replace(source.name, '')
+    assert re.search(r'\b_pd_proc_ls_weight\b', message, re.IGNORECASE), (
+        'The refusal names the least-squares weight column'
+    )
+    zero = r'(?:\bzero\b|(?<![\w.])0(?:\.0+)?(?!\w|\.\d))'
+    assert re.search(
+        rf'\b(?:weights?|_pd_proc_ls_weight)\b[^;\n]*?{zero}|{zero}\s+weights?\b',
+        message,
+        re.IGNORECASE,
+    ), 'The refusal identifies the zero weights as the problem'
+    assert re.search(
+        r'\b(?:no (?:points|observations)(?: (?:remain|left))? (?:for|to)|'
+        r'(?:all|every) (?:points?|observations?)(?: (?:is|are))? (?:out of|excluded from))'
+        r'(?: (?:a|the))? (?:fit|fitting|refine|refinement)\b',
+        message,
+        re.IGNORECASE,
+    ), 'The refusal explains that every point is excluded from fitting'
 
 
 def test_cif_quoted_and_wrapped_measured_loop_ignores_later_calculation_and_reflections(tmp_path):
