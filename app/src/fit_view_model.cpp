@@ -510,6 +510,7 @@ void FitResultListModel::setScan(const ScanSummary& summary) {
         // One fit of every pattern: its size, iterations and joint χ², never files converged or failed.
         row(QStringLiteral("copy"), tr("Patterns fitted together"), QString::number(summary.fitted));
         if (!summary.iterations.isEmpty()) row(QStringLiteral("sync-alt"), tr("Iterations"), summary.iterations);
+        if (summary.data_points) row(QString(), tr("Data points"), QString::number(*summary.data_points));
         if (!summary.joint_chi.isEmpty()) {
             row(QStringLiteral("thumbs-up"), tr("Joint %1").arg(chi_label()), summary.joint_chi);
         }
@@ -2503,6 +2504,8 @@ ScanSummary FitViewModel::jointView(const ScanSummary& summary) const {
     view.patterns_saved = patterns_saved_;
     if (parametric_) {
         view.iterations = iterations_;
+        if (const edi::FitReading fit = edi::recorded_fit(project_); fit.of == edi::FitReading::Of::series)
+            view.data_points = fit.n_data_points;
         view.joint_chi = goodness_of_fit_;
     }
     return view;
