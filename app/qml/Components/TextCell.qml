@@ -45,6 +45,8 @@ EaComponents.ListViewTextInput {
     // every read-only surface is (edi ADR-0051): rounded, so a value within rounding of zero reads as zero.
     property bool displayed: false
     readonly property string written: numeric ? (uid !== "" ? (displayed ? Session.display(uid, value) : Session.written(uid, value)) : NumberText.plain(value, 8)) : String(value)
+    // The number as it is edited, with every digit it has.
+    readonly property string edited: numeric && !displayed ? NumberText.plainFull(value) : written
     // The number the cell's text writes, for its shorter forms and the hover text: a ratio shown in percent is 14.32, not 0.1432.
     readonly property real displayNumber: !numeric ? NaN : displayed && uid !== "" ? Session.displayNumber(uid, value) : value
     readonly property real room: width - leftPadding - rightPadding
@@ -62,6 +64,7 @@ EaComponents.ListViewTextInput {
     }
     onRoomChanged: refit()
     onWrittenChanged: refit()
+    onEditedChanged: refit()
     // A number shows by the rule for numbers, and as written while it is edited. One that takes no edit stays fitted to its
     // column in focus too, as all its digits, cut, would read as another number.
     readonly property bool typing: activeFocus && !readOnly
@@ -212,10 +215,10 @@ EaComponents.ListViewTextInput {
         font.pixelSize: EaStyle.Sizes.fontPixelSize
         onFontChanged: cell.refit()
     }
-    // The base owns the ordinary popup (edi ADR-0076 point 6): a cut name whole, and a number as the file writes it,
-    // or in full, where the cell cannot be clicked into; a click into any other shows every digit.
-    fullText: !numeric || (uid !== "" && !displayed) ? written : NumberText.plainFull(displayNumber)
-    shortened: shown !== written || waiting || cut || overflows
+    // The base owns the ordinary popup (edi ADR-0076 point 6): a cut name whole, and a number in full, where the
+    // cell cannot be clicked into; a click into any other shows every digit.
+    fullText: !numeric ? written : NumberText.plainFull(displayNumber)
+    shortened: shown !== written || numeric && Number(written) !== displayNumber || waiting || cut || overflows
     fullTextOnHover: cut || readOnly
     onValueChanged: ApplicationInfo.editorValueChanged(ApplicationInfo.TextCellEditor)
     // Qt emits editingFinished and then accepted for the SAME Return. Commit

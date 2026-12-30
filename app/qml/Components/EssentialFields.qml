@@ -78,7 +78,7 @@ Grid {
         const answers = [];
         const refused = {};
         for (const e of essentials) {
-            const text = String(next[e.item] ?? "").trim();
+            const text = NumberText.typed(String(next[e.item] ?? "").trim());
             refused[e.item] = "";
             if (text === "")
                 continue;
@@ -94,7 +94,7 @@ Grid {
     }
     // The values as they stand, an empty one left out; only those the user typed with `typedOnly`.
     function answers(typedOnly = false): var {
-        return essentials.filter(e => String(texts[e.item] ?? "").trim() !== "" && (!typedOnly || typed[e.item] === true)).map(e => project.dataLoadAnswer(e.item, Number(texts[e.item])));
+        return essentials.filter(e => String(texts[e.item] ?? "").trim() !== "" && (!typedOnly || typed[e.item] === true)).map(e => project.dataLoadAnswer(e.item, Number(NumberText.typed(texts[e.item]))));
     }
 
     spacing: AppSizes.inputSpacing

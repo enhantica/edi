@@ -4432,6 +4432,8 @@ bool editorDraftStale(const PanelUsageFrame& f, const EditorShape& shape) {
     }
     return stale;
 }
+// A number as a report or a paper prints it, in the form an input reads.
+QString typedNumber(const QString& text) { return QString::fromStdString(edi::typed_number_text(text.toStdString())); }
 // Whether committing `text` writes anything: it differs from what is shown, or confirms a number nobody set.
 bool editorTextDiffers(const PanelUsageFrame& f, const EditorShape& shape, const QJSValue& text, const QJSValue& item) {
     const auto shown = editorGet(f, shape.parameter ? "value" : "shown");
@@ -4493,8 +4495,10 @@ void ApplicationInfo::editorCommit(EditorKind kind) const {
     const auto project = editorGet(f, "editOwner");
     const auto draft = editorGet(f, "draft");
     const auto item = shape.parameter ? editorGet(f, "item") : QJSValue();
-    const auto text = editorGet(f, "text");
+    auto text = editorGet(f, "text");
     const auto accepts = !shape.parameter ? editorGet(f, "accepts") : QJSValue();
+    if (shape.parameter || editorFlag(f, "showsNumber") || accepts.toString() != QLatin1String("text"))
+        text = QJSValue(typedNumber(text.toString()));
     if (!panelUsageReady(f)) return;
     const auto original = f->newObject();
     const auto current = [&](bool clearing) {
@@ -4600,7 +4604,7 @@ QJSValue ApplicationInfo::typedInputRefusal(const QString& text, const QString& 
     const auto f = panelUsageEngine(this);
     if (accepts == QStringLiteral("text")) return QJSValue(QString{});
     const auto trimmed = panelUsageMemberCall(f, QJSValue(text), "trim");
-    const auto number = trimmed.strictlyEquals(QJSValue(QString{})) ? QJSValue(qQNaN()) : panelUsageGlobalCall(f, "Number", {QJSValue(text)});
+    const auto number = trimmed.strictlyEquals(QJSValue(QString{})) ? QJSValue(qQNaN()) : panelUsageGlobalCall(f, "Number", {QJSValue(typedNumber(text))});
     const auto finite = panelUsageGlobalCall(f, "isFinite", {number});
     const auto translated = [&](const char* message) {
         if (auto* qml = qobject_cast<QQmlEngine*>(f.data())) qml->markCurrentFunctionAsTranslationBinding();
@@ -4901,8 +4905,8 @@ void parameterTextRefit(const PanelUsageFrame& f, bool textCell, bool digits) {
     // A number in a text cell shows by the rule for numbers while it is not being edited, and as written while it is. A
     // table cell too narrow for its number shows fewer digits, then two digits times a power of ten, never a smaller
     // font (NumberText.rowValue; ADR-0017 §21); a field row's value is already the row's text.
-    QJSValue shown = panelUsageContextRead(f, textCell ? "written" : "valueText");
     const bool focused = panelUsageTruth(panelUsageContextRead(f, textCell ? "typing" : "activeFocus"));
+    QJSValue shown = panelUsageContextRead(f, !textCell ? "valueText" : focused ? "edited" : "written");
     const bool numeric = textCell && panelUsageTruth(panelUsageContextRead(f, "numeric"));
     const auto numberText = panelUsageContextRead(f, "NumberText");
     if (numeric && !focused) shown = panelUsageMemberCall(f, numberText, "compact", {shown, panelUsageContextRead(f, "fixedDecimals")});
@@ -5230,23 +5234,23 @@ void ApplicationInfo::rejectExperimentDataFile() const { panelUsageContextWrite(
 void ApplicationInfo::commitValueField(const QJSValue& restoreBinding) const {
     const auto f = panelUsageEngine(this);
     if (!panelUsageTruth(panelUsageContextRead(f, "editable"))) return;
-    const auto text = panelUsageContextRead(f, "text");
+    auto text = panelUsageContextRead(f, "text");
     if (projectFieldIs(f, "field", "value", text)) return;
+    if (panelUsageContextRead(f, "accepts").toString() != QLatin1String("text")) text = QJSValue(typedNumber(text.toString()));
     QJSValue refusal;
     bool clear = panelUsageTruth(panelUsageContextRead(f, "clearable"));
     if (clear) clear = panelUsageContextRead(f, "text").strictlyEquals(QJSValue(QString{}));
     if (clear) refusal = QJSValue(QString{});
     else {
         const auto typed = panelUsageContextRead(f, "TypedInput");
-        const auto actualText = panelUsageContextRead(f, "text");
         const auto accepts = panelUsageContextRead(f, "accepts");
-        refusal = panelUsageMemberCall(f, typed, "refusal", {actualText, accepts});
+        refusal = panelUsageMemberCall(f, typed, "refusal", {text, accepts});
     }
     panelUsageContextWrite(f, "refusal", refusal);
     if (panelUsageContextRead(f, "refusal").strictlyEquals(QJSValue(QString{})) && !panelUsageTruth(panelUsageContextRead(f, "typedAdmitted")))
         panelUsageContextWrite(f, "refusal", panelUsageContextRead(f, "admitsRule"));
     if (panelUsageContextRead(f, "refusal").strictlyEquals(QJSValue(QString{}))) {
-        panelUsageGlobalCall(f, "committed", {panelUsageContextRead(f, "text")});
+        panelUsageGlobalCall(f, "committed", {text});
         QJSValue error(QString{});
         if (panelUsageTruth(assistantContextField(f, "Session", "project"))) {
             const auto project = assistantContextField(f, "Session", "project");
@@ -9444,6 +9448,7 @@ QJSValue ApplicationInfo::numberPresentation(NumberOperation operation, const QJ
         const auto number = edi::parameter_text_value(value.toString().trimmed().toStdString());
         return number ? QJSValue(QString::fromStdString(edi::resting_number(number->first, number->second, suRule()).bracketed)) : value;
     }
+    case NumberTyped: return QJSValue(QString::fromStdString(edi::typed_number_text(value.toString().toStdString())));
     case NumberAxisFormat:
     case NumberAxisTick:
     case NumberAxisStep: return QJSValue();  // answered above
@@ -12245,7 +12250,7 @@ void ApplicationInfo::appearanceCommit(bool probability, const QJSValue& restore
     const auto f = panelUsageEngine(this); if (assistantContextField(f, "group", "options").isNull()) return;
     const auto text = panelUsageContextRead(f, "text"), value = assistantContextField(f, probability ? "probability" : "scale", "value");
     if (text.strictlyEquals(value)) return;
-    const auto number = panelUsageGlobalCall(f, "Number", {text}); const double typed = number.toNumber();
+    const auto number = panelUsageGlobalCall(f, "Number", {QJSValue(typedNumber(text.toString()))}); const double typed = number.toNumber();
     const bool taken = typed > 0.0 && (probability ? typed < 1.0 : typed <= 1.0);  // diffraction-lib's ranges; NaN fails both
     if (taken) assistantMemberWrite(f, assistantContextField(f, "group", "options"), probability ? "adpProbability" : "atomScale", number);
     projectCall(f, restoreBinding);

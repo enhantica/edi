@@ -192,7 +192,7 @@ EaComponents.ListViewParameter {
                     return;
                 refusal = TypedInput.refusal(text, "number");
                 if (refusal === "")
-                    cell.committed(Number(text));
+                    cell.committed(Number(NumberText.typed(text)));
                 text = cell.editText;
             }
             // The unit one size smaller, on the value's baseline, as in a parameter's own field.

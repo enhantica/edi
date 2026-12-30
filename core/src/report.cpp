@@ -22,7 +22,9 @@
 #include <locale>
 #include <limits>
 #include <map>
+#include <cstring>
 #include <optional>
+#include <regex>
 #include <sstream>
 #include <unordered_map>
 #include <vector>
@@ -475,6 +477,22 @@ RestingNumber resting_number(double value, double su, const std::string& su_rule
     const SuText rounded = su_text(value, su, su_rule);
     auto [shown, shown_su] = table_value_su(value, rounded.value, rounded.su, true, su_rule);
     return {std::move(shown), std::move(shown_su), table_text(value, rounded.value + "(" + rounded.bracket + ")", true)};
+}
+
+std::string typed_number_text(const std::string& text) {
+    static const std::pair<const char*, const char*> kPlain[] = {
+        {"−", "-"}, {"⁻", "-"}, {"⁺", "+"}, {"⁰", "0"}, {"¹", "1"}, {"²", "2"}, {"³", "3"}, {"⁴", "4"}, {"⁵", "5"}, {"⁶", "6"},
+        {"⁷", "7"}, {"⁸", "8"}, {"⁹", "9"}, {"×", "x"}, {"·", "x"}, {"\u00A0", " "}, {"\u2009", " "}, {"\u202F", " "}};
+    std::string plain = text;
+    for (const auto& [shown, typed] : kPlain) {
+        const std::string from = shown;
+        for (std::size_t at = 0; (at = plain.find(from, at)) != std::string::npos; at += std::strlen(typed)) plain.replace(at, from.size(), typed);
+    }
+    static const std::regex number(R"(\s*([-+]?(?:\d+\.?\d*|\.\d+))(\((?:\d+\.?\d*|\.\d+)\))?(?:\s*x\s*10\^?([-+]?\d+)|[eE]([-+]?\d+))?\s*)");
+    std::smatch part;
+    if (!std::regex_match(plain, part, number)) return text;
+    const std::string power = part[3].matched ? part[3].str() : part[4].str();
+    return part[1].str() + (power.empty() ? "" : "e" + power);
 }
 
 std::string display_exponents(const std::string& text) {
