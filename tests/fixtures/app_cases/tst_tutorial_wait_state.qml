@@ -425,17 +425,24 @@ TestCase {
     function test_the_card_stays_while_its_button_changes_its_text() {
         const marker = chooserMarker.createObject(window.contentItem);
         const button = chooserMarker.createObject(window.contentItem, {
-            objectName: "statusBar.testFit",
+            objectName: "statusBar.fit.test",
             x: 700,
             y: window.height - 40,
             width: 61
         });
-        beginLesson("menu-closed:test.tutorialChooser", "statusBar.testFit");
+        beginLesson("menu-closed:test.tutorialChooser", "statusBar.fit.test");
         tryVerify(() => !panel.settling && panel.shownStep === 1);
         tryCompare(panel, "side", "above");
         const bottom = () => Math.round(100 * (panel.y + panel.height)) / 100;
         const from = panel.x;
         // Moved, it is followed.
+        button.x = 720;
+        tryCompare(panel, "x", from + 20);
+        // Also where its text changes in the same moment: its right edge has moved.
+        button.width = 73;
+        button.x = 690;
+        tryCompare(panel, "x", from - 4);
+        button.width = 61;
         button.x = 720;
         tryCompare(panel, "x", from + 20);
         const at = panel.x, foot = bottom(), high = panel.height;
