@@ -8400,6 +8400,19 @@ void ApplicationInfo::tableRefit() const {
     panelUsageContextWrite(f, "unmadeRetries", QJSValue(0)); if (!editorLife(f, life)) return;
     panelUsageContextWrite(f, "refitting", QJSValue(true)); if (editorLife(f, life)) panelUsageGlobalCall(f, "scheduleFitColumns", {});
 }
+// What the filler column takes for its content, the rest being spare: its fitted width, or, where the numbers narrowed
+// to fit the table, the width the other columns of its kind have (T5).
+static double tableOwnWidth(const PanelUsageFrame& f, const QJSValue& columnWidths, const QJSValue& fittedWidths, int filler) {
+    const auto widths = tableNumbers(columnWidths), fitted = tableNumbers(fittedWidths);
+    const auto at = static_cast<std::size_t>(filler);
+    if (at >= fitted.size()) return 0;
+    double own = fitted[at];
+    const auto kinds = panelUsageContextRead(f, "columnKinds");
+    const auto kind = kinds.property(static_cast<quint32>(filler));
+    for (std::size_t index = 0; index < widths.size() && index < fitted.size(); ++index)
+        if (index != at && fitted[index] == fitted[at] && kinds.property(static_cast<quint32>(index)).strictlyEquals(kind)) own = std::min(own, widths[index]);
+    return own;
+}
 void ApplicationInfo::tableColumnsChanged(bool widthsChanged) const {
     const auto f = panelUsageEngine(this);
     if (!widthsChanged) {
@@ -8413,7 +8426,7 @@ void ApplicationInfo::tableColumnsChanged(bool widthsChanged) const {
         if (consentFieldEquals(f, panelUsageContextRead(f, "columns"), "length", fitted)) {
             const auto math = panelUsageContextRead(f, "Math"), columns = panelUsageContextRead(f, "columnWidths"), index = panelUsageContextRead(f, "fillerIndex");
             const auto first = textIndex(f, columns, index), previous = panelUsageContextRead(f, "fittedWidths"), actualIndex = panelUsageContextRead(f, "fillerIndex");
-            auto room = viewArithmetic(f, first, tableNullish(textIndex(f, previous, actualIndex), QJSValue(0)), 0);
+            auto room = viewArithmetic(f, first, QJSValue(tableOwnWidth(f, columns, previous, actualIndex.toInt())), 0);
             room = viewArithmetic(f, room, panelUsageContextRead(f, "autoColumnPadding"), 0); spare = panelUsageMemberCall(f, math, "max", {QJSValue(0), room});
         }
     }

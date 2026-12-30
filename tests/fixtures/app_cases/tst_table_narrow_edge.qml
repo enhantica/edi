@@ -124,6 +124,8 @@ Item {
                 // The numbers before the last one stay equally wide (T5).
                 for (let column = 2; column < 6; ++column)
                     compare(table.columnWidths[column], table.columnWidths[1]);
+                // What the last one is wider is spare, not room for its number.
+                compare(table.fillerWidth, table.columnWidths[6] - table.columnWidths[1]);
             }
         }
 

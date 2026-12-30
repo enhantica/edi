@@ -104,7 +104,8 @@ built from it was accepted on 2026-11-21.
    - **T2** A unit starts one space after its value ± 1 px, in the value's size and never bold.
    - **T3** Trailing check boxes and buttons end at the table's right edge less the cell margin ± 1 px, with no spare
      after them.
-   - **T4** Spare width, if any, is one block directly before the trailing controls.
+   - **T4** Spare width, if any, is one block directly before the trailing controls, the few pixels that narrowed
+     whole-pixel columns leave as well.
    - **T5** A column's width comes from its kind and parameter type, the full typical value reserved, never from the
      values shown; a name, ID or file column from its text, the widest of the model role it declares
      (`DataTable.columnTexts`), read from the model, never from made rows (edi ADR-0105). Columns of one
