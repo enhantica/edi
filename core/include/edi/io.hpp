@@ -739,8 +739,9 @@ std::vector<std::string> added_problems(std::vector<std::string> before, const s
 
 // Undo's half: apply_relations, then each dependent's e.s.d. back to the one it held before the
 // fit (kept in memory by the fit's write-back, or seeded by the loader from a legacy file); one in
-// `restored`, which its own start row gave back, keeps that.
-void restore_dependents(Project& project, const std::set<const Parameter*>& restored = {});
+// `restored`, which its own start row gave back, keeps that. Returns the fitted values it could not give back: a broken
+// constraint set them and no start was saved. They keep their number without an e.s.d.
+std::vector<std::string> restore_dependents(Project& project, const std::set<const Parameter*>& restored = {});
 
 // Review-9 F1 — the lossless prior-state property on edi's own paths (implemented in the
 // adapter, ADR-0003). rebalance_positional_fit_state runs between write_back and the
@@ -801,6 +802,7 @@ void apply_extinction_type(ExtinctionBase& extinction, const std::string& token)
 // nothing still changes nothing.
 struct UndoFitOutcome {
     std::vector<std::string> restored_parameters;  // fit-state slot ids, walk order
+    std::vector<std::string> unrestored_parameters;  // what restore_dependents could not give back
     bool was_no_op = false;
 };
 UndoFitOutcome undo_fit(Project& project);

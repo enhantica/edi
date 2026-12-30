@@ -10381,12 +10381,6 @@ void append_shared_ties(const Project& model, crysta::Project& converted) {
     }
 }
 
-// crysta's words for a problem, and what to do about a constraint between displacement values of two kinds.
-std::string problem_text(const crysta::RelationProblem& problem) {
-    if (problem.code != kMixedDisplacementCode) return problem.message;
-    return problem.message + ". Use displacement values of the same kind or switch off the constraint.";
-}
-
 // crysta's coded problems as edi's DomainValidationError, each code kept (ADR-0024). `from_file`: an earlier version
 // saved the project, and calculated with such a constraint.
 DomainValidationError coded_refusal(const std::vector<crysta::RelationProblem>& problems, bool from_file = false) {
@@ -10394,7 +10388,7 @@ DomainValidationError coded_refusal(const std::vector<crysta::RelationProblem>& 
     diagnostics.reserve(problems.size());
     Diagnostic* mixed = nullptr;
     for (const crysta::RelationProblem& problem : problems) {
-        diagnostics.push_back({problem.code, Severity::Error, "analysis", problem_text(problem), {}, "crysta"});
+        diagnostics.push_back({problem.code, Severity::Error, "analysis", problem.message, {}, "crysta"});
         if (problem.code == kMixedDisplacementCode) mixed = &diagnostics.back();
     }
     if (from_file && mixed != nullptr)
@@ -13708,7 +13702,7 @@ std::vector<std::string> relation_problems(const Project& project) {
     try {
         const RelationProject converted = relation_project(project);
         for (const crysta::RelationProblem& problem : crysta::relation_problems(*converted.project))
-            out.push_back(problem.code + ": " + problem_text(problem));
+            out.push_back(problem.code + ": " + problem.message);
     } catch (const std::exception& refusal) {
         out.push_back(refusal.what());
     }
@@ -14174,9 +14168,28 @@ bool groups_resolve(const Project& project) {
 }  // namespace
 
 namespace {
-// Constraints that do not hold set nothing: a fit is undone without them, and what symmetry sets still follows.
-void leave_out_broken(RelationProject& converted) {
-    if (!crysta::relation_problems(*converted.project).empty()) converted.project->constraints.clear();
+// Constraints that do not hold set nothing: a fit is undone without them, and the others still apply. Returns the names
+// of the parameters they set.
+std::vector<std::string> leave_out_broken(RelationProject& converted) {
+    crysta::Project& project = *converted.project;
+    std::vector<std::string> left;
+    if (crysta::relation_problems(project).empty()) return left;
+    const std::vector<crysta::ParameterConstraint> all(project.constraints.begin(), project.constraints.end());
+    std::vector<crysta::ParameterConstraint> kept;
+    project.constraints.clear();
+    const std::size_t others = crysta::relation_problems(project).size();
+    for (const crysta::ParameterConstraint& constraint : all) {
+        kept.push_back(constraint);
+        project.constraints.assign(kept);
+        if (crysta::relation_problems(project).size() <= others) continue;
+        kept.pop_back();
+        const std::string text = constraint.expression;
+        const std::string target = text.substr(0, text.find_first_of(" \t="));
+        for (const crysta::ParameterAlias& alias : project.aliases)
+            if (alias.id.value() == target) left.push_back(alias.parameter_unique_name);
+    }
+    project.constraints.assign(kept);
+    return left;
 }
 }  // namespace
 
@@ -14185,7 +14198,7 @@ void restore_dependent_uncertainties(Project& project, bool keep_stated) {
         return;
     }
     RelationProject converted = relation_project_with_fit(project);
-    leave_out_broken(converted);
+    (void)leave_out_broken(converted);
     take_dependent_uncertainties(project, converted, crysta::compile_relations(*converted.project, false), keep_stated);
 }
 
@@ -14474,10 +14487,11 @@ void detail::complete_edit_relations(Project& candidate) {
 
 // A dependent with a start row took its e.s.d. from it, and after a fit each one holds the state it had before, a
 // present zero for none. A file has no row for a symmetry follower, so one read from it states nothing: its state is
-// that of what sets it.
-void restore_dependents(Project& project, const std::set<const Parameter*>& restored) {
+// that of what sets it. A value a broken constraint set comes back only from its own start row: without one it cannot be
+// worked out, so it stays, loses the fit's e.s.d. and is named.
+std::vector<std::string> restore_dependents(Project& project, const std::set<const Parameter*>& restored) {
     RelationProject converted = relation_project(project);
-    leave_out_broken(converted);
+    const std::vector<std::string> left = leave_out_broken(converted);
     const crysta::RelationGraph relations = crysta::compile_relations(*converted.project, false);
     copy_dependents(*converted.project, project, Completion::Values);
     std::map<std::string, Parameter*> by_name;
@@ -14495,6 +14509,16 @@ void restore_dependents(Project& project, const std::set<const Parameter*>& rest
             target.start_uncertainty = crysta::Uncertainty::none();
         }
     }
+    std::vector<std::string> unrestored;
+    for (const std::string& name : left) {
+        const auto found = by_name.find(name);
+        if (found == by_name.end() || restored.contains(found->second)) continue;
+        Parameter& target = *found->second;
+        if (target.uncertainty.get() == target.start_uncertainty.get()) continue;  // the fit did not reach it
+        target.uncertainty = target.start_uncertainty.get();
+        target.start_uncertainty = crysta::Uncertainty::none();
+        unrestored.push_back(name);
+    }
     // A shared copy the fit only gave its group's s.u. goes back with the group's fitted member.
     for (const NamedSlot& slot : named_slots(project)) {
         Parameter& copy = *slot.parameter;
@@ -14506,6 +14530,7 @@ void restore_dependents(Project& project, const std::set<const Parameter*>& rest
             copy.start_uncertainty = crysta::Uncertainty::none();
         }
     }
+    return unrestored;
 }
 
 int background_max_order(const std::string& type) {

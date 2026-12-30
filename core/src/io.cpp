@@ -8775,7 +8775,7 @@ UndoFitOutcome restore_fit_start(Project& project) {
         }
         // Every dependent follows its restored independents through crysta's applier and gets
         // back the e.s.d. it held before the fit.
-        restore_dependents(project, restored);
+        outcome.unrestored_parameters = restore_dependents(project, restored);
         // The undone fit's result goes with it, and the uncertainties just restored stay, an unknown one included.
         detail::clear_fit_record(project);
         project.link()->fit_record.reset();

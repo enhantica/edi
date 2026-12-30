@@ -13099,7 +13099,7 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
     try {
         if (!applying_view_ && !applying_setting_) noteShownBeforeEdit();
         const int missing = missing_parts(*project_);
-        const std::vector<std::string> types = displacement_types(*project_);
+        const DisplacementTypes types = displacement_types(*project_);
         const std::uint64_t asked = preview_->newest_request();
         if (!calculated_once_ && !uncalculated_ && !applying_view_)
             uncalculated_ = std::make_unique<edi::Project>(*project_);
@@ -14228,7 +14228,7 @@ void ProjectViewModel::recordOpenedFit() {
     if (!fit_->canUndo()) return syncUndo();
     const edi::Project& held = scanTemplateOrModel();
     edi::Project earlier(held);
-    edi::restore_fit_start(earlier);
+    const edi::UndoFitOutcome outcome = edi::restore_fit_start(earlier);
     if (scan_) {
         // The scan's own results are not that fit's.
         earlier.fit_result.scan_results = held.fit_result.scan_results;
@@ -14246,6 +14246,7 @@ void ProjectViewModel::recordOpenedFit() {
     step.folder = edi::link_folder(*project_);
     auto extra = std::make_shared<StepExtra>();
     extra->fit = true;
+    extra->unrestored = outcome.unrestored_parameters;
     // A dataset's fit is named in the scan's run record: Undo takes that back to the run before it, Redo names it
     // again.
     if (scan_ && scan_session_->run().last_single) {
@@ -14964,6 +14965,12 @@ void ProjectViewModel::undo() {
     syncUndo();
     // A Text-tab edit taken back: the file's warnings are those of the state restored.
     if (undone && !edited.isEmpty() && !retired_) reportFileWarnings(edited);
+    if (undone && extra != nullptr && !extra->unrestored.empty() && !retired_) {
+        QStringList names;
+        for (const std::string& name : extra->unrestored) names.append(QString::fromStdString(name));
+        setLastError(tr("No value from before the fit was saved for %1. The fitted value stays, without its uncertainty.")
+                         .arg(names.join(QStringLiteral(", "))));
+    }
 }
 
 void ProjectViewModel::refreshCategories() {
@@ -16690,6 +16697,9 @@ void ProjectViewModel::published(const edi::PreviewResult& result) {
     // The calculation of a change the user just made, refused: the change goes back once this is published. Held as
     // refused from here, so nothing told of the refusal can edit before that.
     std::optional<EditCalculation> kept;  // the changes this calculation keeps
+    // Refused only for constraints between displacement values of two kinds.
+    const bool mixed = !result.codes.empty() &&
+        std::ranges::all_of(result.codes, [](const std::string& code) { return code == edi::kMixedDisplacementCode; });
     bool refused = false;
     if (edit_calculation_ && result.generation >= edit_calculation_->generation) {
         // A project still being built, such as a single crystal before its structure, keeps the edit (edi ADR-0149).
@@ -16697,13 +16707,12 @@ void ProjectViewModel::published(const edi::PreviewResult& result) {
         // A changed displacement type stays while a constraint ties its atom to one of another kind: a tied pair is
         // moved from B to U one atom at a time (edi ADR-0024).
         const auto retyped = [&] {
-            const std::vector<std::string> now = displacement_types(*project_);
+            const DisplacementTypes now = displacement_types(*project_);
             for (const EditCalculation* each = &*edit_calculation_; each != nullptr; each = each->earlier.get())
-                if (each->types != now) return true;
+                if (changed_type(each->types, now)) return true;
             return false;
         };
-        const bool other_kind = !result.codes.empty() && retyped() &&
-            std::ranges::all_of(result.codes, [](const std::string& code) { return code == edi::kMixedDisplacementCode; });
+        const bool other_kind = mixed && retyped();
         if (!result.refusal.empty() && waiting.isEmpty() && !finishing_scan && !other_kind &&
             missing_parts(*project_) >= edit_calculation_->missing && !refused_as_incomplete(*project_) &&
             !refusedAsOpened()) {
@@ -16724,7 +16733,8 @@ void ProjectViewModel::published(const edi::PreviewResult& result) {
     }
     // The project holds the calculation now (or its refusal, with every computed category cleared): the
     // tables, the charts, the texts and the report follow, once.
-    const QString error = waiting.isEmpty() ? QString::fromStdString(result.refusal) : waiting;
+    QString error = waiting.isEmpty() ? QString::fromStdString(result.refusal) : waiting;
+    if (mixed && waiting.isEmpty() && !refused) error += QLatin1Char(' ') + tr("Calculation and fitting are paused.");
     for (ExperimentViewModel* experiment : experiment_models_) {
         experiment->pattern()->setMissingData(missingDataReason(*experiment->experiment()));
         experiment->pattern()->calculated(error);

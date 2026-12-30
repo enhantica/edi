@@ -2141,6 +2141,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::string fitted_dataset;  // the scan's dataset a fit made here is of, by file name
         std::uint64_t last_start = 0;  // the number no start typed before that fit has passed
         QString file;                // the Text tab's file, when the step was its apply
+        std::vector<std::string> unrestored;  // the values an opened project's fit leaves as fitted when undone
         bool fitted_values = false;  // a fit an edit with no way back left only the values of
         bool shown_only = false;     // the shown model took it, not the scan's template
         int shown_experiment = -1;   // the experiment shown before others were added
@@ -2412,7 +2413,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         // Who waits to hear how the change ended: nothing when it stands, else why it went back.
         std::vector<std::function<void(const QString& refusal)>> told;
         int missing = 0;    // what the project lacked before it (missing_parts)
-        std::vector<std::string> types;  // the displacement types before it (displacement_types)
+        DisplacementTypes types;  // the displacement types before it (displacement_types)
         bool redo = false;  // a Redo: refused, its step goes back to the redo steps
         // The action before it, when its calculation was still due: decided once this one is taken back.
         std::shared_ptr<EditCalculation> earlier;

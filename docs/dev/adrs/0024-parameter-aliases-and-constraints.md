@@ -84,8 +84,9 @@ through crysta (ADR-0019 already reads crysta for the symmetry ties).
     or changed constraint is refused. A changed atom type stays, so that a tied pair can be moved from B to U one atom
     at a time: the constraint is named, and nothing is calculated, fitted or saved until it is repaired or switched
     off. The app opens a saved project with such a constraint and keeps its values; Python and the command line refuse
-    to load it. In a project whose constraints do not hold, a change to one constraint is refused only for a problem it
-    adds.
+    to load it. In a project whose constraints do not hold, a change to one constraint or to an alias's parameter is
+    refused only for a problem it adds. Undo of a saved fit applies the constraints that hold. A value a broken one set
+    comes back from its saved start; without one it keeps the fitted number, loses its uncertainty and is named.
 
 ## Consequences
 

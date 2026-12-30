@@ -1479,8 +1479,18 @@ class Edit {
         });
     }
     static Edit alias_parameter(Project& project, ParameterAlias& alias, std::string name) {
-        return change_relation_row(project, &Project::aliases, alias,
-                                   [name = std::move(name)](ParameterAlias& row) { row.parameter_unique_name = name; });
+        return Edit(Footprint::relations(), [&project, &alias, name = std::move(name)] {
+            std::size_t at = 0;
+            while (at < project.aliases.size() && project.aliases[at].get() != &alias) ++at;
+            if (at == project.aliases.size()) throw std::invalid_argument("The alias is no longer in this project");
+            if (!project.constraints.empty() && !project.structures.empty()) {
+                Project candidate = project;
+                candidate.aliases[at]->parameter_unique_name = name;
+                complete_changed(project, candidate);
+                readmit_shared(project, candidate);
+            }
+            alias.parameter_unique_name = name;
+        });
     }
     static Edit rename_constraint(ParameterConstraint& constraint, std::string id) {
         if (const auto* owner = constraint.id.owner(); owner != nullptr && owner->host() != nullptr) {
