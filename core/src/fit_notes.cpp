@@ -171,7 +171,7 @@ const std::map<std::string, const char*, std::less<>>& rule_words() {
         {"no_structure", "no structure to fit"},
         {"widths_from_instrument_file", "none to fit: the peak widths stay those of the instrument file"},
         {"higher_end", "the other fit of the same parameters ended lower"},
-        {"mixing_outside", "the pseudo-Voigt mixing is outside 0 to 1"},
+        {"mixing_outside", "the pseudo-Voigt mixing would be outside 0 to 1"},
         {"group_split", "tried again in two parts"},
         {"phase_scales", "scales and background alone, to see which phases are there"},
         {"scales_first", "scales alone, to begin from"},
@@ -590,8 +590,7 @@ void add_held(Notes& at) {
         const auto* one = at.entry(row.path);
         const std::string name = at.words.in_sentence(row.path), would_be = value_text(at.project, *row.fitted, row.fitted_su);
         if (row.rule == "physical_check:width_gauss" && row.value != 0) {
-            // Tied to the other width terms, so not at 0.
-            at.add(kHeld, name + ", so that every peak width stays above zero. It follows the other width terms.", {row.path}, "Held just above its limit");
+            at.add(kHeld, name + ", so that every peak width stays above zero.", {row.path}, "Held just above its limit");
             continue;
         }
         if (row.value != 0 && row.value != 1) continue;
@@ -687,7 +686,7 @@ std::vector<FitStep> fit_steps(const Project& project, const FitSequenceReport& 
             if (!names.empty()) {
                 step.text = listed_short(names) + (zero ? " held at 0" : names.size() == 1 ? " held at its limit" : " held at their limits");
                 step.reason = names.size() == 1 ? "It would be " + values[0] : names.size() <= 3 ? "They would be " + listed(values) : std::string();
-            }
+            } else if (!stage->retry_removed.empty()) step.reason = "Fixed, to stay within the limits: " + words.items(stage->retry_removed);
         } else if (kept) {
             if (!stage->retry_removed.empty()) {
                 std::vector<std::string> names;

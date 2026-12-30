@@ -2842,6 +2842,8 @@ struct KeptTerms {
     std::map<std::string, double> hold_cost;
     std::set<std::string> hold_cost_of;  // the terms it is for: with none of them held it is over
     std::map<std::string, std::string> released_in;
+    std::vector<std::string> limit_notes;  // which terms a relation held at a limit, and what became of it
+    bool no_su = false;                    // the result has no s.u., as the fit they would be of was not kept
     bool any_accepted = false;
     std::vector<fit_sequence_rules::Pair> accepted_pairs;  // the correlations of the kept result
     std::vector<std::string> relations;  // those the kept fits added
@@ -3040,6 +3042,7 @@ struct FitSequenceRun::State : KeptResult {
         double needed = 0;           // it stands only when it lowers the sum by more than this many reduced chi-squares
         std::optional<int> iterations{};  // it may take this many at most
         bool holds = true;           // it may hold what its checks name and fit again
+        bool unbound = false;        // it takes a relation at a limit off: no peak shape may leave its limits for that
         bool physical = false;       // what it holds cannot have the value it has: it stands whatever that costs
         bool from_start = false;     // it starts at the project's start, not at the last kept state
         bool profile_alone = false;  // the structure is not fitted with it: it ends early
@@ -3080,7 +3083,7 @@ struct FitSequenceRun::State : KeptResult {
     // The result has only values that can be: what is still outside its physical range at the very end is held at the limit,
     // and all else fitted once more, until nothing is outside.
     Part<bool> end_physical();
-    Part<bool> fit_without_touching();
+    Part<bool> fit_without_touching();  // false where the fit with the relation has to stay
     struct Impossible {
         std::string path, name;
         double value = 0.0, limit = 0.0;
@@ -3681,6 +3684,15 @@ std::string FitSequenceRun::State::admission(const Trial& judged, Covariance& co
     if (!far.empty()) return "check_failed:coordinate:" + joined_names(far);
     if (const auto check = physical_check(judged.from, judged.candidate); !check.empty())
         return check.starts_with("check_unavailable:") ? check : "check_failed:" + check;
+    if (ask.unbound) {
+        const auto outside = [this](Project& of) {
+            std::set<std::string> found;
+            for (const auto& row : mixing_outside(of, accepted_free, 1e-9)) found.insert(row.first);
+            for (const auto& failure : physical_failures(of, of, true, true, false, &accepted_free)) found.insert(failure.substr(0, failure.find(':')) + failure.substr(std::min(failure.find(" bank:"), failure.size())));
+            return found;
+        };
+        if (!std::ranges::includes(outside(judged.from), outside(judged.candidate))) return "value_not_physical";
+    }
     if (!ask.phase.empty() && !seen(ask.phase, judged.candidate, judged.varied, kSeenWithCell)) return "phase_not_seen";
     covariance = covariance_of(judged.fitted, path_of, owner_of);
     // Every direction the fit varied has to be determined by it, the kept ones as much as the new ones.
@@ -4009,7 +4021,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         // A magnetic moment is never held for being weak: one the data hardly tell is named.
         for (const auto& row : report.parameters)
             if ((row.path.find(".atom_site_moment[") != std::string::npos || row.path.find(".iso_magneticmode[") != std::string::npos) &&
-                (!row.su || std::abs(row.value) < kDetermined * *row.su))
+                !(no_su && !row.su) && (!row.su || std::abs(row.value) < kDetermined * *row.su))
                 report.undetermined.push_back(row.path);
         std::string hardly_told;
         for (const auto& row : report.parameters)
@@ -4083,6 +4095,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                                        fitted_text(row.value, row.su, accepted->su_rule) + (row.because.empty() ? ", which has no physical meaning." : ", and " + row.because + ".") +
                                        (row.displacement ? " " + displacement_words() : ""));
             }
+            std::ranges::copy(limit_notes, std::back_inserter(report.hints));
             const auto chi_square = [](double value) { return display_text("fit_result.reduced_chi_square", value); };
             if (still_impossible.empty()) report.hints.push_back("With only physical values the reduced chi-square is " + chi_square(accepted_result->reduced_chi_square) + ", without this limit " + chi_square(chi_square_impossible) + ".");
         }
@@ -5550,7 +5563,7 @@ std::vector<FitSequenceRun::State::Impossible> FitSequenceRun::State::impossible
                     row.what = tie.second ? "" : "a peak width of " + bank + " is not above zero";
                     row.said = "The smallest peak width of " + bank + " is held just above zero, " +
                                "at a d-spacing of " + display_text("refln.d_spacing", tie.two_theta) +
-                               " Å: fitted, its square would be below zero there. " + short_name(row.name, accepted->experiments.size() > 1) + " follows the other terms for that.";
+                               " Å: fitted, its square would be below zero there.";
                     row.touching = tie;
                 }
                 continue;
@@ -5755,36 +5768,66 @@ Part<bool> FitSequenceRun::State::end_physical() {
             co_await fit_group(std::move(ask));
         }
     }
-    co_await fit_without_touching();
     if (!stopped && !cancelled()) still_impossible = impossible_values(true);
     for (auto& [bank, cost] : physical_cost) cost = std::max(cost, 0.0);
     co_return !stopped;
 }
 
-// A mixing or width that touches its limit was fitted with a relation the project does not get. The terms that moved with it
-// stay where they are and the rest is fitted once more: every s.u. is then of a fit of what the project has. Left free they
-// would take the mixing or width outside again.
+// The fit that replaces one with a relation the project does not get: the relation is off, the terms that moved with it stay
+// where they are, as they would leave the limit again, and the rest is fitted. Every s.u. is then of what the project has.
 Part<bool> FitSequenceRun::State::fit_without_touching() {
-    if (touching.empty() || !accepted_result || stopped || cancelled()) co_return !stopped;
-    GroupAsk ask{.name = "physical_values", .with = accepted_free, .whole = true};
-    ask.physical = true;
-    const auto ends = values_of(*accepted);
-    const auto stays = [&](const std::string& path, const Touching& row) {
-        if (accepted_free.contains(path)) ask.holding[path] = {row.width ? "physical_check:width_gauss" : "mixing_outside", ends.at(path)};
-    };
+    GroupAsk ask{.name = "physical_values", .with = accepted_free, .holds = false, .whole = true};
+    ask.unbound = true;
+    std::set<std::string> related, banks;
     for (const auto& [key, row] : touching) {
-        stays(row.slope, row);
-        for (const auto& [path, factor] : row.more) stays(path, row);
+        auto moved = row.more;
+        if (!row.width) moved.emplace(row.slope, 0.0);
+        if (moved.empty()) continue;
+        banks.insert(row.bank);
+        related.insert(row.level);
+        for (const auto& [path, factor] : moved) {
+            related.insert(path);
+            if (accepted_free.contains(path)) ask.holding[path] = {row.width ? "physical_check:width_gauss" : "mixing_outside", values_of(*accepted).at(path)};
+        }
     }
-    if (ask.holding.empty()) co_return true;
-    const auto moved_with = ask.holding;
     auto relations_of = std::exchange(touching, {});
-    if ((co_await fit_group(std::move(ask))).failure.empty()) co_return true;
-    // Without that fit their s.u. are of nothing the project has.
+    if (ask.holding.empty()) co_return true;
+    std::string terms;
+    for (const auto& entry : parameter_entries(*accepted))
+        if (related.contains(entry.path)) terms += (terms.empty() ? "" : ", ") + short_name(edi_name_of(entry), accepted->experiments.size() > 1);
+    const auto done = co_await fit_group(std::move(ask));
+    if (stopped || cancelled()) co_return false;
+    if (done.failure.empty()) {
+        limit_notes.push_back("Fixed, so that the peak shape stays within its limits: " + terms + ". The temporary relation between them is gone, and the rest was fitted once more without it.");
+        co_return true;
+    }
+    // Without that fit the uncertainties are of nothing the project has.
     touching = std::move(relations_of);
+    limit_notes.push_back("The result has no uncertainties or correlations" + (mode == "independent" ? " for " + joined_names({banks.begin(), banks.end()}) : std::string()) +
+                          ": it was fitted with a temporary relation between " + terms + ", and the fit without it was not kept, as " + refused_words(done.failure) + ".");
+    no_su = true;
+    const auto of_these = [&](const std::string& path) {
+        const auto owner = owner_of.find(path);
+        return mode != "independent" || (owner != owner_of.end() && banks.contains(owner->second));
+    };
     for (auto& entry : parameter_entries(*accepted))
-        if (entry.parameter && moved_with.contains(entry.path)) entry.parameter->uncertainty = Uncertainty::none();
-    co_return !stopped;
+        if (entry.parameter && of_these(entry.path) && (accepted_free.contains(entry.path) || entry.parameter->dependence != Dependence::Independent)) entry.parameter->uncertainty = Uncertainty::none();
+    for (const auto& experiment : accepted->experiments)
+        if (mode != "independent" || banks.contains(experiment->name.value()))
+            for (const auto& row : experiment->extracted_intensities) row->f_squared.uncertainty = Uncertainty::none();
+    accepted_pairs.clear();
+    accepted_result->correlations.clear();
+    accepted_result->uncertainty.clear();
+    accepted->fit_result.correlations = {};
+    if (const auto row = std::ranges::find_if(report.stages.rbegin(), report.stages.rend(), [](const auto& stage) { return stage.status == "accepted" || stage.status == "reduced"; }); row != report.stages.rend()) {
+        row->pair_first.clear();
+        row->pair_second.clear();
+        row->pair_correlation = std::numeric_limits<double>::quiet_NaN();
+    }
+    // The results files would hold them too: those of the fit before stay, as after a Stop.
+    write_record = {};
+    accepted->link()->fit_record.reset();
+    co_return false;
 }
 
 Part<bool> FitSequenceRun::State::hold_impossible(std::vector<BeforeHolds>& rounds) {
@@ -5796,8 +5839,16 @@ Part<bool> FitSequenceRun::State::hold_impossible(std::vector<BeforeHolds>& roun
     while (!stopped && !cancelled()) {
         auto wrong = impossible_values();
         std::erase_if(wrong, [&](const auto& row) { return cannot_hold.contains(row.path); });
-        if (wrong.empty()) break;
         const auto before = sums();
+        const auto add_cost = [&] {
+            for (const auto& [bank, sum] : sums())
+                if (const auto then = before.find(bank); then != before.end()) physical_cost[bank] += sum - then->second;
+        };
+        if (wrong.empty()) {
+            if (touching.empty() || !(co_await fit_without_touching())) break;
+            add_cost();
+            continue;
+        }
         const double chi_square = accepted_result ? accepted_result->reduced_chi_square : report.stages.empty() ? std::numeric_limits<double>::quiet_NaN() : report.stages.front().chi_square_before;
         const auto without = [&](const std::vector<Impossible>& rows) {
             GroupAsk ask{.name = "physical_values", .with = free_at_end(), .whole = true};
@@ -5888,8 +5939,7 @@ Part<bool> FitSequenceRun::State::hold_impossible(std::vector<BeforeHolds>& roun
             held_impossible.erase(earlier);
         }
         held_impossible.insert(held_impossible.end(), held.begin(), held.end());
-        for (const auto& [bank, sum] : sums())
-            if (const auto then = before.find(bank); then != before.end()) physical_cost[bank] += sum - then->second;
+        add_cost();
     }
     co_return !stopped;
 }
