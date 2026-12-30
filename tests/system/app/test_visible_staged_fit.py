@@ -230,7 +230,7 @@ WATCH_SCRIPT = """
         return point !== null && point.x >= 0 && point.x < control.width
             && point.y >= 0 && point.y < control.height;
     }
-    if (mixed) {
+    if (mixed || retry) {
         watch.log.freeClicks = [];
         watchFreeClicks(Session.assistant, inside, event =>
             watch.log.freeClicks.push(Object.assign({afterFits: watch.log.clicks.length}, event)));
@@ -263,6 +263,11 @@ WATCH_SCRIPT = """
         }
     }
     if (retry) {
+        watch.snapshot = () => {
+            const values = {};
+            const free = selection(false, values);
+            return {values, free, chi: project.fit.goodnessOfFit};
+        };
         const undo = named('appBar.button.undo');
         let armedUndo = false;
         watch.log.undoClicks = [];
@@ -365,8 +370,10 @@ WATCH_SCRIPT = """
             const {boxes, list} = displayedBoxes();
             click.boxes = boxes;
             click.selectedBoxes = selectedBoxes(list);
+        } else if (retry) {
+            Object.assign(click, watch.snapshot());
         } else if (observePresses) {
-            if (retry || (starts && !watch.log.clicks.length))
+            if (starts && !watch.log.clicks.length)
                 click.values = {};
             click.free = selection(false, click.values || null, paths);
         } else if (mixed) {
@@ -386,7 +393,7 @@ WATCH_SCRIPT = """
         watch.log.clicks.push(click);
     });
 
-    if (twoStages || mixed) {
+    if (twoStages || mixed || retry) {
         let scheduled = false;
         function recordSettledStage() {
             const stage = watch.log.clicks.length;
@@ -397,8 +404,12 @@ WATCH_SCRIPT = """
             Qt.callLater(() => {
                 scheduled = false;
                 if (watch.log.clicks.length !== stage || project.fit.running
-                        || project.calculating)
+                        || (!retry && project.calculating))
                     return;
+                if (retry) {
+                    watch.log.results[stage] = watch.snapshot();
+                    return;
+                }
                 const samples = sampledPattern(mixed);
                 if (!samples.curve.some(Number.isFinite))
                     return;
@@ -415,7 +426,8 @@ WATCH_SCRIPT = """
             });
         }
         project.fit.runningChanged.connect(recordSettledStage);
-        project.recalculated.connect(recordSettledStage);
+        if (!retry)
+            project.recalculated.connect(recordSettledStage);
     }
     WATCH_INTERRUPTION
     return true;
@@ -1555,24 +1567,6 @@ def visible_pair(events, *, enabled_at_start=True):
         [event['phase'] for event in events] == ['control_attempt', 'control_completion']
         and all(events[0]['control'][fact].get('value') is True for fact in facts)
         and events[1].get('helper_delivered', {}).get('value') is True
-    )
-
-
-def visible_selection_after_undo(gap, undo):
-    edits = [
-        (i, event) for i, event in enumerate(gap) if SELECTION_CONTROL.match(control_name(event))
-    ]
-    # Undo stays disabled during pointer travel. Playback arms it at the press,
-    # after the work report captured the attempt. The caller observes that press.
-    if (
-        not visible_pair(undo, enabled_at_start=False)
-        or not edits
-        or edits[0][0] <= gap.index(undo[1])
-    ):
-        return False
-    return any(
-        control_name(first) == control_name(second) and visible_pair([first, second])
-        for (_, first), (_, second) in zip(edits, edits[1:], strict=False)
     )
 
 
