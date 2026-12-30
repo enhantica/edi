@@ -9,8 +9,10 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tomllib
 from collections import Counter
+from datetime import UTC, datetime
 from functools import cache
 from operator import itemgetter
 from pathlib import Path
@@ -33,6 +35,7 @@ from tests.fixtures.ci_cadence.linux_changes import (
     CHANGES,
     FAST_BUILD_STEPS,
     FAST_JOBS,
+    LINUX_STEP_LIMITS,
     OWN_STEPS,
     TWO_THREADS,
 )
@@ -59,6 +62,7 @@ from tests.system.py.ci_shipped_cadence import (
     step_errors,
     steps_by_job,
     suite_steps,
+    system_job_budget_errors,
 )
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -1113,6 +1117,25 @@ def linux_errors(workflow, event, accepted, route=None):
     return step_errors(accepted, steps_by_job(now), CHANGES)
 
 
+def assert_linux_step_limits(workflow):
+    for job in sorted(ACCEPTED_LINUX.keys() | LINUX_STEP_LIMITS.keys() | {'two-threads-linux'}):
+        steps = workflow['jobs'].get(job, {}).get('steps', [])
+        observed = Counter(
+            (
+                s.get('name') or s.get('id') or s.get('uses') or f'step {index}',
+                s['timeout-minutes'],
+            )
+            for index, s in enumerate(steps, 1)
+            if 'timeout-minutes' in s
+        )
+        expected = Counter(LINUX_STEP_LIMITS.get(job, {}).items())
+        assert observed == expected, (
+            f'{job} step timeout-minutes changed. '
+            f'Expected {list((expected - observed).elements())}, '
+            f'observed {list((observed - expected).elements())}'
+        )
+
+
 @pytest.mark.parametrize('event', ['pull_request', 'push', 'schedule', 'workflow_dispatch'])
 def test_linux_keeps_frozen_groups_and_gate_commands(event):
     # Before: hashes of a workflow from October 2026. After: the readable steps of release 26.20,
@@ -1129,17 +1152,48 @@ def test_linux_keeps_frozen_groups_and_gate_commands(event):
             'ADR-0147: a pull request and a push to dev keep the build and lint steps'
         )
         return
+    assert not (budget_errors := system_job_budget_errors(workflow)), (
+        f'ADR-0147: system routes use their exact runner and test budgets: {budget_errors}'
+    )
     for route in FULL_ROUTES[event]:
-        assert not linux_errors(workflow, event, ACCEPTED_LINUX, route), (
-            'A full route keeps every accepted Linux step, apart from the named changes'
+        errors = linux_errors(workflow, event, ACCEPTED_LINUX, route)
+        assert not errors, (
+            f'A full route keeps every accepted Linux step with its reviewed changes: {errors}'
         )
+    assert_linux_step_limits(workflow)
+    if event == 'schedule':
+        for name, old, minutes in (('system', 90, 115), ('system-macos', 30, 120)):
+            for field in ('JOB_MINUTES', 'timeout-minutes'):
+                damaged = copy.deepcopy(workflow)
+                job = damaged['jobs'][name]
+                settings = job['env'] if field == 'JOB_MINUTES' else job
+                for replacement in (old, minutes - 1):
+                    settings[field] = replacement
+                    assert system_job_budget_errors(damaged) == [
+                        f'{name}: {field} must be {minutes}, got {replacement}'
+                    ], 'A stale or unequal budget fails even when the other budget is correct'
+                del settings[field]
+                assert system_job_budget_errors(damaged) == [
+                    f'{name}: {field} must be {minutes}, got None'
+                ], 'A missing job field fails even when the other budget is correct'
+            damaged = copy.deepcopy(workflow)
+            job = damaged['jobs'][name]
+            job['steps'] = [
+                *job['steps'],
+                {'name': 'Override control', 'env': {'JOB_MINUTES': old}},
+            ]
+            assert system_job_budget_errors(damaged) == [
+                f'{name}: Override control: JOB_MINUTES must stay {minutes}'
+            ], 'A step cannot restore a stale test budget despite correct job fields'
     for file, job, title, command in OWN_STEPS:
         steps = document(ROOT / '.github/workflows' / file)['jobs'][job]['steps']
         found = [step for step in steps if step.get('name') == title]
         assert [step['run'] for step in found] == [command], (
             f'The work that left an accepted step runs in one of its own: {title}'
         )
-        assert not found[0].get('continue-on-error'), f'It stays required: {title}'
+        assert not found[0].get('continue-on-error'), (
+            f'A step split from an accepted Linux gate must still fail the job: {title}'
+        )
 
 
 @pytest.mark.parametrize(
@@ -1385,6 +1439,97 @@ def check_assistant_ui_run_each(tmp_path):
         )
 
 
+def native_scan_save_identity_faults(report, function, location, error, detail):
+    other_line = re.sub(r'\d+(?=\)$)', lambda match: str(int(match[0]) + 1), location)
+    other_assertion = "'the scale stayed unchanged' returned FALSE."
+    return (
+        (
+            'different assertion at a different line in the registered function',
+            report.replace(error, other_assertion, 1).replace(location, other_line, 1),
+            1,
+            1,
+        ),
+        ('different function', report.replace(function, 'unregisteredFailure', 1), 1, 1),
+        (
+            'different source file',
+            report.replace('scan_save_tests.cpp', 'other_tests.cpp', 1),
+            1,
+            1,
+        ),
+        ('different source line', report.replace(location, other_line, 1), 1, 1),
+        ('different assertion text', report.replace(error, other_assertion, 1), 1, 1),
+        ('different observed value', report.replace(detail, '(0.75)', 1), 1, 1),
+    )
+
+
+def check_native_scan_save_outcomes(tmp_path):
+    function = 'magneticScaleFollowsAHeldNuclearScale'
+    node = f'app/tests/scan_save_tests.cpp::ScanSaveTests::{function}'
+    registered = [
+        row
+        for row in tomllib.loads((ROOT / 'tools/ci/known-reds.toml').read_text())['test']
+        if row['nodeid'].startswith('app/tests/scan_save_tests.cpp::')
+    ]
+    assert [row['nodeid'] for row in registered] == [node], (
+        f'The native scan/save registry requires review: {[row["nodeid"] for row in registered]}'
+    )
+    (row,) = registered
+    assert row['platforms'] == ['Linux'], 'The native scan/save exception is Linux only'
+    location, error = row['error'].split(' ', 1)
+    failure = (
+        f'FAIL!  : ScanSaveTests::{function}() {error} {row["message_contains"]}\n'
+        f'   Loc: [/checkout/{location}]\n'
+    )
+    scan_end = (
+        'Totals: 99 passed, 1 failed, 0 skipped, 0 blacklisted, 20ms\n'
+        '********* Finished testing of ScanSaveTests *********\n'
+    )
+    companion = 'PASS   : SetAsideFolderTests::cleanupTestCase()\n'
+    companion_end = (
+        'Totals: 7 passed, 0 failed, 0 skipped, 0 blacklisted, 2ms\n'
+        '********* Finished testing of SetAsideFolderTests *********\n'
+    )
+    active_exception = sys.platform == 'linux' and datetime.now(UTC).date() < row['expires']
+    complete = failure + scan_end + companion + companion_end
+    extra_red = failure.replace(function, 'unregisteredFailure') + complete.replace(
+        '99 passed, 1 failed', '98 passed, 2 failed'
+    )
+    native = tmp_path / 'scan-save'
+    for label, report, status, expected in (
+        ('registered red only', complete, 1, 0 if active_exception else 1),
+        *native_scan_save_identity_faults(
+            complete, function, location, error, row['message_contains']
+        ),
+        ('unregistered extra failure', extra_red, 2, 2),
+        (
+            'missing companion suite despite two totals',
+            failure + scan_end + companion_end.splitlines(keepends=True)[0],
+            1,
+            1,
+        ),
+        (
+            'ended before companion totals',
+            failure + scan_end + companion + companion_end.splitlines(keepends=True)[-1],
+            1,
+            1,
+        ),
+    ):
+        native.write_text(f"#!/bin/sh\ncat <<'QT_OUTPUT'\n{report}QT_OUTPUT\nexit {status}\n")
+        native.chmod(0o755)
+        run = subprocess.run(
+            [sys.executable, str(ROOT / 'tools/ci/scan_save_outcomes.py'), str(native)],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        assert run.returncode == expected, (
+            f'Native scan/save wrapper for {label} returned {run.returncode}, '
+            f'expected {expected}. '
+            f'{run.stdout}{run.stderr}'
+        )
+
+
 @pytest.mark.parametrize('event', ['pull_request', 'push', 'schedule', 'workflow_dispatch'])
 def test_linux_task_closure_cannot_reduce_the_frozen_execution(event, tmp_path):
     manifest = (ROOT / 'pixi.toml').read_text()
@@ -1397,6 +1542,7 @@ def test_linux_task_closure_cannot_reduce_the_frozen_execution(event, tmp_path):
         'closures remain executable on every declared event'
     )
     if event == 'schedule':
+        check_native_scan_save_outcomes(tmp_path)
         check_nightly_assistant_ui(tmp_path)
         check_assistant_ui_run_each(tmp_path)
         unrelated = re.sub(

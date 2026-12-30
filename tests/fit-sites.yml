@@ -969,17 +969,9 @@ sites:
     why: Staged fits of whole example copies hold tensor terms and report the moments the magnetic modes set.
     assertion_feed: Plain fits of the same models and the parameter counts of the published examples.
   - file: tests/system/py/test_assistant_sequence_recordings.py
-    catalogue: true
-    executing_projects:
-      - pd-neut-cwl_lbco-hrpt
-      - pd-neut-tof_si-sepd
-      - pd-xray-cwl_pbso4-lab
-      - pd-neut-xray-cwl_pbso4-d1a-lab
-      - pd-neut-tof_ferrite-austenite-beer_joint
-      - sc-neut-cwl_pr2nio4-5c2
-      - sc-neut-tof_taurine-senju
-    why: The ChatGPT captures are compared to fresh fits from the seven unmodified prep projects.
-    assertion_feed: Exact input identities and freshly executed engine reports.
+    generated_projects: assistant_sequence/archived_inputs.py
+    why: The seven recorded ChatGPT requests bind their exact starting projects by digest.
+    assertion_feed: The current engine result and table compared with the real current Assistant adapter.
   - file: tests/system/app/test_assistant_sequence_replay.py
     catalogue: true
     executing_projects:
@@ -987,17 +979,9 @@ sites:
     why: The three offline provider controls open the measured LBCO project in the desktop.
     assertion_feed: The same exact request, real fit result and shown native report for each provider.
   - file: tests/system/app/test_assistant_sequence_capture_replay.py
-    catalogue: true
-    executing_projects:
-      - pd-neut-cwl_lbco-hrpt
-      - pd-neut-tof_si-sepd
-      - pd-xray-cwl_pbso4-lab
-      - pd-neut-xray-cwl_pbso4-d1a-lab
-      - pd-neut-tof_ferrite-austenite-beer_joint
-      - sc-neut-cwl_pr2nio4-5c2
-      - sc-neut-tof_taurine-senju
-    why: Each captured turn opens an unmodified published project in the desktop.
-    assertion_feed: The captured prompt and terminal, real fit result and shown native report.
+    generated_projects: assistant_sequence/archived_inputs.py
+    why: The current Assistant replays the seven archived requests on their exact starting projects.
+    assertion_feed: Recorded request and terminal evidence, a direct current fit, and the rendered native card.
   - file: tests/integration/app/test_assistant_sequence_channels.py
     case: constraint-covariance
     why: The desktop replay uses the same polynomial project as its direct reference fit.

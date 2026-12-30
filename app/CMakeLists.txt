@@ -819,7 +819,7 @@ add_custom_target(edi_app_build_marker
 target_sources(edi_app PRIVATE "${EDI_APP_BUILD_MARKER_CPP}")
 add_dependencies(edi_app edi_app_build_marker)
 target_link_libraries(edi_app_tests PRIVATE edi_app_module edi_app_moduleplugin ${EDI_GUI_BASE_TARGETS}
-                                            Qt6::QuickTest Qt6::QmlPrivate)
+                                            Qt6::QuickTest Qt6::QmlPrivate Qt6::GuiPrivate)
 # The demo and the test observers open test projects the app does not bundle from the source tree (ADR-0048).
 # The session opens a project in that folder as a copy, so a run never writes into a committed example.
 set_source_files_properties(src/demo_driver.cpp src/demo_documentation.cpp src/session.cpp PROPERTIES

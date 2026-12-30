@@ -29,11 +29,7 @@ TestCase {
 
     function init() {
         AppState.reset();
-        app = application.createObject(null, {
-            width: 1400,
-            height: 1000,
-            visible: true
-        });
+        app = Ui.createTestWindow(application, 1400, 1000);
         verify(app && waitForRendering(app.contentItem), "The Calculation tests use the rendered production application");
     }
 
@@ -115,15 +111,16 @@ TestCase {
     function widthControls(folder, names = ["broad_gauss_u", "broad_gauss_w"]) {
         const project = Session.project;
         tryCompare(project, "calculating", false, 10000, "The width witness settles before Fit");
-        const experimentPage = page("experiment");
-        const group = Ui.find(experimentPage, "group.peak_profile", true);
-        verify(group, "The real Experiment page exposes its peak profile group");
-        group.collapsed = false;
+        page("experiment");
+        const timeLeft = Ui.readinessDeadline(test, 5000, "the Experiment page, Peak profile and its width fields");
+        Ui.waitForWorkflowPage(test, app, null, timeLeft);
+        Ui.expandGroup(test, Probe, app, "group.peak_profile", false, timeLeft);
         const field = name => {
             const id = "instrument_profile." + name;
             let control;
             tryVerify(() => (control = Ui.control(Probe, app, id)) && Ui.rendered(control),
-                      5000, "The instrument profile renders " + name);
+                      timeLeft(5000), "The instrument profile renders " + name);
+            timeLeft();
             return control;
         };
         return {folder, project, u: field(names[0]), w: field(names[1])};
@@ -634,18 +631,13 @@ TestCase {
                 if (parent.moving === true || isPolishScheduled(parent)) return false;
             return at !== null;
         }, 5000, "The scrolled control and its containing layouts settle at an exposed pointer target");
-        let delay = 0;
-        for (let parent = item.parent; parent; parent = parent.parent) {
-            if (typeof parent.pressDelay === "number")
-                delay = Math.max(delay, parent.pressDelay + 1);
-        }
-        mouseClick(target, at.x, at.y, Qt.LeftButton, Qt.NoModifier, delay);
+        mouseClick(target, at.x, at.y, Qt.LeftButton, Qt.NoModifier, Ui.pressDelayFor(item));
     }
 
-    function rowAt(table, index) {
+    function rowAt(table, index, timeLeft = ms => ms) {
         table.positionViewAtIndex(index, ListView.Contain);
         table.forceLayout();
-        tryVerify(() => table.itemAtIndex(index) !== null, 2000, "The actual table renders the requested data row");
+        tryVerify(() => table.itemAtIndex(index) !== null, timeLeft(2000), "The actual table renders the requested data row");
         return table.itemAtIndex(index);
     }
 
@@ -768,9 +760,8 @@ TestCase {
         checkChipWidth(structureChip(0, "calculation"), "Rietveld", methods);
     }
 
-    function linkedTable() {
-        const experimentPage = page("experiment");
-        Ui.expandGroup(test, Probe, app, "group.linked_structure");
+    function linkedTable(experimentPage = page("experiment"), timeLeft = ms => ms) {
+        Ui.expandGroup(test, Probe, app, "group.linked_structure", false, timeLeft);
         const table = findChild(experimentPage, "linkedStructure.list");
         verify(table && table.count === 2, "The experiment displays both independently linked phases");
         return table;
@@ -789,17 +780,27 @@ TestCase {
         openProject("tests/fixtures/powder_calculation/two_banks", {
             "alpha": "le_bail"
         });
-        const table = linkedTable();
-        const scale = findChild(rowAt(table, 0), "linkedStructure.scale.0");
-        const control = findChild(rowAt(table, 1), "linkedStructure.scale.1");
+        const experimentPage = page("experiment");
+        const timeLeft = Ui.readinessDeadline(test, 4000, "the compact window, Le Bail scale and its popup");
+        Ui.inCompactWindow(test, app, () => checkExperimentScaleAndWeightFraction(experimentPage, timeLeft), timeLeft);
+    }
+
+    function checkExperimentScaleAndWeightFraction(experimentPage, timeLeft) {
+        const table = linkedTable(experimentPage, timeLeft);
+        const scale = findChild(rowAt(table, 0, timeLeft), "linkedStructure.scale.0");
         verify(scale && scale.visible && scale.enabled, "The Le Bail phase still displays its held scale value");
         verify(!scale.item.fittable, "The Le Bail scale is ineligible for fitting");
         verify(/Le Bail|profile match|intensit/i.test(String(scale.item.fitReason)), "The disabled Free control names intensity extraction in its reason");
-        const popup = Ui.parameterPopup(test, scale, Qt.LeftButton);
+        Ui.scrollIntoView(scale);
+        verify(waitForPolish(app, timeLeft(2000)), "The compact sidebar lays out its sticky heading after scrolling");
+        // Entering the scrolled range can pin the heading. Reposition against its new limits.
+        Ui.clickDrawn(test, app, scale, Qt.LeftButton, timeLeft);
+        const popup = Ui.openedParameterPopup(test, scale, timeLeft);
         const toggle = Ui.parameterPopupItem(test, scale, popup, "free");
         verify(toggle && !toggle.enabled, "The real Le Bail scale Free checkbox is disabled");
         keyClick(Qt.Key_Escape);
         tryCompare(popup, "opened", false, 2000, "The linked scale editor closes before comparing rows");
+        const control = findChild(rowAt(table, 1), "linkedStructure.scale.1");
         verify(control && control.visible && control.enabled && control.item.fittable, "The other phase in the same experiment keeps its normal Rietveld scale");
         for (let index = 0; index < table.count; ++index) {
             const fraction = findChild(rowAt(table, index), "linkedStructure.weightFraction." + index);
@@ -887,8 +888,11 @@ TestCase {
                "The category selector has no grouped intensity entry");
         table.sourceModel.nameFilter = "extracted_intensities[";
         tryCompare(table, "count", 0, 2000, "The actual rendered table cannot find a Pawley intensity row by its former identity");
-        const status = Ui.control(Probe, app, "statusBar.parameters");
-        verify(status, "The actual status bar displays the independent fit totals");
+        let status;
+        tryVerify(() => {
+            status = Ui.control(Probe, app, "statusBar.parameters");
+            return status && waitForRendering(status, 100);
+        }, 2000, "The actual status bar draws the independent fit totals at the declared window width");
         const ordinaryFree = rows.filter(row => row.fittable && row.free).length;
         const ordinaryFixed = rows.filter(row => row.fittable && !row.free).length;
         const intensities = 4;
@@ -954,5 +958,25 @@ TestCase {
         verify(retained, "The saved best-state outcome is visible in the actual status bar");
         tryCompare(retained, "valueText", "Best state kept", 2000,
                    "The application names the lower state when the saved stopping rule records a best state");
+    }
+
+    function test_compact_sidebar_calculation_can_be_selected() {
+        Ui.inCompactWindow(test, app, () => {
+            openProject("tests/fixtures/magnetic_stall/frame");
+            page("structure");
+            const chip = structureChip(0, "calculation");
+            compare(chip.token, "rietveld", "The compact row starts with its authored Rietveld method");
+            const point = Ui.compactClickPoint(test, chip);
+            mouseClick(chip, point.x, point.y);
+            const menu = findChild(chip, chip.objectName + ".menu");
+            tryCompare(menu, "opened", true, 2000, "The Calculation dropdown opens in the compact sidebar");
+            compare(Array.from({length: menu.count}, (_, index) => menu.itemAt(index).text), methods,
+                    "The compact dropdown renders all three Calculation options");
+            const entry = menu.itemAt(1);
+            const option = Ui.compactClickPoint(test, entry);
+            mouseClick(entry, option.x, option.y);
+            tryCompare(chip, "token", "le_bail", 2000, "The clicked Le Bail option becomes the Calculation method");
+            tryVerify(() => atomGroups().length === 0, 2000, "The compact view hides atoms and moments after the edit");
+        });
     }
 }

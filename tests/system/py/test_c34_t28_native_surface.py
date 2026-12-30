@@ -295,7 +295,12 @@ def test_every_preserved_public_declaration_keeps_its_compiler_type(
         'The multiphase migration must retain its immutable prior declarations'
     )
     require_multiphase_declarations(actual)
-    optional_before, optional_after = optional_slot_declaration_transition(baseline)
+    retired = ('edi::AbsorptionBase', 'abscor2', 'FieldDecl', 'std::optional<Parameter>')
+    assert retired in baseline, 'ADR-0123 must reach the original second absorption coefficient'
+    assert all(row[:2] != retired[:2] for row in actual), (
+        'ADR-0123 retires only the second cylinder coefficient from the public declarations'
+    )
+    optional_before, optional_after = optional_slot_declaration_transition(baseline - {retired})
     assert optional_before, (
         'The lifetime amendment must reach the immutable original optional parameter fields'
     )
@@ -313,6 +318,7 @@ def test_every_preserved_public_declaration_keeps_its_compiler_type(
         row
         for row in baseline - actual
         if row[:2] not in allowed
+        and row != retired
         and row not in transitions
         and row not in optional_before
         and row not in fitted_before

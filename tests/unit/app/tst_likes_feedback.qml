@@ -48,6 +48,7 @@ TestCase {
     }
     function press(item) {
         verify(item.enabled && waitForPolish(item), "ADR-0063: the likes action is enabled and laid out");
+        app.update();
         verify(waitForRendering(item), "ADR-0063: a changed likes stage is rendered before pointer input");
         const point = Ui.clickPoint(item);
         verify(point !== null, "ADR-0063: the likes action is exposed for pointer input");

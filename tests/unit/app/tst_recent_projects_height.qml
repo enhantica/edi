@@ -41,15 +41,39 @@ TestCase {
         const headers = Render.cells(table.headerItem);
         compare(headers.length, 4, "Recent projects retains its four table columns");
         compare(headers[2].text, "", "The status icon column has no header");
-        // The page is loaded in the background, so its rows may be drawn a moment after the group opens.
-        let status = null;
-        let remove = null;
+        // A live delegate can appear before its column position is laid out.
+        const end = Date.now() + 5000;
+        function iconLayout() {
+            const status = Ui.control(Probe, app, "recentProjects.status.0");
+            const remove = Ui.control(Probe, app, "recentProjects.remove.0");
+            if (!status || !remove || !status.visible || !remove.visible ||
+                status.width <= 0 || remove.width <= 0)
+                return null;
+            for (const icon of [status, remove]) {
+                for (let item = icon; item && item !== table; item = item.parent)
+                    if (test.isPolishScheduled(item))
+                        return null;
+            }
+            return {status, remove, statusX: status.mapToItem(table, 0, 0).x,
+                    removeX: remove.mapToItem(table, 0, 0).x};
+        }
+        let drawn = null;
         tryVerify(() => {
-            status = Ui.control(Probe, app, "recentProjects.status.0");
-            remove = Ui.control(Probe, app, "recentProjects.remove.0");
-            return status !== null && remove !== null;
-        }, 5000, "Recent projects retains status and remove controls");
-        verify(status.mapToItem(table, 0, 0).x < remove.mapToItem(table, 0, 0).x, "The status icon precedes the remove control");
+            const before = iconLayout();
+            const remaining = end - Date.now();
+            if (!before || remaining <= 0 || isPolishScheduled(table))
+                return false;
+            app.update();
+            if (!waitForRendering(table, Math.min(100, remaining)))
+                return false;
+            drawn = iconLayout();
+            return drawn && !isPolishScheduled(table) &&
+                   drawn.status === before.status && drawn.remove === before.remove &&
+                   Math.abs(drawn.statusX - before.statusX) <= 0.5 &&
+                   Math.abs(drawn.removeX - before.removeX) <= 0.5;
+        }, 5000, "Recent projects draws its status and remove controls at their settled column positions");
+        const status = drawn.status;
+        verify(drawn.statusX < drawn.removeX, "The status icon precedes the remove control");
         verify(status.toolTip.length > 0, "The headerless status remains explained by its tooltip");
     }
     function test_recent_table_grows_when_sidebar_grows() {

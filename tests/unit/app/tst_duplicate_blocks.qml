@@ -137,9 +137,11 @@ TestCase {
     function test_scan_disables_experiment_duplicate() {
         open("tests/fixtures/correlations/scan-sequential");
         clickTab("experiment");
+        Ui.waitForWorkflowPage(test, appWindow);
         Ui.expandGroup(test, Probe, appWindow, "group.experiments");
-        const action = Ui.find(Ui.page(appWindow), "experiments.duplicate", true);
-        verify(action !== null, "The scan's Experiment group has a Duplicate action");
+        let action;
+        tryVerify(() => (action = Ui.find(Ui.page(appWindow), "experiments.duplicate", true)) !== null,
+                  3000, "The laid-out Experiment group has the scan's Duplicate action");
         Ui.scrollIntoView(action);
         tryVerify(() => Ui.control(Probe, appWindow, "experiments.duplicate") === action,
                   3000, "The scan's Duplicate action is visible after scrolling");
