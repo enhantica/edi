@@ -1,0 +1,8 @@
+{
+  "source": "10-after_pd-neut-cwl_lamn-3t2",
+  "results_sha256": "adf11a6aec60b498316934dd5e93452bc0bd6daeee664c83c8e6bafd6585b325",
+  "chi_square": "2.47582",
+  "points": {
+    "fit": {"LaMnO3.cell.length_a":["5.535820","0.000085"],"LaMnO3.cell.length_b":["5.746334","0.000096"],"LaMnO3.cell.length_c":["7.69162","0.00013"],"LaMnO3.atom_site.La.fract_x":["-0.00778","0.00021"],"LaMnO3.atom_site.La.fract_y":["0.04921","0.00018"],"LaMnO3.atom_site.La.adp_iso":["0.338","0.018"],"LaMnO3.atom_site.Mn.adp_iso":["0.205","0.032"],"LaMnO3.atom_site.O1.fract_x":["0.07444","0.00025"],"LaMnO3.atom_site.O1.fract_y":["0.48720","0.00025"],"LaMnO3.atom_site.O1.adp_iso":["0.486","0.026"],"LaMnO3.atom_site.O2.fract_x":["0.72567","0.00018"],"LaMnO3.atom_site.O2.fract_y":["0.30650","0.00018"],"LaMnO3.atom_site.O2.fract_z":["0.03850","0.00013"],"LaMnO3.atom_site.O2.adp_iso":["0.411","0.019"]}
+  }
+}

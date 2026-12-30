@@ -187,6 +187,11 @@ sites:
     executing_projects: [pd-neut-cwl_yap-spodi_3k]
     why: The CLI fits a disposable copy of the YAP example with its original SPODI padding.
     assertion_feed: The FullProf archive and the retained example fit references.
+  - file: tests/system/slow/test_live_example_quality.py
+    catalogue: true
+    live_examples: true
+    why: Each app example is fitted from a disposable copy of the exact packaged input.
+    assertion_feed: The published example's fit claim, reference quantities and physical bounds.
   - file: tests/system/py/test_ceo2_roughness_example.py
     catalogue: true
     executing_projects: [pd-xray-cwl_ceo2-round-robin_sample]

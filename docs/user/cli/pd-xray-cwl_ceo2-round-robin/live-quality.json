@@ -1,0 +1,38 @@
+{
+  "source": "index.md, Run it",
+  "chi_square_max": 3.625,
+  "publications": {
+    "volume_weighted_size": {
+      "source": "Balzar et al. (2004), Table 4, Le Mans with standard strain",
+      "value": 224,
+      "uncertainty": 1
+    }
+  },
+  "parameters_source": "Calibrated U = V = 0 candidate, with the instrument transferred to the sample",
+  "parameters": {
+    "param.sample.Ce.adp_iso.value": [
+      "0.1964687703",
+      "0.01438369196"
+    ],
+    "param.sample.O.adp_iso.value": [
+      "0.2599369774",
+      "0.02445405386"
+    ],
+    "param.sample.microstructure.size_gauss.value": [
+      "0.03881423645",
+      "0.0003375972117"
+    ],
+    "param.sample.microstructure.size_lorentz.value": [
+      "0.1583865495",
+      "0.0005087447986"
+    ],
+    "param.sample.pitschke_a.value": [
+      "0.1707161824",
+      "0.0076416175"
+    ],
+    "param.sample.pitschke_b.value": [
+      "0.1155094533",
+      "0.002381089674"
+    ]
+  }
+}

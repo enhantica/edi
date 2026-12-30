@@ -43,6 +43,7 @@ directly and are invisible here.
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import runpy
 import shutil
@@ -233,7 +234,11 @@ def _catalogue_origin_matches(repo: Path, node_file: str, staged: Path) -> bool:
     matches = [row for row in sites if row.get('file') == node_file]
     if len(matches) != 1 or matches[0].get('catalogue') is not True:
         return False
-    rows = yaml.safe_load((repo / 'docs/user/cli/projects.yml').read_text())['projects']
+    if matches[0].get('live_examples') is True:
+        catalogue = json.loads((repo / 'app/examples/metadata.json').read_text())['examples']
+        rows = [{'id': case, 'user-facing': True} for case in catalogue]
+    else:
+        rows = yaml.safe_load((repo / 'docs/user/cli/projects.yml').read_text())['projects']
     actual = _catalogue_tree_bytes(staged)
     if not actual or 'project.edi' not in actual:
         return False

@@ -1,0 +1,8 @@
+{
+  "source": "13-after_pd-neut-cwl_yalo3-al2o3-spodi",
+  "results_sha256": "3a61077344d004692a0d618f614728c5247800c6a9e7d64b33ca6665b3bd15b6",
+  "chi_square": "10.0703",
+  "points": {
+    "fit": {"Al2O3.cell.length_a":["4.75832","0.00044"],"Al2O3.cell.length_c":["12.9672","0.0023"],"Al2O3.atom_site.Al1.fract_z":["0.3358","0.0031"],"Al2O3.atom_site.Al1.adp_iso":["-0.39","0.26"],"Al2O3.atom_site.O1.fract_x":["0.3122","0.0048"],"Al2O3.atom_site.O1.adp_iso":["1.19","0.31"],"YAlO3.cell.length_a":["5.172477","0.000074"],"YAlO3.cell.length_b":["5.326739","0.000076"],"YAlO3.cell.length_c":["7.36083","0.00011"],"YAlO3.atom_site.Y.fract_x":["0.01245","0.00012"],"YAlO3.atom_site.Y.fract_y":["0.554032","0.000084"],"YAlO3.atom_site.Y.adp_iso":["0.1160","0.0090"],"YAlO3.atom_site.Al.adp_iso":["0.123","0.016"],"YAlO3.atom_site.O1.fract_x":["-0.08392","0.00016"],"YAlO3.atom_site.O1.fract_y":["-0.02203","0.00013"],"YAlO3.atom_site.O1.adp_iso":["0.067","0.011"],"YAlO3.atom_site.O2.fract_x":["0.20470","0.00011"],"YAlO3.atom_site.O2.fract_y":["0.294832","0.000090"],"YAlO3.atom_site.O2.fract_z":["0.044282","0.000065"],"YAlO3.atom_site.O2.adp_iso":["0.1410","0.0080"]}
+  }
+}
