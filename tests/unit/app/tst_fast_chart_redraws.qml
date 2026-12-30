@@ -897,32 +897,40 @@ Item {
             verify(waitForPolish(win.contentItem) && waitForRendering(win.contentItem), "The compact layout renders at the published native minimum");
             verify(win.width >= win.appBarCentralTabs.width && win.height > 2 * AppSizes.toolbarControlSize, "The published native minimum leaves room for the workflow controls");
         }
-        function test_four_stacked_banks_fit_the_low_window() {
-            open("stacked", 4);
-            chart.destroy();
-            chart = null;
+        function test_four_stacked_banks_fit_the_low_window_data() {
+            return [
+                {tag: "wide-control", width: 1280, height: 800},
+                {tag: "low", width: 800, height: 600}
+            ];
+        }
+        function test_four_stacked_banks_fit_the_low_window(data) {
+            const location = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project"));
+            verify(Session.openProject(location), "The published Ho WISH project opens with its four measured banks");
+            const banks = ["wish_2_9", "wish_3_8", "wish_4_7", "wish_5_6"];
             const win = window();
-            win.width = 800;
-            win.height = 600;
-            tryCompare(win, "height", 600, 2000, "The native window actually reaches the low desktop height");
+            win.width = data.width;
+            win.height = data.height;
+            tryCompare(win, "height", data.height, 2000, "The native window actually reaches the requested height");
+            verify(waitForPolish(win.contentItem) && waitForRendering(win.contentItem),
+                   "The requested WISH viewport is actually rendered");
             const cover = findChild(win, "app.tooSmall");
-            tryVerify(() => cover && !cover.visible, 2000, "The low narrow window exposes the workflow instead of the undersize overlay");
+            tryVerify(() => cover && !cover.visible, 2000, "The requested height leaves the workflow visible");
             Ui.click(test, Probe, win, "appBar.tab.analysis");
-            tryVerify(() => pageReady("analysis"), 3000, "The low-window witness reaches the real Analysis page");
+            tryVerify(() => pageReady("analysis"), 3000, "The WISH witness reaches the real Analysis page");
             Ui.click(test, Probe, win, "mainArea.tab.stacked");
             tryVerify(() => {
                 chart = Render.descendants(pageBody("analysis")).find(item =>
                     item.objectName === "scanView.stacked" && item.shown && Ui.exposed(item));
-                return chart && chart.scan && chart.scan.loaded === 4;
-            }, 5000, "The actual Stacked plot loads all four authored banks");
+                return chart && chart.scan && chart.scan.joint && chart.scan.count === banks.length && chart.scan.loaded === banks.length;
+            }, 5000, "The actual Stacked plot loads all four distinct measured banks in the joint project");
             settled(chart);
             const axes = named("axes");
             const layer = named("layer");
-            tryVerify(() => [0, 1, 2, 3].every(index => {
+            tryVerify(() => banks.every((name, index) => {
                 const label = findChild(chart, "scanView.stacked.rowLabel." + index);
-                return Ui.exposed(label) &&
+                return Ui.exposed(label) && chart.scan.rowText(index) === name &&
                     layer.rowOf(index) >= axes.axisY.min && layer.peakOf(index) <= axes.axisY.max;
-            }), 3000, "Each of the four independent banks has a visible label and fits from baseline to peak");
+            }), 3000, "The named WISH banks all have drawn labels and fit from baseline to peak");
         }
 
         function test_placeholder_boundary_and_state() {
