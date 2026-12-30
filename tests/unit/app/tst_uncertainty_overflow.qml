@@ -162,9 +162,10 @@ TestCase {
         };
         if (text === "" || number === 0 || fits(text))
             return text;
+        const oneDigit = Ui.scientificText(number.toExponential(0));
         if (text.includes("×")) {
             const forms = narrowForms(number, text);
-            return forms.find(fits) ?? forms[forms.length - 1];
+            return forms.find(fits) ?? (fits(oneDigit) ? oneDigit : forms[forms.length - 1]);
         }
 
         const digits = text.replace(/[^0-9]/g, "").replace(/^0+/, "").length;
@@ -182,6 +183,14 @@ TestCase {
         const scientific = Ui.scientificText(number.toExponential(1));
         if (fits(scientific))
             return scientific;
+        if (Math.abs(number) < 10) {
+            const [digit, power] = number.toExponential(0).split("e");
+            const rounded = Number(digit + "e" + power).toFixed(Math.max(0, -Number(power)));
+            if (fits(rounded))
+                return rounded;
+        }
+        if (fits(oneDigit))
+            return oneDigit;
         // A cell too narrow for every form clips the shorter of the minimum-precision forms.
         const inkWidth = candidate => {
             metrics.text = candidate;
@@ -269,13 +278,14 @@ TestCase {
             SettingsProof.tooltipOwnedBy(tip, cell) && tip.visible && tip.opened && tip.opacity >= 0.99 &&
             tip.contentItem?.visible && Render.texts(tip.contentItem).some(label => label.text.split("\n").includes(text)));
     }
+    function pointAtNumber(cell) {
+        Ui.scrollIntoView(cell);
+        const point = Ui.clickPoint(cell);
+        return point !== null && TooltipClock.movePointer(cell, point.x, point.y) && cell.hovered;
+    }
     function hoverFullNumber(cell, expected, message) {
         verify(TooltipClock.movePointer(appWindow.contentItem, 1, 1), "Each hover starts outside the numeric table");
-        tryVerify(() => {
-            Ui.scrollIntoView(cell);
-            const point = Ui.clickPoint(cell);
-            return point !== null && TooltipClock.movePointer(cell, point.x, point.y) && cell.hovered;
-        }, 2000, "The real pointer reaches the narrowed cell after its viewport is aligned");
+        tryVerify(() => pointAtNumber(cell), 2000, "The real pointer reaches the narrowed cell after its viewport is aligned");
         let tooltip;
         tryVerify(() => {
             tooltip = SettingsProof.tooltipObjects(cell).find(tip =>
@@ -324,25 +334,33 @@ TestCase {
         verify(waitForRendering(appWindow.contentItem), "The numeric hover target reaches a settled rendered frame");
         const binding = createTemporaryObject(widthOverride, cell, {target: cell, property: "width", value: width});
         verify(binding !== null, "The selected delegate accepts its measured narrow width after scrolling");
-        tryCompare(cell, "width", width, 2000, "The actual hover target is still at the selected narrow width");
+        if (data.column === "value")
+            verify(TooltipClock.movePointer(appWindow.contentItem, 1, 1), "The editable value hover starts outside the table");
+        tryVerify(() => cell.width === width && (data.column !== "value" || pointAtNumber(cell)), 2000,
+                  "The cell keeps its selected narrow width and the real pointer reaches the editable value");
         const token = chosen(ref, data.column);
         const expectedSize = columnPixelSize(data.column);
         compare(cell.font.pixelSize, expectedSize, "The narrow NCAF cell keeps the font assigned to its column");
         verify(ownWidth(cell, token, expectedSize) > room(cell) + 0.01 && !cell.text.includes("…"),
                "The ordinary token is too wide and the narrow cell avoids an ellipsis");
-        compare(cell.text, ncafVisibleText(cell, ref, data.column),
-                "The narrow NCAF cell displays the independently rounded digits for its available width");
+        const shown = cell.text;
+        const wanted = ncafVisibleText(cell, ref, data.column);
+        const wholeFormFits = ownWidth(cell, wanted, expectedSize) <= room(cell) + 0.01;
+        const wholeFormDrawn = cell.contentWidth <= room(cell) + 0.5;
         if (data.column === "value") {
+            // ADR-0103 T8: an editable number opens in full on click. Only the read-only column uses the tooltip.
             const popup = Ui.parameterPopup(test, cell);
             const editor = Ui.parameterValue(test, cell, popup);
             Ui.focusParameter(test, editor);
             tryVerify(() => Ui.numericText(editor.text) === ref.value, 2000,
                       "Clicking the narrowed editable cell gives its complete saved value");
             popup.close();
-            return;
+        } else {
+            Preferences.toolTipLevel = "All";
+            hoverFullNumber(cell, String(ref.su), "Hovering the read-only uncertainty shows its complete plain value");
         }
-        Preferences.toolTipLevel = "All";
-        hoverFullNumber(cell, String(ref.su), "Hovering the read-only uncertainty shows its complete plain value");
+        compare(shown, wanted, "The narrow NCAF cell displays the independently rounded digits for its available width");
+        verify(!wholeFormFits || wholeFormDrawn, "A fitting form is drawn whole in the narrow NCAF cell");
     }
     function reportTexts() {
         Ui.click(test, Probe, appWindow, "appBar.tab.report");
