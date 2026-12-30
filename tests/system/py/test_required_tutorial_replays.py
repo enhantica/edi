@@ -374,8 +374,12 @@ def test_the_actual_sequential_replay_refuses_a_missing_or_renamed_element(fault
 
 
 def mutated_run(runner, folder, fault, env):
-    scratch = folder / fault
-    scratch.mkdir()
+    scratch = folder / fault / INPUT.parent.relative_to(ROOT)
+    scratch.mkdir(parents=True)
+    # Relative QML imports and JSON reads resolve against the same tests tree.
+    fixtures = scratch.parents[1] / 'fixtures'
+    for name in ('tutorial_cases', 'current_row_style'):
+        shutil.copytree(ROOT / 'tests/fixtures' / name, fixtures / name)
     for support in INPUT.parent.iterdir():
         if support.suffix == '.js' or (
             support.suffix == '.qml' and not support.name.startswith('tst_')
