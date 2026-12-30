@@ -354,7 +354,7 @@ def hand_back_project(folder):
 
 
 def settle_hand_back(actor):
-    # Give the full 60-fit sequence time while retaining the ordinary limit between clicks.
+    # Six replays started 48 to 51 fits in 24 minutes and were still progressing.
     deadline = time.monotonic() + shown.PLAYBACK_SECONDS
     idle = False
     with (actor.folder / 'host.stderr').open('rb') as events:
@@ -376,7 +376,7 @@ def settle_hand_back(actor):
                 )
             return None
 
-        return shown.await_playback(actor, observe, seconds=23 * 60)['value']
+        return shown.await_playback(actor, observe, seconds=45 * 60)['value']
 
 
 @pytest.mark.parametrize('modified', [False, True], ids=['clean', 'modified'])
