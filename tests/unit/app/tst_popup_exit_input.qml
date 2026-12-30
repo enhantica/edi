@@ -71,6 +71,15 @@ Item {
             signalName: "menuOwnerDestroyed"
         }
 
+        SignalSpy {
+            id: chipShows
+            signalName: "aboutToShow"
+        }
+        SignalSpy {
+            id: chipHides
+            signalName: "aboutToHide"
+        }
+
         property real clockPulse: 0
         NumberAnimation {
             id: clockHeartbeat
@@ -178,13 +187,26 @@ Item {
                 menu
             } = makeChip();
 
+            chipShows.target = menu;
+            chipHides.target = menu;
+            chipShows.clear();
+            chipHides.clear();
+            verify(chipShows.valid && chipHides.valid, "The observers are connected to the chip menu's lifecycle");
+
             clickAt(centre(chip));
+            tryCompare(chipShows, "count", 1, 1000, "The first opener click starts entering");
             animation(40);
             verify(menu.visible && !menu.opened, "The next opener click interrupts entry before the menu is fully opened");
+            compare(chipHides.count, 0, "The original opening has not started an exit");
+
             clickAt(centre(chip));
+            tryCompare(chipHides, "count", 1, 1000, "The second opener click starts closing the entering chip menu");
             fadingAt(menu, 40);
+            compare(chipShows.count, 1, "The chip menu has entered only once before the third click");
+
             clickAt(centre(chip));
-            finishOpening(menu, "The opener reopens the chip menu while it is still exiting");
+            tryCompare(chipShows, "count", 2, 1000, "The third opener click starts reopening the chip menu during exit");
+            finishOpening(menu, "The reentered chip menu finishes opening");
 
             keyClick(Qt.Key_Down, Qt.NoModifier, 0);
             verify(menu.currentIndex >= 0, "The reopened menu has keyboard focus and highlights a choice");
@@ -255,6 +277,11 @@ Item {
                     name: "wheel at 100 ms",
                     age: 100,
                     send: point => mouseWheel(surface, point.x, point.y, 0, -120, Qt.NoButton, Qt.NoModifier, 0)
+                },
+                {
+                    name: "hover at 100 ms",
+                    age: 100,
+                    send: point => mouseMove(surface, point.x, point.y, 0)
                 },
                 {
                     name: "hover at 170 ms",
