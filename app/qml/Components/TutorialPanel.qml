@@ -2058,6 +2058,23 @@ Popup {
         panel.revealedToolbar = null;
     }
 
+    function tableOf(item) {
+        return panel.ancestors(item).find(ancestor => ancestor instanceof DataTable) as DataTable ?? null;
+    }
+    // A table makes only the rows in its view. For a control of a row not made yet (`atomSite.label.7`), the same
+    // control of the nearest row above it, whose table can bring the row into view; null when nothing is missing.
+    function nearestRow(window, name) {
+        const at = name.lastIndexOf(".") + 1;
+        if (!/^\d+$/.test(name.slice(at)) || ItemLocator.findAnywhere(window, name))
+            return null;
+        for (let row = Number(name.slice(at)) - 1; row >= 0; --row) {
+            const item = ItemLocator.findAnywhere(window, name.slice(0, at) + row);
+            if (item)
+                return panel.tableOf(item) ? item : null;
+        }
+        return null;
+    }
+
     function revealControl() {
         const window = Overlay.overlay.Window.window;
         const name = panel.current.target;
@@ -2068,7 +2085,8 @@ Popup {
         // A virtual row may not exist yet. Open the group through its list, then bring the row into that list's viewport.
         // A folded Aliases or Constraints group has no rows to find: it is opened through its Append button.
         const relation = name.match(/^(alias|constraint)\.remove\./);
-        const container = relation ? (relation[1] === "alias" ? "aliases.append" : "constraints.append") : examplesRow ? "examples.list" : reflection ? "singleCrystal.reflections" : parameter ? "parameters.list" : name;
+        const near = panel.nearestRow(window, name);
+        const container = relation ? (relation[1] === "alias" ? "aliases.append" : "constraints.append") : examplesRow ? "examples.list" : reflection ? "singleCrystal.reflections" : parameter ? "parameters.list" : near ? near.objectName : name;
         const visible = panel.locate(container, false);
         const host = ItemLocator.findAnywhere(window, `workflow.${panel.current.page}.sidebarHost`);
         const candidates = host?.parent ? panel.named(host.parent, container) : [];
@@ -2098,7 +2116,10 @@ Popup {
                 group.collapsed = false;
         }
         let target = item;
-        if (examplesRow) {
+        if (near) {
+            const table = panel.tableOf(near);
+            target = table.revealRow(Number(name.split(".").pop())) ? ItemLocator.findUnder(table, name) : null;
+        } else if (examplesRow) {
             const table = item as DataTable;
             const id = name.slice("examples.open.".length);
             target = ItemLocator.findUnder(table, name);
