@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import json
+import math
 import shutil
+from collections.abc import Callable
 from pathlib import Path
 
 import edi
@@ -64,23 +66,94 @@ def test_an_analysis_file_of_a_newer_version_is_refused(tmp_path: Path) -> None:
         edi.Project.load(str(tmp_path / 'project'))
 
 
-def test_a_constraint_of_before_is_told_in_the_form_its_author_wrote(
-    tmp_path: Path, capfd: pytest.CaptureFixture[str]
-) -> None:
-    shutil.copytree(PROJECT, tmp_path / 'lamno3')
-    # An analysis file without the mark of the present units: its numbers are of before.
-    with (tmp_path / 'lamno3/analysis/analysis.edi').open('a', encoding='utf-8') as analysis:
+ALIASES = (
+    '\nloop_\n_alias.id\n_alias.parameter_unique_name\n'
+    's040 pattern.microstructure_strain_coefficient.LaMnO3.S040.value\n'
+    's004 pattern.microstructure_strain_coefficient.LaMnO3.S004.value\n'
+    'scale pattern.linked_structure.LaMnO3.scale\n'
+    'occ LaMnO3.atom_site.La.occupancy\n'
+)
+
+
+def with_constraint(folder: Path, constraint: str) -> Path:
+    """Write the project with a constraint in an analysis file of before the plain units."""
+    shutil.copytree(PROJECT, folder)
+    with (folder / 'analysis/analysis.edi').open('a', encoding='utf-8') as analysis:
         analysis.write(
-            '\nloop_\n_alias.id\n_alias.parameter_unique_name\n'
-            's040 pattern.microstructure_strain_coefficient.LaMnO3.S040.value\n'
-            's004 pattern.microstructure_strain_coefficient.LaMnO3.S004.value\n'
-            '\nloop_\n_constraint.id\n_constraint.expression\ns004 "s004 = s040/10 + 20"\n'
+            f'{ALIASES}\nloop_\n_constraint.id\n_constraint.expression\nc1 "{constraint}"\n'
         )
-    project = edi.Project.load(str(tmp_path / 'lamno3'))
+    return folder
+
+
+def without_name(folder: Path) -> Path:
+    record = folder / 'project.edi'
+    lines = record.read_text('utf-8').splitlines(keepends=True)
+    kept = [line for line in lines if not line.startswith('_metadata.name')]
+    record.write_text(''.join(kept), 'utf-8')
+    return folder
+
+
+def opened_as(kind: str, folder: Path) -> tuple[Path, str]:
+    """Return what the user opens and the name a message gives the project."""
+    if kind == 'named':
+        return folder, 'pd-neut-cwl_lamn-3t2'
+    without_name(folder)
+    if kind == 'archive':
+        packed = shutil.make_archive(str(folder.parent / 'sent'), 'zip', folder)
+        return Path(packed), 'sent.zip'
+    return (folder / 'project.edi' if kind == 'record' else folder), folder.name
+
+
+@pytest.mark.parametrize('kind', ['named', 'folder', 'record', 'archive'])
+def test_a_changed_constraint_is_told_with_the_name_the_user_knows(
+    kind: str, tmp_path: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    folder = with_constraint(tmp_path / 'lamno3', 's004 = s040/10 + 20')
+    place, name = opened_as(kind, folder)
+    edi.Project.load(str(place))
     told = capfd.readouterr().err
-    assert "The units of size and strain changed, so the constraint 's004 = s040/10 + 20'" in told
-    assert "of the project 'lamno3' now reads 's004 = s040/10 + 8e-11'." in told
-    assert str(tmp_path) not in told
+    assert (
+        "The units of size and strain changed, so the constraint 's004 = s040/10 + 20' "
+        f"of the project '{name}' now reads 's004 = s040/10 + 8e-11'. It means the same."
+    ) in told
+
+
+# Each constraint of before, as it reads in the present units, and the older number it sets.
+@pytest.mark.parametrize(
+    ('before', 'now', 'older'),
+    [
+        ('s004 = s040/10 + 20', 's004 = s040/10 + 8e-11', lambda b: b / 10 + 20),
+        ('s004 = (s040/10 + 20)', 's004 = (s040/10 + 8e-11)', lambda b: b / 10 + 20),
+        ('s004 = abs(s040) - 20', 's004 = abs(s040) - 8e-11', lambda b: b - 20),
+        ('s004 = s040/10 + sqrt(400)', 's004 = s040/10 + 4e-12*sqrt(400)', lambda b: b / 10 + 20),
+        ('s004 = 2*(s040/20 + 10)', 's004 = 2*(s040/20 + 4e-11)', lambda b: b / 10 + 20),
+        (
+            's004 = 20*exp(-s040/2000)',
+            's004 = 4e-12 * (20 * exp(-(s040 / 4e-12) / 2000))',
+            lambda b: 20 * math.exp(-b / 2000),
+        ),
+    ],
+)
+def test_a_constraint_of_before_keeps_its_form_value_and_curve(
+    before: str, now: str, older: Callable[[float], float], tmp_path: Path
+) -> None:
+    def state(project: edi.Project) -> tuple[str, float, list[float]]:
+        project.analysis.calculate()
+        experiment = project.experiments['pattern']
+        values = {
+            row.basis_label: row.value.value
+            for row in experiment.microstructure_strain_coefficients
+        }
+        (constraint,) = project.analysis.constraints
+        return constraint.expression, values['S004'], list(experiment.data.intensity_calc)
+
+    expected = 4e-12 * older(6.624712e-9 / 4e-12)
+    project = edi.Project.load(str(with_constraint(tmp_path / 'older', before)))
+    text, value, curve = state(project)
+    assert text == now
+    assert value == pytest.approx(expected, rel=1e-13)
     project.save_as(str(tmp_path / 'saved'))
-    saved = (tmp_path / 'saved/analysis/analysis.edi').read_text('utf-8')
-    assert 's004 = s040/10 + 8e-11' in saved
+    text, value, again = state(edi.Project.load(str(tmp_path / 'saved')))
+    assert text == now
+    assert value == pytest.approx(expected, rel=1e-13)
+    assert again == pytest.approx(curve, rel=1e-3)
