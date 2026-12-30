@@ -15578,10 +15578,10 @@ void tie_shape_lengths(const Structure& structure, MicrostructureShape& next_sha
 std::function<void()> admit_dropped_terms(const ExperimentBase& experiment, const std::string& key_of_phase,
                                           const std::shared_ptr<MicrostructureShape>& held_shape,
                                           const SampleBroadening& next, const std::vector<std::string>& size_labels,
-                                          const std::vector<std::string>& strain_labels) {
+                                          const std::vector<std::string>& strain_labels,
+                                          std::set<const Parameter*> going) {
     std::function<void()> follow;
     if (Project* project = experiment.sample_broadening.host()) {
-        std::set<const Parameter*> going;
         const auto gone = [&](const auto& coefficients, const auto& labels) {
             for (const auto& coefficient : coefficients) {
                 if (datablock_key(coefficient->structure_id.value(), "structure") != key_of_phase) continue;
@@ -15618,10 +15618,52 @@ void set_sphere_coefficients(ExperimentBase& experiment, const std::string& key_
     }
 }
 
+using BroadeningTerm = Parameter SampleBroadening::*;
+
+// The isotropic terms of the kind `item` chooses that a model `token` does not read.
+std::vector<BroadeningTerm> isotropic_terms_left(const std::string& item, const std::string& token) {
+    // A platelet or needle Uniaxial reads the isotropic size beside its own term.
+    if (token == "isotropic" || (item == "size_model" && token == "uniaxial")) return {};
+    if (item == "size_model") return {&SampleBroadening::broad_gauss_size, &SampleBroadening::broad_lorentz_size};
+    if (item == "strain_model") return {&SampleBroadening::broad_gauss_strain, &SampleBroadening::broad_lorentz_strain};
+    return {};
+}
+
+// Throws when an enabled constraint sets or reads `term` of the structure, naming the constraint.
+void require_unconstrained(Project& project, const ExperimentBase& experiment, const std::string& structure,
+                           const Parameter& term) {
+    const auto slots = named_slots(project);
+    const auto slot = std::ranges::find(slots, &term, &NamedSlot::parameter);
+    if (slot == slots.end()) return;
+    const auto is_term = [&](const std::string& name) {
+        return name == slot->unique_name || std::ranges::any_of(project.aliases, [&](const auto& alias) {
+                   return alias->id.value() == name && alias->parameter_unique_name.value() == slot->unique_name;
+               });
+    };
+    for (const auto& constraint : project.constraints) {
+        if (!constraint->enabled.get()) continue;
+        std::vector<std::string> names;
+        try {
+            const crysta::ConstraintStatement statement = crysta::parse_constraint(constraint->expression.value());
+            names = statement.rhs.references();
+            names.push_back(statement.lhs);
+        } catch (const std::invalid_argument&) {
+            continue;  // no expression: the relations refuse it themselves
+        }
+        if (!std::ranges::any_of(names, is_term)) continue;
+        const auto variants = parameter_variants(experiment);
+        const auto variant = variants.find(&term);
+        throw std::invalid_argument("Structure '" + structure + "': the constraint '" + constraint->id.value() + "' (" +
+                                    constraint->expression.value() + ") holds its " +
+                                    label(uid_of(*term.spec), variant == variants.end() ? "" : variant->second) +
+                                    ", which this model does not have; change or remove the constraint first");
+    }
+}
+
 }  // namespace
 
 void select_sample_broadening(ExperimentBase& experiment, Structure& structure, const std::string& item,
-                              const std::string& token) {
+                              const std::string& token, LeftTerms left) {
     if (item == "axis") {
         select_uniaxial_axis(experiment, structure, token);
         return;
@@ -15670,6 +15712,19 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
         next.ellipsoid_basis = std::string("reciprocal");
         next.axial_form = std::string("platelet");
     }
+    std::set<const Parameter*> emptied;
+    std::vector<BroadeningTerm> emptied_terms;
+    if (held && left == LeftTerms::SetToZero) {
+        for (const BroadeningTerm term : isotropic_terms_left(item, token)) {
+            if (!in_use(next.*term)) continue;
+            if (Project* project = experiment.sample_broadening.host())
+                require_unconstrained(*project, experiment, structure.name, (*held).*term);
+            (next.*term).value = 0.;
+            (next.*term).free = false;
+            emptied.insert(&((*held).*term));
+            emptied_terms.push_back(term);
+        }
+    }
     if (shape_item) {
         set_microstructure_shape_token(next_shape, item, token);
     } else {
@@ -15698,7 +15753,7 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
         crystallite_shape_fields(structure, next_shape.shape.value());  // throws for a shape the class does not offer
     }
     const std::function<void()> follow =
-        admit_dropped_terms(experiment, key_of_phase, held_shape, next, size_labels, strain_labels);
+        admit_dropped_terms(experiment, key_of_phase, held_shape, next, size_labels, strain_labels, std::move(emptied));
     std::shared_ptr<SampleBroadening> row = held;
     if (!row) {
         row = std::make_shared<SampleBroadening>();
@@ -15714,6 +15769,11 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
     for (Parameter SampleBroadening::*member : {&SampleBroadening::broad_gauss_size, &SampleBroadening::broad_lorentz_size}) {
         ((*row).*member).value = (next.*member).value.get();
         ((*row).*member).free = (next.*member).free.get();
+    }
+    for (const BroadeningTerm term : emptied_terms) {
+        ((*row).*term).value = 0.;
+        ((*row).*term).free = false;
+        ((*row).*term).uncertainty = Uncertainty::none();
     }
     if (!held) {
         experiment.sample_broadening.push_back(row);
@@ -15774,20 +15834,11 @@ bool crystallite_shape_field_independent(const std::array<int, 2>& counts, const
 }
 
 void set_sample_broadening_token(SampleBroadening& row, const std::string& item, const std::string& token) {
-    // A platelet or needle Uniaxial reads the isotropic size beside its own term.
-    const bool reads_size = item == "size_model" && token == "uniaxial";
-    if ((item == "size_model" || item == "strain_model") && token != "isotropic" && !reads_size) {
-        const bool size = item == "size_model";
-        const std::array<const Parameter*, 2> terms =
-            size ? std::array<const Parameter*, 2>{&row.broad_gauss_size, &row.broad_lorentz_size}
-                 : std::array<const Parameter*, 2>{&row.broad_gauss_strain, &row.broad_lorentz_strain};
-        if (std::any_of(terms.begin(), terms.end(),
-                        [](const Parameter* term) { return in_use(*term); })) {
-            const std::string kind = size ? "size" : "strain";
-            throw std::invalid_argument("structure '" + row.structure_id.value() + "' has isotropic " + kind +
-                                        " broadening; set its terms to 0 and fixed before choosing another " + kind +
-                                        " model");
-        }
+    if (std::ranges::any_of(isotropic_terms_left(item, token),
+                            [&row](const BroadeningTerm term) { return in_use(row.*term); })) {
+        const std::string kind = item == "size_model" ? "size" : "strain";
+        throw std::invalid_argument("Structure '" + row.structure_id.value() + "' has isotropic " + kind +
+                                    " broadening; set its terms to 0 and fixed before choosing another " + kind + " model");
     }
     row.*sample_broadening_field(item) = token;
 }
@@ -15856,7 +15907,7 @@ void settle_isotropic_models(ExperimentBase& experiment) {
                 model = std::string("isotropic");
                 return;
             }
-            throw std::invalid_argument(std::string("structure '")
+            throw std::invalid_argument(std::string("Structure '")
                                             .append(id)
                                             .append("' sets ")
                                             .append(crysta::microstructure::kLoop)

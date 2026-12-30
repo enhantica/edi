@@ -1144,15 +1144,16 @@ class Edit {
         return Edit(Footprint::experiment(experiment), [&experiment, token = std::move(token)] { set_width_model(experiment, token); });
     }
     // ADR-0129: a linked structure's size model, strain model and crystallite shape
-    // (select_sample_broadening, which refuses what the structure's Laue class does not offer).
+    // (select_sample_broadening, which refuses what the structure's Laue class does not offer). Isotropic terms the new
+    // model does not take over go to 0 and fixed: the Undo of the choice brings them back.
     static Edit size_model(ExperimentBase& experiment, Structure& structure, std::string token) {
         return Edit(Footprint::experiment(experiment), [&experiment, &structure, token = std::move(token)] {
-            select_sample_broadening(experiment, structure, "size_model", token);
+            select_sample_broadening(experiment, structure, "size_model", token, LeftTerms::SetToZero);
         });
     }
     static Edit strain_model(ExperimentBase& experiment, Structure& structure, std::string token) {
         return Edit(Footprint::experiment(experiment), [&experiment, &structure, token = std::move(token)] {
-            select_sample_broadening(experiment, structure, "strain_model", token);
+            select_sample_broadening(experiment, structure, "strain_model", token, LeftTerms::SetToZero);
         });
     }
     static Edit crystallite_shape(ExperimentBase& experiment, Structure& structure, std::string token) {

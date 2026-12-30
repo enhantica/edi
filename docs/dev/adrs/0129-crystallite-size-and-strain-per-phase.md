@@ -70,8 +70,11 @@ terms, and its FullProf and GSAS-II imports folded anisotropic models away or re
    first at the start) is the phase whose fields show below, six to a row (ADR-0017 §5), its size fields then its
    strain fields from a new line. "Isotropic" is a choice of each
    model and shows that kind's Gaussian and Lorentzian terms; an anisotropic model shows its own numbers, so the two
-   are never set together and no note is needed. Leaving Isotropic is refused while its terms are not 0 and fixed,
-   so nothing is dropped unseen. An older file's terms with the model none load as Isotropic, and its one-microstrain
+   are never set together and no note is needed. Leaving Isotropic for None, or for a model that cannot take its terms
+   over, sets them to 0 and fixed with the choice, as one Undo step that brings the values, uncertainties and Free
+   boxes back (owner, 2026-12-31; refused until then, when nothing could be undone). A term a constraint sets or reads
+   refuses the choice, naming the constraint. Python and a file's text have no Undo, so there the choice is still
+   refused while a term is not 0 and fixed. An older file's terms with the model none load as Isotropic, and its one-microstrain
    model loads as the same Isotropic terms. A shape shows its lengths and the orientation angles its
    class has. A model switch leaves the pattern as it was (owner, 2026-12-06): a new shape or Ellipsoid takes over an
    Isotropic size as a sphere with its widths; with no size an Ellipsoid's terms start at 0 and a shape's lengths at

@@ -1605,7 +1605,17 @@ std::function<void()> admit_parameter_removal(Project& project, const std::set<c
             }
         }
     }
-    return [&project, before = std::move(before)] { follow_names(project, before, {}); };
+    // A group of phases listed by a term that goes is listed by the next phase's.
+    std::map<std::string, std::string> successor;
+    for (const Parameter* parameter : going) {
+        const auto name = before.find(parameter);
+        if (name == before.end()) continue;
+        const auto group = phase_group(project, name->second);
+        if (!group) continue;
+        const auto next = std::ranges::find_if(*group, [&](const PhaseMember& member) { return !going.contains(member.parameter); });
+        if (next != group->end()) successor.emplace(name->second, next->name);
+    }
+    return [&project, before = std::move(before), successor = std::move(successor)] { follow_names(project, before, successor); };
 }
 
 void remove_phase(Project& project, ExperimentBase& experiment, std::size_t index) {
