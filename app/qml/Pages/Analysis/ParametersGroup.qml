@@ -38,7 +38,7 @@ SideBarGroup {
         // Two digits at least, so the width is the same before the parameters are listed.
         const count = Math.max(10, parameterFilter.datablockGroups.length > 0 ? parameterFilter.datablockGroups[0].count : 0);
         const widest = Math.max(...[qsTr("All datablocks (%1)"), qsTr("All categories (%1)"), qsTr("All parameters (%1)")].map(text => filterMetrics.advanceWidth(text.arg(count))));
-        return 3 * Math.ceil(widest + EaStyle.Sizes.fontPixelSize * 1.75 + 2 * categoryPicker.padding + categoryPicker.spacing + categoryPicker.indicator.width) + 2 * AppSizes.inputSpacing + (filters.below ? AppSizes.inputSpacing + filters.resetWidth : 0);
+        return 3 * Math.ceil(widest + EaStyle.Sizes.fontPixelSize * 1.75 + 2 * categoryPicker.padding + categoryPicker.spacing + categoryPicker.indicator.width) + 2 * AppSizes.inputSpacing;
     }
     property int selectedRow: -1
     property real tableViewportHeight: 0
@@ -194,11 +194,7 @@ SideBarGroup {
             }
 
             // Shown with or without measured data: a calculation-only project filters its parameters too.
-            // In the bottom layout there is no name filter, and the reset sits at the end of the pickers' row (the
-            // owner, 2026-11-23).
-            readonly property bool below: EaStyle.Sizes.sideBarBelow
-            readonly property real resetWidth: below ? datablockPicker.height : 0
-            readonly property real third: (EaStyle.Sizes.sideBarContentWidth - 2 * AppSizes.inputSpacing - (below ? AppSizes.inputSpacing + resetWidth : 0)) / 3
+            readonly property real third: (EaStyle.Sizes.sideBarContentWidth - 2 * AppSizes.inputSpacing) / 3
 
             spacing: AppSizes.groupContentSpacing
 
@@ -361,19 +357,8 @@ SideBarGroup {
                         onActivated: index => ApplicationInfo.parameterPickerChanged(2, true, index)
                     }
                 }
-                EaElements.SideBarButton {
-                    objectName: "parameters.clearFiltersBelow"
-                    visible: filters.below
-                    width: filters.resetWidth
-                    height: datablockPicker.height
-                    fontIcon: "ed:eraser"
-                    text: ""
-                    ToolTip.text: qsTr("Clear all filters")
-                    onClicked: filters.clearAll()
-                }
             }
             Row {
-                visible: !filters.below
                 spacing: AppSizes.inputSpacing
 
                 SearchField {
@@ -511,7 +496,7 @@ SideBarGroup {
                     "values": [6, 8, 7],
                     "compact": [6, 8, 7, 2, 4]
                 })
-            readonly property var droppedColumns: !EaStyle.Sizes.sideBarBelow && modeDrops[Preferences.sideBarWidthMode] !== undefined ? modeDrops[Preferences.sideBarWidthMode] : droppedAt(width)
+            readonly property var droppedColumns: !AppSizes.oneSide && modeDrops[Preferences.sideBarWidthMode] !== undefined ? modeDrops[Preferences.sideBarWidthMode] : droppedAt(width)
             // Each data column at a minimal estimate from its content type plus one cell padding, the same for every
             // project; a value wider than that shows fewer digits (ADR-0017 §21), and the name takes
             // everything left (the owner, 2026-11-22). The estimates are logged once (sweep reports).

@@ -2018,7 +2018,7 @@ Popup {
         }
         // A page is built in the background the first time it opens and shows only once it is ready; until then
         // nothing of it can be revealed, and the page still shown must not be touched.
-        if (!ItemLocator.find(window, `workflow.${panel.current.page}.mainContent`)) {
+        if (!["mainContent", "sidebarHost"].some(side => ItemLocator.find(window, `workflow.${panel.current.page}.${side}`))) {
             if (++panel.revealTries < 40) {
                 revealLater.restart();
             } else {
@@ -2034,6 +2034,7 @@ Popup {
         // else that came true since the step began, during the fade, the user did, and it counts as done.
         if (/(^|;)\s*(page|open):/.test(panel.current.check))
             panel.heldAtStart = panel.holds(panel.current.check) && !panel.doneAhead;
+        panel.showSide(window);
         const item = panel.locate(panel.current.target, false);
         panel.openTabs(window, item);
         panel.askConstraint();
@@ -2057,6 +2058,24 @@ Popup {
         const row = panel.constraintRow(constraints, panel.namedConstraint(clause.slice("constraint:".length)), true);
         if (row >= 0)
             constraints.leaveRow(row);
+    }
+
+    // A small window shows the main view or the sidebar: the one with the step's control. A step about neither (the app
+    // bar, the status bar) leaves what is shown.
+    function showSide(window) {
+        const target = panel.current.target;
+        const part = name => ItemLocator.findAnywhere(window, `workflow.${panel.current.page}.${name}`);
+        if (panel.current.tab || target.startsWith("sideBar."))
+            AppState.stepSide = "side";
+        else if (panel.current.mainTab || target.startsWith("mainArea."))
+            AppState.stepSide = "main";
+        else {
+            const item = panel.locate(target, false);
+            if (item && panel.isWithin(item, part("sidebarHost")))
+                AppState.stepSide = "side";
+            else if (item && panel.isWithin(item, part("mainContent")))
+                AppState.stepSide = "main";
+        }
     }
 
     // The step's sidebar and main-view tabs made current, however the step was reached. A step about a tab leaves that
@@ -4099,6 +4118,7 @@ Popup {
             panel.outlineBox.destroy();
         if (panel.tutorial !== null) {
             AppState.tutorialRunning = false;
+            AppState.stepSide = "";
             AppState.tutorialFields = [];
         }
     }
@@ -4123,6 +4143,7 @@ Popup {
         panel.introducing = false;
         panel.starting = false;
         AppState.tutorialRunning = false;
+        AppState.stepSide = "";
     }
     // A replacement or a quit ended the tutorial and brought the user's project back.
     Connections {

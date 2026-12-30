@@ -29,7 +29,6 @@ TestCase {
             x: 8
             y: 180
             width: 65
-            sharesSelectorRow: false
 
             ChartToolButton {
                 objectName: "test.chart.names"

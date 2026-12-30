@@ -9478,7 +9478,6 @@ void ProjectViewModel::loadScan() {
     connect(this, &ProjectViewModel::currentBankChanged, this, focus);
     connect(this, &ProjectViewModel::currentExperimentIndexChanged, this, focus);
     connect(this, &ProjectViewModel::seriesChanged, this, focus);
-    connect(this, &ProjectViewModel::edited, this, &ProjectViewModel::syncPatternBraggRows);
     connect(this, &ProjectViewModel::edited, this, &ProjectViewModel::syncStructureMarks);
     connect(evolution_, &EvolutionViewModel::refused, this, [this](const QString& message) {
         setLastError(message);
@@ -10386,23 +10385,6 @@ std::vector<std::size_t> ProjectViewModel::colourPositions() const {
         out.push_back(static_cast<std::size_t>(position));
     }
     return out;
-}
-
-void ProjectViewModel::syncPatternBraggRows() {
-    QSet<QString> magnetic;
-    for (const auto& structure : project_->structures)
-        if (edi::structure_magnetic(*structure)) magnetic.insert(QString::fromStdString(structure->name.value()));
-    int most = 0;
-    for (const auto& experiment : project_->experiments) {
-        int rows = 0;
-        // A disabled link reserves no tick row.
-        for (const auto& link : experiment->linked_structures)
-            if (link->enabled.get()) rows += magnetic.contains(QString::fromStdString(link->structure_id.value())) ? 2 : 1;
-        most = std::max(most, rows);
-    }
-    if (most == pattern_bragg_rows_) return;
-    pattern_bragg_rows_ = most;
-    emit patternBraggRowsChanged();
 }
 
 QStringList ProjectViewModel::structureIcons() const {
@@ -16601,7 +16583,6 @@ void ProjectViewModel::syncBlocks() {
     emit experimentModelsChanged();  // a sample form may have changed too
     syncColourPositions();
     syncStructureMarks();
-    syncPatternBraggRows();
     syncLoadState();
     if (retired_) return;
     structure_list_->setStructures(structure_models_);

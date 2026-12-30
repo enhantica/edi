@@ -102,7 +102,7 @@ EaComponents.MainContent {
     readonly property int tabIndex: bar ? bar.currentIndex : 0
     // The tab bar on one line, its listed buttons' own widths summed, each as the button sizes itself (its list reports none
     // until laid out, and a button reads as hidden, of no width, while its page is), which the
-    // switch to the bottom sidebar keeps room for (AppSizes.sideBarBelowWidth; the owner, 2026-11-21).
+    // width with both sides keeps room for (AppSizes.switchWidth; the owner, 2026-11-21).
     readonly property real tabsWidth: {
         if (!bar)
             return 0;
@@ -160,8 +160,7 @@ EaComponents.MainContent {
     // straight onto Analysis showed the previous project's structure under the Pattern tab): put it on the current
     // tab's page whenever the view shows, or the tab changes while it is hidden.
     // A resize keeps the pages' list at its old offset in pixels, another page at the new width, and a relayout through
-    // a zero width (the sidebar moving under the main view) can move the pages' own index: the tab bar holds the
-    // user's choice. The list may take its new layout later than this view, so its place is checked before each frame
+    // a zero width can move the pages' own index: the tab bar holds the user's choice. The list may take its new layout later than this view, so its place is checked before each frame
     // is drawn, after all layout; never during a slide, which only a resize ends.
     property int restingTab: -1
     onWidthChanged: restingTab = tabIndex
