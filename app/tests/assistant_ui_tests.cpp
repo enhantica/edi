@@ -6009,10 +6009,7 @@ private slots:
                 else settings.remove("Assistant/activeAccount");
             });
             // edi-<connection>-<number>, both counted by the account's own provider.
-            const auto lastRead = [&] {
-                const auto reads = lines(".numbers").filter(" thread/read");
-                return reads.isEmpty() ? QString() : reads.constLast().section(' ', 0, 0);
-            };
+            const auto reads = [&] { return lines(".numbers").filter(" thread/read"); };
             const auto number = [&] { return lines(".numbers").constLast().section(' ', 0, 0).section('-', 2, 2).toInt(); };
             // Each refresh asks for the list; the account's limits may be asked for after it. Ends when nothing more is asked.
             const auto refresh = [&] {
@@ -6039,16 +6036,18 @@ private slots:
             if (QTest::currentTestFailed()) return;
             assistant->selectSession("load-thread");
             QTRY_VERIFY_WITH_TIMEOUT(!assistant->sessionsLoading() && assistant->state() == "idle", 10000);
-            const QString ended = lastRead();
-            QVERIFY(!ended.isEmpty());
+            QVERIFY(!reads().isEmpty());
+            const QString ended = reads().constLast().section(' ', 0, 0);
             qputenv("EDI_UI_THREAD_ID", "other-thread");
             QVERIFY(QFile::remove(receipt + ".listed") && mark(".listed", "other-thread"));
             assistant->switchAccount("chatgpt", accounts[1].id);
             QTRY_VERIFY2_WITH_TIMEOUT(connected(), qPrintable(assistant->lastError()), 15000);
             while (number() < ended.section('-', 2, 2).toInt() - 1) QVERIFY(refresh());
+            const auto readBefore = reads().size();
             assistant->selectSession("other-thread");
             QVERIFY2(assistant->sessionsLoading(), qPrintable(assistant->sessionsError()));
-            QTRY_COMPARE_WITH_TIMEOUT(lastRead(), ended, 10000);  // the same number, or the row proves nothing
+            QTRY_COMPARE_WITH_TIMEOUT(reads().size(), readBefore + 1, 10000);
+            QCOMPARE(reads().constLast().section(' ', 0, 0), ended);  // the same number, or the row proves nothing
             QTRY_VERIFY2_WITH_TIMEOUT(!assistant->sessionsLoading(), "the list stays busy", 10000);
             QVERIFY2(assistant->sessionsError().isEmpty(), qPrintable(assistant->sessionsError()));
             QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
