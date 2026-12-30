@@ -67,21 +67,27 @@ def test_every_live_tooltip_uses_the_app_delegate(scope, tooltip_receipts):
     assert len(totals) == 1, (
         'The complete live-tooltip producer must reach exactly one Qt test summary: ' + output
     )
-    passed, failed, skipped, blacklisted = map(int, totals[0])
-    receipts = re.findall(
-        r'^(PASS|FAIL!|SKIP)[ \t]*:[ \t]*(?:edi_app::)?ToolTipStyle::(\w+\([^\r\n)]*\))[ \t]*\r?$',
-        output,
-        re.MULTILINE,
-    )
-    observed = Counter(name for _, name in receipts)
+    reported = tuple(map(int, totals[0]))
+    receipts = [
+        (status, name, detail.strip())
+        for status, name, detail in re.findall(
+            r'^(PASS|FAIL!|SKIP)[ \t]*:[ \t]*(?:edi_app::)?ToolTipStyle::'
+            r'(\w+\([^\r\n)]*\))([^\r\n]*)\r?$',
+            output,
+            re.MULTILINE,
+        )
+        if status != 'PASS' or not detail.strip()
+    ]
+    observed = Counter(name for _, name, _ in receipts)
     assert observed == EXPECTED_RECEIPTS, (
         f'Missing tooltip receipts: {EXPECTED_RECEIPTS - observed}; '
         f'unexpected or repeated receipts: {observed - EXPECTED_RECEIPTS}'
     )
-    counts = Counter(status for status, _ in receipts)
-    assert (passed, failed, skipped, blacklisted) == (counts['PASS'], counts['FAIL!'], 0, 0), (
+    counts = Counter(status for status, _, _ in receipts)
+    assert reported == (counts['PASS'], counts['FAIL!'], 0, 0), (
         'The native tooltip summary must agree with the named receipts and contain no skips'
     )
+    failed = counts['FAIL!']
     assert 'QFATAL' not in output and (
         run.returncode == 0 if failed == 0 else 1 <= run.returncode <= failed
     ), (
@@ -89,8 +95,9 @@ def test_every_live_tooltip_uses_the_app_delegate(scope, tooltip_receipts):
         + output
     )
     receipt = f'test_{scope}()' if scope in CONTROLS else f'test_live_tree({scope})'
-    assert ('PASS', receipt) in receipts, (
-        'Every tooltip context must finish exactly one actual passing Qt receipt: ' + output
+    status, _, detail = next(row for row in receipts if row[1] == receipt)
+    assert status == 'PASS', (
+        f'The requested tooltip context reports {status} for {receipt}: {detail}\n{output}'
     )
 
     if scope not in CONTROLS:

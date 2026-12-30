@@ -110,6 +110,8 @@ TestCase {
     }
     function test_feedback_opens_one_form_with_default_attachment() {
         const root = stubFeedback();
+        verify(!root.opened && !Probe.visiblePopups(app).some(item => item.objectName === "feedback.form"),
+               "No feedback form is open before the Help and feedback click");
         click(button("Help and feedback"));
         tryCompare(root, "opened", true, 2000, "Help and feedback opens the named form");
         compare(Probe.visiblePopups(app).filter(item => item.objectName === "feedback.form").length,

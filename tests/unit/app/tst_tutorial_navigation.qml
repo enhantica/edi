@@ -401,11 +401,14 @@ TestCase {
             height: panel.height
         };
     }
+    function wholeViewStep(step) {
+        return ["structure.view.plot", "chart.view.main", "measCalc.points", "correlations.grid",
+                "scanView.stacked", "scanView.map", "evolution.view"].includes(step.target);
+    }
     function calloutReference(step, controlBox) {
         // ADR-0120 frames the entire view when the step describes the view itself.
         // Read the tab strip and main content edges independently of the callout locator.
-        if (!["structure.view.plot", "chart.view.main", "measCalc.points", "correlations.grid",
-              "scanView.stacked", "scanView.map", "evolution.view"].includes(step.target))
+        if (!wholeViewStep(step))
             return controlBox;
         const main = Ui.page(app)?.item?.pageViewItem;
         verify(main && main.bar, "The whole-view step has its visible main view and tab strip: " + step.target);
@@ -418,6 +421,27 @@ TestCase {
             fuzzyCompare(frame[edge], view[edge], 1, "The outline follows the whole view at its " + edge + " edge");
         compare(Geometry.overlap(bodyBox(), view), 0, "The callout leaves the whole framed view clear");
         return view;
+    }
+    function verifyPointerTarget(step, pointer, rect) {
+        const card = bodyBox();
+        if (!wholeViewStep(step)) {
+            verify(Geometry.pointDistance(pointer.tip, rect) <= 2 * one(panel, "tutorial.text").font.pixelSize,
+                   "The painted pointer reaches the visible named control: " + JSON.stringify({step: step.target, tip: pointer.tip, card: card, target: rect}));
+            return;
+        }
+        // ADR-0120: the arrow reaches the middle of the facing edge, within 2 px.
+        const midpoint = Geometry.center(rect);
+        if (pointer.horizontal) {
+            const left = card.x + card.width <= rect.x;
+            verify(left || card.x >= rect.right, "The horizontal arrow comes from beside the framed view: " + step.target);
+            midpoint.x = left ? rect.x : rect.right;
+        } else {
+            const above = card.y + card.height <= rect.y;
+            verify(above || card.y >= rect.bottom, "The vertical arrow comes from above or below the framed view: " + step.target);
+            midpoint.y = above ? rect.y : rect.bottom;
+        }
+        verify(Math.hypot(pointer.tip.x - midpoint.x, pointer.tip.y - midpoint.y) <= 2,
+               "The painted tip is within 2 px of the facing view edge midpoint: " + JSON.stringify({step: step.target, tip: pointer.tip, midpoint: midpoint, card: card, view: rect}));
     }
     function outline() {
         const shapes = Render.descendants(panel.background).filter(item => OnboardingProbe.inheritsType(item, "QQuickShape"));
@@ -548,7 +572,7 @@ TestCase {
         const pointer = paintedPointer();
         const targetBox = calloutReference(step, Geometry.rect(target(step.target), app.contentItem));
         verify(Geometry.distance(pointer.box, bodyBox()) <= 3, "The actual pointer joins the callout boundary");
-        verify(Geometry.pointDistance(pointer.tip, targetBox) <= 2 * one(panel, "tutorial.text").font.pixelSize, "The painted pointer reaches toward the actual named control: " + JSON.stringify({tip: pointer.tip, box: pointer.box, card: bodyBox(), target: targetBox}));
+        verifyPointerTarget(step, pointer, targetBox);
     }
     function test_callout_is_one_opaque_curve_outline() {
         reach(1);
@@ -2660,8 +2684,7 @@ TestCase {
         const control = Geometry.rect(step.target.startsWith("group.") ? current : Ui.target(current), app.contentItem);
         const rect = calloutReference(step, control);
         verify(Geometry.distance(bodyBox(), rect) <= 2 * one(panel, "tutorial.text").font.pixelSize, "The callout attaches to the current visible copy instead of floating in a corner: " + JSON.stringify({step: step.target, card: bodyBox(), target: rect}));
-        const pointer = paintedPointer();
-        verify(Geometry.pointDistance(pointer.tip, rect) <= 2 * one(panel, "tutorial.text").font.pixelSize, "The painted tip reaches the current-tab target");
+        verifyPointerTarget(step, paintedPointer(), rect);
         return selectedContext();
     }
     function test_tour_table_lifecycle_emits_no_qml_runtime_errors() {
