@@ -772,7 +772,7 @@ EaComponents.ListView {
     function measureHolds(): bool {
         return contentWidths.length > 0 && measuredKinds === kindsInOrder && !measureRunning && !refitting && !unfitted;
     }
-    function headerChanged() {
+    function refitTitles() {
         if (measureHolds())
             Qt.callLater(fitHeader);
         else
