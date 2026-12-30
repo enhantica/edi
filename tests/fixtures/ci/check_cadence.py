@@ -72,7 +72,8 @@ def test_fast_app_build_produces_the_programs_its_checks_run(tmp_path):
             for word in witness['run'].split()
             if word.startswith('./build/app/app/')
         ),
-    ]
+        'edi_scan_save_tests',
+    ], 'Fast App builds the desktop, UI and focused scan/save test executables its checks use'
 
 
 @pytest.mark.parametrize('event', ['push', 'pull_request'])
