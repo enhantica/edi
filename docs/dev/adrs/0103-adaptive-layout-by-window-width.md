@@ -123,6 +123,7 @@ built from it was accepted on 2026-11-21.
      The work to find the widths never grows with the rows (the owner, 2026-12-10: a scan of 44 000 patterns froze the
      window after its load):
      - a number, unit, mark or control column reads no row, but for the limits above;
+     - a title that takes another form as the table gets wider or narrower measures no row again;
      - a name, ID or file column reads a bounded number of texts, at most 200 in a model of more than 1000 rows;
      - the widths are found at most once per whole change (a load, a replacement, an undo, a project opened), never once
        per row, so a model publishes neighbouring rows together;

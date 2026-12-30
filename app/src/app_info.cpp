@@ -8590,8 +8590,16 @@ void ApplicationInfo::tableOwnerCallback(int kind) const {
     }
     if (!editorLife(f, panelUsageContextRead(f, "ownerLife"))) return;
     if (panelUsageTruth(first) && panelUsageTruth(panelUsageRead(f, first, "parent"))) projectInvoke(f, "table", "applyWidths", {panelUsageRead(f, first, "parent")});
-    // A header that changes after it was made measures the rows again: their cells may have changed with it.
-    if (editorLife(f, panelUsageContextRead(f, "ownerLife"))) projectInvoke(f, "table", "refit");
+    if (!editorLife(f, panelUsageContextRead(f, "ownerLife"))) return;
+    // In a table by kinds a title that takes another form as the table gets wider or narrower changes no row: the widths
+    // are put together again from the rows as measured. A column that comes or goes measures them (tableColumnLayoutChanged).
+    if (panelUsageTruth(assistantContextField(f, "table", "kindModel"))) {
+        const int measured = panelUsageRead(f, assistantContextField(f, "table", "contentWidths"), "length").toInt();
+        if (measured > 0) { projectInvoke(f, "table", "fitKinds"); return; }
+        if (panelUsageTruth(assistantContextField(f, "table", "measureRunning"))) return;
+    }
+    // Another header measures the rows again: their cells may have changed with it.
+    projectInvoke(f, "table", "refit");
 }
 bool ApplicationInfo::tableRevealRow(int index) const {
     const auto f = panelUsageEngine(this);

@@ -55,6 +55,44 @@ Item {
         }
     }
 
+    DataTable {
+        id: named
+
+        property string title: "v"
+
+        y: 160
+        width: 400
+        height: 40
+        columnKinds: ["index", "name", "value", "control"]
+        sourceModel: ListModel {
+            ListElement {
+                amount: "0.12345"
+            }
+        }
+        header: EaComponents.ListViewHeader {
+            Repeater {
+                model: 4
+                delegate: EaComponents.ListViewLabel {
+                    required property int index
+                    text: index === 2 ? named.title : ""
+                }
+            }
+        }
+        delegate: TableRow {
+            id: namedRow
+
+            required property string amount
+
+            Repeater {
+                model: 4
+                delegate: EaComponents.ListViewLabel {
+                    required property int index
+                    text: index === 0 ? namedRow.index + 1 : index < 3 ? namedRow.amount : ""
+                }
+            }
+        }
+    }
+
     NumberLabel {
         id: exponentCell
 
@@ -87,6 +125,18 @@ Item {
                 for (let column = 2; column < 6; ++column)
                     compare(table.columnWidths[column], table.columnWidths[1]);
             }
+        }
+
+        // A title that takes another form, as it does when the table's width changes, makes no row again.
+        function test_another_title_measures_no_row() {
+            tryVerify(() => named.fittedWidths.length === 4 && named.fittedWidths[1] > 0 && !named.measureRunning && !named.refitting);
+            wait(50);
+            const run = named.measureRun;
+            const before = named.fittedWidths[2];
+            named.title = "a title wider than the numbers";
+            tryVerify(() => named.fittedWidths[2] > before);
+            wait(50);
+            compare(named.measureRun, run);
         }
 
         function test_signed_exponent_fits_a_narrow_cell() {
