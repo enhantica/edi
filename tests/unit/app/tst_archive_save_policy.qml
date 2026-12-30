@@ -91,8 +91,14 @@ TestCase {
         for (let attempt = 1; attempt <= 3; ++attempt) {
             Session.clearError();
             verify(!saveResult(), "Plain Save refuses missing " + data.missing + " on attempt " + attempt);
-            verify(Session.lastError.replace(/\\/g, "/").includes(data.missing),
-                   "Each refusal identifies the missing member: " + Session.lastError);
+            const refusal = Session.lastError.replace(/\\/g, "/");
+            verify(refusal.includes(data.missing), "Each refusal identifies the missing member: " + refusal);
+            if (attempt === 1) {
+                verify(refusal.includes("kept as it is") && refusal.includes("under a new name"),
+                       "The first refusal tells the user the archive was kept and offers a new name: " + refusal);
+                if (data.missing === results)
+                    verify(refusal.includes("Reset fits"), "The first refusal also offers the deliberate Reset fits");
+            }
             compare(SettingsProof.projectArchiveBytes(earlier.archive), before,
                     "Each refusal leaves the fitted archive byte for byte");
         }

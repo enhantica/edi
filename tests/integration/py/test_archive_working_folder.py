@@ -126,10 +126,40 @@ def archive_lease(copy, base):
     pytest.fail('The real opened archive must hold a lease beside its working root')
 
 
-def age_archive_work(root, lease):
+def age_archive_work(root, *leases):
     old = time.time() - 31 * 24 * 60 * 60
-    for path in (root, *root.rglob('*'), lease):
+    for path in (root, *root.rglob('*'), *leases):
         os.utime(path, (old, old))
+
+
+def unrelated_leftovers(owned, lease):
+    other_host = owned.parent.with_name(owned.parent.name + '-other')
+    candidates = [
+        (owned.with_name('unmarked-' + owned.name), None),
+        (owned.with_name('foreign-' + owned.name), b'Another program owns these files.\n'),
+        (other_host / owned.name, lease.read_bytes()),
+    ]
+    for root, marker in candidates:
+        root.mkdir(parents=True)
+        (root / 'project.edi').write_bytes(b'An unrelated project to preserve.\n')
+        lock = root.with_name(root.name + '.lock')
+        if marker is not None:
+            lock.write_bytes(marker)
+            age_archive_work(root, lock)
+        else:
+            age_archive_work(root)
+    return candidates
+
+
+def assert_unrelated_leftovers(protected):
+    for root, marker in protected:
+        lock = root.with_name(root.name + '.lock')
+        assert (root / 'project.edi').read_bytes() == b'An unrelated project to preserve.\n', (
+            f'The sweep preserves unrelated project bytes at {root.name}'
+        )
+        assert (lock.read_bytes() if lock.is_file() else None) == marker, (
+            f'The sweep leaves the unrelated lease state alone at {root.name}'
+        )
 
 
 def test_another_open_reaps_dead_work_and_leaves_live_work(tmp_path, locations, archive):
@@ -170,6 +200,7 @@ def test_another_open_reaps_dead_work_and_leaves_live_work(tmp_path, locations, 
         ), 'The three actual opens use distinct working copies and leave the dead copy present'
         dead_root, dead_lease = archive_lease(dead_copy, base)
         age_archive_work(dead_root, dead_lease)
+        protected = unrelated_leftovers(dead_root, dead_lease)
 
         subprocess.run(
             spawn_open(base, archive, tmp_path / 'probe', 'normal'), check=True, timeout=10
@@ -185,6 +216,7 @@ def test_another_open_reaps_dead_work_and_leaves_live_work(tmp_path, locations, 
         assert (
             recent_work[1].is_file() and (recent_copy / 'project.edi').read_bytes() == recent_bytes
         ), 'A released lease does not authorize removal of recent work'
+        assert_unrelated_leftovers(protected)
     finally:
         if live.poll() is None:
             live.terminate()
