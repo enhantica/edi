@@ -66,10 +66,9 @@ Item {
     // its x title), at most the tab's eight and six, so a report's small chart keeps its labels apart.
     readonly property int xTicks: Math.max(2, Math.min(8, Math.round(width / (em * 6))))
     readonly property int yTicks: Math.max(2, Math.min(6, Math.floor((height - em * 7 - xTitleHeight) / (em * 2.5))))
-    // The selector row above ends a font size from the main area's edge (MainAreaBlockSelector.margin); the toolbar's
-    // row ends where it does (the owner, 2026-11-24).
+    // The toolbar's row ends where the selector row above does (the owner, 2026-11-24).
     property real toolbarOthers: 0
-    readonly property real toolbarRightInset: fromReport ? sideMargin : em
+    readonly property real toolbarRightInset: fromReport ? sideMargin : AppSizes.selectorRowRightMargin
     readonly property real titleGutter: Math.round(em * 1.6)
     readonly property real xTitleHeight: Math.round(em * 1.7)
     // The zoomed ranges, [xMin, xMax, yMin, yMax]; empty: the whole data.

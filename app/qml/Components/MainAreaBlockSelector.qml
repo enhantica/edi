@@ -40,7 +40,7 @@ Item {
     // The main area's width and its tab bar's height.
     property real areaWidth: 0
     property real tabBarHeight: EaStyle.Sizes.tabBarHeight
-    property real rightInset: margin
+    property real rightInset: AppSizes.selectorRowRightMargin
     // Its page is shown: only then does it tell the chart toolbars where it ends.
     property bool current: false
     // In the bottom-sidebar layout the selector and the chart toolbar share one row (the owner, 2026-11-22): the

@@ -82,7 +82,7 @@ Item {
     readonly property real bottomMargin: reportMode ? AppSizes.mainAreaMargin - Math.round(em * 0.3) : em
     readonly property real belowToolbar: AppSizes.mainAreaMargin
     readonly property real toolbarLeft: AppSizes.mainAreaMargin
-    readonly property real toolbarRightInset: width - (view.x + view.plotArea.x + view.plotArea.width)
+    readonly property real toolbarRightInset: AppSizes.selectorRowRightMargin
     readonly property real titleGutter: Math.round(em * 1.6)
     readonly property real xTitleHeight: Math.round(em * 1.7)
     readonly property int xTicks: Math.max(2, Math.min(8, Math.round(width / (em * 6))))

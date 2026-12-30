@@ -304,9 +304,12 @@ QtObject {
     // group; the block selector row and the structure legend take the same values (edi ADR-0017 §7, §15, §16).
     readonly property real toolbarControlSize: Math.round(unit * 2.5)
     // The main area's side margin (the owner, 2026-10-05): the pattern chart's room right of its plot areas, which
-    // is also where the selector row and the chart toolbars start on the left, the structure view's toolbar
-    // inset on the right, and the pattern chart's gap from its toolbar down to the main plot area.
+    // is also where the selector row and the chart toolbars start on the left, and the pattern chart's gap from its
+    // toolbar down to the main plot area.
     readonly property real mainAreaMargin: unit * 2
+    // Where the block selector row ends, from the main area's right edge. The chart toolbars are centred under the row
+    // (the owner, 2026-10-11), so their span ends there too, whatever the chart's own margin is.
+    readonly property real selectorRowRightMargin: unit
     readonly property real toolbarSpacing: unit * 0.25
     // One row of a legend (the pattern chart's, the structure view's): one text line's height, the pattern
     // legend's spacing (the owner, 2026-10-11).
