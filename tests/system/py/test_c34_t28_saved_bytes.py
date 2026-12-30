@@ -60,6 +60,7 @@ INPUT_TRANSITIONS = json.loads(
     (ROOT / 'tests/fixtures/project_save/input-transitions.json').read_text()
 )
 REVIEWED_INPUT_EDITS = INPUT_TRANSITIONS['reviewed_edits']
+REVIEWED_PROJECT_EDITS = INPUT_TRANSITIONS['reviewed_project_edits']
 ADMITTED_CASES = INPUT_TRANSITIONS['introduced']
 ASSEMBLY_SEEDS = INPUT_TRANSITIONS['assembly_seeds']
 NCAF_RELATION_CASES = {case for case in RELATIONS['cases'] if 'ncaf-wish' in case}
@@ -772,12 +773,20 @@ def test_byte_witness_observes_value_order_inventory_and_measured_files(tmp_path
     )
 
 
+def reviewed_project_hashes(case, expected):
+    edits = REVIEWED_PROJECT_EDITS.get(case, {}).get('files', {})
+    assert all(expected.get(name) == edit['before'] for name, edit in edits.items()), (
+        'Each reviewed project edit retains the independently recorded prior file hash'
+    )
+    return expected | {name: edit['after'] for name, edit in edits.items()}
+
+
 def require_current_input(case, source):
     retake = example_starts.receipt()['projects'].get(case)
     if retake is not None:
-        assert example_starts.project_hashes(source) == retake['after'], (
-            'The current fixed-point witness retains the complete committed retake input bytes'
-        )
+        assert example_starts.project_hashes(source) == reviewed_project_hashes(
+            case, retake['after']
+        ), 'The current fixed-point witness retains the complete committed retake input bytes'
         return
     if case in INPUT_TRANSITIONS['cases']:
         row = INPUT_TRANSITIONS['cases'][case]
@@ -787,14 +796,17 @@ def require_current_input(case, source):
         assert row['before'] == BASELINE['post_feature_fixed_points'].get(case), (
             'A current-input adaptation retains the complete historical byte witness unchanged'
         )
-    expected = NEW_FIXED_POINTS[case]['input_sha256']
+    expected = reviewed_project_hashes(case, NEW_FIXED_POINTS[case]['input_sha256'])
     if case in REVIEWED_INPUT_EDITS:
         row = REVIEWED_INPUT_EDITS[case]
         assert row['before'] == expected[row['file']], (
             'Each reviewed input edit binds its exact prior recorded file bytes'
         )
         expected = {**expected, row['file']: row['after']}
-    actual = REFERENCE.hashes(source, historical_banks=True)
+    if ADMITTED_CASES.get(case, {}).get('physical_files'):
+        actual = example_starts.project_hashes(source)
+    else:
+        actual = REFERENCE.hashes(source, historical_banks=True)
     if case == f'repo:{latp_scan.CASE.as_posix()}/project':
         assert not (source / latp_scan.SCAN_DIR).exists(), (
             'The linked LATP source keeps its scan members outside the project'
@@ -851,6 +863,7 @@ def test_c13_t6_new_projects_have_a_second_save_fixed_point(tmp_path, case):
     hashes = (
         example_starts.project_hashes
         if case in example_starts.receipt()['projects']
+        or ADMITTED_CASES.get(case, {}).get('physical_files')
         else REFERENCE.hashes
     )
     before = hashes(inputs[case])
