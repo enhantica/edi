@@ -157,8 +157,14 @@ EaComponents.ContentPage {
         }
     }
     readonly property bool sidesTogether: !AppSizes.oneSide && AppState.sideShown
-    // Later, once the width and every other binding of the switch have settled.
-    onSidesTogetherChanged: Qt.callLater(page.placeSideBar)
+    // Later, once the width and every other binding of the switch have settled; never for a page closed in between.
+    onSidesTogetherChanged: placeLater.restart()
+    Timer {
+        id: placeLater
+
+        interval: 0
+        onTriggered: page.placeSideBar()
+    }
     // Hides the sidebar's own border, the base's thin child beside it, while the one main view draws a fixed one: the
     // page's border would slide with the page and pass under the main view.
     property bool ownBorderHidden: false
@@ -229,7 +235,7 @@ EaComponents.ContentPage {
         }
         function onStayRequested() {
             ApplicationInfo.workflowStayRequested();
-            AppState.reveal("side");
+            AppState.returnToText(textLoader.item);
         }
     }
 

@@ -76,12 +76,13 @@ built from it was accepted on 2026-11-21.
      every width, changes between them; beside the main view it hides and shows the sidebar. Blue is what is shown at
      the right, so at most one of the two buttons is blue, and the robot stays a robot while the assistant is open. The
      choice is remembered, one for windows with room for both (first the sidebar) and one for small ones (first the
-     main view). Four ask for a side, in this order (`AppState.sideShown`): the assistant while it works with the
-     controls, a tutorial's step or a link that leads to something on one side, the open assistant, and the user's
-     choice. The first three show the side for as long as they need it and leave the choice alone. The assistant lies
-     over the sidebar, so a step or a link to either side puts the open assistant out of sight
-     (`AppState.assistantAway`); it comes back after it or with a click on the robot. A link
-     (*Show evolution*, a text the Text tab refused at a save) shows its side until the user switches. The side not
+     main view). Before that choice go, in this order (`AppState.sideShown`): the assistant while it works with the
+     controls, the step a tutorial shows or a text the Text tab refused at a save (the later of the two), and the open
+     assistant. Each is read from its owner's state now, never kept, so it ends with its owner: the step with its
+     tutorial or with a step about neither side, the text once it is settled or its project is gone, the assistant when
+     it is closed or not available. The assistant lies over the sidebar, so a step or a refused text puts it out of
+     sight (`AppState.assistantAway`); it comes back after it or with a click on the robot. A link (*Show evolution*)
+     is a switch of a small window's view, as if the user had made it, and nothing where both are shown. The side not
      shown keeps its size, its tabs, its scroll position and what is being typed there, neither taken nor given up: the
      field, or the menu it is in, is back with its text and the focus; a save takes it. The switch has no key of its
      own: Tab reaches the button. Charts, the block list and the report's preview rest while

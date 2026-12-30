@@ -175,43 +175,58 @@ QtObject {
     // The controls the running tutorial's card and the next ones on its page point at.
     property list<string> tutorialFields: []
     // What the workflow pages show: the main view and the sidebar, or one of them in a small window (the owner,
-    // 2026-12-30; ADR-0103 W7). Four ask for a side, in this order: the assistant while it works with the controls, a
-    // tutorial's step or a link that leads to a side (`stepSide`, "main" or "side"), the open assistant, which lies over
-    // the sidebar, and the user's choice. Only the user's own switch writes that choice.
+    // 2026-12-30; ADR-0103 W7). Who asks for a side says so from its own state now, so an ask ends with its owner: the
+    // assistant while it works with the controls, the step a tutorial shows, the text the Text tab has refused, the open
+    // chat, which lies over the sidebar. Without any of them the user's choice counts.
     property bool assistantActs: false
-    property string stepSide: ""
     property bool assistantOpen: false
+    // The step shown, as TutorialPanel presents it: its `side` ("main", "side" or "" for neither) and its `number`.
+    property var stepAsk: null
+    // The Text tab that asked to come back to its edit; it asks for as long as that edit is unapplied (`textEdit`).
+    property var refusedEdit: null
+    property int refusedNumber: 0
+    // Asks are numbered as they come. The user's switch and a link answer those before them; the chat brought back over
+    // a step or a text (`chatOver`) lies over those before it until it is closed.
+    property int asked: 0
+    property int answered: 0
+    property int chatNumber: 0
+    property int chatOver: 0
+    onAssistantOpenChanged: if (assistantOpen)
+        chatNumber = ++asked
     readonly property bool sideChosen: AppSizes.oneSide ? Preferences.sideBarInstead : Preferences.sideBarBeside
-    readonly property bool stepOnMain: AppSizes.oneSide && stepSide === "main" && !assistantActs
-    readonly property bool sideShown: assistantActs || stepSide === "side" || !stepOnMain && (assistantOpen || sideChosen)
+    // A step about the main view asks for nothing where that is in sight anyway.
+    readonly property bool stepAsks: tutorialRunning && stepAsk !== null && stepAsk.number > answered && (stepAsk.side === "side" || stepAsk.side === "main" && AppSizes.oneSide)
+    readonly property bool textAsks: refusedEdit !== null && refusedEdit === textEdit && refusedNumber > answered
+    readonly property bool stepFirst: stepAsks && !(textAsks && refusedNumber > stepAsk.number)
+    readonly property string askedSide: stepFirst ? stepAsk.side : textAsks ? "side" : ""
+    readonly property int askedNumber: stepFirst ? stepAsk.number : textAsks ? refusedNumber : 0
+    // The open chat is in sight unless a step or a text goes before it, or a link led to a small window's other view.
+    readonly property bool assistantInFront: assistantOpen && (askedSide !== "" ? chatOver === chatNumber && chatOver > askedNumber : !AppSizes.oneSide || chatNumber > answered)
+    readonly property bool assistantAway: assistantOpen && !assistantInFront && !assistantActs
+    readonly property bool sideShown: assistantActs || assistantInFront || (askedSide !== "" ? askedSide === "side" : sideChosen)
     readonly property bool mainShown: !AppSizes.oneSide || !sideShown
-    // The open assistant lies over the sidebar: it is out of sight while a step or a link leads to the main view of a
-    // small window or to the sidebar, and back after it. Opened by the user during a step, it stays for that step.
-    readonly property bool assistantAway: !assistantActs && (stepOnMain || stepSide === "side" && !assistantOverStep)
-    property bool assistantOverStep: false
-    onAssistantOpenChanged: if (!assistantOpen)
-        assistantOverStep = false
-    // The refused text a link led to is settled.
-    onTextEditChanged: if (textEdit === null && stepSide === "side" && assistantOpen && !tutorialRunning)
-        stepSide = ""
-    // The user's own choice, which also ends what a step or a link had shown.
+    // The user's own choice, which also answers what a step or a text asked for.
     function showSideBar(shown: bool): void {
-        stepSide = "";
+        answered = ++asked;
         if (AppSizes.oneSide)
             Preferences.sideBarInstead = shown;
         else
             Preferences.sideBarBeside = shown;
     }
-    // A link to something on one side shows it, until the user switches or the window gets room for both.
+    // A link to something on one side: a small window that does not show it changes to it, as the user's switch would.
     function reveal(side: string): void {
-        if (side === "side" ? sideUsable : mainShown)
-            return;
-        assistantOverStep = false;
-        stepSide = side;
+        if (AppSizes.oneSide && !(side === "side" ? sideUsable : mainShown))
+            showSideBar(side === "side");
     }
-    readonly property bool oneSide: AppSizes.oneSide
-    onOneSideChanged: if (!tutorialRunning)
-        stepSide = ""
+    function returnToText(edit: var): void {
+        refusedEdit = edit;
+        refusedNumber = ++asked;
+    }
+    // The robot clicked while the chat waits, or opened over a step or a text in the sidebar.
+    function bringAssistant(): void {
+        chatNumber = ++asked;
+        chatOver = chatNumber;
+    }
 
     // Text being typed on a side that goes out of sight stays as it is, neither taken nor given up, and has the focus
     // again when its side is back. One editor for each side; `popupOwner` is the cell whose menu an editor is in.
@@ -220,7 +235,7 @@ QtObject {
     // The assistant is on its way out: Qt moves the focus once more when it is gone, so typing comes back after that.
     property bool assistantLeaves: false
     onAssistantLeavesChanged: Qt.callLater(giveBackTyping)
-    readonly property bool sideUsable: sideShown && (!assistantOpen || assistantAway) && !assistantActs
+    readonly property bool sideUsable: sideShown && !assistantInFront && !assistantActs
     onSideUsableChanged: Qt.callLater(giveBackTyping)
     onMainShownChanged: Qt.callLater(giveBackTyping)
     function holds(editor: Item): bool {

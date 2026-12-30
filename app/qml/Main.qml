@@ -337,18 +337,18 @@ EaComponents.ApplicationWindow {
             Accessible.name: !ApplicationInfo.assistantAvailable ? qsTr("AI assistant unavailable") : assistantToggle.waits ? qsTr("Show assistant") : assistantToggle.assistantSelected ? qsTr("Close assistant") : qsTr("Open assistant")
             Accessible.description: ApplicationInfo.assistantBuilt ? ApplicationInfo.assistantUnavailableReason : qsTr("The AI assistant is available in the desktop app")
             onClicked: {
-                // A link's side gives way to the assistant, a tutorial's main view only to a second click.
-                const show = waits;
-                if (AppState.tutorialRunning && AppState.stepSide === "side")
-                    AppState.assistantOverStep = true;
-                else if (show || !AppState.tutorialRunning)
-                    AppState.stepSide = "";
-                if (show)
+                if (waits) {
+                    AppState.bringAssistant();
                     return;
+                }
                 if (ApplicationInfo.assistantBuilt)
                     ApplicationInfo.assistantToolbarActivated(window, assistantToggle, window.assistantPanel, Session, Preferences, assistantDesktopOnlyDialog);
                 else
                     assistantDesktopOnlyDialog.open();
+                // Opened over a step or a text in the sidebar it is seen at once; a step's main view gives way only to
+                // a second click.
+                if (waits && AppState.askedSide === "side")
+                    AppState.bringAssistant();
             }
         },
         // The tooltip switch (the owner, 2026-11-01): a click turns tooltips off, or back on at the last level used; a right
