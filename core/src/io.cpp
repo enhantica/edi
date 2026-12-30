@@ -9760,8 +9760,11 @@ std::string keep_fit_beside(const Project& project, const std::string& place, co
                    ". To save it over the changed files instead, run the fit again with --overwrite" +
                    (left_out.note().empty() ? std::string() : ". " + left_out.note());
         } catch (const std::exception& failed) {
-            fs::remove_all(beside, error);
             problem = failed.what();
+            // Only an empty folder goes: a save can fail after the project is written, and the fit is in it then.
+            fs::remove(beside, error);
+            if (fs::exists(beside, error))
+                problem += ". What could be written is in " + beside.string() + "; check it before you use it";
             break;
         }
     }
