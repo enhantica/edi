@@ -13,7 +13,7 @@ template: gui.html
 
 On **Experiment → Main**, expand **Experiments** and select a row. **Load experiment** reads one or more experiments from CIF or `.edi` files, each with its type, settings and any measured data. **Create experiment** opens a dialog with three sections: **Type** (sample form, beam mode, probe, scattering type), **Instrument** and **Data** (**Load data**, optional). Created without data, the experiment simulates its pattern.
 
-An experiment is one measurement setup with one or more datasets: the banks of a time-of-flight instrument, or the files of a scan. Each row of the table shows the experiment's **Type** as labels and its datasets as **×N**. Click the **Type** cell to see or change the type in **Type of <experiment>**; selectors the measured data fix are locked. When an experiment has several datasets, the **Datasets** group below lists them, and a second selector above the chart chooses the dataset. In the project folder an experiment is the file `experiments/<experiment>.edi`, with one `data_` block per dataset.
+An experiment is one measurement setup with one or more datasets: the banks of a time-of-flight instrument, or the files of a scan. Each row of the table shows the experiment's **Type** as labels and its datasets as **×N**. Click the **Type** cell to see or change the type in **Experiment type**; selectors the measured data fix are locked. When an experiment has several datasets, the **Datasets** group below lists them, and a second selector above the chart chooses the dataset. In the project folder an experiment is the file `experiments/<experiment>.edi`, with one `data_` block per dataset.
 
 Use [experiment types and labels](../../user-guide/glossary.md#experiment-types-and-labels) to distinguish sample form, probe and beam mode. Choose the measurement type before importing measured data. Until data are loaded, the experiment uses a simulation range. A project can contain measured experiments and simulations; fitting uses the measured data.
 
@@ -42,7 +42,7 @@ Use [experiment types and labels](../../user-guide/glossary.md#experiment-types-
 
 ## Load a powder pattern
 
-Create or select an experiment first. Open **Load ▾** and choose where the data is: **From files on this computer…**, **From a folder on this computer…**, **From EasyDiffraction database…** or **From web address…**. The file dialog's type list holds the kinds of file edi reads:
+Create or select an experiment first. In its **Datasets** cell, open **Load ▾**, or click **×N** when it already has data, and choose where the data is: **From files on this computer…**, **From a folder on this computer…**, **From EasyDiffraction database…** or **From web address…**. The file dialog's type list holds the kinds of file edi reads:
 
 | Type | File types |
 | --- | --- |
@@ -85,7 +85,7 @@ ask no value with **Preferences → Projects → Loading measured data: Apply th
 
 Check the import message for skipped or adjusted rows and for what the automatic steps did. After loading, the measured
 points define the range and the experiment type is fixed. Instrument, profile, background and exclusions are retained
-unless a checked step replaced them. Use the same line of **Load ▾ → Measured data** to replace the data.
+unless a checked step replaced them. To replace the data of an experiment with one dataset, click **×1** in its **Datasets** cell and choose from **Replace measured data**.
 Replaced data cannot be brought back with **Undo**, so the application [asks first](../../user-guide/undo-and-redo.md#what-undo-cannot-bring-back).
 
 <!-- gui-guide:load-a-powder-pattern -->
@@ -103,7 +103,7 @@ Replaced data cannot be brought back with **Undo**, so the application [asks fir
 === "Datasets"
 
     <figure class="gui-figure" data-gui-figure>
-    <p class="gui-view-description">Select an experiment or load measured data.</p>
+    <p class="gui-view-description">Open the menu that replaces the measured data or adds more.</p>
     <a class="gui-image-link" href="../../assets/gui/y2o3/guide-experiment-data.webp?v=56be0053a29d" data-gui-dark="7e570e194306" data-gui-open aria-haspopup="dialog" aria-label="Enlarge screenshot: Datasets"><svg class="gui-capture" data-gui-view="overview" viewBox="0 0 1480 800" width="1480" height="800" role="img" aria-label="Datasets"><title>experiments.datasets.0</title><defs><clipPath id="gui-clip-guide-experiment-data-overview-experiments-load-a-powder-pattern-0-experiments-datasets-0"><rect width="1480" height="800" rx="17.76" /></clipPath></defs><image href="../../assets/gui/y2o3/guide-experiment-data.webp?v=56be0053a29d" data-gui-dark="7e570e194306" width="1480" height="800" clip-path="url(#gui-clip-guide-experiment-data-overview-experiments-load-a-powder-pattern-0-experiments-datasets-0)" /><rect class="gui-image-frame" width="1480" height="800" rx="17.76" /><path class="is-active" data-gui-region="guide-experiment-data-overview-experiments-load-a-powder-pattern-0-experiments-datasets-0-1" data-gui-area="sidebar" data-gui-parts="[[1156.3333333333335,207,69.33333333333326,39]]" d="M1157.333 212.000 Q1157.333 208.000 1161.333 208.000 L1220.667 208.000 Q1224.667 208.000 1224.667 212.000 L1224.667 241.000 Q1224.667 245.000 1220.667 245.000 L1161.333 245.000 Q1157.333 245.000 1157.333 241.000 Z" /><path data-gui-navigation data-gui-area="navigation" data-gui-parts="[[727.453125,0,84.90625,77]]" d="M728.453 5.000 Q728.453 1.000 732.453 1.000 L807.359 1.000 Q811.359 1.000 811.359 5.000 L811.359 72.000 Q811.359 76.000 807.359 76.000 L732.453 76.000 Q728.453 76.000 728.453 72.000 Z" /></svg></a>
 
     </figure>

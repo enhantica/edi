@@ -480,13 +480,12 @@
       },
       {
         "page": "application/experiment/peak-profile.md",
-        "title": "Peak profile · Instrument",
-        "tab": "Main and Extra",
+        "title": "Peak profile",
+        "tab": "Main",
         "icon": "ed:peak-profile",
         "category": "peak_profile",
         "components": [
-          "PeakGroup",
-          "PeakExtrasGroup"
+          "PeakGroup"
         ],
         "tags": {
           "sampleForm": [
@@ -539,6 +538,21 @@
           "LinkedStructureGroup",
           "PhaseRatiosGroup"
         ]
+      },
+      {
+        "page": "application/experiment/peak-profile.md",
+        "title": "Peak cutoff",
+        "tab": "Extra",
+        "icon": "ed:peak-profile",
+        "category": "peak_profile",
+        "components": [
+          "PeakExtrasGroup"
+        ],
+        "tags": {
+          "sampleForm": [
+            "powder"
+          ]
+        }
       },
       {
         "page": "application/experiment/background-estimation.md",
@@ -946,7 +960,7 @@
       },
       {
         "page": "application/analysis/pattern-updates.md",
-        "title": "Pattern updates",
+        "title": "Pattern updates during a scan",
         "tab": "Settings",
         "icon": "ed:pattern",
         "components": [
