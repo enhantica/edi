@@ -1,6 +1,8 @@
 """Replay the captured ChatGPT exchanges through the real desktop assistant."""
 
 import os
+from difflib import unified_diff
+from itertools import zip_longest
 
 import pytest
 
@@ -33,21 +35,65 @@ def native_capture_replays(request, tmp_path_factory):
 
 
 def test_chatgpt_capture_reaches_the_real_adapter(native_capture_replays):
-    case, reply, _, source, arguments, archived_report, archived_table = native_capture_replays
-    observed = reply['report']
-    assert isinstance(observed, dict), f'{case}: the current adapter supplies a JSON report object'
+    _, reply, _, _, _, _, archived_table = native_capture_replays
     compare_archived_table(archived_table, reply['report_table'])
-    compare_archived_report(archived_report, observed)
 
+
+def test_chatgpt_capture_matches_archived_report(native_capture_replays):
+    _, reply, _, _, _, archived_report, _ = native_capture_replays
+    compare_archived_report(archived_report, reply['report'])
+
+
+def report_differences(expected, observed, path='report'):
+    if isinstance(expected, dict) and isinstance(observed, dict):
+        for field in sorted(expected.keys() - observed.keys()):
+            yield f'{path}.{field}: missing (engine {expected[field]!r})'
+        for field in sorted(observed.keys() - expected.keys()):
+            yield f'{path}.{field}: unexpected (desktop {observed[field]!r})'
+        for field in sorted(expected.keys() & observed.keys()):
+            yield from report_differences(expected[field], observed[field], f'{path}.{field}')
+    elif isinstance(expected, list) and isinstance(observed, list):
+        missing = object()
+        for i, (left, right) in enumerate(zip_longest(expected, observed, fillvalue=missing), 1):
+            row = f'{path}[{i}]'
+            if left is missing:
+                yield f'{row}: unexpected (desktop {right!r})'
+            elif right is missing:
+                yield f'{row}: missing (engine {left!r})'
+            else:
+                yield from report_differences(left, right, row)
+    else:
+        try:
+            compare(expected, observed, path)
+        except AssertionError:
+            yield f'{path}: engine {expected!r}, desktop {observed!r}'
+
+
+@pytest.fixture(scope='module')
+def current_engine_replay(native_capture_replays):
+    case, reply, _, source, arguments, _, _ = native_capture_replays
     expected, direct_table = fit_capture_directly(source, arguments)
-    assert expected.keys() == observed.keys(), (
-        f'{case}: report schema differs from the direct current engine. '
-        f'Direct engine only: {sorted(expected.keys() - observed.keys())}. '
-        f'Adapter only: {sorted(observed.keys() - expected.keys())}.'
-    )
-    compare(expected, observed)
-    assert reply['report_table'] == direct_table, (
-        'The adapter must return the complete current engine table'
+    return case, reply, expected, direct_table
+
+
+def test_chatgpt_capture_matches_current_engine(current_engine_replay):
+    case, reply, expected, direct_table = current_engine_replay
+    differences = list(report_differences(expected, reply.get('report')))
+    table = reply.get('report_table')
+    if isinstance(table, str) and table != direct_table:
+        differences.extend(
+            unified_diff(
+                direct_table.splitlines(keepends=True),
+                table.splitlines(keepends=True),
+                fromfile='current direct engine table',
+                tofile='current desktop table',
+            )
+        )
+    elif not isinstance(table, str):
+        differences.append(f'Current desktop table is missing or is not text: {table!r}')
+    assert not differences, (
+        f'{case}: the current desktop report and complete step table must agree with the engine:\n'
+        + '\n'.join(differences)
     )
 
 
