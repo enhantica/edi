@@ -23,6 +23,8 @@ def prepare_inputs(mailbox):
     )
 
     shutil.copyfile(files / 'values.xye', files / 'second.xye')
+    for name, lift in [('first-replacement.xye', 100), ('second-replacement.xye', 200)]:
+        write_pattern(files, name, ''.join(f'{x} {y + lift} {su}\n' for x, y, su in text_rows))
     write_pattern(files, 'corrupt.xye', 'This file contains no observations.\n')
     write_pattern(files, 'uncalibrated.gsa', centred_pattern())
 
@@ -243,3 +245,11 @@ def test_closing_create_draft_cancels_an_outstanding_file_choice(load_file_host)
 )
 def test_create_load_menu_entries_accept_real_pointer_input(workflow_host, appearance):
     workflow_host.check('draft_pointer_menus', appearance)
+
+
+def test_picker_says_when_the_first_calculation_takes_back_the_load(workflow_host):
+    workflow_host.check('picker_calculation_takes_back_load')
+
+
+def test_background_notices_stay_with_rapid_loads_through_cancellation(workflow_host):
+    workflow_host.check('rapid_background_notices')

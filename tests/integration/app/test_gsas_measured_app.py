@@ -121,6 +121,21 @@ def inputs(mailbox, project, *, fitting=False):
         'BANK 3 3 3 RALF 32000 640 32000 0.02000 FXYE\n'
         '1010 180 10\n1030 240 15\n1050 160 5\n',
     )
+    # A prior plain TOF dataset has DIFC 5112.75 and no GSAS bank number. Only the
+    # second detector of this file is within 5%; the other file has no such detector.
+    detector_pair = (
+        centred_pattern(metadata=GEOMETRY).replace('BANK 3', 'BANK 1')
+        + '# Total flight path 16.75m, tth 96.5deg, DIFC 5019.25\n'
+        'BANK 2 3 3 RALF 38400 640 38400 0.01667 FXYE\n'
+        '1210 220 20\n1230 320 20\n1250 420 20\n'
+    )
+    background_banks = {
+        tag: write_pattern(source, f'background-{tag}.gsa', data).as_uri()
+        for tag, data in (
+            ('bank-2', detector_pair),
+            ('no-match', detector_pair.replace('5019.25', '8000.0')),
+        )
+    }
     thermal = [
         write_pattern(
             source,
@@ -156,6 +171,7 @@ def inputs(mailbox, project, *, fitting=False):
             'rows': CENTRED,
             'otherRows': OTHER,
             'replacement': replacement.as_uri(),
+            'backgroundBanks': background_banks,
             'ambiguous': ambiguous.as_uri(),
             'missing': missing.as_uri(),
             'thermal': [file.as_uri() for file in thermal],
@@ -177,6 +193,8 @@ def inputs(mailbox, project, *, fitting=False):
         'copy_scan',
         'dialog_default_copies',
         'banked_replacement',
+        'background_replacement:bank-2',
+        'background_replacement:no-match',
         'calibration_refuses:ambiguous',
         'calibration_refuses:missing',
         'temperature_scan',
@@ -189,13 +207,14 @@ def test_desktop_gsas_load(tmp_path, case):
     original = inputs(mailbox, project)
     # The status bar of the full window asks before measured data are replaced (ADR-0149), and
     # only the full window has the group of a scan's datasets.
+    name, _, tag = case.partition(':')
+    full_window = {'banked_replacement', 'background_replacement', 'temperature_scan'}
     with run_online_host(
         mailbox,
-        load_groups_only=case not in {'banked_replacement', 'temperature_scan'},
+        load_groups_only=name not in full_window,
         session_type='GsasMeasuredSession',
         failure_entries=False,
     ) as host:
-        name, _, tag = case.partition(':')
         host.check(name, tag)
 
     if case == 'bad_middle':
