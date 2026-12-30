@@ -197,8 +197,8 @@ The decisions it rests on, unchanged here:
   groups keep the dictionary's order, and the magnetic ones follow in one order of the app's
   (`category_list_model.cpp`, `sidebar_order`), so no magnetic group sits between crystal ones. Structure Main:
   Space group, Cell, Atom sites, Atomic displacement, then Magnetic space group, Propagation vectors, Magnetic moments;
-  Extra: Scattering lengths, Bond settings, then Magnetic form factors, Parent space group, Magnetic setting transforms;
-  the read-only groups: Symmetry operators, Atoms in the cell, then Magnetic operators, Magnetic centring vectors,
+  Extra: Scattering lengths, Bond settings, then Magnetic form factors;
+  the read-only groups: Symmetry operators, Atoms in the cell, then Parent space group, Magnetic setting transforms, Magnetic operators, Magnetic centring vectors,
   Moments in the cell, Magnetic group symbols.
 - **Analysis Extra keeps the fitting groups together** (the owner, 2026-12-19): Minimizer, Fitting mode, then the
   mode's own groups (Joint-fit weights, or Sequential fit and Scan extraction rules), then Aliases and Constraints. The
@@ -477,7 +477,8 @@ and `stepMaximum`. The step is shown whole: where one row would cut it, the fiel
   (`textDatablock`), item names blue (`textItem`), loop column names green (`textLoopColumn`) and `loop_` grey
   (`textLoop`). At the tab's top right, **Show** (a toolbar combo box) chooses *Editable*, the default, which shows the
   block's input categories and can be edited, or *Everything*, which adds the measured data and the program's
-  output (the categories crysta's dictionary marks as output) and is read-only. Show is one application setting, the same on every Text
+  output (the categories crysta's dictionary marks as output, the intensities a Le Bail or Pawley fit extracts, edi
+  ADR-0114, and the records only the program or an import writes, edi ADR-0118) and is read-only. Show is one application setting, the same on every Text
   tab and in Preferences > Appearance, saved with the preferences, not the project. The **apply button**, right of Show, is
   enabled only while the text differs from the block's; it applies the edit as opening a file holding it would: the
   project's files are saved to a scratch folder, the block's file replaced by the edit with the output categories it

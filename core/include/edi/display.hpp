@@ -90,8 +90,11 @@ std::string category_tooltip(std::string_view id);
 /// Where a category sorts by crysta's dictionary, as it sets the files' order: its order number, then its place in the
 /// dictionary for equal numbers. A category the dictionary does not hold comes last.
 std::pair<int, std::size_t> category_order(std::string_view id);
-/// Whether the program or a data file supplies a category (its dictionary mark is output) rather than the user.
+/// Whether the program or a data file supplies a category rather than the user: its dictionary mark is output, or it
+/// holds the intensities a Le Bail or Pawley fit extracts or a record only the program or an import writes.
 bool category_is_output(std::string_view id);
+/// Whether a category is such an input in crysta's dictionary that only a fit, the program or an import writes.
+bool category_is_recorded(std::string_view id);
 /// Whether the program writes an item of an input category (the project's times and location), so no user edits
 /// it: `_metadata.created`, for example.
 bool item_is_set_by_program(std::string_view tag);

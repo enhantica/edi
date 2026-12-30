@@ -226,7 +226,18 @@ std::pair<int, std::size_t> category_order(std::string_view id) {
                             : std::pair{std::numeric_limits<int>::max(), std::numeric_limits<std::size_t>::max()};
 }
 
+bool category_is_recorded(std::string_view id) {
+    // Inputs to the dictionary, as a calculation or a save needs them, but no user writes them: what a Le Bail or Pawley
+    // fit extracts (ADR-0114), and what only the program or an import records (ADR-0118).
+    static constexpr std::string_view kRecorded[] = {
+        "extracted_intensity", "calculator", "crystal_identity", "edi_crystal_identity", "edi_parent_identity", "instrument_file",
+        "instrument_file_item", "instrument_profile_table", "parent_space_group", "project_experiment",
+        "space_group_magn_transforms"};
+    return std::find(std::begin(kRecorded), std::end(kRecorded), id) != std::end(kRecorded);
+}
+
 bool category_is_output(std::string_view id) {
+    if (category_is_recorded(id)) return true;
     const crysta::DictionaryCategory* found = crysta::find_dictionary_category(id);
     return found != nullptr && found->output;
 }

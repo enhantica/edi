@@ -428,10 +428,10 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"magnetic-07-space-group",
                       start + open_example("pd-neut-cwl_cosio-d20_2k")
                           + QStringList{"wait-fit", structure, basic, "expand:group.space_group_magn"}});
-    // Extra's parent space group and atoms in the cell, each alone: dictionary labels, units only in the tooltips.
+    // Info's parent space group and atoms in the cell, each alone: dictionary labels, units only in the tooltips.
     steps_.push_back({"magnetic-08-parent-group",
                       start + open_example("pd-neut-cwl_cosio-d20_2k")
-                          + QStringList{"wait-fit", structure, extras, "expand:group.parent_space_group"}});
+                          + QStringList{"wait-fit", structure, info, "expand:group.parent_space_group"}});
     steps_.push_back({"magnetic-09-atoms-in-cell",
                       start + open_example("pd-neut-cwl_cosio-d20_2k")
                           + QStringList{"wait-fit", structure, info, "expand:group.expanded_atom_site"}});
