@@ -15,7 +15,7 @@
 ## 🔄 Changed
 
 - What changed since 26.20 in results, files and scripts: https://github.com/enhantica/edi/blob/main/docs/user/guides/coming-from-26-20.md `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
-- With no Free box ticked, Auto fit adjusts the profile, then the structure, then both; a single crystal has no profile step. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
+- With no Free box ticked, Auto fit adjusts the profile and, with a structure, then the structure and both; a single crystal has no profile step. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - Auto fit tries to hold fitted values that cannot be true, such as a negative B, at their limit; Not physical marks the rest. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - Combined replaces Auto and Fast descent and ladder; scans that used Fast descent and ladder can end at other values. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Le Bail updates the intensities at each fit step, so it can end at other values. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
@@ -23,10 +23,10 @@
 - Choose how data files become experiments, and enter a missing wavelength or time-of-flight calibration. `desktop` `web` <!-- interfaces: desktop,web -->
 - Instrument files now end in .edi, and older .cif files still load. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Constraints and Excluded regions apply when you leave a complete row, and an invalid row explains why. `desktop` `web` <!-- interfaces: desktop,web -->
-- 26.20 cannot open projects saved with Combined or surface roughness, use most isotopes, or continue scans of this version. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- 26.20 cannot open projects saved with Combined or surface roughness, use most isotopes, or continue scans with start columns in results.csv. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Powder data without usable uncertainties get counting errors when you load them. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Powder points with a detector mask value, or a zero uncertainty beside usable ones, are left out of the fit. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
-- A plain Eu with a magnetic moment and no ion named is Eu²⁺, no longer Eu³⁺, so its magnetic pattern changes. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- A plain Eu with a moment is Eu²⁺, no longer Eu³⁺, unless an ion or form factor is given, so its magnetic pattern changes. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Patterns change where misprinted X-ray values of Ta, I, Ca, U, Bi⁵⁺ and Ru⁴⁺ are corrected. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Rounded coordinates you enter, such as 0.33 0.67, can be moved onto the special position, with a message. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Joint fits use all patterns for a scale or background value tied to another pattern. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
