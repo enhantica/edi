@@ -5836,7 +5836,8 @@ std::string effective_scan_template_file(const Project& scan) {
     }
 }
 
-void adopt_save_location(Project& project, const std::string& directory) {
+void adopt_save_location(Project& project, const std::string& place) {
+    const std::string directory = linked_project_folder(place);
     // The base the declaration was read against: an archive's unpacked folder until the first save, else the project.
     const std::string from = project.scan_data_root.empty() ? project.path : project.scan_data_root;
     if (!from.empty() && !project.sequential_fit.data_dir.empty()) {
@@ -11068,9 +11069,16 @@ void recover_project_writes(const std::string& root) {
     crysta::output::recover_project_writes(std::filesystem::path(root));
 }
 
+std::string linked_project_folder(const std::string& directory) {
+    std::filesystem::path given = std::filesystem::path(directory).lexically_normal();
+    if (given.filename().empty()) given = given.parent_path();
+    std::error_code error;
+    if (!std::filesystem::is_symlink(std::filesystem::symlink_status(given, error))) return directory;
+    return crysta::output::project_folder(given).string();
+}
+
 bool stopped_save_beside(const std::string& path, bool unlisted) {
-    std::filesystem::path folder = std::filesystem::absolute(std::filesystem::path(path)).lexically_normal();
-    if (folder.filename().empty()) folder = folder.parent_path();
+    const std::filesystem::path folder = crysta::output::project_folder(path);
     // The holders crysta's folder swap makes, the earlier project in `previous`.
     const std::string prefix = "." + folder.filename().string() + ".crysta-save-";
     std::error_code error;
