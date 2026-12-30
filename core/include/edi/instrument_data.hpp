@@ -26,6 +26,7 @@ struct InstrumentScan {
     std::vector<double> sigma;
     std::vector<std::string> x_text;  ///< each x as the file writes it; none when x is converted or generated
     bool supplied = false;  ///< the file gives the uncertainties; otherwise they are from the counts
+    std::string note;       ///< what is said of how the uncertainties were read, empty for a maker's own format
     std::optional<double> counting_time;  ///< seconds per point, when every point has the same
     std::optional<double> temperature;    ///< K
     /// The scan's own wavelengths, when the file gives each scan its own (the measurements of an XRDML file). Else the
@@ -41,7 +42,8 @@ struct InstrumentData {
 };
 
 /// The maker of the diffractometer data file at `path`, by what it holds or by an extension only that maker uses:
-/// "Bruker", "PANalytical", "Rigaku", "STOE" or "ILL", or empty for any other file. Safe to call from several threads.
+/// "Bruker", "PANalytical", "Rigaku", "STOE" or "ILL", or empty for any other file. "CIF" is a CIF list whose third
+/// column is a weight and not an uncertainty; its x is of either beam mode. Safe to call from several threads.
 /// Which layouts each maker's reader takes is in ADR-0141.
 std::string instrument_data_maker(const std::string& path);
 /// The same of the file at `path` already open as `file`, in binary mode; it is read from its start.

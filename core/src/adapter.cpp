@@ -6058,7 +6058,13 @@ std::string converted_kind(const std::string& path) {
     return converted_kind(path, file);
 }
 
-std::string a_data_file_of(const std::string& maker) { return (maker == "ILL" ? "an " : "a ") + maker + " data file"; }
+std::string a_data_file_of(const std::string& maker) {
+    if (maker == "CIF") return "a CIF file with weights in place of uncertainties";
+    return (maker == "ILL" ? "an " : "a ") + maker + " data file";
+}
+
+// Whether a maker's x is always 2θ; the other files do not say, and their x is the experiment's.
+bool only_two_theta(const std::string& maker) { return maker != "CIF"; }
 
 // Why a project cannot link a file of `kind` (converted_kind) or read it in place, or empty for plain columns.
 std::string converted_refusal(const std::string& kind, const std::string& path, const std::string& name = {}) {
@@ -7312,6 +7318,7 @@ PlainDataRows read_instrument_pattern(InstrumentData file, const std::string& wh
         const std::string label = "scan" + std::to_string(++number);
         PlainDataRows read = plain_rows_of({std::move(scan.x), std::move(scan.y), std::move(scan.sigma)},
                                            several ? where + ": " + label : where, false, !scan.supplied, scan.x_text);
+        if (!scan.note.empty()) read.uncertainties = scan.note + (read.uncertainties.empty() ? "" : "; " + read.uncertainties);
         const bool own = scan.wavelength.has_value();
         read.preset.wavelength = own ? scan.wavelength : file.header.wavelength;
         read.preset.wavelength_2 = own ? scan.wavelength_2 : file.header.wavelength_2;
@@ -7355,7 +7362,7 @@ std::string copy_scan_file(const std::string& from, const std::string& directory
         comments = std::move(file.comments);
         rows = read_gsas_pattern(std::move(file), name);
     } else {
-        if (beam_mode != BeamModeEnum::CONSTANT_WAVELENGTH)
+        if (beam_mode != BeamModeEnum::CONSTANT_WAVELENGTH && only_two_theta(maker))
             throw IoError(name + " is " + a_data_file_of(maker) + ": it holds patterns in 2θ, measured at constant wavelength");
         InstrumentData file = read_instrument_data(from);
         if (file.scans.size() > 1)
@@ -7365,6 +7372,7 @@ std::string copy_scan_file(const std::string& from, const std::string& directory
         header.title = file.header.sample.empty() ? name : file.header.sample;
         header.temperature = file.scans.front().temperature;
         header.banks.emplace_back();
+        if (!file.scans.front().note.empty()) comments.push_back("# " + file.scans.front().note);
         rows = read_instrument_pattern(std::move(file), name);
     }
     // The scan's reader judges the copy by the same rule: a point that was not measured has a zero there, and is left out.
@@ -7390,7 +7398,7 @@ DataFileRead read_data_file(const DataKind& kind, const std::string& reader_path
     if (const std::string maker = instrument_data_maker(reader_path); !maker.empty()) {
         const std::string name = std::filesystem::path(source_path).filename().string();
         if (kind.reflections) throw IoError(name + " is " + a_data_file_of(maker) + ": it holds powder patterns, not reflections");
-        if (kind.beam_mode != BeamModeEnum::CONSTANT_WAVELENGTH)
+        if (kind.beam_mode != BeamModeEnum::CONSTANT_WAVELENGTH && only_two_theta(maker))
             throw IoError(name + " is " + a_data_file_of(maker) + ": it holds patterns in 2θ, measured at constant wavelength");
         read.instrument = true;
         read.pattern = read_instrument_pattern(read_instrument_data(reader_path, name), name);

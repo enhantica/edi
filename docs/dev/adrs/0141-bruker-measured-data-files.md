@@ -3,8 +3,8 @@
 - **Status:** Accepted
 - **Date:** 2026-12-12
 - **Implementation:** ✅ `core/src/instrument_data.cpp` (which maker, by content) with one reader per maker:
-  `bruker_data.cpp`, `panalytical_data.cpp`, `rigaku_data.cpp`, `stoe_data.cpp` and `fullprof_data.cpp` (ILL, shared with
-  the FullProf importer). Read by `read_data_file`; the shared file-type list, the folder rule and the scan copy in
+  `bruker_data.cpp`, `panalytical_data.cpp`, `rigaku_data.cpp`, `stoe_data.cpp`, `cif_data.cpp` and `fullprof_data.cpp` (ILL, shared
+  with the FullProf importer). Read by `read_data_file`; the shared file-type list, the folder rule and the scan copy in
   `core/src/adapter.cpp`, used by the app, the web app and Python
 - **Priority:** High
 - **Forward constraint (binding on new features):** a reader of `.raw` and `.dat` files goes by what the file holds, never
@@ -137,6 +137,19 @@ already read these layouts and now shares its reader (`core/src/fullprof_data.cp
     0.0001, so the load does not drop it as an empty point. WinPLOTR's guide writes `c` squared, but
     FullProf's own fit of its `maghem.dat` example (monitors 12000 and 3000) gives an expected R of 5.84, which the linear
     ratio reproduces (5.82) and the square does not (11.6). An `Ins=6` file's sample temperature is read when above 0.
+
+### CIF lists with weights
+
+Source: the powder dictionary (`cif_pow.dic`), `_pd_proc.ls_weight`: "Weight applied to each profile point", which is 1/u² for
+a standard uncertainty u, and "A weight value of zero is used to indicate a data point not used for refinement".
+
+20. **Layout.** A file that starts with a data block and holds a list of three columns, one of them `_pd_proc_ls_weight` or
+    `_pd_proc.ls_weight`. The other two are x and the intensity in the order they stand, as in a file of columns. x is the
+    experiment's, 2θ or time of flight. Without this reader the weight stood where a file of columns has its uncertainty.
+21. **Uncertainties.** `σ = 1/√w`. A weight of 0 leaves its point out of the fit, as an uncertainty of 0 does. A weight that is
+    negative or no finite number is refused, naming its line and column. The load says that the column was read as weights.
+22. **Several lists.** The first is read, and the load says so: NIST's files hold the measured pattern first and the
+    calculated one after it.
 
 ## Consequences
 

@@ -357228,6 +357228,18 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 0.549	tests/system/py/test_web_parallel_build.py
 # module-cost: 2.709	tests/system/py/test_writer_owned_neighbors.py
 # module-cost: 0.141	tests/test_fullprof_tof_extinction_special.py
+0.000	tests/test_weight_column_data.py::test_a_third_column_of_uncertainties_stays_one
+0.000	tests/test_weight_column_data.py::test_a_time_of_flight_pattern_is_read_too
+0.000	tests/test_weight_column_data.py::test_a_weight_of_zero_leaves_its_point_out
+0.000	tests/test_weight_column_data.py::test_a_weight_that_is_none_is_refused_with_its_line_and_column[-0.5]
+0.000	tests/test_weight_column_data.py::test_a_weight_that_is_none_is_refused_with_its_line_and_column[inf]
+0.000	tests/test_weight_column_data.py::test_a_weight_that_is_none_is_refused_with_its_line_and_column[nan]
+0.000	tests/test_weight_column_data.py::test_a_weight_that_is_none_is_refused_with_its_line_and_column[none]
+0.000	tests/test_weight_column_data.py::test_each_uncertainty_is_one_over_the_root_of_its_weight[_PD_proc_LS_weight]
+0.000	tests/test_weight_column_data.py::test_each_uncertainty_is_one_over_the_root_of_its_weight[_pd_proc.ls_weight]
+0.010	tests/test_weight_column_data.py::test_each_uncertainty_is_one_over_the_root_of_its_weight[_pd_proc_ls_weight]
+0.000	tests/test_weight_column_data.py::test_only_the_first_of_two_lists_is_read_and_said
+0.000	tests/test_weight_column_data.py::test_the_weight_is_found_by_its_name_and_not_its_place
 # module-cost: 2.648	tests/unit/py/test_browser_iteration_domains.py
 # module-cost: 4.542	tests/unit/py/test_browser_solver_vehicles.py
 # module-cost: 2.483	tests/unit/py/test_e04_t9_latency_ratchet.py

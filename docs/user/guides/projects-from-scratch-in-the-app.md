@@ -57,6 +57,8 @@ layouts. Each scan gives one dataset. STOE and ILL files give no wavelength, so 
 file gives the lines its wave type names, Kα1 and Kα2 or Kα1 alone. Counts that are not whole numbers, as some Rigaku
 detectors write, get √y as their uncertainty. A Rigaku map of many scans at different ω is refused, as it is not a
 powder pattern.
+A CIF file whose list gives each point a weight (`_pd_proc_ls_weight`) is told by what it holds, and copied in the same way.
+It gets 1/√weight as the uncertainties, and a weight of 0 leaves its point out of the fit.
 In the web app the browser's file chooser opens and reads a chosen file whole, up to 50 MB. Load a larger NeXus
 file there from the data collection (**From EasyDiffraction database…**) or a web address (**From web address…**), or open a
 project that already holds it.

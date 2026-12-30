@@ -147,5 +147,8 @@ InstrumentData read_rasx(const std::string& bytes, const std::string& file_name)
 int ill_layout(std::istream& file);
 int ill_layout(const std::string& path);
 InstrumentData read_ill(const std::string& path, const std::string& file_name);
+// A CIF list of x, intensity and _pd_proc_ls_weight (cif_data.cpp).
+bool is_weighted_cif(std::istream& file);
+InstrumentData read_weighted_cif(const std::string& bytes, const std::string& file_name);
 
 }  // namespace edi::detail
