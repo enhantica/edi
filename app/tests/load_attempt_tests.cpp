@@ -80,6 +80,7 @@
 #include "fit_view_model.hpp"
 #include "parameter_item.hpp"
 #include "parameter_table_model.hpp"
+#include "pattern_chart_controller.hpp"
 #include "online_fetch.hpp"
 #include "online_search.hpp"
 #include "online_sources.hpp"
@@ -1439,6 +1440,93 @@ Item {
         press();
         QTRY_COMPARE(window->property("sorted").toInt(), 1);
     }
+    // Every legend shown on a single crystal's Pattern and Meas vs calc charts hides its row on a click and shows it again
+    // on the next one, and the chart under it keeps its range.
+    void aSingleCrystalLegendTakesItsClicks_data() {
+        QTest::addColumn<bool>("comparison");
+        QTest::newRow("pattern") << false;
+        QTest::newRow("comparison") << true;
+    }
+    void aSingleCrystalLegendTakesItsClicks() {
+        QFETCH(const bool, comparison);
+        QTemporaryDir root;
+        const QString folder = root.filePath(QStringLiteral("project"));
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/sc-neut-cwl_cosio-heidi/project", folder.toStdString(),
+                              std::filesystem::copy_options::recursive);
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        auto* preferences = engine.singletonInstance<QObject*>("edi.app", "Preferences");
+        QVERIFY(session && preferences);
+        const QVariant shown = preferences->property("patternLegendShown");
+        const auto restore = qScopeGuard([&] { preferences->setProperty("patternLegendShown", shown); });
+        preferences->setProperty("patternLegendShown", true);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(folder)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nimport QtQuick.Controls\nimport edi.app\n"
+                          "ApplicationWindow { width: 900; height: 600; visible: true\n"
+                          "SingleCrystalChart { anchors.fill: parent; project: Session.project; experiment: Session.project.currentExperiment } }", QUrl());
+        QScopedPointer<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(holder.data());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        auto* chart = window->findChild<QQuickItem*>(QStringLiteral("singleCrystal.chart"));
+        QVERIFY(chart && chart->setProperty("comparison", comparison));
+        const auto rows = [window] {
+            QList<QQuickItem*> found, left{window->contentItem()};
+            while (!left.isEmpty()) {
+                QQuickItem* item = left.takeFirst();
+                if (!item->isVisible()) continue;
+                if (item->objectName() == QLatin1String("chart.legend.entry")) found.append(item);
+                left.append(item->childItems());
+            }
+            return found;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(!rows().isEmpty(), 20000);
+        const auto keys = [&] {
+            QStringList all;
+            for (QQuickItem* row : rows()) all.append(row->property("key").toString());
+            return all;
+        };
+        const QStringList all = keys();
+        const QVariant zoom = chart->property("zoom");
+        // All hidden, then all shown: two quick clicks on one spot of the pattern chart reset its view.
+        for (const bool hidden : {true, false})
+            for (qsizetype place = 0; place < all.size(); ++place) {
+                QQuickItem* row = rows().at(place);
+                QTest::mouseClick(window, Qt::LeftButton, {}, row->mapToScene(QPointF(row->width() / 2, row->height() / 2)).toPoint());
+                QTRY_VERIFY2(keys() == all && rows().at(place)->property("hidden").toBool() == hidden, qPrintable(all.at(place)));
+            }
+        QCOMPARE(chart->property("zoom"), zoom);
+        if (comparison) return;
+        // The calculated entry has the colour its reflections are drawn in: the structure's as thin lines.
+        const QVariant style = preferences->property("singleCrystalMeasuredStyle"), lines = preferences->property("singleCrystalThinBars");
+        const auto drawn_again = qScopeGuard([&] {
+            preferences->setProperty("singleCrystalMeasuredStyle", style);
+            preferences->setProperty("singleCrystalThinBars", lines);
+        });
+        preferences->setProperty("singleCrystalMeasuredStyle", QStringLiteral("bars"));
+        QList<QColor> colours;
+        for (const bool thin : {false, true}) {
+            preferences->setProperty("singleCrystalThinBars", thin);
+            auto* controller = window->findChild<PatternChartController*>();
+            QVERIFY(controller);
+            QTRY_COMPARE(controller->measuredStyle(), QStringLiteral("bars"));
+            QTRY_COMPARE(controller->thinBars(), thin);
+            QTest::qWait(100);
+            auto* outline = window->findChild<QObject*>(QStringLiteral("chart.series.calc.bars.top"));
+            QVERIFY(outline);
+            colours.append(outline->property("color").value<QColor>());
+            const QList<QQuickItem*> shown_rows = rows();
+            const auto calculated = std::ranges::find_if(shown_rows, [](QQuickItem* row) { return row->property("key").toString() == QLatin1String("calc"); });
+            QVERIFY2(calculated != shown_rows.end(), qPrintable(keys().join(u' ')));
+            QCOMPARE((*calculated)->property("color").value<QColor>().name(), colours.last().name());
+            QCOMPARE(QColor((*calculated)->property("labelColors").toStringList().constFirst()).name(), colours.last().name());
+        }
+        QVERIFY(colours.first() != colours.last());
+    }
+
     // The single-crystal table's two actions, a title that sorts and the Fit icon that leaves a reflection out: neither works
     // where its cell is not shown, cut at the right or under the kept columns, and both do once shown whole.
     void aHiddenReflectionActionTakesNoPress() {
