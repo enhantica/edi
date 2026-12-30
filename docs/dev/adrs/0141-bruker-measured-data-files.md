@@ -146,28 +146,31 @@ a standard uncertainty u, and "A weight value of zero is used to indicate a data
 20. **Layout.** A file that starts with a data block and names powder items (`_pd_`), in either spelling (`_pd_proc.ls_weight`,
     `_pd_proc_ls_weight`), read by edi's CIF lexer. A list is a measured pattern when it names a position (2θ or time of
     flight) and a measured or processed intensity, `_pd_meas_*` or `_pd_proc_*`; a calculated intensity or a background never
-    is one. A file without such a list is refused. The reader of plain columns keeps a file whose only list of numbers is
-    x, intensity and its s.u. in this order, which it reads the same. A reflection load does not ask for this layout.
-21. **Uncertainties.** The intensity's own s.u. first: its `_su` or `_esd` column, or the brackets of `19.00(31)`. Then a weight,
-    `σ = 1/√w`; when both stand there, the load says that the weights are not used. A list of position, intensity and other
-    columns only is refused by their names. `σ` from a weight is exact: it is not judged as a supplied column is
-   , and the copy of a scan's file says so in a line that crysta's readers know. A weight of 0 leaves its
-    point out of the fit, and a file with no other weight is refused. A weight that is negative or no number is refused,
+    is one. A file without such a list is refused. The lexer reads every such file on a load. A project can still link one,
+    and a scan copies it as it is, when its lines of two or three numbers are exactly that list's rows of x, intensity and
+    s.u., so the reader of plain columns finds the same. The name of the position says 2θ or time of flight; an experiment
+    of the other one refuses the file. A reflection load does not ask for this layout.
+21. **Uncertainties.** The intensity's own s.u. first: its `_su`, `_esd` or `_sigma` column, or the brackets of `19.00(31)`. Then a weight,
+    `σ = 1/√w`. When both stand there, the s.u. is taken, and the load says that the weights only leave points out. A weight
+    of 0 leaves its point out in either case, and the load gives the number of such points. A CIF imported as an experiment
+    follows the same rule (`crysta::weighted_uncertainty`). A list of position, intensity and other
+    columns only is refused by their names, and so are two columns of one item, such as both spellings of the weight.
+    `σ` from a weight is exact: equal values are kept, where a supplied column of them counts as missing (crysta
+    ADR-0081). A `σ` so small that a reopened project would take it for not measured is so already at the load, which
+    says it. The copy of a scan's file says in a line that its values are exact; older versions do not know that line.
+    A file with no other weight than 0 is refused. A weight that is negative or no number is refused,
     naming its line and column. A row with an unknown value (`?`, `.`) is skipped, and the load says how many.
 22. **Several lists.** The first measured pattern is read, and the load says so: NIST's files hold the measured pattern first
     and the calculated one after it.
 
 ### FullProf start, step and end
 
-Source: FullProf's manual, `Ins=0`, whose reader the FullProf importer already had and now shares.
+Source: FullProf's manual, `Ins=0`.
 
-23. **Layout.** One of the first eight lines, comments and blank ones not counted, holds only a start, a step and an end, and no
-    line after it holds two or three numbers, which would be a point; only the last line of a full pattern may. The
-    intensities follow in rows of any length: x is the start and the steps from it, 2θ or time of flight as the experiment
-    is, and `σ = √max(1, y)`. Numbers after the last point are passed over, and the load says how many. A file of fewer
-    intensities than the header gives is refused with both numbers. A reflection load does not ask for this layout.
-24. **A long file with one or two points** is read, and the load says how many lines gave how many points: such a file may have
-    another layout, of which a line only looks like a point.
+23. **Tried last.** Such a file is no diffractometer's layout here: crysta's reader of plain columns takes it, and only
+    where twenty lines or more give one or two points. It is read so when the start, step and end give
+    exactly as many points as intensities follow. Otherwise the points found stay, and the load gives both numbers.
+    A file whose intensities stand two or three to a line reads as columns, as it always did: its `.pcr` project imports it.
 
 ## Consequences
 

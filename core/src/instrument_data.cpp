@@ -123,9 +123,6 @@ std::string instrument_data_maker(const std::string& path, std::istream& file) {
     if (ill_layout(file) != 0) return "ILL";
     file.clear();
     file.seekg(0);
-    if (is_fullprof_steps(file)) return "FullProf";
-    file.clear();
-    file.seekg(0);
     return is_powder_cif(file) ? "CIF" : "";
 }
 
@@ -133,7 +130,7 @@ InstrumentData read_instrument_data(const std::string& path, const std::string& 
     using namespace detail;
     const std::string where = data_file_name(path, name);
     const std::string maker = instrument_data_maker(path);
-    if (maker == "ILL" || maker == "FullProf") return read_fullprof(path, where);
+    if (maker == "ILL") return read_ill(path, where);
     const std::string bytes = data_file_bytes(path, where);
     if (maker == "CIF") return read_powder_cif(bytes, where);
     if (maker == "Bruker") return read_bruker(bytes, where);

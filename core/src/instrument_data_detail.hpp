@@ -146,12 +146,11 @@ InstrumentData read_rasx(const std::string& bytes, const std::string& file_name)
 // ILL text files, by FullProf's Ins number (3, 5 or 6), 0 for none (fullprof_data.cpp).
 int ill_layout(std::istream& file);
 int ill_layout(const std::string& path);
-// FullProf's Ins=0: a first line of start, step and end, then the intensities.
-bool is_fullprof_steps(std::istream& file);
-// An ILL layout, or else Ins=0.
-InstrumentData read_fullprof(const std::string& path, const std::string& file_name);
-// A powder CIF that a reader of plain columns would not get right (cif_data.cpp).
+InstrumentData read_ill(const std::string& path, const std::string& file_name);
+// A CIF that names powder items (cif_data.cpp).
 bool is_powder_cif(std::istream& file);
+// Whether its measured list is all that a reader of plain columns finds in it, so that a project can link it.
+bool cif_rows_are_columns(std::istream& file);
 InstrumentData read_powder_cif(const std::string& bytes, const std::string& file_name);
 
 }  // namespace edi::detail

@@ -16,6 +16,7 @@ from pathlib import Path
 import edi
 import pytest
 
+STRUCTURE = Path(__file__).parent / 'fixtures/scan_template/project/structures/cosio.edi'
 HEAD = '#\ndata_sample\n_pd_block_id one\nloop_\n _first\n _second\n 1 2\n'
 NAMES = ('_pd_proc_2theta_corrected', '_pd_proc_intensity_total', '_pd_proc_ls_weight')
 # x, intensity, weight, uncertainty
@@ -126,11 +127,24 @@ def test_equal_weights_are_kept(tmp_path: Path) -> None:
     assert 'square root' not in said
 
 
-def test_a_very_large_weight_is_kept(tmp_path: Path) -> None:
+def test_a_very_large_weight_is_left_out_at_the_load_as_on_reopening(tmp_path: Path) -> None:
+    # An uncertainty of 1e-8 among tens: a saved project takes it for not measured.
     weights = ['0.01'] * (POINTS - 1) + ['1e16']
-    experiment, _ = _load(_file(tmp_path, _weighted(weights)))
-    assert list(experiment.data.intensity_meas_su) == [10.0] * (POINTS - 1) + [1e-8]
-    assert experiment.unmeasured_points == 0
+    experiment, said = _load(_file(tmp_path, _weighted(weights)))
+    kept = [10.0] * (POINTS - 1) + [0.0]
+    assert list(experiment.data.intensity_meas_su) == kept
+    assert experiment.unmeasured_points == 1
+    assert 'left out' in said or 'not measured' in said
+    experiment.instrument.setup_wavelength = 1.5
+    project = edi.Project(name='p')
+    project.structures.add_from_edi_path(STRUCTURE)
+    link = edi.LinkedStructure()
+    link.structure_id = 'cosio'
+    experiment.linked_structures.add(link)
+    project.experiments.add(experiment)
+    project.save_as(str(tmp_path / 'saved'))
+    again = edi.Project.load(str(tmp_path / 'saved')).experiments['lab']
+    assert list(again.data.intensity_meas_su) == kept
 
 
 def test_only_weights_of_zero_are_refused(tmp_path: Path) -> None:
@@ -143,7 +157,46 @@ def test_uncertainties_win_over_weights(tmp_path: Path) -> None:
     rows = [(*r[:3], str(5 + i)) for i, r in enumerate(ROWS)]
     experiment, said = _load(_file(tmp_path, 'data_a\n' + _cif(rows, names)))
     assert list(experiment.data.intensity_meas_su) == [5.0, 6.0, 7.0, 8.0]
-    assert 'the weights in _pd_proc_ls_weight are not used' in said
+    assert 'the weights in _pd_proc_ls_weight only leave points out' in said
+
+
+IMPORTED = (
+    'data_lab\n_pd_block_id one\n_diffrn_radiation_probe neutron\n'
+    '_diffrn_radiation_wavelength 1.54\n'
+)
+
+
+@pytest.mark.parametrize('way', ['import', 'load'])
+@pytest.mark.parametrize('width', [3, 4], ids=['weights', 'both'])
+def test_an_import_and_a_load_take_the_weights_alike(tmp_path: Path, way: str, width: int) -> None:
+    # 1/sqrt(0.103) = 3.1158848; the third point has a weight of 0.
+    names = ('_pd_meas_2theta_scan', *NAMES[1:], '_pd_proc_intensity_total_su')
+    rows = [
+        ('20.0', '19', '0.103', '3.0'),
+        ('20.1', '26', '0.04', '6.0'),
+        ('20.2', '31', '0', '7.0'),
+        ('20.3', '18', '0.25', '2.5'),
+    ]
+    path = _file(tmp_path, IMPORTED + _cif([r[:width] for r in rows], names[:width]))
+    if way == 'load':
+        experiment, said = _load(path)
+    else:
+        with warnings.catch_warnings(record=True) as notes:
+            warnings.simplefilter('always')
+            experiment = edi.ExperimentFactory.from_cif_path(path)
+        said = ' '.join(str(note.message) for note in notes)
+    su = [3.0, 6.0, 0.0, 2.5] if width == 4 else [3.1158848, 5.0, 0.0, 2.0]
+    assert list(experiment.data.intensity_meas_su) == pytest.approx(su, rel=1e-7)
+    assert 'weight of 0' in said
+    assert '_pd_proc_ls_weight not read' not in said
+
+
+@pytest.mark.parametrize('weight', ['-1', 'none'])
+def test_an_import_refuses_a_weight_that_is_none(tmp_path: Path, weight: str) -> None:
+    names = ('_pd_meas_2theta_scan', '_pd_meas_intensity_total', NAMES[2])
+    rows = [('20.0', '19', '0.1'), ('20.1', '26', weight)]
+    with pytest.raises(Exception, match=r'point 2: the weight .* is negative or no number'):
+        edi.ExperimentFactory.from_cif_path(_file(tmp_path, IMPORTED + _cif(rows, names)))
 
 
 def test_uncertainties_in_brackets_win_over_weights(tmp_path: Path) -> None:
@@ -151,6 +204,65 @@ def test_uncertainties_in_brackets_win_over_weights(tmp_path: Path) -> None:
     data = _load(_file(tmp_path, 'data_a\n' + _cif(rows)))[0].data
     assert list(data.intensity_meas) == [float(r[1]) for r in ROWS]
     assert list(data.intensity_meas_su) == [0.31] * 4
+
+
+@pytest.mark.parametrize(
+    ('written', 'value', 'su'),
+    [
+        ('1.90E2(3)', 190.0, 3.0),
+        ('19.00e+1(31)', 190.0, 3.1),
+        ('1900e-1(20)', 190.0, 2.0),
+        ('190(4)', 190.0, 4.0),
+        ('1.9E2(3.5)', 190.0, 350.0),
+    ],
+)
+def test_brackets_count_in_the_last_digit_and_the_exponent(
+    tmp_path: Path, written: str, value: float, su: float
+) -> None:
+    text = 'data_a\n' + _cif([(r[0], written) for r in ROWS], NAMES[:2])
+    data = _load(_file(tmp_path, text))[0].data
+    assert list(data.intensity_meas) == pytest.approx([value] * 4)
+    assert list(data.intensity_meas_su) == pytest.approx([su] * 4)
+
+
+@pytest.mark.parametrize('suffix', ['_su', '_esd', '_sigma'])
+def test_every_name_of_the_uncertainty_is_known(tmp_path: Path, suffix: str) -> None:
+    names = (NAMES[0], NAMES[1] + suffix, NAMES[1])
+    data = _load(_file(tmp_path, 'data_a\n' + _cif([(r[0], r[2], r[1]) for r in ROWS], names)))[0]
+    assert list(data.data.intensity_meas_su) == [float(r[2]) for r in ROWS]
+
+
+def test_two_spellings_of_the_weight_are_refused_by_name(tmp_path: Path) -> None:
+    text = 'data_a\n' + _cif([(*r[:3], '7') for r in ROWS], (*NAMES, '_pd_proc.ls_weight'))
+    with pytest.raises(Exception, match=r'_pd_proc_ls_weight and _pd_proc\.ls_weight'):
+        _load(_file(tmp_path, text))
+
+
+@pytest.mark.parametrize('beam_mode', ['constant wavelength', 'time-of-flight'])
+def test_the_other_axis_is_refused_with_both_words(tmp_path: Path, beam_mode: str) -> None:
+    tof = beam_mode == 'constant wavelength'
+    names = ('_pd_meas_time_of_flight' if tof else NAMES[0], *NAMES[1:])
+    path = _file(tmp_path, 'data_a\n' + _cif([r[:3] for r in ROWS], names))
+    with pytest.raises(Exception, match=f'{names[0]} is .*, and the experiment takes ') as refusal:
+        _load(path, beam_mode)
+    assert '2θ' in str(refusal.value)
+    assert 'time of flight' in str(refusal.value)
+
+
+def test_rows_of_two_lines_are_read_as_the_list_says(tmp_path: Path) -> None:
+    # The last points stand on one line: a reader of lines would drop them.
+    names = (*NAMES[:2], '_pd_proc_intensity_total_su')
+    plain = [r[:3] for r in ROWS]
+    packed = _cif(plain[:2], names) + '  '.join(v for r in plain[2:] for v in r) + '\n'
+    data = _load(_file(tmp_path, 'data_a\n' + packed))[0].data
+    assert list(data.two_theta) == [float(r[0]) for r in ROWS]
+
+
+def test_numbers_in_a_text_are_no_points(tmp_path: Path) -> None:
+    names = (*NAMES[:2], '_pd_proc_intensity_total_su')
+    text = 'data_a\n_note\n;\n90 1 1\n;\n' + _cif([r[:3] for r in ROWS], names)
+    data = _load(_file(tmp_path, text))[0].data
+    assert list(data.two_theta) == [float(r[0]) for r in ROWS]
 
 
 CALCULATED = ('_pd_proc_2theta_corrected', '_pd_calc_intensity_total', '_pd_proc_ls_weight')

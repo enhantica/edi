@@ -2,6 +2,7 @@
 // A powder pattern of a CIF, its columns taken by their names. ADR-0141.
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cmath>
 #include <istream>
 #include <optional>
@@ -10,6 +11,7 @@
 #include <string_view>
 
 #include "cif_lexer.hpp"
+#include "crysta/analysis.hpp"
 #include "edi/ascii_text.hpp"
 #include "instrument_data_detail.hpp"
 #include "number_token.hpp"
@@ -22,6 +24,7 @@ using cif_lexer::Token;
 // The powder dictionary's names (cif_pow.dic 2.5.0) in the older spelling, the preferred ones first. _pd_proc.ls_weight is
 // 1/u² of the intensity's s.u. u, and "a weight value of zero is used to indicate a data point not used for refinement".
 constexpr std::array<std::string_view, 3> kPositions{"_pd_proc_2theta_corrected", "_pd_meas_2theta_scan", "_pd_meas_time_of_flight"};
+constexpr std::size_t kTimeOfFlight = 2;  // of these
 constexpr std::array<std::string_view, 5> kIntensities{"_pd_proc_intensity_total", "_pd_proc_intensity_norm", "_pd_proc_intensity_net",
                                                        "_pd_meas_intensity_total", "_pd_meas_counts_total"};
 constexpr std::string_view kWeight = "_pd_proc_ls_weight";
@@ -62,8 +65,8 @@ void name_columns(List& list) {
     for (const std::string_view name : kIntensities) {
         const std::size_t y = column(list, name);
         if (y == kNone || list.sigma != kNone) continue;
-        list.sigma = column(list, std::string(name) + "_su");
-        if (list.sigma == kNone) list.sigma = column(list, std::string(name) + "_esd");
+        for (const char* const suffix : {"_su", "_esd", "_sigma"})
+            if (list.sigma == kNone) list.sigma = column(list, std::string(name) + suffix);
         if (list.y == kNone || list.sigma != kNone) list.y = y;
     }
     list.weight = column(list, kWeight);
@@ -94,26 +97,6 @@ Text read_lists(std::string text, const std::string& where) {
     return file;
 }
 
-// Whether the reader of plain columns takes a list's rows for points.
-bool looks_like_columns(const List& list) {
-    const std::size_t columns = list.tags.size();
-    if ((columns != 2 && columns != 3) || list.values.size() < columns) return false;
-    double value = 0.;
-    return std::ranges::all_of(list.values.first(columns), [&value](const Token& token) {
-        return !token.quoted && read_number(token.text, value) == NumberToken::ok;
-    });
-}
-
-// Whether that reader gets the file right: its one such list is x, intensity and, if given, the s.u., in this order.
-bool plain_columns(const Text& file) {
-    const auto rows = std::ranges::count_if(file.lists, looks_like_columns);
-    const auto right = std::ranges::count_if(file.lists, [](const List& list) {
-        return looks_like_columns(list) && list.x == 0 && list.y == 1 && (list.tags.size() == 2 || list.sigma == 2);
-    });
-    const auto measured = std::ranges::count_if(file.lists, &List::measured);
-    return rows == 1 && right == 1 && measured == 1;
-}
-
 // A number and the s.u. that CIF writes after it in brackets, in units of its last digit: 19.00(31).
 struct Number {
     std::string value, su;
@@ -123,9 +106,16 @@ Number split_su(const std::string& text) {
     const std::size_t open = text.find('(');
     if (open == std::string::npos || open == 0 || !text.ends_with(')')) return {text, {}};
     Number number{text.substr(0, open), text.substr(open + 1, text.size() - open - 2)};
+    // In the units of the last digit before an exponent, and with that exponent: 1.90E2(3) is 190 with 3.
+    const std::size_t end = std::min(number.value.find_first_of("eE"), number.value.size());
     const std::size_t point = number.value.find('.');
-    if (point != std::string::npos && number.su.find('.') == std::string::npos)
-        number.su += "e-" + std::to_string(number.value.size() - point - 1);
+    int exponent = 0;
+    if (end < number.value.size()) {
+        const std::size_t digits = end + (number.value.substr(end + 1, 1) == "+" ? 2 : 1);
+        std::from_chars(number.value.data() + digits, number.value.data() + number.value.size(), exponent);
+    }
+    if (point < end && number.su.find('.') == std::string::npos) exponent -= static_cast<int>(end - point - 1);
+    if (exponent != 0) number.su += "e" + std::to_string(exponent);
     return number;
 }
 
@@ -158,9 +148,35 @@ bool is_powder_cif(std::istream& file) {
         const bool powder = std::ranges::any_of(read.lists, [](const List& list) {
             return std::ranges::any_of(list.names, [](const std::string& name) { return name.starts_with("_pd_"); });
         });
-        return powder && !plain_columns(read);
+        return powder;
     } catch (const std::exception&) {
         return true;  // its reader says what is wrong with it
+    }
+}
+
+bool cif_rows_are_columns(std::istream& file) {
+    file.clear();
+    file.seekg(0);
+    const std::string text = whole_text(file);
+    std::vector<std::string> rows;  // the pieces of every line of two or three numbers, as the reader of columns takes them
+    std::istringstream lines(text);
+    for (std::string line; std::getline(lines, line);) {
+        std::istringstream pieces(line);
+        std::vector<std::string> row;
+        double value = 0.;
+        for (std::string piece; row.size() < 4 && pieces >> piece;) {
+            if (read_number(piece, value) != NumberToken::ok) row.resize(4);
+            row.push_back(piece);
+        }
+        if (row.size() == 2 || row.size() == 3) rows.insert(rows.end(), row.begin(), row.end());
+    }
+    try {
+        const Text read = read_lists(text, {});
+        const auto list = std::ranges::find_if(read.lists, &List::measured);
+        return list != read.lists.end() && list->x == 0 && list->y == 1 && (list->tags.size() == 2 || (list->tags.size() == 3 && list->sigma == 2)) &&
+               std::ranges::equal(list->values, rows, [](const Token& token, const std::string& piece) { return !token.quoted && token.text == piece; });
+    } catch (const std::exception&) {
+        return false;
     }
 }
 
@@ -191,7 +207,13 @@ InstrumentData read_powder_cif(const std::string& bytes, const std::string& file
         throw IoError(at + ": " + others + " is neither the uncertainty nor the weight of " + list.tags[list.y] +
                       ". Name the column of uncertainties " + list.tags[list.y] + "_su, or leave only the position and the intensity in the list.");
     }
-    std::size_t unknown = 0;
+    for (const std::size_t used : {list.x, list.y, list.sigma, list.weight}) {
+        const std::string_view name = used == kNone ? std::string_view{} : std::string_view(list.names[used]);
+        for (std::size_t i = 0; i < columns && used != kNone; ++i)
+            if (i != used && list.names[i] == name)
+                throw IoError(at + ": the list has two columns of the same item, " + list.tags[used] + " and " + list.tags[i] + ". Keep one of them.");
+    }
+    std::size_t unknown = 0, left_out = 0;
     // A value of CIF, or none for `?` and `.`.
     const auto value = [&](std::size_t row, std::size_t i) -> std::optional<double> {
         const Token& token = list.values[row * columns + i];
@@ -203,6 +225,8 @@ InstrumentData read_powder_cif(const std::string& bytes, const std::string& file
         return read;
     };
     InstrumentScan scan;
+    scan.axis = list.tags[list.x];
+    scan.time_of_flight = list.names[list.x] == kPositions[kTimeOfFlight];
     const bool weighted = !with_su && !bracketed && with_weight;
     scan.supplied = with_su || bracketed || weighted;
     scan.exact = weighted;
@@ -218,25 +242,32 @@ InstrumentData read_powder_cif(const std::string& bytes, const std::string& file
             ++unknown;
             continue;
         }
-        if (weighted && *sigma < 0.) {
+        const std::optional<double> weight = with_weight ? value(row, list.weight) : std::nullopt;
+        if (weight) {
+            sigma = crysta::weighted_uncertainty(*weight, weighted ? std::nullopt : sigma);
+            left_out += *weight == 0. ? 1U : 0U;
+        }
+        if (!sigma) {
             const Token& token = list.values[row * columns + list.weight];
             throw IoError(file_name + ", line " + std::to_string(file.line(token)) + ": the weight " + token.text + " in the column " +
                           list.tags[list.weight] + " is negative");
         }
         scan.x.push_back(*x);
         scan.y.push_back(*y);
-        if (weighted) scan.sigma.push_back(*sigma == 0. ? 0. : 1. / std::sqrt(*sigma));
-        else scan.sigma.push_back(scan.supplied ? *sigma : std::sqrt(std::max(*y, 0.)));
+        scan.sigma.push_back(scan.supplied ? *sigma : std::sqrt(std::max(*y, 0.)));
         scan.x_text.push_back(split_su(list.values[row * columns + list.x].text).value);
     }
-    if (weighted && std::ranges::none_of(scan.sigma, [](double sigma) { return sigma > 0.; }))
+    if (left_out > 0 && left_out == scan.x.size())
         throw IoError(at + ": every weight in the column " + list.tags[list.weight] + " is 0, which leaves every point out of a fit");
     const auto say = [&scan](const std::string& part) { scan.note += (scan.note.empty() ? "" : "; ") + part; };
     if (weighted)
-        say("the column " + list.tags[list.weight] + " holds weights, so each uncertainty is 1/√weight, and a weight of 0 leaves its point out");
+        say("the column " + list.tags[list.weight] + " holds weights, so each uncertainty is 1/√weight");
     else if (with_weight)
         say("the uncertainties are those of " + list.tags[with_su ? list.sigma : list.y] + ", and the weights in " +
-            list.tags[list.weight] + " are not used");
+            list.tags[list.weight] + " only leave points out");
+    if (left_out > 0)
+        say(std::to_string(left_out) + (left_out == 1 ? " point has" : " points have") + " a weight of 0 and " +
+            (left_out == 1 ? "is" : "are") + " left out of the fit");
     if (const auto lists = std::ranges::count_if(file.lists, &List::measured); lists > 1)
         say("the first of the file's " + std::to_string(lists) + " lists of a measured pattern was read, from line " +
             std::to_string(file.line(list.values[0])));
