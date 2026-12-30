@@ -344,12 +344,14 @@ def step_errors(accepted, actual, changes):
     """Compare each accepted step with today's, apart from the changes named with their reason."""
     errors = []
     added = changes['added settings']
+    added_by_job = changes['added job settings']
     for job, steps in accepted.items():
         for title, before in steps.items():
             change = changes['steps'].get((job, title), {})
             if change.get('dropped'):
                 continue
-            now = actual.get(change.get('job', job), {}).get(title)
+            current_job = change.get('job', job)
+            now = actual.get(current_job, {}).get(title)
             if now is None:
                 errors.append(f'{job}: {title}: gone')
                 continue
@@ -366,7 +368,10 @@ def step_errors(accepted, actual, changes):
             env = {k: v for k, v in env.items() if k not in change.get('without', ())}
             for key in sorted(env.keys() | now['env'].keys()):
                 value = now['env'].get(key)
-                expected = [env[key]] if key in env else added.get(key, ())
+                if key in env:
+                    expected = [env[key]]
+                else:
+                    expected = added.get(key, set()) | added_by_job.get((current_job, key), set())
                 if value not in expected:
                     errors.append(f'{job}: {title}: setting {key} is {value!r}')
     return errors

@@ -42,6 +42,8 @@ CHANGES = {
         'GIT_HTTP_LOW_SPEED_TIME': {'60'},
         'SYSTEM_TIER': {'system'},  # ROUTES: the same job runs the CIF matrices
     },
+    # ADR-0147: the seeded series gets its time in the first Linux system part.
+    'added job settings': {('system', 'JOB_MINUTES'): {'115'}},
     'steps': {
         # ROUTES: a job of its own builds the native code; the app job no longer waits for it.
         (
@@ -211,7 +213,7 @@ CHANGES = {
 }
 
 # Reviewed additions that are required on the accepted Linux routes.
-REQUIRED_TASK_CHANGES = {'app-test-assistant-lifetime'}
+REQUIRED_TASK_CHANGES = {'app-test-assistant-lifetime', 'app-test-scan-save'}
 
 # Tasks the accepted steps call. Each change names the reviewed command it replaces.
 TASKS = {
