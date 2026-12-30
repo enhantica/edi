@@ -2569,6 +2569,8 @@ UNMEASURED:expected-red archive loss policy	tests/integration/py/test_archive_ke
 UNMEASURED:expected-red archive loss policy	tests/integration/py/test_archive_keeps_members.py::test_in_place_save_never_publishes_a_smaller_archive[scan-one-after-zip]
 UNMEASURED:expected-red archive loss policy	tests/integration/py/test_archive_keeps_members.py::test_in_place_save_never_publishes_a_smaller_archive[scan-one-before-h5]
 UNMEASURED:expected-red archive loss policy	tests/integration/py/test_archive_keeps_members.py::test_in_place_save_never_publishes_a_smaller_archive[scan-one-before-zip]
+UNMEASURED:awaiting-repaired-archive-build	tests/integration/py/test_archive_keeps_members.py::test_repeated_save_cannot_discard_the_archived_fit_results[h5]
+UNMEASURED:awaiting-repaired-archive-build	tests/integration/py/test_archive_keeps_members.py::test_repeated_save_cannot_discard_the_archived_fit_results[zip]
 UNMEASURED:expected-red archive loss policy	tests/integration/py/test_archive_keeps_members.py::test_replacing_a_foreign_archive_does_not_authorize_using_its_member[h5]
 UNMEASURED:expected-red archive loss policy	tests/integration/py/test_archive_keeps_members.py::test_replacing_a_foreign_archive_does_not_authorize_using_its_member[zip]
 UNMEASURED:expected-red archive loss policy	tests/integration/py/test_archive_keeps_members.py::test_save_as_keeps_available_data_and_names_an_unrecoverable_member[folder-h5]
@@ -2610,6 +2612,9 @@ UNMEASURED:awaiting-candidate-run	tests/integration/py/test_archive_other_files.
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_archive_output_beside_it.py::test_an_archive_is_fitted_into_its_own_folder
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_archive_output_beside_it.py::test_an_output_inside_the_input_project_is_still_refused[one/project.edi]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_archive_output_beside_it.py::test_an_output_inside_the_input_project_is_still_refused[one]
+UNMEASURED:awaiting-repaired-archive-build	tests/integration/py/test_archive_working_folder.py::test_another_open_reaps_dead_work_and_leaves_live_work
+UNMEASURED:awaiting-repaired-archive-build	tests/integration/py/test_archive_working_folder.py::test_open_falls_back_to_temporary_when_the_state_home_is_read_only
+UNMEASURED:awaiting-repaired-archive-build	tests/integration/py/test_archive_working_folder.py::test_open_uses_the_platform_state_home_when_no_override_is_set
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_archive_working_folder.py::test_the_working_folder_is_closed_after_a_later_save
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_archive_working_folder.py::test_the_working_folder_is_closed_after_save_as[one.h5]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_archive_working_folder.py::test_the_working_folder_is_closed_after_save_as[one.zip]

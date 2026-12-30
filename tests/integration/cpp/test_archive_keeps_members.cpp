@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include <doctest/doctest.h>
 
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <random>
 #include <string>
 #include <string_view>
 
@@ -22,8 +24,44 @@ std::string bytes_at(const fs::path& path) {
     return {std::istreambuf_iterator<char>(input), {}};
 }
 
+struct TestWork {
+    const std::string previous = old_work_dir();
+    const fs::path root = fs::temp_directory_path() /
+                          ("edi-lost-members-" + std::to_string(std::random_device{}()));
+
+    TestWork() {
+        REQUIRE_MESSAGE(fs::create_directory(root), "The case owns a new private working base");
+        if (set_work_dir((root / "work").string()) != 0) {
+            fs::remove(root);
+            FAIL("The case must isolate archive working files");
+        }
+    }
+
+    TestWork(const TestWork&) = delete;
+    TestWork& operator=(const TestWork&) = delete;
+    ~TestWork() {
+        set_work_dir(previous);
+        std::error_code ignored;
+        fs::remove_all(root, ignored);
+    }
+
+    static std::string old_work_dir() {
+        const char* value = std::getenv("EDI_WORK_DIR");
+        return value ? value : "";
+    }
+
+    static int set_work_dir(const std::string& value) {
+#ifdef _WIN32
+        return _putenv_s("EDI_WORK_DIR", value.c_str());
+#else
+        return value.empty() ? unsetenv("EDI_WORK_DIR") : setenv("EDI_WORK_DIR", value.c_str(), 1);
+#endif
+    }
+};
+
 struct Archive {
-    fs::path root = edi::fresh_archive_directory("lost-members-test");
+    TestWork work;
+    const fs::path& root = work.root;
     fs::path authored = root / "authored";
     fs::path source;
     fs::path destination = root / "saved";
@@ -48,10 +86,6 @@ struct Archive {
     }
     Archive(const Archive&) = delete;
     Archive& operator=(const Archive&) = delete;
-    ~Archive() {
-        std::error_code ignored;
-        fs::remove_all(root, ignored);
-    }
 
     edi::Project open() const {
         auto opened = edi::load_project(source.string());
@@ -94,8 +128,9 @@ TEST_CASE("A reopened archive cannot fit a shorter scan after losing a later poi
         const fs::path rival = archive.root / "replacement";
         fs::copy(archive.authored, rival, fs::copy_options::recursive);
         fs::copy_file(rival / frame, rival / next_frame, fs::copy_options::overwrite_existing);
-        REQUIRE_MESSAGE(bytes_at(rival / next_frame) == archive.first_bytes && archive.first_bytes != archive.second_bytes,
-                        "The foreign archive holds a different observation under the missing point's name");
+        REQUIRE_MESSAGE(archive.first_bytes != archive.second_bytes, "The two authored observations differ");
+        REQUIRE_MESSAGE(bytes_at(rival / next_frame) == archive.first_bytes,
+                        "The foreign archive holds the other observation under the missing point's name");
         edi::write_project_archive(rival.string(), archive.source.string());
         const auto foreign = bytes_at(archive.source);
 
