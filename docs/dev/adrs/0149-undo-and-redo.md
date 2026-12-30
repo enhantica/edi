@@ -97,9 +97,9 @@ parameters records 30 628 correlations, which take 26 MB as rows.
     kept only until its calculation succeeds, within bounds of its own as large as those of point 11. Edits made while
     an earlier one still waits go back before it, newest first, and a load or a text says how it ended only then. An edit
     stays without a calculation only while the project lacks a structure, a link to one or the reflections of a
-    time-of-flight single crystal, and nothing else is wrong. What a shown Auto fit sets for its next
-    fit has no calculation of its own: that fit decides. When the sequence ends, one calculation decides about what is
-    left of it and about an edit the user made meanwhile, which is calculated without the fit's values.
+    time-of-flight single crystal, and nothing else is wrong. Values the assistant sets in view one after another have
+    one calculation, started by the last of them or when their step ends before it. What a shown Auto fit sets for its
+    next fit has none of its own: that fit decides, and one calculation follows when the sequence ends.
 13. **Results cleared for a fit are kept until it writes its own.** They are copied into the project's `analysis` folder
     in the same write that clears them. A fit that ends before it changed a result file puts them back, and so does the
     next opening when the app ended first. If that fails, the project cannot be changed or saved until it succeeds, and

@@ -13088,11 +13088,12 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
         const std::uint64_t asked = preview_->newest_request();
         if (!calculated_once_ && !uncalculated_ && !applying_view_)
             uncalculated_ = std::make_unique<edi::Project>(*project_);
-        // What a shown Auto fit sets is judged by its next fit, so it asks for no calculation: the project between two of
-        // its values, or before that fit, may be one that cannot be calculated. An edit the user makes ends the fit and is
-        // calculated once the fit's values have gone back. endShownFit starts that calculation.
-        const bool staged = staged_fit_hold_ && !restores && (widget_input_executing_ || assistant_edit_ != 0);
-        const bool held = staged || (!restores && userEditsShownFit());
+        // The project between two values the assistant sets one after another may be one that cannot be calculated: one
+        // calculation serves them all. What it sets in a shown Auto fit is judged by the next fit, or by the calculation
+        // after the sequence.
+        const bool own = widget_input_executing_ || assistant_edit_ != 0;
+        const bool staged = staged_fit_hold_ && own && !restores;
+        const bool held = staged || (parameter_input && parameter_input->follows);
         if (restores) preview_->restore(change, applied, applied_result);
         else if (held) preview_->apply_held(change, applied, applied_result);
         else preview_->apply(change, applied, applied_result);
@@ -13861,15 +13862,7 @@ void ProjectViewModel::endShownFit(bool restored, edi::History::Id cleanup) {
     staged_fit_hold_ = false;
     shown_fit_edited_ = nullptr;
     if (history_.shown_open()) {
-        // The user's edits still to be calculated, each with its step, which counts from another one afterwards.
-        std::vector<std::pair<EditCalculation*, edi::History::Id>> waiting;
-        for (auto* each = edit_calculation_ ? &*edit_calculation_ : nullptr; each != nullptr; each = each->earlier.get())
-            for (const edi::History::Step& step : history_.undo_steps())
-                if (step.from == each->from) waiting.emplace_back(each, step.id);
         history_.end_shown([this, cleanup](const edi::History::Step& step) { return shownFitStep(step, cleanup); });
-        for (const auto& [edit, id] : waiting)
-            for (const edi::History::Step& step : history_.undo_steps())
-                if (step.id == id) edit->from = step.from;
         if (!restored && start) {
             // What differs from the start with the user's own steps on it is the shown fit's still.
             edi::History::Step left;
@@ -13887,18 +13880,9 @@ void ProjectViewModel::endShownFit(bool restored, edi::History::Id cleanup) {
                     extra->staged_back = true;
                     left.extra = std::move(extra);
                 }
-                EditCalculation judged;
-                judged.from = history_.revision();
                 const edi::History::Id id = history_.commit(std::move(left));
+                history_.settle(id);
                 if (offered) staged_undo_ = id;
-                if (id != 0 && !retired_ && preview_->busy()) {
-                    // No fit has calculated it: the calculation started below decides whether it stays, as after any edit.
-                    judged.generation = preview_->newest_request();
-                    judged.missing = missing_parts(*project_);
-                    awaitCalculation(std::move(judged));
-                } else {
-                    history_.settle(id);
-                }
             } catch (const std::exception& error) {
                 qCInfo(lcApp, "what a shown fit left is in no undo step: %s", error.what());
                 unrecorded_change_ = true;
@@ -13907,8 +13891,7 @@ void ProjectViewModel::endShownFit(bool restored, edi::History::Id cleanup) {
     }
     staged_writes_.clear();
     if (retired_) return;
-    try { preview_->resume(); }
-    catch (const std::exception& error) { qCWarning(lcApp, "the calculation was not started: %s", error.what()); }
+    resumeCalculation();
     if (retired_) return;
     settleHistory();
     markFromHistory();
@@ -16799,6 +16782,12 @@ void ProjectViewModel::awaitCalculation(EditCalculation next) {
         next.earlier = std::make_shared<EditCalculation>(std::move(*before));
     }
     edit_calculation_ = std::move(next);
+}
+
+void ProjectViewModel::resumeCalculation() {
+    if (retired_ || staged_fit_hold_) return;
+    try { preview_->resume(); }
+    catch (const std::exception& error) { qCWarning(lcApp, "the calculation was not started: %s", error.what()); }
 }
 
 void ProjectViewModel::awaitWithEarlier() {

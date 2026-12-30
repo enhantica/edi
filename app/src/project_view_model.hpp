@@ -1792,8 +1792,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::vector<const edi::Parameter*> members; // Original exact free-header set; no QObject ownership.
         double value = 0;
         bool free = false, consumed = false;
+        bool follows = false;  // more values of the same step come after it
         EditOutcome outcome;
     };
+    // Starts the calculation the assistant's values are still owed, however their step ended.
+    void resumeCalculation();
     struct FitUndoInput {
         std::uint64_t attempt = 0;
         edi::History::Id step = 0;  // the one it takes back
