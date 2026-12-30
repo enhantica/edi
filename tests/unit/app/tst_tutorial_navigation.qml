@@ -387,11 +387,11 @@ TestCase {
             pageAreaCallout(step);
             return;
         }
-        const item = target(step.target), body = panel.background;
+        const item = target(step.target);
         const bodyBox = test.bodyBox(), targetBox = Geometry.rect(item, app.contentItem);
-        const gap = Geometry.distance(bodyBox, targetBox);
+        const gap = Geometry.distance(bodyBox, calloutAnchor(step.target, targetBox));
         verify(Geometry.overlap(bodyBox, targetBox) <= 0.05 * Math.min(bodyBox.width * bodyBox.height, targetBox.width * targetBox.height), "An adjacent callout does not obscure the control it explains");
-        verify(gap <= 2 * one(panel, "tutorial.text").font.pixelSize, "A callout is within two text heights of its named control, not fixed in a window corner: " + step.target + " gap=" + gap);
+        verify(gap <= 2 * one(panel, "tutorial.text").font.pixelSize, "A callout is within two text heights of its anchor: " + step.target + " gap=" + gap);
     }
     function test_pointer_faces_and_reaches_the_named_control_data() {
         return targetRows();
@@ -436,13 +436,13 @@ TestCase {
         const ink = surface.mapToItem(scene, pathBounds.x - 2, pathBounds.y - 2, pathBounds.width + 4, pathBounds.height + 4);
         app.update();
         verify(waitForRendering(scene), "The single callout outline is rendered before silhouette measurement");
-        const painted = grabImage(scene), opacity = surface.opacity;
+        const painted = sceneCapture.grab(test, scene), opacity = surface.opacity;
         let baseline;
         try {
             surface.opacity = 0;
             app.update();
             verify(waitForRendering(scene), "The pointer observer captures the actual underlying scene");
-            baseline = grabImage(scene);
+            baseline = sceneCapture.grab(test, scene);
         } finally {
             surface.opacity = opacity;
         }
@@ -531,9 +531,9 @@ TestCase {
             pageAreaCallout(step);
             return;
         }
-        const pointer = paintedPointer(), targetBox = Geometry.rect(target(step.target), app.contentItem);
+        const pointer = paintedPointer(), targetBox = calloutAnchor(step.target, Geometry.rect(target(step.target), app.contentItem), pointer);
         verify(Geometry.distance(pointer.box, bodyBox()) <= 3, "The actual pointer joins the callout boundary");
-        verify(Geometry.pointDistance(pointer.tip, targetBox) <= 2 * one(panel, "tutorial.text").font.pixelSize, "The painted pointer reaches toward the actual named control: " + JSON.stringify({tip: pointer.tip, box: pointer.box, card: bodyBox(), target: targetBox}));
+        verify(Geometry.pointDistance(pointer.tip, targetBox) <= 2 * one(panel, "tutorial.text").font.pixelSize, "The painted pointer reaches the callout anchor: " + JSON.stringify({tip: pointer.tip, box: pointer.box, card: bodyBox(), target: targetBox}));
     }
     function test_callout_is_one_opaque_curve_outline() {
         reach(1);
@@ -2899,9 +2899,9 @@ TestCase {
             return selectedContext();
         }
         // A group's card stands beside its open box, not only its header.
-        const rect = Geometry.rect(step.target.startsWith("group.") ? current : Ui.target(current), app.contentItem);
-        verify(Geometry.distance(bodyBox(), rect) <= 2 * one(panel, "tutorial.text").font.pixelSize, "The callout attaches to the current visible copy instead of floating in a corner: " + JSON.stringify({step: step.target, card: bodyBox(), target: rect}));
         const pointer = paintedPointer();
+        const rect = calloutAnchor(step.target, Geometry.rect(step.target.startsWith("group.") ? current : Ui.target(current), app.contentItem), pointer);
+        verify(Geometry.distance(bodyBox(), rect) <= 2 * one(panel, "tutorial.text").font.pixelSize, "The callout attaches to the current visible copy instead of floating in a corner: " + JSON.stringify({step: step.target, card: bodyBox(), target: rect}));
         verify(Geometry.pointDistance(pointer.tip, rect) <= 2 * one(panel, "tutorial.text").font.pixelSize, "The painted tip reaches the current-tab target");
         return selectedContext();
     }
@@ -4922,4 +4922,84 @@ TestCase {
         verify(panel.atEnd, "Actual Next input reaches the last card of the tour");
     }
 
+    function calloutAnchor(name, control, pointer = null) {
+        // These two tour targets name the whole chart, including its toolbar.
+        // Other targets keep their existing distance to the named control.
+        const toolbars = {"measCalc.points": "measCalc.toolbar", "correlations.grid": "correlations.toolbar"};
+        const toolbar = toolbars[name];
+        if (!toolbar)
+            return control;
+
+        const surface = panel.outlineBox;
+        verify(Ui.rendered(surface) && surface.opacity > 0, "The whole-chart step has a visible outline: " + name);
+        const scene = Ui.windowRoot(app);
+        const bounds = Geometry.rect(surface, scene);
+        const pane = Geometry.rect(target("mainArea.viewPane"), app.contentItem);
+        app.update();
+        verify(waitForRendering(scene), "The chart outline is painted before capture: " + name);
+        const painted = sceneCapture.grab(test, scene), opacity = surface.opacity;
+        let baseline;
+        try {
+            surface.opacity = 0;
+            app.update();
+            verify(waitForRendering(scene), "The same chart is painted without the outline for comparison: " + name);
+            baseline = sceneCapture.grab(test, scene);
+        } finally {
+            surface.opacity = opacity;
+        }
+        compare(baseline.size, painted.size, "Both outline captures cover the same scene grid");
+
+        // Read a cross-section through each pair of straight edges. Convert
+        // from scene coordinates to image indices just once.
+        const sx = painted.width / scene.width, sy = painted.height / scene.height;
+        const left = Math.max(0, Math.floor(bounds.left * sx)), right = Math.min(painted.width, Math.ceil(bounds.right * sx));
+        const top = Math.max(0, Math.floor(bounds.top * sy)), bottom = Math.min(painted.height, Math.ceil(bounds.bottom * sy));
+        const cx = Math.floor((left + right) / 2), cy = Math.floor((top + bottom) / 2);
+        const horizontal = outlinePixels(painted, baseline, true, left, right, cy);
+        const vertical = outlinePixels(painted, baseline, false, top, bottom, cx);
+        verify(horizontal[0] < cx && horizontal[1] >= cx && vertical[0] < cy && vertical[1] >= cy,
+            "The rendered chart outline has two painted sides in both directions: " + name);
+        const frame = scene.mapToItem(app.contentItem, horizontal[0] / sx, vertical[0] / sy,
+            (horizontal[1] - horizontal[0] + 1) / sx, (vertical[1] - vertical[0] + 1) / sy);
+
+        for (const [edge, pixel] of [["left", 1 / sx], ["right", 1 / sx], ["top", 1 / sy], ["bottom", 1 / sy]])
+            fuzzyCompare(frame[edge], pane[edge], pixel, "The painted outline meets the visible main-view pane's " + edge + " edge: " + name);
+        const card = bodyBox();
+        for (const part of [control, Geometry.rect(target(toolbar), app.contentItem)]) {
+            verify(frame.left <= part.left + 1 / sx && frame.right >= part.right - 1 / sx &&
+                frame.top <= part.top + 1 / sy && frame.bottom >= part.bottom - 1 / sy,
+                "The painted outline encloses the named chart and its toolbar: " + JSON.stringify({name, frame, part}));
+            compare(Geometry.overlap(card, part), 0, "The chart callout leaves the named chart and its toolbar clear: " + name);
+        }
+        if (pointer)
+            verifyChartTip(pointer, frame, card);
+        return frame;
+    }
+    function verifyChartTip(pointer, frame, card) {
+        const tip = pointer.tip, from = Geometry.center(card);
+        const horizontal = pointer.horizontal;
+        const fromRight = from.x >= frame.right, fromBelow = from.y >= frame.bottom;
+        verify(horizontal ? fromRight || from.x <= frame.left : fromBelow || from.y <= frame.top,
+            "The painted pointer approaches the chart from the card's side of the frame");
+        const facing = horizontal
+            ? Qt.rect(fromRight ? frame.right : frame.left, frame.top, 0, frame.height)
+            : Qt.rect(frame.left, fromBelow ? frame.bottom : frame.top, frame.width, 0);
+        // The painted silhouette can differ by one pixel at either edge.
+        verify(Geometry.pointDistance(tip, facing) <= 2, "The painted tip ends at the frame edge facing the card: " +
+            JSON.stringify({tip, facing, card}));
+    }
+    function outlinePixels(painted, baseline, horizontal, start, end, center) {
+        let first = end, last = -1;
+        for (let at = start; at < end; ++at) {
+            const x = horizontal ? at : center, y = horizontal ? center : at;
+            if (painted.pixel(x, y) === baseline.pixel(x, y))
+                continue;
+            first = Math.min(first, at);
+            last = at;
+        }
+        return [first, last];
+    }
+    TutorialSceneCapture {
+        id: sceneCapture
+    }
 }
