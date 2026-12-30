@@ -199,9 +199,9 @@ Item {
                 && expandedOwner.height === finalHeight
                 && expandedOwner.implicitHeight === finalHeight;
         }
-        function settleGeometry(table, expandedOwner = null) {
-            tryVerify(() => geometrySettled(table, expandedOwner), 2000,
-                "The actual live table and declared containing GroupBox expansion settle within the same geometry clock");
+        function settleGeometry(table, expandedOwner = null, fullMeasure = 2000) {
+            tryVerify(() => geometrySettled(table, expandedOwner), fullMeasure,
+                "The actual table finishes measuring and its containing group finishes expanding");
             verify(geometrySettled(table, expandedOwner), "Geometry capture cannot admit queued fit, unpolished layout or incomplete declared owner expansion");
         }
         function advance(text, font) {
@@ -229,7 +229,7 @@ Item {
             if (owner === "body" && kind === "held-text")
                 return 0; // Experiments' file Item and its nested Labels have no base padding.
             return kind === "text" || kind === "held-text" || kind === "number"
-                ? EaStyle.Sizes.tableColumnSpacing : 0;
+                ? 2 * cellMargin() - (kind === "number" ? 1 : 0) : 0;
         }
         function naturalCellNeed(data, column, body, head) {
             return Math.max(naturalInk(body) + declaredChrome(data, column, "body"),
@@ -248,9 +248,13 @@ Item {
                 : kind === "text" || kind === "held-text" || kind === "experiment-name"
                     ? Text.AlignLeft : Text.AlignHCenter;
         }
+        function cellMargin() {
+            // T1 reserves two thirds of an em across the two cell margins and row spacing.
+            return (EaStyle.Sizes.fontPixelSize * 2 / 3 - EaStyle.Sizes.tableColumnSpacing) / 2;
+        }
         function chromeErrors(data, record) {
             const errors = [];
-            const gap = EaStyle.Sizes.tableColumnSpacing;
+            const margin = cellMargin();
             for (let column = 1; column < data.count; ++column) {
                 const kind = data.kinds[column];
                 if (kind !== "text" && kind !== "held-text" && kind !== "number" && kind !== "experiment-name")
@@ -267,14 +271,12 @@ Item {
                             errors.push("source-owned cell chrome");
                         continue;
                     }
-                    const left = kind === "experiment-name" ? AppSizes.tableCellMargin
-                        : kind === "number" ? 0 : gap;
-                    const right = kind === "experiment-name" ? AppSizes.tableCellMargin
-                        : kind === "number" ? gap : 0;
-                    if (cell.padding === null || !Number.isFinite(cell.padding.left)
-                            || !Number.isFinite(cell.padding.right)
-                            || Math.abs(cell.padding.left - left) >= 0.6
-                            || Math.abs(cell.padding.right - right) >= 0.6)
+                    const left = kind === "number" ? margin - 1 : margin;
+                    const spare = kind === "number" && column === data.elasticColumn;
+                    const badRight = cell.padding === null || !Number.isFinite(cell.padding.right)
+                        || (spare ? cell.padding.right < margin - 0.6 : Math.abs(cell.padding.right - margin) >= 0.6);
+                    if (badRight || !Number.isFinite(cell.padding.left)
+                            || Math.abs(cell.padding.left - left) >= 0.6)
                         errors.push("source-owned cell chrome");
                 }
             }
@@ -326,6 +328,13 @@ Item {
             compare(wyckoff.indicator.text, "\uf0d7", "The Wyckoff selector keeps the pinned caret");
             compare(wyckoff.indicator.font.family, EaStyle.Fonts.iconsFamily, "The Wyckoff caret uses its declared icon face");
             const arrow = advance("\uf0d7", wyckoff.indicator.font);
+            for (const cells of [body, head]) {
+                const before = cells[5], code = cells[6];
+                compare(code.horizontalAlignment, Text.AlignRight, "The Wyckoff column and title align right (T9)");
+                const afterNumber = before.mapToItem(code, before.width - before.rightPadding, 0).x;
+                fuzzyCompare(code.leftPadding - afterNumber, positionFont.pixelSize * 1.5, 1,
+                    "The Wyckoff column reserves the owner's one-and-a-half-em gap (T1, T9)");
+            }
             verify(Math.abs(wyckoff.indicator.width - arrow) < 1, "The caret width fits its glyph");
             compare(wyckoff.padding, 0, "The Wyckoff selector keeps the pinned padding");
             compare(wyckoff.spacing, 0, "The Wyckoff selector keeps the pinned spacing");
@@ -341,8 +350,8 @@ Item {
             const fixed = [];
             const experiment = data.tag.startsWith("experiments");
             for (const column of data.actions)
-                fixed.push({column, width: experiment
-                    ? EaStyle.Sizes.tableRowHeight - 4 + AppSizes.tableCellMargin : AppSizes.iconColumnWidth});
+                fixed.push({column, width: EaStyle.Sizes.tableRowHeight
+                    - EaStyle.Sizes.tableColumnSpacing + cellMargin()});
             if (experiment) {
                 fixed.push({column: 1, width: AppSizes.tableControlWidth});
                 const fit = advance("Fitted", Qt.font({
@@ -399,6 +408,16 @@ Item {
             for (const column of data.flex)
                 if (record.body[column].alignment !== record.head[column].alignment)
                     errors.push("scientific header/body alignment");
+            if (data.equalValues) {
+                for (const owner of ["body", "head"]) {
+                    const contentWidths = data.flex.map(column => {
+                        const cell = record[owner][column];
+                        return cell.width - cell.padding.left - cell.padding.right;
+                    });
+                    if (Math.max(...contentWidths) - Math.min(...contentWidths) > 1)
+                        errors.push("same-kind numbers have unequal content widths");
+                }
+            }
             for (const action of data.actions) {
                 const cell = record.body[action];
                 if (cell.x + cell.width > record.width + 0.6
@@ -412,14 +431,29 @@ Item {
             if (errors.includes("column population") || errors.includes("invalid measured geometry"))
                 return errors;
             if (first.roomy && second.roomy) {
-                for (let column = 0; column < data.count; ++column)
-                    if (column !== data.elasticColumn
-                            && Math.abs(first.body[column].width - second.body[column].width) >= 0.6)
+                let rounding = 0;
+                for (let column = 0; column < data.count; ++column) {
+                    if (column === data.elasticColumn)
+                        continue;
+                    const change = second.body[column].width - first.body[column].width;
+                    const limit = data.equalValues && data.flex.includes(column) ? 1 : 0.6;
+                    if (Math.abs(change) > limit)
                         errors.push("known column absorbs spare width");
-                if (data.elasticColumn >= 0
-                        && Math.abs(second.body[data.elasticColumn].width - first.body[data.elasticColumn].width
-                                    - (second.width - first.width)) >= 0.6)
-                    errors.push("declared elastic column does not receive spare width");
+                    rounding += change;
+                }
+                if (data.elasticColumn >= 0) {
+                    const gain = second.body[data.elasticColumn].width - first.body[data.elasticColumn].width;
+                    if (Math.abs(gain - (second.width - first.width - rounding)) >= 0.6)
+                        errors.push("declared elastic column does not receive spare width");
+                    if (data.kinds[data.elasticColumn] === "number") {
+                        for (const owner of ["body", "head"]) {
+                            const narrow = first[owner][data.elasticColumn];
+                            const wide = second[owner][data.elasticColumn];
+                            if (Math.abs(wide.padding.right - narrow.padding.right - gain) >= (data.equalValues ? 1.01 : 0.6))
+                                errors.push("spare width changes the numeric content viewport");
+                        }
+                    }
+                }
             }
             return errors;
         }
@@ -464,7 +498,7 @@ Item {
                     "Matching wrong header/body alignment cannot defeat the independent declared kind");
                 broken = copy();
                 for (const owner of ["body", "head"]) {
-                    const side = kind === "text" ? "left" : "right";
+                    const side = kind === "text" || column === data.elasticColumn ? "left" : "right";
                     broken[owner][column].padding[side] += EaStyle.Sizes.tableColumnSpacing;
                     broken[owner][column].width += EaStyle.Sizes.tableColumnSpacing;
                 }
@@ -525,12 +559,14 @@ Item {
                     tag: "atoms",
                     kinds: ["numbering", "text", "selector", "number", "number", "number", "selector", "number", "icon"],
                     expectedPolicy: "equal",
+                    equalValues: true,
                     actions: [8],
                     component: atoms,
                     table: "atomSites.list",
                     count: 9,
                     flex: [3, 4, 5, 7],
                     idColumn: 1,
+                    elasticColumn: 7,
                     icons: [8]
                 },
                 {
@@ -557,6 +593,7 @@ Item {
                     flex: [2, 3],
                     idColumn: 1,
                     elasticColumn: 4,
+                    idUsesSpare: true,
                     icons: [5]
                 },
                 {
@@ -570,6 +607,7 @@ Item {
                     flex: [2, 3],
                     idColumn: 1,
                     elasticColumn: 4,
+                    idUsesSpare: true,
                     icons: [5]
                 },
                 {
@@ -582,6 +620,7 @@ Item {
                     count: 9,
                     flex: [3, 4, 5, 6, 7],
                     idColumn: 2,
+                    elasticColumn: 7,
                     icons: [1, 8]
                 },
                 {
@@ -668,17 +707,21 @@ Item {
             const table = group.objectName === data.table ? group : Ui.find(group, data.table);
             verify(table !== null, "The production table consumer is discoverable");
             table.sourceModel = rows;
-            if (data.tag.startsWith("experiments"))
-                table.roomHeight = table.heightFor(4.5);
-            else
-                table.maxRowCountShow = 4;
+            // These stand-alone consumers have no sidebar to lay them out. Give each a
+            // room that deliberately crosses a real row for the painted clipping check.
+            table.roomHeight = table.heightFor(4.5);
             tryCompare(table, "count", data.rows, 2000, "The supplied numbering-length input reaches the delegate model");
             const widths = [], records = [], seenIdentifiers = [];
+            // The long fixture's first drawn rows precede the sliced, offscreen text measurement (T5–T6).
+            const measureLimit = data.rows === 112 ? 10000 : 2000;
+            const expandedOwner = data.expandedGroupBoxOwner ? group : null;
             for (const width of [610, 930]) {
                 group.width = width;
                 table.width = width;
                 table.forceLayout();
-                settleGeometry(table, data.expandedGroupBoxOwner ? group : null);
+                tryVerify(() => table.itemAtIndex(0) && table.headerItem && !isPolishScheduled(table), 2000,
+                    "The first laid-out row and header become available within the original display bound");
+                settleGeometry(table, expandedOwner, measureLimit);
                 const delegate = table.itemAtIndex(0);
                 verify(delegate !== null, "The actual first delegate exists");
                 const body = geometryCells(delegate, kind), head = geometryCells(table.headerItem, kind);
@@ -738,7 +781,7 @@ Item {
                 record.roomy = roomy;
                 record.needs = needs;
                 console.log("TABLE_POLICY " + JSON.stringify({tag: data.tag, consumer: data.table, record}));
-                compare(policyErrors(data, record).length, 0, "The actual geometry follows the independently declared per-kind policy");
+                compare(policyErrors(data, record).join(", "), "", "The actual geometry follows the independently declared per-kind policy");
                 records.push(record);
                 for (const column of data.icons) {
                     assertCellInkFits(body[column]);
@@ -788,14 +831,22 @@ Item {
                     rows.setProperty(i, "structureId", "long.identifier.".repeat(100));
                 }
                 table.forceLayout();
-                settleGeometry(table, data.expandedGroupBoxOwner ? group : null);
+                settleGeometry(table, expandedOwner, measureLimit);
                 const longCells = geometryCells(table.itemAtIndex(0), kind);
                 const longWidth = longCells[data.idColumn].width;
                 const longHead = geometryCells(table.headerItem, kind);
                 compare(policyErrors(data, policyRecord(table, longCells, longHead, fixedColumns(data, longHead), data.expectedPolicy === "equal" ? selectorBounds(group, longCells, longHead) : [])).length, 0, "Long identifiers preserve all fixed, selector and header/body boundaries");
-                compare(longWidth, widths[1][data.idColumn], "A long user identifier cannot move its allocated column");
+                if (data.idUsesSpare) {
+                    const taken = longWidth - widths[1][data.idColumn];
+                    verify(taken > 0, "A long name takes available room before it elides");
+                    fuzzyCompare(longCells[data.elasticColumn].width + taken, widths[1][data.elasticColumn], 0.6,
+                        "All width gained by the name comes out of the spare block before the control");
+                } else {
+                    compare(longWidth, widths[1][data.idColumn], "A long user identifier cannot move its allocated column");
+                }
                 for (let column = 0; column < longCells.length; ++column)
-                    compare(longCells[column].width, widths[1][column], "Changing user text leaves all other column widths fixed");
+                    if (!data.idUsesSpare || (column !== data.idColumn && column !== data.elasticColumn))
+                        compare(longCells[column].width, widths[1][column], "Changing user text leaves scientific and control column widths fixed");
                 for (const column of data.flex)
                     verify(longCells[column].width > 0, "Long IDs leave every real scientific cell usable");
                 for (const column of data.icons)
@@ -804,7 +855,7 @@ Item {
                     for (const role of ["id", "label", "name", "structureId"])
                         rows.setProperty(i, role, "r" + i);
                 table.forceLayout();
-                settleGeometry(table, data.expandedGroupBoxOwner ? group : null);
+                settleGeometry(table, expandedOwner, measureLimit);
                 const shortCells = geometryCells(table.itemAtIndex(0), kind);
                 const shortHead = geometryCells(table.headerItem, kind);
                 compare(policyErrors(data, policyRecord(table, shortCells, shortHead, fixedColumns(data, shortHead), data.expectedPolicy === "equal" ? selectorBounds(group, shortCells, shortHead) : [])).length, 0, "Returning short identifiers preserve every original fixed and header/body boundary");
