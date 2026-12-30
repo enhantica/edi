@@ -8262,11 +8262,6 @@ bool tableTextOutgrew(const PanelUsageFrame& f, const QJSValue& drawn, const QJS
 void ApplicationInfo::tableMeasureRows(int run, int from) const {
     const auto f = panelUsageEngine(this); const auto life = panelUsageContextRead(f, "columnFitLife"); if (!tableAlive(f, life)) return;
     if (panelUsageContextRead(f, "measureRun").toInt() != run) return;
-    if (panelUsageTruth(panelUsageGlobalCall(f, "measureOutdated", {}))) {
-        panelUsageContextWrite(f, "measureRunning", QJSValue(false)); if (!editorLife(f, life)) return;
-        panelUsageGlobalCall(f, "refit", {});
-        return;
-    }
     if (!tableMeasurable(f)) {
         panelUsageContextWrite(f, "measureRunning", QJSValue(false));
         panelUsageContextWrite(f, "refitting", QJSValue(false));
@@ -8370,7 +8365,7 @@ void ApplicationInfo::tableMeasureRows(int run, int from) const {
     }
     panelUsageContextWrite(f, "measuredEnough", QJSValue(false)); if (!editorLife(f, life)) return;
     panelUsageGlobalCall(f, "styleCells", {}); if (!editorLife(f, life)) return;
-    if (held && !panelUsageTruth(panelUsageContextRead(f, "measureAgain"))) return;
+    if (held) return;
     // The content changed while it was measured: once more, now in slices with these widths held.
     if (panelUsageTruth(panelUsageContextRead(f, "measureAgain"))) panelUsageGlobalCall(f, "refit", {});
 }

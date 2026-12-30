@@ -93,6 +93,8 @@ Item {
         }
     }
 
+    readonly property var ordered: orderedLoader.item
+
     // Its columns can change places, as a generated table's do when a block names them in another order.
     Item {
         id: orderedGroup
@@ -103,58 +105,63 @@ Item {
         width: 500
         height: 150
 
-        DataTable {
-            id: ordered
+        Loader {
+            id: orderedLoader
+            sourceComponent: Component {
+                DataTable {
+                    id: orderedTable
 
-            readonly property int rows: 300
-            property var names: ["note", "amount"]
-            property string mark: ""
-            // The columns' widths, noted at each change.
-            property var layouts: []
-            onColumnWidthsChanged: {
-                const layout = JSON.stringify(Array.from(columnWidths));
-                if (layouts[layouts.length - 1] !== layout)
-                    layouts.push(layout);
-            }
-
-            width: 500
-            height: 150
-            columnNames: names
-            columnKinds: ["index"].concat(names.map(() => "name"), "control")
-            sourceModel: ListModel {
-                id: orderedRows
-            }
-            function fill(): void {
-                const filled = [];
-                for (let row = 0; row < rows; ++row)
-                    filled.push({
-                        note: row === 2 ? "a_name_much_longer_than_the_other_column" : "n",
-                        amount: "0.5"
-                    });
-                orderedRows.clear();
-                orderedRows.append(filled);
-            }
-            header: EaComponents.ListViewHeader {
-                Repeater {
-                    model: 4
-                    delegate: EaComponents.ListViewLabel {
-                        required property int index
-                        text: index === 1 || index === 2 ? (ordered.names[index - 1] === "note" ? "a title as long as many names are" : "v") + ordered.mark : ""
+                    property int rows: 300
+                    property var names: ["note", "amount"]
+                    property string mark: ""
+                    // The columns' widths, noted at each change.
+                    property var layouts: []
+                    onColumnWidthsChanged: {
+                        const layout = JSON.stringify(Array.from(columnWidths));
+                        if (layouts[layouts.length - 1] !== layout)
+                            layouts.push(layout);
                     }
-                }
-            }
-            delegate: TableRow {
-                id: orderedRow
 
-                required property string note
-                required property string amount
+                    width: 500
+                    height: 150
+                    columnKinds: ["index"].concat(names.map(() => "name"), "control")
+                    sourceModel: ListModel {
+                        id: orderedRows
+                    }
+                    Component.onCompleted: fill()
+                    function fill(): void {
+                        const filled = [];
+                        for (let row = 0; row < rows; ++row)
+                            filled.push({
+                                note: row === 2 ? "a_name_much_longer_than_the_other_column" : "n",
+                                amount: "0.5"
+                            });
+                        orderedRows.clear();
+                        orderedRows.append(filled);
+                    }
+                    header: EaComponents.ListViewHeader {
+                        Repeater {
+                            model: 4
+                            delegate: EaComponents.ListViewLabel {
+                                required property int index
+                                text: index === 1 || index === 2 ? (orderedTable.names[index - 1] === "note" ? "a title as long as many names are" : "v") + orderedTable.mark : ""
+                            }
+                        }
+                    }
+                    delegate: TableRow {
+                        id: orderedRow
 
-                Repeater {
-                    model: 4
-                    delegate: EaComponents.ListViewLabel {
-                        required property int index
-                        elide: Text.ElideRight
-                        text: index === 0 ? orderedRow?.index + 1 : orderedRow?.[ordered.names[index - 1]] ?? ""
+                        required property string note
+                        required property string amount
+
+                        Repeater {
+                            model: 4
+                            delegate: EaComponents.ListViewLabel {
+                                required property int index
+                                elide: Text.ElideRight
+                                text: index === 0 ? orderedRow?.index + 1 : orderedRow?.[orderedTable.names[index - 1]] ?? ""
+                            }
+                        }
                     }
                 }
             }
@@ -230,6 +237,11 @@ Item {
             ordered.layouts = [];
             return Array.from(ordered.columnWidths);
         }
+        // The table made anew for each case.
+        function cleanup() {
+            orderedLoader.active = false;
+            orderedLoader.active = true;
+        }
         function longNameLast(): bool {
             return ordered.columnWidths[2] > 2 * ordered.columnWidths[1];
         }
@@ -242,20 +254,47 @@ Item {
             wait(100);
             compare(ordered.layouts.length, 1, JSON.stringify(ordered.layouts));
         }
-        // A measure of an order that has gone gives no width.
-        function test_a_second_order_drops_the_measure_of_the_first() {
-            const before = startOrdered();
+        // Rows replaced again and again, as a table's are by each change of its block's text, do not keep a measure from
+        // ending.
+        function test_rows_replaced_again_and_again_get_their_widths() {
+            startOrdered();
             ordered.names = ["amount", "note"];
             ordered.fill();
-            tryVerify(() => ordered.measureRunning && ordered.measuredWidths !== null);
-            ordered.names = ["note", "amount"];
+            let replaced = 0;
+            const until = Date.now() + 20000;
+            while (!longNameLast() && Date.now() < until) {
+                wait(100);
+                ordered.fill();
+                ordered.mark = ordered.mark === "" ? "s" : "";
+                ++replaced;
+            }
+            verify(replaced > 1, "the measure takes longer than the time between two changes");
+            verify(longNameLast(), "its own widths while the rows are still replaced");
+            ordered.mark = "";
+            tryVerify(orderedAtRest, 20000);
+            compare(ordered.layouts.length, 1, JSON.stringify(ordered.layouts));
+        }
+        // A table shown with its first rows' widths, whose columns change places before all its rows are measured.
+        function test_another_order_during_the_first_measure() {
+            orderedLoader.active = false;
+            orderedGroup.collapsed = false;
+            orderedLoader.active = true;
+            ordered.rows = 900;
             ordered.fill();
-            tryVerify(() => ordered.measureRunning, 5000);
+            tryVerify(() => ordered.drawn && ordered.measureRunning && ordered.measuredEnough, 20000);
+            verify(ordered.columnWidths[1] > 2 * ordered.columnWidths[2]);
+            ordered.layouts = [];
+            ordered.names = ["amount", "note"];
+            ordered.fill();
+            ordered.mark = "s";
+            wait(200);
+            verify(ordered.measureRunning);
+            compare(ordered.layouts.length, 0, "layouts while the measure runs");
             tryVerify(orderedAtRest, 20000);
-            wait(100);
-            tryVerify(orderedAtRest, 20000);
-            compare(ordered.layouts.length, 0, JSON.stringify(ordered.layouts));
-            compare(JSON.stringify(Array.from(ordered.columnWidths)), JSON.stringify(before));
+            // Rows replaced once more are measured whole.
+            ordered.fill();
+            tryVerify(() => longNameLast() && orderedAtRest(), 20000);
+            compare(ordered.layouts.length, 1, JSON.stringify(ordered.layouts));
         }
         // A table left while another order is measured, and another title then, keep the old widths too.
         function test_a_table_left_and_shown_again_waits_for_its_own_widths() {
