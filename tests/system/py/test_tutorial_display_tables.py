@@ -3,7 +3,6 @@
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 from urllib.parse import unquote
@@ -29,11 +28,10 @@ def document(view):
 
 
 @pytest.fixture(scope='module')
-def fitted_display_case(tmp_path_factory):
+def fitted_display_case():
     from conftest import corpus_case_dir  # noqa: PLC0415 - real pinned corpus admission
 
-    source = tmp_path_factory.mktemp('fitted-tutorial-display') / 'project'
-    shutil.copytree(corpus_case_dir('cosio-d20-s1') / 'project', source)
+    source = corpus_case_dir('cosio-d20-s1') / 'project'
     project = api().Project.load(source)
     project.analysis.fit()
     return source, project
