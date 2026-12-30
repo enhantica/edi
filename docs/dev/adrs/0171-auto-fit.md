@@ -67,9 +67,10 @@ squares, χ²ᵣ is χ² / (N − P).
     rest fitted once more, until all are. The report gives the fitted value, both χ²ᵣ and what to look for. A hold
     leaving a width or mixing outside is undone. What stays outside, or a tensor not positive definite, is
     named: not physical.
-14. A width is judged where reflections reach a fitted point. A mixing outside 0 to 1 or a squared Gaussian width below
-    0 first touches its limit there, by its constant term. A mixing over 0.25 outside replaces a physical end only below
-    half its χ².
+14. A width is judged where reflections reach a fitted point. A mixing outside 0 to 1 or a squared Gaussian width
+    below 0 first touches its limit there, by its constant term. At the end the terms that moved with it are held as
+    well and the rest is fitted once more, so that each s.u. is of what the project has. A mixing over 0.25 outside
+    replaces a physical end only below half its χ².
 15. A group is kept when its fit finished and χ², not χ²ᵣ, did not rise. In a joint fit no dataset may end 2 % above
     its lowest kept χ², the start included. When zeros made a group worse, its other terms are asked at the end.
 16. When χ² ends over 2 % above the start, and more than rules 12 and 13 explain, the project comes back unchanged,

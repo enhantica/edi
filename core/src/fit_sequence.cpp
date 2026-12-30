@@ -3080,6 +3080,7 @@ struct FitSequenceRun::State : KeptResult {
     // The result has only values that can be: what is still outside its physical range at the very end is held at the limit,
     // and all else fitted once more, until nothing is outside.
     Part<bool> end_physical();
+    Part<bool> fit_without_touching();
     struct Impossible {
         std::string path, name;
         double value = 0.0, limit = 0.0;
@@ -5754,8 +5755,35 @@ Part<bool> FitSequenceRun::State::end_physical() {
             co_await fit_group(std::move(ask));
         }
     }
+    co_await fit_without_touching();
     if (!stopped && !cancelled()) still_impossible = impossible_values(true);
     for (auto& [bank, cost] : physical_cost) cost = std::max(cost, 0.0);
+    co_return !stopped;
+}
+
+// A mixing or width that touches its limit was fitted with a relation the project does not get. The terms that moved with it
+// stay where they are and the rest is fitted once more: every s.u. is then of a fit of what the project has. Left free they
+// would take the mixing or width outside again.
+Part<bool> FitSequenceRun::State::fit_without_touching() {
+    if (touching.empty() || !accepted_result || stopped || cancelled()) co_return !stopped;
+    GroupAsk ask{.name = "physical_values", .with = accepted_free, .whole = true};
+    ask.physical = true;
+    const auto ends = values_of(*accepted);
+    const auto stays = [&](const std::string& path, const Touching& row) {
+        if (accepted_free.contains(path)) ask.holding[path] = {row.width ? "physical_check:width_gauss" : "mixing_outside", ends.at(path)};
+    };
+    for (const auto& [key, row] : touching) {
+        stays(row.slope, row);
+        for (const auto& [path, factor] : row.more) stays(path, row);
+    }
+    if (ask.holding.empty()) co_return true;
+    const auto moved_with = ask.holding;
+    auto relations_of = std::exchange(touching, {});
+    if ((co_await fit_group(std::move(ask))).failure.empty()) co_return true;
+    // Without that fit their s.u. are of nothing the project has.
+    touching = std::move(relations_of);
+    for (auto& entry : parameter_entries(*accepted))
+        if (entry.parameter && moved_with.contains(entry.path)) entry.parameter->uncertainty = Uncertainty::none();
     co_return !stopped;
 }
 
