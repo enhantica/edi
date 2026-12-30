@@ -125,12 +125,49 @@ def selected_rows(*, invalid=False):
     return np.vstack((rows, [24.51, 100000, 0]))
 
 
+POWDER_WEIGHT_ROWS = (
+    (30, 19, 0.103, 2.5),
+    (30.25, 23, 0.25, 2),
+    (30.5, 16, 1, 1),
+    (30.75, 24, 0.25, 2),
+    (31, 15, 1, 1),
+    (31.25, 26, 0.25, 2),
+    (31.5, 20, 1, 1),
+    (31.75, 22, 0.25, 2),
+)
+ZERO_WEIGHT_OUTLIER = (32, 900, 0, 1)
+
+
+def write_weight_cif(path, rows=POWDER_WEIGHT_ROWS, *, explicit_su=False):
+    """Make a processed powder CIF without using standard reference material data."""
+    text = (
+        'data_weighted\n'
+        '_easydiffraction_experiment_type.sample_form powder\n'
+        "_easydiffraction_experiment_type.beam_mode 'constant wavelength'\n"
+        '_easydiffraction_experiment_type.radiation_probe neutron\n'
+        '_easydiffraction_experiment_type.scattering_type bragg\n'
+        '_pd_proc_wavelength 1.54\n'
+        'loop_\n_pd_meas_2theta_scan\n_pd_proc_intensity_total\n_pd_proc_ls_weight\n'
+    )
+    if explicit_su:
+        text += '_pd_proc_intensity_total_su\n'
+    for angle, intensity, weight, su in rows:
+        text += f'{angle} {intensity} {weight}' + (f' {su}' if explicit_su else '') + '\n'
+    path.write_text(text, encoding='ascii')
+    return path
+
+
 def project_files(name):
     """The fit-site policy verifies all bytes before admitting a fit."""
     with TemporaryDirectory() as directory:
         root = Path(directory)
         if name == 'width-limit':
             stage_width_limit(root)
+        elif name == 'cif-weight':
+            bank, header = powder_model(root, scale='0', background='1()')
+            bank.write_text(
+                header + COLUMNS + rows_text([(20, 1, 1), (24.5, 1, 1)]), encoding='ascii'
+            )
         elif name.startswith(('signed-', 'invalid-')):
             kind, route = name.split('-', 1)
             stage_route(root, route, selected_rows(invalid=kind == 'invalid'))

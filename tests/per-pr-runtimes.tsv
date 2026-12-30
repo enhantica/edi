@@ -348629,6 +348629,9 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_signed_observations.py::test_
 UNMEASURED:failed-in-this-run	tests/system/py/test_signed_observations.py::test_invalid_uncertainty_excludes_only_its_observation[python]
 UNMEASURED:failed-in-this-run	tests/system/py/test_signed_observations.py::test_invalid_uncertainty_excludes_only_its_observation[scan]
 UNMEASURED:failed-in-this-run	tests/system/py/test_signed_observations.py::test_invalid_uncertainty_excludes_only_its_observation[xye]
+0.003	tests/system/py/test_signed_observations.py::test_processed_cif_keeps_explicit_uncertainties_over_weights
+UNMEASURED:failed-in-this-run	tests/system/py/test_signed_observations.py::test_processed_cif_weights_give_inverse_square_root_uncertainties
+UNMEASURED:failed-in-this-run	tests/system/py/test_signed_observations.py::test_processed_cif_zero_weight_excludes_outlier_from_fit
 1.120	tests/system/py/test_signed_observations.py::test_weighted_fit_keeps_signed_observations[cif]
 1.200	tests/system/py/test_signed_observations.py::test_weighted_fit_keeps_signed_observations[project]
 0.970	tests/system/py/test_signed_observations.py::test_weighted_fit_keeps_signed_observations[python]
