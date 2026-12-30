@@ -101,7 +101,7 @@ SideBarGroup {
             // leaves the opacity as it was and says why.
             function commit() {
                 if (group.options !== null && text !== opacity.value) {
-                    const typed = text.trim() === "" ? NaN : Number(text);
+                    const typed = text.trim() === "" ? NaN : Number(NumberText.typed(text));
                     if (!isNaN(typed))
                         group.options.polyhedraOpacity = typed;
                     text = Qt.binding(() => opacity.value);

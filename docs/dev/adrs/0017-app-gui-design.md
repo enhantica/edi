@@ -1536,7 +1536,20 @@ projects (the owner, 2026-10-13).
 
 Every number the app and the report show is written in plain decimals unless the same digits times
 a power of ten are strictly shorter as shown, each superscript character counting one; a tie stays plain (the owner,
-2026-12-10). So 4677.88 with s.u. 0.56, 4680, 10000 and 0.00056 are plain, so is 12500000, and 125000000 is `1.25×10⁸`. A value without an
+2026-12-10). So 4677.88 with s.u. 0.56, 4680 and 10000 are plain, so is 12500000, and 125000000 is `1.25×10⁸`. Small numbers
+have a fixed limit instead: one below 0.0001 always has its power of ten and one from there to 1 never, with or without an
+s.u. and whatever the width of its column (the owner, 2026-12-30), so 0.00012 is plain and 0.00009 is `9×10⁻⁵`. The
+limit is that of the number as shown: 0.00009994 shortened to one digit is 0.0001, never `1×10⁻⁴`. Where the
+length decided, -0.0000900 stood beside `-9.0×10⁻⁵` in one table. While it is not
+edited, a number is written from its value and its s.u., never from the text it was read from: a file's `1e-4` reads
+0.0001, `0.000120` 0.00012 and `0.000003700(0.00000000809)` `3.7000(81)×10⁻⁶`. `edi::resting_number` does this for the
+fields and for a cell that holds its number as text (`NumberText.resting`). Editing, copying and a hover that shows the value
+(ADR-0076 point 6) give the whole number: a parameter as its file writes it, any other number with every digit it has, never its six-digit form. An
+input also reads a number as a report prints it: `6.52(84)×10⁻⁹` pasted is 6.52e-9 (`edi::typed_number_text`); a text
+that is not wholly of that form is read as before, so `2²` and `1x106` are refused. Only the positions of the Measured data table keep it (below). A value without an s.u. has no zeros at its end, also
+before a power of ten (0.0005, `5×10⁻⁷`; the owner, 2026-12-29); one with an s.u. keeps those its s.u. gives it (0.0500
+with 0.0012). The form is chosen before the zeros go, so 100000 stays plain. Statistics, agreement factors and
+percentages keep their fixed decimals (6.70 % beside 6.72 %), and a small one its three digits (0.000120), and so do axis labels theirs. A value without an
 s.u. has at most six significant digits (the owner, 2026-11-22 and 2026-12-10). A parameter field on a page shows every
 digit of such a value where it fits, and fewer where it does not (the owner's table, 2026-12-10), so a cell length of
 3.890915 reads 3.890915; a table cell has three outside 0.001 to 1000. The parameter's popup and the field being edited keep every digit.
@@ -1544,7 +1557,7 @@ The Measured data table writes a point's position as its file does, trailing zer
 A value and its s.u. each take their own shorter form; an s.u. is
 never written in its value's power of ten. The choice never changes a digit the s.u. rule wrote: 156 with s.u. 80 stays 156
 and 80, and only the zeros the rounding left at the end of a whole number may go. A chart axis writes all its ticks in one form, with a power of ten only when
-that makes its longest label strictly shorter (25000 to 100000 stay plain). One core function makes the choice (`edi::shorter_form`). The saved files and
+that makes its longest label strictly shorter (25000 to 100000 stay plain). One core function makes the choice (`edi::shorter_form`), and one takes the zeros off (`edi::table_number`). The saved files and
 the command line keep their own forms.
 
 Only a cell that shows a value follows this rule: one that takes numbers, or one its page marks (`TextCell.numberCell`).
@@ -1553,8 +1566,8 @@ as wide as it, and cut in its middle only where the row has no room.
 
 A number that does not fit its cell is never drawn in a smaller font (the owner, 2026-12-16, replacing the smaller
 font of 2026-12-10): the cell shows fewer significant digits down to two, never a digit before the
-decimal point dropped, then two digits times a power of ten where the plain form still does not fit, then one digit
-where two would be cut; a zero loses decimals, at last down to 0, and a percent sign its space (`NumberText.rowValue`, the field rows' rule since
+decimal point dropped, then two digits times a power of ten where the plain form still does not fit (never for a number
+from 0.0001 to 1), then one digit where two would be cut; a zero loses decimals, at last down to 0, and a percent sign its space (`NumberText.rowValue`, the field rows' rule since
 2026-12-10, now every table cell's). Where not even that has room beside the value's mark, the mark gives way and the
 number stays whole, in the mark's colour; hovering still says what ties the value (the owner, 2026-12-29,
 `NumberText.besideMark`). No cell draws a cut number: the columns of Atom sites, Atomic displacement and Atoms in the cell never get

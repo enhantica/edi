@@ -211,7 +211,7 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 color: chart.colors.chartLabels
-                text: chart.xFormat !== null ? NumberText.axisTick(parseFloat(xTick.text), chart.xFormat) : NumberText.compact(xTick.text)
+                text: chart.xFormat !== null ? NumberText.axisTick(parseFloat(xTick.text), chart.xFormat) : NumberText.compact(xTick.text, true)
             }
         }
     }
@@ -239,7 +239,7 @@ Item {
                 horizontalAlignment: Text.AlignRight
                 verticalAlignment: Text.AlignVCenter
                 color: chart.colors.chartLabels
-                text: chart.yFormat !== null ? NumberText.axisTick(tick.value, chart.yFormat) : NumberText.compact(tick.text)
+                text: chart.yFormat !== null ? NumberText.axisTick(tick.value, chart.yFormat) : NumberText.compact(tick.text, true)
             }
         }
     }

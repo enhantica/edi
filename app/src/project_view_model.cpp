@@ -15107,7 +15107,8 @@ std::optional<QString> unknown_category_refusal(const QString& file, const std::
     // category names say.
     try {
         for (const std::string& id : edi::text_category_ids(applied_text)) {
-            if (!(structure_file && id.starts_with("iso_")) && edi::category_label(id).empty()) {
+            // What the program records can have no label (_edi_parent_identity); typed, recorded_item_refusal names it.
+            if (!(structure_file && id.starts_with("iso_")) && !edi::category_is_recorded(id) && edi::category_label(id).empty()) {
                 // The category's first tag as the lexer reads it, so a comment spelling it earlier does not count.
                 const std::vector<edi::UnappliedItem> tags = edi::text_tag_items(applied_text, block_file);
                 const std::string prefix = edi::ascii_lower("_" + id + ".");
@@ -15124,14 +15125,14 @@ std::optional<QString> unknown_category_refusal(const QString& file, const std::
 }
 
 // Why the text as typed is not applied when it holds what only a fit, the program or an import writes: read before the
-// project's own rows are joined to it, as a block without such rows would take the typed ones. A text the lexer refuses
-// is left to the reader.
-std::optional<QString> recorded_item_refusal(const QString& file, const QString& typed) {
+// project's own rows are joined to it, as a block without such rows would take the typed ones. `typed` has the file's
+// CIF 2.0 heading, `shown` is what the tab shows. A text the lexer refuses is left to the reader.
+std::optional<QString> recorded_item_refusal(const QString& file, const std::string& typed, const std::string& shown) {
     const bool block_file = file.startsWith(QStringLiteral("structures/")) || file.startsWith(QStringLiteral("experiments/"));
     try {
-        for (const edi::UnappliedItem& item : edi::text_tag_items(typed.toStdString(), block_file)) {
+        for (const edi::UnappliedItem& item : edi::text_tag_items(typed, block_file)) {
             if (!edi::category_is_recorded(item.name.substr(1, item.name.find('.') - 1))) continue;
-            return ProjectViewModel::tr("Line %1: ").arg(shown_line(typed.toStdString(), typed.toStdString(), item.block, item.line)) +
+            return ProjectViewModel::tr("Line %1: ").arg(shown_line(typed, shown, item.block, item.line)) +
                    ProjectViewModel::tr("%1 is written by a fit, an import or the program, so this text cannot set it")
                        .arg(QString::fromStdString(item.name));
         }
@@ -15139,6 +15140,28 @@ std::optional<QString> recorded_item_refusal(const QString& file, const QString&
         return std::nullopt;
     }
     return std::nullopt;
+}
+
+// The structures that hold fewer extracted intensities than before though they still extract them: a new symmetry joined
+// some (edi::rekey_extracted_intensities).
+struct JoinedIntensities {
+    QString structure;
+    std::size_t before = 0, after = 0;
+};
+std::vector<JoinedIntensities> joined_intensities(const edi::Project& project, const edi::Project& read) {
+    const auto rows_of = [](const edi::Project& held, const std::string& structure) {
+        std::size_t rows = 0;
+        for (const auto& experiment : held.experiments)
+            rows += static_cast<std::size_t>(std::ranges::count_if(experiment->extracted_intensities, [&](const auto& row) { return row->structure_id.value() == structure; }));
+        return rows;
+    };
+    std::vector<JoinedIntensities> joined;
+    for (const auto& structure : read.structures) {
+        const std::string& name = structure->name.value();
+        const std::size_t before = rows_of(project, name), after = rows_of(read, name);
+        if (after > 0 && after < before) joined.push_back({QString::fromStdString(name), before, after});
+    }
+    return joined;
 }
 
 // Why the project does not take the text's blocks: a changed name, or a changed type of a measured experiment.
@@ -15297,9 +15320,9 @@ QString ProjectViewModel::applyTextRefusal(const QString& file, const QString& g
     if (heldForShownFit()) return shownFitEditRefusal();
     // The Text tab never shows the CIF 2.0 heading (BlockText): a text without it gets the file's back, so a CIF2
     // list in it still reads.
-    const std::string applied_text = edi::has_cif2_heading(savedFile(file.toStdString()))
-                                         ? edi::with_cif2_heading_line(given.toStdString())
-                                         : given.toStdString();
+    const bool headed = edi::has_cif2_heading(savedFile(file.toStdString()));
+    const auto as_read = [headed](const QString& text) { return headed ? edi::with_cif2_heading_line(text.toStdString()) : text.toStdString(); };
+    const std::string applied_text = as_read(given);
     // A refusal names the line of the text as the tab shows it, when the tab gave that text.
     const std::string shown = shown_text.isEmpty() ? given.toStdString() : shown_text.toStdString();
     const edi::TextReader read_again = [&](const std::string& text) {
@@ -15321,7 +15344,7 @@ QString ProjectViewModel::applyTextRefusal(const QString& file, const QString& g
                                savedFile(file.toStdString()), read_again);
     };
     if (const auto refusal = unknown_category_refusal(file, applied_text, shown, read_refusal)) return *refusal;
-    if (const auto refusal = recorded_item_refusal(file, shown_text)) return *refusal;
+    if (const auto refusal = recorded_item_refusal(file, as_read(shown_text), shown)) return *refusal;
     // What the reader only warns about in this file (an item it does not know, a value it reads in another way) is
     // not applied either: the text is applied only as it is read. A warning about another file (a value of another
     // block outside its range, say) does not block this one: it goes to Messages, once, and leaves when it no longer
@@ -15345,10 +15368,6 @@ QString ProjectViewModel::applyTextRefusal(const QString& file, const QString& g
                     other_texts.append(QString::fromStdString(warning));
                 }
             }), &changed_modes, &mode_families, &changed_data);
-    } catch (const edi::RepeatedIntensity& refusal) {
-        return read_refusal(refusal.what()) + QStringLiteral(". ") +
-               tr("Choose the space group on the Main tab, which joins their intensities, or set the calculation to Rietveld and "
-                  "back to start them anew");
     } catch (const std::exception& refusal) {
         return read_refusal(refusal.what());
     }
@@ -15365,6 +15384,7 @@ QString ProjectViewModel::applyTextRefusal(const QString& file, const QString& g
             return tr("Confirm the change of the measured data to apply this text");
         edi::clear_fit_result(*read);  // it described the data as they were
     }
+    const std::vector<JoinedIntensities> joined = joined_intensities(*project_, *read);
     const StepRecorder step(*this, edi::Footprint::loaded(), extra);
     QString error = apply(edi::Edit::replace_project(*project_, std::move(*read)), true);
     if (!error.isEmpty()) {
@@ -15380,6 +15400,11 @@ QString ProjectViewModel::applyTextRefusal(const QString& file, const QString& g
     for (const auto& family : mode_families.rebased) rebased.append(QString::fromStdString(family));
     announce_mode_reference_change(rebased);
     if (retired_) return {};
+    for (const auto& [structure, before, after] : joined) {
+        emit information(tr("The new symmetry of '%1' makes reflections equal: its %2 extracted intensities are now %3, each joined one the mean.")
+                             .arg(structure).arg(before).arg(after));
+        if (retired_) return {};
+    }
     if (!changed_modes.empty()) {
         QStringList families;
         for (const auto& family : changed_modes) families.append(QString::fromStdString(family));

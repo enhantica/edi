@@ -583,6 +583,9 @@ private slots:
         QTest::newRow("magnetic structure")
             << QStringLiteral("pd-neut-cwl_nio-d20_synthetic") << QStringLiteral("structure")
             << QStringList{QStringLiteral("parent_space_group"), QStringLiteral("space_group_magn_transforms")} << QString();
+        QTest::newRow("magnetic structure with its parent")
+            << QStringLiteral("pd-neut-tof_y2cugamn4o12-wish_scan-32p") << QStringLiteral("structure")
+            << QStringList{QStringLiteral("edi_parent_identity"), QStringLiteral("parent_space_group"), QStringLiteral("space_group_magn_transforms")} << QString();
         QTest::newRow("crystal") << QStringLiteral("pd-neut-cwl_lbco-hrpt") << QStringLiteral("structure")
                                  << QStringList{QStringLiteral("edi_crystal_identity")}
                                  << QStringLiteral("\n_edi_crystal_identity.preserve yes\n");
@@ -625,9 +628,9 @@ private slots:
                    : page == QLatin1String("structure") ? project->structureAt(0)->text()
                                                         : project->currentExperiment()->text();
         };
-        // The lines of one category: its items, or its loop with the rows.
+        // The lines of one category: its text field, its items, or its loop with the rows.
         const auto record = [&](const QString& whole, const QString& category) {
-            const QRegularExpression lines(QStringLiteral(R"((?m)(?:^loop_\n(?:_%1\.\S+\n)+(?:[^\n]+(?:\n|$))+|(?:^_%1\.[^\n]+(?:\n|$))+))").arg(category));
+            const QRegularExpression lines(QStringLiteral(R"((?m)(?:^_%1\.\S+\n;(?:[^\n]*\n)+?;$|^loop_\n(?:_%1\.\S+\n)+(?:[^\n]+(?:\n|$))+|(?:^_%1\.[^\n]+(?:\n|$))+))").arg(category));
             return lines.match(whole).captured().trimmed();
         };
         const QString file = text()->file(), before = text()->text(), input = text()->inputText();
@@ -695,9 +698,85 @@ private slots:
         }
         QVERIFY(!text->text().contains(QLatin1String("_extracted_intensity")));
     }
-    // A space group that makes two rows one reflection: the text names both and says what helps; the page's own
-    // control joins them.
-    void rowsAHigherSymmetryJoinsAreNamed() {
+    void aRecordTheProjectDoesNotHoldIsRefused_data() {
+        QTest::addColumn<QString>("page");
+        QTest::addColumn<QString>("record");
+        const auto row = [](const char* page, const char* item, const char* value) {
+            QTest::newRow(item) << QString::fromLatin1(page) << QStringLiteral("%1 %2").arg(QLatin1String(item), QLatin1String(value));
+        };
+        row("experiment", "_calculator.type", "crysta");
+        row("experiment", "_instrument_file.name", "hrpt.irf");
+        row("structure", "_edi_crystal_identity.preserve", "yes");
+        row("structure", "_edi_parent_identity.record", "kept");
+        row("structure", "_parent_space_group.it_number", "221");
+        const auto loop = [](const char* page, const char* item, const char* value) {
+            QTest::newRow(item) << QString::fromLatin1(page) << QStringLiteral("loop_\n%1\n%2\n").arg(QLatin1String(item), QLatin1String(value));
+        };
+        loop("experiment", "_extracted_intensity.structure_id", "lbco");
+        loop("experiment", "_instrument_file_item.id", "zero");
+        loop("experiment", "_instrument_profile_table.two_theta", "90");
+        loop("structure", "_space_group_magn_transforms.id", "1");
+        loop("project", "_project_experiment.id", "hrpt");
+    }
+    // A record typed into the text of a project without it is refused for what it is, not as one given twice.
+    void aRecordTheProjectDoesNotHoldIsRefused() {
+        QFETCH(const QString, page);
+        QFETCH(const QString, record);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project"))));
+        auto* project = session->project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        auto* const text = page == QLatin1String("project") ? project->metadataText() : page == QLatin1String("structure") ? project->structureAt(0)->text() : project->currentExperiment()->text();
+        const QString item = QRegularExpression(QStringLiteral(R"(_\w+\.\w+)")).match(record).captured(), before = text->text();
+        if (item != QLatin1String("_calculator.type")) QVERIFY2(!before.contains(item.section(u'.', 0, 0) + u'.'), qPrintable(before));
+        const QString typed = text->inputText() + QLatin1Char('\n') + record + QLatin1Char('\n');
+        const auto line = typed.left(typed.indexOf(item)).count(u'\n') + 1;
+        QCOMPARE(project->applyText(text->file(), text->withOutputs(typed), typed),
+                 QStringLiteral("Line %1: %2 is written by a fit, an import or the program, so this text cannot set it").arg(line).arg(item));
+        QCOMPARE(text->text(), before);
+    }
+    // A CIF 2.0 file's text is read under its heading, which the tab does not show: an item's name inside a triple-quoted
+    // value is none, and a list beside a record does not hide it.
+    void aRecordIsFoundInACif2Text() {
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/project"))), qPrintable(session->lastError()));
+        auto* project = session->project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        auto* const text = project->currentExperiment()->text();
+        // A calculated pattern of two structures lists them, which only CIF 2.0 can write.
+        const auto headed = [&] {
+            return std::ranges::any_of(project->savedFiles(), [&](const auto& file) {
+                return QString::fromStdString(file.first) == text->file() && edi::has_cif2_heading(file.second);
+            });
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(headed(), 60000);
+        const QString input = text->inputText();
+        QVERIFY(!input.contains(QLatin1String("CIF_2.0")));
+        const QRegularExpression name(QStringLiteral(R"((?m)^_instrument\.name[^\n]*$)"));
+        QVERIFY2(input.contains(name), qPrintable(input.left(600)));
+        QString list = input;
+        list.replace(name, QStringLiteral("_instrument.name [HRPT 'the old one']\n_calculator.type crysta"));
+        const auto line = list.left(list.indexOf(QLatin1String("_calculator.type"))).count(u'\n') + 1;
+        QCOMPARE(project->applyText(text->file(), text->withOutputs(list), list),
+                 QStringLiteral("Line %1: _calculator.type is written by a fit, an import or the program, so this text cannot set it").arg(line));
+        QString quoted = input;
+        quoted.replace(name, QStringLiteral("_instrument.name \"\"\"the users' \"new\" one, _calculator.type x\"\"\""));
+        QCOMPARE(project->applyText(text->file(), text->withOutputs(quoted), quoted), QString());
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QVERIFY2(text->inputText().contains(QLatin1String("the users' \"new\" one, _calculator.type x")), qPrintable(text->inputText().left(600)));
+    }
+    // A space group that makes two rows one reflection joins them, on the page and in the text alike.
+    void rowsOfAHigherSymmetryAreJoined_data() {
+        QTest::addColumn<bool>("by_text");
+        QTest::newRow("on the page") << false;
+        QTest::newRow("in the text") << true;
+    }
+    void rowsOfAHigherSymmetryAreJoined() {
+        QFETCH(const bool, by_text);
         QTemporaryDir root;
         QVERIFY(root.isValid());
         const std::filesystem::path folder = root.filePath(QStringLiteral("project")).toStdString();
@@ -717,7 +796,7 @@ private slots:
         });
         rewrite("experiments/standard.edi", [](QString& text) {
             text.replace(QRegularExpression(QStringLiteral(R"((_extracted_intensity\.f_squared\n)(?:annealed [^\n]+\n)+)")),
-                         QStringLiteral("\\1annealed 2 0 0 100\nannealed 0 2 0 200\nannealed 1 1 1 50\n"));
+                         QStringLiteral("\\1annealed 2 0 0 100\nannealed 0 2 0 200.0(70)\nannealed 1 1 1 50\n"));
         });
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
@@ -731,15 +810,39 @@ private slots:
         QString typed = structure->text()->inputText();
         typed.replace(QLatin1String("P m m m"), QLatin1String("P m -3 m"));
         typed.remove(QRegularExpression(QStringLiteral(R"((?m)^_space_group\.(?:it_number|IT_number|coord_system_code|IT_coordinate_system_code)[^\n]*\n)")));
-        const QString refusal = project->applyText(structure->text()->file(), structure->text()->withOutputs(typed), typed);
-        QVERIFY2(refusal.contains(QLatin1String("two rows of the reflection 2 0 0 of the structure 'annealed': 2 0 0 and 0 2 0")), qPrintable(refusal));
-        QVERIFY2(refusal.contains(QLatin1String("Rietveld and back")), qPrintable(refusal));
-        QVERIFY2(!refusal.contains(QLatin1String("edi-block-text")), qPrintable(refusal));
-        structure->spaceGroup()->setNameHM(QStringLiteral("P m -3 m"));
+        const auto rows = [&] {
+            const QString text = project->currentExperiment()->text()->text();
+            QStringList held;
+            for (auto row = QRegularExpression(QStringLiteral("(?m)^annealed -?\\d+ -?\\d+ -?\\d+ .*$")).globalMatch(text); row.hasNext();) held.append(row.next().captured().simplified());
+            held.sort();
+            return held;
+        };
+        const QStringList before = rows();
+        const QStringList held{QStringLiteral("annealed 0 2 0 200.0(70)"), QStringLiteral("annealed 1 1 1 50"), QStringLiteral("annealed 2 0 0 100")};
+        QCOMPARE(before, held);
+        QSignalSpy told(project, &edi_app::ProjectViewModel::information);
+        if (by_text) {
+            QCOMPARE(project->applyText(structure->text()->file(), structure->text()->withOutputs(typed), typed), QString());
+        } else {
+            structure->spaceGroup()->setNameHM(QStringLiteral("P m -3 m"));
+        }
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
-        const QString held = project->currentExperiment()->text()->text();
-        QVERIFY2(held.contains(QRegularExpression(QStringLiteral(R"((?m)^annealed 2 0 0 150\(?\)?\s*$)"))), qPrintable(held.mid(held.indexOf(QLatin1String("_extracted_intensity")), 400)));
-        QVERIFY(!held.contains(QLatin1String("annealed 0 2 0")));
+        // The mean of 100 held and 200.0(70) free is free and has no s.u.; the row no other joins stays as it was.
+        const QStringList joined{QStringLiteral("annealed 1 1 1 50"), QStringLiteral("annealed 2 0 0 150()")};
+        QCOMPARE(rows(), joined);
+        QCOMPARE(structure->spaceGroup()->nameHM(), QStringLiteral("P m -3 m"));
+        if (by_text)
+            QVERIFY(std::ranges::any_of(told, [](const QVariantList& said) { return said.front().toString().contains(QLatin1String("'annealed' makes reflections equal: its 3 extracted intensities are now 2")); }));
+        // Undo brings the rows and the group back.
+        project->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 60000);
+        QCOMPARE(rows(), before);
+        QCOMPARE(project->structureAt(0)->spaceGroup()->nameHM(), QStringLiteral("P m m m"));
+        // A file with two rows of one reflection does not open, and both are named.
+        rewrite("structures/annealed.edi", [](QString& text) { text.replace(QLatin1String("P m m m"), QLatin1String("P m -3 m")); });
+        QVERIFY(!session->openProject(QUrl::fromLocalFile(QString::fromStdString(folder.string()))));
+        for (const char* named : {"standard", "two rows of the reflection", "'annealed'", "2 0 0", "0 2 0"})
+            QVERIFY2(session->lastError().contains(QLatin1String(named)), qPrintable(session->lastError()));
     }
 
     void tiedCellLengthsKeepWrittenParentPrecision() {
@@ -1331,7 +1434,8 @@ private slots:
         QCOMPARE(beside(), QStringList{QStringLiteral("as.zip")});
     }
 
-    // ADR-0017 §21: plain decimals unless the power of ten is strictly shorter, lengths counted by hand.
+    // ADR-0017 §21: plain decimals unless the power of ten is strictly shorter, lengths counted by hand; below 0.0001 always
+    // with it, from there to 1 never, and no zeros at the end of a number without an s.u.
     void numbersTakeTheirShorterForm_data() {
         QTest::addColumn<double>("value");
         QTest::addColumn<QString>("number");
@@ -1341,13 +1445,21 @@ private slots:
         QTest::newRow("tof linear") << 4677.88 << "4677.88" << "0.56" << "4677.88" << "0.56";
         QTest::newRow("no su") << 4677.88 << "4677.88" << "" << "4680" << "";
         QTest::newRow("ten thousand") << 10000.0 << "10000" << "" << "10000" << "";
-        QTest::newRow("small tie") << 0.00056 << "0.00056" << "" << "0.000560" << "";
+        QTest::newRow("small without zeros") << 0.00056 << "0.00056" << "" << "0.00056" << "";
+        QTest::newRow("smallest plain") << -0.0001 << "-0.0001" << "" << "-0.0001" << "";
+        QTest::newRow("largest with a power") << -0.00009 << "-0.00009" << "" << "-9×10⁻⁵" << "";
+        QTest::newRow("rounded up to plain") << 0.00009996 << "0.00009996" << "" << "0.0001" << "";
+        QTest::newRow("three digits") << 0.00048731 << "0.00048731" << "" << "0.000487" << "";
+        QTest::newRow("decimals without zeros") << 1.5 << "1.50000" << "" << "1.5" << "";
+        QTest::newRow("small power without zeros") << 5e-7 << "0.0000005" << "" << "5×10⁻⁷" << "";
+        QTest::newRow("round number stays plain") << 100000.0 << "100000" << "" << "100000" << "";
+        QTest::newRow("zeros of the su") << 0.05 << "0.0500" << "0.0012" << "0.0500" << "0.0012";
         QTest::newRow("large tie") << 12500000.0 << "12500000" << "" << "12500000" << "";
         QTest::newRow("shorter") << 125000000.0 << "125000000" << "" << "1.25×10⁸" << "";
         QTest::newRow("negative") << -1.87e-10 << "-0.000000000187" << "" << "-1.87×10⁻¹⁰" << "";
         QTest::newRow("small pair") << 3.7e-6 << "0.000003700" << "0.000000008" << "3.700×10⁻⁶" << "8×10⁻⁹";
         QTest::newRow("su alone shorter") << 3.89086 << "3.89086" << "0.00002" << "3.89086" << "2×10⁻⁵";
-        QTest::newRow("su tie") << 3.890864 << "3.890864" << "0.000018" << "3.890864" << "0.000018";
+        QTest::newRow("su below the limit") << 3.890864 << "3.890864" << "0.000018" << "3.890864" << "1.8×10⁻⁵";
         QTest::newRow("whole pair") << 22900000.0 << "22900000" << "100000" << "22900000" << "100000";
         QTest::newRow("su ending in zero") << 156.0 << "156" << "80" << "156" << "80";
         QTest::newRow("large su ending in zero") << 156000000.0 << "156000000" << "80000000" << "1.56×10⁸" << "8.0×10⁷";
@@ -1366,6 +1478,260 @@ private slots:
         const auto [text, suText] = edi::table_value_su(value, number.toStdString(), su.toStdString(), true);
         QCOMPARE(QString::fromStdString(text), shown);
         QCOMPARE(QString::fromStdString(suText), shownSu);
+    }
+    // A statistic keeps the zeros of its precision, with and without a power of ten.
+    void smallStatisticsKeepTheirZeros() {
+        const auto shown = [](const char* uid, double value) { return QString::fromStdString(edi::shown_text(uid, value)); };
+        QCOMPARE(shown("fit_result.reduced_chi_square", 0.00012), QStringLiteral("0.000120"));
+        QCOMPARE(shown("fit_result.reduced_chi_square", 0.000012), QStringLiteral("1.20×10⁻⁵"));
+        QCOMPARE(QString::fromStdString(edi::statistic_text("fit_result.reduced_chi_square", 0.00012)), QStringLiteral("0.000120"));
+        QCOMPARE(QString::fromStdString(edi::table_number(0.00012, "0.00", true, true)), QStringLiteral("0.000120"));
+        QCOMPARE(QString::fromStdString(edi::table_number(0.00012, "0.00012", true)), QStringLiteral("0.00012"));
+    }
+    void aNumberAtRestIsWrittenFromItsValue_data() {
+        QTest::addColumn<QString>("token");
+        QTest::addColumn<QString>("resting");
+        QTest::addColumn<QString>("item");
+        QTest::addColumn<QString>("edited");
+        QTest::newRow("a power of ten") << "1e-4" << "0.0001" << "0.0001" << "0.0001";
+        QTest::newRow("zeros at the end") << "0.000120" << "0.00012" << "0.00012" << "0.00012";
+        QTest::newRow("an s.u. as a decimal") << "0.000003700(0.00000000809)" << "3.7000(81)×10⁻⁶" << "" << "";
+        QTest::newRow("an s.u. of the last digits") << "0.00000012367(67)" << "1.2367(67)×10⁻⁷" << "" << "";
+        QTest::newRow("a rounded value with its zeros") << "2.500(10)" << "2.500(10)" << "" << "";
+        QTest::newRow("a small number") << "0.0000012345678" << "1.2345678×10⁻⁶" << "1.23457×10⁻⁶" << "0.0000012345678";
+        QTest::newRow("every digit") << "40126.4375" << "40126.4375" << "40126.4" << "40126.4375";
+        QTest::newRow("a round number") << "-100000" << "-100000" << "-100000" << "-100000";
+        QTest::newRow("a large number") << "125000000" << "1.25×10⁸" << "1.25×10⁸" << "125000000";
+        QTest::newRow("zero") << "0.0" << "0" << "0" << "0";
+        QTest::newRow("a name") << "Fe1" << "Fe1" << "" << "";
+    }
+    // Every place that shows a number while it is not edited, whatever the file wrote.
+    void aNumberAtRestIsWrittenFromItsValue() {
+        QFETCH(const QString, token);
+        QFETCH(const QString, resting);
+        QFETCH(const QString, item);
+        QFETCH(const QString, edited);
+        const auto read = edi::parameter_text_value(token.toStdString());
+        QCOMPARE(read.has_value(), token != u"Fe1");
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        engine.loadData(QStringLiteral(R"(
+import QtQuick
+import edi.app
+Window {
+    width: 1500; height: 200; visible: true
+    property string token
+    property var number: ""
+    Row {
+        width: 1500; height: 40
+        TextCell { objectName: "parameter"; width: 300; value: token; parameterValue: true; accepts: "number" }
+        TextCell { objectName: "limit"; width: 300; value: token; numberCell: true }
+        ValueField { objectName: "typed"; width: 300; accepts: "number"; fieldValue: number }
+        ValueField { objectName: "typedText"; width: 300; accepts: "number"; fieldValue: token }
+        ValueField { objectName: "typedItem"; width: 300; accepts: "number"; uid: "minimizer.chi_square_tolerance"; fieldValue: number }
+    }
+})").toUtf8());
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        window->requestActivate();
+        QTRY_VERIFY(window->isActive());
+        window->setProperty("token", token);
+        const auto named = [&](const char* name) { return window->findChild<QQuickItem*>(QLatin1String(name)); };
+        const auto focus = [&](QQuickItem* one, bool on) {
+            on ? one->forceActiveFocus(Qt::MouseFocusReason) : one->setFocus(false);
+            QTRY_COMPARE(one->hasActiveFocus(), on);
+        };
+        for (const char* name : {"parameter", "limit"}) {
+            QTRY_COMPARE(named(name)->property("shown").toString(), resting);
+            focus(named(name), true);
+            QTRY_COMPARE(named(name)->property("shown").toString(), token);
+            focus(named(name), false);
+            QTRY_COMPARE(named(name)->property("shown").toString(), resting);
+            QCOMPARE(named(name)->property("fullText").toString(), token);
+        }
+        QTRY_COMPARE(named("typedText")->property("text").toString(), resting);
+        if (!read) return;
+        // A field of the page and a typed field have the number, not its text.
+        const QString alone = QString(resting).remove(QRegularExpression(QStringLiteral(R"(\(\d+\))")));
+        QJSValue numberText = engine.singletonInstance<QJSValue>("edi.app", "NumberText");
+        QCOMPARE(numberText.property("resting").callWithInstance(numberText, {read->first, read->second}).toString(), alone);
+        if (read->second > 0) return;
+        QVERIFY(window->setProperty("number", read->first));
+        for (const char* name : {"typed", "typedItem"}) {
+            // An item's number shows the six digits of its file form.
+            const QString atRest = name == std::string_view("typed") ? resting : item;
+            QTRY_COMPARE(named(name)->property("text").toString(), atRest);
+            QSignalSpy committed(named(name), SIGNAL(committed(QString)));
+            focus(named(name), true);
+            QTRY_COMPARE(named(name)->property("text").toString(), edited);
+            focus(named(name), false);
+            QTRY_COMPARE(named(name)->property("text").toString(), atRest);
+            QCOMPARE(committed.count(), 0);
+        }
+    }
+    // Editing, copying and hovering start from every digit of a number, though it shows six.
+    void aNumberIsEditedAndCopiedWhole() {
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        engine.loadData(R"(
+import QtQuick
+import edi.app
+Window {
+    width: 1500; height: 200; visible: true
+    property real number: 0.0000012345678
+    Row {
+        width: 1500; height: 40
+        ValueField { objectName: "field"; width: 300; accepts: "number"; uid: "minimizer.chi_square_tolerance"; fieldValue: number }
+        TextCell { objectName: "cell"; width: 300; accepts: "number"; uid: "background.position"; whole: true; value: number }
+        TextCell { objectName: "limit"; width: 300; numberCell: true; uid: "excluded_region.start"; whole: true; value: number }
+        ValueField { objectName: "range"; width: 300; editable: false; accepts: "number"; uid: "data_range.two_theta_min"; fieldValue: number }
+        TextCell { objectName: "locked"; width: 300; locked: true; accepts: "number"; uid: "background.position"; value: number }
+    }
+})");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        window->requestActivate();
+        QTRY_VERIFY(window->isActive());
+        const struct { double number; const char* whole; } rows[] = {
+            {0.0000012345678, "0.0000012345678"}, {0.000001, "0.000001"}, {40126.4375123, "40126.4375123"}};
+        for (const auto& row : rows) {
+            QVERIFY(window->setProperty("number", row.number));
+            const QString whole = QString::fromLatin1(row.whole);
+            for (const char* name : {"field", "cell", "limit", "range", "locked"}) {
+                auto* const item = window->findChild<QQuickItem*>(QLatin1String(name));
+                const bool editable = name != std::string_view("range") && name != std::string_view("locked");
+                item->forceActiveFocus(Qt::MouseFocusReason);
+                QTRY_VERIFY(item->hasActiveFocus());
+                if (editable) QTRY_COMPARE(item->property("text").toString(), whole);
+                QGuiApplication::clipboard()->clear();
+                QVERIFY(QMetaObject::invokeMethod(item, "selectAll"));
+                QTest::keySequence(window, QKeySequence::Copy);
+                QTRY_VERIFY2(QGuiApplication::clipboard()->text() == whole, qPrintable(QLatin1String(name) + QLatin1Char(' ') + QGuiApplication::clipboard()->text()));
+                if (item->property("numeric").toBool()) QCOMPARE(item->property("fullText").toString(), whole);
+            }
+        }
+    }
+    // A read-only number shown with fewer digits than it has is whole on hover, its help with it; one that is typed into
+    // shows its digits on a click, and its help alone on hover.
+    void aRoundedNumberIsWholeOnHover() {
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        engine.loadData(R"(
+import QtQuick
+import QtQuick.Controls
+import edi.app
+Window {
+    width: 1500; height: 300; visible: true
+    property real number: 0
+    Row {
+        y: 100; width: 1500; height: 40; spacing: 20
+        ValueField { objectName: "item"; width: 250; accepts: "number"; uid: "minimizer.chi_square_tolerance"; fieldValue: number }
+        ValueField { objectName: "range"; width: 250; editable: false; accepts: "number"; uid: "data_range.two_theta_min"; fieldValue: number }
+        ValueField { objectName: "field"; width: 250; accepts: "number"; fieldValue: number }
+        TextCell { objectName: "cell"; width: 250; accepts: "number"; uid: "background.intensity"; value: number }
+        TextCell { objectName: "locked"; width: 250; locked: true; accepts: "number"; uid: "background.intensity"; value: number }
+    }
+})");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        window->requestActivate();
+        QTRY_VERIFY(window->isActive());
+        const struct { double number; const char* whole; bool rounded; } rows[] = {
+            {0.0000012345678, "0.0000012345678", true}, {40126.4375123, "40126.4375123", true}, {0.000001, "0.000001", false}, {2.5, "2.5", false}};
+        for (const auto& row : rows) {
+            QVERIFY(window->setProperty("number", row.number));
+            const QString whole = QString::fromLatin1(row.whole);
+            for (const char* name : {"item", "range", "field", "cell", "locked"}) {
+                auto* const item = window->findChild<QQuickItem*>(QLatin1String(name));
+                const bool read_only = name == std::string_view("range") || name == std::string_view("locked");
+                QTest::mouseMove(window, QPoint(5, 5));
+                QTest::mouseMove(window, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
+                // The text of every popup shown now.
+                const auto popups = [&] {
+                    QStringList texts;
+                    for (auto* const popup : window->findChildren<QObject*>())
+                        if (popup->inherits("QQuickToolTip") && popup->property("visible").toBool()) texts << popup->property("text").toString();
+                    return texts;
+                };
+                const auto told = [&] { return popups().join(u'|'); };
+                if (row.rounded && read_only) {
+                    QTRY_VERIFY2(told().contains(whole), qPrintable(QLatin1String(name) + u' ' + told() + u' ' + item->property("text").toString()));
+                    if (name == std::string_view("range")) QVERIFY2(told().size() > whole.size() + 10, qPrintable(told()));
+                } else {
+                    QTest::qWait(700);
+                    QVERIFY2(!told().contains(whole), qPrintable(QLatin1String(name) + u' ' + told()));
+                }
+            }
+        }
+    }
+    void aNumberFromAReportIsTyped_data() {
+        QTest::addColumn<QString>("pasted");
+        QTest::addColumn<double>("value");
+        QTest::newRow("a power of ten") << "1×10⁻⁶" << 1e-6;
+        QTest::newRow("with its s.u.") << "6.52(84)×10⁻⁹" << 6.52e-9;
+        QTest::newRow("a decimal s.u.") << "2.5(1.2)×10²" << 250.;
+        QTest::newRow("a minus sign") << "−1.25×10⁸" << -1.25e8;
+        QTest::newRow("spaces") << " 1.5 × 10⁻¹² " << 1.5e-12;
+        QTest::newRow("a point and a caret") << "3·10^-4" << 3e-4;
+        QTest::newRow("a letter and a plus") << "2 x 10⁺³" << 2000.;
+        QTest::newRow("two digits above the line") << "4·10⁻¹⁰" << 4e-10;
+        QTest::newRow("a plain number") << "0.0000012345678" << 0.0000012345678;
+        for (const char* text : {"2²", "10²", "1x106", "1×106", "1×10", "×10⁻⁶", "1×10⁻", "1×10^", "1×10⁻^6", "1×10⁶6", "1,5×10⁻⁶", "1×10⁻⁶ 2", "6.52(84×10⁻⁹", "1⁻×10⁶"})
+            QTest::newRow(text) << text << std::numeric_limits<double>::quiet_NaN();
+    }
+    // A number copied from a report or a paper is read by every input of a number.
+    void aNumberFromAReportIsTyped() {
+        QFETCH(const QString, pasted);
+        QFETCH(const double, value);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project"))));
+        QTRY_VERIFY_WITH_TIMEOUT(session->project()->readyForEdit(), 30000);
+        engine.loadData(R"(
+import QtQuick
+import edi.app
+Window {
+    width: 1500; height: 200; visible: true
+    property ParameterItem chosen: Session.project.parameterNamed("hrpt.instrument.calib_twotheta_offset")
+    property var taken: ({})
+    Row {
+        width: 1500; height: 40
+        ValueField { objectName: "field"; width: 300; accepts: "number"; fieldValue: 7; onCommitted: text => taken = { field: Number(text) } }
+        TextCell { objectName: "cell"; width: 300; accepts: "number"; value: 7; onCommitted: text => taken = { cell: Number(text) } }
+        TextCell { objectName: "limit"; width: 300; accepts: "number"; numberCell: true; value: 7; onCommitted: text => taken = { limit: Number(text) } }
+        ParameterField { objectName: "parameter"; width: 300; opensPopup: false; item: chosen }
+    }
+})");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        window->requestActivate();
+        QTRY_VERIFY(window->isActive());
+        auto* const parameter = window->property("chosen").value<edi_app::ParameterItem*>();
+        QVERIFY(parameter);
+        for (const char* name : {"field", "cell", "limit", "parameter"}) {
+            auto* const item = window->findChild<QQuickItem*>(QLatin1String(name));
+            const double before = parameter->value();
+            item->forceActiveFocus(Qt::MouseFocusReason);
+            QTRY_VERIFY(item->hasActiveFocus());
+            QGuiApplication::clipboard()->setText(pasted);
+            QVERIFY(QMetaObject::invokeMethod(item, "selectAll"));
+            QTest::keySequence(window, QKeySequence::Paste);
+            QTRY_COMPARE(item->property("text").toString(), pasted);
+            QTest::keyClick(window, Qt::Key_Return);
+            const bool of_parameter = name == std::string_view("parameter");
+            const auto taken = [&] {
+                return of_parameter ? parameter->value() : window->property("taken").value<QJSValue>().property(QLatin1String(name)).toNumber();
+            };
+            if (std::isnan(value)) {
+                QTRY_VERIFY(!item->property("refusal").toString().isEmpty());
+                if (of_parameter) QCOMPARE(parameter->value(), before);
+                else QVERIFY(std::isnan(taken()));
+            } else {
+                QTRY_VERIFY2(taken() == value, qPrintable(QLatin1String(name) + QLatin1Char(' ') + QString::number(taken(), 'g', 17) + QLatin1Char(' ') + item->property("refusal").toString()));
+                QVERIFY2(item->property("refusal").toString().isEmpty(), qPrintable(item->property("refusal").toString()));
+            }
+        }
     }
     // An input keeps up to six digits where a table has three; a round number reads alike in both.
     void anInputKeepsSixDigits() {
@@ -2043,9 +2409,18 @@ private slots:
         QCoreApplication::processEvents();
         QCOMPARE(item->property("value").toDouble(), stored);
         // The table's value and s.u.: the value to the s.u.'s last decimal, the s.u. with one or two significant digits.
-        const auto decimals = [](const QString& text) {
-            const qsizetype dot = text.indexOf(u'.');
-            return dot < 0 ? 0 : static_cast<int>(text.size() - dot - 1);
+        // An s.u. below 0.0001 has a power of ten.
+        const auto power = [](const QString& text) {
+            QString digits = text.section(QStringLiteral("×10"), 1);
+            const QString raised = QStringLiteral("⁰¹²³⁴⁵⁶⁷⁸⁹");
+            for (QChar& one : digits)
+                one = one == u'⁻' ? QChar(u'-') : QChar(u'0' + static_cast<char16_t>(raised.indexOf(one)));
+            return digits.toInt();
+        };
+        const auto decimals = [&](const QString& text) {
+            const QString plain = text.section(QStringLiteral("×10"), 0, 0);
+            const qsizetype dot = plain.indexOf(u'.');
+            return (dot < 0 ? 0 : static_cast<int>(plain.size() - dot - 1)) - power(text);
         };
         const QString shown = item->property("fileValue").toString();
         const QString su = item->property("fileSu").toString();
@@ -2055,8 +2430,10 @@ private slots:
                                     .arg(stored, 0, 'g', 17)
                                     .arg(uncertainty, 0, 'g', 17)
                                     .arg(saved);
-        const QString digits = QString(su).remove(u'.').remove(QRegularExpression(QStringLiteral("^0+")));
+        const QString mantissa = su.section(QStringLiteral("×10"), 0, 0);
+        const QString digits = QString(mantissa).remove(u'.').remove(QRegularExpression(QStringLiteral("^0+")));
         QVERIFY2(digits.size() >= 1 && digits.size() <= 2, qPrintable(message));
+        QCOMPARE(su.contains(QStringLiteral("×10")), uncertainty < 1e-4);
         QVERIFY2(decimals(shown) == decimals(su), qPrintable(message));
         QVERIFY2(std::abs(shown.toDouble() - stored) <= uncertainty, qPrintable(message));
         if (exact) {
@@ -2116,7 +2493,7 @@ private slots:
         // A new s.u. that leaves the value's text as it is still tells the table its s.u. changed.
         // One step of the s.u.'s last digit, as the rule rounds it up, never across a power of ten.
         const double unit = std::pow(10.0, -decimals(su));
-        core->uncertainty = crysta::Uncertainty::known(su.toDouble() + (su.back().digitValue() <= 7 ? 0.5 * unit : -1.5 * unit));
+        core->uncertainty = crysta::Uncertainty::known(mantissa.toDouble() * std::pow(10.0, power(su)) + (mantissa.back().digitValue() <= 7 ? 0.5 * unit : -1.5 * unit));
         QSignalSpy valueSpy(item, SIGNAL(fileValueChanged()));
         QSignalSpy suSpy(item, SIGNAL(fileSuChanged()));
         parameter->publish();
@@ -2177,14 +2554,14 @@ private slots:
         QTest::addColumn<QString>("shown");
         // The texts a cell shows as it narrows, each at the width that holds it and nothing longer, worked by hand
         // from the owner's rule (2026-12-10): the leading digits one at a time, never fewer than two and never one
-        // before the decimal point, then two digits times a power of ten (1.0×10⁴, its second digit kept); a number
+        // before the decimal point, then two digits times a power of ten, without a zero at the end (1×10⁶); a number
         // written with a power of ten loses digits in that form.
         QTest::addColumn<QStringList>("narrowed");
         QTest::newRow("label") << QByteArray("NumberLabel { number: \"12600000\"") << "12600000"
                                << QStringList{QStringLiteral("1.3×10⁷")};
         QTest::newRow("numeric text") << QByteArray("TextCell { accepts: \"number\"; value: 1038980; height: 20") << "1040000"
-                                      << QStringList{QStringLiteral("1.0×10⁶")};
-        // 1.0×10⁴ is wider than 10400, so nothing shorter exists and the cell keeps the number.
+                                      << QStringList{QStringLiteral("1×10⁶")};
+        // 1×10⁴ is the last form of 10400, and narrower.
         QTest::newRow("five digits") << QByteArray("TextCell { accepts: \"number\"; value: 10389.8; height: 20") << "10400"
                                      << QStringList{QStringLiteral("10400")};
         QTest::newRow("number written as text") << QByteArray("TextCell { readOnly: true; numberCell: true; value: \"-12.34567\"; height: 20") << "-12.34567"
@@ -5279,11 +5656,12 @@ private slots:
         struct DisplayForms {
             QStringList byPrecision;
             QString fallback;
+            QString full = byPrecision.first();
         };
         std::map<int, DisplayForms> forms{{0, {{"-18000(5100)", "-18000", "-1.8×10⁴", "-2×10⁴"}, "-18000"}},
                                           {1, {{"9300(1600)", "9300", "9.3×10³", "9×10³"}, "9300"}},
                                           {2, {{"-3700(1500)", "-3700", "-3.7×10³", "-4×10³"}, "-3700"}},
-                                          {6, {{"-3774.98", "-3775.0", "-3775", "-3.8×10³", "-4×10³"}, "-3775"}}};
+                                          {6, {{"-3774.98", "-3775", "-3.8×10³", "-4×10³"}, "-3775"}}};
         const auto wrong = [&] {
             QStringList all;
             for (const auto& [at, display] : forms) {
@@ -5296,7 +5674,7 @@ private slots:
                 const QString& due = fits != written.end() ? *fits : display.fallback;
                 const bool shorter = due != written.first();
                 if (one->property("text").toString() != due || one->property("font").value<QFont>().pixelSize() != size ||
-                    one->property("fullText").toString() != written.first() ||
+                    one->property("fullText").toString() != display.full ||
                     (shorter && !one->property("shortened").toBool()) || one->property("fullTextOnHover").toBool())
                     all.append(QStringLiteral("%1 for %2 in %3").arg(one->property("text").toString(), due).arg(room));
             }
@@ -5321,17 +5699,17 @@ private slots:
         QCOMPARE(narrow->property("font").value<QFont>().pixelSize(), size);
         narrow->setFocus(false);
         QTRY_VERIFY2(wrong().isEmpty(), qPrintable(wrong().join("; ")));
-        // A small number, whose power of ten is narrower than its digits.
+        // A small number, which has its power of ten; its full text is the file's.
         text = block->inputText();
         text.replace(QStringLiteral("-3700(1500)"), QStringLiteral("0.00000012367(67)"));
         QVERIFY(text.contains("0.00000012367(67)"));
         QCOMPARE(session->project()->applyText(block->file(), block->withOutputs(text)), QString());
         QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 30000);
         QTRY_COMPARE_WITH_TIMEOUT(cell("calib_d_to_tof_offset", 0)->property("fullText").toString(), QStringLiteral("0.00000012367(67)"), 20000);
-        forms[2] = {{"0.00000012367(67)", "0.00000012367", "0.0000001237", "0.000000124", "0.00000012", "1.2×10⁻⁷", "1×10⁻⁷"}, "1.2×10⁻⁷"};
+        forms[2] = {{"1.2367(67)×10⁻⁷", "1.2367×10⁻⁷", "1.237×10⁻⁷", "1.24×10⁻⁷", "1.2×10⁻⁷", "1×10⁻⁷"}, "1.2×10⁻⁷", "0.00000012367(67)"};
         narrowed({350, 430, 520});
         if (QTest::currentTestFailed()) return;
-        QVERIFY2(met.contains("1.2×10⁻⁷"), qPrintable(QStringList(met.values()).join(", ")));
+        QVERIFY2(met.contains("1.2367×10⁻⁷") && met.contains("1×10⁻⁷"), qPrintable(QStringList(met.values()).join(", ")));
     }
     // Every edit Undo cannot take back shows its question on screen, from the controls that start it: each line of the
     // Replace measured data menu, an experiment's minus button, and any other asker of the project.
