@@ -344244,6 +344244,13 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_plain_data_app.py::test_scan_
 1.103	tests/system/py/test_plain_data_app.py::test_single_fit_in_scan_shows_saves_and_undoes_its_own_matrix[fresh-sequential]
 UNMEASURED:awaiting-candidate-run	tests/system/py/test_plain_data_app.py::test_single_fit_in_scan_shows_saves_and_undoes_its_own_matrix[fresh-template-independent]
 UNMEASURED:awaiting-candidate-run	tests/system/py/test_plain_data_app.py::test_single_fit_in_scan_shows_saves_and_undoes_its_own_matrix[fresh-template-sequential]
+UNMEASURED:failed-in-this-run	tests/system/py/test_plain_strain_round_trip.py::test_a_converted_constraint_keeps_its_value_form_and_curve[abs]
+UNMEASURED:failed-in-this-run	tests/system/py/test_plain_strain_round_trip.py::test_a_converted_constraint_keeps_its_value_form_and_curve[brackets]
+UNMEASURED:failed-in-this-run	tests/system/py/test_plain_strain_round_trip.py::test_a_converted_constraint_keeps_its_value_form_and_curve[constant-function]
+UNMEASURED:failed-in-this-run	tests/system/py/test_plain_strain_round_trip.py::test_a_converted_constraint_keeps_its_value_form_and_curve[disabled]
+UNMEASURED:failed-in-this-run	tests/system/py/test_plain_strain_round_trip.py::test_a_converted_constraint_keeps_its_value_form_and_curve[offset]
+UNMEASURED:failed-in-this-run	tests/system/py/test_plain_strain_round_trip.py::test_a_converted_constraint_keeps_its_value_form_and_curve[sign]
+UNMEASURED:failed-in-this-run	tests/system/py/test_plain_strain_round_trip.py::test_python_shows_the_full_fitted_strain_the_project_had_to_save
 1.300	tests/system/py/test_polyhedra_neighbourhood.py::test_polyhedra_independent_geometry[test_affine_shell_volume:coplanar-hexagon]
 0.930	tests/system/py/test_polyhedra_neighbourhood.py::test_polyhedra_independent_geometry[test_affine_shell_volume:coplanar-square]
 1.070	tests/system/py/test_polyhedra_neighbourhood.py::test_polyhedra_independent_geometry[test_affine_shell_volume:cube]

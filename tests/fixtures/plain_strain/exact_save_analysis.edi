@@ -1,0 +1,12 @@
+_edi.schema_version 8
+
+loop_
+_alias.id
+_alias.parameter_unique_name
+strain pattern.microstructure_strain_coefficient.LaMnO3.S040.value
+scale pattern.linked_structure.LaMnO3.scale
+
+loop_
+_constraint.id
+_constraint.expression
+scale "scale = sqrt((6.519e-9 - strain)*1e10)"

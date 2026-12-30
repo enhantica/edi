@@ -40,17 +40,22 @@ Item {
                    "The old scan includes three points in its historical scale");
             verify(Session.openProject(root), "The old experiment and unmarked results load together");
 
-            const expected = 1630 * 4e-12;
+            const stephens = (2 / 1e6) ** 2;
+            const expected = 1630 * stephens;
             const project = Session.project;
-            let tableRow = -1;
-            tryVerify(() => {
-                tableRow = project.parameterNumber(column) - 1;
-                return tableRow >= 0;
-            }, 5000, "The Analysis table contains the Stephens coefficient for this bank");
             const table = project.parameters;
-            compare(table.text(tableRow, "units"), "Å⁻⁴", "The Analysis table names the plain unit");
-            verify(Math.abs(Number(table.text(tableRow, "value")) - expected) < expected * 1e-8,
-                   "The Analysis table shows the converted template coefficient");
+            function checkTable(value, requirement) {
+                tryVerify(() => {
+                    const row = project.parameterNumber(column) - 1;
+                    return row >= 0 && table.text(row, "units") === "Å⁻⁴"
+                        && Math.abs(Number(table.text(row, "value")) - value) < value * 1e-8;
+                }, 5000, requirement);
+            }
+            tryCompare(project, "currentDatasetIndex", 0, 5000, "Opening selects the first saved point");
+            checkTable(1330 * stephens, "Analysis shows the first saved point in inverse fourth-power angstroms");
+            project.currentExperimentIndex = 1;
+            tryCompare(project, "currentDatasetIndex", 1, 5000, "Analysis selects the second saved point");
+            checkTable(expected, "Analysis shows the second saved point in inverse fourth-power angstroms");
 
             const chart = createTemporaryObject(chartFactory, host,
                                                 {project, width: host.width, height: host.height});
