@@ -90,11 +90,8 @@ def test_adapted_witness_preserves_assertions_and_its_own_structure_link(tmp_pat
     changes = {
         'predicate': ('structure.geometry_current()', 'true'),
         'message': (' fixture stored geometry starts current', ' altered geometry starts current'),
-        'missing-link': (
-            ('    project.experiment().linked_structure().structure_id = structure.name;\n'),
-            '',
-        ),
-        'wrong-link': ('structure_id = structure.name', 'structure_id = "ncaf"'),
+        'missing-link': ('    structure.name = phase;\n', ''),
+        'wrong-link': ('structure.name = phase', 'structure.name = "ncaf"'),
     }
     before, after = changes[damage]
     assert before in text, 'the escape attempt must reach the retained witness code'

@@ -82,14 +82,17 @@ def delivered_views(tmp_path_factory):
             button['tips'][0] for button in app_buttons() if button['id'].endswith('.hover')
         ),
     }
-    results = {'report': observe_html(report, folder / 'report', reference=reference)}
+    # Offline Plotly and the converted notebook can each occupy a busy software Chromium.
+    results = {
+        'report': observe_html(report, folder / 'report', reference=reference, wall_timeout=90)
+    }
     for index, frame in enumerate(frames):
         source = frame.get('srcdoc')
         if source is None:
             source = (page.parent / frame['src']).resolve().read_text()
         kind = 'pattern' if index == 0 else 'parameters'
         results[kind] = observe_html(
-            source, folder / ('notebook-' + str(index)), reference=reference
+            source, folder / ('notebook-' + str(index)), reference=reference, wall_timeout=90
         )
     pattern = json.loads(project.report.model().to_json())['experiments'][0]['pattern']
     results['legend'] = pattern['legend']

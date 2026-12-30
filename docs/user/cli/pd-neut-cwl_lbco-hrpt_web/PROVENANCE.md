@@ -17,3 +17,9 @@ names, built against crysta 30be5d973, fitted this project twice, downloading th
 and fitted `pd-neut-cwl_lbco-hrpt` on the same build: the three machine records are equal in every field but the
 elapsed time (reduced χ² 1.296848585, Rwp 0.07229128508, 4 iterations). That equality is the check that a web-linked
 pattern fits exactly as a held one.
+
+**Re-pinned 2026-12-30.** The pinned crysta program at `2f5fbbb268c5b8c107dd03dd9259ade3d348b6dd` fitted the
+project with its locally staged measurement at SHA-256 `83c7f3d27d2e254367dd7dc3730261b9a5ebb811baaeed01fde050a7ba99be24`.
+The fixture's remote link verified the same measurement in the edi replay.
+Both took seven iterations. The reference quantities and comparison bounds still apply.
+Raw crysta record SHA-256 `0b2ead816ce7af18b75c77ab40eaad8a5dbe253980ae1c111b5261bd9e2dc328`.

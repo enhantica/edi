@@ -22,6 +22,7 @@ from tests.fixtures.e05_t1.iteration_record import (
     selected_parameter_count,
 )
 from tests.fixtures.e05_t1.start_bytes import absorption_start_bytes
+from tests.fixtures.experiment_blocks import read_source, source_files
 from tests.fixtures.metadata_transition.source_bytes import previous_content
 from tests.fixtures.project_save.agreement import rounded_model_reference
 from tests.fixtures.project_save.reference import six_digits
@@ -71,6 +72,19 @@ def check_lbco_model_slots(source, model_count):
     )
 
 
+def wish_combined_tof_banks(authority, model_count):
+    project = edi.Project.load(authority)
+    banks = [experiment.name for experiment in project.experiments]
+    assert banks == sorted(model_count['experiments']), (
+        'The independent WISH input includes every declared bank exactly once'
+    )
+    assert all(
+        experiment.peak_profile.width_model == 'combined' and not experiment.microstructure
+        for experiment in project.experiments
+    ), 'ADR-0143 groups the legacy TOF widths without independent phase width rows'
+    return banks
+
+
 def run_cli_fit_save_reopen_and_undo(case, tmp_path, *, completion='reopen'):
     assert completion in {'reopen', 'undo'}, 'A CLI workflow must declare its final user action'
     source = tmp_path / 'project'
@@ -81,10 +95,11 @@ def run_cli_fit_save_reopen_and_undo(case, tmp_path, *, completion='reopen'):
     )
     for category in ('experiments', 'structures'):
         expected = {
-            p.name: absorption_start_bytes(
-                category + '/' + p.name, previous_content(p.read_bytes())
+            path.name: absorption_start_bytes(
+                category + '/' + path.name, previous_content(read_source(path))
             )
-            for p in (ROOT / case['path'] / category).glob('*.edi')
+            for path in source_files(ROOT / case['path'])
+            if path.parent.name == category and path.suffix == '.edi'
         }
         actual = {
             p.name: absorption_start_bytes(
@@ -157,7 +172,8 @@ def run_cli_fit_save_reopen_and_undo(case, tmp_path, *, completion='reopen'):
     model_count = MODEL_COUNTS[case['id']]
     if case['id'] == LBCO_START_2:
         check_lbco_model_slots(source, model_count)
-    check_projection(actual, reference, selected_parameter_count(model_count))
+    combined = wish_combined_tof_banks(authority, model_count) if case['mode'] == 'joint' else ()
+    check_projection(actual, reference, selected_parameter_count(model_count, combined))
     if case['mode'] == 'joint':
         check_banks(source / 'analysis/analysis.edi', reference, saved=True)
     assert actual.get('_fit_result.descent') == reference['descent'], (

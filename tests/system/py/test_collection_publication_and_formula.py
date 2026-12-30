@@ -15,12 +15,13 @@ import pytest
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / 'tests/fixtures/online_popup_contract'
 FORMULA = 'Ba0.5 Co La0.5 O3'
+DECLARED_FORMULA = 'Ba0.25 Co La0.75 O3'
 ELEMENTS = ['Ba', 'Co', 'La', 'O']
 REFERENCE = {
     'authors': 'Smith; Jones',
     'journal': 'Phys. Rev. B',
     'volume': '40',
-    'firstpage': '34',
+    'first_page': '34',
     'year': '2026',
     'doi': '10.5555/edi.fixture.2026.34',
 }
@@ -113,8 +114,10 @@ def generated(tmp_path_factory):
         project = case / 'examples/witness/project'
         shutil.copytree(ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project', project)
         text = (FIXTURE / 'occupancy.cif').read_text()
+        sample = project / 'structures/lbco.edi'
+        sample.write_text(sample.read_text() + "\n_chemical_formula_sum '" + FORMULA + "'\n")
         if declaration:
-            text += "\n_chemical_formula_sum 'La Co O3'\n"
+            text += "\n_chemical_formula_sum '" + DECLARED_FORMULA + "'\n"
         tutorials = case / 'tutorials'
         tutorials.mkdir()
         (tutorials / 'lbco.cif').write_text(text)
@@ -134,6 +137,8 @@ def generated(tmp_path_factory):
         module.EXAMPLES = case / 'examples'
         module.METADATA = metadata
         module.TUTORIAL_FILES = tutorials
+        module.COLLECTION_STRUCTURES = case / 'unrelated-structures'
+        module.COLLECTION_STRUCTURES.mkdir()
         output = case / 'collection'
         assert module.populate(output) == 0, (
             'The actual producer accepts the independent input corpus'
@@ -151,13 +156,12 @@ def test_every_generated_kind_carries_its_sample_formula_and_elements(generated,
     _, value = generated[declared]
     rows = [entry for entry in value['entries'] if entry['kind'] == kind]
     assert rows, 'The producer corpus actually exercises every owner-declared collection kind'
-    assert all(
-        entry.get('formula')
-        == ('Co La O3' if declared and entry['id'].startswith('tutorial-') else FORMULA)
-        and entry.get('elements')
-        == (['Co', 'La', 'O'] if declared and entry['id'].startswith('tutorial-') else ELEMENTS)
-        for entry in rows
-    ), 'Every entry derives formula and elements from sample files rather than its display name'
+    for entry in rows:
+        tutorial_formula = DECLARED_FORMULA if declared else FORMULA
+        expected = tutorial_formula if entry['id'].startswith('tutorial-') else FORMULA
+        assert entry.get('formula') == expected and entry.get('elements') == ELEMENTS, (
+            f'Every entry carries the declared formula or its observed element list: {entry}'
+        )
 
 
 def check(folder):

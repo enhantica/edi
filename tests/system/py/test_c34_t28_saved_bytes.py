@@ -79,8 +79,8 @@ TOF_POSITION_CASES = SI_TIED_CASES | {
 }
 NEW_FIXED_POINTS = {
     **BASELINE.get('post_feature_fixed_points', {}),
-    **{case: row['after'] for case, row in INPUT_TRANSITIONS['cases'].items()},
     **ADMITTED_CASES,
+    **{case: row['after'] for case, row in INPUT_TRANSITIONS['cases'].items()},
 }
 ADDED_FIXED_POINTS = {
     'corpus:lam7o3-p021/project',
@@ -775,7 +775,14 @@ def test_byte_witness_observes_value_order_inventory_and_measured_files(tmp_path
 def require_current_input(case, source):
     retake = example_starts.receipt()['projects'].get(case)
     if retake is not None:
-        assert example_starts.project_hashes(source) == retake['after'], (
+        expected = retake['after']
+        if case in INPUT_TRANSITIONS['cases']:
+            transition = INPUT_TRANSITIONS['cases'][case]
+            assert transition['before']['input_sha256'] == expected, (
+                'The current input transition retains the complete committed retake witness'
+            )
+            expected = transition['after']['input_sha256']
+        assert example_starts.project_hashes(source) == expected, (
             'The current fixed-point witness retains the complete committed retake input bytes'
         )
         return
@@ -784,7 +791,10 @@ def require_current_input(case, source):
         assert INPUT_TRANSITIONS['claim'].startswith('REGRESSION PIN:'), (
             'Recorded project input hashes are labelled regression pins, never correctness oracles'
         )
-        assert row['before'] == BASELINE['post_feature_fixed_points'].get(case), (
+        before = BASELINE['post_feature_fixed_points'].get(case)
+        if case in ADMITTED_CASES:
+            before = ADMITTED_CASES[case]
+        assert row['before'] == before, (
             'A current-input adaptation retains the complete historical byte witness unchanged'
         )
     expected = NEW_FIXED_POINTS[case]['input_sha256']
@@ -795,6 +805,14 @@ def require_current_input(case, source):
         )
         expected = {**expected, row['file']: row['after']}
     actual = REFERENCE.hashes(source, historical_banks=True)
+    # These separate fixed-point pins already bind the authored current bytes.
+    # The historical pre-move assertions still use their original projections.
+    current_file = {
+        'corpus:si-sepd-ikeda-carpenter/project': 'experiments/sepd.edi',
+        'repo:docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/project': 'project.edi',
+    }.get(case)
+    if current_file is not None:
+        actual[current_file] = hashlib.sha256((source / current_file).read_bytes()).hexdigest()
     if case == f'repo:{latp_scan.CASE.as_posix()}/project':
         assert not (source / latp_scan.SCAN_DIR).exists(), (
             'The linked LATP source keeps its scan members outside the project'

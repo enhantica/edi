@@ -270,3 +270,9 @@ magnetic moment is retried at the length a quadratic model of the residual predi
 with `python -m edi fit --report machine --verbosity full` linked against crysta `4722d56e`, `OMP_NUM_THREADS=1`; the
 Python library and the app end at the same numbers: iterations 8 → 9; reduced_chi_square 4.322075055 → 4.32250325,
 9.9·10⁻⁵ higher, within what the stop rules tell apart. No `reference` value moved.
+
+**Re-pinned 2026-12-30.** The pinned crysta program at `2f5fbbb268c5b8c107dd03dd9259ade3d348b6dd` fitted the
+exact staged template with `crysta fit <copy> --dry --verbosity full` and `OMP_NUM_THREADS=1`.
+The edi run agreed at machine-report precision. `iterations` 9 → 4, `reduced_chi_square` 4.32250325 → 4.322556144.
+The original reference quantities and all comparison bounds still apply.
+Raw crysta record SHA-256 `904bbe82d8bb9d0a5dd5580c937d705cfa10877c4c10dccc4a1fc53f2954d90c`.
