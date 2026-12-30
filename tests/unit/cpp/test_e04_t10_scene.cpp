@@ -64,7 +64,7 @@ TEST_CASE("E04-T10 independent inputs cover published elements and G1") {
         CHECK_MESSAGE((independent.atom_sites[i].wyckoff_letter == "l" &&
                        g.structure().atom_sites[i]->wyckoff_letter == "l"),
                       " M1 both input forms declare the F m -3 m general position");
-        for (int axis = 0; axis < 3; ++axis) {
+        for (std::size_t axis = 0; axis < 3; ++axis) {
             const double expected = axis == 0   ? .011 + .0157 * i
                                     : axis == 1 ? .073 + .0131 * i
                                                 : .127 + .0113 * i;
@@ -369,16 +369,16 @@ TEST_CASE("E04-T10 gate 1 every CLI scene equals independently loaded crysta geo
                     " I1 every bond coordinate and distance carries independent engine bits");
             }
             const auto m = g.atom_sites_cartn_transform.matrix;
-            for (int k = 0; k < 3; ++k) vec(scene.cell_basis[k], {m[k], m[3 + k], m[6 + k]});
+            for (std::size_t k = 0; k < 3; ++k) vec(scene.cell_basis[k], {m[k], m[3 + k], m[6 + k]});
             REQUIRE_MESSAGE(scene.cell_edges.size() == 12,
                             " I2 cell box has exactly twelve edges");
             std::size_t edge = 0;
-            for (int axis = 0; axis < 3; ++axis)
+            for (std::size_t axis = 0; axis < 3; ++axis)
                 for (int i = 0; i < 2; ++i)
                     for (int j = 0; j < 2; ++j) {
-                        const int other1 = axis == 0 ? 1 : 0, other2 = axis == 2 ? 1 : 2;
+                        const std::size_t other1 = axis == 0 ? 1 : 0, other2 = axis == 2 ? 1 : 2;
                         e04_t10::Vector start{0, 0, 0}, end{0, 0, 0};
-                        for (int coordinate = 0; coordinate < 3; ++coordinate) {
+                        for (std::size_t coordinate = 0; coordinate < 3; ++coordinate) {
                             start[coordinate] =
                                 i * m[3 * coordinate + other1] + j * m[3 * coordinate + other2];
                             end[coordinate] = start[coordinate] + m[3 * coordinate + axis];
@@ -559,7 +559,7 @@ TEST_CASE("E04-T10 I9 published home orientation fits the whole drawing") {
         s.cartn_matrix = matrix;
         const auto scene = edi::present_structure(s, {});
         std::array<e04_t10::Vector, 3> basis{};
-        for (int k = 0; k < 3; ++k) basis[k] = {matrix[k], matrix[3 + k], matrix[6 + k]};
+        for (std::size_t k = 0; k < 3; ++k) basis[k] = {matrix[k], matrix[3 + k], matrix[6 + k]};
         // Fixture centres and published radii, independent of scene output.
         const double pad = .3 * std::sqrt(2.07);
         const std::vector<e04_t10::Vector> points{{3, 4, 5}, {8, 9, 10}, {11, 12, 13}};
@@ -739,7 +739,7 @@ TEST_CASE("E04-T10 I15 I16 drawing hit maps half bonds and viewport dimensions")
     vec(landscape.cylinders[1].scale, {.06, 1, .06});
     color(landscape.cylinders[0].color, "#C80000");
     color(landscape.cylinders[1].color, "#0000C8");
-    for (int k = 0; k < 2; ++k) {
+    for (std::size_t k = 0; k < 2; ++k) {
         const auto q = landscape.cylinders[k].rotation;
         CHECK_MESSAGE((std::abs(q[0]) == doctest::Approx(std::sqrt(.5)) &&
                        q[1] / q[0] == doctest::Approx(1) && q[2] == 0 && q[3] == 0),
