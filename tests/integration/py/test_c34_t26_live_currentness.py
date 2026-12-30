@@ -146,14 +146,17 @@ def test_mixed_bank_save_precedes_lazy_recalculation(tmp_path):
 
 @pytest.mark.parametrize('route', ['parameter', 'measured', 'measured-su'])
 def test_equal_write_stales_before_read_then_recalculates(tmp_path, route):
-    if route == 'parameter':
-        project = edi.Project.load(CORPUS / 'si-sepd-s2/project')
-    else:
-        # Keep the save-and-reopen check within the integration budget. The
-        # non-equal measured-write cases below still use the full TOF corpus.
-        source = tmp_path / 'measured-input'
-        three_point_input(source)
-        project = edi.Project.load(source)
+    project = edi.Project.load(CORPUS / 'si-sepd-s2/project')
+    if route != 'parameter':
+        # Keep the original TOF calibration, background and range for Save.
+        data = project.experiment.data
+        axis = data.axis()
+        sample = np.linspace(0, len(axis) - 1, num=15, dtype=int)
+        project.experiment.data = edi.PdTofData(
+            time_of_flight=np.asarray(axis)[sample].tolist(),
+            intensity_meas=np.asarray(data.intensity_meas)[sample].tolist(),
+            intensity_meas_su=np.asarray(data.intensity_meas_su)[sample].tolist(),
+        )
     project.analysis.calculate()
     if route == 'parameter':
         parameter = project.experiment.linked_structure.scale

@@ -126,14 +126,17 @@ SAVE_EDITS = [
         ),
         (
             'def test_equal_write_stales_before_read_then_recalculates(tmp_path, route):\n'
-            "    if route == 'parameter':\n"
-            "        project = edi.Project.load(CORPUS / 'si-sepd-s2/project')\n"
-            '    else:\n'
-            '        # Keep the save-and-reopen check within the integration budget. The\n'
-            '        # non-equal measured-write cases below still use the full TOF corpus.\n'
-            "        source = tmp_path / 'measured-input'\n"
-            '        three_point_input(source)\n'
-            '        project = edi.Project.load(source)\n'
+            "    project = edi.Project.load(CORPUS / 'si-sepd-s2/project')\n"
+            "    if route != 'parameter':\n"
+            '        # Keep the original TOF calibration, background and range for Save.\n'
+            '        data = project.experiment.data\n'
+            '        axis = data.axis()\n'
+            '        sample = np.linspace(0, len(axis) - 1, num=15, dtype=int)\n'
+            '        project.experiment.data = edi.PdTofData(\n'
+            '            time_of_flight=np.asarray(axis)[sample].tolist(),\n'
+            '            intensity_meas=np.asarray(data.intensity_meas)[sample].tolist(),\n'
+            '            intensity_meas_su=np.asarray(data.intensity_meas_su)[sample].tolist(),\n'
+            '        )\n'
             '    project.analysis.calculate()\n'
         ),
     ),
@@ -237,7 +240,7 @@ def adapted_save_blob(original):
     )
     assert receipt['replacements'] == [
         {'before': before, 'after': after} for before, after in SAVE_EDITS
-    ], 'Save allows only declared renewal assertions, independent verification and zero anchors'
+    ], 'Save allows only declared renewal assertions and the independent CW and TOF checks'
     result = original.decode()
     for before, after in SAVE_EDITS:
         assert result.count(before) == 1, (
