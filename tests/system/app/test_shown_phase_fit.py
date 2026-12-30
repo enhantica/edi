@@ -620,11 +620,12 @@ def test_finished_scale_fit_keeps_its_rows_when_stop_interrupts_scale_edits(tmp_
             if (!written.includes(first.path) || !Number.isFinite(first.number) ||
                 Math.abs(first.number - now[first.path]) >
                     1e-10 * Math.max(1, Math.abs(first.number))) return null;
-            const seen = [...afterUndo.flatMap(e => e.fields ?? []), first];
-            if (seen.some(field => field.path !== first.path || field.editor !== first.editor))
-                return null;
-            const shown = Array.from(new Set(seen.map(field => field.path)));
-            return {{written, shown, projectHeld: !!Session.project.undoBlocked}};
+            for (const entry of afterUndo) {{
+                for (const field of entry.fields ?? []) {{
+                    if (field.path !== first.path || field.editor !== first.editor) return null;
+                }}
+            }}
+            return {{written, shown: [first.path], projectHeld: !!Session.project.undoBlocked}};
         }})())"""
         name = 'assistant.stopVisibleAction'
         try:
