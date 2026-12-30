@@ -15672,7 +15672,9 @@ QString ProjectViewModel::trialLockRefusal() const {
 QString ProjectViewModel::savedFitRefusal() const {
     const StepExtra* newest = extraOf(history_.next_undo());
     return newest != nullptr && newest->constraint_fails
-               ? tr("To undo the saved fit, first repair the constraint that does not hold or switch it off, then save the project and open it again.")
+               ? tr("To undo the saved fit, first repair the constraint that does not hold, or switch it off and correct "
+                    "the values it set. Then save the project and open it again. Undo restores only the start values the "
+                    "file holds.")
                : QString();
 }
 
