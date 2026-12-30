@@ -51,7 +51,7 @@
   "static_shards": {"Linux": 7, "macOS": 2, "WebAssembly": 1},
   "core_tests": {"Linux": 1024, "macOS": 1362, "Windows": 2680},
   "app_python": {"Linux": 8588, "macOS": 4488},
-  "night_app_python": {"Linux": 11240},
+  "night_app_python": {"Linux": 12700},
   "units": {
     "cpp_unit": {"seconds": {"Linux": 83, "macOS": 84, "Windows": 99}},
     "fit_agree": {"seconds": {"Linux": 3, "macOS": 3, "Windows": 3}},
@@ -103,5 +103,16 @@
   "qt_file_pieces": {
     "tst_report_deferred_save.qml": 4,
     "tst_scan_axis_sync.qml": 13
+  },
+  "night_about": "The Linux night parts from the times of run 52799493175. A part needs about 445 s before its first test and 100 s to collect its core tests (night_start). night_more is the number of general parts added to night_shards. night_alone gives a unit a part of its own beside those of night_apart, and night_measured holds the seconds a unit took in that run. The files of night_together build one set-up that all their tests read, 723 s and 557 s long, so each file stays in one part.",
+  "night_start": {"Linux": {"part": 445, "core": 100}},
+  "night_more": {"Linux": 9},
+  "night_alone": {"Linux": ["assistant"]},
+  "night_measured": {"Linux": {"assistant": 1375, "scan_save": 460}},
+  "night_together": {
+    "Linux": {
+      "tests/integration/app/test_e04_t1_runtime_escapes.py": 790,
+      "tests/integration/app/test_e04_t1_projects.py": 645
+    }
   }
 }

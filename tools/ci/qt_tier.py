@@ -176,7 +176,8 @@ def cases() -> list[Path]:
     return [case for case in found if group is None or case.relative_to(ROOT).as_posix() in group]
 
 
-# A file, and which of its pieces: piece j of m runs every m-th function from the j-th.
+# A file, and which of its pieces: piece j of m runs every m-th function from the j-th, or, where
+# app-durations.json has each function's seconds (qt_functions), the j-th of m equal shares.
 Unit = tuple[Path, int, int]
 
 
@@ -185,7 +186,55 @@ def limits() -> dict[str, dict]:
     return ci_shard.table().get('qt_function_limits', {})
 
 
-def pieces(found: list[Path], seconds: dict[str, float]) -> list[tuple[Unit, float]]:
+def measured_functions(platform: str) -> dict[str, dict[str, float]]:
+    """The seconds of functions that each run alone, by file; none where they were not timed."""
+    table = json.loads((ROOT / 'tools/ci/app-durations.json').read_text(encoding='utf-8'))
+    return table.get('qt_functions', {}).get(platform, {})
+
+
+def function_cost(case: Path, listed: list[str], known: dict[str, float]) -> list[float]:
+    """Each function's seconds; one not measured has its own long allowance, or the average."""
+    long = limits().get(case.name, {}).get('long_functions', {})
+    average = mean(known.values())
+    return [known.get(one, long.get(one.partition('::')[2], average)) for one in listed]
+
+
+def shares(cost: list[float], count: int) -> list[int]:
+    """The share of each function: the longest first, each to the share with the least so far."""
+    loads, share = [0.0] * count, [0] * len(cost)
+    for index in sorted(range(len(cost)), key=lambda i: (-cost[i], i)):
+        share[index] = loads.index(min(loads))
+        loads[share[index]] += cost[index]
+    return share
+
+
+def members(unit: Unit, listed: list[str]) -> list[str]:
+    """The functions of a file that one of its pieces runs."""
+    case, piece, count = unit
+    known = measured_functions(outcomes.platform()).get(case.name)
+    if count == 1 or not known:
+        return listed[piece::count]
+    share = shares(function_cost(case, listed, known), count)
+    return [one for one, at in zip(listed, share, strict=True) if at == piece]
+
+
+def timed_pieces(case: Path, known: dict[str, float], least: int) -> list[tuple[Unit, float]]:
+    """The pieces of a file whose functions were timed; one not timed counts as their average."""
+    extra = sum(len(tags) - 1 for tags in data_rows(case).values())
+    total = limits().get(case.name, {}).get('functions', len(known)) + extra
+    cost = [*known.values(), *[mean(known.values())] * max(total - len(known), 0)]
+    count = max(least, math.ceil(sum(cost) / PIECE))
+    took = [0.0] * count
+    for seconds, piece in zip(cost, shares(cost, count), strict=True):
+        took[piece] += seconds
+    return [((case, piece, count), seconds) for piece, seconds in enumerate(took)]
+
+
+def pieces(
+    found: list[Path],
+    seconds: dict[str, float],
+    functions: dict[str, dict[str, float]] | None = None,
+) -> list[tuple[Unit, float]]:
     """Each file's pieces and the seconds of each; a new file counts as the average."""
     average = mean(seconds.values()) if seconds else 1.0
     limited = limits()
@@ -194,6 +243,9 @@ def pieces(found: list[Path], seconds: dict[str, float]) -> list[tuple[Unit, flo
     for case in found:
         took = seconds.get(case.name, average)
         settings = limited.get(case.name, {})
+        if known := (functions or {}).get(case.name):
+            units += timed_pieces(case, known, minimum_pieces.get(case.name, 1))
+            continue
         if settings:
             extra = sum(len(tags) - 1 for tags in data_rows(case).values())
             took = settings['limit'] * (settings['functions'] + extra)
@@ -207,11 +259,15 @@ def pieces(found: list[Path], seconds: dict[str, float]) -> list[tuple[Unit, flo
 
 
 def split(
-    found: list[Path], seconds: dict[str, float], count: int, start: list[float] | None = None
+    found: list[Path],
+    seconds: dict[str, float],
+    count: int,
+    start: list[float] | None = None,
+    functions: dict[str, dict[str, float]] | None = None,
 ) -> list[list[Unit]]:
     """Longest piece first, each to the part with the least, which starts at its `start`."""
     parts: list[list[Unit]] = [[] for _ in range(count)]
-    units = sorted(pieces(found, seconds), key=lambda u: (-u[1], u[0][0].name, u[0][1]))
+    units = sorted(pieces(found, seconds, functions), key=lambda u: (-u[1], u[0][0].name, u[0][1]))
     forced_pieces = ci_shard.table().get('qt_file_pieces', {})
     placements = ci_shard.app_parts(
         [took for _, took in units],
@@ -233,8 +289,10 @@ def measured(platform: str) -> dict[str, float]:
 def loads(platform: str, count: int, start: list[float] | None = None) -> list[float]:
     """The seconds of Qt Quick files in each part."""
     seconds = measured(platform)
-    took = dict(pieces(cases(), seconds))
-    return [sum(took[unit] for unit in part) for part in split(cases(), seconds, count, start)]
+    functions = measured_functions(platform)
+    took = dict(pieces(cases(), seconds, functions))
+    parts = split(cases(), seconds, count, start, functions)
+    return [sum(took[unit] for unit in part) for part in parts]
 
 
 def before(platform: str, count: int) -> list[float] | None:
@@ -421,7 +479,7 @@ def run(runner: str, unit: Unit, target: outcomes.Writer | None, known: dict) ->
     """
     case = unit[0]
     try:
-        expected = selectors(runner, case)[unit[1] :: unit[2]]
+        expected = members(unit, selectors(runner, case))
     except NotLoadedError as error:
         print(f'qt-tier: {error}'.rstrip(), flush=True)
         if target:
@@ -466,7 +524,36 @@ def run(runner: str, unit: Unit, target: outcomes.Writer | None, known: dict) ->
     missing = [function for function in expected if function not in found]
     if missing:
         print(f'qt-tier: {shown(unit)} no result: {", ".join(missing)}', flush=True)
+        # The first of them was running when the time ran out; the others were never reached.
+        for function in missing[1:] if target else ():
+            target.not_run(name(case, function))
     return len(found), well and not missing and all_listed(case, found, known)
+
+
+def record_not_run(runner: str, units: list[Unit], target: outcomes.Writer | None) -> list[str]:
+    """Name every function of the files this part had no time for, and return those files."""
+
+    def names(unit: Unit) -> list[str]:
+        try:
+            return members(unit, selectors(runner, unit[0]))
+        except (NotLoadedError, OSError):
+            return [unloaded(unit[0])]
+
+    with ThreadPoolExecutor(4) as pool:
+        for unit, found in zip(units, pool.map(names, units), strict=True):
+            print(f'qt-tier: not run: {shown(unit)}, {len(found)} functions', flush=True)
+            for function in found if target else ():
+                target.not_run(name(unit[0], function))
+    return [shown(unit) for unit in units]
+
+
+def part_units(files: list[Path], platform: str, part: str) -> list[Unit]:
+    """What a part runs, named as K/N."""
+    k, n = (int(number) for number in part.split('/'))
+    if not 1 <= k <= n:
+        raise SystemExit(f'qt-tier: no part {part}')
+    functions = measured_functions(platform)
+    return split(files, measured(platform), n, before(platform, n), functions)[k - 1]
 
 
 def main() -> int:
@@ -494,18 +581,16 @@ def main() -> int:
         outcomes.append_list(args.target, 'qt', rows)
         print(f'outcomes: listed {len(rows)} tests of qt')
         return 0
-    k, n = (int(number) for number in args.part.split('/'))
-    if not 1 <= k <= n:
-        raise SystemExit(f'qt-tier: no part {args.part}')
     target = outcomes.writer(f'qt {args.part}')
     ran, failed = 0, []
     platform = outcomes.platform()
     known = {test: red for test, red in known_reds.read().items() if platform in red.platforms}
-    for unit in split(files, measured(platform), n, before(platform, n))[k - 1]:
+    mine = part_units(files, platform, args.part)
+    for at, unit in enumerate(mine):
         left = outcomes.seconds_left()
         if left is not None and left <= 0:
             print(f'qt-tier: stopped before {shown(unit)} at the job time limit', flush=True)
-            failed.append(shown(unit))
+            failed += record_not_run(args.runner, mine[at:], target)
             break
         count, good = run(args.runner, unit, target, known)
         ran += count
