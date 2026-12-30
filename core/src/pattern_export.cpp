@@ -440,8 +440,8 @@ std::string unfinished_write(fs::path root) {
 }
 
 // A private copy of the scan's results files, read under the publication lock so no published set is seen half
-// swapped. results.csv is copied first and cut to its last whole row: a sequential fit writes each row's records
-// before the row, so every row copied finds its records in the files copied after it. Removed with the last
+// swapped. results.csv is copied first: a sequential fit writes each row's records before the row, so every whole
+// row copied finds its records in the files copied after it. Removed with the last
 // ScanPatterns that reads it.
 std::shared_ptr<const std::string> snapshot_results(const Project& scan) {
     const std::string& root = scan.path.empty() ? scan.scan_data_root : scan.path;
@@ -490,8 +490,10 @@ std::shared_ptr<const std::string> snapshot_results(const Project& scan) {
         std::string bytes(size > 0 ? static_cast<std::size_t>(size) : 0, '\0');
         if (size < 0 || !in.seekg(0) || !in.read(bytes.data(), static_cast<std::streamsize>(bytes.size())))
             throw std::invalid_argument("analysis/" + name + " cannot be read");
-        // A row being appended as it was read.
-        if (name.ends_with(".csv")) bytes.resize(bytes.rfind('\n') == std::string::npos ? 0 : bytes.rfind('\n') + 1);
+        // A row being appended as it was read. In the results and the notes the reader judges it, as in the project's own
+        // files; the records beside them belong to a row that is not there yet.
+        if (name.ends_with(".csv") && name != "results.csv" && name != "results_experiments.csv" && name != "scan-notes.csv")
+            bytes.resize(bytes.rfind('\n') == std::string::npos ? 0 : bytes.rfind('\n') + 1);
         std::ofstream out(into / name, std::ios::binary);
         out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
         if (!out) throw std::runtime_error("the results could not be copied for the save");

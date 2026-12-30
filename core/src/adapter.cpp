@@ -7936,6 +7936,7 @@ std::optional<std::string> recorded_scan_folder(const std::filesystem::path& ana
         if (!std::getline(input, header) || !std::getline(input, row) || input.eof()) continue;
         const std::vector<std::string> columns = split_scan_row(header),
                                        cells = split_scan_row(row);
+        if (crysta::last_row_cut(input, row, columns.size())) continue;
         const auto column =
             static_cast<std::size_t>(std::ranges::find(columns, "file_path") - columns.begin());
         if (column >= cells.size()) continue;
@@ -8374,11 +8375,14 @@ std::int64_t read_scan_notes(const Project& project, const ScanPlaces& places, S
     // A point of a series of joint fits is noted once per file it names.
     const bool joint = project.sequential_fit.joint();
     std::set<std::string> noted_files;
+    std::map<std::size_t, std::ptrdiff_t> notes_of;  // how many of a point's files are noted
+    bool cut = false;
     while (std::getline(input, line)) {
+        cut = crysta::last_row_cut(input, line, 4);
+        if (cut) {
+            break;  // being written, or cut: crysta notes that file again
+        }
         if (input.eof()) {
-            if (writing) {
-                break;  // a line still being written
-            }
             refuse("its last line is not complete");
         }
         const std::vector<std::string> cells = split_scan_row(line);
@@ -8410,6 +8414,7 @@ std::int64_t read_scan_notes(const Project& project, const ScanPlaces& places, S
         if (joint && !noted_files.insert(cells[0]).second) {
             refuse("'" + cells[0] + "' is named twice");
         }
+        ++notes_of[found->second];
         row.noted = true;
         row.negative_points = static_cast<std::size_t>(std::stoull(count));
         row.refusal = cells[3];
@@ -8422,6 +8427,25 @@ std::int64_t read_scan_notes(const Project& project, const ScanPlaces& places, S
     }
     if (input.bad()) {
         refuse("it could not be read to its end");
+    }
+    if (writing) {
+        return end;
+    }
+    // A dataset is done when it has a whole results row, or every skip note of its files and neither the cut row nor the
+    // cut note: crysta fits any other again. A cut row that names none is of the first dataset without a row, one without
+    // a note before one an earlier run noted.
+    std::optional<std::size_t> cut_row = index.cut_dataset;
+    for (std::size_t place = 0; index.cut_row && !index.cut_dataset && place < index.rows.size(); ++place) {
+        if (index.rows[place].offset < 0 && (!cut_row || (index.rows[*cut_row].noted && !index.rows[place].noted)))
+            cut_row = place;
+    }
+    for (const auto& [place, notes] : notes_of) {
+        // `places` leads to a series' point from its key and from each of its files.
+        const bool missing = cut && joint && notes < std::ranges::count(places, place, &ScanPlaces::value_type::second) - 1;
+        if (index.rows[place].offset < 0 && (cut_row == place || missing)) {
+            if (index.rows[place].skipped) --index.skipped;
+            index.rows[place] = {};
+        }
     }
     return end;
 }
@@ -8539,13 +8563,26 @@ std::string recorded_bank_refusal(const std::vector<std::string>& names,
     return {};
 }
 
+// A cut last row is of a dataset still to be fitted, as crysta asks of it too: one that names another in its first
+// cell, or none while every dataset has its row, is damage.
+void check_cut_row(const std::string& line, const std::string& name, const std::string& file,
+                   const ScanDatasets& datasets, const ScanPlaces& places, const ScanResultIndex& index) {
+    const auto place = places.find(name);
+    const bool unfitted =
+        line.find(',') == std::string::npos
+            ? std::ranges::any_of(index.rows, [](const ScanResultIndex::Row& row) { return row.offset < 0; })
+            : datasets.is_incomplete(name) || (place != places.end() && index.rows[place->second].offset < 0);
+    if (!unfitted)
+        throw std::invalid_argument("analysis/" + file + ": its last row, '" + line.substr(0, line.find(',')) +
+                                    "', is not complete and of no dataset still to be fitted");
+}
+
 // A series of joint fits' bank rows, checked as the point rows are (ADR-0088): every fitted point has one whole row per
 // experiment of the project, no row repeats, every row names a point of the series and an experiment of the project, and
-// every cell after the file's own columns is a number, `nan` or empty (an undefined s.u.). A last line still being
-// written is admitted only while a fit writes. Anything else refuses, so no consumer ever mixes a fitted point's values
-// with the template's.
+// every cell after the file's own columns is a number, `nan` or empty (an undefined s.u.). A cut last row is left out.
+// Anything else refuses, so no consumer ever mixes a fitted point's values with the template's.
 void check_series_bank_rows(const Project& project, const ScanDatasets& datasets, const ScanPlaces& places,
-                            ScanResultIndex& index, bool writing) {
+                            ScanResultIndex& index) {
     if (!project.sequential_fit.joint()) {
         return;
     }
@@ -8582,12 +8619,12 @@ void check_series_bank_rows(const Project& project, const ScanDatasets& datasets
     std::size_t number = 1;
     while (std::getline(input, line)) {
         ++number;
+        if (crysta::last_row_cut(input, line, recorded_header.width)) {
+            check_cut_row(line, split_scan_row(line).front(), "results_experiments.csv", datasets, places, index);
+            break;  // written before its point's own row, so a recorded point still misses it below
+        }
         if (input.eof()) {
-            // No line break: a row still being written.
-            if (!writing && !line.empty()) {
-                refuse("its last row is unfinished");
-            }
-            break;
+            refuse("its last row is unfinished");
         }
         std::vector<std::string> cells = split_scan_row(line);
         const std::string where = "row " + std::to_string(number);
@@ -8673,7 +8710,13 @@ ScanResultIndex index_scan_results(const Project& project, const ScanDatasets& d
     if (index.error.empty()) {
         try {
             index.notes_end = read_scan_notes(project, places, index, 0, writing);
-            check_series_bank_rows(project, datasets, places, index, writing);
+            // A series writes a refused point before its reason: a run that ended in between left only the point.
+            for (ScanResultIndex::Row& row : index.rows) {
+                if (!writing && row.termination == "refused" && row.refusal.empty()) {
+                    row.refusal = kReasonNotWritten;
+                }
+            }
+            check_series_bank_rows(project, datasets, places, index);
         } catch (const std::exception& refusal) {
             ScanResultIndex error;
             error.error = refusal.what();
@@ -8731,7 +8774,7 @@ ScanResultIndex index_scan_rows(const Project& project, const ScanDatasets& data
         return error;
     };
     // Only a file that is not there is no results; one that is there must read whole: a header, and complete
-    // rows. A line still being written is expected only while a run writes (`writing`).
+    // rows but for a cut last one. A header still being written is expected only while a run writes (`writing`).
     const std::filesystem::path path = scan_results_path(project);
     try {
         if (!scan_state_present(path, "analysis/results.csv")) {
@@ -8762,10 +8805,15 @@ ScanResultIndex index_scan_rows(const Project& project, const ScanDatasets& data
         const bool inline_conditions = has_scan_conditions(index.header);
         LedgerReader reasons(scan_results_path(project).parent_path() / "results-provenance.csv", !inline_conditions);
         while (std::getline(input, line)) {
+            if (crysta::last_row_cut(input, line, index.header.size())) {
+                index.cut_row = !writing;
+                const std::string name = scan_row_file(index, split_scan_row(line));
+                check_cut_row(line, name, "results.csv", datasets, places, index);
+                const auto place = places.find(name);
+                if (line.find(',') != std::string::npos && place != places.end()) index.cut_dataset = place->second;
+                break;
+            }
             if (input.eof()) {
-                if (writing) {
-                    break;  // no line break: a row still being written
-                }
                 throw std::invalid_argument("analysis/results.csv: its last row is not complete");
             }
             const std::int64_t next = input.tellg();
@@ -18207,10 +18255,12 @@ std::vector<ScanFileRecord> read_scan_rows(const std::filesystem::path& csv_path
     }
     std::string line;
     bool header = true;
+    std::size_t width = 0;
     std::optional<std::size_t> termination;
     while (std::getline(in, line)) {
         if (header) {
             const auto columns = split_scan_row(line);
+            width = columns.size();
             if (!has_scan_conditions(columns)) {
                 admit_sidecar(csv_path);
                 if (output_csv != csv_path) admit_sidecar(output_csv);
@@ -18222,6 +18272,9 @@ std::vector<ScanFileRecord> read_scan_rows(const std::filesystem::path& csv_path
         }
         if (line.empty()) {
             continue;
+        }
+        if (crysta::last_row_cut(in, line, width)) {
+            break;  // the driver fits its file again
         }
         std::optional<ScanFileRecord> record = scan_record_from_row(line);
         if (record.has_value()) {

@@ -11795,6 +11795,7 @@ void ProjectViewModel::showScanResults() {
 ScanSummary ProjectViewModel::scanSummary(const QString& run_outcome, double seconds) const {
     ScanSummary summary;
     summary.files = static_cast<int>(scan_session_->datasets().files.size());
+    summary.cut_row = scan_session_->index().cut_row;
     summary.seconds = seconds;
     // The worst file's outcome: Not physical, then Refused, then Max iterations, then No step, then Not converged (no
     // reason recorded), else Success.
@@ -11835,6 +11836,7 @@ ScanSummary ProjectViewModel::scanSummary(const QString& run_outcome, double sec
             first = false;
         }
         const QString outcome = scan_session_->outcome(static_cast<int>(index));
+        summary.reason_lost |= rows[index].refusal == edi::kReasonNotWritten;
         const qsizetype rank = severity.indexOf(outcome);
         if (rank >= 0 && (worst.isEmpty() || rank < severity.indexOf(worst))) {
             worst = outcome;

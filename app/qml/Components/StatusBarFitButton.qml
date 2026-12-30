@@ -24,7 +24,7 @@ StatusBarButton {
     signal autoFitAsked
 
     // Waiting for collection data to download counts as running: Stop ends the wait (edi ADR-0069).
-    readonly property bool running: fit !== null && (fit.running || fit.waitingForData)
+    readonly property bool running: fit !== null && fit.action === "stop"
 
     operation: loading ? "stopLoad" : running ? "stopFit" : "fit"
     clickable: loading || (fit !== null && (running || !fit.userFitLocked && (fit.available || fit.nothingSelected)))
@@ -39,7 +39,7 @@ StatusBarButton {
     iconPixelSize: showsWand ? Math.round(EaStyle.Sizes.fontPixelSize * 1.1) : EaStyle.Sizes.smallIconPixelSize
     iconLeftPadding: Math.round(font.pixelSize * 0.8)
     // Refit while a scan's results are outdated: every file again from the template (the owner, 2026-10-26).
-    valueText: loading ? qsTr("Stop") : fit !== null && fit.waitingForData ? qsTr("Downloading… Stop") : running ? qsTr("Stop") : fit !== null && fit.outOfDate ? qsTr("Refit") : fit !== null && fit.continuable ? qsTr("Continue") : qsTr("Fit")
+    valueText: loading ? qsTr("Stop") : fit !== null && fit.waitingForData ? qsTr("Downloading… Stop") : running ? qsTr("Stop") : fit !== null && fit.action === "refit" ? qsTr("Refit") : fit !== null && fit.action === "continue" ? qsTr("Continue") : qsTr("Fit")
     iconColor: clickable ? AppColors.fitButtonForeground : EaStyle.Colors.themeForegroundDisabled
     frameColor: clickable ? AppColors.fitButtonBackground : AppColors.statusButtonBackground
     frameHoverColor: clickable ? EaStyle.Colors.themeAccent : frameColor

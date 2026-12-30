@@ -55,6 +55,8 @@ struct ScanSummary {
     // A parametric fit (ADR-0116): one fit of every pattern, shown with its one outcome, its iterations and its
     // joint χ², never as files converged or failed.
     bool parametric = false;
+    bool cut_row = false;  // the last row of the results is incomplete, so its file has no result
+    bool reason_lost = false;  // the notes do not say why a file was refused
     QString iterations;
     QString joint_chi;
     int files = 0;
@@ -193,7 +195,9 @@ class FitResultListModel : public RowTableModel {
     QList<FitStepRow> steps() const { return steps_; }
     // A scan's summary instead (edi ADR-0017 §19): its outcome, the files fitted, the ok and fail counts and the χ²
     // range, from `analysis/results.csv`.
-    void setScan(const ScanSummary& summary);
+    // `goes_on`: the next fit continues the scan, which a cut last row is said for.
+    void setScan(const ScanSummary& summary, bool goes_on = false);
+    void sayCutRow(bool goes_on);
     void clear();
     // All the window shows, kept over a run that takes nothing over.
     struct Shown {
@@ -234,6 +238,8 @@ class FitViewModel : public QObject {
     // A scan project with some datasets fitted and some not: Start fitting reads Continue fitting, and fits from
     // the first unfitted one. `canReset`: Reset fits can clear the scan's fit results (one Undo step).
     Q_PROPERTY(bool continuable READ continuable NOTIFY continuableChanged)
+    // What the fit button does and is named for: "stop", "refit", "continue" or "fit".
+    Q_PROPERTY(QString action READ action NOTIFY actionChanged)
     Q_PROPERTY(bool canReset READ canReset NOTIFY canResetChanged)
     // The fitting mode is a scan's, sequential or independent: the Evolution tab and Follow are shown only then.
     Q_PROPERTY(bool scanMode READ scanMode NOTIFY scanModeChanged)
@@ -310,6 +316,7 @@ class FitViewModel : public QObject {
     Q_PROPERTY(QStringList changedSinceFit READ changedSinceFit NOTIFY changedSinceFitChanged)
     // A scan's summary (scan projects): `scanFiles` reads "fitted/files", then the ok and fail counts.
     Q_PROPERTY(bool scanSummary READ scanSummary NOTIFY scanSummaryChanged)
+    Q_PROPERTY(bool reasonLost READ reasonLost NOTIFY scanSummaryChanged)
     // The scan's results did not read whole: what is shown is what was last accepted, until a full read succeeds.
     Q_PROPERTY(bool scanRefused READ scanRefused NOTIFY scanRefusedChanged)
     Q_PROPERTY(QString scanFiles READ scanFiles NOTIFY scanFilesChanged)
@@ -374,6 +381,7 @@ class FitViewModel : public QObject {
                               std::vector<std::pair<std::string, bool>> flags, bool relations);
     // The project as the last adopted sequence found it, once: its Undo restores that whole state.
     bool continuable() const { return continuable_; }
+    QString action() const { return action_; }
     bool canReset() const { return can_reset_; }
     bool scanMode() const { return scan_mode_; }
     bool scanning() const { return scanning_; }
@@ -393,6 +401,7 @@ class FitViewModel : public QObject {
     const QJsonObject& traceScanCompletion() const { return trace_scan_completion_; }
 #endif
     int scanFitted() const { return scan_.fitted; }
+    bool reasonLost() const { return scan_.reason_lost; }
     int scanTotal() const { return scan_.files; }
     int roundDone() const { return round_done_; }
     // The unique names the last submitted fit was varying, taken as it was admitted; none for a staged fit, whose
@@ -594,6 +603,7 @@ class FitViewModel : public QObject {
    signals:
     void runningChanged();
     void continuableChanged();
+    void actionChanged();
     void canResetChanged();
     void scanModeChanged();
     void parametricChanged();
@@ -881,6 +891,9 @@ class FitViewModel : public QObject {
     void setScanning(bool scanning);
     void setScanRefused(bool refused);
     void setContinuable(bool continuable);
+    void syncAction();
+    bool offersContinue() const;
+    void syncCutRow();
     // Continue fitting and Reset fits from the scan's fitted count and the mode.
     void syncScanState();
     void setScanCounts(const ScanSummary& counts, const QString& file);
@@ -977,6 +990,7 @@ class FitViewModel : public QObject {
     bool can_reset_ = false;
     bool scan_mode_ = false;
     bool scanning_ = false, continuable_ = false, out_of_date_ = false, scan_last_ = true;
+    QString action_ = QStringLiteral("fit");
     QStringList changed_since_fit_;
     bool parametric_ = false;
     int round_done_ = 0;

@@ -159,8 +159,8 @@ inline constexpr double kScanChartLimit = 1e300;
 /// `fit_result.reduced_chi_square`, `fit_result.success`, `fit_result.iterations`, one column per extract rule's
 /// target in rule order, then each parameter's value and `.uncertainty`, and optional fit-condition columns, every name once. Every complete row must
 /// have the header's width, name a file of the scan once, and carry finite numbers (uncertainties not negative). A
-/// last line without its line break is a row still being written and is left out. Anything else refuses the whole
-/// file: `error` says why and no row is kept.
+/// last row cut short, without its line break or with too few cells, is left out: a run is still writing it, or ended
+/// while it did (`cut_row`). Anything else refuses the whole file: `error` says why and no row is kept.
 struct ScanResultIndex {
     struct Row {
         std::int64_t offset = -1;  ///< where the row starts in the file; -1: the dataset has no row
@@ -175,7 +175,7 @@ struct ScanResultIndex {
         /// From crysta's `analysis/scan-notes.csv`: the file's rows skipped for a negative intensity, whether the
         /// whole file was skipped, for having no intensity above zero or a fit that could not start (it then has no
         /// row), and why its fit refused (a file that has a row has a failed one, with `nan` where the fit produced
-        /// nothing).
+        /// nothing). A refused file the notes do not name says that its reason was not written.
         std::size_t negative_points = 0;
         bool skipped = false;
         std::string refusal;
@@ -188,6 +188,8 @@ struct ScanResultIndex {
     /// The folder the rows on disk name when it is not the scan's: no row is kept then, and `error` is empty.
     std::string other_folder;
     bool other_folder_unproven = false;  ///< the system could not follow the path, so it may be the scan's after all
+    bool cut_row = false;       ///< the last row is incomplete: its dataset has none and is fitted again
+    std::optional<std::size_t> cut_dataset;  ///< the dataset that row names, unless it was cut within the name
     std::vector<std::string> header;
     /// The columns, resolved by name: the file, χ², success and iteration count; each extract rule's (its target's
     /// column, else its id's; -1 when the file has none); the parameters' value/uncertainty pairs.
@@ -210,8 +212,8 @@ struct ScanResultIndex {
     std::size_t skipped = 0;    ///< datasets skipped: no intensity above zero, or the fit could not start
     std::int64_t notes_end = 0; ///< the offset after the last complete notes line read (0: none read)
 };
-/// A results file that is there must read whole; `writing`: a run is appending to it, so a last line still being
-/// written is left out rather than refused.
+/// A results file that is there must read whole, but for a cut last row; `writing`: a run is appending to it, so its
+/// header may be incomplete too.
 ScanResultIndex index_scan_results(const Project& project, const ScanDatasets& datasets, bool writing = false);
 /// As above, with the datasets' places a caller already holds (`scan_places`), so they are not built again.
 ScanResultIndex index_scan_results(const Project& project, const ScanDatasets& datasets,
@@ -225,6 +227,9 @@ std::uint64_t scan_row_digest(const std::vector<std::string>& cells) noexcept;
 using ScanPlaces = std::unordered_map<std::string, std::size_t>;
 /// Each dataset's place by its file name.
 ScanPlaces scan_places(const ScanDatasets& datasets);
+/// The refusal of a file whose reason the notes do not hold.
+inline constexpr const char* kReasonNotWritten = "the run ended before the reason was written";
+
 /// Whether a scan state file (results.csv, results-provenance.csv, scan-notes.csv) is there. Absent is allowed; a
 /// path that exists must be a regular file or a link to one. Anything else throws std::invalid_argument, starting
 /// with `label`, rather than reading as no state or as an empty file; crysta applies the same rule. Every reader

@@ -61,6 +61,7 @@
 #include "edi/linked_data.hpp"
 #include "edi/nexus.hpp"
 #include "edi/online_link.hpp"
+#include "edi/pattern_export.hpp"
 #include "edi/project_archive.hpp"
 #include "edi/report_html.hpp"
 #include "edi/report_model.hpp"
@@ -8486,6 +8487,200 @@ private slots:
         QCOMPARE(asked.count(), 0);
         QCOMPARE(project->scanSession()->index().fitted, std::size_t{1});
         QVERIFY(fit->continuable());
+    }
+
+    // The app ended while it wrote the last result: the finished ones are shown, the results window says that one is
+    // missing, and Continue fits only that file. Any other damage is still refused.
+    void aCutLastResultIsFittedAgain() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString place = copiedScan(root);
+        const QString results = place + QStringLiteral("/analysis/results.csv");
+        const auto bytes = [](const QString& path) {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const auto opened = [&](const auto& then) {
+            Session session(nullptr);
+            QVERIFY2(session.openProject(QUrl::fromLocalFile(place)), qPrintable(session.lastError()));
+            ProjectViewModel* project = session.project();
+            const auto settled = [project] {
+                return !project->fit()->running() && !project->calculating() && project->readyForEdit();
+            };
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+            then(*project, settled);
+        };
+        opened([](ProjectViewModel& project, const auto& settled) {
+            if (project.fit()->canReset()) project.fit()->reset();
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+            project.fit()->start();
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 240000);
+        });
+        if (QTest::currentTestFailed()) return;
+        const QByteArray whole = bytes(results);
+        QCOMPARE(whole.count('\n'), 4);
+        const qsizetype last = whole.lastIndexOf('\n', whole.size() - 2) + 1;
+        const qsizetype number = whole.indexOf('.', whole.indexOf(',', last));
+
+        const std::vector<std::pair<const char*, QByteArray>> cuts{
+            {"in the file name", whole.left(last + 12)},
+            {"in a number", whole.left(number + 3)},
+            {"in the last cell", whole.left(whole.size() - 3)},
+            {"before the line end", whole.left(whole.size() - 1)},
+            {"a line end after a few cells", whole.left(number + 3) + '\n'},
+        };
+        for (const auto& [where, cut] : cuts) {
+            QVERIFY(write(results, cut));
+            opened([where = where](ProjectViewModel& project, const auto&) {
+                const edi::ScanResultIndex& index = project.scanSession()->index();
+                QVERIFY2(index.error.empty(), index.error.c_str());
+                QVERIFY2(index.cut_row && index.fitted == 2, where);
+                QVERIFY2(project.fit()->continuable(), where);
+                const QList<FitNoteRow> notes = project.fit()->results()->notes();
+                QCOMPARE(notes.size(), 1);
+                QCOMPARE(notes.first().title, QStringLiteral("The last results row is incomplete"));
+                QCOMPARE(notes.first().text, QStringLiteral("Continue goes on from the finished results."));
+                const edi::ScanPatterns patterns(project.project());
+                QCOMPARE(patterns.datasets(), std::size_t{3});
+                QVERIFY2(patterns.fitted(0) && patterns.fitted(1) && !patterns.fitted(2), where);
+            });
+            if (QTest::currentTestFailed()) return;
+        }
+        // An edit of the template makes the button read Refit, so the note goes, and Undo brings both back.
+        opened([](ProjectViewModel& project, const auto& settled) {
+            QCOMPARE(project.fit()->action(), QStringLiteral("continue"));
+            ParameterItem* item = project.parameterNamed(QString::fromStdString(
+                edi::named_slots(*project.assistantProject()).front().unique_name));
+            QVERIFY(item);
+            item->setFree(!item->isFree());  // a value edited here would be the shown point's start, not the template's
+            QTRY_COMPARE_WITH_TIMEOUT(project.fit()->action(), QStringLiteral("refit"), 20000);
+            QVERIFY(project.fit()->results()->notes().isEmpty());
+            QTRY_VERIFY_WITH_TIMEOUT(settled() && project.canUndo(), 60000);
+            project.undo();
+            QTRY_COMPARE_WITH_TIMEOUT(project.fit()->action(), QStringLiteral("continue"), 20000);
+            QCOMPARE(project.fit()->results()->notes().size(), 1);
+            // A data load turns the button to Stop, over the old scan too; ended, both are back.
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 60000);
+            QVERIFY(project.loadDatasets(project.experimentModels().constFirst(), {fixture(QStringLiteral("bad.xye"))}, false, false) > 0);
+            project.showLoadWork();
+            QVERIFY(!project.readingData().isEmpty());
+            QVERIFY(project.fit()->results()->notes().isEmpty());
+            project.cancelDataLoad();
+            QVERIFY(project.readingData().isEmpty());
+            QCOMPARE(project.fit()->results()->notes().size(), 1);
+        });
+        if (QTest::currentTestFailed()) return;
+        // The last of them is continued: two rows stay as they are, and the file has its third again.
+        opened([&](ProjectViewModel& project, const auto& settled) {
+            QSignalSpy refused(project.fit(), &FitViewModel::refused), asked(&project, &ProjectViewModel::oneWayAsked);
+            project.fit()->start();
+            QTRY_VERIFY_WITH_TIMEOUT(settled(), 240000);
+            QVERIFY2(refused.isEmpty(), qPrintable(refused.isEmpty() ? QString() : refused.first().first().toString()));
+            QCOMPARE(asked.count(), 0);
+            QVERIFY(bytes(results).startsWith(whole.left(last)));
+            QCOMPARE(bytes(results).count('\n'), 4);
+            QVERIFY(!project.scanSession()->index().cut_row);
+            QCOMPARE(project.scanSession()->index().fitted, std::size_t{3});
+            QVERIFY(project.fit()->results()->notes().isEmpty());
+        });
+        if (QTest::currentTestFailed()) return;
+
+        const qsizetype middle = whole.lastIndexOf('\n', last - 2) + 1;
+        QByteArray no_number = whole;
+        no_number[number + 1] = 'x';
+        const std::vector<std::pair<const char*, QByteArray>> damaged{
+            {"a short row before the last", whole.left(middle + 20) + '\n' + whole.mid(last)},
+            {"no number in a whole last row", no_number},
+            {"a cell too many", whole.left(whole.size() - 1) + ",1"},
+            {"a cut row of a finished file", whole + whole.mid(last, number - last)},
+            {"a cut row of a file of no scan", whole.left(last) + "experiments/d20_scan/other.dat,1"},
+        };
+        for (const auto& [what, text] : damaged) {
+            QVERIFY(write(results, text));
+            opened([what = what](ProjectViewModel& project, const auto&) {
+                QVERIFY2(!project.scanSession()->index().error.empty(), what);
+                QVERIFY2(!project.fit()->continuable(), what);
+                // Save Patterns refuses what the results window refuses, in the same words.
+                std::string refusal;
+                try {
+                    const edi::ScanPatterns patterns(project.project());
+                } catch (const std::invalid_argument& failure) {
+                    refusal = failure.what();
+                }
+                QCOMPARE(QString::fromStdString(refusal), QString::fromStdString(project.scanSession()->index().error));
+            });
+            if (QTest::currentTestFailed()) return;
+            QCOMPARE(bytes(results), text);
+        }
+        // A refused file whose reason was not written says so to every reader, in a complete scan too.
+        QList<QByteArray> header = whole.left(whole.indexOf('\n')).split(','), cells = whole.mid(last).chopped(1).split(',');
+        QCOMPARE(cells.size(), header.size());
+        cells[header.indexOf("fit_result.success")] = "False";
+        cells[header.indexOf("fit_result.termination")] = "refused";
+        QVERIFY(write(results, whole.left(last) + cells.join(',') + '\n'));
+        const edi::ScanNotesReport report = edi::scan_notes_report(edi::load_project(place.toStdString()));
+        QCOMPARE(report.fitted, std::size_t{2});
+        QCOMPARE(report.refused.size(), std::size_t{1});
+        QCOMPARE(report.refused.front().second, std::string("the run ended before the reason was written"));
+        // The status bar names the notes only when they say why.
+        const QString notes = place + QStringLiteral("/analysis/scan-notes.csv");
+        const QString file = QString::fromUtf8(cells[header.indexOf("file_path")]);
+        for (const bool noted : {false, true}) {
+            QVERIFY(write(notes, "file_path,negative_points,skipped_dataset,refusal\n" +
+                                     (noted ? file.toUtf8() + ",0,False,no scale\n" : QByteArray())));
+            QQmlApplicationEngine engine;
+            configure_engine(engine);
+            QQmlComponent bar(&engine);
+            bar.setData("import QtQuick.Controls\nimport edi.app\nApplicationWindow { width: 1400; height: 200; visible: true; StatusBar { width: 1400 } }", QUrl());
+            const QScopedPointer<QObject> window(bar.create());
+            QVERIFY2(window, qPrintable(bar.errorString()));
+            auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+            QVERIFY(session && session->openProject(QUrl::fromLocalFile(place)));
+            QTRY_COMPARE_WITH_TIMEOUT(session->project()->fit()->outcome(), QStringLiteral("refused"), 60000);
+            const auto* state = window->findChild<QObject*>(QStringLiteral("statusBar.fit.outcome"));
+            QVERIFY(state);
+            QCOMPARE(state->property("meaning").toString(),
+                     noted ? QStringLiteral("The fit refused this file (analysis/scan-notes.csv says why); the scan went on")
+                           : QStringLiteral("The fit refused a point and its reason was not recorded"));
+        }
+        // Only the first result, cut: nothing is finished, so the fit is started and no note names Continue.
+        QVERIFY(write(results, whole.left(whole.indexOf('\n') + 40)));
+        opened([](ProjectViewModel& project, const auto&) {
+            QVERIFY(project.scanSession()->index().cut_row && !project.fit()->continuable());
+            QVERIFY(project.fit()->results()->notes().isEmpty());
+        });
+    }
+
+    // A point of a series was skipped, its data were repaired, and the app ended while it wrote the point's result:
+    // the point counts as open, so the button continues the scan.
+    void aCutResultOfAPointSkippedEarlierIsContinued() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const std::string place = root.filePath(QStringLiteral("project")).toStdString();
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project", place,
+                              std::filesystem::copy_options::recursive);
+        std::string notes = "file_path,negative_points,skipped_dataset,refusal\n";
+        {
+            edi::Project project = edi::load_project(place, edi::ProjectLoadMode::Construction);
+            project.minimizer_max_iterations = 2;
+            project.fit_sequential();
+            const edi::ScanDatasets datasets = edi::scan_datasets(project);
+            for (const std::string& file : datasets.point_files.back())
+                notes += project.sequential_fit.data_dir + "/" + file + ",0,True,\n";
+        }
+        QFile results(QString::fromStdString(place + "/analysis/results.csv"));
+        QVERIFY(results.open(QIODevice::ReadWrite) && results.resize(results.size() - 3));
+        results.close();
+        QVERIFY(write(QString::fromStdString(place + "/analysis/scan-notes.csv"), QByteArray::fromStdString(notes)));
+        Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(QString::fromStdString(place))), qPrintable(session.lastError()));
+        const ProjectViewModel* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->readyForEdit(), 60000);
+        const edi::ScanResultIndex& index = project->scanSession()->index();
+        QVERIFY2(index.error.empty(), index.error.c_str());
+        QCOMPARE(index.fitted + index.skipped, index.rows.size() - 1);
+        QCOMPARE(project->fit()->action(), QStringLiteral("continue"));
+        QCOMPARE(project->fit()->results()->notes().size(), 1);
     }
 
     // Whatever a run left is asked about before a fit replaces it, a run that finished no dataset included, and so is a
