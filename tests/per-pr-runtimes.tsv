@@ -2082,6 +2082,18 @@ UNMEASURED:failed-in-this-run	tests/integration/cpp/test_edit_factory_contract.c
 0.405	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories values/change_wavelength_by_pointer
 0.447	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories width_model/declare_separate_instrument_and_sample_widths
 0.395	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories wyckoff_letter/declare_second_cubic_site_letter
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_fit_sequence_magnetic_scale.cpp::A ticked magnetic scale is fitted with held moments on the CeB6 difference pattern
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_fit_sequence_magnetic_scale.cpp::A tied fit explains an estimated background when it changes the opening comparison
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_fit_sequence_magnetic_scale.cpp::A tied fit reports the opening residual with the degrees of freedom of the result it kept
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_fit_sequence_magnetic_scale.cpp::Joint Show actions keeps the X-ray scale independent of the neutron magnetic tie
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_fit_sequence_magnetic_scale.cpp::Magnetic scale checks discard only the second tie when their cumulative cost crosses the limit
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_fit_sequence_magnetic_scale.cpp::Magnetic scale checks preserve the CeB6 mode pattern before the first shown fit
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_fit_sequence_magnetic_scale.cpp::Magnetic scale checks start NiO moments at the inverse square root of the scale change
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_fit_sequence_magnetic_scale.cpp::Magnetic scale checks use the per-point rounding allowance when the opening residual is zero
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_fit_sequence_magnetic_scale.cpp::Magnetic scale preparation names the bank whose agreement is unavailable
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_fit_sequence_magnetic_scale.cpp::Shared neutron patterns compensate moments only when they all change the scale alike
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_fit_sequence_magnetic_scale.cpp::Show actions prepares all magnetic scale checks on the full WISH example within half a second
+UNMEASURED:awaiting-ci	tests/integration/cpp/test_fit_sequence_magnetic_scale.cpp::Stopping before the magnetic scale checks finish leaves the opening project intact
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_fit_sequence_plan.cpp::A fit sequence plan fits a ticked calibration term only when something fixes the axis
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_fit_sequence_plan.cpp::A fit sequence plan fits a ticked wavelength only beside a fixed cell
 UNMEASURED:awaiting-ci	tests/integration/cpp/test_fit_sequence_plan.cpp::A fit sequence plan fits what the user freed of a loaded instrument file
