@@ -98,11 +98,11 @@ TEST_CASE("Report count keeps an unavoidable clique tie whole") {
 TEST_CASE("Report threshold selects five of fifty-three independent identities") {
 #ifdef HAS_CORRELATION_FILTER
     edi::CorrelationMatrix matrix;
-    for (int i = 0; i < 53; ++i) matrix.names.push_back("parameter_" + std::to_string(i));
+    for (std::size_t i = 0; i < 53; ++i) matrix.names.push_back("parameter_" + std::to_string(i));
     matrix.values.assign(53 * 53, .1);
-    for (int i = 0; i < 53; ++i) {
+    for (std::size_t i = 0; i < 53; ++i) {
         matrix.values[i * 53 + i] = std::numeric_limits<double>::quiet_NaN();
-        for (int j = 0; j < i; ++j) {
+        for (std::size_t j = 0; j < i; ++j) {
             const double value = i < 5 ? .54 : .1;
             matrix.values[i * 53 + j] = matrix.values[j * 53 + i] = value;
         }

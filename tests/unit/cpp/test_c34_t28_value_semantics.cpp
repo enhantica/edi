@@ -66,15 +66,16 @@ void axis(Axis& cell) {
 }
 template <class Text>
 void text(Text& cell) {
+    constexpr std::string::size_type first = 0, second = 1;
     if constexpr (requires(Text& a, const Text& b) {
                       a.begin();
                       a.end();
                       a.cbegin();
                       a.cend();
-                      a.at(0);
+                      a.at(first);
                       a.front();
                       a.back();
-                      a.find("ab", 1);
+                      a.find("ab", second);
                       a < std::string("dab");
                       std::string("dab") > a;
                       a <= b;
@@ -82,8 +83,8 @@ void text(Text& cell) {
                   }) {
         cell = "cab";
         CHECK_MESSAGE((std::string(cell.begin(), cell.end()) == "cab" &&
-                       std::string(cell.cbegin(), cell.cend()) == "cab" && cell.at(0) == 'c' &&
-                       cell.front() == 'c' && cell.back() == 'b' && cell.find("ab", 1) == 1),
+                       std::string(cell.cbegin(), cell.cend()) == "cab" && cell.at(first) == 'c' &&
+                       cell.front() == 'c' && cell.back() == 'b' && cell.find("ab", second) == 1),
                       " F20 preserved string reads retain their actual character values");
         Text other;
         other = "dab";
