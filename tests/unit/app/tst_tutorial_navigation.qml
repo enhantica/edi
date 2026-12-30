@@ -2717,6 +2717,9 @@ TestCase {
             opacity: panel.visible ? panel.opacity * panel.contentItem.opacity * panel.background.opacity : 0,
             x: at.x,
             y: at.y,
+            shownStep: panel.shownStep,
+            calloutProgress: one(panel, "tutorial.progress").text,
+            outlineVisible: !!panel.outlineBox?.visible,
             progress: progress
         };
     }
@@ -2724,7 +2727,8 @@ TestCase {
         return targetRows();
     }
     function test_each_step_fades_out_before_context_and_in_after_settling(data) {
-        // Class: revealing new context under a still-visible or moving old callout.
+        // ADR-0064 keeps the old card stationary until the new context settles.
+        // Keep the selector while the known-red records still use its name.
         start("interface");
         const steps = tourSteps(), previous = data.index ? data.index - 1 : steps.length - 1;
         selectAuthoredStep(previous);
@@ -2744,6 +2748,8 @@ TestCase {
             settleTour();
         }
         beating = true;
+        progress(previous + 1, steps.length);
+        settleCard();
         const trace = [transitionState()];
         if (data.index) {
             const button = one(panel, "tutorial.next"), point = Ui.clickPoint(button);
@@ -2753,10 +2759,11 @@ TestCase {
             selectAuthoredStep(0);
             panel.show();
         }
-        // Every frame until the new card stands, then a frame every 100 ms: it must not move again.
+        verify(!panel.outlineBox?.visible, "The old outline clears as soon as Next or the step jump begins");
+        // See every transition frame, then keep checking the settled card at 100 ms intervals.
         for (let time = 0, stands = false; time < 2000;) {
             const last = trace[trace.length - 1];
-            stands = stands || trace.length > 3 && last.opacity > 0.99 && trace.some(frame => frame.opacity <= 0.001);
+            stands = stands || last.shownStep === panel.firstStep + data.index && last.opacity > 0.99;
             const frame = stands ? 100 : 16;
             time += frame;
             OnboardingProbe.advanceClock(frame);
@@ -2764,24 +2771,28 @@ TestCase {
             verify(waitForRendering(app.contentItem), "Each transition sample observes an actually rendered frame");
             trace.push(transitionState());
         }
-        const final = trace[trace.length - 1], nextText = "Step " + (data.index + 1) + " of " + steps.length, oldText = "Step " + (previous + 1) + " of " + steps.length;
-        verify(trace[0].opacity > 0.99 && final.opacity > 0.99 && final.progress.includes(nextText), "The trace spans a visible old callout through the visible settled new callout");
-        const hidden = trace.findIndex(frame => frame.opacity <= 0.001);
-        verify(hidden > 0, "Every step change hides the old callout completely before revealing new context");
-        let appeared = false;
-        for (let index = 1; index < trace.length; ++index) {
-            const frame = trace[index], before = trace[index - 1];
-            if (frame.context !== before.context)
-                verify(before.opacity <= 0.001 && frame.opacity <= 0.001, "Page, tab, group-height and scroll changes happen only after the old callout reaches zero opacity");
-            if (index > hidden && frame.opacity > 0.001) {
-                appeared = true;
-                compare(frame.context, final.context, "The new callout fades in only after all context movement has finished");
-                fuzzyCompare(frame.x, final.x, 0.5, "Once visible the new callout never moves horizontally before the next step");
-                fuzzyCompare(frame.y, final.y, 0.5, "Once visible the new callout never moves vertically before the next step");
-                verify(frame.progress.includes(nextText), "The status step number changes together with the new callout's appearance");
-            } else if (!appeared) {
-                verify(frame.progress.includes(oldText), "The status strip retains the old step number throughout fade-out and context setup");
-            }
+        const initial = trace[0], final = trace[trace.length - 1];
+        const shown = panel.firstStep + data.index;
+        const nextText = "Step " + (data.index + 1) + " of " + steps.length;
+        const oldText = "Step " + (previous + 1) + " of " + steps.length;
+        const change = trace.findIndex(frame => frame.shownStep === shown);
+        verify(change > 0, "The painted card switches from the old step to the destination: "
+            + JSON.stringify({initial: initial.shownStep, final: final.shownStep, wanted: shown, logical: panel.step}));
+        compare(initial.shownStep, panel.firstStep + previous, "The trace starts at the real preceding step");
+        compare(final.shownStep, shown, "The trace ends at the destination step");
+        for (let index = 0; index < trace.length; ++index) {
+            const frame = trace[index], old = index < change;
+            const card = old ? initial : final, progress = old ? oldText : nextText;
+            compare(frame.opacity, 1, "The card stays opaque throughout the atomic step change");
+            compare(frame.shownStep, card.shownStep, "Only the previous and destination card are painted");
+            compare(frame.calloutProgress, progress, "The callout shows the step it is actually painting");
+            verify(frame.progress.includes(progress), "The status strip changes number in the same frame as the card");
+            fuzzyCompare(frame.x, card.x, 0.5, "The displayed card stays at its own horizontal position");
+            fuzzyCompare(frame.y, card.y, 0.5, "The displayed card stays at its own vertical position");
+            if (!old)
+                compare(frame.context, final.context, "The destination card waits for the page, tabs, groups and scrolls to settle");
+            else if (index > 0)
+                verify(!frame.outlineVisible, "The previous outline stays cleared while context changes");
         }
     }
     function test_tour_groups_and_tabs_follow_live_layout_order() {
