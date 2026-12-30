@@ -31,6 +31,7 @@
 - Joint fits use all patterns for a scale or background value tied to another pattern. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Fits with strong low-angle asymmetry, or time-of-flight peaks without Lorentzian width, can end at a lower χ². `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - A joint fit of a scan gives a shared zero shift or wavelength one value for all files. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
+- FullProf time of flight: 26.20 could read extinction wrongly and left it out of powder exports, so import or export again. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Known limit: natural Sm, Eu, Gd and Cd scatter neutrons with the real part of their scattering length only. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - Known limit: Auto fit can be slow with several large datasets; turn off Show actions to speed it up. `desktop` <!-- interfaces: desktop -->
 - Known limit: with Show actions on, Auto fit can use Free boxes, constraints or a new background it does not show. `desktop` <!-- interfaces: desktop -->
