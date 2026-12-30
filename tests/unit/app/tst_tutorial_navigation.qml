@@ -1386,6 +1386,12 @@ TestCase {
             tab: ""
         };
     }
+    function sidebarFieldGroup(item) {
+        for (let group = item?.parent; group; group = group.parent)
+            if (group.objectName.startsWith("group."))
+                return group.collapsible && group.sideBarColumn ? group : null;
+        return null;
+    }
     function test_field_has_an_explicit_group_and_tab_predecessor_data() {
         return lessonRows();
     }
@@ -1394,11 +1400,9 @@ TestCase {
         const steps = isolateLessonStep(data, !lamn), step = steps[data.index];
         const findFolded = lamn && step.target === "microstructure.strain_model.0";
         const found = discoverStepControl(step, findFolded);
-        let group = found.item.parent;
-        while (group && !group.objectName.startsWith("group."))
-            group = group.parent;
-        if (!group || !group.collapsible)
-            return; // This step describes a page/tab, not a field in a closed group.
+        const group = sidebarFieldGroup(found.item);
+        if (!group)
+            return; // This step describes a page/tab, or a control outside any foldable group.
         const earlier = steps.slice(0, data.index);
         // These three are open at the start and fold when another group on their tab opens (ADR-0017 §3), so until then
         // no step asks to open them (ADR-0064).
@@ -1406,9 +1410,21 @@ TestCase {
                 && !earlier.some(item => item.page === step.page && item.target.startsWith("group.") && (item.tab ?? "basic") === "basic"))
             return;
         const headerIndex = earlier.findIndex(item => item.page === step.page && item.target === group.objectName);
-        verify(headerIndex >= 0, "Every grouped field has an earlier explicit open-group step; silent reveal cannot replace instruction: " + step.target + " in " + group.objectName);
         if (found.tab && found.tab !== "sideBar.tab.basic")
             verify(earlier.some(item => item.page === step.page && item.target === found.tab), "A field in another sidebar tab has an explicit preceding tab-switch step: " + step.target);
+        if (headerIndex < 0) {
+            // The complete authored walk checks which group the learner actually has open on arrival.
+            // This row independently checks a direct jump to the same field from a folded group.
+            verify(!data.tutorial.startsWith("lesson-7."),
+                "A group outside the full native walks still requires its own opening step: " + step.target + " in " + group.objectName);
+            group.collapsed = true;
+            selectAuthoredStep(data.index);
+            panel.show();
+            settleCard();
+            tryVerify(() => !group.collapsed && requiredStepItems(step.target).length === 1,
+                2000, "A jump opens the field's own group and presents its single real control: " + step.target);
+            return;
+        }
         const asksToOpen = (earlier[headerIndex].check || "").split(";").includes("open:" + group.objectName);
         if (!asksToOpen) {
             // The step on the group only describes it: the app opens a step's folded group itself (ADR-0064).
@@ -4221,8 +4237,42 @@ TestCase {
                 "A calculated reflection carries both crystallite sizes and its apparent strain");
         }
     }
+    function followAuthoredSidebar(data, inspect) {
+        const lesson = data.tutorial.startsWith("lesson-");
+        const gaps = [];
+        let before, project;
+        // The step changes before its reveal. Read the actual groups the learner left open
+        // on each page and tab, including the default-open group and any remembered state.
+        const snapshot = () => {
+            before = new Map(Render.descendants(app.contentItem)
+                .filter(item => item.objectName.startsWith("group.") && item.collapsible && item.sideBarColumn)
+                .map(item => [item, item.collapsed]));
+            project = Session.project;
+        };
+        if (lesson) {
+            snapshot();
+            panel.stepChanged.connect(snapshot);
+        }
+        try {
+            walkRequiredTutorial(data, panel.steps.length - 1, (step, item, authored, index) => {
+                const group = lesson ? sidebarFieldGroup(item) : null;
+                if (group) {
+                    const state = project === Session.project ? before.get(group) : undefined;
+                    const label = `step ${index + 1} ${step.target} in ${group.objectName}`;
+                    if (state !== false)
+                        gaps.push(label + (state === true ? " arrived closed" : " has no observed arrival state"));
+                }
+                inspect(step, item, authored, index);
+            });
+        } finally {
+            if (lesson)
+                panel.stepChanged.disconnect(snapshot);
+        }
+        return gaps;
+    }
     function test_required_tutorial_replays_to_its_last_step(data) {
         start(data.tutorial);
+        let gaps;
         if (data.tutorial === "lesson-3.16") {
             const caseId = JSON.parse(OnboardingProbe.sourceText("tests/fixtures/tutorial_cases/app-tutorials.json")).placementCases[data.tutorial];
             verify(caseId, "The independent roster declares the project for the real lesson replay");
@@ -4230,7 +4280,7 @@ TestCase {
             try {
                 Preferences.experimentReflectionSizes = false;
                 const steps = scripts().find(entry => entry.id === data.tutorial).steps;
-                walkRequiredTutorial(data, panel.steps.length - 1,
+                gaps = followAuthoredSidebar(data,
                     (step, item, authored, index) => inspectLamnStep(caseId, step, item, authored, authoredTab(steps, index)));
                 compare(requiredFitStarts, 3, "The completed lesson starts each of its three fits");
                 compare(panel.steps[panel.step].target, "reflections.list", "The lesson finishes at the fitted project's reflection table");
@@ -4238,7 +4288,7 @@ TestCase {
                 Preferences.experimentReflectionSizes = saved;
             }
         } else {
-            walkRequiredTutorial(data, panel.steps.length - 1, (step, item, authored, index) => measureWalkedField(data.tutorial, step, item, index));
+            gaps = followAuthoredSidebar(data, (step, item, authored, index) => measureWalkedField(data.tutorial, step, item, index));
         }
         compare(panel.step, panel.steps.length - 1, "Every required tutorial reaches its actual last written step");
         verify(panel.atEnd, "The real tutorial controller exposes its completion choices");
@@ -4253,6 +4303,7 @@ TestCase {
                 positiveCalculated: pattern.some(row => Number.isFinite(row.intensityCalc) && row.intensityCalc > 0)}));
         }
         console.info("TUTORIAL_REPLAY_END " + JSON.stringify({id: data.tutorial, steps: panel.steps.length - panel.firstStep, atEnd: panel.atEnd}));
+        verify(gaps.length === 0, "The authored path opens each field's group before asking for the field: " + data.tutorial + " / " + gaps.join("; "));
     }
     function prepareAsyncResult(kind, step) {
         const page = workflowPages[step.page];
