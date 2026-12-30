@@ -1102,7 +1102,8 @@ SideBarGroup {
                 stepSize: sliderRow.selected ? sliderRow.selected.sliderStep : 0
                 toolTipText: NumberText.entered(sliderRow.selected)
                 badgeItem: sliderRow.selected
-                onMoved: sliderRow.selected.value = value
+                // The program works this number out, so it has the six digits of a computed value (ADR-0152 point 7).
+                onMoved: sliderRow.selected.value = Number(value.toPrecision(6))
                 // Held, the pattern charts keep their y range; let go, they fit it again (ProjectViewModel.adjusting).
                 onPressedChanged: ApplicationInfo.parameterSliderPressed(false)
                 // A slider gone while held (the page left) holds nothing.
