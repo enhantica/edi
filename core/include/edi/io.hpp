@@ -34,12 +34,6 @@ class IoError : public std::runtime_error {
     explicit IoError(const std::string& message) : std::runtime_error(message) {}
 };
 
-/// Two rows of extracted intensities that the structure's symmetry makes one reflection.
-class RepeatedIntensity : public IoError {
-   public:
-    using IoError::IoError;
-};
-
 /// A save refused because another program changed the project's files (project_files.hpp).
 class ChangedElsewhere : public IoError {
    public:
