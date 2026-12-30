@@ -9,6 +9,8 @@ import TooltipAcceptance 1.0
 import "NativeTurn.js" as Turn
 import "UiInteraction.js" as Ui
 import "RenderedTable.js" as Render
+import "FileSpelling.js" as FileSpelling
+import "SaveOutcome.js" as SaveOutcome
 
 TestCase {
     id: test
@@ -916,6 +918,85 @@ TestCase {
         Session.project.undo();
         checkFamilyTables(["strain"]);
         compare(modeState(), before, "One Edit Undo restores the suspended state, basis and sibling");
+    }
+
+    function test_text_mode_coordinate_distinguishes_uncertainty_from_retyping_data() {
+        return [{tag: "uncertainty-only", retype: false}, {tag: "retyped-number", retype: true}];
+    }
+
+    function test_text_mode_coordinate_distinguishes_uncertainty_from_retyping(data) {
+        const location = copyInput("parent-record");
+        const file = "structures/cosio.edi";
+        const source = SettingsProof.text(location, file);
+        const row = /^C1 C 0\.02 /m;
+        verify(row.test(source), "The native fixture has the authored carbon coordinate");
+        verify(SettingsProof.write(location, file,
+                                    source.replace(row, "C1 C 0.123456789(1300000) ")),
+               "The fixture receives an exact live coordinate with a positive uncertainty");
+        verify(Session.openProject(location), "The mode-bearing project opens");
+        Session.project.suRule = "iucr_99";
+        setFamilyList(["strain"]);
+        verify(modeRows().some(item => item.path.includes("iso_strainmode")),
+               "The Text edit reaches a structure with live mode geometry");
+        const coordinate = () => Probe.rows(Session.project.currentStructure.atomSites)
+                               .find(site => site.label === "C1").fractX;
+        coordinate().free = true;
+        verify(coordinate().free, "The active strain family leaves this coordinate independently editable");
+        const replaceCoordinate = (text, replacement) => {
+            const token = FileSpelling.values(text, "_atom_site.fract_x")[0];
+            const target = /^C1[ \t].*$/m;
+            const record = text.match(target);
+            verify(record && record[0].split(/\s+/).includes(token),
+                   "The named carbon row owns the token to be edited");
+            return text.replace(target, record[0].replace(token, replacement));
+        };
+
+        // Activate the modes before entering the independent coordinate's uncertainty.
+        // Activating a family can otherwise clear old fit uncertainties in its input model.
+        const initial = Session.project.currentStructure.text;
+        compare(Session.project.applyText(initial.file, replaceCoordinate(initial.text, "0.123456789(1300000)")),
+                "", "The real Text Apply installs the exact coordinate with its independent uncertainty");
+        compare([coordinate().value, coordinate().free, coordinate().uncertainty],
+                [0.123456789, true, 0.0013],
+                "The active structure still holds the exact authored number and uncertainty");
+
+        const view = Session.project.currentStructure.text;
+        compare(FileSpelling.values(view.text, "_atom_site.fract_x")[0], "0.1235(13)",
+                "The Text tab shows the carbon coordinate rounded by its s.u.");
+        const replacement = data.retype ? "0.12350(130)" : "0.1235(24)";
+        compare(Session.project.applyText(view.file, replaceCoordinate(view.text, replacement)),
+                "", "The real Text Apply accepts the edit");
+        compare(coordinate().value, data.retype ? 0.1235 : 0.123456789,
+                "Only retyping the mantissa replaces the live coordinate with the printed number");
+        if (!data.retype)
+            compare(coordinate().uncertainty, 0.0024,
+                    "The uncertainty-only edit installs the new bracket without moving the coordinate");
+    }
+
+    function test_editing_one_moment_axis_keeps_the_other_axis_exact() {
+        const location = copyInput("text-parent-record");
+        const file = "structures/cosio.edi";
+        const source = SettingsProof.repoText("tests/fixtures/magnetic_form_factors/form-factor-ions.edi");
+        const row = /^Ho1 0 2 0$/m;
+        verify(row.test(source), "The authored P1 structure supplies the independent Ho1 axes");
+        verify(SettingsProof.write(location, file, source.replace(row, "Ho1 0 0.123456789 0")),
+               "The project receives an exact fixed Y alongside untouched zero X and Z");
+        verify(Session.openProject(location), "The project opens with the independent moment");
+        const model = Session.project.currentStructure.atomSiteMoments;
+        const site = Array.from({length: model.count}, (_, i) => model.text(i, "label")).indexOf("Ho1");
+        verify(site >= 0, "The production moment model has the Ho1 row");
+        const components = () => model.components(site, "crystal_axes").slice(0, 3);
+        compare(components(), [0, 0.123456789, 0], "The three live axes start at their authored values");
+        // Exercise the same numeric commit handler that receives typed input from the moment cell.
+        compare(model.setComponent(site, "crystal_axes", 0, 0.25), "",
+                "The X edit is accepted by the moment model");
+        const live = components();
+        SaveOutcome.verifySave(test, Session, () => Session.save(), "The edited moment saves normally");
+        const written = SettingsProof.text(location, file);
+        compare([live, ...["x", "y", "z"].map(axis =>
+                    FileSpelling.values(written, "_atom_site_moment.crystalaxis_" + axis)[0])],
+                [[0.25, 0.123456789, 0], "0.25", "0.123456789", "0"],
+                "Editing X leaves Y exact both in the live moment and on disk");
     }
 
     function test_w_text_admits_fixed_cell_uncertainty_companions() {
