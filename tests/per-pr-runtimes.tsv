@@ -2551,6 +2551,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_anisotropic_shipment.py:
 0.000	tests/integration/py/test_app_fixture_host_isolation.py::test_configure_fixture_passes_the_provisioned_sdk[core-system-present]
 0.000	tests/integration/py/test_app_fixture_host_isolation.py::test_configure_fixture_passes_the_provisioned_sdk[explicit-app-system-absent]
 0.000	tests/integration/py/test_app_fixture_host_isolation.py::test_configure_fixture_passes_the_provisioned_sdk[explicit-app-system-present]
+UNMEASURED:awaiting-repaired-archive-build	tests/integration/py/test_archive_keeps_members.py::test_continuing_a_partial_scan_does_not_forget_missing_archive_notes[h5]
+UNMEASURED:awaiting-repaired-archive-build	tests/integration/py/test_archive_keeps_members.py::test_continuing_a_partial_scan_does_not_forget_missing_archive_notes[zip]
 UNMEASURED:expected-red archive loss policy	tests/integration/py/test_archive_keeps_members.py::test_in_place_save_never_publishes_a_smaller_archive[linked-all-files-before-h5]
 UNMEASURED:expected-red archive loss policy	tests/integration/py/test_archive_keeps_members.py::test_in_place_save_never_publishes_a_smaller_archive[linked-all-files-before-zip]
 UNMEASURED:expected-red archive loss policy	tests/integration/py/test_archive_keeps_members.py::test_in_place_save_never_publishes_a_smaller_archive[linked-folder-before-h5]

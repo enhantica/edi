@@ -444,9 +444,12 @@ def test_repeated_save_cannot_discard_the_archived_fit_results(
     for attempt in range(1, 4):
         with pytest.raises(edi.IoError) as refusal:
             project.save()
-        assert member in save_note(refusal.value), (
-            f'Save {attempt} names the same missing fitted results'
-        )
+        note = save_note(refusal.value)
+        assert member in note, f'Save {attempt} names the same missing fitted results'
+        if attempt == 1:
+            assert 'kept as it is' in note and 'under a new name' in note, (
+                'The first refusal says the earlier archive was kept and offers a fresh name'
+            )
         unchanged_archive(original, earlier)
 
     saved = tmp_path / f'rescued.{extension}'
@@ -458,6 +461,58 @@ def test_repeated_save_cannot_discard_the_archived_fit_results(
     )
     rescued = require_output(saved, expected, title, cleaner)
     assert not (rescued / member).exists(), 'The new archive does not invent replacement results'
+    unchanged_archive(original, earlier)
+
+
+@pytest.mark.parametrize('extension', ['zip', 'h5'])
+def test_continuing_a_partial_scan_does_not_forget_missing_archive_notes(
+    tmp_path, cleaner, extension
+):
+    original, project, working, _ = opened_corpus_archive(tmp_path, cleaner, extension)
+    points = [Path(name).name for name in CORPUS_FRAMES]
+    completed = []
+    project.fit_sequential(
+        on_file_complete=completed.append, should_cancel=lambda: len(completed) >= 2
+    )
+    assert [Path(row.file_name).name for row in completed] == points[:2], (
+        'The original scan is stopped after publishing two of its three points'
+    )
+
+    name = 'analysis/scan-notes.csv'
+    # The fixture supplies one valid note for an already completed point.
+    notes = (
+        f'file_path,negative_points,skipped_dataset,refusal\n{CORPUS_FRAMES[1]},0,False,\n'
+    ).encode()
+    (working / name).write_bytes(notes)
+    project.save()
+    earlier = original.read_bytes()
+    project, working = open_project(original, cleaner)
+    assert (working / name).read_bytes() == notes, (
+        'The original archive really holds the note for the completed point'
+    )
+    rows = (working / 'analysis/results.csv').read_bytes()
+    (working / name).unlink()
+
+    with pytest.raises(edi.IoError) as refusal:
+        project.save()
+    assert name in save_note(refusal.value), 'The first Save names the missing archived notes'
+    unchanged_archive(original, earlier)
+
+    completed.clear()
+    project.fit_sequential(on_file_complete=completed.append)
+    assert [Path(row.file_name).name for row in completed] == points[2:], (
+        'Continue fits only the outstanding third point'
+    )
+    assert (working / 'analysis/results.csv').read_bytes().startswith(rows), (
+        'The continuation keeps the published rows byte for byte'
+    )
+    continued_notes = working / name
+    assert not continued_notes.is_file() or continued_notes.read_bytes() != notes, (
+        'Continue did not restore the missing observation note'
+    )
+    with pytest.raises(edi.IoError) as refusal:
+        project.save()
+    assert name in save_note(refusal.value), 'Continue cannot authorize dropping the missing notes'
     unchanged_archive(original, earlier)
 
 
