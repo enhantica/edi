@@ -67,6 +67,9 @@
 #include <QLoggingCategory>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QStyleHints>
+#include <QFontMetricsF>
+#include <QGuiApplication>
 #include <QDir>
 #include <QDirIterator>
 #include <QTemporaryDir>
@@ -7061,10 +7064,25 @@ struct AssistantViewModel::State {
     static bool widget_within(const QRectF& outer, const QRectF& inner) {
         return outer.adjusted(-0.5,-0.5,0.5,0.5).contains(inner);
     }
+    // The height a scrolled area leaves free: a sidebar's titles cover its top and bottom.
+    static double widget_free_height(const QQuickItem* area) {
+        return area->height()-area->property("openHead").toDouble()-area->property("coveredBelow").toDouble();
+    }
+    // How far a full turn of the wheel moves a Flickable: 24 px for each line.
+    static double widget_wheel_turn() { return 24.0*QGuiApplication::styleHints()->wheelScrollLines(); }
     // The part of a table row a step has to show, in the row's own coordinates: its full height, and from side to side
-    // the field alone.
+    // the field alone. Where a low sidebar has less room than the row and the wheel's smallest move, one line of text in
+    // the field's middle is enough: the value and the place to press. A field outside a table is its own row.
     static QRectF widget_row_band(const QQuickItem* field, const QQuickItem* row) {
         const auto place=field->mapRectToItem(row,QRectF(0,0,field->width(),field->height()));
+        for(const auto* area=row->parentItem();area;area=area->parentItem()) {
+            const double room=widget_free_height(area)-widget_wheel_turn()/120-1;
+            if(!area->property("openHead").isValid() || row->height()<=room)continue;
+            const double line=std::max(1.0,std::min({place.height(),QFontMetricsF(field->property("font").value<QFont>()).height(),room}));
+            QPointF middle(field->width()/2,field->height()/2);
+            if(field->inherits("QQuickTextField"))editableBoxCenter(*field,middle);
+            return {place.x(),field->mapToItem(row,middle).y()-line/2,place.width(),line};
+        }
         return {place.x(),0,place.width(),row->height()};
     }
     static bool widget_full_row_visible(QQuickItem* field) {
@@ -7336,12 +7354,12 @@ struct AssistantViewModel::State {
             try{widget_resume_revealed(run);}catch(...){if(widget_entry_owned(run,entry))widget_refuse(run,widget_caught());}
         });
     }
-    // The nearest scrolling area up to the sidebar that cuts the item off above or below.
-    static QPointer<QQuickItem> widget_cutting_viewport(QQuickItem* item) {
+    // The nearest scrolling area up to the sidebar that cuts these bounds of the item off above or below.
+    static QPointer<QQuickItem> widget_cutting_viewport(QQuickItem* item, const QRectF& part) {
         QPointer<QQuickItem> viewport;
         for (auto* a = item->parentItem(); a; a = a->parentItem()) {
             if (a->property("contentY").isValid() && a->property("contentHeight").isValid()) {
-                const auto bounds=item->mapRectToItem(a,QRectF(0,0,item->width(),item->height()));
+                const auto bounds=item->mapRectToItem(a,part);
                 const auto shown=shownArea(a,item);
                 if(!viewport && (bounds.top()<shown.top() || bounds.bottom()>shown.bottom()))viewport=a;
             }
@@ -7363,7 +7381,7 @@ struct AssistantViewModel::State {
             originalTable->property("sourceModel").value<QObject*>()!=source || !widget_entry_current(run,entry)) {
             widget_refuse(run,widget_outcome_error);return false;
         }
-        viewport=widget_cutting_viewport(wholeRow);
+        viewport=widget_cutting_viewport(wholeRow,widget_row_band(wanted,wholeRow));
         return true;
     }
     void widget_reveal_in_table(const std::shared_ptr<NativeWidget>& run, const NativeWidget::ParameterEntry* entry,
@@ -7400,7 +7418,7 @@ struct AssistantViewModel::State {
         const QPointer<QQuickItem>& wanted, const QPointer<QQuickItem>& group, const QPointer<QQuickItem>& viewport,
         const QPointer<QQuickItem>& wholeRow) {
         const auto* geometry=wholeRow?wholeRow.data():wanted.data();
-        const auto bounds=geometry->mapRectToItem(viewport,QRectF(0,0,geometry->width(),geometry->height()));
+        const auto bounds=geometry->mapRectToItem(viewport,widget_row_band(wanted,geometry));
         const auto shown=shownArea(viewport,geometry);
         const auto before = viewport->property("contentY").toDouble();
         if (!std::isfinite(bounds.top()) || !std::isfinite(bounds.bottom()) || !std::isfinite(before) ||
@@ -7412,6 +7430,12 @@ struct AssistantViewModel::State {
         AssistantWidgetInput::Request request;
         request.kind = AssistantWidgetInput::Kind::Scroll; request.target = viewport;
         request.scrollDirection = bounds.top() < shown.top() ? 1 : -1;
+        // A full turn can carry the control past a low free part, and the next one back again: the last turn goes only as
+        // far as needed. The room widget_row_band leaves keeps a rounded turn inside the other edge.
+        const double turn = widget_wheel_turn();
+        const double away = std::ceil(std::max(shown.top() - bounds.top(), bounds.bottom() - shown.bottom()));
+        if (wanted == field && away < turn && widget_free_height(viewport) < turn + bounds.height())
+            request.scrollAngle = static_cast<int>(std::ceil(120 * away / turn));
         request.current = [this, run, entry, viewport] { return viewport && widget_entry_current(run, entry) && widget_page_selected(run); };
         request.prepareCommit = [] { return true; }; request.finishCommit = [] {};
         const QPointer<QQuickItem> original_field(field);
@@ -7494,7 +7518,7 @@ struct AssistantViewModel::State {
             auto* title = qobject_cast<QQuickItem*>(group->property("titleArea").value<QObject*>());
             if (!title || title->window() != run->window) { control_failure(run,ControlCause::Unavailable); widget_refuse(run, QObject::tr("The actual owning group header is unavailable")); return false; }
             wanted = title;
-            viewport=widget_cutting_viewport(title);
+            viewport=widget_cutting_viewport(title,QRectF(0,0,title->width(),title->height()));
         }
         if(wanted==field && (!group || !group->property("collapsed").toBool())) {
             const auto [row,table]=widget_row_scope(wanted);
