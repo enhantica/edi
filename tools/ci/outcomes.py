@@ -168,19 +168,8 @@ def read(path: Path) -> dict:
         if part is None:
             part = {key: row[key] for key in ('platform', 'part', 'attempt')}
             part |= {key: row.get(key) for key in ('runner', 'written')}
-        elif 'qt_list' in row:
-            part['qt'] = {
-                'plan': row['qt_list'],
-                'running': 0,
-                'launched': False,
-                'started': set(),
-            }
-        elif 'qt_enter' in row:
-            part['qt']['started'].add(row['qt_enter'])
-        elif 'qt_running' in row:
-            qt = part.setdefault('qt', {'plan': [], 'running': 0, 'started': set()})
-            qt['launched'] = True
-            qt['running'] += 1 if row['qt_running'] else -1
+        elif 'qt_list' in row or 'qt_begin' in row or 'qt_end' in row:
+            part.setdefault('qt', {}).update(row)
         elif 'start' in row:
             test = row['start']
             outcomes[test] = {
@@ -190,6 +179,8 @@ def read(path: Path) -> dict:
                 'message': 'the part stopped while this test ran',
             }
         else:
+            if row['id'] in outcomes and 'qt' in part:
+                part['qt']['duplicate'] = row['id']
             outcomes[row['id']] = row
     if part is None:
         raise ValueError(f'{path}: no part named')
@@ -553,9 +544,10 @@ QT_STATUS = {'PASS': 'passed', 'BPASS': 'passed', 'SKIP': 'skipped', 'BFAIL': 's
 
 def qt_writer(binary: str, *, resume: bool = False) -> Writer | None:
     folder, part = os.environ.get('EDI_OUTCOMES'), os.environ.get('EDI_OUTCOME_PART')
-    return (
-        Writer(folder, f'{part} {Path(binary).name}', resume=resume) if folder and part else None
-    )
+    if not folder or not part:
+        return None
+    number = os.environ.get('EDI_OUTCOME_START', '1')
+    return Writer(folder, f'{part} {Path(binary).name} start {number}', resume=resume)
 
 
 def qt_listing(binary: str, arguments: list[str], selectors: list[str]) -> list[str]:
@@ -585,9 +577,11 @@ def qt_list(binary: str, selectors: list[str]) -> int:
     with target.file:
         companion = selectors[:1] == ['--companion-suites']
         try:
-            plan = qt_listing(binary, [], selectors[1:] if companion else selectors)
-            if companion:
-                plan += qt_listing(binary, ['--companion-suites'], [])
+            plan = (
+                qt_listing(binary, selectors, [])
+                if companion
+                else qt_listing(binary, [], selectors)
+            )
         except (OSError, ValueError, subprocess.CalledProcessError) as error:
             print(f'outcomes: {error}', file=sys.stderr)
             target.write({'qt_list': []})
@@ -602,7 +596,7 @@ def qt_run(binary: str, arguments: list[str]) -> int:
     if not target:
         return subprocess.run(command, check=False).returncode
     tags: dict[str, list[str]] = {}
-    for case in read(target.path).get('qt', {}).get('plan', []):
+    for case in read(target.path).get('qt', {}).get('qt_list', []):
         function, sep, tag = case.partition('[')
         tags.setdefault(function, []).append(tag[:-1] if sep else '')
     with (
@@ -615,13 +609,12 @@ def qt_run(binary: str, arguments: list[str]) -> int:
             errors='replace',
         ) as process,
     ):
-        target.write({'qt_running': True})
+        target.write({'qt_begin': time.time()})
         began = time.monotonic()
         for output in process.stdout:
             print(output, end='', flush=True)
             line = output.rstrip()
-            if match := QT_ENTER.fullmatch(line):
-                target.write({'qt_enter': match[1]})
+            if QT_ENTER.fullmatch(line):
                 began = time.monotonic()
             elif match := QT_RESULT.fullmatch(line):
                 kind, function, tail = match.groups()
@@ -641,8 +634,7 @@ def qt_run(binary: str, arguments: list[str]) -> int:
                     target.end(case, status, time.monotonic() - began, message or kind)
                 began = time.monotonic()
         status = process.wait()
-        if status >= 0:
-            target.write({'qt_running': False})
+        target.write({'qt_end': time.time(), 'qt_status': status})
         return status if status >= 0 else 128 - status
 
 

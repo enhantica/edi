@@ -895,12 +895,14 @@ jobs:
         if: ${{ steps.shard.outputs.assistant_ui_slow == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success')) }}
         env:
           EDI_ASSISTANT_UI_CASES: shown
+          EDI_OUTCOME_PART: assistant shown fit ${{ matrix.shard }}
         run: pixi run -e app --skip-deps bash tools/ci/app-test-assistant-ui.sh build/app/app/edi_assistant_ui_tests
       - name: Check the shown Auto fit sequence cases
         timeout-minutes: 70
         if: ${{ steps.shard.outputs.assistant_ui_sequence == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success')) }}
         env:
           EDI_ASSISTANT_UI_CASES: sequence
+          EDI_OUTCOME_PART: assistant fit sequence ${{ matrix.shard }}
         run: pixi run -e app --skip-deps bash tools/ci/app-test-assistant-ui.sh build/app/app/edi_assistant_ui_tests
       # The integration tests whose wiring vectors run on the real app skip in the core job, which has no app. They
       # run here, on every run, on the test runner just built from this commit; without it they fail.
@@ -3727,7 +3729,10 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          sparse-checkout: tools/ci
+          sparse-checkout: |
+            /tools/ci/
+            /tests/test-groups.json
+          sparse-checkout-cone-mode: false
       - name: Every job's and step's result
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -3747,6 +3752,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GITHUB_TOKEN: ${{ github.token }}
           ROUTE: ${{ (needs.changes.outputs.mode != 'full' || needs.changes.outputs.macos_only == 'true') && '--one-platform' || '' }}
+          EDI_NATIVE_LINUX: ${{ needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && needs.changes.outputs.test_cadence || '' }}
+          EDI_NATIVE_MACOS: ${{ needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_cadence || '' }}
           REPO: ${{ github.repository }}
           TITLE: ${{ inputs.release == true && 'Tests release' || inputs.scheduled == true && 'Tests scheduled dev' || '' }}
         # A test that passed on this platform in the last green run of the same route cannot skip here now.

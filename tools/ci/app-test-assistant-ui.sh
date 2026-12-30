@@ -36,38 +36,27 @@ shown_fcj='fitSequenceGoesOnPastFcjFromZero:Show actions on'
 shown_term='aTermHeldAtTheEndGivesTheSameRowsAsTheCommandLine:Show actions on'
 shown_background='assistantSequenceAdoptsAnAutoBackground:Show actions on'
 status=0
-if [[ -n ${EDI_OUTCOMES:-} && -n ${EDI_OUTCOME_PART:-} ]]; then
-    selected=()
-    if [[ $mode == all || $mode == ordinary ]]; then
-        selected+=(--companion-suites "${ordinary[@]}" "${slow_off[@]}")
-    fi
-    if [[ $mode == all || $mode == shown ]]; then
-        selected+=("$shown_fcj" "$shown_term" "$shown_background" "${shown[@]}")
-    fi
-    if [[ $mode == all || $mode == sequence ]]; then
-        selected+=("${sequence[@]}")
-    fi
-    python3 tools/ci/outcomes.py qt-list "$runner" "${selected[@]}" || status=1
-fi
-
-run() {
-    python3 tools/ci/outcomes.py qt-run "$runner" "$@"
+invoke() {
+    start=$((start + 1))
+    EDI_OUTCOME_START="$start" python3 tools/ci/outcomes.py "$phase" "$runner" "$@" || status=1
 }
 
-if [[ $mode == all || $mode == ordinary ]]; then
-    run "${ordinary[@]}" || status=1
-    run --companion-suites || status=1
-    run "${slow_off[@]}" || status=1
-fi
-# The shown FCJ row took 395 s (r190). The held-term comparison took 328 s before splitting
-# the rows, and shown Auto background took about 270 s (r187). Keep the ordinary watchdog.
-if [[ $mode == all || $mode == shown ]]; then
-    QTEST_FUNCTION_TIMEOUT=510000 run "$shown_fcj" || status=1
-    QTEST_FUNCTION_TIMEOUT=420000 run "$shown_term" || status=1
-    QTEST_FUNCTION_TIMEOUT=390000 run "$shown_background" || status=1
-    run "${shown[@]}" || status=1
-fi
-if [[ $mode == all || $mode == sequence ]]; then
-    run "${sequence[@]}" || status=1
-fi
+for phase in qt-list qt-run; do
+    start=0
+    if [[ $mode == all || $mode == ordinary ]]; then
+        invoke "${ordinary[@]}"
+        invoke --companion-suites
+        invoke "${slow_off[@]}"
+    fi
+    # Keep the existing longer watchdogs for the three shown fit cases.
+    if [[ $mode == all || $mode == shown ]]; then
+        QTEST_FUNCTION_TIMEOUT=510000 invoke "$shown_fcj"
+        QTEST_FUNCTION_TIMEOUT=420000 invoke "$shown_term"
+        QTEST_FUNCTION_TIMEOUT=390000 invoke "$shown_background"
+        invoke "${shown[@]}"
+    fi
+    if [[ $mode == all || $mode == sequence ]]; then
+        invoke "${sequence[@]}"
+    fi
+done
 exit "$status"

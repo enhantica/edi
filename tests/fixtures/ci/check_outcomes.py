@@ -216,7 +216,7 @@ def test_a_started_test_without_an_end_is_unfinished(tmp_path, monkeypatch):
     }
 
 
-@pytest.mark.parametrize('mode', ['cut', 'setup', 'complete', 'unstarted'])
+@pytest.mark.parametrize('mode', ['cut', 'setup', 'complete', 'cleanup', 'unstarted'])
 def test_report_counts_native_programs_cut_after_listing(tmp_path, monkeypatch, capsys, mode):
     runner = tmp_path / 'edi_online_search_tests'
     runner.write_text(
@@ -242,6 +242,9 @@ if mode == 'cut':
 print('PASS   : OnlineSearchMore::fetch(later)')
 print('INFO   : OnlineSearchMore::page() entering')
 print('PASS   : OnlineSearchMore::page()')
+if mode == 'cleanup':
+    print('FAIL!  : OnlineSearchMore::cleanupTestCase() cleanup failed')
+    sys.exit(1)
 """,
         encoding='utf-8',
     )
@@ -263,22 +266,84 @@ print('PASS   : OnlineSearchMore::page()')
         'Only the fully counted program passes the report'
     )
     if mode == 'cut':
-        assert 'functions that did not finish: OnlineSearchMore::fetch[later]' in report, (
-            'Keep the recorded exact tag and name the pending row of the interrupted function'
-        )
-        assert 'functions that did not run: OnlineSearchMore::page' in report, (
-            'Name the later function independently of the interrupted one'
-        )
+        assert (
+            'did not finish. these rows have no result: '
+            'OnlineSearchMore::fetch[later], OnlineSearchMore::page' in report
+        ), 'Keep the recorded exact tag and name both missing rows of the cut start'
     elif mode in {'setup', 'unstarted'}:
-        assert 'functions that did not run: OnlineSearchMore::fetch[(first) choice]' in report, (
-            'All listed functions are still accounted for when the body never starts'
+        assert 'these rows have no result: OnlineSearchMore::fetch[(first) choice]' in report, (
+            'All listed rows remain expected when the body never starts'
         )
     if mode != 'complete':
-        assert 'Linux assistant controls 2/5 edi_online_search_tests:' in report, (
-            'The affected platform, part and program have a red line of their own'
+        assert 'Linux assistant controls 2/5 edi_online_search_tests start 1:' in report, (
+            'The affected platform, part, program and start have a red line of their own'
         )
     if mode == 'unstarted':
-        assert 'the program did not run' in report, 'Distinguish a program the step never reached'
+        assert 'did not start' in report, 'Distinguish a program start the step never reached'
+    if mode == 'cleanup':
+        assert 'start 1: exited 1' in report, 'A nonzero end remains red when all bodies finished'
+
+
+def test_the_shard_plan_requires_a_missing_native_start(monkeypatch):
+    monkeypatch.setenv('EDI_NATIVE_LINUX', 'night')
+    monkeypatch.setattr(
+        run_report.ci_shard, 'plan', lambda *_args, **_kw: [{'units': ['assistant_ui']}]
+    )
+    prefix = 'assistant interface 1/1 edi_assistant_ui_tests start'
+    parts = [{'platform': 'Linux', 'part': f'{prefix} {n}', 'qt': {}} for n in (1, 3)]
+    assert run_report.missing_qt_starts(parts) == [
+        f'Linux {prefix} 2: no native outcome record'
+    ], 'The split list requires start two even when it kept no record'
+
+
+def test_qt_start_does_not_inherit_the_previous_invocations_results(tmp_path, monkeypatch):
+    monkeypatch.setenv('EDI_OUTCOME_PLATFORM', 'Linux')
+    monkeypatch.setenv('EDI_OUTCOME_PART', 'assistant interface 1/1')
+    monkeypatch.setenv('EDI_OUTCOMES', str(tmp_path))
+    parts = []
+    for number, tag in enumerate(('off', 'on'), 1):
+        monkeypatch.setenv('EDI_OUTCOME_START', str(number))
+        target = outcomes.qt_writer('edi_assistant_ui_tests')
+        case = f'Suite::fit[{tag}]'
+        with target.file:
+            target.write({'qt_list': [case]})
+            if number == 1:
+                target.write({'qt_begin': 1})
+                target.end(case, 'passed', 0.1)
+                target.write({'qt_end': 2, 'qt_status': 0})
+        parts.append(outcomes.read(target.path))
+    problems, _ = run_report.account([], parts)
+    assert problems == [
+        (
+            'Linux assistant interface 1/1 edi_assistant_ui_tests start 2: '
+            'did not start. these rows have no result: Suite::fit[on]'
+        )
+    ], 'Completing the off-tag start cannot be mistaken for entering the on-tag start'
+
+
+def test_native_skips_need_an_alternate_pass_and_cannot_replace_a_prior_pass():
+    name = 'OnlineSearchMore::fetch[later]'
+    skipped = {'id': name, 'outcome': 'skipped', 'duration': 0.1}
+    part = {
+        'platform': 'Linux',
+        'part': 'assistant 1/1 start 1',
+        'attempt': 1,
+        'qt': {'qt_list': [name], 'qt_begin': 1, 'qt_end': 2, 'qt_status': 0},
+        'outcomes': [skipped],
+    }
+    options = {'head': 'repair', 'expected': [], 'parts': [part], 'witnesses': [], 'previous': []}
+    assert run_report.reconcile(**options) == [
+        f'Linux: {name}: skipped here, and no other platform passed it'
+    ], 'A native skip needs the same alternate pass as an ordinary listed test'
+    alternate = {**part, 'platform': 'macOS', 'outcomes': [{**skipped, 'outcome': 'passed'}]}
+    covered = {**options, 'parts': [part, alternate]}
+    assert run_report.reconcile(**covered) == [], (
+        'A same-run alternate pass covers the native skip'
+    )
+    prior = [{**skipped, 'platform': 'Linux', 'outcome': 'passed'}]
+    assert run_report.reconcile(**{**covered, 'previous': prior}) == [
+        f'Linux: {name}: skipped here, and passed here in the last run'
+    ], 'An older same-platform pass still blocks a new native skip'
 
 
 def test_a_line_cut_by_a_lost_machine_ends_the_record(tmp_path):

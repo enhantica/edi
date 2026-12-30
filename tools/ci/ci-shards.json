@@ -17,6 +17,19 @@
   "pr_apart": {"Linux": "cli_projects"},
   "full_apart": {"macOS": ["assistant_ui"]},
   "night_apart": {"Linux": ["replay", "replay_lessons", "assistant_ui", "assistant_ui_slow", "assistant_ui_sequence"]},
+  "qt_programs": {
+    "assistant": {
+      "part": "assistant controls",
+      "starts": {"edi_trial_lock_tests": 1, "edi_load_attempt_tests": 1, "edi_online_search_tests": 1}
+    },
+    "assistant_ui": {
+      "part": "assistant interface",
+      "starts": {"edi_assistant_ui_tests": 8},
+      "night": {"edi_assistant_ui_tests": 3}
+    },
+    "assistant_ui_slow": {"part": "assistant shown fit", "starts": {"edi_assistant_ui_tests": 4}},
+    "assistant_ui_sequence": {"part": "assistant fit sequence", "starts": {"edi_assistant_ui_tests": 1}}
+  },
   "system_together": [
     [
       "tests/system/py/test_scan_correlation_save_stability.py",

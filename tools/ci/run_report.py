@@ -325,50 +325,72 @@ def passes(parts: list[dict], witnesses: list[dict], head: str) -> dict[str, set
     return found
 
 
+def missing_qt_starts(parts: list[dict]) -> list[str]:
+    """The shard table requires an independently named record for each native start."""
+    data = ci_shard.table()
+    have = {(part['platform'], part['part']) for part in parts if 'qt' in part}
+    required = set()
+    for platform, key in (('Linux', 'EDI_NATIVE_LINUX'), ('macOS', 'EDI_NATIVE_MACOS')):
+        if not (cadence := os.environ.get(key)):
+            continue
+        plan = ci_shard.plan(data, platform, cadence, qt=False)
+        for slot, shard in enumerate(plan, 1):
+            for unit in shard['units']:
+                if not (group := data['qt_programs'].get(unit)):
+                    continue
+                label = group['part']
+                for program, count in group.get(cadence, group['starts']).items():
+                    prefix = f'{label} {slot}/{len(plan)} {program}'
+                    required.update((platform, f'{prefix} start {n}') for n in range(1, count + 1))
+    return [
+        f'{platform} {part}: no native outcome record'
+        for platform, part in sorted(required - have)
+    ]
+
+
 def qt_problem(part: dict) -> str:
-    """One line for a native program with unrun or interrupted functions."""
+    """One line for an incomplete native invocation."""
     label = f'{part["platform"]} {part["part"]}'
     qt = part['qt']
-    if not qt['plan']:
+    if not (planned := set(qt.get('qt_list', ()))):
         return f'{label}: the program kept no test list'
-    remaining = set(qt['plan'])
-    unexpected = []
-    for row in part['outcomes']:
-        if row['id'] not in remaining:
-            unexpected.append(row['id'])
-        elif not final_problem(row):
-            remaining.remove(row['id'])
-    unfinished, unrun = [], []
-    for case in qt['plan']:
-        if case in remaining:
-            (unfinished if case.partition('[')[0] in qt['started'] else unrun).append(case)
+    counted = {row['id'] for row in part['outcomes'] if not final_problem(row)}
     issues = []
-    if qt['running']:
-        issues.append('the program did not finish')
-    elif not qt['launched']:
-        issues.append('the program did not run')
-    if unfinished:
-        issues.append(f'functions that did not finish: {", ".join(unfinished)}')
-    if unrun:
-        issues.append(f'functions that did not run: {", ".join(unrun)}')
-    if unexpected:
+    if 'qt_begin' not in qt:
+        issues.append('did not start')
+    elif 'qt_end' not in qt or qt['qt_status'] < 0:
+        issues.append('did not finish')
+    elif qt['qt_status']:
+        issues.append(f'exited {qt["qt_status"]}')
+    if missing := sorted(planned - counted):
+        issues.append(f'these rows have no result: {", ".join(missing)}')
+    if unexpected := sorted(counted - planned):
         issues.append(f'outcomes outside its list: {", ".join(unexpected)}')
+    if duplicate := qt.get('duplicate'):
+        issues.append(f'repeated outcome: {duplicate}')
     return f'{label}: {". ".join(issues)}' if issues else ''
 
 
 def account(expected: list[dict], parts: list[dict]) -> tuple[list[str], list[tuple[str, str]]]:
     """Tests without one final outcome, and the (platform, test) pairs that did not run there."""
     latest, problems = newest(parts)
+    problems.extend(missing_qt_starts(latest))
     ran: dict[tuple[str, str], list[tuple[str, dict]]] = {}
+    skipped = []
     for part in latest:
         if 'qt' in part:
             if problem := qt_problem(part):
                 problems.append(problem)
+            skipped.extend(
+                (part['platform'], row['id'])
+                for row in part['outcomes']
+                if row['outcome'] == 'skipped'
+            )
             continue
         problems.extend(cut_failures(part))
         for row in part['outcomes']:
             ran.setdefault((part['platform'], row['id']), []).append((part['part'], row))
-    skipped, listed = [], set()
+    listed = set()
     for want in expected:
         key = platform, test = want['platform'], want['id']
         name = f'{platform}: {test}'
@@ -529,7 +551,9 @@ def report_outcomes(args: argparse.Namespace, found: list[dict], executions: lis
             target.write('\n'.join(lines) + '\n')
     for problem in problems:
         print(f'no result: {problem}')
-    listed_count = len(expected) + sum(len(part.get('qt', {}).get('plan', ())) for part in parts)
+    listed_count = len(expected) + sum(
+        len(part.get('qt', {}).get('qt_list', ())) for part in parts
+    )
     print(f'run-report: {listed_count} tests listed, {len(rows)} outcomes, {len(problems)} wrong')
     return 1 if problems else 0
 
