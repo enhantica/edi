@@ -5,6 +5,7 @@ import QtGraphs
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
+import ReportBoundaryAcceptance 1.0
 import EasyApplication.Gui.Style as Style
 import "RenderedTable.js" as Render
 import "UiInteraction.js" as Ui
@@ -195,7 +196,8 @@ Rectangle {
             const line = series(chart, "meas"), layer = findChild(chart, "chart.measured");
             verify(layer !== null, "The measured marker/error-bar layer is independently observable");
             const hasLine = data.token === "line" || data.token === "linePoints", hasPoints = data.token === "points" || data.token === "linePoints";
-            compare(nearInk(chart, "main", 46, data.token === "band" ? 7.5 : 26.5, measured), hasLine || data.token === "band", "The line joins independent samples exactly when the selected style draws a line or band");
+            if (data.token !== "band")
+                compare(nearInk(chart, "main", 46, 26.5, measured), hasLine, "Measured line ink joins independent samples exactly in the two line styles");
             compare(layer.visible && layer.count > 0, hasPoints, "Markers and uncertainty bars are present exactly for Points and Line-and-points");
             if (data.token !== "band")
                 tryVerify(() => nearInk(chart, "main", 52, 31.5, measured) === hasPoints, 1500, "The independent middle sample has error-bar ink between its centre and lower s.u. edge only in the two marker styles; the band interior is checked separately");
@@ -207,6 +209,7 @@ Rectangle {
                 edges(chart, "meas.band.bottom", [3, 4, 2]);
                 edges(chart, "resid.band.top", [1, 4, 4]);
                 edges(chart, "resid.band.bottom", [-3, -2, -4]);
+                verify(nearInk(chart, "main", 46, 8.5, measured) && nearInk(chart, "main", 46, 3.5, measured), "The band joins the independent samples with ink at both uncertainty edges");
                 for (const [name, pane, y] of [["meas.band", "main", 7.5], ["resid.band", "residual", .75]]) {
                     const area = series(chart, name);
                     verify(area.visible && area.color.a > 0 && area.color.a < 1, "Measured and residual uncertainty bands have actual semi-transparent fills" + "; series=" + name + " expected=visible and 0<alpha<1 readVisible=" + area.visible + " readColour=" + area.color + " readAlpha=" + area.color.a);
@@ -363,10 +366,11 @@ Rectangle {
             }
             const model = Session.project.report;
             model.active = true;
-            tryVerify(() => model.model.pattern_styles !== undefined, 2000, "The report publishes its actual chart style table");
-            const styles = model.model.pattern_styles;
+            tryVerify(() => BoundaryProof.fullModel(model).pattern_styles?.some(row => row.key === "bkg") === true, 2000, "The report publishes its full figure style table");
+            const styles = BoundaryProof.fullModel(model).pattern_styles;
             verify(styles.some(row => row.key === "bkg" && row.mark.split("+").includes("dash")), "The report background style carries the same dashed contract");
-            verify(styles.filter(row => String(row.key).startsWith("structure.")).every(row => !row.mark.split("+").includes("dash")), "Report structure fill outlines preserve solid style tokens");
+            const structures = styles.filter(row => String(row.key).startsWith("structure."));
+            verify(structures.length > 0 && structures.every(row => !row.mark.split("+").includes("dash")), "The full report contains solid structure fill outlines");
         }
     }
 }
