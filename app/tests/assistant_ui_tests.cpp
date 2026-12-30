@@ -601,6 +601,7 @@ struct ScalesSetTogether {
     qsizetype pressed = 0;  // of them before the values were set
     int together = 0;  // the values that changed in one open field
     const edi::Parameter* first = nullptr;  // that field
+    std::map<const edi::Parameter*, double> written;  // the values then
     bool later = false;  // another one has opened since
 
     ScalesSetTogether(QQuickItem& root, QQuickItem& button, edi::Project& project)
@@ -626,6 +627,7 @@ struct ScalesSetTogether {
             for (const auto& [parameter, value] : now) together += was.contains(parameter) && was.at(parameter) != value;
             if (together > 0) {
                 first = open.parameter;
+                written = now;
                 pressed = presses.count();
             }
         }
@@ -11927,7 +11929,8 @@ private slots:
         QObject observer;
         HeldPause held;
         std::unique_ptr<ScalesSetTogether> set;
-        // Both scales are set, the first one's field is open with its value, the second has not been shown, and Fit has not been clicked.
+        // Both scales have the values set together, the first one's field is open with its value, the second has not been shown,
+        // and Fit has not been clicked since the Undo.
         std::function<bool()> bothSet;
         QStringList before;
         QString edited, refusal = "no change made";
@@ -11945,7 +11948,7 @@ private slots:
                     values.push_back(entry.parameter->value.get());
             return values;
         };
-        std::vector<double> back, first_scales;  // after the Undo, and before the fit
+        std::vector<double> first_scales;  // before the fit
         const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
             auto* model = session.project();
             before = stagedState(*model->assistantProject());
@@ -11956,8 +11959,8 @@ private slots:
             count(fit);
             bothSet = [&, model] {
                 const auto open = set->look(*model->assistantProject());
-                return set->together == 2 && linkedScales(*model->assistantProject()).size() == 2 && open.parameter == set->first && open.reads &&
-                       !set->later && set->clicks() == 0;
+                return set->together == 2 && set->last.size() == 2 && set->last == set->written && open.parameter == set->first && open.reads &&
+                       !set->later && set->presses.isEmpty();
             };
             const auto leave = [&, model, fit, undo] {
                 left = true;
@@ -12017,20 +12020,18 @@ private slots:
             auto* clicked = new QTimer(&observer);
             clicked->setSingleShot(true);
             connect(undo, SIGNAL(clicked()), clicked, SLOT(start()));
-            connect(clicked, &QTimer::timeout, &observer, [&, model] {
+            auto* button = namedItem(window.contentItem(), "statusBar.fit.button");
+            QVERIFY(button);
+            connect(clicked, &QTimer::timeout, &observer, [&, model, button, root = window.contentItem()] {
                 ++undone;
-                back = scalesOf(*model->assistantProject());
+                if (between && undone == 1) set = std::make_unique<ScalesSetTogether>(*root, *button, *model->assistantProject());
             });
             if (between) {
-                auto* button = namedItem(window.contentItem(), "statusBar.fit.button");
-                QVERIFY(button);
                 auto* look = new QTimer(&observer);
                 look->setTimerType(Qt::PreciseTimer);
-                connect(look, &QTimer::timeout, &observer, [&, look, model, leave, button, root = window.contentItem()] {
+                connect(look, &QTimer::timeout, &observer, [&, look, leave] {
                     if (left) return look->stop();
-                    if (undone != 1) return;
-                    if (!set) set = std::make_unique<ScalesSetTogether>(*root, *button, *model->assistantProject());
-                    if (bothSet()) leave();
+                    if (set && undone == 1 && bothSet()) leave();
                 });
                 look->start(5);
             } else
