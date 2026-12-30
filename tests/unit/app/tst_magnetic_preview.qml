@@ -127,12 +127,29 @@ TestCase {
             .sort((a, b) => a.mapToItem(appWindow.contentItem, 0, 0).y -
                             b.mapToItem(appWindow.contentItem, 0, 0).y)
             .map(item => item.title.replace(/\s*\(\d+\)$/, ""));
-        compare(titles("extras"), ["Scattering lengths", "Bond settings", "Magnetic form factors", "Parent space group"],
+        compare(titles("extras"), ["Scattering lengths", "Bond settings", "Magnetic form factors"],
                 "The 2.3 K Extra pane lists its crystal and magnetic inputs");
-        compare(titles("info"), ["Symmetry operators", "Atoms in the cell", "Bonds", "Magnetic operators",
+        compare(titles("info"), ["Symmetry operators", "Atoms in the cell", "Bonds", "Parent space group", "Magnetic operators",
             "Moments in the cell", "Magnetic group symbols"],
                 "The 2.3 K Info pane keeps calculated bonds and magnetic symbols with its other readouts");
 
+    }
+    function test_stored_magnetic_setting_transforms_are_on_info() {
+        Session.closeProject();
+        scratch = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project"));
+        verify(Session.openProject(scratch), "The NiO example supplies real BNS and OG setting transforms");
+        tryCompare(Session.project, "calculating", false, 15000, "The magnetic setting witness finishes calculation");
+        const recorded = ["parent_space_group", "space_group_magn_transforms"];
+        const groupsOn = (tier, shownTier) => groups("structure", tier).filter(owner =>
+            owner.visible && owner.shownTier === shownTier && Ui.inPane(Ui.target(owner)));
+        for (const [tier, shownTier] of [["basic", "Basic"], ["extras", "Extras"]]) {
+            const duplicates = groupsOn(tier, shownTier).filter(owner => recorded.includes(owner.categoryId));
+            compare(duplicates.map(owner => owner.categoryId), [], shownTier + " does not duplicate the recorded groups");
+        }
+        const info = groupsOn("info", "Info");
+        for (const category of recorded)
+            compare(info.filter(owner => owner.categoryId === category).length, 1,
+                    "Info exposes each saved magnetic record once: " + category);
     }
     function test_magnetic_operators_are_read_only() {
         const operators = group("space_group_symop_magn_operation", "structure", "info");
