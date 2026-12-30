@@ -576,7 +576,10 @@ SideBarGroup {
             Timer {
                 id: applyLater
                 interval: 0
-                onTriggered: table.applyColumns()
+                onTriggered: {
+                    table.applyColumns();
+                    table.settledWidth = table.width;
+                }
             }
             Timer {
                 id: refitLater
@@ -664,8 +667,6 @@ SideBarGroup {
             // A row's cells take these widths by position, hidden cells included, so a hidden Shared keeps its place
             // before Free at width 0. Without it Free got no width and showed no box (owner report of 2026-11-30).
             readonly property var wantedColumns: [shows(0) ? numberColumnWidth : 0, nameWidth].concat(fittedColumns.map(column => fittedColumn(column))).concat(group.measured ? [spareWidth, group.sharedColumnWidth, freeWidth] : [])
-            // Applied a moment later: new widths remake rows and measure them again, which would otherwise feed back
-            // into the widths while they are being worked out.
             function applyColumns() {
                 if (ApplicationInfo.sameColumnWidths(columns, wantedColumns))
                     return;
@@ -675,7 +676,17 @@ SideBarGroup {
                 if (recount)
                     refitLater.restart();
             }
-            onWantedColumnsChanged: applyLater.restart()
+            // For a new width of the table at once: a frame painted with it and the old columns cut the numbers. Any other
+            // change (the rows, a first fit, another number of columns) waits a moment, as it would feed back into the
+            // widths while they are being worked out.
+            property real settledWidth: -1  // the width whose columns have been applied so
+            onWidthChanged: applyLater.restart()
+            onWantedColumnsChanged: {
+                if (width !== settledWidth && columns.length === wantedColumns.length && fittedWidths.length === columns.length)
+                    applyColumns();
+                else
+                    applyLater.restart();
+            }
             Component.onCompleted: {
                 columns = wantedColumns;
                 refitLater.restart();

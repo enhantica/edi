@@ -161,6 +161,9 @@ Item {
         name: "TablesMakeNoRow"
         when: windowShown
 
+        function init() {
+            failOnWarning(/Binding loop/);
+        }
         function cleanup() {
             group.structure = null;
             generated.source = null;
@@ -363,6 +366,36 @@ Item {
             wait(50);
             namesAreWhole("the filter taken away");
             compare(table.measureRun, 0);
+        }
+        // A table made narrower has its new columns in every painted frame; with the old ones its numbers were cut.
+        function test_the_parameters_narrow_with_their_width() {
+            verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+            const table = ItemLocator.findUnder(createTemporaryObject(parametersComponent, root), "parameters.list");
+            tryVerify(() => table.drawn && !table.refitting && table.count > 0 && table.contentWidths[1] > 0, 20000);
+            wait(100);
+            let frames = 0;
+            const late = [], layouts = [];
+            const holds = when => {
+                const used = JSON.stringify(Array.from(table.columns)), wanted = JSON.stringify(Array.from(table.wantedColumns));
+                if (used !== wanted)
+                    late.push(`${when}, ${table.width} px: ${used}, wanted ${wanted}`);
+                if (!layouts.includes(used))
+                    layouts.push(used);
+            };
+            const note = () => {
+                ++frames;
+                holds("painted");
+            };
+            root.Window.window.afterRendering.connect(note);
+            for (let width = 620; width >= 380; width -= 20) {
+                table.width = width;
+                holds("set");
+                wait(20);
+            }
+            root.Window.window.afterRendering.disconnect(note);
+            verify(frames > 5, `${frames} frames`);
+            verify(layouts.length > 5, `${layouts.length} layouts`);
+            compare(late.length, 0, late.join("\n"));
         }
         // The other tables whose texts are named: a moment's ion with its list's arrow, a structure's name, and the
         // measured points, whose status is an icon.

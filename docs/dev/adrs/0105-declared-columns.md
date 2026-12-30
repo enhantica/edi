@@ -32,7 +32,8 @@ width that the sidebar learned only then (Structure 605 to 615 px on the moments
 4. A table with one column that names no text keeps the row measure for all of them, and none of its declared texts is
    read. Today: Examples, Aliases, Fit start, Linked structures, Magnetic form factors, Excluded regions on a single
    crystal, and the generated category tables with a selector, a flag or a parameter's name. The Analysis parameter
-   table names its texts and keeps its own rule for which columns it shows.
+   table names its texts and keeps its own rule for which columns it shows; it takes its columns with its new width, so
+   no painted frame has the one without the other.
 5. Kinds say what a column holds: a user's id or label is a `name`, a fitted parameter a `value`, an icon-only column a
    `mark`, a long fixed text such as h k l a `text`.
 
