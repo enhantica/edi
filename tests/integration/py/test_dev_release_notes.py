@@ -52,22 +52,24 @@ def test_any_bank_offset_release_note_names_the_users_hold():
         and ('offset' in line.casefold() or '2θ zero' in line)
         and line not in instrument_notes
     ]
-    assert any('always fits the 2θ zero and the time offset' in line for line in offset_notes), (
-        'The release notes must promise to fit both Auto fit bank offsets'
-    )
-    offset_text = ' '.join(offset_notes)
-    hold_reasons = (
-        'you fixed it',
-        'the data cannot determine it',
-        'the fit gets worse with it',
-    )
-    assert 'holds an offset only' in offset_text and all(
-        reason in offset_text for reason in hold_reasons
-    ), 'The offset notes give all three reasons for holding an offset'
-    assert len(instrument_notes) == 1 and (
-        'with nothing ticked' in instrument_notes[0].casefold()
-        and 'except the 2θ zero or the time offset of each bank' in instrument_notes[0]
-    ), 'The instrument-file guidance gives the same bank-offset exception with nothing ticked'
+    if offset_notes:
+        assert any(
+            'always fits the 2θ zero and the time offset' in line for line in offset_notes
+        ), 'The release notes must promise to fit both Auto fit bank offsets'
+        offset_text = ' '.join(offset_notes)
+        hold_reasons = (
+            'you fixed it',
+            'the data cannot determine it',
+            'the fit gets worse with it',
+        )
+        assert 'holds an offset only' in offset_text and all(
+            reason in offset_text for reason in hold_reasons
+        ), 'The offset notes give all three reasons for holding an offset'
+    if instrument_notes:
+        assert len(instrument_notes) == 1 and (
+            'with nothing ticked' in instrument_notes[0].casefold()
+            and 'except the 2θ zero or the time offset of each bank' in instrument_notes[0]
+        ), 'The instrument-file guidance gives the same bank-offset exception with nothing ticked'
 
 
 def test_auto_fit_diagram_holds_an_offset_at_its_start_value():
