@@ -12,7 +12,7 @@ CLI project for per-phase strain coefficients. Registered **executing**.
 - **The start:** every value of that `.pcr`, which records FullProf's converged state (global χ² 2.19). The free set
   is the `.pcr`'s: cell, the free coordinates and Biso of every site, scale, zero shift, U, V, W, Y, the six background
   coefficients and the one free Stephens term S040 (27 parameters). The `.pcr`'s S040 is 0.119466 in FullProf's
-  units; edi's Stephens coefficient is 2 ln 2 · 10⁴ times that (1656.178).
+  units; edi's Stephens coefficient is 8 ln 2 · 10⁻⁸ times that, 6.624712·10⁻⁹ Å⁻⁴.
 
 **Two stated changes,** both made in the project and in the FullProf run below, so they compare the same model:
 
@@ -35,8 +35,8 @@ fitted `.new` differs only in that output flag. The IGOR profile and its checksu
 
 `edi fit <copy> --dry --report machine --verbosity full` (edi CLI at `0c3f2cdc4`, crysta `f9f073cee`): `status=done`,
 `n_free=27`, `n_points_fitted=2279`, `reduced_chi_square=2.475587971`, `rwp=0.06248144429`. Every coordinate and Biso
-is within FullProf's σ, and S040 is 1628.6(209.3) against FullProf's 0.117858(15274), which is 1633.9(211.7) in edi's
-units. The cell lengths are each about 1σ from FullProf's, in step with the zero shift (edi −0.0102(8)°, FullProf
+is within FullProf's σ, and S040 is 6.51(84)·10⁻⁹ Å⁻⁴ against FullProf's 0.117858(15274), which is
+6.54(85)·10⁻⁹ Å⁻⁴ (edi reported 1628.6(209.3) in the unit it had then, 4·10⁻¹² Å⁻⁴). The cell lengths are each about 1σ from FullProf's, in step with the zero shift (edi −0.0102(8)°, FullProf
 −0.0096(8)°), which correlates with them.
 
 For the comparison, `edi fit <project> --output <directory> --report machine --verbosity full --cores 4` saves the
