@@ -233207,6 +233207,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_constraint_contract.py::
 UNMEASURED:failed-in-this-run	tests/integration/py/test_constraint_contract.py::test_loaded_expression_matches_closed_form[b___log_a____2-0.7960271956740639]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_constraint_contract.py::test_loaded_expression_matches_closed_form[b___sin_a_-0.29552020666133955]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_constraint_contract.py::test_loaded_expression_matches_closed_form[b___sqrt_a_a___.16_-0.5]
+UNMEASURED:waiting-for-crysta-pin	tests/integration/py/test_constraint_contract.py::test_mixed_displacement_projects_are_refused_at_strict_entrances[cli]
+UNMEASURED:waiting-for-crysta-pin	tests/integration/py/test_constraint_contract.py::test_mixed_displacement_projects_are_refused_at_strict_entrances[python]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_constraint_contract.py::test_nonfinite_value_or_slope_refuses_the_strict_load[1_0]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_constraint_contract.py::test_nonfinite_value_or_slope_refuses_the_strict_load[acos_1_]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_constraint_contract.py::test_nonfinite_value_or_slope_refuses_the_strict_load[exp_1000_]

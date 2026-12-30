@@ -11,7 +11,7 @@ from pathlib import Path
 
 import edi as engine
 import pytest
-
+from edi import __main__ as cli
 from tests.fixtures.constraint_expressions.freeze_unconstrained import legacy_writer_copy, snapshot
 from tests.fixtures.magnetic_pnma.reference import columns
 from tests.fixtures.weight_fractions.single_phase_bytes import historical_single_fraction
@@ -42,6 +42,53 @@ def add(project, expression):
         'analysis must expose the core constraint collection'
     )
     project.analysis.constraints.create(expression=expression)
+
+
+@pytest.mark.parametrize('entrance', ['python', 'cli'])
+def test_mixed_displacement_projects_are_refused_at_strict_entrances(tmp_path, capfd, entrance):
+    """Waiting for the Crysta pin to include ef216ef2e. Exercise the real load gates."""
+    project = MATERIALIZE(tmp_path / 'old', ALIASES, ['b = a'])
+    structure = project / 'structures/phase.edi'
+    original = structure.read_text(encoding='utf-8')
+    historical = original.replace('B La a Biso', 'B La a Uiso').replace('0.3 0.8\n', '0.3 0.3\n')
+    assert historical != original and 'B La a Uiso' in historical, (
+        'The old file pairs the B source with the copied U value'
+    )
+    structure.write_text(historical, encoding='utf-8')
+    before = {
+        path.relative_to(project): path.read_bytes()
+        for path in project.rglob('*')
+        if path.is_file()
+    }
+    if entrance == 'python':
+        with pytest.raises(engine.ValidationError) as failure:
+            engine.Project.load(project)
+        assert_code(failure.value, 'crysta.domain.constraint_displacement')
+        message = str(failure.value)
+    else:
+        output = tmp_path / 'calculated'
+        assert cli.main(['calc', str(project), '--output', str(output)]) != 0, (
+            'The command line refuses before producing a calculated project'
+        )
+        observed = capfd.readouterr()
+        message = observed.err + observed.out
+        assert not output.exists(), 'Refusal leaves no partially written calculated project'
+    assert all(text in message for text in ('mixes', 'A (Biso)', 'B (Uiso)')), (
+        'Both strict entrances name the two displacement values and kinds'
+    )
+    older = (
+        'Earlier versions copied the number without converting it, '
+        'so the saved value may be wrong.'
+    )
+    assert older in message, (
+        'The diagnostic explains the earlier numeric copy and why the saved value may be wrong'
+    )
+    after = {
+        path.relative_to(project): path.read_bytes()
+        for path in project.rglob('*')
+        if path.is_file()
+    }
+    assert after == before, 'Neither strict entrance changes the old project on disk'
 
 
 @pytest.mark.parametrize(
