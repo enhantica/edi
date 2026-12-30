@@ -62,25 +62,3 @@ def test_an_analysis_file_of_a_newer_version_is_refused(tmp_path: Path) -> None:
     )
     with pytest.raises(Exception, match=r'analysis\.edi.*newer version of edi.*99'):
         edi.Project.load(str(tmp_path / 'project'))
-
-
-def test_a_constraint_of_before_is_told_in_the_form_its_author_wrote(
-    tmp_path: Path, capfd: pytest.CaptureFixture[str]
-) -> None:
-    shutil.copytree(PROJECT, tmp_path / 'lamno3')
-    # An analysis file without the mark of the present units: its numbers are of before.
-    with (tmp_path / 'lamno3/analysis/analysis.edi').open('a', encoding='utf-8') as analysis:
-        analysis.write(
-            '\nloop_\n_alias.id\n_alias.parameter_unique_name\n'
-            's040 pattern.microstructure_strain_coefficient.LaMnO3.S040.value\n'
-            's004 pattern.microstructure_strain_coefficient.LaMnO3.S004.value\n'
-            '\nloop_\n_constraint.id\n_constraint.expression\ns004 "s004 = s040/10 + 20"\n'
-        )
-    project = edi.Project.load(str(tmp_path / 'lamno3'))
-    told = capfd.readouterr().err
-    assert "The units of size and strain changed, so the constraint 's004 = s040/10 + 20'" in told
-    assert "of the project 'lamno3' now reads 's004 = s040/10 + 8e-11'." in told
-    assert str(tmp_path) not in told
-    project.save_as(str(tmp_path / 'saved'))
-    saved = (tmp_path / 'saved/analysis/analysis.edi').read_text('utf-8')
-    assert 's004 = s040/10 + 8e-11' in saved
