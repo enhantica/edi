@@ -5484,13 +5484,12 @@ private slots:
         }
     }
     // A shown Auto fit sets the values its next fit starts from, here width terms with which no pattern can be calculated.
-    // They come together, and that fit decides about them: none goes back before it, however soon the calculation ends. What
-    // the user changes meanwhile is judged as any change: a good one stays, one that cannot be calculated goes back.
+    // They come together, and that fit decides about them: none goes back before it, however soon the calculation ends. A
+    // change of the user's is refused until then; before and after, it is an ordinary one.
     void valuesOfAShownFitWaitForItsNextStep_data() {
         QTest::addColumn<QString>("then");
         for (const char* then : {"the next step", "the end", "the user's change", "the user's change at once",
-                                 "the user's wrong change", "the user's wrong change at once",
-                                 "the user's change at once, all zero", "the user's wrong change, all zero"})
+                                 "the user's wrong change", "the user's wrong change at once", "the user's change after the fit"})
             QTest::newRow(then) << then;
     }
     void valuesOfAShownFitWaitForItsNextStep() {
@@ -5512,11 +5511,7 @@ private slots:
         const bool wrong = then.contains("wrong");
         QStringList reasons;  // as the user is told them; the takeover's own edits then clear lastError()
         connect(&project, &ProjectViewModel::refused, this, [&](const QString& message) { reasons << message; });
-        const auto restore = [&] {
-            // The width the user changed is the user's.
-            if (wrong) setForNextFit(project, {{'u', before[0]}, {'w', before[2]}});
-            else setForNextFit(project, {{'u', before[0]}, {'v', before[1]}, {'w', before[2]}});
-        };
+        const auto restore = [&] { setForNextFit(project, {{'u', before[0]}, {'v', before[1]}, {'w', before[2]}}); };
         bool ended = false;
         project.fit()->starting_.before = std::make_shared<edi::Project>(*project.assistantProject());
         project.openShownFit([&] {
@@ -5528,39 +5523,37 @@ private slots:
                 ended = true;
             }, Qt::QueuedConnection);
         });
-        // Values the project can be calculated with, where the user changes something before that calculation or something wrong.
-        const bool zero = then.endsWith("all zero");
-        const bool calculable = !zero && (wrong || then.endsWith("at once"));
-        if (calculable) setForNextFit(project, {{'w', 0.3}, {'u', before[0] + 0.01}});
-        else {
-            // Two terms for one fit and then the last by itself, as in a real Auto fit of five datasets.
-            setForNextFit(project, {{'v', 0}, {'w', 0}});
-            if (QTest::currentTestFailed()) return;
-            workerDone(project);
-            setForNextFit(project, {{'u', 0}});
-        }
+        // Two terms for one fit and then the last by itself, as in a real Auto fit of five datasets.
+        setForNextFit(project, {{'v', 0}, {'w', 0}});
+        if (QTest::currentTestFailed()) return;
+        workerDone(project);
+        setForNextFit(project, {{'u', 0}});
         if (QTest::currentTestFailed()) return;
         if (!then.contains("at once")) workerDone(project);
-        QCOMPARE(widths(project), calculable ? (std::array<double, 3>{before[0] + 0.01, before[1], 0.3}) : (std::array<double, 3>{0, 0, 0}));
+        QCOMPARE(widths(project), (std::array<double, 3>{0, 0, 0}));
+        if (then == "the user's change after the fit") {
+            // That fit has put its values on the project: the user's change is taken in again and ends the shown fit.
+            setForNextFit(project, {{'w', 0.2}});
+            if (QTest::currentTestFailed()) return;
+            workerDone(project);
+            project.staged_writes_.back().stage = true;
+            project.parameterNamed("lbco.cell.length_a")->setValue(3.9);
+            QCOMPARE(cell(), 3.9);
+            QTRY_VERIFY_WITH_TIMEOUT(ended && decided(), 30000);
+            QCOMPARE(reasons, QStringList());
+            QCOMPARE(widths(project), before);
+            QCOMPARE(cell(), 3.9);
+            return;
+        }
         if (then.startsWith("the user's")) {
-            QTRY_VERIFY_WITH_TIMEOUT(project.readyForEdit(), 30000);
+            // Refused as while a stage calculates, right or wrong: nothing changes and the shown fit goes on.
             if (wrong) setWidth(project, 'v', -5, false);
             else project.parameterNamed("lbco.cell.length_a")->setValue(3.9);
-            QCOMPARE(project.lastError(), QString());
-            QTRY_VERIFY_WITH_TIMEOUT(ended && decided(), 30000);
-            QCOMPARE(widths(project), before);
-            if (wrong) {
-                QCOMPARE(reasons.filter("Caglioti").size(), 1);
-                QVERIFY(project.assistantProject()->experiments[0]->computed_current());
-                QCOMPARE(cell(), side);
-                return;
-            }
-            QCOMPARE(cell(), 3.9);
-            QVERIFY(project.assistantProject()->experiments[0]->computed_current());
-            QVERIFY(project.canUndo());
-            project.undo();
+            QCOMPARE(reasons, QStringList{ProjectViewModel::shownStageRefusal()});
+            QCOMPARE(widths(project), (std::array<double, 3>{0, 0, 0}));
             QCOMPARE(cell(), side);
-            return;
+            workerDone(project);
+            QVERIFY(!ended && project.fitHoldsProject());
         }
         if (then == "the end") restore();
         else setForNextFit(project, {{'w', 0.2}});
@@ -5580,6 +5573,15 @@ private slots:
         }
         QCOMPARE(widths(project), before);
         QVERIFY(!project.canUndo());
+        if (!then.startsWith("the user's")) return;
+        // Once it has ended, the same change is an ordinary one.
+        reasons.clear();
+        if (wrong) setWidth(project, 'v', -5, false);
+        else project.parameterNamed("lbco.cell.length_a")->setValue(3.9);
+        QTRY_VERIFY_WITH_TIMEOUT(decided(), 30000);
+        QCOMPARE(reasons.filter("Caglioti").size(), wrong ? 1 : 0);
+        QCOMPARE(widths(project), before);
+        QCOMPARE(cell(), wrong ? side : 3.9);
     }
 };
 }

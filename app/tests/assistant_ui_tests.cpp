@@ -8859,8 +8859,8 @@ private slots:
     }
 
     // A value a shown Auto fit holds changes while the field of that parameter stands open with the pointer on it, and the
-    // field shows the new number before it closes. Then the fit is stopped, or the user edits that parameter or another one:
-    // everything goes back, the mark of a value nobody has set included, but for what the user set.
+    // field shows the new number before it closes. A change the user makes just then is refused with its reason, and the
+    // next fit begins. Stopped then, or at once, everything goes back, the mark of a value nobody has set included.
     void shownHeldValueChangesInItsOpenField_data() {
         QTest::addColumn<QString>("edit");
         QTest::newRow("stop") << "";
@@ -8895,7 +8895,7 @@ private slots:
         QPointer<QQuickItem> open;
         QPointF pointer;
         QElapsedTimer since;
-        QString changed, field, reads, term;
+        QString changed, field, reads, refusal = "no change made";
         QMap<QString, QString> before, after;
         qint64 stood = -1;
         bool pointed = false;
@@ -8917,7 +8917,6 @@ private slots:
             if (!start.parameter) QFAIL("The project has Lorentzian Y");
             start.parameter->placeholder = true;
             before = state(*model->assistantProject());
-            term = QString::fromStdString(start.path);
             connect(session.assistant(), &edi_app::AssistantViewModel::actionPointerMoved, &observer, [&](const QPointF& point) { pointer = point; });
             connect(model->fit(), &edi_app::FitViewModel::runningChanged, &observer, [&, fit = model->fit(), assistant = session.assistant()] {
                 if (changed.isEmpty() || !fit->running()) return;
@@ -8983,14 +8982,14 @@ private slots:
                         cover->setSize(root->size());
                         cover->setZ(1e7);
                     }
-                    else if (edit == "same") {
+                    else refusal = shownFitRefusalFailure(*root, session, [&] {
+                        const auto* gauss = &*model->assistantProject()->experiments[0]->peak.broad_gauss_v;
                         for (const auto& slot : edi::named_slots(*model->assistantProject()))
-                            if (slot.parameter == held().parameter) { model->parameterNamed(QString::fromStdString(slot.unique_name))->setValue(0.0125); break; }
-                    } else if (edit == "wrong") {
-                        const auto* term = &*model->assistantProject()->experiments[0]->peak.broad_gauss_v;
-                        for (const auto& slot : edi::named_slots(*model->assistantProject()))
-                            if (slot.parameter == term) { model->parameterNamed(QString::fromStdString(slot.unique_name))->setValue(-5); break; }
-                    } else model->parameterNamed("lbco.cell.length_a")->setValue(3.8912);
+                            if (edit == "other" ? slot.unique_name == "lbco.cell.length_a" : slot.parameter == (edit == "same" ? held().parameter : gauss)) {
+                                model->parameterNamed(QString::fromStdString(slot.unique_name))->setValue(edit == "other" ? 3.8912 : edit == "same" ? 0.0125 : -5);
+                                break;
+                            }
+                    });
                 });
             });
             sample->start();
@@ -9015,14 +9014,11 @@ private slots:
         QStringList differ;
         for (auto row = before.begin(); row != before.end(); ++row)
             if (after.value(row.key()) != row.value()) differ << row.key() + ": " + row.value() + " -> " + after.value(row.key());
-        if (edit == "same") {
-            QCOMPARE(differ.size(), 1);
-            QVERIFY2(differ.front().startsWith(term + ": ") && after.value(term).startsWith("0.0125 "), qPrintable(differ.front()));
-        } else if (edit == "other") {
-            QCOMPARE(differ.size(), 3);
-            for (const auto& row : differ) QVERIFY2(row.contains("cell.length_") && row.contains(" -> 3.8912 "), qPrintable(differ.join('\n')));
-        } else QVERIFY2(differ.isEmpty(), qPrintable(differ.join('\n')));
-        QCOMPARE(fits > 0, edit == "escape" || edit == "press");
+        // A change of the user's before the next fit is refused with its reason, right or wrong, and that fit begins.
+        const bool refused = edit == "same" || edit == "other" || edit == "wrong";
+        QCOMPARE(refusal, refused ? QString() : QString("no change made"));
+        QVERIFY2(differ.isEmpty(), qPrintable(differ.join('\n')));
+        QCOMPARE(fits > 0, refused || edit == "escape" || edit == "press");
         const QString said = out.isEmpty() ? QString() : out.front().value("message").toString();
         if (edit == "gone") QVERIFY2(said.contains("did not show the new value"), qPrintable(said));
         if (edit == "covered") QVERIFY2(said.contains(field + " did not answer within"), qPrintable(said));

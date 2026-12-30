@@ -171,7 +171,9 @@ project. Source comments that name this ADR for a stage, a limit or a held value
     sequence that is not adopted, unless the user has edited it.
   - A stage's caption, and a closing fit's, gives χ² before and after when the stage is kept, and the kept and the trial χ² when it is not.
   - A shown value belongs to the sequence only until the user changes it. An edit is never written over, by a later
-    stage or by the ending: the sequence closes unpublished, the edit stays and every other value goes back.
+    stage or by the ending: the sequence closes unpublished, the edit stays and every other value goes back. While a stage
+    calculates, and from a value set for the next fit until that fit starts, the edit is refused instead and the sequence
+    goes on, as the project may be one no pattern can be calculated for (2026-12-30).
   - Stop takes effect wherever it is pressed, also after a stage's fit has ended and its result is being prepared:
     no further fit runs, nothing is published and the starting values return, with the Free boxes and the project's own
     relations as they were, after an Undo of the sequence's too.

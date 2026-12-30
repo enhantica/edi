@@ -13765,6 +13765,7 @@ void ProjectViewModel::noteShownEdit(ShownEdit edit) {
                 if (same(*then, *now, field) && (prior == write.before.parameters.end() || same(*prior, *now, field)))
                     held[field] = found->second[field];
         }
+    write.next_fit = widget_input_ && widget_input_->next_fit;
     staged_writes_.push_back(std::move(write));
 }
 
@@ -13824,7 +13825,14 @@ bool ProjectViewModel::takesShownAct() const {
 }
 
 QString ProjectViewModel::holdForShownFit(const edi::Edit& change) {
-    return !change.is_in_place() && heldForShownFit() ? shownFitEditRefusal() : QString();
+    if (!change.is_in_place()) return heldForShownFit() ? shownFitEditRefusal() : QString();
+    // Between a value set for the next fit and that fit, the project may be one no pattern can be calculated for, and a
+    // change of the user's could not be judged.
+    const auto last = std::find_if(staged_writes_.rbegin(), staged_writes_.rend(),
+                                   [](const StagedWrite& write) { return write.stage || write.next_fit; });
+    if (last == staged_writes_.rend() || !last->next_fit || !userEditsShownFit()) return {};
+    announceRefusal(shownStageRefusal());
+    return shownStageRefusal();
 }
 
 QString ProjectViewModel::shownStageRefusal() {
