@@ -235,7 +235,7 @@ Item {
                     tryVerify(() => {
                         window.update();
                         return finishFixture();
-                    }, 10000, "The synthetic model completes its initial offscreen measurement");
+                    }, 10000, "The published model has its settled column widths");
                     verify(waitForRendering(table), "The settled synthetic fixture reaches a frame");
                 }
             } finally {
@@ -1085,15 +1085,14 @@ Item {
             const initialWidth = 610, wideWidth = 930;
             const {group, table} = createGeometryFixture(data, initialWidth);
             const expandedOwner = data.expandedGroupBoxOwner ? group : null;
-            const offscreenFixture = data.rows === 112 && (kind === "atoms" || kind === "orientation");
+            const largeFixture = data.rows === 112 && (kind === "atoms" || kind === "orientation");
             const initialFrames = [];
             paintedGeometry(table, data, initialWidth, "model publication", () => publishGeometryRows(table),
-                () => offscreenFixture || geometrySettled(table, expandedOwner),
-                offscreenFixture ? (row, visible) => initialFrames.push(initialGeometry(table, row, kind, visible)) : null,
-                offscreenFixture ? () => table.measuredCount === data.rows
-                    && table.measuredRevision === table.modelRevision && !table.measureRunning
+                () => largeFixture || geometrySettled(table, expandedOwner),
+                largeFixture ? (row, visible) => initialFrames.push(initialGeometry(table, row, kind, visible)) : null,
+                largeFixture ? () => table.laidOut && !table.measureRunning
                     && geometrySettled(table, expandedOwner) : null);
-            if (offscreenFixture)
+            if (largeFixture)
                 checkFirstGeometry(data, initialFrames);
             const widths = [], records = [], seenIdentifiers = [];
             const viewports = [initialWidth];
