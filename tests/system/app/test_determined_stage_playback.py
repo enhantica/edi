@@ -16,9 +16,20 @@ from tests.system.app.test_visible_staged_fit import (
     shown_fit,
     submit,
     visible_pair,
-    visible_selection_after_undo,
     watch_script,
 )
+
+TRIAL_VALUES = """
+    watch.log.trialEnds = {};
+    project.fit.runningChanged.connect(() => {
+        if (project.fit.running) return;
+        const fits = watch.log.clicks.length;
+        Qt.callLater(() => {
+            if (watch.log.clicks.length === fits && !project.fit.running)
+                watch.log.trialEnds[fits] = parameterValues();
+        });
+    });
+"""
 
 
 @pytest.fixture(scope='module')
@@ -29,7 +40,11 @@ def profile_playbacks(tmp_path_factory):
         folder = root / kind
         project = determined_pattern(folder / 'project', kind)
         with shown_fit(folder, project, subset) as actor:
-            observer = watch_script('retry', [X]) if kind == 'zero' else watch_script('presses')
+            observer = (
+                watch_script('retry', [X, SCALE], interruption=TRIAL_VALUES)
+                if kind == 'zero'
+                else watch_script('presses')
+            )
             assert native.qml(actor, observer), (
                 'Observe the actual Free flags and values before the visible Fit clicks'
             )
@@ -58,17 +73,40 @@ def test_the_undetermined_positive_width_is_undone_held_at_zero_and_refitted(pro
     assert X not in retry['free'] and retry['values'][X] == 0, (
         'The retry must start with the undetermined X fixed at its neutral value of zero'
     )
+    trial_end = trace['trialEnds'].get(str(trial + 1))
+    assert trial_end and 0 < trial_end[X] != clicks[trial]['values'][X], (
+        'The first fit moved the positive Lorentzian value before the retry held it'
+    )
+    assert retry['values'][SCALE] == trial_end[SCALE] != clicks[trial]['values'][SCALE], (
+        'The retry keeps the scale fitted on the first attempt'
+    )
     events = [i for i, row in enumerate(ui) if control_name(row) == FIT_CONTROL]
-    assert len(events) >= 2 * (trial + 2) and visible_pair([
-        ui[i] for i in events[2 * trial + 2 : 2 * trial + 4]
+    retry_event = 2 * trial + 2
+    assert len(events) > retry_event + 2 and visible_pair([
+        ui[i] for i in events[retry_event : retry_event + 2]
     ]), 'The follow-up Fit needs its visible delivered attempt and completion'
-    gap = ui[events[2 * trial + 1] + 1 : events[2 * trial + 2]]
-    undo = [row for row in gap if control_name(row) == UNDO_CONTROL]
-    assert [row for row in trace['undoClicks'] if row['afterFits'] == trial + 1] == [
-        {'afterFits': trial + 1, 'pointer': True}
-    ], 'The armed Undo button receives one real pointer click between the trial and the retry'
-    assert visible_selection_after_undo(gap, undo), (
-        'Undo must complete before the visible Free edit that holds X for its refit'
+    before_retry = ui[events[retry_event - 1] + 1 : events[retry_event]]
+    edits = [
+        row
+        for row in before_retry
+        if control_name(row).startswith('parameters.free.')
+        or control_name(row).endswith('.popup.value')
+    ]
+    assert len(edits) == 4 and (
+        control_name(edits[0]).startswith('parameters.free.')
+        and control_name(edits[2]).endswith('.popup.value')
+        and visible_pair(edits[:2])
+        and visible_pair(edits[2:])
+    ), 'The real Free box is cleared and the real value field goes to zero before the retry'
+    assert not any(control_name(row) == UNDO_CONTROL for row in before_retry), (
+        'A retry that keeps the fitted scale does not undo the first fit'
+    )
+    after_retry = ui[events[retry_event + 1] + 1 : events[retry_event + 2]]
+    undo = [row for row in after_retry if control_name(row) == UNDO_CONTROL]
+    assert visible_pair(undo, enabled_at_start=False) and [
+        row for row in trace['undoClicks'] if row['afterFits'] == trial + 2
+    ] == [{'afterFits': trial + 2, 'pointer': True}], (
+        'The real Undo button receives one click when the retried result goes back'
     )
 
 

@@ -68,8 +68,8 @@ TestCase {
         return owner;
     }
 
-    function projectButtons() {
-        Ui.expandGroup(test, Probe, app, "group.getStarted");
+    function projectButtons(timeLeft = ms => ms) {
+        Ui.expandGroup(test, Probe, app, "group.getStarted", false, timeLeft);
         return Render.descendants(group()).filter(item => String(item).includes("SideBarButton") && typeof item.text === "string" && item.visible);
     }
 
@@ -121,7 +121,14 @@ TestCase {
 
     function test_three_project_buttons(data) {
         prepareState(data);
-        const buttons = projectButtons();
+        const timeLeft = Ui.readinessDeadline(test, 4000, "the restored Project window and its three buttons");
+        tryCompare(app, "geometryRestored", true, timeLeft(2000), "The Project window completes its startup restore");
+        app.width = 1280;
+        app.height = 800;
+        tryVerify(() => app.width === 1280 && app.height === 800, timeLeft(2000),
+                  "The Project buttons use the authored 1280 × 800 window");
+        Ui.waitForWorkflowPage(test, app, null, timeLeft);
+        const buttons = projectButtons(timeLeft);
         compare(buttons.map(item => item.objectName), ["project.create", "project.load", "project.saveAs"],
                 "Project renders exactly three actions in the requested order");
         const full = projectLabelInk.advanceWidth("Create a new project") + 4 * Style.Sizes.fontPixelSize <= buttons[0].width;
@@ -132,7 +139,12 @@ TestCase {
                "The three project actions share the same visible row width");
         for (const button of buttons) {
             Ui.scrollIntoView(button);
-            verify(Ui.rendered(button), "Each project entry button is visibly available in its real sidebar");
+            tryVerify(() => !Ui.moving(Ui.page(app)), timeLeft(2000), "The sidebar scroll settles for " + button.objectName);
+            verify(waitForPolish(Ui.page(app), timeLeft(2000)), "The sidebar lays out " + button.objectName);
+            app.update();
+            verify(waitForRendering(app.contentItem, timeLeft(2000)), "The sidebar draws " + button.objectName);
+            timeLeft();
+            verify(Ui.rendered(button), "The Project action is visible in its real sidebar: " + button.objectName);
         }
     }
 

@@ -41,6 +41,14 @@ TestCase {
         verify(control.enabled && control.width > 0 && control.height > 0, "The Home action is enabled and has an input rectangle");
         mouseClick(control, control.width / 2, control.height / 2);
     }
+    function openedHomePopup(name) {
+        let matches = [];
+        tryVerify(() => {
+            matches = Probe.visiblePopups(app).filter(item => item.objectName === name && item.opened);
+            return matches.length === 1;
+        }, 2000, "The Home action opens one dialog named " + name);
+        return matches[0];
+    }
     // Retain the frozen native selector; the owner now specifies four links per column.
     function test_six_links_have_icons_and_two_columns() {
         const labels = ["Tutorials", "Documentation", "What's new", "How to cite", "Help and feedback", "Enjoying EasyDiffraction?", "Take the user survey", "About " + ApplicationInfo.name];
@@ -110,9 +118,7 @@ TestCase {
     function test_feedback_opens_one_form_with_default_attachment() {
         stubFeedback();
         click(button("Help and feedback"));
-        const popups = Probe.visiblePopups(app);
-        verify(popups.length > 0, "Help and feedback opens the application's form");
-        const root = popups[popups.length - 1];
+        const root = openedHomePopup("feedback.form");
         const texts = Probe.objectsWithProperty(root, "text").map(item => item.text);
         for (const label of ["Include system details and log", "Show what will be sent", "Cancel", "Send"])
             verify(texts.includes(label), "The feedback form includes the agreed control: " + label);
@@ -170,9 +176,7 @@ TestCase {
         click(button("How to cite"));
         const citation = citationReference();
         verify(citation && citation.title && citation.doi, "Citation acceptance reads the one CFF placeholder source");
-        const popups = Probe.visiblePopups(app);
-        verify(popups.length > 0, "Clipboard acceptance uses the real citation popup");
-        const root = popups[popups.length - 1];
+        const root = openedHomePopup("citation");
         for (const kind of ["text", "bibtex"]) {
             const matches = Probe.objectsWithProperty(root, "objectName").filter(item => item.objectName === "citation.copy." + kind);
             compare(matches.length, 1, "The citation popup exposes its actual copy action " + kind);
@@ -185,9 +189,8 @@ TestCase {
     }
     function test_citation_popup_offers_text_and_bibtex() {
         click(button("How to cite"));
-        const popups = Probe.visiblePopups(app);
-        verify(popups.length > 0, "How to cite opens the application's citation popup");
-        const texts = Probe.objectsWithProperty(popups[popups.length - 1], "text").map(item => item.text);
+        const root = openedHomePopup("citation");
+        const texts = Probe.objectsWithProperty(root, "text").map(item => item.text);
         verify(texts.some(text => /BibTeX/i.test(text)), "The citation popup offers BibTeX copying");
         verify(texts.some(text => /copy.*text|text.*copy/i.test(text)), "The citation popup offers plain-text copying");
     }

@@ -422,10 +422,16 @@ try {
     const lock = await ev(m, `const lock = await owned(); await writeOpfs('edi-tab:deadbeef.1-77', 'f0', 'partial'); await writeOpfs(lock + '-88', 'f0', 'live');
       await store('holds', 'readwrite', s => s.put({ tab: 'deadbeef', lock: 'edi-tab:deadbeef.1', digests: ['${D1}'] })); return lock;`);
     const n = await open();
-    const names = await ev(n, `await owned(); for (let i = 0; i < 100; ++i) { const names = await folderNames(); if (!names.includes('edi-tab:deadbeef.1-77')) return names; await new Promise(r => setTimeout(r, 25)); } return folderNames();`);
+    const { names, tabs } = await ev(n, `await owned();
+      const holdTabs = () => store('holds', 'readonly', s => new Promise(r => { const g = s.getAll(); g.onsuccess = () => r(g.result.map(h => h.tab)); }));
+      // The sweep removes folders before committing the stale holds transaction.
+      for (let i = 0; i < 100; ++i) {
+        if (!(await folderNames()).includes('edi-tab:deadbeef.1-77') && !(await holdTabs()).includes('deadbeef')) break;
+        await new Promise(r => setTimeout(r, 25));
+      }
+      return { names: await folderNames(), tabs: await holdTabs() };`);
     assert.equal(names.includes('edi-tab:deadbeef.1-77'), false);
     assert.equal(names.includes(`${lock}-88`), true);
-    const tabs = await ev(n, `return store('holds', 'readonly', s => new Promise(r => { const g = s.getAll(); g.onsuccess = () => r(g.result.map(h => h.tab)); }));`);
     assert.equal(tabs.includes('deadbeef'), false);
     assert.equal(tabs.includes(await ev(m, `return ediDataCache.tab;`)), true);
     await close(n);

@@ -18,7 +18,7 @@ TestCase {
     }
     function runOne(script, recordBytes) {
         const result = reader.run("/bin/sh", [script], recordBytes)[0];
-        verify(result.started, "The script is started");
+        verify(result.started, "The script is started" + result.processEnd);
         return result;
     }
 
@@ -34,9 +34,9 @@ TestCase {
     }
     function test_each_whole_line_is_one_record(row) {
         const result = runOne(row.script, 1000);
-        compare(result.records, row.records, "Every whole line that is not blank is one record, in order");
-        compare(result.end, ended, "The end of the program is told once");
-        verify(!result.overLimit, "No record was over the limit");
+        compare(result.records, row.records, "Every whole line that is not blank is one record, in order" + result.processEnd);
+        compare(result.end, ended, "The end of the program is told once" + result.processEnd);
+        verify(!result.overLimit, "No record was over the limit" + result.processEnd);
     }
 
     // The limit is 8 bytes without the line end: {"a":12} has 8 and {"b":123} has 9.
@@ -49,9 +49,9 @@ TestCase {
     }
     function test_a_record_over_the_limit_ends_the_reading(row) {
         const result = runOne(row.script, 8);
-        compare(result.records, row.records, "Nothing is read from the first record over the limit on");
-        compare(result.end, row.over ? overLimit : ended, "The cause is told once");
-        compare(result.overLimit, row.over, "A record over the limit is a limit of the app");
+        compare(result.records, row.records, "Nothing is read from the first record over the limit on" + result.processEnd);
+        compare(result.end, row.over ? overLimit : ended, "The cause is told once" + result.processEnd);
+        compare(result.overLimit, row.over, "A record over the limit is a limit of the app" + result.processEnd);
     }
 
     // 15 is the number of the TERM signal.
@@ -66,26 +66,26 @@ TestCase {
     }
     function test_the_end_names_its_cause(row) {
         const result = reader.run(row.program, [row.script], 1000)[0];
-        verify(result.started, "The start is attempted");
-        compare(result.end, row.end, "The end names its cause");
-        compare(result.records, "", "Nothing was read");
+        verify(result.started, "The start is attempted" + result.processEnd);
+        compare(result.end, row.end, "The end names its cause" + result.processEnd);
+        compare(result.records, "", "Nothing was read" + result.processEnd);
     }
 
     function test_diagnostics_are_no_records() {
         const result = runOne("printf 'one\\ntwo' >&2; printf '{\"a\":1}\\n'", 1000);
         // Qt may add a warning of its own about the locale before them.
-        verify(result.notes.endsWith("one|two"), "Each diagnostic line is passed on, the last one without its end too");
-        compare(result.records, "{\"a\":1}", "The diagnostics are not read as records");
+        verify(result.notes.endsWith("one|two"), "Each diagnostic line is passed on, the last one without its end too" + result.processEnd);
+        compare(result.records, "{\"a\":1}", "The diagnostics are not read as records" + result.processEnd);
     }
 
     function test_a_second_start_begins_afresh() {
         const results = reader.run("/bin/sh", ["printf 'left'; printf 'over' >&2; exit 3", "printf '{\"a\":1}\\n'; exit 4"], 1000);
         compare(results.length, 2, "Both scripts were run");
-        compare(results[0].records, "", "The first script ends no line");
-        compare(results[0].end, exitCode(3), "The first end has the first exit code");
-        verify(results[1].started, "The second script is started after the first has ended");
-        compare(results[1].records, "{\"a\":1}", "Nothing is left of the first script's output");
-        verify(!results[1].notes.includes("over"), "Nothing is left of the first script's diagnostics");
-        compare(results[1].end, exitCode(4), "The second end has the second exit code");
+        compare(results[0].records, "", "The first script ends no line" + results[0].processEnd);
+        compare(results[0].end, exitCode(3), "The first end has the first exit code" + results[0].processEnd);
+        verify(results[1].started, "The second script is started after the first has ended" + results[1].processEnd);
+        compare(results[1].records, "{\"a\":1}", "Nothing is left of the first script's output" + results[1].processEnd);
+        verify(!results[1].notes.includes("over"), "Nothing is left of the first script's diagnostics" + results[1].processEnd);
+        compare(results[1].end, exitCode(4), "The second end has the second exit code" + results[1].processEnd);
     }
 }

@@ -40,7 +40,7 @@ TestCase {
         Ui.click(test, Probe, app, "appBar.tab.experiment");
         let names = [];
         for (const tab of ["basic", "extras"])
-            names = names.concat(Ui.groupNames(Ui.selectSidebarTab(test, Ui.page(app), tab)));
+            names = names.concat(Ui.groupNames(Ui.selectSidebarTab(test, Ui.page(app), tab, null, app)));
         return names;
     }
 

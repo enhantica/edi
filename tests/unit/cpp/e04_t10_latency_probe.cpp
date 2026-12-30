@@ -47,14 +47,12 @@ int main(int argc, char** argv) {
             auto live =
                 large ? e04_t10_fixture::generated() : edi::load_project(e04_t10_fixture::t1);
             phase = large ? "G1 independent geometry" : "T1 independent geometry";
-            auto reference = crysta::load_project(e04_t10_fixture::t1);
-            if (large) {
-                const auto generated =
-                    crysta::structure_from_edi_text(e04_t10_fixture::generated_text());
-                reference.structure() = generated;
-                for (auto& bank : reference.experiments)
-                    for (auto& link : bank.linked_structures) link.structure_id = generated.name;
-            }
+            // G1 has its own authored phase and a calculation grid. Its geometry
+            // oracle must not inherit the unrelated WISH banks and their phase records.
+            auto reference = large
+                ? crysta::Project(crysta::structure_from_edi_text(e04_t10_fixture::generated_text()),
+                                  std::vector<crysta::BraggPdExperiment>{})
+                : crysta::load_project(e04_t10_fixture::t1);
             phase = large ? "G1 current geometry" : "T1 current geometry";
             live.structure().current_geometry();
             const double base = live.structure().atom_sites[0]->fract_x.value;

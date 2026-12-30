@@ -9,6 +9,7 @@ import pytest
 
 from tests.fixtures.c34_t28_baseline import generate_bytes as byte_reference
 from tests.fixtures.c34_t28_baseline import generate_freshness as reference
+from tests.fixtures.project_save.computed_columns import check as check_computed
 
 ROOT = Path(__file__).resolve().parents[3]
 BASELINE = json.loads((reference.HERE / 'freshness.json').read_text())
@@ -59,13 +60,79 @@ def test_python_freshness_inputs_and_route_inventory_stay_bound(tmp_path, monkey
     ), ' I23 every sequential input, including each data frame, stays pinned'
 
 
+def calculated_tables(folder):
+    """The actual computed rows, with headers and values from the saved model."""
+    found = {}
+    for store, tags in {
+        'structures': ('_expanded_atom_site.id',),
+        'experiments': ('_data.intensity_calc', '_refln.id'),
+    }.items():
+        (file,) = (folder / store).glob('*.edi')
+        for table in file.read_text().split('\n\n'):
+            if not table.lstrip().startswith('loop_\n'):
+                continue
+            lines = table.splitlines()
+            for tag in tags:
+                if tag in lines:
+                    assert tag not in found, 'The saved model contains each computed table once'
+                    found[tag] = table
+    return found
+
+
 @pytest.mark.parametrize(
     'route', [r for r in reference.ROUTES if r not in {'sequential', 'fit', 'undo'}]
 )
 def test_python_write_keeps_the_pre_move_freshness_regression_pin(tmp_path, route):
-    observed = reference.observe(route, tmp_path / route, ROOT)
-    assert observed == BASELINE['routes'][route], (
-        ' I23 a Python write preserves the exact old geometry and pattern renewal: ' + route
+    expected = BASELINE['routes'][route]
+    project, window = reference.prepared(edi, tmp_path / route, route, ROOT)
+    before = reference.state(project, window, tmp_path / 'before')
+    assert before == expected['before'], 'The input has a live calculation and geometry'
+    assert expected['refused'] is None, 'The fixture records an admitted Python write'
+    reference.mutate(project, route)
+
+    # ADR-0016: this reader requires an already-current result and never calculates.
+    # The old save observation is still the pin for invalidation before Save.
+    experiment = project.experiment.name
+    structure = project.structure.name
+    assert expected['after']['pattern_saved'] == expected['after']['reflections_saved']
+    keeps_pattern = route == 'whole-structure' or expected['after']['pattern_saved']
+    if keeps_pattern:
+        edi.magnetic_unexplained_peaks(project, experiment, structure)
+    else:
+        with pytest.raises(ValueError, match='calculate the current pattern'):
+            edi.magnetic_unexplained_peaks(project, experiment, structure)
+    # Assigning the structure to itself leaves that same geometry current.
+    expected_current = route == 'whole-structure' or expected['after']['held_window_current']
+    assert bool(window.is_current()) is expected_current, (
+        'The retained geometry keeps the pre-move invalidation rule'
+    )
+
+    # ADR-0052: Save renews carried results from the values actually written.
+    # Their presence alone would also accept the stale pre-edit columns.
+    destination = tmp_path / 'after'
+    after = reference.state(project, window, destination)
+    assert after == (
+        expected['after']
+        | {
+            'held_window_current': expected_current,
+            'geometry_saved': True,
+            'pattern_saved': True,
+            'reflections_saved': True,
+        }
+    ), 'Saving refreshes the carried calculation without reviving a stale held window'
+    check_computed(destination, edi)
+    actual = calculated_tables(destination)
+    assert set(actual) == {'_expanded_atom_site.id', '_data.intensity_calc', '_refln.id'}, (
+        'Save As writes all three previously calculated units after the input edit: ' + route
+    )
+    reopened = edi.Project.load(destination)
+    reopened.analysis.calculate()
+    _ = reopened.structure.expanded_atom_sites
+    control = tmp_path / 'recalculated'
+    reopened.save_as(control)
+    assert actual == calculated_tables(control), (
+        'The geometry, pattern and reflection rows agree with recalculation of the saved inputs: '
+        + route
     )
 
 

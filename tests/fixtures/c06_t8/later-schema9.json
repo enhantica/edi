@@ -209,5 +209,13 @@
       "tests/fixtures/e05_t1/stop-nostep.record": "e55beec3272542997deafc92e543a6ad79c45fe645111fe880f9e16c086a25f0",
       "tests/fixtures/e05_t1/stops.json": "ddfeb70dbecea6fce356d6e54b46457df2e38e70c1b4dec3649e47d62ff6d81d"
     }
+  },
+  "wish_constraint_recapture": {
+    "source_commit": "e177f640e",
+    "sha256": {
+      "tests/fixtures/e05_t1/cli.hpp": "aa8e81f976f8d3c70b073d96c33c780f59fb95f07d17d6ea2173768d276956e7",
+      "tests/fixtures/e05_t1/cli.json": "ea7ef57d74f548a0a2d8dc3c63260b3b6970c18095be6dfe857a8c85d2e0185a",
+      "tests/fixtures/e05_t1/pd-neut-tof_ho2bacuo5-wish.record": "a72265de5b788c9b225408ec23d4c9ddb43b4f765d2a1bb23fb242b3acff2db5"
+    }
   }
 }

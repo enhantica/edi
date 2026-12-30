@@ -53,6 +53,7 @@
 #include <QRegularExpression>
 #include <QScopeGuard>
 #include <QSettings>
+#include "drawn_test_control.hpp"
 #include "staged_fit_screen.hpp"
 #include "held_lock.hpp"
 #include "scan_downloader.hpp"
@@ -182,6 +183,35 @@ bool refuse_call(unsigned int call) {
     return prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0 && prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &program) == 0;
 }
 #endif
+// A workflow page's controls move with the page. Wait for the slide and for stable drawn bounds.
+template <typename Find>
+static bool click_workflow_control(QQuickWindow& window, const QString& name, Find find, bool check_selection = false) {
+    const bool on_page = !name.startsWith(QLatin1String("appBar."));
+    const QDeadlineTimer deadline{20000, Qt::PreciseTimer};
+    QPointer<QQuickItem> control;
+    const auto ready = [&] {
+        if (!control || !control->isEnabled() || !control->isVisible() || control->boundingRect().isEmpty() ||
+            (on_page && window.property("pagesSlide").toBool())) return false;
+        const QRectF bounds = control->mapRectToScene(control->boundingRect());
+        if (!QRectF(QPointF(), QSizeF(window.size())).contains(bounds)) return false;
+        for (auto* parent = control->parentItem(); parent; parent = parent->parentItem()) {
+            if (parent->clip() && !parent->contains(parent->mapFromScene(bounds.center()))) return false;
+        }
+        return true;
+    };
+    if (!QTest::qWaitFor([&] {
+            control = find(name);
+            return ready();
+        }, deadline)) return false;
+    QSignalSpy clicked(control.data(), SIGNAL(clicked()));
+    return edi_app::test::click_drawn_control(window, control.data(), deadline, ready) && clicked.size() == 1 &&
+           (!check_selection || (control && control->property("checked").toBool()));
+}
+
+template <typename Find>
+static bool click_workflow_tab(QQuickWindow& window, const QString& name, Find find) {
+    return click_workflow_control(window, name, find, true);
+}
 
 // The Aliases group of a copy of a delivered example in the running app, and what its tests ask of it.
 struct AliasPage {
@@ -221,12 +251,13 @@ struct AliasPage {
         QVERIFY(session);
         QVERIFY2(session->openProject(QUrl::fromLocalFile(project)), qPrintable(session->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 30000);
-        QQuickItem* item = nullptr;
         for (const char* tab : {"appBar.tab.analysis", "sideBar.tab.extras"}) {
-            QTRY_VERIFY_WITH_TIMEOUT(take(item, shown(tab)) && item->isEnabled(), 20000);
-            click(item);
+            QVERIFY2(click_workflow_tab(*window, tab, [this](const QString& name) {
+                // The alias fixture waits for any preceding workflow slide, even before an app-bar press.
+                return window->property("pagesSlide").toBool() ? nullptr : shown(name);
+            }), tab);
         }
-        QTRY_VERIFY_WITH_TIMEOUT(take(item, shown("group.alias")), 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(shown("group.alias"), 20000);
     }
     QQuickItem* box(int row) const { return shown(QStringLiteral("alias.parameter.%1").arg(row)); }
     edi_app::ParameterItem* parameter(int row) const { return box(row)->property("item").value<edi_app::ParameterItem*>(); }
@@ -5366,14 +5397,6 @@ private slots:
             walk(window->contentItem());
             return result;
         };
-        const auto click = [window](QQuickItem* item) {
-            QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
-        };
-        const auto openAnalysis = [&] {
-            QQuickItem* tab = nullptr;
-            QTRY_VERIFY_WITH_TIMEOUT(take(tab, shown("appBar.tab.analysis")) && tab->isEnabled(), 20000);
-            click(tab);
-        };
         // Atoms in the middle of the view: there a blank view has no letter, legend or toolbar.
         const auto drawn = [&]() {
             QQuickItem* view = shown("structure.view");
@@ -5408,16 +5431,15 @@ private slots:
         };
         const QString ncaf = QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish/project");
         QVERIFY2(session->openProject(QUrl::fromLocalFile(ncaf)), qPrintable(session->lastError()));
-        openAnalysis();
+        QVERIFY(click_workflow_tab(*window, "appBar.tab.analysis", shown));
         // Analysis opens on Pattern; the Structure tab then draws its view at once.
-        QTRY_VERIFY_WITH_TIMEOUT(shown("mainArea.tab.structure") && shown("mainArea.tab.structure")->isEnabled(), 20000);
-        click(shown("mainArea.tab.structure"));
+        QVERIFY(click_workflow_tab(*window, "mainArea.tab.structure", shown));
         QTRY_VERIFY_WITH_TIMEOUT(shown("structure.view"), 20000);
         QTRY_VERIFY_WITH_TIMEOUT(drawn(), 20000);
         QTRY_VERIFY_WITH_TIMEOUT(fitted(), 60000);
         // Another project opened from Analysis: its pages are built while the Project page shows.
         QVERIFY2(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/app/examples/pd-xray-cwl_lif/project"))), qPrintable(session->lastError()));
-        openAnalysis();
+        QVERIFY(click_workflow_tab(*window, "appBar.tab.analysis", shown));
         QVERIFY2(session->openProject(QUrl::fromLocalFile(ncaf)), qPrintable(session->lastError()));
         // Its Analysis page built beside the Project page, before it is shown, its table given the project's
         // parameters; the table takes the rows when it is shown (ADR-0102 rule 1).
@@ -5437,9 +5459,8 @@ private slots:
             return found;
         };
         QTRY_VERIFY_WITH_TIMEOUT(builtHidden(), 30000);
-        openAnalysis();
-        QTRY_VERIFY_WITH_TIMEOUT(shown("mainArea.tab.structure") && shown("mainArea.tab.structure")->isEnabled(), 20000);
-        click(shown("mainArea.tab.structure"));
+        QVERIFY(click_workflow_tab(*window, "appBar.tab.analysis", shown));
+        QVERIFY(click_workflow_tab(*window, "mainArea.tab.structure", shown));
         QTRY_VERIFY_WITH_TIMEOUT(shown("structure.view"), 20000);
         QTRY_VERIFY_WITH_TIMEOUT(drawn(), 20000);
         QTRY_VERIFY_WITH_TIMEOUT(fitted(), 60000);
@@ -5472,20 +5493,12 @@ private slots:
             const QList<QQuickItem*> found = all([&](QQuickItem* item) { return item->objectName() == name; });
             return found.isEmpty() ? nullptr : found.constLast();
         };
-        const auto click = [window](QQuickItem* item) {
-            QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
-        };
         // The page's own first group on screen first: while the pages slide, the previous page's Info tab is still
         // found and a click on it changes nothing here.
         const auto openInfo = [&](const char* page, const char* group) {
-            QQuickItem* tab = nullptr;
-            QTRY_VERIFY_WITH_TIMEOUT(take(tab, shown(QString::fromLatin1(page))) && tab->isEnabled(), 20000);
-            click(tab);
+            QVERIFY2(click_workflow_tab(*window, QString::fromLatin1(page), shown), page);
             QTRY_VERIFY_WITH_TIMEOUT(shown(QString::fromLatin1(group)), 20000);
-            QTRY_VERIFY_WITH_TIMEOUT(take(tab, shown("sideBar.tab.info")) && tab->isEnabled(), 20000);
-            click(tab);
-            QTRY_VERIFY_WITH_TIMEOUT(shown("sideBar.tab.info") &&
-                                     shown("sideBar.tab.info")->property("checked").toBool(), 20000);
+            QVERIFY(click_workflow_tab(*window, "sideBar.tab.info", shown));
         };
         const auto expand = [&](const QString& group) {
             QQuickItem* item = nullptr;
@@ -5607,13 +5620,8 @@ private slots:
         // Magnetic space group pairs Number BNS with Name BNS. The derived UNI symbol is read on Info.
         QVERIFY2(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_2k/project"))), qPrintable(session->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 30000);
-        {
-            QQuickItem* tab = nullptr;
-            QTRY_VERIFY_WITH_TIMEOUT(take(tab, shown("appBar.tab.structure")) && tab->isEnabled(), 20000);
-            click(tab);
-            QTRY_VERIFY_WITH_TIMEOUT(take(tab, shown("sideBar.tab.basic")), 20000);
-            click(tab);
-        }
+        QVERIFY(click_workflow_tab(*window, "appBar.tab.structure", shown));
+        QVERIFY(click_workflow_tab(*window, "sideBar.tab.basic", shown));
         expand("group.space_group_magn");
         QQuickItem* bnsNumber = nullptr;
         QQuickItem* bnsName = nullptr;
@@ -5690,17 +5698,12 @@ private slots:
             walk(window->contentItem());
             return found;
         };
-        const auto click = [window](QQuickItem* item) {
-            QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
-        };
         QVERIFY2(session->openProject(QUrl::fromLocalFile(project)), qPrintable(session->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 30000);
         QQuickItem* item = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT(take(item, shown("appBar.tab.experiment")) && item->isEnabled(), 20000);
-        click(item);
+        QVERIFY(click_workflow_tab(*window, "appBar.tab.experiment", shown));
         QTRY_VERIFY_WITH_TIMEOUT(shown("group.experiments"), 20000);
-        QTRY_VERIFY_WITH_TIMEOUT(take(item, shown("sideBar.tab.extras")) && item->isEnabled(), 20000);
-        click(item);
+        QVERIFY(click_workflow_tab(*window, "sideBar.tab.extras", shown));
         QTRY_VERIFY_WITH_TIMEOUT(take(item, shown("group.special_reflection")), 20000);
         QVERIFY(item->setProperty("collapsed", false));
         QQuickItem* table = nullptr;
@@ -5884,9 +5887,7 @@ private slots:
         QVERIFY2(session->openProject(QUrl::fromLocalFile(hrpt)), qPrintable(session->lastError()));
         edi_app::ProjectViewModel* project = session->project();
         QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 30000);
-        QQuickItem* tab = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT(take(tab, shown("appBar.tab.experiment")) && tab->isEnabled(), 20000);
-        click(tab);
+        QVERIFY(click_workflow_tab(*window, "appBar.tab.experiment", shown));
         QQuickItem* group = nullptr;
         QTRY_VERIFY_WITH_TIMEOUT(take(group, shown("group.experiments")), 20000);
         QVERIFY(group->setProperty("collapsed", false));
@@ -5897,11 +5898,15 @@ private slots:
 
         // The menu's lines, as the experiment's data cell opens it to replace its one dataset.
         const auto openMenu = [&]() -> QObject* {
-            QQuickItem* cell = nullptr;
-            if (!QTest::qWaitFor([&] { return take(cell, shown("experiments.datasets.0")); }, 20000)) return nullptr;
-            click(cell);
-            QObject* menu = group->findChild<QObject*>("experiments.load.dataMenu");
-            if (!QTest::qWaitFor([&] { return menu && menu->property("visible").toBool(); }, 5000)) return nullptr;
+            const auto dataMenu = [group] { return group->findChild<QObject*>("experiments.load.dataMenu"); };
+            // A closing popup is still visible and blocks reopening. Its exit shares the cell's click deadline.
+            const auto cellAfterMenuCloses = [&](const QString& name) -> QQuickItem* {
+                const auto* previous = dataMenu();
+                return previous && previous->property("visible").toBool() ? nullptr : shown(name);
+            };
+            if (!click_workflow_control(*window, "experiments.datasets.0", cellAfterMenuCloses)) return nullptr;
+            QObject* menu = nullptr;
+            if (!QTest::qWaitFor([&] { return take(menu, dataMenu()) && menu->property("opened").toBool(); }, 5000)) return nullptr;
             return menu->property("replacing").toBool() ? menu : nullptr;
         };
         QObject* menu = openMenu();
@@ -6072,9 +6077,9 @@ private slots:
         QVERIFY(session);
         QVERIFY2(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project"))), qPrintable(session->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 30000);
-        QQuickItem* tab = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT(take(tab, window->findChild<QQuickItem*>(QStringLiteral("appBar.tab.analysis"))) && tab->isEnabled(), 20000);
-        QTest::mouseClick(window, Qt::LeftButton, {}, tab->mapToScene(QPointF(tab->width() / 2, tab->height() / 2)).toPoint());
+        QVERIFY(click_workflow_tab(*window, "appBar.tab.analysis", [window](const QString& name) {
+            return window->findChild<QQuickItem*>(name);
+        }));
         QQuickItem* table = nullptr;
         QTRY_VERIFY_WITH_TIMEOUT(take(table, window->findChild<QQuickItem*>(QStringLiteral("parameters.list"))) && table->isVisible() && table->property("count").toInt() > table->property("maxRowCountShow").toInt(), 20000);
         // Scrolled to the end of the whole list, then filtered down to a few rows.
@@ -6275,10 +6280,8 @@ private slots:
             walk(window->contentItem());
             return result;
         };
-        QQuickItem* item = nullptr;
         for (const char* name : {"appBar.tab.analysis", "mainArea.tab.measCalc"}) {
-            QTRY_VERIFY_WITH_TIMEOUT(take(item, shown(QString::fromLatin1(name))), 20000);
-            QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
+            QVERIFY2(click_workflow_tab(*window, QString::fromLatin1(name), shown), name);
         }
         edi_app::ExperimentViewModel* experiment = project->currentExperiment();
         QVERIFY(experiment);
@@ -6310,9 +6313,9 @@ private slots:
         QVERIFY2(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project"))), qPrintable(session->lastError()));
         edi_app::ProjectViewModel* project = session->project();
         QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 60000);
-        QQuickItem* tab = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT(take(tab, window->findChild<QQuickItem*>(QStringLiteral("appBar.tab.analysis"))) && tab->isEnabled(), 20000);
-        QTest::mouseClick(window, Qt::LeftButton, {}, tab->mapToScene(QPointF(tab->width() / 2, tab->height() / 2)).toPoint());
+        QVERIFY(click_workflow_tab(*window, "appBar.tab.analysis", [window](const QString& name) {
+            return window->findChild<QQuickItem*>(name);
+        }));
         edi_app::ExperimentViewModel* experiment = project->currentExperiment();
         QVERIFY(experiment);
         QTRY_VERIFY_WITH_TIMEOUT(experiment->patternShown(), 20000);
@@ -6367,15 +6370,11 @@ private slots:
         };
         QVERIFY2(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project"))), qPrintable(session->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 30000);
-        QQuickItem* tab = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT(take(tab, shown("appBar.tab.analysis")) && tab->isEnabled(), 20000);
-        click(tab);
+        QVERIFY(click_workflow_tab(*window, "appBar.tab.analysis", shown));
         // Each chart tab at a wide and a narrow window: the narrow one puts controls in the popup, which opens and closes.
         for (const char* key : {"pattern", "measCalc", "structure", "pattern"}) {
-            QTRY_VERIFY_WITH_TIMEOUT(take(tab, shown(QStringLiteral("mainArea.tab.%1").arg(QLatin1String(key)))) && tab->isEnabled(), 20000);
-            click(tab);
-            const QString tabName = tab->objectName();
-            QTRY_VERIFY_WITH_TIMEOUT(shown(tabName) && shown(tabName)->property("checked").toBool(), 20000);
+            const QString name = QStringLiteral("mainArea.tab.%1").arg(QLatin1String(key));
+            QVERIFY2(click_workflow_tab(*window, name, shown), key);
             const QString toolbar = QLatin1String(key) == QLatin1String("pattern") ? "chart.toolbar" : QLatin1String(key) == QLatin1String("measCalc") ? "measCalc.toolbar" : "structure.toolbar";
             QTRY_VERIFY_WITH_TIMEOUT(shown(toolbar), 20000);
             for (int round = 0; round < 2; ++round) {
@@ -6790,10 +6789,9 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(window));
         auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
         QVERIFY(session && !session->hasProject());
-        const auto named = [window](const char* name) {
-            const QString wanted = QString::fromLatin1(name);
+        const auto named = [window](const QString& name) {
             const auto visit = [&](auto&& self, QQuickItem* item) -> QQuickItem* {
-                if (item->objectName() == wanted) return item;
+                if (item->objectName() == name) return item;
                 for (auto* child : item->childItems()) {
                     if (auto* found = self(self, child)) return found;
                 }
@@ -6841,7 +6839,7 @@ private slots:
         click("appBar.tab.project");
         QTRY_VERIFY_WITH_TIMEOUT(named("mainArea.project.tab.description") &&
                                  named("mainArea.project.tab.description")->property("checked").toBool(), 20000);
-        click("project.create");
+        QVERIFY(click_workflow_control(*window, "project.create", named));
         QTRY_VERIFY_WITH_TIMEOUT(named("createProject.name") && named("createProject.name")->isVisible(), 20000);
         const auto placeholder = [&](const char* name) {
             const auto* field = named(name);
@@ -6881,7 +6879,7 @@ private slots:
         QVERIFY(session->project()->project().structures.empty());
         QVERIFY(session->project()->project().experiments.empty());
         // Save on untitled work asks for its name first, and writes it with its structure.
-        click("structures.create");
+        QVERIFY(click_workflow_control(*window, "structures.create", named));
         click("structures.createDialog.create");
         QTRY_COMPARE_WITH_TIMEOUT(session->project()->project().structures.size(), std::size_t{1}, 20000);
         // The closing dialog still takes the clicks.
@@ -7058,16 +7056,11 @@ private slots:
             walk(window->contentItem());
             return result;
         };
-        const auto click = [&](const char* name) {
-            QQuickItem* item = nullptr;
-            QTRY_VERIFY_WITH_TIMEOUT(take(item, shown(QString::fromLatin1(name))), 20000);
-            QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
-        };
         // Analysis opens once the project's structure and experiment are in.
         QQuickItem* analysisTab = nullptr;
         QTRY_VERIFY_WITH_TIMEOUT(take(analysisTab, shown(QStringLiteral("appBar.tab.analysis"))) && analysisTab->isEnabled(), 60000);
-        click("appBar.tab.analysis");
-        click("sideBar.tab.basic");
+        QVERIFY(click_workflow_tab(*window, "appBar.tab.analysis", shown));
+        QVERIFY(click_workflow_tab(*window, "sideBar.tab.basic", shown));
         // A fit gives the Change cells their numbers; then Analysis is left and opened again, as after any fit.
         auto* fit = project->fit();
         QVERIFY2(fit->available(), qPrintable(fit->unavailableReason()));
@@ -7080,7 +7073,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(results && results->property("visible").toBool(), 20000);
         QVERIFY(QMetaObject::invokeMethod(results, "accept"));
         for (const char* page : {"appBar.tab.project", "appBar.tab.analysis", "sideBar.tab.basic"}) {
-            click(page);
+            QVERIFY2(click_workflow_tab(*window, QString::fromLatin1(page), shown), page);
             QTest::qWait(500);
         }
         // The cell that looped holds a change after the fit, so the check covers it.
@@ -7151,13 +7144,8 @@ private slots:
             walk(window->contentItem());
             return result;
         };
-        const auto click = [&](const char* name) {
-            QQuickItem* item = nullptr;
-            QTRY_VERIFY_WITH_TIMEOUT(take(item, shown(QString::fromLatin1(name))), 20000);
-            QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
-        };
-        click("appBar.tab.experiment");
-        click("mainArea.tab.measCalc");
+        QVERIFY(click_workflow_tab(*window, "appBar.tab.experiment", shown));
+        QVERIFY(click_workflow_tab(*window, "mainArea.tab.measCalc", shown));
         QVERIFY(project->currentExperiment());
         QTRY_VERIFY_WITH_TIMEOUT(project->currentExperiment()->pattern()->calculatedPointCount() > 0, 60000);
 
@@ -7182,7 +7170,7 @@ private slots:
                  "The new experiment has no inherited fit outcome");
         for (const char* name : {"mainArea.tab.pattern", "mainArea.tab.measCalc", "appBar.tab.structure", "appBar.tab.analysis",
                                  "mainArea.tab.measCalc", "mainArea.tab.pattern", "appBar.tab.experiment", "mainArea.tab.measCalc"}) {
-            click(name);
+            QVERIFY2(click_workflow_tab(*window, QString::fromLatin1(name), shown), name);
             hover();
             QTest::qWait(200);
             hover();
@@ -7277,13 +7265,12 @@ private slots:
         QVERIFY(session);
         QVERIFY2(session->openProject(QUrl::fromLocalFile(root.path())), qPrintable(session->lastError()));
         auto* project = session->project();
-        const auto visible = [window](const char* name) -> QQuickItem* {
-            const QString objectName = QString::fromLatin1(name);
+        const auto visible = [window](const QString& name) -> QQuickItem* {
             const QRectF viewport(QPointF(), QSizeF(window->size()));
             const auto find = [&](auto&& recurse, QQuickItem* parent) -> QQuickItem* {
                 for (auto* child : parent->childItems()) {
                     if (!child->isVisible() || child->opacity() == 0) continue;
-                    if (child->objectName() == objectName && child->isEnabled() &&
+                    if (child->objectName() == name && child->isEnabled() &&
                         !child->boundingRect().isEmpty() &&
                         viewport.contains(child->mapToScene(child->boundingRect().center()))) return child;
                     if (auto* result = recurse(recurse, child)) return result;
@@ -7293,13 +7280,7 @@ private slots:
             return find(find, window->contentItem());
         };
         const auto clickTab = [window, &visible](const char* name) {
-            QQuickItem* tab = nullptr;
-            if (!QTest::qWaitFor([&] { return take(tab, visible(name)); }, 20000)) return false;
-            QTest::mouseClick(window, Qt::LeftButton, {}, tab->mapToScene(tab->boundingRect().center()).toPoint());
-            return QTest::qWaitFor([&] {
-                auto* checked = visible(name);
-                return checked != nullptr && checked->property("checked").toBool();
-            }, 20000);
+            return click_workflow_tab(*window, QString::fromLatin1(name), visible);
         };
         const auto sweep = [window, &visible](const char* name) {
             QRectF bounds;
@@ -7505,42 +7486,29 @@ private slots:
             QQuickItem* view = onScreen([](QQuickItem* item) { return item->property("defaultKey").isValid() && item->property("shown").toBool(); });
             return view ? view->property("currentKey").toString() : QString();
         };
-        const auto click = [window](QQuickItem* item) {
-            QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
-        };
-        // The page may still slide in, its tabs partly beyond the window's edge.
-        const auto inside = [window](QQuickItem* item) { return item->mapToScene(QPointF(item->width(), 0)).x() <= window->width(); };
-        const auto openPage = [&](const char* name) {
-            QQuickItem* tab = nullptr;
-            QTRY_VERIFY_WITH_TIMEOUT(take(tab, shown(QString::fromLatin1(name))) && tab->isEnabled(), 20000);
-            click(tab);
-        };
         const QUrl lbco = QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project"));
         QVERIFY2(session->openProject(lbco), qPrintable(session->lastError()));
-        openPage("appBar.tab.analysis");
+        QVERIFY(click_workflow_tab(*window, "appBar.tab.analysis", shown));
         QTRY_COMPARE_WITH_TIMEOUT(currentKey(), QStringLiteral("pattern"), 20000);
-        openPage("appBar.tab.structure");
+        QVERIFY(click_workflow_tab(*window, "appBar.tab.structure", shown));
         QTRY_COMPARE_WITH_TIMEOUT(currentKey(), QStringLiteral("structure"), 20000);
-        openPage("appBar.tab.experiment");
+        QVERIFY(click_workflow_tab(*window, "appBar.tab.experiment", shown));
         QTRY_COMPARE_WITH_TIMEOUT(currentKey(), QStringLiteral("pattern"), 20000);
         // A different tab is available while on Analysis, and a new visit reopens Pattern.
-        openPage("appBar.tab.analysis");
+        QVERIFY(click_workflow_tab(*window, "appBar.tab.analysis", shown));
         QTRY_COMPARE_WITH_TIMEOUT(currentKey(), QStringLiteral("pattern"), 20000);
-        QQuickItem* structureTab = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT(take(structureTab, shown("mainArea.tab.structure")) && inside(structureTab), 20000);
-        click(structureTab);
+        QVERIFY(click_workflow_tab(*window, "mainArea.tab.structure", shown));
         QTRY_COMPARE_WITH_TIMEOUT(currentKey(), QStringLiteral("structure"), 20000);
-        openPage("appBar.tab.structure");
+        QVERIFY(click_workflow_tab(*window, "appBar.tab.structure", shown));
         QTRY_COMPARE_WITH_TIMEOUT(currentKey(), QStringLiteral("structure"), 20000);
-        openPage("appBar.tab.analysis");
+        QVERIFY(click_workflow_tab(*window, "appBar.tab.analysis", shown));
         QTRY_COMPARE_WITH_TIMEOUT(currentKey(), QStringLiteral("pattern"), 20000);
-        QTRY_VERIFY_WITH_TIMEOUT(take(structureTab, shown("mainArea.tab.structure")) && inside(structureTab), 20000);
-        click(structureTab);
+        QVERIFY(click_workflow_tab(*window, "mainArea.tab.structure", shown));
         QTRY_COMPARE_WITH_TIMEOUT(currentKey(), QStringLiteral("structure"), 20000);
         QVERIFY2(session->openProject(lbco), qPrintable(session->lastError()));
-        openPage("appBar.tab.analysis");
+        QVERIFY(click_workflow_tab(*window, "appBar.tab.analysis", shown));
         QTRY_COMPARE_WITH_TIMEOUT(currentKey(), QStringLiteral("pattern"), 20000);
-        openPage("appBar.tab.experiment");
+        QVERIFY(click_workflow_tab(*window, "appBar.tab.experiment", shown));
         QTRY_COMPARE_WITH_TIMEOUT(currentKey(), QStringLiteral("pattern"), 20000);
     }
     void hiddenWorkflowPagesDeferSelection() {
@@ -8050,10 +8018,9 @@ private slots:
         if (!session) QFAIL("no session");
         QVERIFY2(session->openProject(QUrl::fromLocalFile(project)), qPrintable(session->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 30000);
-        QQuickItem* item = nullptr;
         for (const char* tab : {"appBar.tab.experiment", "sideBar.tab.info"}) {
-            QTRY_VERIFY_WITH_TIMEOUT(take(item, page.shown(tab)) && item->isEnabled(), 20000);
-            page.click(item);
+            QVERIFY2(click_workflow_tab(*page.window, QString::fromLatin1(tab),
+                                        [&page](const QString& name) { return page.shown(name); }), tab);
         }
         QQuickItem* group = nullptr;
         QTRY_VERIFY_WITH_TIMEOUT(take(group, page.shown("group.refln")), 20000);
@@ -10024,16 +9991,10 @@ private slots:
             walk(window->contentItem());
             return found;
         };
-        const auto click = [window](QQuickItem* item) {
-            QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
-        };
         QVERIFY2(session->openProject(QUrl::fromLocalFile(project)), qPrintable(session->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 30000);
-        QQuickItem* item = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT(take(item, shown("appBar.tab.structure")) && item->isEnabled(), 20000);
-        click(item);
-        QTRY_VERIFY_WITH_TIMEOUT(take(item, shown("sideBar.tab.text")) && item->isEnabled(), 20000);
-        click(item);
+        QVERIFY(click_workflow_tab(*window, "appBar.tab.structure", shown));
+        QVERIFY(click_workflow_tab(*window, "sideBar.tab.text", shown));
         QQuickItem* apply = nullptr;
         QQuickItem* show = nullptr;
         QTRY_VERIFY_WITH_TIMEOUT(take(apply, shown("text.apply")) && take(show, shown("text.show")) && show->height() > 0, 20000);

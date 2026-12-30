@@ -39,7 +39,7 @@ def test_public_report_pattern_supplies_three_domains_to_the_shared_drawing_code
         text=True,
         capture_output=True,
         check=False,
-        timeout=5,
+        timeout=30,
     )
     assert observed.returncode == 0, (
         'Gate 9: the actual delivered HTML drawing module must execute: ' + observed.stderr

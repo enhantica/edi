@@ -6,6 +6,7 @@
 #include <iostream>
 #include <map>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 struct Text {
@@ -32,6 +33,13 @@ struct SymmetryOperation {
     std::array<int, 9> rotation;
     std::array<double, 3> translation;
 };
+struct MagneticOperation {
+    std::array<int, 9> rotation;
+    std::array<double, 3> translation;
+};
+std::vector<MagneticOperation> magnetic_operations(const Structure&) {
+    throw std::logic_error("The ordinary-space-group witness may not request magnetic operators");
+}
 struct Position {
     int multiplicity;
 };
@@ -41,6 +49,9 @@ struct SpaceGroup {
 std::vector<SymmetryOperation> operations;
 std::vector<SymmetryOperation> symmetry_operations(const SpaceGroup&) { return operations; }
 }  // namespace crysta
+enum class LetterSource { Table, Magnetic };
+LetterSource letter_source(const Structure&) { return LetterSource::Table; }
+const Structure& to_crysta_structure(const Structure& structure) { return structure; }
 crysta::SpaceGroup resolve_group(const Structure&) { return {{{"a", {1}}, {"n", {48}}}}; }
 const std::vector<std::string>& new_site_elements() {
     static const std::vector<std::string> supported{"H", "C", "O"};

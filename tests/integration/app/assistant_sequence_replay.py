@@ -142,6 +142,13 @@ def assert_captured_turn(actor, project, emitted, capture):
 
 
 def replay_turn(tmp_path, monkeypatch, provider, source, arguments, *, capture=None):
+    reply, rendered = replay_fit_reply(
+        tmp_path, monkeypatch, provider, source, arguments, capture=capture
+    )
+    return reply['report'], rendered
+
+
+def replay_fit_reply(tmp_path, monkeypatch, provider, source, arguments, *, capture=None):
     call = native.tool_call('run_fit_sequence', 'recorded-fit', **arguments)
     prompt = capture['submitted_prompt'] if capture is not None else PROMPT
     terminal = capture['assistant_terminal'] if capture is not None else None
@@ -200,6 +207,6 @@ def replay_turn(tmp_path, monkeypatch, provider, source, arguments, *, capture=N
         assert success and result.get('report'), (
             'The real adapter must return the structured result from its native fit call'
         )
-        return result['report'], rendered
+        return result, rendered
     finally:
         actor.close()

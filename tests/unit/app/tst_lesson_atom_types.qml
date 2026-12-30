@@ -21,8 +21,6 @@ TestCase {
         id: application
 
         Main {
-            width: 1280
-            height: 800
             visible: true
         }
     }
@@ -30,6 +28,9 @@ TestCase {
     function init() {
         app = application.createObject(null);
         verify(app !== null, "The app opens");
+        app.width = 1280;
+        app.height = 800;
+        tryCompare(app.contentItem, "width", 1280, 3000, "The lesson uses its authored width after window restore");
         app.requestActivate();
         tryCompare(app, "active", true, 2000, "The app takes the keyboard");
         panel = findChild(app, "tutorialPanel");
@@ -92,8 +93,14 @@ TestCase {
         const dialog = openTypes(row);
         const tile = findChild(dialog.contentItem, `atomType.tile.${symbol}`);
         verify(tile, `The window has a tile for ${symbol}`);
-        const point = Ui.clickPoint(tile);
-        verify(point, "The natural element tile accepts pointer input");
+        Ui.scrollIntoView(tile);
+        const area = findChild(dialog.contentItem, "atomType.area");
+        verify(area, "The natural element tile belongs to the scrollable periodic table");
+        const left = tile.mapToItem(area, 0, 0).x;
+        if (left < 0 || left + tile.width > area.width)
+            area.contentX = Math.max(0, Math.min(area.contentWidth - area.width,
+                area.contentX + left + (tile.width - area.width) / 2));
+        const point = Ui.pointerAfterFrame(test, app, tile);
         // ADR-0151 decision 4 commits the natural element on a double click.
         mouseDoubleClickSequence(tile, point.x, point.y);
         closed(dialog);

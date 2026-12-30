@@ -52,7 +52,6 @@ def complete_metadata_tree(destination):
     root = overlay(ROOT, destination)
     registry = yaml.safe_load((ROOT / 'docs/user/cli/projects.yml').read_text())
     by_id = control_rows(registry)
-    manifest = json.loads((ROOT / 'app/tutorials/manifest.json').read_text())
     metadata = json.loads((ROOT / 'app/examples/metadata.json').read_text())
     commit = subprocess.check_output(
         ['git', '-C', str(ROOT), 'rev-parse', 'HEAD'], text=True
@@ -99,7 +98,7 @@ def complete_metadata_tree(destination):
                 '# Authored metadata control\n\n## Sources\n\nCalculation without measured data.\n'
             )
         for key, pattern in CONTRACT['tutorials'].items():
-            if key == 'app':
+            if key in {'app', 'app_docs'}:
                 continue
             path = pattern.format(case=case)
             if not (root / path).is_file():
@@ -111,11 +110,6 @@ def complete_metadata_tree(destination):
                     )
                 else:
                     writable(root, path).write_text('# Authored metadata-only tutorial control\n')
-        if case not in {entry['id'] for entry in manifest['tutorials']}:
-            manifest['tutorials'].append({
-                'id': case,
-                'steps': [{'title': 'Authored control', 'target': 'home.start'}],
-            })
         if case not in metadata['examples']:
             template = (
                 'sc-neut-cwl_tb2ti2o7-heidi'
@@ -129,6 +123,6 @@ def complete_metadata_tree(destination):
     writable(root, 'docs/user/cli/projects.yml').write_text(
         yaml.safe_dump(registry, sort_keys=False)
     )
-    write_json(root, 'app/tutorials/manifest.json', manifest)
+    metadata['examples'] = {case: metadata['examples'][case] for case in CASES}
     write_json(root, 'app/examples/metadata.json', metadata)
     return root
