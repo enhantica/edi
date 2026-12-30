@@ -3322,8 +3322,8 @@ struct FitSequenceRun::State : KeptResult {
         }
     }
     // The terms fitted along a limit by a relation the project does not get are fixed where they are, without an s.u.: free
-    // they would leave the limit. All other s.u. are of that fit, which had these terms free too.
-    void fix_what_moved_with_a_limit() {
+    // they would leave the limit. All other s.u. are of that fit, which had these terms free too. Whether there were any.
+    bool fix_what_moved_with_a_limit() {
         std::map<std::string, std::string> rules;
         for (const auto& [key, row] : touching) {
             if (!row.width) rules.emplace(row.slope, "mixing_outside");
@@ -3340,12 +3340,16 @@ struct FitSequenceRun::State : KeptResult {
             const auto& key = of.uncertainty.contains(entry.path) ? entry.path : name;
             of.uncertainty[key] = std::numeric_limits<double>::quiet_NaN();
             if (const auto label = of.engine_labels.find(key); label != of.engine_labels.end()) of.engine_uncertainty[label->second] = std::numeric_limits<double>::quiet_NaN();
-            std::erase_if(of.correlations, [&](const auto& pair) { return pair.parameter_unique_name_i.value() == name || pair.parameter_unique_name_j.value() == name; });
-            std::vector<ItemVec<FitParameterCorrelation>::Ptr> rows;
-            for (const auto& pair : of.correlations) rows.push_back(std::make_shared<FitParameterCorrelation>(pair));
-            accepted->fit_result.correlations.assign(std::move(rows));
+            const auto names_it = [&](const FitParameterCorrelation& pair) { return pair.parameter_unique_name_i.value() == name || pair.parameter_unique_name_j.value() == name; };
+            std::erase_if(of.correlations, names_it);
+            // The project's own rows, which are numbered over all datasets; the result's are numbered in each.
+            auto& table = accepted->fit_result.correlations;
+            std::vector<ItemVec<FitParameterCorrelation>::Ptr> rows(table.begin(), table.end());
+            std::erase_if(rows, [&](const auto& pair) { return names_it(*pair); });
+            table.assign(std::move(rows));
         }
         if (!fixed.empty()) report.hints.push_back("Fixed to keep the peak shape within its limit: " + fixed + ". All other uncertainties come from the fit at this limit.");
+        return !fixed.empty();
     }
     // A term held at zero inside a group gets the value and the cost its latest fit told, where the fit that held it was as good
     // as the result within what a dataset may lose: one far from the end says nothing of it. Nor does a fit with the term that is
@@ -3942,7 +3946,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             report.rise = rise_above_start(kSameMinimum, each);
             if (!report.rise && !each) report.rise = rise_above_start(kBankAllowance, true);
         }
-        if (any_accepted) fix_what_moved_with_a_limit();
+        const bool fixed_at_end = any_accepted && fix_what_moved_with_a_limit();
         // The record is the last accepted fit's; its iterations are the whole run's, and so is its time, set at the end.
         if (accepted_result) {
             accepted_result->iterations = iterations;
@@ -4230,6 +4234,16 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
             report.result->elapsed_ms =
                 std::chrono::duration<double, std::milli>(spent + (std::chrono::steady_clock::now() - entered)).count();
             accepted->fit_result.fitting_time = live->fit_result.fitting_time = report.result->elapsed_ms / 1000.0;
+        }
+        // The kept writing is of the engine's project at the fit, where the terms fixed since were free: it is made again.
+        if (fixed_at_end && write_record) {
+            detail::FitRecordLater again;
+            detail::FitRecordLater::keep(std::move(write_record));
+            try {
+                (void)write_fit_record_again(*live, live->path.empty() ? live->scan_data_root : live->path);
+            } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the files never undo the fit
+            }
+            write_record = again.take();
         }
         if (detail::FitRecordLater::active()) {
             detail::FitRecordLater::keep(std::move(write_record));

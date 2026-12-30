@@ -590,8 +590,8 @@ void add_held(Notes& at) {
         const auto* one = at.entry(row.path);
         const std::string name = at.words.in_sentence(row.path), would_be = value_text(at.project, *row.fitted, row.fitted_su);
         if (row.rule == "physical_check:width_gauss" && row.value != 0) {
-            // Tied to the other width terms, so not at 0.
-            at.add(kHeld, name + ", so that every peak width stays above zero. It follows the other width terms.", {row.path}, "Held just above its limit");
+            // Held where the smallest width is just above zero, so not at 0.
+            at.add(kHeld, name + ", so that every peak width stays above zero.", {row.path}, "Held just above its limit");
             continue;
         }
         if (row.value != 0 && row.value != 1) continue;
