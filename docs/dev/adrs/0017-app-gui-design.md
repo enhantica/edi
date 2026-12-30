@@ -477,7 +477,8 @@ and `stepMaximum`. The step is shown whole: where one row would cut it, the fiel
   (`textDatablock`), item names blue (`textItem`), loop column names green (`textLoopColumn`) and `loop_` grey
   (`textLoop`). At the tab's top right, **Show** (a toolbar combo box) chooses *Editable*, the default, which shows the
   block's input categories and can be edited, or *Everything*, which adds the measured data and the program's
-  output (the categories crysta's dictionary marks as output) and is read-only. Show is one application setting, the same on every Text
+  output (the categories crysta's dictionary marks as output, and the intensities a Le Bail or Pawley fit extracts, edi
+  ADR-0114) and is read-only. Show is one application setting, the same on every Text
   tab and in Preferences > Appearance, saved with the preferences, not the project. The **apply button**, right of Show, is
   enabled only while the text differs from the block's; it applies the edit as opening a file holding it would: the
   project's files are saved to a scratch folder, the block's file replaced by the edit with the output categories it

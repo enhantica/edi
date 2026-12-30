@@ -10,6 +10,7 @@
 #include <numbers>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <functional>
 #include <iterator>
 #include <limits>
@@ -82,6 +83,7 @@
 #include "edi/report_html.hpp"
 #include "edi/report_model.hpp"
 #include "pattern_chart_controller.hpp"
+#include "category_list_model.hpp"
 #include "pattern_export_view_model.hpp"
 #include "analysis_view_model.hpp"
 #include "parameter_item.hpp"
@@ -514,6 +516,61 @@ private slots:
                                        std::pair{"\nhrpt.background.3.intensity ", "\nhrpt.background.99.intensity x"},
                                        std::pair{"_fit_parameter.start_tied\nhrpt.background.3 ", "_fit_parameter.start_tied\nhrpt.background.3 x"}})
             QVERIFY2(refused({{from, to}}) != "opened", to);
+    }
+
+    void extractedIntensitiesAreResultsInTheText_data() {
+        QTest::addColumn<QString>("example");
+        QTest::newRow("Le Bail") << QStringLiteral("pd-xray-cwl_ceo2-round-robin");
+        QTest::newRow("Pawley") << QStringLiteral("pd-xray-cwl_pbso4-lab_pawley");
+    }
+    // Only a fit sets the extracted intensities: Editable leaves them out, and an applied text keeps them.
+    void extractedIntensitiesAreResultsInTheText() {
+        QFETCH(const QString, example);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const std::filesystem::path folder = root.filePath(QStringLiteral("project")).toStdString();
+        std::filesystem::copy(std::string(EDI_SOURCE_DIR "/docs/user/cli/") + example.toStdString() + "/project", folder,
+                              std::filesystem::copy_options::recursive);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        const auto open = [&] {
+            return session->openProject(QUrl::fromLocalFile(QString::fromStdString(folder.string()))) ? QString() : session->lastError();
+        };
+        QCOMPARE(open(), QString());
+        QTRY_VERIFY_WITH_TIMEOUT(session->project()->readyForEdit(), 30000);
+        const auto text = [&] { return session->project()->currentExperiment()->text(); };
+        const QRegularExpression loop(QStringLiteral(R"(loop_\n(?:_extracted_intensity\.\S+\n)+(?:[^\n]+\n)+)"));
+        const QString file = text()->file(), rows = loop.match(text()->text()).captured();
+        QVERIFY(rows.count(u'\n') > 10);
+        QVERIFY(!text()->inputText().contains("_extracted_intensity"));
+        QCOMPARE(edi_app::category_presentation(QStringLiteral("extracted_intensity")).tier, edi_app::CategoryListModel::Tier::Info);
+
+        const QRegularExpression cutoff(QStringLiteral(R"((?m)^_peak_profile\.cutoff_widths [^\n]*)"));
+        const QString line = QStringLiteral("_peak_profile.cutoff_widths 25");
+        QString edited = text()->inputText();
+        edited.contains(cutoff) ? edited.replace(cutoff, line) : edited.append(QLatin1Char('\n') + line + QLatin1Char('\n'));
+        // Rows typed into the text are a second loop.
+        const QString pasted = edited + QLatin1Char('\n') + rows;
+        QVERIFY(!session->project()->applyText(file, text()->withOutputs(pasted)).isEmpty());
+        QCOMPARE(session->project()->applyText(file, text()->withOutputs(edited)), QString());
+        QTRY_VERIFY_WITH_TIMEOUT(session->project()->readyForEdit(), 30000);
+        QVERIFY(text()->text().contains(line));
+        QCOMPARE(loop.match(text()->text()).captured(), rows);
+        // A project whose rows were edited by hand still opens, with those rows.
+        session->closeProject();
+        const std::filesystem::path saved = folder / file.toStdString();
+        std::stringstream held;
+        held << std::ifstream(saved).rdbuf();
+        QString changed = QString::fromStdString(held.str());
+        const QRegularExpression last(QStringLiteral(R"((_extracted_intensity\.f_squared\n\S+ \S+ \S+ \S+) \S+)"));
+        QVERIFY(changed.contains(last));
+        changed.replace(last, QStringLiteral("\\1 12.5"));
+        std::ofstream(saved) << changed.toStdString();
+        QCOMPARE(open(), QString());
+        QTRY_VERIFY_WITH_TIMEOUT(session->project()->readyForEdit(), 30000);
+        QVERIFY(text()->text().contains(QRegularExpression(QStringLiteral(R"(_extracted_intensity\.f_squared\n\S+ \S+ \S+ \S+ 12\.5\s)"))));
     }
 
     void tiedCellLengthsKeepWrittenParentPrecision() {

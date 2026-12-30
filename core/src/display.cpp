@@ -227,6 +227,8 @@ std::pair<int, std::size_t> category_order(std::string_view id) {
 }
 
 bool category_is_output(std::string_view id) {
+    // An input to the dictionary, as a calculation needs the rows, but only a fit sets them (ADR-0114).
+    if (id == "extracted_intensity") return true;
     const crysta::DictionaryCategory* found = crysta::find_dictionary_category(id);
     return found != nullptr && found->output;
 }

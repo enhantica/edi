@@ -72,7 +72,7 @@ CategoryPresentation category_presentation(const QString& id) {
         // What the program writes (the dictionary marks it output, so category_read_only puts it on Info anyway).
         {QStringLiteral("atom_sites_cartn_transform"), {T::Info}}, {QStringLiteral("data"), {T::Info}},
         {QStringLiteral("data_source"), {T::Info}}, {QStringLiteral("edi"), {T::Info}},
-        {QStringLiteral("fit_parameter"), {T::Info}},
+        {QStringLiteral("extracted_intensity"), {T::Info}}, {QStringLiteral("fit_parameter"), {T::Info}},
         {QStringLiteral("expanded_atom_site"), {T::Info}}, {QStringLiteral("expanded_atom_site_moment"), {T::Info}},
         {QStringLiteral("fit_parameter_correlation"), {T::Info}}, {QStringLiteral("fit_result"), {T::Info}},
         {QStringLiteral("fit_result_bank"), {T::Info}}, {QStringLiteral("fit_result_phase"), {T::Info}},
@@ -91,7 +91,7 @@ CategoryPresentation category_presentation(const QString& id) {
         {QStringLiteral("edi_k_selection"), {T::Extras}}, {QStringLiteral("edi_parent_identity"), {T::Extras}},
         {QStringLiteral("evolution_chart"), {T::Extras}}, {QStringLiteral("excluded_reflection"), {T::Extras}},
         {QStringLiteral("experiment"), {T::Extras}}, {QStringLiteral("experiment_set"), {T::Extras}},
-        {QStringLiteral("experiment_set_member"), {T::Extras}}, {QStringLiteral("extracted_intensity"), {T::Extras}},
+        {QStringLiteral("experiment_set_member"), {T::Extras}},
         {QStringLiteral("geom"), {T::Extras}}, {QStringLiteral("geom_bond_rule"), {T::Extras}},
         {QStringLiteral("instrument_correction"), {T::Extras}},
         {QStringLiteral("instrument_file"), {T::Extras}}, {QStringLiteral("instrument_file_item"), {T::Extras}},
