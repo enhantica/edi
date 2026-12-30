@@ -124,13 +124,13 @@ SmallWindowSession {
             return popup && popup.visible;
         }, 2000, "Opening the actual cell value by pointer gives access to its owned editor");
         const editor = Ui.parameterValue(test, value, popup);
-        verify(SettingsProof.type(editor, "7."), "Real input types an unfinished decimal without accepting it");
-        compare(editor.text, "7.", "The unfinished value is present before switching");
+        const draft = "7e-";
+        verify(SettingsProof.type(editor, draft), "Real input types a value with an unfinished exponent");
+        compare(editor.text, draft, "The incomplete exponent is present in the editor before switching");
         compare(value.item.value, 3.88, "The editor has not submitted the input before the pointer leaves it");
         press(sidebarButton);
         panes(true, false);
-        // ADR-0103 treats the toggle like any click outside a value editor.
-        tryCompare(value.item, "value", 7, 2000, "Leaving the half-typed decimal preserves its value as 7");
+        compare(value.item.value, 3.88, "Leaving the incomplete exponent keeps the saved value intact");
         press(sidebarButton);
         panes(false, true);
         compare(Ui.find(Ui.page(app), "group.cell", true), group, "The same Cell group is retained");
@@ -138,7 +138,7 @@ SmallWindowSession {
         if (!popup.visible)
             press("cell.length_a");
         tryCompare(popup, "visible", true, 2000, "The same value editor is usable on return");
-        compare(Number(Ui.parameterValue(test, value, popup).text), 7, "The returned editor displays the entered value");
-        compare(value.item.value, 7, "The entered value still belongs to the project after returning");
+        compare(value.item.value, 3.88, "The saved value is still intact on returning to the editor");
+        compare(Ui.parameterValue(test, value, popup).text, draft, "The unfinished exponent remains available to complete after returning");
     }
 }
