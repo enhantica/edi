@@ -38,7 +38,8 @@ def served(case: Path, folder: Path) -> Path:
 
 @pytest.mark.parametrize(
     ('case', 'name', 'points'),
-    [(WISH, 'wish_2_9', 4399), (LATP, 'bm01', 3163)],
+    # 195 rows of the second hold -1 with an uncertainty of 0: not measured, so they stay without weight.
+    [(WISH, 'wish_2_9', 4399), (LATP, 'bm01', 3358)],
     ids=['banks', 'one-experiment'],
 )
 def test_a_linked_example_takes_its_template_data_from_the_collection(

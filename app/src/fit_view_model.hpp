@@ -62,7 +62,7 @@ struct ScanSummary {
     int ok = 0;
     int failed = 0;
     int skipped = 0;             // files with no intensity above zero or whose fit could not start
-    long long negative_points = 0;  // rows skipped for a negative intensity, over every file
+    long long negative_points = 0;  // rows skipped for an intensity at or below zero without an uncertainty, over every file
     // Every completed file: a fitted one has a results row, a skipped one none (crysta writes no row for it).
     int processed() const { return fitted + skipped; }
     double chi_min = 0.0;

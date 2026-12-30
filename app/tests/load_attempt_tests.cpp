@@ -14006,7 +14006,7 @@ private slots:
             {"", no_points},
             {"10\n20\n", QStringLiteral("b_2.xye, line 1: ")},
             {"1 2 3 4\n", QStringLiteral("b_2.xye, line 1: ")},
-            {"10 -1 1\n20 -1 1\n", QStringLiteral("b_2.xye holds no row with a non-negative intensity")}};
+            {"10 -1 1\n20 -1 1\n", QStringLiteral("b_2.xye holds no point that a fit can use")}};
         for (const auto& [bad, says] : refused) {
             QList<QUrl> files;
             for (const char* name : {"a_1.xye", "a_2.xye", "b_1.xye", "b_2.xye"}) {
