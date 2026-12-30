@@ -4381,11 +4381,24 @@ private slots:
 #ifndef __EMSCRIPTEN__
     void keyedAliasAndBackgroundNamingShown_data() {
         QTest::addColumn<bool>("alias");
-        QTest::newRow("background-position-button") << false;
-        QTest::newRow("keyed-atom-alias") << true;
+        // What the user types in the shown search: "click" after a click into it as soon as the list is seen, "opening" once
+        // it has the focus, "shown" once the name is typed there. "there": an input aid writes it, without a key, and the
+        // alias was there before.
+        QTest::addColumn<QString>("when");
+        QTest::addColumn<QList<int>>("keys");
+        QTest::newRow("background-position-button") << false << QString() << QList<int>{};
+        QTest::newRow("keyed-atom-alias") << true << QString() << QList<int>{};
+        QTest::newRow("letter as the list opens") << true << QString("opening") << QList<int>{Qt::Key_X};
+        QTest::newRow("letter typed and deleted") << true << QString("opening") << QList<int>{Qt::Key_X, Qt::Key_Backspace};
+        QTest::newRow("click and letter") << true << QString("click") << QList<int>{Qt::Key_X};
+        QTest::newRow("letter of an input aid, an alias that was there") << true << QString("there") << QList<int>{Qt::Key_X};
+        QTest::newRow("letter in the shown search") << true << QString("shown") << QList<int>{Qt::Key_X};
+        QTest::newRow("backspace in the shown search") << true << QString("shown") << QList<int>{Qt::Key_Backspace};
     }
     void keyedAliasAndBackgroundNamingShown() {
         QFETCH(bool, alias);
+        QFETCH(QString, when);
+        QFETCH(QList<int>, keys);
         const auto previousPeer = qgetenv("EDI_CODEX_DEVELOPMENT_EXECUTABLE");
         const auto previousArguments = qgetenv("EDI_UI_LOAD_ARGUMENTS");
         const auto previousTool = qgetenv("EDI_UI_TOOL");
@@ -4397,7 +4410,7 @@ private slots:
             }
         });
         qputenv("EDI_CODEX_DEVELOPMENT_EXECUTABLE", QCoreApplication::applicationFilePath().toUtf8());
-        qputenv("EDI_UI_TOOL", alias ? "add_relations" : "edit_background");
+        qputenv("EDI_UI_TOOL", when == "there" ? "edit_relation" : alias ? "add_relations" : "edit_background");
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
         edi_app::test::assistant_defaults();
@@ -4443,8 +4456,14 @@ private slots:
         }
         QCOMPARE(path, QString("structure.atom_sites[La].adp_iso"));
         QCOMPARE(uniqueName, QString("lbco.atom_site.La.adp_iso"));
-        const QJsonObject arguments = alias
-            ? QJsonObject{{"purpose", "Alias the La isotropic displacement"},
+        if (when == "there") {
+            project->analysis()->aliases()->append();
+            QVERIFY(project->analysis()->aliases()->setText(0, "id", "la_adp"));
+            QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->viewSettled(), 10000);
+        }
+        const QJsonObject arguments = when == "there"
+            ? QJsonObject{{"purpose", "Point the alias at the La isotropic displacement"}, {"operation", "alias_target"}, {"id", "la_adp"}, {"value", path}}
+            : alias ? QJsonObject{{"purpose", "Alias the La isotropic displacement"},
                 {"aliases", QJsonArray{QJsonObject{{"id", "la_adp"}, {"path", path}}}}, {"constraints", QJsonArray{}}}
             : QJsonObject{{"purpose", "Name background points by position"},
                 {"experiment", project->experiments()->text(0, "name")}, {"operation", "name_from_positions"}};
@@ -4469,6 +4488,33 @@ private slots:
                 typed = search->property("text").toString();
         };
         connect(&searchObserver, &QTimer::timeout, &observer, sampleSearch);
+        QPointer<QQuickItem> userSearch;
+        QString userText, targetBefore;
+        connect(&searchObserver, &QTimer::timeout, &observer, [&] {
+            const bool click = when == "click";
+            auto* field = window->activeFocusItem();
+            if (when.isEmpty() || userSearch) return;
+            if (click) {
+                auto* combo = find("alias.parameter.0");
+                auto* list = combo ? combo->property("popup").value<QObject*>()->property("contentItem").value<QQuickItem*>() : nullptr;
+                auto* header = list && list->isVisible() ? list->property("headerItem").value<QQuickItem*>() : nullptr;
+                field = header ? header->findChild<QQuickItem*>("comboBox.search") : nullptr;
+            }
+            if (!field || field->objectName() != QLatin1String("comboBox.search") ||
+                (when == "shown") == field->property("text").toString().isEmpty()) return;
+            userSearch = field;
+            targetBefore = QString::fromStdString(project->assistantProject()->aliases.front()->parameter_unique_name.value());
+            if (click) QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, field->mapToScene(QPointF(field->width() / 2, field->height() / 2)).toPoint());
+            // Straight to the window: the turn may end meanwhile, and the chat it then opens takes the focus.
+            if (when == "there") field->setProperty("text", "x");
+            else for (const int key : keys) {
+                const QString text = key == Qt::Key_X ? QString("x") : QString();
+                QKeyEvent press(QEvent::KeyPress, key, Qt::NoModifier, text), release(QEvent::KeyRelease, key, Qt::NoModifier, text);
+                QCoreApplication::sendEvent(window, &press);
+                QCoreApplication::sendEvent(window, &release);
+            }
+            userText = userSearch ? userSearch->property("text").toString() : QString("the search is gone");
+        });
         searchObserver.start(10);
         connect(assistant, &edi_app::AssistantViewModel::actionPointerPressed, &observer, [&] {
             sampleSearch();
@@ -4489,7 +4535,18 @@ private slots:
         assistant->send(alias ? "Alias the La atom isotropic displacement as la_adp." : "Name the background points from their positions.");
         QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 30000);
         searchObserver.stop();
-        if (alias) {
+        if (!when.isEmpty()) {
+            const QString expected = when == "shown" ? (keys.front() == Qt::Key_X ? uniqueName + "x" : uniqueName.chopped(1))
+                                                     : keys.size() == 1 ? QString("x") : QString();
+            const auto& aliases = project->assistantProject()->aliases;
+            QCOMPARE(aliases.size(), std::size_t(1));
+            QCOMPARE(QString::fromStdString(aliases[0]->parameter_unique_name.value()), targetBefore);
+            QVERIFY(targetBefore != uniqueName);
+            QCOMPARE(userText, expected);
+            QVERIFY(userSearch && userSearch->isVisible());
+            QCOMPARE(userSearch->property("text").toString(), expected);
+            QVERIFY(!selectedEntryPressed);
+        } else if (alias) {
             QCOMPARE(typed, uniqueName);
             QVERIFY(selectedEntryPressed);
             auto* combo = find("alias.parameter.0");

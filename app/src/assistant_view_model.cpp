@@ -4871,6 +4871,7 @@ struct AssistantViewModel::State {
         // is left on the selector's default target.
         const void* partial_alias = nullptr;
         bool partial_alias_removed = false, partial_alias_deferred = false;
+        bool taken_over = false;  // the user works in this step's row or its list: nothing more is changed, and the row stays
         Object partial_alias_left;  // the unfinished alias it could not remove: id, parameter, reason
         const void* relation_key = nullptr;
         ProjectEditor::RelationAction relation_action;
@@ -5052,6 +5053,7 @@ struct AssistantViewModel::State {
         call.record->control_diagnostic.latch(cause,field);
     }
     void control_failure(const std::shared_ptr<NativeWidget>& run,ControlCause cause) noexcept {
+        if(run && cause==ControlCause::ManualInput && in_alias_row(run,action_window?action_window->activeFocusItem():nullptr))run->taken_over=true;
         if(widget_owned(run))control_latch(run->call,cause,control_target(run));
     }
     void control_failure(const std::shared_ptr<NativeCreateWidget>& run,ControlCause cause) noexcept {
@@ -5525,8 +5527,8 @@ struct AssistantViewModel::State {
             else next();
         });
     }
-    // `history_key`: the control got an Undo or Redo key, which ends a shown fit too.
-    bool retire_manual_input(QQuickItem* control, bool history_key = false) {
+    // `history_key`: the control got an Undo or Redo key, which ends a shown fit too. `leaves`: it got Escape.
+    bool retire_manual_input(QQuickItem* control, bool history_key = false, bool leaves = false) {
         // The project decides what ends a shown fit, when an edit reaches it: a press alone does not.
         if (shown_fit_plays() && !history_key) return true;
         if (!manual_control(control) || !manual_request_current()) return true;
@@ -5555,6 +5557,7 @@ struct AssistantViewModel::State {
         // sidebar/focus operation is added before this real user action.
         if (original_widget && original_widget->tool == "save_project") original_widget->save_manual_takeover = true;
         if (original_creation) original_creation->manual_takeover = true;
+        if (original_widget && !leaves && in_alias_row(original_widget, control)) original_widget->taken_over = true;
         // The user's own input cancels the operation: nothing refused from here on runs it without its cue.
         ++native_superseding;
         const auto takeover = qScopeGuard([this, receiver] {
@@ -6219,7 +6222,7 @@ struct AssistantViewModel::State {
     bool widget_step_failed(const std::shared_ptr<NativeWidget>& run,QString& message) noexcept {
         try {
             if(!run->window || !run->create_parent.expired() || !run->project || project!=run->project || !widget_current(run) || !step_admitted(run->call))return false;
-            if(widget_input && widget_input->manualDraftPresent())return false;
+            if(run->taken_over || (widget_input && widget_input->manualDraftPresent()))return false;
             // The control took the edit and the project refused it: that is the reason, and it was shown.
             const auto refused=[&message](const auto& input) {
                 if(!input || !input->consumed || input->outcome.applied || input->outcome.message.isEmpty())return false;
@@ -6274,6 +6277,15 @@ struct AssistantViewModel::State {
             return false;
         }
     }
+    // Whether `item` is in the alias row this step fills or in its parameter list.
+    bool in_alias_row(const std::shared_ptr<NativeWidget>& run, const QQuickItem* item) const {
+        if (widget_input && widget_input->conflictsWith(item)) return true;
+        const auto row = QString::number(run->relation_base + run->relation_row);
+        for (; item; item = item->parentItem())
+            if (const auto name = item->objectName(); name == "comboBox.search" || name == "alias.id." + row || name == "alias.parameter." + row)
+                return true;
+        return false;
+    }
     // The alias add_relations appended and left on its default target, removed when the run ends (refused, stopped,
     // signed out, disconnected) before its parameter was chosen; only that exact row, still in the current project.
     // An Append that applied before its step was recorded (Stop during its publication) owns the last row.
@@ -6301,6 +6313,13 @@ struct AssistantViewModel::State {
             if (!run->relation_constraint && run->relation_row >= 0 && run->relation_row < rows.size() &&
                 rows.at(run->relation_row).toObject().value("parameter").toString().toStdString() == parameter)
                 return;
+            // Removing the row would take away what the user does in it.
+            if (run->taken_over) {
+                const auto reason = QObject::tr("you are working in its row");
+                run->partial_alias_left = {{"id", QString::fromStdString(id)}, {"parameter", QString::fromStdString(parameter)}, {"reason", reason}};
+                report_alias_left(id, parameter, reason);
+                return;
+            }
             // Remove is its own ordinary relation action: release this run's prepared one first.
             if (input) target->finishWidgetRelations(input);
             const QPointer<AssistantViewModel> receiver(&owner);
@@ -22940,7 +22959,8 @@ bool AssistantViewModel::eventFilter(QObject* watched, QEvent* event) {
             }
             if (state_->manual_control(target)) {
                 const QPointer<QObject> original_target(watched);
-                state_->retire_manual_input(target, history_key);
+                const bool leaves = event->type() == QEvent::KeyPress && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape;
+                state_->retire_manual_input(target, history_key, leaves);
                 return !original_target; // Same original genuine event, never synthesized again.
             }
         }
