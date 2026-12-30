@@ -4583,6 +4583,71 @@ private slots:
         }
         assistant->clearHistory();
     }
+    // The user types in the list of parameters the assistant opened for an alias: the assistant's request ends there, says
+    // why, and leaves the text and the row as they are.
+    void typingInTheAliasListEndsTheRequest_data() {
+        // "letter": a key once the search has the focus; "aid": text without a key; "named": a key after the assistant's own text.
+        QTest::addColumn<QString>("typing");
+        QTest::newRow("a letter") << QString("letter");
+        QTest::newRow("an input aid") << QString("aid");
+        QTest::newRow("after the name") << QString("named");
+    }
+    void typingInTheAliasListEndsTheRequest() {
+        QFETCH(QString, typing);
+        const QString la = "structure.atom_sites[La].adp_iso", ba = "structure.atom_sites[Ba].adp_iso", wanted = "lbco.atom_site.La.adp_iso";
+        const QJsonObject relations{{"purpose", "Tie the mixed site"},
+            {"aliases", QJsonArray{QJsonObject{{"id", "la_adp"}, {"path", la}}, QJsonObject{{"id", "ba_adp"}, {"path", ba}}}},
+            {"constraints", QJsonArray{QJsonObject{{"id", "tie"}, {"expression", "ba_adp = la_adp"}, {"enabled", true}}}}};
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        QPointer<QQuickItem> search;
+        QString expected, before;
+        const auto watch = [&](QQuickWindow& window, edi_app::Session& session) {
+            auto* look = new QTimer(&window);
+            connect(look, &QTimer::timeout, &window, [&, look] {
+                auto* combo = namedItem(window.contentItem(), "alias.parameter.0");
+                auto* popup = combo ? combo->property("popup").value<QObject*>() : nullptr;
+                auto* list = popup && popup->property("visible").toBool() ? popup->property("contentItem").value<QQuickItem*>() : nullptr;
+                auto* field = window.activeFocusItem();
+                if (!list || !field || !list->isAncestorOf(field) || field->objectName() != QLatin1String("comboBox.search")) return;
+                const QString text = field->property("text").toString();
+                if (text != (typing == "named" ? wanted : QString())) return;
+                look->stop();
+                search = field;
+                expected = text + "x";
+                before = QString::fromStdString(session.project()->assistantProject()->aliases.front()->parameter_unique_name.value());
+                if (typing == "aid") {
+                    field->setProperty("text", expected);
+                    return;
+                }
+                QKeyEvent press(QEvent::KeyPress, Qt::Key_X, Qt::NoModifier, "x"), release(QEvent::KeyRelease, Qt::Key_X, Qt::NoModifier, "x");
+                QCoreApplication::sendEvent(&window, &press);
+                QCoreApplication::sendEvent(&window, &release);
+            });
+            look->start(10);
+        };
+        const auto settled = [&](QQuickWindow&, edi_app::Session& session) {
+            const auto& project = *session.project()->assistantProject();
+            QVERIFY2(!expected.isEmpty(), "The user typed in the open list");
+            QVERIFY2(search && search->isVisible(), "The list stays open");
+            QCOMPARE(search->property("text").toString(), expected);
+            QVERIFY(project.constraints.empty());
+            QCOMPARE(project.aliases.size(), std::size_t(1));
+            QVERIFY(before != wanted);
+            QCOMPARE(QString::fromStdString(project.aliases.front()->parameter_unique_name.value()), before);
+        };
+        QList<QJsonObject> answers;
+        toolAnswers(untied_lbco(), storage.filePath("typing"), {QJsonObject{{"tool", "add_relations"}, {"arguments", relations}}}, true, answers,
+                    watch, settled);
+        if (QTest::currentTestFailed()) return;
+        const auto answer = answers.constFirst();
+        QCOMPARE(answer.value("complete"), QJsonValue(false));
+        QCOMPARE(answer.value("status").toString(), QString("partial"));
+        QCOMPARE(answer.value("message").toString(),
+                 QString("The request ended because the row of alias la_adp is in use. The row stays and still points at %1.").arg(before));
+    }
     // The measured HRPT pattern lets the shared displacement improve the fit. Replay its relation on the Constraints
     // page with Show actions, or keep it through the ordinary sequence. The loading sample exercises the hand-back.
     void sequenceRelationAddedOnConstraintsPage_data() {

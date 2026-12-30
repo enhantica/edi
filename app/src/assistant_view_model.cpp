@@ -5566,7 +5566,8 @@ struct AssistantViewModel::State {
         });
         if (showing_actions) try { emit owner.actionManualTakeover(); } catch (...) {}
         if (!original_request()) return false; // A never cancels/acts through new B.
-        if (manual_request_current()) native_supersede_operation(widget_outcome_error);
+        if (manual_request_current())
+            native_supersede_operation(original_widget && original_widget->taken_over ? QObject::tr("Finish the current manual input first") : widget_outcome_error);
         // A handler must not run its old action against a replacement project,
         // window/helper or reentrant successor admitted during cancellation.
         return original_owner() && !native_widget && !native_create_widget && native_records.size() == entries && widget_input.get() == helper &&
@@ -9316,7 +9317,12 @@ struct AssistantViewModel::State {
             {"complete", complete}, {"atomic", false}, {"calculation_pending", run->project && run->project->calculating()},
             {"message", bounded_error(message)}};
         if(run->partial_alias_removed)result["incomplete_alias_removed"]=true;
-        else if(!run->partial_alias_left.isEmpty())result["incomplete_alias_left"]=run->partial_alias_left;
+        else if(!run->partial_alias_left.isEmpty()) {
+            result["incomplete_alias_left"]=run->partial_alias_left;
+            if(run->taken_over)
+                result["message"]=bounded_error(QObject::tr("The request ended because the row of alias %1 is in use. The row stays and still points at %2.")
+                    .arg(run->partial_alias_left.value("id").toString(),run->partial_alias_left.value("parameter").toString()));
+        }
         else if(run->partial_alias_deferred)result["incomplete_alias_removal"]=QStringLiteral("pending");
         if(run->estimate_then_names) {
             result["applied"]=true;
