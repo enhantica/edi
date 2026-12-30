@@ -236,11 +236,11 @@ TestCase {
             },
             {
                 tag: "the short number itself",
-                typed: "0.0123"
+                typed: "0.0123457"
             },
             {
                 tag: "another number",
-                typed: "0.0234567"
+                typed: "0.02345678"
             }
         ];
     }
@@ -257,10 +257,10 @@ TestCase {
         findChild(host, "sideBar.tab.extras").checked = true;
         tryVerify(() => findChild(host, "group.minimizer") !== null, 10000);
         findChild(host, "group.minimizer").collapsed = false;
+        tryVerify(() => findChild(host, "minimizer.shiftTolerance")?.visible);
         const field = findChild(host, "minimizer.shiftTolerance");
-        tryVerify(() => field.visible);
         rests(field);
-        compare(field.text, "0.0123");
+        compare(field.text, "0.0123457");
         window.requestActivate();
         tryVerify(() => window.active);
         field.forceActiveFocus();
@@ -282,7 +282,7 @@ TestCase {
         AppState.takeHeldTyping();
         const number = Number(data.typed);
         compare(analysis.shiftTolerance, isNaN(number) ? 0.012345678 : number);
-        tryCompare(field, "text", isNaN(number) || number === 0.0123 ? "0.0123" : "0.0235");
+        tryCompare(field, "text", isNaN(number) || number === 0.0123457 ? "0.0123457" : "0.0234568");
         openStructure();
     }
     function test_a_cell_being_typed_into_stays() {
