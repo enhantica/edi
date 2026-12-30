@@ -6934,6 +6934,57 @@ bool named_as_other_format(const std::string& path) {
 }
 }  // namespace
 
+std::vector<std::string> missing_measured_files(const Project& project, const Project& noted) {
+    namespace fs = std::filesystem;
+    const std::string& place = link_folder(project);
+    if (detail::archive_directory_root(place).empty()) return {};
+    const fs::path folder = fs::absolute(fs::path(place)).lexically_normal();
+    std::vector<std::string> missing;
+    const auto gone = [&folder](const std::string& name) {
+        std::error_code error;
+        return fs::status(folder / fs::path(name), error).type() == fs::file_type::not_found;
+    };
+    // A file the project reads by its own name: it holds what the file held, so the file was there.
+    for (const auto& experiment : project.experiments) {
+        if (!experiment->collection_id.empty() || !experiment->data_url.empty() || experiment->data_path.empty()) continue;
+        const std::string name =
+            fs::path(linked_data_file(place, experiment->data_path)).lexically_relative(folder).generic_string();
+        if (!name.empty() && !name.starts_with("..") && holds_measured_data(*experiment) && gone(name)) missing.push_back(name);
+    }
+    const ProjectFiles* const files = noted.link()->files.get();
+    const ProjectFiles* const note = files == nullptr || files->one_file ? files : files->archive.get();
+    if (note == nullptr || !project.sequential_fit.declared() || hdf5_series_experiment(project) != nullptr) return missing;
+    // The archive's files in the scan's folder that the scan's patterns select.
+    std::string top = fs::path(linked_data_file(place, project.sequential_fit.data_dir)).lexically_relative(folder).generic_string();
+    if (top.empty() || top.starts_with("..")) return missing;
+    if (top == "." || top == "./") top.clear();
+    else if (!top.ends_with('/')) top += '/';
+    const std::string scan = ascii_lower(top);  // Windows and Mac take either spelling
+    std::vector<std::string> names;
+    for (const std::string& member : note->members)
+        if (ascii_lower(member).starts_with(scan) && member.find('/', scan.size()) == std::string::npos && gone(member))
+            names.push_back(member.substr(scan.size()));
+    if (names.empty()) return missing;
+    crysta::SequentialFitConfig config;
+    fill_crysta_sequential(scan_runtime_config(project), config);
+    if (config.joint()) {
+        std::erase_if(names, [&config](const std::string& name) {
+            return std::ranges::none_of(config.experiments, [&name](const crysta::SequentialFitExperiment& row) {
+                return crysta::sequential_point_key(row.file_pattern.get(), name).has_value();
+            });
+        });
+    } else {
+        try {
+            names = crysta::sequential_scan_names(config, (folder / fs::path(top)).string(), names, place, project.scan_data_root).names;
+        } catch (const std::invalid_argument&) {  // the pattern selects none of them
+            names.clear();
+        }
+    }
+    for (const std::string& name : names)
+        if (const std::string file = top + name; std::ranges::find(missing, file) == missing.end()) missing.push_back(file);
+    return missing;
+}
+
 void check_scan_files(const Project& project, const std::function<bool()>& stop) {
     std::vector<std::string> paths = folder_scan_files(project);
     if (fit_kind(project) != "parametric")
@@ -18621,6 +18672,9 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
     const bool joint = sequential_fit.joint();
     const std::string& working_root = scan_working_root(*this);
     validate_descent(descent, "edi fit_sequential");
+    // A scan is never fitted over the files that happen to be left (ADR-0052).
+    if (const std::string missing = missing_measured_text(*this, *this); !missing.empty())
+        throw std::invalid_argument("The scan was not fitted: " + missing + " can no longer be found.");
     // Only what the files' names tell, or every file before a Joint fit of the scan: the other fits check each file when they reach it.
     if (!linked_scan_demand) check_scan_files(*this, should_cancel);
     try {

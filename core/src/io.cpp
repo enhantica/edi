@@ -8291,11 +8291,12 @@ Project load_project(const std::string& path, ProjectLoadMode mode, const Warnin
         return load_project_folder(folder.string(), on_warning,policy);
     }
     if (is_project_archive(path)) {
-        const std::shared_ptr<const ProjectFiles> files = read_project_files(path);
-        const std::string folder = unpack_project_file(path, fresh_archive_directory("open"), notes);
+        auto files = std::make_shared<ProjectFiles>(*read_project_files(path));
+        files->members = project_members_in(path);
+        const std::string folder = unpack_project_to_open(path, notes);
         Project project = load_project_folder(folder, on_warning,policy);
         project.link()->files = files;
-        // The unpacked folder is temporary: the project has no directory of its own until it is saved somewhere, and
+        // The unpacked folder is edi's own: the project has no directory of its own until it is saved somewhere, and
         // reads its scan data from the unpacked folder meanwhile.
         project.scan_data_root = folder;
         project.path.clear();

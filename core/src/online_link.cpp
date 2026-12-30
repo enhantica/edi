@@ -22,6 +22,7 @@
 #include "edi/online_fetch.hpp"
 #include "edi/safe_names.hpp"
 #include "edi/scan_demand.hpp"
+#include "environment.hpp"
 #include "whole_file.hpp"
 
 #if defined(_WIN32)
@@ -52,33 +53,20 @@ std::string& chosen_root() {
     return root;
 }
 
-std::string environment(const char* name) {
-#if defined(_WIN32)
-    char* value = nullptr;
-    std::size_t length = 0;
-    if (_dupenv_s(&value, &length, name) != 0 || value == nullptr) return {};
-    const std::unique_ptr<char, decltype(&std::free)> held(value, &std::free);
-    return std::string(value);
-#else
-    const char* value = std::getenv(name);
-    return value == nullptr ? std::string() : std::string(value);
-#endif
-}
-
 // The folder QStandardPaths::CacheLocation names for organisation and application "EasyDiffraction".
 std::string platform_cache_root() {
 #if defined(_WIN32)
-    const std::string base = environment("LOCALAPPDATA");
+    const std::string base = detail::environment("LOCALAPPDATA");
     if (base.empty()) return {};
     return (fs::path(base) / "EasyDiffraction" / "EasyDiffraction" / "cache").string();
 #elif defined(__APPLE__)
-    const std::string home = environment("HOME");
+    const std::string home = detail::environment("HOME");
     if (home.empty()) return {};
     return (fs::path(home) / "Library" / "Caches" / "EasyDiffraction" / "EasyDiffraction").string();
 #else
-    std::string base = environment("XDG_CACHE_HOME");
+    std::string base = detail::environment("XDG_CACHE_HOME");
     if (base.empty() || !fs::path(base).is_absolute()) {
-        const std::string home = environment("HOME");
+        const std::string home = detail::environment("HOME");
         if (home.empty()) return {};
         base = (fs::path(home) / ".cache").string();
     }
@@ -748,7 +736,7 @@ std::string cache_root() {
         std::lock_guard lock(root_mutex());
         if (!chosen_root().empty()) return chosen_root();
     }
-    std::string variable = environment("EDI_CACHE_DIR");
+    std::string variable = detail::environment("EDI_CACHE_DIR");
     if (!variable.empty()) return variable;
     return platform_cache_root();
 }

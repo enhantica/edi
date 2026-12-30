@@ -80,6 +80,13 @@ bool holds_project(const std::string& path);
 std::string unpack_project_file(const std::string& path, const std::string& target,
                                 const WarningSink& on_warning = {});
 
+/// The same into a new folder of edi's own (fresh_archive_directory), for a project that is opened.
+std::string unpack_project_to_open(const std::string& path, const WarningSink& on_warning = {});
+
+/// The files of the project in the archive at `path`, relative to the project, read from the archive's list alone. None
+/// when it cannot be read.
+std::vector<std::string> project_members_in(const std::string& path);
+
 /// The files an opened archive holds beside its project's folder, for a message: the first three names and how many
 /// more there are. Empty when it holds none, or when `folder` is not the one it was unpacked into. A save writes the
 /// project's folder only, so rewriting that archive would remove them (ADR-0052).
@@ -106,9 +113,10 @@ bool scan_results_name(const std::string& folder, const std::string& root, const
 /// project. Ask scan_results_name first: rows of another folder are never to take this name.
 std::vector<std::string> move_scan_results(const std::string& folder, const std::string& data);
 
-// A new, empty directory under the system's temporary directory for an unpacked archive; `kind`
-// starts its name, which also carries this process's id. Each one this process makes is removed
-// when the process ends normally.
+// A new, empty directory for an unpacked archive; `kind` starts its name, which also carries this process's id. It is in
+// the user's own state folder (`EDI_WORK_DIR`, when set), which no system cleans while a project is open, and under the
+// system's temporary directory where that cannot be written (ADR-0052). Each one this process makes is removed when the
+// process ends normally; its first one removes those a crash left.
 std::string fresh_archive_directory(const std::string& kind);
 
 // Remove the temporary directory fresh_archive_directory made that holds `path` (an unpacked
@@ -165,7 +173,11 @@ std::string archive_directory_root(const std::string& path);
 }
 
 
-// Remove the temporary directories whose process is no longer running: what a crash left behind.
+/// Whether `path` is in one of the folders fresh_archive_directory makes its directories in.
+bool in_archive_directories(const std::string& path);
+
+// Remove the directories whose process is no longer running: what a crash left behind. Of another computer that shares
+// the home folder, those nothing was written in for 30 days, since its processes cannot be asked for.
 void remove_stale_archive_directories();
 
 }  // namespace edi

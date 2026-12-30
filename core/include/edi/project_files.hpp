@@ -21,6 +21,7 @@ struct ProjectFiles {
     /// Of a folder: the note of the archive the project was opened from or last saved to. The project works in a
     /// folder of edi's own, and a save into that folder, as a fit's, is no save of the archive.
     std::shared_ptr<const ProjectFiles> archive;
+    std::vector<std::string> members;  ///< of an archive: the files of the project in it, relative to the project
 };
 
 /// The files at `place` now: of a folder project.edi, the structure and experiment files, analysis/analysis.edi and
@@ -44,6 +45,15 @@ std::vector<std::string> files_changed_elsewhere(const Project& project, const s
                                                  std::shared_ptr<const ProjectFiles>* now = nullptr);
 /// The user chose to save over the files as they were in `seen`: a later change is asked about again.
 void accept_project_files(const Project& project, std::shared_ptr<const ProjectFiles> seen);
+
+/// The measured files that `project` reads and its archive held, but that are gone from the folder edi unpacked it into:
+/// a save would leave them out, and a scan would be fitted without them. `noted` is the open project when `project` is a
+/// copy that is saved. None for a project in a folder of the user's own.
+std::vector<std::string> missing_measured_files(const Project& project, const Project& noted);
+/// The same as text, such as "the measured file data/a.dat" or "the measured files a.dat, b.dat"; empty for none.
+std::string missing_measured_text(const Project& project, const Project& noted);
+/// Before the archive of `project` is written again: IoError when that would remove measured files from it.
+void require_measured_files(const Project& project, const Project& noted);
 
 /// The first three names and how many more there are, for a message.
 std::string named_files(const std::vector<std::string>& names);
