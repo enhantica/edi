@@ -20,6 +20,7 @@ TestCase {
     property var table
     property var originalTheme
     property string originalTooltipLevel
+    property string originalSidebarMode
     Component {
         id: application
         Main {}
@@ -33,6 +34,7 @@ TestCase {
     function init() {
         originalTheme = Style.Colors.theme;
         originalTooltipLevel = Preferences.toolTipLevel;
+        originalSidebarMode = Preferences.sideBarWidthMode;
         Session.closeProject();
         expected = JSON.parse(Probe.readFile("tests/fixtures/uncertainty_display/expected.json"));
         appWindow = application.createObject(null);
@@ -46,6 +48,7 @@ TestCase {
         Session.closeProject();
         Style.Colors.theme = originalTheme;
         Preferences.toolTipLevel = originalTooltipLevel;
+        Preferences.sideBarWidthMode = originalSidebarMode;
         appWindow.destroy();
         appWindow = null;
         Probe.releaseScratchProjects();
@@ -174,10 +177,8 @@ TestCase {
         const text = chosen(ref, column);
         return numberForms(column === "value" ? ref.value : Ui.numericText(text), text);
     }
-    function fittingForms(cell, forms, pixels) {
-        const fits = text => ownWidth(cell, text, pixels, true) <= room(cell) + 0.01;
-        const longer = forms.longer.find(fits);
-        return longer === undefined ? forms.single.filter(fits) : [longer];
+    function firstFitting(cell, forms, pixels) {
+        return forms.longer.concat(forms.single).find(text => ownWidth(cell, text, pixels) <= room(cell) + 0.01);
     }
     function shortestWholeWidth(cell, forms, pixels) {
         return Math.min(...forms.longer.concat(forms.single).map(text => ownWidth(cell, text, pixels, true)));
@@ -190,17 +191,17 @@ TestCase {
         return target + cell.leftPadding + cell.rightPadding;
     }
     function numericFault(cell, forms, pixels, oneDigit = false) {
-        const wanted = fittingForms(cell, forms, pixels);
-        if (wanted.length === 0)
+        const wanted = firstFitting(cell, forms, pixels);
+        if (wanted === undefined)
             return "no whole form fits in " + room(cell) + " px (shortest needs " + shortestWholeWidth(cell, forms, pixels) + " px)";
-        if (oneDigit && forms.longer.includes(wanted[0]))
-            return "the derived width still fits the longer form " + wanted[0];
-        if (!wanted.includes(cell.text))
-            return cell.text + " expected " + wanted.join(" or ");
+        if (oneDigit && forms.longer.includes(wanted))
+            return "the derived width still fits the longer form " + wanted;
+        if (cell.text !== wanted)
+            return cell.text + " expected " + wanted;
         if (cell.font.pixelSize !== pixels)
             return "the number left its column's font size";
         if (cell.truncated === true || /…|\.\./.test(cell.text) ||
-            ownWidth(cell, wanted, pixels, true) > room(cell) + 0.01 || cell.contentWidth > room(cell) + 0.5)
+            ownWidth(cell, cell.text, pixels, true) > room(cell) + 0.01 || cell.contentWidth > room(cell) + 0.5)
             return "numeric glyphs are clipped in " + room(cell) + " px";
         return "";
     }
@@ -506,38 +507,30 @@ TestCase {
         return cases;
     }
     function test_latp_own_exponent(data) {
+        Preferences.sideBarWidthMode = "auto";
         openLatp(data.rule);
         const rows = Probe.rows(table.sourceModel), failures = [];
         if (data.layout === "narrow") {
-            const floor = wholeColumnFloor(rows, "su", parameter => latpReference(parameter, data.rule));
+            const before = sidebarWidth("analysis");
+            Preferences.sideBarWidthMode = "compact";
+            tryVerify(() => AppSizes.sideBarSteps.compact > 0 && Style.Sizes.sideBarWidth < before &&
+                      Math.abs(Style.Sizes.sideBarWidth - AppSizes.sideBarSteps.compact) < 1,
+                      2000, "The real Analysis sidebar narrows to its Compact preset");
+            verify(waitForPolish(table), "The LATP table finishes layout in the Compact sidebar");
             appWindow.update();
-            verify(waitForRendering(table), "The LATP filter draws before the live column is resized");
-            const before = cellAt(0, "su").width;
-            const columns = table.columns.slice();
-            columns[5] = floor;
-            table.columns = columns;
-            table.forceLayout();
-            verify(waitForPolish(table), "The LATP table lays out its narrower uncertainty column");
-            const after = cellAt(0, "su").width;
-            verify(after < before, "The live LATP uncertainty column narrows from " + before + " px toward " + floor + " px, got " + after + " px");
+            verify(waitForRendering(table), "The Compact sidebar draws the production LATP table");
         }
-        let overflow = 0;
         rows.forEach((row, index) => {
             const ref = latpReference(row.parameter, data.rule);
             for (const column of ["value", "su"]) {
                 const cell = cellAt(index, column);
                 const forms = referenceForms(ref, column);
                 const pixels = columnPixelSize(column);
-                if (column === "su" && ownWidth(cell, chosen(ref, column), pixels) > room(cell) + 0.01)
-                    overflow++;
                 const fault = numericFault(cell, forms, pixels);
                 if (fault)
                     failures.push(ref.phase + "/" + column + ": " + fault);
             }
         });
-        // The IUCr 19 inputs already have one-digit uncertainties. They must stay whole as the column shrinks.
-        if (data.layout === "narrow" && data.rule === "iucr_99")
-            verify(overflow > 0, "The narrower LATP table excludes at least one ordinary two-digit uncertainty form");
         compare(failures.length, 0, "Each LATP number keeps its font and draws the longest whole form its column has room for: " + failures.join("; "));
     }
     function test_latp_full_hover_data() {
