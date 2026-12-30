@@ -2949,12 +2949,26 @@ SaveDataPlan ProjectViewModel::saveDataPlan(bool wholeTree, bool countCarried, b
             embedded = project;
             for (const auto& experiment : embedded->experiments) {
                 if (!edi::holds_measured_data(*experiment) || !experiment->data_member.empty()) continue;
+                // Data linked to a file inside the project stays linked (includeDataInto).
+                if (experiment->collection_id.empty() && experiment->data_url.empty() &&
+                    (experiment->data_path.empty() ||
+                     !outside_project(base, QString::fromStdString(edi::linked_data_file(base, experiment->data_path)))))
+                    continue;
                 edi::online::clear_data_link(*experiment);
             }
         }
+        // The save writes the calculated values, and nothing is calculated to count them. A project unchanged since it was
+        // opened has them in its experiment files, whose sizes count until its first calculation ends, well or refused.
+        const bool in_files = !embedded && !modified() && !calculated_once_ && !project_->path.empty() &&
+                              std::ranges::any_of(project_->experiments, [](const auto& experiment) {
+                                  return experiment->carried_calculation && experiment->computed_source == nullptr;
+                              });
+        const QDir folder(QString::fromStdString(project_->path));
         const auto texts = embedded ? edi::project_edi_files(*embedded) : savedFiles();
         for (const auto& [name, text] : texts) {
-            bytes += static_cast<qint64>(text.size());
+            const auto size = static_cast<qint64>(text.size());
+            const bool held = in_files && name.starts_with("experiments/");
+            bytes += held ? std::max(size, QFileInfo(folder.filePath(QString::fromStdString(name))).size()) : size;
             ++files;
             generated.insert(QString::fromStdString(name));
         }
