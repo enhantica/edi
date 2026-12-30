@@ -37,10 +37,24 @@ DECLARED_MODES = {'single', 'joint', 'sequential', 'independent'}
 LOOKALIKES = ('Sequential', 'sequentially', 'independent ', 'parallel', '', ' ', '\t')
 NATIVE_SCAN_ENTRY_BY_MODE = {
     'single': 'fit',
-    'joint': 'fit_parametric',
+    'joint': 'fit_joint_scan',
     'sequential': 'fit_sequential',
     'independent': 'fit_independent',
 }
+
+
+# The four saved instrument widths still have their historical peak names in the
+# diffraction-lib reference. Edi moved those same values and their uncertainties.
+EDI_INSTRUMENT_COLUMNS = {
+    f'd20.peak.{name}{suffix}': f'd20.instrument_profile.{name}{suffix}'
+    for name in ('broad_gauss_u', 'broad_gauss_v', 'broad_gauss_w', 'broad_lorentz_y')
+    for suffix in ('', '.uncertainty')
+}
+
+
+def current_resume_header(reference):
+    columns = [EDI_INSTRUMENT_COLUMNS.get(name, name) for name in reference]
+    return [*columns, *CONDITION_COLUMNS, *COSIO_AGREEMENT_COLUMNS, *scan_seed_columns(columns)]
 
 
 def _post_copy_touched_documents() -> tuple[str, ...]:
@@ -412,12 +426,9 @@ def test_completed_resume_recovers_recorded_cause_or_legacy_unknown_on_python(
     fieldnames, _reference_rows = _reference_header_and_ascending_rows()
     with (project_dir / 'analysis' / 'results.csv').open(newline='', encoding='utf-8') as stream:
         reader = csv.DictReader(stream)
-        assert reader.fieldnames == [
-            *fieldnames,
-            *CONDITION_COLUMNS,
-            *COSIO_AGREEMENT_COLUMNS,
-            *scan_seed_columns(fieldnames),
-        ], 'The Python ledger keeps reference columns before conditions, factors and seeds'
+        assert reader.fieldnames == current_resume_header(fieldnames), (
+            'The Python ledger keeps reference columns before conditions, factors and seeds'
+        )
         assert len(fieldnames) == 83, (
             ' edi cause honesty must retain the frozen diffraction-lib 83-column header'
         )
@@ -496,12 +507,9 @@ def test_completed_resume_cli_recovers_recorded_cause_or_legacy_unknown(
     fieldnames, _reference_rows = _reference_header_and_ascending_rows()
     with (project_dir / 'analysis' / 'results.csv').open(newline='', encoding='utf-8') as stream:
         reader = csv.DictReader(stream)
-        assert reader.fieldnames == [
-            *fieldnames,
-            *CONDITION_COLUMNS,
-            *COSIO_AGREEMENT_COLUMNS,
-            *scan_seed_columns(fieldnames),
-        ], 'The CLI ledger keeps reference columns before conditions, factors and seeds'
+        assert reader.fieldnames == current_resume_header(fieldnames), (
+            'The CLI ledger keeps reference columns before conditions, factors and seeds'
+        )
         assert len(fieldnames) == 83, (
             ' CLI cause honesty must retain the frozen diffraction-lib 83-column header'
         )
@@ -670,7 +678,8 @@ def test_declared_mode_by_native_entry_matrix_is_exact(tmp_path: Path) -> None:
     """Each native entry accepts its declared mode and matching input shape."""
     probe = edi.Project.load(CASE / 'project')
     discovered_entries = {name for name in dir(probe) if name == 'fit' or name.startswith('fit_')}
-    expected_entries = {*NATIVE_SCAN_ENTRY_BY_MODE.values(), 'fit_joint'}
+    auto_fit = 'fit_sequence'  # ADR-0124 is a separate fit planner, not a mode's native entry.
+    expected_entries = {*NATIVE_SCAN_ENTRY_BY_MODE.values(), 'fit_joint', auto_fit}
     assert discovered_entries == expected_entries, (
         ' native-entry matrix must classify every public refinement entry; '
         f'missing={sorted(expected_entries - discovered_entries)!r}, '
@@ -679,7 +688,7 @@ def test_declared_mode_by_native_entry_matrix_is_exact(tmp_path: Path) -> None:
 
     violations: list[str] = []
     for mode in sorted(DECLARED_MODES):
-        for entry in sorted(discovered_entries):
+        for entry in sorted(discovered_entries - {auto_fit}):
             project_dir = _copy_bounded_project(tmp_path, f'matrix-{mode}-{entry}')
             project = edi.Project.load(project_dir)
             project.analysis.fitting_mode = mode
@@ -710,7 +719,7 @@ def test_declared_mode_by_native_entry_matrix_is_exact(tmp_path: Path) -> None:
     except ValueError as error:
         violations.append(f'ordinary Joint refused fit_joint: {error!s}')
     try:
-        experiment_joint.fit_parametric()
+        experiment_joint.fit_joint_scan()
     except ValueError as error:
         if not re.search(r'fitting_mode|fitting mode|mode', str(error), re.IGNORECASE):
             violations.append(f'ordinary Joint reached a later error: {error!s}')
