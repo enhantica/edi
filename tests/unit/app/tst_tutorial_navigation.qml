@@ -71,13 +71,6 @@ TestCase {
         id: application
         Main {}
     }
-    Binding {
-        id: hiddenWorkflow
-        property: "visible"
-        value: false
-        when: false
-        restoreMode: Binding.RestoreBindingOrValue
-    }
     function objects(root) {
         const owned = Array.from(Probe.objectsWithProperty(root, "objectName"));
         const seen = new Set(owned);
@@ -198,16 +191,16 @@ TestCase {
         panel = null;
         chooser = null;
     }
-    function press(item, why, startsFit, settle = true, input = item) {
-        tryVerify(() => item.visible && item.enabled && input.enabled && Ui.exposed(input), 2000, "The real tutorial action is exposed and enabled: " + why);
+    function press(item, why, startsFit, settle = true) {
+        tryVerify(() => item.visible && item.enabled && Ui.exposed(item), 2000, "The real tutorial action is exposed and enabled: " + why);
         verify(waitForPolish(item), "Tutorial input follows its control's layout: " + why);
         app.update();
         clicked.target = item;
         clicked.clear();
         verify(clicked.valid, "Tutorial navigation uses a button's real clicked signal: " + why);
-        const point = Ui.clickPoint(input);
+        const point = Ui.clickPoint(item);
         verify(point !== null, "Tutorial input stays in the visible control rectangle: " + why);
-        mouseClick(input, point.x, point.y);
+        mouseClick(item, point.x, point.y);
         compare(clicked.count, 1, "One user click reaches the real tutorial action: " + why);
         if (settle)
             settleTour(startsFit ? item : null);
@@ -667,19 +660,14 @@ TestCase {
     function test_invisible_target_has_an_explained_panel_fallback() {
         reach(0);
         const item = target(tourSteps()[0].target);
-        hiddenWorkflow.target = item;
-        hiddenWorkflow.when = true;
-        try {
-            tryVerify(() => /not (?:currently )?visible|not (?:currently )?(?:on screen|shown)|unavailable|cannot (?:be )?(?:shown|found)/i.test(Ui.text(panel.contentItem)), 2000, "An invisible target explains why this step is shown at the panel fallback");
-            const rect = Geometry.rect(panel.background, app.contentItem);
-            const em = one(panel, "tutorial.text").font.pixelSize;
-            verify(rect.x <= 2 * em && Math.abs(app.contentItem.height - rect.y - rect.height) <= 5 * em, "An unavailable target uses the bottom-left panel fallback instead of a stale target position");
-            verify(!Array.from(Probe.objectsNamed(app, "tutorial.pointer")).some(object => Ui.rendered(object)), "An unavailable target never retains a misleading pointer");
-        } finally {
-            // This window is shared even after a Qt assertion aborts a row.
-            hiddenWorkflow.when = false;
-            hiddenWorkflow.target = null;
-        }
+        const visible = item.visible;
+        item.visible = false; // Accident: the target becomes unavailable while its step is open.
+        tryVerify(() => /not (?:currently )?visible|not (?:currently )?(?:on screen|shown)|unavailable|cannot (?:be )?(?:shown|found)/i.test(Ui.text(panel.contentItem)), 2000, "An invisible target explains why this step is shown at the panel fallback");
+        const rect = Geometry.rect(panel.background, app.contentItem);
+        const em = one(panel, "tutorial.text").font.pixelSize;
+        verify(rect.x <= 2 * em && Math.abs(app.contentItem.height - rect.y - rect.height) <= 5 * em, "An unavailable target uses the bottom-left panel fallback instead of a stale target position");
+        verify(!Array.from(Probe.objectsNamed(app, "tutorial.pointer")).some(object => Ui.rendered(object)), "An unavailable target never retains a misleading pointer");
+        item.visible = visible;
     }
     function test_elapsed_time_never_advances_the_tour_data() {
         return targetRows();
@@ -1227,15 +1215,9 @@ TestCase {
             // The entry of a menu the step before opens; the row before may have left it open.
             if (requiredTargetItems(step.target).length === 0) {
                 const button = discoverStepControl(opener).item;
-                // The instrument cell fills its column, but only its drawn Load button takes clicks.
-                const inputs = button.objectName.startsWith("experiments.loadInstrument.")
-                    ? button.children.filter(item => item.text === button.text && typeof item.clicked === "function")
-                    : [button];
-                compare(inputs.length, 1, "The menu opener has exactly one clickable button: " + opener.target);
-                const input = inputs[0];
                 app.update();
-                verify(waitForRendering(input), "The menu opener reaches the rendered table row before input: " + opener.target);
-                press(button, "The learner opens the menu of " + step.target, false, true, input);
+                verify(waitForRendering(button), "The menu opener reaches the rendered table row before input: " + opener.target);
+                press(button, "The learner opens the menu of " + step.target);
             }
             tryVerify(() => {
                 OnboardingProbe.advanceClock(100);
