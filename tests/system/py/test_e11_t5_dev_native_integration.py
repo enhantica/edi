@@ -18511,7 +18511,7 @@ def _assert_exact_original_admitted_user_input(
 # scroll forcing. Native search draft and physical option input remain original.
 def _watch_original_alias_search_focus(actor, marker):
     source = r"""(function(){const project=Session.project,vm=Session.assistant;
-        const probe=Qt.createQmlObject('import QtQuick; Item {id:focusProbe;property var facts:[];property var boxes:[];property var popups:[];property var fields:[];property var groups:[];property var groupFacts:[];property var groupGaps:[];property var connections:[];property bool finished:false;property var scan:null;property var ready:null;Timer {interval:16;repeat:true;running:!focusProbe.finished;onTriggered:if(focusProbe.scan)focusProbe.scan();}}',window.contentItem);probe.objectName=MARKER;
+        const probe=Qt.createQmlObject('import QtQuick; Item {id:focusProbe;property var facts:[];property var boxes:[];property var popups:[];property var fields:[];property var groups:[];property var groupFacts:[];property var groupGaps:[];property var connections:[];property bool finished:false;property var scan:null;property var ready:null;property var settled:null;property var notice:null;Timer {interval:16;repeat:true;running:!focusProbe.finished;onTriggered:if(focusProbe.scan)focusProbe.scan();}}',window.contentItem);probe.objectName=MARKER;
         function current(){return Qt.isQtObject(project)&&Qt.isQtObject(vm)&&Session.project===project&&Session.assistant===vm;}
         function rect(x){if(!Qt.isQtObject(x))return null;const p=x.mapToItem(null,0,0);return {x:p.x,y:p.y,width:x.width,height:x.height};}
         function inside(x,owner){for(let p=x;p;p=p.parent)if(p===owner)return true;return false;}
@@ -18620,6 +18620,15 @@ def _watch_original_alias_search_focus(actor, marker):
             const fact=snap('original_popup_passive_binding',box,search(box));fact.passiveBindingsComplete=showingBound&&openedBound&&closedBound&&activatedBound;probe.facts.push(fact);bindField(box);}
         probe.scan=function(){if(!observing())return;observeGroupLifetimes();if(!current())return;for(const x of descendants(window.contentItem)){if(String(x.objectName).startsWith('alias.parameter.'))bind(x);if(x.objectName==='group.alias'||x.objectName==='group.constraint')bindGroup(x);}for(const box of probe.boxes)if(Qt.isQtObject(box))bindField(box);};
         probe.ready=function(control){if(!current())return null;probe.scan();for(const box of probe.boxes)if(Qt.isQtObject(box)&&box.objectName===control){const field=search(box);return snap('current_search_readiness',box,field);}return null;};
+        probe.settled=function(boxId,popupId){const box=probe.boxes[boxId],popup=probe.popups[popupId];
+            if(!current()||!Qt.isQtObject(box)||!Qt.isQtObject(popup)||box.popup!==popup)return null;
+            return snap('settled_original_search',box,search(box));};
+        probe.notice=function(item){if(!item)return null;
+            const label=descendants(item).find(x=>x.visible&&x.width>0&&x.height>0&&
+                typeof x.text==='string'&&x.text===item.noticeText);
+            if(!label)return null;
+            for(let p=label;p;p=p.parent)if(!p.visible||p.opacity<=0)return null;
+            return label.text;};
         probe.scan();return true;})()""".replace('MARKER', json.dumps(marker))  # noqa: E501
     assert qml(actor, source), (
         'The read-only alias focus witness binds only the actual original current-window '
@@ -18830,6 +18839,9 @@ def test_original_alias_search_focus_after_prior_filter_to_collapsed_extras_pres
                 'owner.'
             ),
         }
+        observed_input = (input_receipt or {}).get('before') or {}
+        typed = interference == 'user_search'
+        notice = _scene_control_expression('assistant.currentNotice', exposed=True)
         if not getattr(actor, '_stream_unusable', None) and actor.process.poll() is None:
             try:
                 observation = qml(
@@ -18837,10 +18849,17 @@ def test_original_alias_search_focus_after_prior_filter_to_collapsed_extras_pres
                     '(function(){const o='
                     + witness
                     + ';if(!o)return null;const search='
-                    + ('o.ready("alias.parameter.0")' if interference == 'user_search' else 'null')
                     + (
-                        ';o.finished=true;return '
-                        '{focus:o.facts,groups:o.groupFacts,gaps:o.groupGaps,search:search};})()'
+                        f'o.settled({json.dumps(observed_input.get("boxId"))},'
+                        f'{json.dumps(observed_input.get("popupId"))})'
+                        if typed
+                        else 'null'
+                    )
+                    + ';const notice='
+                    + (f'o.notice({notice})' if typed else 'null')
+                    + (
+                        ';o.finished=true;return {focus:o.facts,groups:o.groupFacts,'
+                        'gaps:o.groupGaps,search:search,notice:notice};})()'
                     ),
                 )
                 if observation is not None:
@@ -18889,6 +18908,7 @@ def test_original_alias_search_focus_after_prior_filter_to_collapsed_extras_pres
                 'original_project': before,
                 'after_project': after,
                 'search_after_settlement': observation.get('search') if observation else None,
+                'visible_alias_notice': observation.get('notice') if observation else None,
                 'scope': (
                     'Existing real search-header focus/choice owners only. Prior filter was '
                     'visited/closed; changed filter or overflow is '
@@ -19007,8 +19027,17 @@ def test_original_alias_search_focus_after_prior_filter_to_collapsed_extras_pres
             assert (
                 search.get('boxId') == boundary['boxId']
                 and search.get('popupId') == boundary['popupId']
-                and search.get('searchText') == 'x'
-            ), 'The original alias picker retains the typed query after the Assistant settles'
+                and search.get('ownerCurrent')
+                and search.get('sameWindow')
+                and search.get('popupVisible')
+                and search.get('popupOpened')
+                and search.get('fieldInOriginalPopup')
+                and search.get('fieldVisible')
+                and search.get('fieldEnabled')
+                and search.get('fieldActiveFocus')
+                and search.get('actualFocusIsField')
+                and search.get('fieldText') == 'x'
+            ), 'The original alias search remains visible, enabled and focused with x'
             assert (
                 after['aliases'] == before['aliases'] + [provisional]
                 and after['constraints'] == before['constraints']
@@ -19027,6 +19056,12 @@ def test_original_alias_search_focus_after_prior_filter_to_collapsed_extras_pres
                     re.IGNORECASE,
                 )
             ), 'The partial answer identifies the retained alias and explains the manual takeover'
+            notice = observation.get('notice') or ''
+            assert (
+                provisional['id'] in notice
+                and provisional['parameter'] in notice
+                and unfinished['reason'] in notice
+            ), 'The visible Assistant notice identifies the alias, its target and why it stayed'
             return
         assert (
             after['aliases'] == before['aliases']
