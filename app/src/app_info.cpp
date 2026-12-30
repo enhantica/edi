@@ -8634,7 +8634,7 @@ void ApplicationInfo::tableOwnerCallback(int kind) const {
     if (!editorLife(f, panelUsageContextRead(f, "ownerLife"))) return;
     // In a table by kinds a title that takes another form as the table gets wider or narrower changes no row: the widths
     // are put together again from the rows as measured, while that measure still holds (DataTable.fitHeader).
-    if (panelUsageTruth(assistantContextField(f, "table", "kindModel"))) { projectInvoke(f, "table", "headerChanged"); return; }
+    if (panelUsageTruth(assistantContextField(f, "table", "kindModel"))) { projectInvoke(f, "table", "refitTitles"); return; }
     // Another header measures the rows again: their cells may have changed with it.
     projectInvoke(f, "table", "refit");
 }
