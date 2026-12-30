@@ -10,6 +10,7 @@ import gemmi
 import pytest
 
 from tests.fixtures.magnetic_pnma import token_census, token_inputs
+from tools.testing.project_fixtures import fixture_project
 
 ROOT = Path(__file__).resolve().parents[3]
 ENGINE_ROOT = (
@@ -116,7 +117,7 @@ def assert_parent_number_uses_raw_marker_kind():
     # ADR-0108 section 12. Change just the parent item in the published
     # magnetic CoSiO structure. Bare absence and a supplied character differ.
     source = (
-        ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_scan-213f/project/structures/cosio.edi'
+        fixture_project('pd-neut-cwl_cosio-d20_scan-213f') / 'structures/cosio.edi'
     ).read_text()
     parent = r'(?m)^(_parent_space_group[.]IT_number[ \t]+)[0-9]+$'
     bare, replacements = re.subn(parent, r'\g<1>?', source)

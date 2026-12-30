@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
 import QtTest
-
+import edi.app.test 1.0
 import EasyApplication.Gui.Style as EaStyle
 import edi.app
 
@@ -34,7 +34,7 @@ Item {
             ];
         }
         function test_the_step(row) {
-            verify(Session.openProject(Qt.resolvedUrl(`../../../docs/user/cli/${row.project}/project`)), Session.lastError);
+            verify(Session.openProject(TestFiles.url(TestFiles.copyFolder(Qt.resolvedUrl(`../../../tests/fixtures/projects/${row.project}/project`)))), Session.lastError);
             tryVerify(() => Session.project.currentExperiment !== null && !Session.project.calculating, 60000);
             const step = findChild(group, "range.step");
             tryCompare(step, "text", row.step);

@@ -17,7 +17,7 @@ _constraint.id
 _constraint.expression
 biso_Co2 "biso_Co2 = biso_Co1"
 
-_sequential_fit.data_dir ../../../../docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project/experiments/d20_scan
+_sequential_fit.data_dir ../../../../tests/fixtures/projects/pd-neut-cwl_cosio-d20_scan-3f/project/experiments/d20_scan
 _sequential_fit.file_pattern *.dat
 _sequential_fit.reverse false
 

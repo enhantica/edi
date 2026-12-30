@@ -6,7 +6,7 @@ from pathlib import Path
 
 import edi
 
-EXAMPLE = Path('docs/user/cli/pd-neut-cwl_lbco-hrpt/project')
+EXAMPLE = Path('tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project')
 
 
 def test_setting_a_fitted_structure_and_experiment(tmp_path):

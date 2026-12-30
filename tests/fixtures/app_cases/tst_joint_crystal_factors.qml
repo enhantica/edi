@@ -37,7 +37,7 @@ Item {
             ];
         }
         function test_the_first_row(row) {
-            const folder = TestFiles.copyFolder(ApplicationInfo.localPath(Qt.resolvedUrl(`../../../docs/user/cli/${row.project}/project`)));
+            const folder = TestFiles.copyFolder(ApplicationInfo.localPath(Qt.resolvedUrl(`../../../tests/fixtures/projects/${row.project}/project`)));
             verify(Session.openProject(TestFiles.url(folder)), Session.lastError);
             tryVerify(() => Session.project.currentExperiment !== null && !Session.project.calculating, 60000);
             const fit = Session.project.fit;

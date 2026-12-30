@@ -205,7 +205,7 @@ TestCase {
         compare(instrument.token, "NativeInstrument", "A native instrument is filled from metadata");
         verify(!facility.enabled && !instrument.enabled, "Native metadata selectors remain disabled");
         Session.closeProject();
-        verify(Session.openProject(Probe.repoUrl("docs/user/cli/sc-neut-cwl_pr2nio4-5c2_basic/project")),
+        verify(Session.openProject(Probe.repoUrl("tests/fixtures/projects/sc-neut-cwl_pr2nio4-5c2_basic/project")),
                "The sample-form control opens a single-crystal example");
         const single = Session.project.currentExperiment;
         single.facilityToken = "MLZ";
@@ -290,7 +290,7 @@ TestCase {
         if (!SettingsProof.fileFacts(Probe.referenceUrl("."), "instrument-group.qml").exists)
             skip("The system test provides the production instrument group");
         const single = data.form === "single";
-        const project = single ? "docs/user/cli/sc-neut-cwl_pr2nio4-5c2_basic/project"
+        const project = single ? "tests/fixtures/projects/sc-neut-cwl_pr2nio4-5c2_basic/project"
                                : "tests/fixtures/loop_parameter_ids/line-segment";
         verify(Session.openProject(Probe.repoUrl(project)), "The load-state witness opens its sample form");
         const directory = SettingsProof.copyProject(Probe.repoUrl(project));

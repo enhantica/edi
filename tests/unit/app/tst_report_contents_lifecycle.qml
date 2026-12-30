@@ -62,7 +62,7 @@ Rectangle {
             ];
         }
         function test_report_project_lifecycle_has_no_console_warning(data) {
-            open("docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project");
+            open("tests/fixtures/projects/pd-neut-tof_ferrite-austenite-beer_joint/project");
             const structures = Probe.rows(Session.project.structures).length;
             const experiments = Probe.rows(Session.project.experiments).length;
             verify(structures > 1 && experiments > 1, "The rich lifecycle witness starts with multiple structures and experiments");

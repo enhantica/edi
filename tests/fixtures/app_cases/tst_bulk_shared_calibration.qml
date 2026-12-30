@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
 import QtTest
-
+import edi.app.test 1.0
 import edi.app
 
 // One Shared action over several parameters, as the Analysis page's Shared header gives it, is checked whole before it
@@ -14,7 +14,7 @@ TestCase {
     name: "BulkSharedCalibration"
     when: windowShown
 
-    readonly property url lab: Qt.resolvedUrl("../../../docs/user/cli/pd-xray-cwl_pbso4-lab/project")
+    readonly property url lab: Qt.resolvedUrl("../../../tests/fixtures/projects/pd-xray-cwl_pbso4-lab/project")
 
     function cleanup() {
         Session.closeProject();
@@ -35,7 +35,7 @@ TestCase {
     // The X-ray example and its copy, the copy with a single line (second wavelength 0) and its own offset, in a joint
     // fit.
     function openTwo() {
-        verify(Session.openProject(lab), Session.lastError);
+        verify(Session.openProject(TestFiles.url(TestFiles.copyFolder(lab))), Session.lastError);
         tryVerify(() => !Session.project.calculating, 30000);
         verify(Session.project.duplicateExperiment(), Session.project.lastError);
         tryVerify(() => Session.project.experiments.rowCount() === 2, 10000);

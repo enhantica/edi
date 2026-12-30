@@ -65,7 +65,7 @@ Item {
             ];
         }
         function test_count(data) {
-            const folder = TestFiles.copyFolder(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project/structures")) + "/runs";
+            const folder = TestFiles.copyFolder(Qt.resolvedUrl("../../../tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project/structures")) + "/runs";
             for (const name of ["a.xye", "scan 030K.xye", "scan (1)+é.xye"])
                 verify(TestFiles.writeText(`${folder}/${name}`, pattern), "The data file is written");
             verify(TestFiles.writeText(`${folder}/read me.pdf`, "no measurement"), "The other file is written");

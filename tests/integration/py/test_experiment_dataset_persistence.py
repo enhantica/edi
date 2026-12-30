@@ -8,7 +8,7 @@ import gemmi
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
-WISH = ROOT / 'docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project'
+WISH = ROOT / 'tests/fixtures/projects/pd-neut-tof_ncaf-wish-5bank_start-5/project'
 LEGACY = ROOT / 'app/examples/pd-xray-cwl_lif/project'
 BANKS = ('wish_1_10', 'wish_2_9', 'wish_3_8', 'wish_4_7', 'wish_5_6')
 COLUMNS = ('time_of_flight', 'intensity_meas', 'intensity_meas_su')

@@ -410,7 +410,7 @@ TestCase {
         savedTexts(data.rule);
     }
     function openLatp(rule) {
-        location = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-xray-cwl_latp_scan-4f/project"));
+        location = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/projects/pd-xray-cwl_latp_scan-4f/project"));
         const experimentFile = "experiments/bm01.edi";
         let text = SettingsProof.text(location, experimentFile);
         for (const ref of expected.latp[rule]) {

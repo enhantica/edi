@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
 import QtTest
-
+import edi.app.test 1.0
 import edi.app
 
 // The read-out of a reflection the fit leaves out says why on a single crystal's Pattern tab, as on its Meas vs calc tab.
@@ -40,7 +40,7 @@ Item {
         function test_the_reason() {
             const shown = Preferences.patternHoverShown;
             Preferences.patternHoverShown = true;
-            verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_exclusions/project")), Session.lastError);
+            verify(Session.openProject(TestFiles.url(TestFiles.copyFolder(Qt.resolvedUrl("../../../tests/fixtures/projects/sc-neut-cwl_tb2ti2o7-heidi_exclusions/project")))), Session.lastError);
             tryVerify(() => Session.project.currentExperiment !== null && !Session.project.calculating, 60000);
             wait(800);
             const used = strongest();

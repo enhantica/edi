@@ -12,7 +12,7 @@ TestCase {
     id: test
     name: "LinuxNumberFormat"
     when: windowShown
-    readonly property string source: "docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project"
+    readonly property string source: "tests/fixtures/projects/pd-neut-cwl_nio-d20_synthetic/project"
     property var window
 
     Component {

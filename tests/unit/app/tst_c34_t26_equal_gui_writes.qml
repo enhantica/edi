@@ -33,8 +33,8 @@ TestCase {
         // The default neutron example has background, exclusions and orientation rows.
         // The scattering-length route uses a one-element Si example; both open fresh.
         const fixture = data.route === "scatteringLength"
-            ? "docs/user/cli/pd-neut-tof_si-sepd_start-2/project"
-            : "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project";
+            ? "tests/fixtures/projects/pd-neut-tof_si-sepd_start-2/project"
+            : "tests/fixtures/projects/pd-neut-cwl_lbco-hrpt_start-2/project";
         Session.openProject(Probe.repoUrl(fixture));
         verify(Session.hasProject, ": the committed GUI fixture must open: " + Session.lastError);
         const project = Session.project;

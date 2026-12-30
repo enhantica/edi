@@ -2,7 +2,7 @@
 import QtQuick
 import "../../unit/app/ExampleProjects.js" as FixedExamples
 import QtTest
-
+import edi.app.test 1.0
 import edi.app
 
 // Excluded regions lists the user's regions only. Points that were not measured are counted in Measured range, and in its
@@ -38,7 +38,7 @@ Item {
         }
         // The first points of the file: 2.00 and on have no uncertainty.
         function test_why_a_point_is_left_out() {
-            verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_yap-spodi_3k/project")), Session.lastError);
+            verify(Session.openProject(TestFiles.url(TestFiles.copyFolder(Qt.resolvedUrl("../../../tests/fixtures/projects/pd-neut-cwl_yap-spodi_3k/project")))), Session.lastError);
             settled();
             const rows = root.experiment.excludedRegions;
             compare(rows.count, 1);

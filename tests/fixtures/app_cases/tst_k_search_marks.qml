@@ -15,7 +15,7 @@ TestCase {
     property var window: null
     readonly property url crystalProject: FixedExamples.fixtureSource("pd-neut-cwl_cosio-d20")
     readonly property url magneticProject: FixedExamples.fixtureSource("pd-neut-cwl_cosio-d20_2k")
-    readonly property url crystalStructure: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project/structures/lbco.edi")
+    readonly property url crystalStructure: Qt.resolvedUrl("../../../tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project/structures/lbco.edi")
 
     function initTestCase() {
         const component = Qt.createComponent("qrc:/qt/qml/edi/app/qml/Main.qml");

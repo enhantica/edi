@@ -5,7 +5,7 @@ import pytest
 from tests.system.py import test_save_policy_continuations as policy
 
 tutorial_observer = policy.tutorial_observer
-PROJECT = policy.ROOT / 'docs/user/cli/pd-neut-tof_si-sepd/project'
+PROJECT = policy.ROOT / 'tests/fixtures/projects/pd-neut-tof_si-sepd/project'
 
 
 def save(tutorial_observer, tmp_path, kind):

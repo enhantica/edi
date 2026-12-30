@@ -3,21 +3,27 @@ import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
+import edi.app.test 1.0
 
 // A project of the examples folder opens from a working copy in a temporary folder. That folder stays as long as an
 // open project, or one set aside, works in it, and goes once its project is closed. The examples folder stays.
 TestCase {
     name: "WorkingCopyFolders"
 
+    property string readOnlySource: ""
+
     function cleanup() {
         if (Session.hasProjectSetAside)
             Session.restoreProjectSetAside();
         Session.closeProject();
+        if (readOnlySource !== "")
+            verify(TestFiles.setWritable(readOnlySource, true), "The fixed scratch source can be removed");
+        readOnlySource = "";
     }
-    function openCopyOf(folder) {
-        verify(Session.openProject(Probe.repoUrl(folder)), "The example opens: " + Session.lastError);
+    function openCopyOf(source) {
+        verify(Session.openProject(source), "The example opens: " + Session.lastError);
         const place = Session.project.path;
-        verify(place !== SettingsProof.localPath(Probe.repoUrl(folder)), "The project works in a copy");
+        verify(place !== SettingsProof.localPath(source), "The project works in a copy");
         verify(Session.needsSaveAs, "The copy is not a place of the user's own");
         verify(Session.projectDirectoryExists(place), "The copy is on the disk");
         return place;
@@ -26,16 +32,24 @@ TestCase {
     function test_a_copy_goes_with_its_project_data() {
         return [
             {tag: "one-dataset", folder: "tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project"},
-            {tag: "scan", folder: "tests/fixtures/projects/pd-neut-cwl_cosio-d20_scan-3f/project"}
+            {tag: "scan", folder: "tests/fixtures/projects/pd-neut-cwl_cosio-d20_scan-3f/project"},
+            {tag: "published-example", folder: "docs/user/cli/pd-neut-cwl_lbco-hrpt/project", live: true}
         ];
     }
     function test_a_copy_goes_with_its_project(data) {
-        const first = openCopyOf(data.folder);
+        let source = Probe.repoUrl(data.folder);
+        if (!data.live) {
+            readOnlySource = TestFiles.copyFolder(Qt.resolvedUrl("../../../" + data.folder));
+            verify(readOnlySource !== "" && TestFiles.setWritable(readOnlySource, false),
+                   "The fixed regression project is copied to a read-only source");
+            source = TestFiles.url(readOnlySource);
+        }
+        const first = openCopyOf(source);
         verify(Session.setProjectAside(), Session.lastError);
         verify(!Session.hasProject);
         verify(Session.projectDirectoryExists(first), "The project set aside keeps its copy");
 
-        const second = openCopyOf(data.folder);
+        const second = openCopyOf(source);
         verify(second !== first, "Each opening makes a copy of its own");
         verify(Session.projectDirectoryExists(first), "Another project leaves the copy of the one set aside");
 
@@ -47,7 +61,7 @@ TestCase {
         Session.closeProject();
         verify(!Session.hasProject);
         tryVerify(() => !Session.projectDirectoryExists(first), 10000, "The last copy is removed too");
-        verify(Session.projectDirectoryExists(SettingsProof.localPath(Probe.repoUrl(data.folder))),
+        verify(Session.projectDirectoryExists(SettingsProof.localPath(source)),
                "The example itself stays");
     }
 }

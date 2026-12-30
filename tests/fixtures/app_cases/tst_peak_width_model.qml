@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
 import QtTest
-
+import edi.app.test 1.0
 import edi.app
 
 // Peak widths, combined or separate (edi ADR-0143): the selector last in the Function row, one field wide, and
@@ -13,7 +13,7 @@ Item {
     height: 900
 
     function example(name: string): url {
-        return Qt.resolvedUrl(`../../../docs/user/cli/${name}/project`);
+        return Qt.resolvedUrl(`../../../tests/fixtures/projects/${name}/project`);
     }
 
     PeakGroup {
@@ -32,7 +32,7 @@ Item {
         }
 
         function test_selector_ends_the_function_row() {
-            verify(Session.openProject(root.example("pd-neut-cwl_lbco-hrpt")), Session.lastError);
+            verify(Session.openProject(TestFiles.url(TestFiles.copyFolder(root.example("pd-neut-cwl_lbco-hrpt")))), Session.lastError);
             const widths = findChild(group, "peak_profile.width_model");
             const profile = findChild(group, "peak_profile.function");
             verify(widths.visible);
@@ -44,7 +44,7 @@ Item {
         }
 
         function test_separate_to_combined_hides_the_microstructure() {
-            verify(Session.openProject(root.example("pd-neut-cwl_lbco-hrpt")), Session.lastError);
+            verify(Session.openProject(TestFiles.url(TestFiles.copyFolder(root.example("pd-neut-cwl_lbco-hrpt")))), Session.lastError);
             const experiment = group.experiment;
             const microstructure = findChild(group, "peak_profile.section.microstructure");
             const instrument = findChild(group, "peak_profile.section.instrument");
@@ -65,7 +65,7 @@ Item {
         }
 
         function test_an_anisotropic_model_is_refused_with_its_reason() {
-            verify(Session.openProject(root.example("pd-neut-cwl_lbco-hrpt")), Session.lastError);
+            verify(Session.openProject(TestFiles.url(TestFiles.copyFolder(root.example("pd-neut-cwl_lbco-hrpt")))), Session.lastError);
             const experiment = group.experiment;
             experiment.widthModel = "separate";
             const phase = experiment.microstructureTable.text(0, "structureId");

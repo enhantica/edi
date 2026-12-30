@@ -4,7 +4,6 @@ import json
 import re
 import shutil
 from itertools import product
-from pathlib import Path
 
 import edi as engine
 import numpy as np
@@ -13,6 +12,7 @@ import pytest
 from tests.fixtures.multiphase import participants as case
 from tests.fixtures.multiphase import support
 from tools.checks.cli_projects import hold_wavelength
+from tools.testing.project_fixtures import fixture_case
 
 
 def _cubic_s400_seed(cell_length):
@@ -263,7 +263,7 @@ def test_joint_fit_uses_mixed_beam_modes_and_radiation_probes(tmp_path):
         'The constant-wavelength and time-of-flight datasets must both reach a joint fit'
     )
 
-    case_dir = Path(__file__).resolve().parents[3] / 'docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab'
+    case_dir = fixture_case('pd-neut-xray-cwl_pbso4-d1a-lab')
     # The example frees the neutron wavelength; FullProf's fit holds it at 1.91 Å.
     copy = shutil.copytree(case_dir / 'project', tmp_path / 'project')
     assert hold_wavelength(copy) == 1, 'The example frees exactly the neutron wavelength'

@@ -37,6 +37,7 @@ sites:
     assertion_feed: The values of the shipped project before the fit.
   - file: tests/integration/py/test_save_over_foreign_changes.py
     catalogue: true
+    fixed_projects: true
     executing_projects:
       - pd-neut-cwl_lbco-hrpt
     why: A fit result is saved over files another program changed meanwhile.
@@ -47,6 +48,7 @@ sites:
     assertion_feed: The bytes that the test wrote as the other program.
   - file: tests/integration/py/test_output_permissions.py
     catalogue: true
+    fixed_projects: true
     executing_projects:
       - pd-neut-cwl_lbco-hrpt
     why: The command line writes a fit result beside a private project.
@@ -69,6 +71,7 @@ sites:
     assertion_feed: The closed form of the covariance of a linear least-squares fit.
   - file: tests/integration/py/test_project_takes_no_foreign_results.py
     catalogue: true
+    fixed_projects: true
     executing_projects:
       - pd-neut-cwl_lbco-hrpt
     why: A fitted structure and experiment are set into another project of the same example.

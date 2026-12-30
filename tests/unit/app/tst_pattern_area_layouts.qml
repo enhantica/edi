@@ -202,7 +202,7 @@ Item {
         }
 
         function test_calculated_bars() {
-            open("docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_basic/project", false);
+            open("tests/fixtures/projects/sc-neut-cwl_tb2ti2o7-heidi_basic/project", false);
             Preferences.singleCrystalMeasuredStyle = "bars";
             show(singleCrystal);
             const fill = findChild(chart, "chart.series.calc.bars.fill");

@@ -2,7 +2,7 @@
 import QtQuick
 import QtCore
 import QtTest
-
+import edi.app.test 1.0
 import edi.app
 
 // A typed wavelength the calculation cannot hold is refused at its field before it is written: the project keeps the
@@ -12,11 +12,11 @@ TestCase {
 
     name: "TypedWavelength"
 
-    readonly property string examples: "../../../docs/user/cli/"
+    readonly property string examples: "../../../tests/fixtures/projects/"
     readonly property string refusal: "The calculation cannot hold this wavelength: "
 
     function open(example) {
-        verify(Session.openProject(Qt.resolvedUrl(examples + example + "/project")), Session.lastError);
+        verify(Session.openProject(TestFiles.url(TestFiles.copyFolder(Qt.resolvedUrl(examples + example + "/project")))), Session.lastError);
         tryVerify(() => !Session.project.calculating, 30000);
         const item = Session.project.currentExperiment.instrument.parameterNamed("setup_wavelength");
         verify(item !== null);

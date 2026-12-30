@@ -29,7 +29,7 @@ Item {
         name: "ScanFolderSpelling"
         when: windowShown
 
-        readonly property string examples: "../../../docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project"
+        readonly property string examples: "../../../tests/fixtures/projects/pd-neut-cwl_cosio-d20_scan-3f/project"
         readonly property string inside: "experiments/d20_scan"
         readonly property var rowFiles: ["results.csv", "results_experiments.csv", "results-provenance.csv",
             "scan-notes.csv", "results_intensities.csv", "results_intensity_counts.csv"]
@@ -245,9 +245,9 @@ Item {
         // One point of a series of joint fits: its files are named in results_experiments.csv.
         function test_a_save_that_copies_a_joint_series() {
             const folder = TestFiles.copyFolder(Qt.resolvedUrl("evolution_joint"));
-            const data = TestFiles.copyFolder(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project/data"));
+            const data = TestFiles.copyFolder(Qt.resolvedUrl("../../../tests/fixtures/projects/pd-neut-tof_ncaf-wish-5bank_scan-6p/project/data"));
             const analysis = folder + "/analysis/analysis.edi";
-            replaced(analysis, "../../../../docs/user/cli/pd-neut-tof_ncaf-wish-5bank_scan-6p/project/data",
+            replaced(analysis, "../../../../tests/fixtures/projects/pd-neut-tof_ncaf-wish-5bank_scan-6p/project/data",
                      "../../" + data.split("/").slice(-2).join("/"));
             replaced(analysis, '"*_wish', '"*0_wish');
             open(folder);

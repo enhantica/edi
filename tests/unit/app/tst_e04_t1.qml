@@ -1,6 +1,7 @@
 import QtQuick
 import "UiInteraction.js" as Ui
 import QtTest
+import ReportAcceptance 1.0
 import edi.app
 import EdiAcceptance 1.0
 import EdiSymmetryReference 1.0
@@ -55,7 +56,7 @@ TestCase {
     }
     function open(path) {
         const url = path.startsWith("tests/fixtures/") ? Qt.resolvedUrl("../../fixtures/" + path.slice("tests/fixtures/".length)) : Probe.repoUrl(path);
-        Session.openProject(url);
+        Session.openProject(path.startsWith("tests/fixtures/projects/") ? SettingsProof.copyProject(url) : url);
         verify(Session.hasProject, "gate 3: committed project loads: " + path + " " + Session.lastError);
         return Session.project;
     }

@@ -23,7 +23,7 @@ Item {
         name: "ScanOtherDataFolder"
         when: windowShown
 
-        readonly property string examples: "../../../docs/user/cli/pd-neut-cwl_cosio-d20_"
+        readonly property string examples: "../../../tests/fixtures/projects/pd-neut-cwl_cosio-d20_"
 
         function copyOf(part) {
             const folder = TestFiles.copyFolder(String(Qt.resolvedUrl(examples + part)).replace("file://", ""));
