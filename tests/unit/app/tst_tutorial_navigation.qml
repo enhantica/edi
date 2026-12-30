@@ -198,16 +198,16 @@ TestCase {
         panel = null;
         chooser = null;
     }
-    function press(item, why, startsFit, settle = true) {
-        tryVerify(() => item.visible && item.enabled && Ui.exposed(item), 2000, "The real tutorial action is exposed and enabled: " + why);
+    function press(item, why, startsFit, settle = true, input = item) {
+        tryVerify(() => item.visible && item.enabled && input.enabled && Ui.exposed(input), 2000, "The real tutorial action is exposed and enabled: " + why);
         verify(waitForPolish(item), "Tutorial input follows its control's layout: " + why);
         app.update();
         clicked.target = item;
         clicked.clear();
         verify(clicked.valid, "Tutorial navigation uses a button's real clicked signal: " + why);
-        const point = Ui.clickPoint(item);
+        const point = Ui.clickPoint(input);
         verify(point !== null, "Tutorial input stays in the visible control rectangle: " + why);
-        mouseClick(item, point.x, point.y);
+        mouseClick(input, point.x, point.y);
         compare(clicked.count, 1, "One user click reaches the real tutorial action: " + why);
         if (settle)
             settleTour(startsFit ? item : null);
@@ -1227,9 +1227,15 @@ TestCase {
             // The entry of a menu the step before opens; the row before may have left it open.
             if (requiredTargetItems(step.target).length === 0) {
                 const button = discoverStepControl(opener).item;
+                // The instrument cell fills its column, but only its drawn Load button takes clicks.
+                const inputs = button.objectName.startsWith("experiments.loadInstrument.")
+                    ? button.children.filter(item => item.text === button.text && typeof item.clicked === "function")
+                    : [button];
+                compare(inputs.length, 1, "The menu opener has exactly one clickable button: " + opener.target);
+                const input = inputs[0];
                 app.update();
-                verify(waitForRendering(button), "The menu opener reaches the rendered table row before input: " + opener.target);
-                press(button, "The learner opens the menu of " + step.target);
+                verify(waitForRendering(input), "The menu opener reaches the rendered table row before input: " + opener.target);
+                press(button, "The learner opens the menu of " + step.target, false, true, input);
             }
             tryVerify(() => {
                 OnboardingProbe.advanceClock(100);
