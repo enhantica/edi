@@ -184,8 +184,9 @@ IoError occupied(const std::string& folder) {
 // holds anything.
 void take_name(const fs::path& staging, const fs::path& target, bool overwrite) {
     std::error_code ec;
-    if (overwrite && fs::is_directory(target)) return edi::publish_folder(staging.string(), target.string());
-    if (!overwrite && !in_unlisted_folder(target)) {
+    const bool listed = !in_unlisted_folder(target);
+    if (overwrite && listed && fs::is_directory(target)) return edi::publish_folder(staging.string(), target.string());
+    if (!overwrite && listed) {
         try {
             return edi::detail::rename_directory_no_replace(staging.string(), target.string());
         } catch (const edi::detail::NoReplaceUnsupportedError&) {  // NOLINT(bugprone-empty-catch) renamed below
