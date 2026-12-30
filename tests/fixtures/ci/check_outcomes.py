@@ -216,7 +216,7 @@ def test_a_started_test_without_an_end_is_unfinished(tmp_path, monkeypatch):
     }
 
 
-@pytest.mark.parametrize('mode', ['cut', 'setup', 'complete', 'cleanup', 'unstarted'])
+@pytest.mark.parametrize('mode', ['cut', 'late', 'setup', 'complete', 'cleanup', 'unstarted'])
 def test_report_counts_native_programs_cut_after_listing(tmp_path, monkeypatch, capsys, mode):
     runner = tmp_path / 'edi_online_search_tests'
     runner.write_text(
@@ -224,6 +224,7 @@ def test_report_counts_native_programs_cut_after_listing(tmp_path, monkeypatch, 
 import os
 import signal
 import sys
+import time
 
 if '-datatags' in sys.argv:
     print('OnlineSearchMore fetch (first) choice')
@@ -239,6 +240,8 @@ print('INFO   : OnlineSearchMore::fetch() entering', flush=True)
 print('PASS   : OnlineSearchMore::fetch((first) choice)', flush=True)
 if mode == 'cut':
     os.kill(os.getpid(), signal.SIGTERM)
+if mode == 'late':
+    time.sleep(60)
 print('PASS   : OnlineSearchMore::fetch(later)')
 print('INFO   : OnlineSearchMore::page() entering')
 print('PASS   : OnlineSearchMore::page()')
@@ -254,6 +257,8 @@ if mode == 'cleanup':
     monkeypatch.setenv('EDI_OUTCOMES', str(tmp_path / 'outcomes-Linux-test-2-1'))
     monkeypatch.setenv('NATIVE_CONTROL', mode)
     assert outcomes.main(['qt-list', str(runner)]) == 0, 'List the whole program before it runs'
+    if mode == 'late':
+        monkeypatch.setenv('EDI_JOB_DEADLINE', str(time.time() + 1))
     if mode != 'unstarted':
         status = outcomes.main(['qt-run', str(runner)])
         assert (status == 0) == (mode == 'complete'), 'The wrapper preserves the program result'
@@ -270,6 +275,14 @@ if mode == 'cleanup':
             'did not finish. these rows have no result: '
             'OnlineSearchMore::fetch[later], OnlineSearchMore::page' in report
         ), 'Keep the recorded exact tag and name both missing rows of the cut start'
+    elif mode == 'late':
+        kept = outcomes.read(next((tmp_path / 'outcomes-Linux-test-2-1').iterdir()))['outcomes']
+        assert {row['id']: row['outcome'] for row in kept} == {
+            'OnlineSearchMore::fetch[(first) choice]': 'passed',
+            'OnlineSearchMore::fetch[later]': 'unfinished',
+            'OnlineSearchMore::page': 'not run',
+        }, 'The job limit stops the program and names each case it did not reach'
+        assert 'OnlineSearchMore::page' in report, 'and the report names them'
     elif mode in {'setup', 'unstarted'}:
         assert 'these rows have no result: OnlineSearchMore::fetch[(first) choice]' in report, (
             'All listed rows remain expected when the body never starts'
@@ -285,20 +298,20 @@ if mode == 'cleanup':
 
 
 def test_the_shard_plan_requires_a_missing_native_start(monkeypatch):
-    monkeypatch.setenv('EDI_NATIVE_LINUX', 'night')
+    monkeypatch.setenv('EDI_NATIVE_MACOS', 'push')
     monkeypatch.setattr(
         run_report.ci_shard, 'plan', lambda *_args, **_kw: [{'units': ['assistant_ui']}]
     )
     prefix = 'assistant interface 1/1 edi_assistant_ui_tests start'
     parts = [
         {
-            'platform': 'Linux',
+            'platform': 'macOS',
             'part': f'{prefix} 1',
             'qt': {'qt_inventory': ['Suite::a', 'Suite::b'], 'qt_list': ['Suite::a']},
         },
-        {'platform': 'Linux', 'part': f'{prefix} 3', 'qt': {'qt_list': ['Suite::b']}},
+        {'platform': 'macOS', 'part': f'{prefix} 3', 'qt': {'qt_list': ['Suite::b']}},
     ]
-    assert run_report.qt_plan_problems(parts) == [f'Linux {prefix} 2: no native outcome record'], (
+    assert run_report.qt_plan_problems(parts) == [f'macOS {prefix} 2: no native outcome record'], (
         'The split list requires start two even when it kept no record'
     )
 
@@ -624,7 +637,7 @@ def test_a_matrix_job_cancelled_in_the_newest_attempt_stays_red(monkeypatch):
 @pytest.mark.parametrize(
     ('job', 'conclusion'),
     [
-        ('system · Linux · ${{ matrix.part }}/24', 'cancelled'),
+        ('system · Linux · ${{ matrix.part }}/44', 'cancelled'),
         ('test · macOS · ${{ matrix.shard }}', 'cancelled'),
         ('docs', 'failure'),
         # A name without a title of its own could be any job's, so nothing replaces it.

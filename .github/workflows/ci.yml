@@ -697,8 +697,7 @@ jobs:
           pixi run -e app --skip-deps app-build-recovery
 
   test-linux:
-    # In a full run each part of the assistant's interface tests needs about an hour; the others still stop as before 30.
-    timeout-minutes: ${{ needs.changes.outputs.test_cadence == 'night' && 80 || 30 }}
+    timeout-minutes: 30
     name: test · Linux · ${{ matrix.shard }}
     if: ${{ !cancelled() && (needs.build-linux.result == 'success' || needs.build-linux.outputs.app_archive == 'success') && (needs.changes.outputs.mode != 'fast' || needs.changes.outputs.fast_core == 'true' || needs.changes.outputs.fast_cli == 'true') && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-source
@@ -797,7 +796,7 @@ jobs:
         run: *assistant-artifact-witnesses
       # The voice journeys also run inside the app group. Stage both models before either entry point (ADR-0107).
       - name: Fetch the tiny speech model for the voice input tests
-        if: ${{ !cancelled() && steps.apphost.outcome == 'success' && (steps.shard.outputs.voice == 'true' || steps.shard.outputs.assistant == 'true' || steps.shard.outputs.assistant_ui == 'true' || steps.shard.outputs.assistant_ui_first == 'true' || steps.shard.outputs.assistant_ui_long == 'true' || steps.shard.outputs.assistant_ui_slow == 'true' || steps.shard.outputs.app_tiers == 'true') }}
+        if: ${{ !cancelled() && steps.apphost.outcome == 'success' && (steps.shard.outputs.voice == 'true' || steps.shard.outputs.assistant == 'true' || steps.shard.outputs.assistant_ui == 'true' || steps.shard.outputs.assistant_ui_long == 'true' || steps.shard.outputs.assistant_ui_slow == 'true' || steps.shard.outputs.app_tiers == 'true') }}
         run: pixi run --skip-deps voice-models --test
       # The tests need only the build, so each runs even when the step before it failed.
       - name: C++ unit tests
@@ -876,7 +875,8 @@ jobs:
             'pixi run -e app --skip-deps app-test-assistant-lifetime'
             'pixi run -e app --skip-deps app-test-combined-suites'
           )
-          if [ "$APP_PLATFORM" != macOS ] || [ "$CI_CADENCE" != push ]; then
+          # The macOS full run and the Linux night give the load attempts parts of their own.
+          if [ "$APP_PLATFORM $CI_CADENCE" != 'macOS push' ] && [ "$APP_PLATFORM $CI_CADENCE" != 'Linux night' ]; then
             programs+=(edi_load_attempt_tests)
             commands+=('pixi run -e app --skip-deps app-test-load-attempts')
           fi
@@ -913,42 +913,51 @@ jobs:
           EDI_OUTCOME_PART: assistant load ${{ matrix.shard }}
           EDI_OUTCOME_START: '3'
         run: *load-cases
-      # The ordinary interface cases have two Linux night parts. The macOS full
-      # run gives the shown and sequence cases a separate part.
-      - name: Check the first ordinary assistant interface cases
-        timeout-minutes: 70
-        if: ${{ env.APP_PLATFORM == 'Linux' && steps.shard.outputs.assistant_ui_first == 'true' && !cancelled() && steps.apphost.outcome == 'success' }}
+      - name: Check the project-load cases of this Linux night part
+        timeout-minutes: 30
+        if: ${{ env.APP_PLATFORM == 'Linux' && steps.shard.outputs.assistant_load_night == 'true' && !cancelled() && steps.apphost.outcome == 'success' }}
         env:
-          EDI_ASSISTANT_UI_CASES: ordinary-first
-          EDI_OUTCOME_PART: assistant interface first ${{ matrix.shard }}
-        run: &assistant-ui-cases pixi run -e app --skip-deps bash tools/ci/app-test-assistant-ui.sh build/app/app/edi_assistant_ui_tests
+          EDI_ASSISTANT_UI_CASES: load
+          EDI_ASSISTANT_UI_PART: ${{ steps.shard.outputs.unit_part }}
+          EDI_OUTCOME_PART: assistant load ${{ matrix.shard }}
+        run: *load-cases
+      # At night each of the three Linux groups below has several parts (tools/ci/assistant_split.py). The macOS full
+      # run gives the shown and sequence cases a separate part.
       - name: Check the assistant's interface
-        timeout-minutes: ${{ runner.os == 'macOS' && 205 || 70 }}
+        timeout-minutes: ${{ runner.os == 'macOS' && 205 || 30 }}
         if: ${{ steps.shard.outputs.assistant_ui == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success')) }}
         env:
           EDI_CI_APP_TRANSFER: '1'
-          EDI_ASSISTANT_UI_CASES: ${{ env.APP_PLATFORM == 'Linux' && env.CI_CADENCE == 'night' && 'ordinary-last' || env.APP_PLATFORM == 'macOS' && env.CI_CADENCE == 'push' && 'ordinary' || 'all' }}
+          EDI_ASSISTANT_UI_CASES: ${{ (env.APP_PLATFORM == 'Linux' && env.CI_CADENCE == 'night' || env.APP_PLATFORM == 'macOS' && env.CI_CADENCE == 'push') && 'ordinary' || 'all' }}
+          EDI_ASSISTANT_UI_PART: ${{ steps.shard.outputs.unit_part }}
           EDI_OUTCOME_PART: assistant interface ${{ matrix.shard }}
-        run: pixi run -e app --skip-deps app-test-assistant-ui
+        run: |
+          # The first part also runs the Python tests of that task.
+          case "$EDI_ASSISTANT_UI_PART" in
+            1/*) pixi run -e app --skip-deps app-test-assistant-ui ;;
+            *) pixi run -e app --skip-deps bash tools/ci/app-test-assistant-ui.sh build/app/app/edi_assistant_ui_tests ;;
+          esac
       - name: Check the shown and sequence assistant interface cases on macOS
         timeout-minutes: 205
         if: ${{ runner.os == 'macOS' && steps.shard.outputs.assistant_ui_long == 'true' && !cancelled() && steps.apphost.outcome == 'success' }}
         env:
           EDI_ASSISTANT_UI_CASES: shown-sequence
           EDI_OUTCOME_PART: assistant interface shown and sequence ${{ matrix.shard }}
-        run: *assistant-ui-cases
+        run: &assistant-ui-cases pixi run -e app --skip-deps bash tools/ci/app-test-assistant-ui.sh build/app/app/edi_assistant_ui_tests
       - name: Check the slow shown Auto fit cases
-        timeout-minutes: 70
+        timeout-minutes: 30
         if: ${{ steps.shard.outputs.assistant_ui_slow == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success')) }}
         env:
           EDI_ASSISTANT_UI_CASES: shown
+          EDI_ASSISTANT_UI_PART: ${{ steps.shard.outputs.unit_part }}
           EDI_OUTCOME_PART: assistant shown fit ${{ matrix.shard }}
         run: *assistant-ui-cases
       - name: Check the shown Auto fit sequence cases
-        timeout-minutes: 70
+        timeout-minutes: 30
         if: ${{ steps.shard.outputs.assistant_ui_sequence == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success')) }}
         env:
           EDI_ASSISTANT_UI_CASES: sequence
+          EDI_ASSISTANT_UI_PART: ${{ steps.shard.outputs.unit_part }}
           EDI_OUTCOME_PART: assistant fit sequence ${{ matrix.shard }}
         run: *assistant-ui-cases
       # The integration tests whose wiring vectors run on the real app skip in the core job, which has no app. They
@@ -1483,13 +1492,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'The two-thread witness (ThreadSanitizer)'
-      - name: Check the first ordinary assistant interface cases
-        if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && env.APP_PLATFORM == 'Linux' && needs.changes.outputs.test_cadence == 'night' }}
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          parts=$(python3 tools/ci/ci_shard.py unit-matrix "$APP_PLATFORM" night assistant_ui_first)
-          python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Check the first ordinary assistant interface cases' --test-shards "$parts"
       - name: Check the assistant's interface
         if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && env.APP_PLATFORM == 'Linux' && needs.changes.outputs.test_cadence == 'night' }}
         env:
@@ -1511,6 +1513,13 @@ jobs:
         run: |
           parts=$(python3 tools/ci/ci_shard.py unit-matrix "$APP_PLATFORM" night assistant_ui_sequence)
           python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Check the shown Auto fit sequence cases' --test-shards "$parts"
+      - name: Check the project-load cases of this Linux night part
+        if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && env.APP_PLATFORM == 'Linux' && needs.changes.outputs.test_cadence == 'night' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          parts=$(python3 tools/ci/ci_shard.py unit-matrix "$APP_PLATFORM" night assistant_load_night)
+          python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Check the project-load cases of this Linux night part' --test-shards "$parts"
       - name: The app group's Python tests (tests/integration/app)
         timeout-minutes: 147
         if: ${{ !cancelled() && needs.changes.outputs.mode == 'full' && (env.APP_PLATFORM == 'macOS' || env.APP_PLATFORM == 'Linux' && needs.changes.outputs.test_cadence == 'night') }}
@@ -1827,10 +1836,10 @@ jobs:
   # keeps its durations as an artifact, and the `system durations` job merges them for the
   # next run's split.
   system:
-    # For now: 30 is the rule, once a full run whose parts all end has given their times. Part 1 needs 8 for the set-up,
+    # For now: 30 is the rule, once a full run has shown that all 44 parts end within it. Part 1 needs 8 for the set-up,
     # 85 for the tests, 15 for the seeded series and 5 at the end (ADR-0147).
     timeout-minutes: 115
-    name: system · Linux · ${{ matrix.part }}/24
+    name: system · Linux · ${{ matrix.part }}/44
     # System shards run at night and for releases (ADR-0121).
     if: ${{ !cancelled() && needs.build-linux.outputs.app_archive == 'success' && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-source
@@ -1841,14 +1850,15 @@ jobs:
       APP_ATTEMPT: ${{ needs.build-linux.outputs.app_attempt }}
       APP_PLATFORM: Linux
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
-      SYSTEM_PARTS: 24
+      SYSTEM_PARTS: 44
       SYSTEM_TIER: system
       EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
       JOB_MINUTES: 115
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24,
+               25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44]
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}

@@ -4,13 +4,33 @@ set -euo pipefail
 
 runner=${1:?Path to the Assistant or load-attempt Qt test program}
 mode=${EDI_ASSISTANT_UI_CASES:-all}
+part=${EDI_ASSISTANT_UI_PART:-1/1}  # of the cases of that mode, cut by tools/ci/assistant_split.py
 case "$mode" in
-    all|ordinary|ordinary-first|ordinary-last|shown|sequence|shown-sequence|load-first|load-middle|load-last) ;;
+    all|ordinary|shown|sequence|shown-sequence|load|load-first|load-middle|load-last) ;;
     *) echo "Unknown assistant UI case group: $mode" >&2; exit 2 ;;
 esac
 export QT_QPA_PLATFORM=offscreen
 functions=$("$runner" -functions)
 status=0
+start=0
+invoke() {
+    start=$((start + 1))
+    EDI_OUTCOME_START="$start" python3 tools/ci/outcomes.py "$phase" "$runner" "$@" || status=1
+}
+if [[ $mode == load ]]; then
+    chosen=$(sed -nE 's/^([[:alnum:]_]+)\(\)$/\1/p' <<< "$functions" |
+        python3 tools/ci/assistant_split.py "$runner" "$part")
+    mapfile -t selectors <<< "$chosen"
+    for phase in qt-list qt-run; do
+        start=0
+        if [[ $part == 1/* ]]; then
+            EDI_OUTCOME_QT_INVENTORY=program invoke "${selectors[@]}"
+        else
+            invoke "${selectors[@]}"
+        fi
+    done
+    exit "$status"
+fi
 if [[ $mode == load-* ]]; then
     # Inclusive boundaries from the complete load run's function order. Every
     # future function in that listing goes to one of the three steps as well.
@@ -40,12 +60,9 @@ if [[ $mode == load-* ]]; then
 fi
 
 ordinary=()
-ordinary_first=()
-ordinary_last=()
 slow_off=()
 shown=()
 sequence=()
-first=true
 while IFS= read -r line; do
     [[ $line =~ ^[[:alnum:]_]+\(\)$ ]] || continue
     name=${line%\(\)}
@@ -56,18 +73,11 @@ while IFS= read -r line; do
         visibleFitSequence*|everyAssistantFitIsAClick|linkedScanNotFetchedIsFittedAlikeShownOrNot|optionalTermsStartAtZeroWhenShown)
             sequence+=("$name") ;;
         *)
-            ordinary+=("$name")
-            if [[ $first == true ]]; then ordinary_first+=("$name"); else ordinary_last+=("$name"); fi
-            if [[ $name == autoFitOnY2o3FitsCoordinatesAndTensors ]]; then first=false; fi
-            ;;
+            ordinary+=("$name") ;;
     esac
 done <<< "$functions"
 if (( ${#ordinary[@]} == 0 || ${#slow_off[@]} != 3 || ${#shown[@]} != 1 || ${#sequence[@]} < 4 )); then
     echo 'Could not enumerate every group of the assistant UI cases' >&2
-    exit 1
-fi
-if [[ $mode == ordinary-* ]] && (( ${#ordinary_first[@]} == 0 || ${#ordinary_last[@]} == 0 )); then
-    echo 'Could not enumerate both halves of the ordinary assistant UI cases' >&2
     exit 1
 fi
 
@@ -79,8 +89,6 @@ sequence_group=false
 case "$mode" in
     all) body=("${ordinary[@]}"); companions=true; shown_group=true; sequence_group=true ;;
     ordinary) body=("${ordinary[@]}"); companions=true ;;
-    ordinary-first) body=("${ordinary_first[@]}") ;;
-    ordinary-last) body=("${ordinary_last[@]}"); companions=true ;;
     shown) run_body=false; shown_group=true ;;
     sequence) run_body=false; sequence_group=true ;;
     shown-sequence) run_body=false; shown_group=true; sequence_group=true ;;
@@ -89,10 +97,38 @@ esac
 shown_fcj='fitSequenceGoesOnPastFcjFromZero:Show actions on'
 shown_term='aTermHeldAtTheEndGivesTheSameRowsAsTheCommandLine:Show actions on'
 shown_background='assistantSequenceAdoptsAnAutoBackground:Show actions on'
-invoke() {
-    start=$((start + 1))
-    EDI_OUTCOME_START="$start" python3 tools/ci/outcomes.py "$phase" "$runner" "$@" || status=1
-}
+
+if [[ $part != */1 ]]; then
+    cases=()
+    if [[ $run_body == true ]]; then cases+=("${body[@]}"); fi
+    if [[ $companions == true ]]; then cases+=("${slow_off[@]}"); fi
+    if [[ $shown_group == true ]]; then
+        cases+=("$shown_fcj" "$shown_term" "$shown_background" "${shown[@]}")
+    fi
+    if [[ $sequence_group == true ]]; then cases+=("${sequence[@]}"); fi
+    chosen=$(printf '%s\n' "${cases[@]}" | python3 tools/ci/assistant_split.py "$runner" "$part")
+    mapfile -t cases <<< "$chosen"
+    for phase in qt-list qt-run; do
+        start=0
+        selectors=()
+        for one in "${cases[@]}"; do
+            # The three shown fit cases with watchdogs of their own, as below.
+            case "$one" in
+                "$shown_fcj") QTEST_FUNCTION_TIMEOUT=510000 invoke "$one" ;;
+                "$shown_term") QTEST_FUNCTION_TIMEOUT=420000 invoke "$one" ;;
+                "$shown_background") QTEST_FUNCTION_TIMEOUT=390000 invoke "$one" ;;
+                *) selectors+=("$one") ;;
+            esac
+        done
+        if [[ $companions == true && $part == 1/* ]]; then
+            EDI_OUTCOME_QT_INVENTORY=companions invoke "${selectors[@]}"
+            invoke --companion-suites
+        elif (( ${#selectors[@]} > 0 )); then
+            invoke "${selectors[@]}"
+        fi
+    done
+    exit "$status"
+fi
 
 for phase in qt-list qt-run; do
     start=0

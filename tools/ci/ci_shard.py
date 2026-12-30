@@ -292,6 +292,9 @@ def show_steps(data: dict, platform: str, name: str, cadence: str) -> None:
         print(f'{unit}={"true" if unit in mine["units"] else "false"}')
     print(f'app={"true" if mine["app"] else "false"}')
     print(f'app_tiers={"true" if mine["app_python"] else "false"}')
+    # A unit named more than once among the dedicated units has that many parts.
+    alike = [index for index, shard in enumerate(shards) if shard['units'] == mine['units']]
+    print(f'unit_part={alike.index(shard_index(name, len(shards))) + 1}/{len(alike)}')
     print(f'long_app_node={mine.get("long_app_node", "")}')
     print(f'long_app_minutes={mine.get("long_app_minutes", 24)}')
     core = mine.get('core_shard', name)

@@ -460,8 +460,8 @@ runpy.run_path(sys.argv[0], run_name='__main__')
 
 
 ASSISTANT_PARTS = {
+    'assistant_load_night': 'Check the project-load cases of this Linux night part',
     'assistant_ui': "Check the assistant's interface",
-    'assistant_ui_first': 'Check the first ordinary assistant interface cases',
     'assistant_ui_slow': 'Check the slow shown Auto fit cases',
     'assistant_ui_sequence': 'Check the shown Auto fit sequence cases',
 }
@@ -485,17 +485,24 @@ def test_the_linux_night_report_requires_each_assistant_part(tmp_path, unit, con
         return json.loads(done.stdout)
 
     parts = planned('unit-matrix', 'Linux', 'night', unit)
-    assert len(parts) == 1, 'Each group has one part'
+    assert len(parts) > 1, 'Each group has several parts'
     others = [
         planned('unit-matrix', 'Linux', 'night', other)
         for other in ASSISTANT_PARTS
         if other != unit
     ]
-    assert parts not in others, 'and shares it with no other group'
+    assert not {part for other in others for part in other} & set(parts), (
+        'and shares them with no other group'
+    )
     name = ASSISTANT_PARTS[unit]
     steps = [] if conclusion is None else [{'name': name, 'conclusion': conclusion}]
     result = 'success' if conclusion == 'success' else 'cancelled'
-    jobs = [{'name': f'test · Linux · {parts[0]}', 'conclusion': result, 'steps': steps}]
+    done = [{'name': name, 'conclusion': 'success'}]
+    jobs = [
+        {'name': f'test · Linux · {part}', 'conclusion': 'success', 'steps': done}
+        for part in parts[:-1]
+    ]
+    jobs.append({'name': f'test · Linux · {parts[-1]}', 'conclusion': result, 'steps': steps})
     script = tmp_path / 'report.py'
     script.write_text(REPORT_WITH_JOBS, encoding='utf-8')
     shim = tmp_path / 'python3'
@@ -528,22 +535,25 @@ def test_the_linux_night_report_requires_each_assistant_part(tmp_path, unit, con
     assert done.returncode == expected, 'A group that was cut or did not run is red'
 
 
-def assistant_selectors(tmp_path, names):
+def assistant_selectors(tmp_path, names, rows=(), program='runner'):
     root = WORKFLOWS.parents[1]
     listing = tmp_path / 'functions'
     listing.write_text(''.join(f'{name}()\n' for name in names), encoding='utf-8')
-    runner = tmp_path / 'runner'
+    tags = tmp_path / 'tags'
+    tags.write_text(''.join(f'Suite {row}\n' for row in rows), encoding='utf-8')
+    runner = tmp_path / program
     runner.write_text(
-        f'#!/bin/sh\n[ "$1" = -functions ] && exec cat "{listing}"\nprintf "%s\\n" "$@"\n',
+        f'#!/bin/sh\n[ "$1" = -functions ] && exec cat "{listing}"\n'
+        f'[ "$1" = -datatags ] && exec cat "{tags}"\nprintf "%s\\n" "$@"\n',
         encoding='utf-8',
     )
     runner.chmod(0o755)
 
-    def ran(mode: str) -> list[str]:
+    def ran(mode: str, part: str = '1/1') -> list[str]:
         done = subprocess.run(
             ['bash', 'tools/ci/app-test-assistant-ui.sh', str(runner)],
             cwd=root,
-            env=os.environ | {'EDI_ASSISTANT_UI_CASES': mode},
+            env=os.environ | {'EDI_ASSISTANT_UI_CASES': mode, 'EDI_ASSISTANT_UI_PART': part},
             check=True,
             capture_output=True,
             text=True,
@@ -563,7 +573,7 @@ def assistant_functions(source):
 @pytest.mark.skipif(os.name == 'nt', reason='the script runs on Linux and macOS')
 @pytest.mark.parametrize(
     'modes',
-    [('ordinary-first', 'ordinary-last', 'shown', 'sequence'), ('ordinary', 'shown-sequence')],
+    [('ordinary', 'shown', 'sequence'), ('ordinary', 'shown-sequence')],
 )
 def test_the_assistant_groups_run_every_function_once(tmp_path, modes):
     root = WORKFLOWS.parents[1]
@@ -577,6 +587,56 @@ def test_the_assistant_groups_run_every_function_once(tmp_path, modes):
     assert {line.split(':')[0] for line in together} - {'--companion-suites'} == set(names), (
         'The split still covers every listed function'
     )
+
+
+NIGHT_MODES = {
+    'assistant_ui': 'ordinary',
+    'assistant_ui_slow': 'shown',
+    'assistant_ui_sequence': 'sequence',
+    'assistant_load_night': 'load',
+}
+
+
+def night_parts(program):
+    """The mode and the part K/N of each Linux night job that runs cases of this program."""
+    units = ci_shard.table()['night_apart']['Linux']
+    for unit, mode in NIGHT_MODES.items():
+        if (mode == 'load') != (program == 'load_attempt'):
+            continue
+        step = next(
+            s
+            for s in CI['test-linux']['steps']
+            if mode in (s.get('env') or {}).get('EDI_ASSISTANT_UI_CASES', '')
+            and f'outputs.{unit} ' in s.get('if', '')
+        )
+        assert step['env']['EDI_ASSISTANT_UI_PART'] == '${{ steps.shard.outputs.unit_part }}'
+        count = units.count(unit)
+        yield from ((mode, f'{number}/{count}') for number in range(1, count + 1))
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='the script runs on Linux and macOS')
+@pytest.mark.parametrize('program', ['assistant_ui', 'load_attempt'])
+def test_the_linux_night_parts_run_every_case_once_within_their_time(tmp_path, program):
+    root = WORKFLOWS.parents[1]
+    names = assistant_functions(root / f'app/tests/{program}_tests.cpp')
+    seconds = json.loads((root / 'tools/ci/assistant-seconds.json').read_text(encoding='utf-8'))
+    known = {
+        name: took if isinstance(took, dict) else {'': took}
+        for name, took in seconds[f'edi_{program}_tests'].items()
+    }
+    every = [(name, tag) for name in names for tag in known.get(name, {'': 0})]
+    rows = [f'{name} {tag}'.rstrip() for name, tag in every]
+    ran = assistant_selectors(tmp_path, names, rows, f'edi_{program}_tests')
+    cases = []
+    for mode, number in night_parts(program):
+        part = []
+        for selector in ran(mode, number):
+            name, _, tag = selector.partition(':')
+            part += [case for case in every if case[0] == name and tag in {'', case[1]}]
+        took = sum(known.get(name, {}).get(tag, 0) for name, tag in part)
+        assert 0 < took <= 15 * 60, f'{mode} {number} takes {took / 60:.0f} minutes'
+        cases += part
+    assert sorted(cases) == sorted(every), 'Every case is in exactly one part'
 
 
 @pytest.mark.skipif(os.name == 'nt', reason='the script runs on Linux and macOS')

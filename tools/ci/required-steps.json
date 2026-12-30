@@ -569,9 +569,9 @@
        "nightly"
       ]
      },
-     "Check the first ordinary assistant interface cases": {
+     "Check the project-load cases of this Linux night part": {
       "if": [
-       "env.APP_PLATFORM == 'Linux' && steps.shard.outputs.assistant_ui_first == 'true' && !cancelled() && steps.apphost.outcome == 'success'"
+       "env.APP_PLATFORM == 'Linux' && steps.shard.outputs.assistant_load_night == 'true' && !cancelled() && steps.apphost.outcome == 'success'"
       ]
      }
     }
@@ -645,7 +645,7 @@
        "!cancelled()"
       ]
      },
-     "Check the first ordinary assistant interface cases": {
+     "Check the project-load cases of this Linux night part": {
       "if": [
        "!cancelled() && needs.changes.outputs.mode == 'full' && env.APP_PLATFORM == 'Linux' && needs.changes.outputs.test_cadence == 'night'"
       ]

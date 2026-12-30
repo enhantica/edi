@@ -600,15 +600,54 @@ def qt_list(binary: str, selectors: list[str]) -> int:
     return 0
 
 
+def stop_in_time(process: subprocess.Popen) -> threading.Event:
+    """End the program when the tests of this job must stop; the event says that this happened."""
+    cut = threading.Event()
+
+    def stop() -> None:
+        if process.poll() is None:
+            cut.set()
+            process.kill()
+
+    left = seconds_left()
+    if left is not None:
+        timer = threading.Timer(max(left, 0), stop)
+        timer.daemon = True
+        timer.start()
+    return cut
+
+
+def reported_case(function: str, tail: str, planned: list[str]) -> tuple[str, str]:
+    """The case and the message of a result line, from the text after its opening parenthesis."""
+    # Both the exact Qt tag and the message can contain parentheses.
+    for case in sorted(planned, key=len, reverse=True):
+        name, _, tag = case.partition('[')
+        end = f'{tag[:-1]})'
+        if name == function and (tail == end or tail.startswith(f'{end} ')):
+            return case, tail.removeprefix(end).strip()
+    tag, _, message = tail.partition(')')
+    return f'{function}[{tag}]' if tag else function, message.strip()
+
+
+def record_cut(target: Writer, waiting: list[str], running: str) -> None:
+    """Name each case the stopped program did not end. The next one of `running` had started."""
+    print('outcomes: the job is about to reach its time limit', flush=True)
+    started = next((case for case in waiting if case.partition('[')[0] == running), None)
+    message = 'not run: the job reached its time limit before this test'
+    for case in waiting:
+        if case == started:
+            target.start(case)
+        else:
+            target.write({'id': case, 'outcome': 'not run', 'duration': None, 'message': message})
+
+
 def qt_run(binary: str, arguments: list[str]) -> int:
     target = qt_writer(binary, resume=True)
     command = [binary, *arguments]
     if not target:
         return subprocess.run(command, check=False).returncode
-    tags: dict[str, list[str]] = {}
-    for case in read(target.path).get('qt', {}).get('qt_list', []):
-        function, sep, tag = case.partition('[')
-        tags.setdefault(function, []).append(tag[:-1] if sep else '')
+    planned = read(target.path).get('qt', {}).get('qt_list', [])
+    waiting = dict.fromkeys(planned)
     with (
         target.file,
         subprocess.Popen(
@@ -620,30 +659,25 @@ def qt_run(binary: str, arguments: list[str]) -> int:
         ) as process,
     ):
         target.write({'qt_begin': time.time()})
+        cut, running = stop_in_time(process), ''
         began = time.monotonic()
         for output in process.stdout:
             print(output, end='', flush=True)
             line = output.rstrip()
-            if QT_ENTER.fullmatch(line):
+            if match := QT_ENTER.fullmatch(line):
+                running = match[1]
                 began = time.monotonic()
             elif match := QT_RESULT.fullmatch(line):
                 kind, function, tail = match.groups()
                 if function.rsplit('::', 1)[1] not in {'initTestCase', 'cleanupTestCase'}:
-                    # Both the exact Qt tag and the message can contain parentheses.
-                    tag = next(
-                        (
-                            tag
-                            for tag in sorted(tags.get(function, []), key=len, reverse=True)
-                            if tail == f'{tag})' or tail.startswith(f'{tag}) ')
-                        ),
-                        tail.partition(')')[0],
-                    )
-                    case = f'{function}[{tag}]' if tag else function
+                    case, message = reported_case(function, tail, planned)
                     status = QT_STATUS.get(kind, 'failed')
-                    message = tail.removeprefix(f'{tag})').strip()
                     target.end(case, status, time.monotonic() - began, message or kind)
+                    waiting.pop(case, None)
                 began = time.monotonic()
         status = process.wait()
+        if cut.is_set():
+            record_cut(target, list(waiting), running)
         target.write({'qt_end': time.time(), 'qt_status': status})
         return status if status >= 0 else 128 - status
 

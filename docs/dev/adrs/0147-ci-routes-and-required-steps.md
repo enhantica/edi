@@ -62,13 +62,17 @@ and two nightlies a day waited for each other.
   its startup syntax check.
 - `tests/test-groups.json` names the `macos-platform` files: what can differ on a Mac, such as opening and saving,
   native dialogs, fonts and drawing. A run that asks for the group refuses when it names no file.
-- Linux's night cadence has 55 test parts. The 53 base parts in `ci-shards.json` include dedicated parts for the
-  walkthroughs, the lesson results and three groups of assistant UI cases, each of which the report requires. The planner adds one
-  part for each of the two cases in the
-  `app-long` group in `tests/test-groups.json`. The ThreadSanitizer check runs once in its own job,
-  `two threads · Linux`. The pull request plan has six parts.
+- `python3 tools/ci/ci_shard.py plan Linux night` lists Linux's night test parts. `night_shards` in `ci-shards.json`
+  counts them, with the dedicated parts of `night_apart`: the walkthroughs, the lesson results, seven parts of ordinary
+  assistant interface cases, four of the slow shown fits, four of the shown fit sequences and two of the project-load
+  cases. The report requires each of these parts. The planner adds one part for each of the two cases in the
+  `app-long` group in `tests/test-groups.json`.
+- `tools/ci/assistant_split.py` fills the assistant's night parts by the times in `assistant-seconds.json`: at most 15
+  minutes of tests each, since the set-up takes up to 9. A long function is cut into its data rows. A part that
+  reaches its time limit ends the program and records every case it did not reach as not run.
+- The ThreadSanitizer check runs once in its own job, `two threads · Linux`. The pull request plan has six parts.
   The shared parts are assigned Python and Qt Quick files and other test steps by the measured times in ADR-0121. The
-  Linux system tier has 24 parts. The onboarding capture and GUI watchdog traces are made once a run by
+  Linux system tier has 44 parts. The onboarding capture and GUI watchdog traces are made once a run by
   `app inputs · Linux` and handed to the app test parts.
 - A system part takes whole files, split by recorded times, also from red runs. The files that compile an app of their
   own (`builders` in `ci-shards.json`) run at night in `app builders · Linux`, since a build alone can take
@@ -122,8 +126,8 @@ run them. `Report` compares that list with what the parts recorded.
   before the Qt Quick files ended (2026-12-28). The macOS full run has seven parts: four general test parts
   and one part each for the ordinary Assistant interface cases, the shown and sequence cases together, and
   the three project-load steps.
-- The macOS report requires every planned test part, and a green step of the assistant's interface tests on the part
-  planned for them.
+- The macOS report requires every planned test part, and a green result of five steps on the parts planned for them: the
+  ordinary assistant interface cases, the shown and sequence cases, and the three project-load steps.
 - On macOS the assistant's interface tests stop after 205 minutes. Their results stay in the step's log, which is filtered
   and is there after a cut too. The other macOS steps that take minutes and had no limit (the C++ tests, the CLI projects,
   the assistant's edits, the screenshot capture; at most 8 measured) have 30.
@@ -132,8 +136,8 @@ run them. `Report` compares that list with what the parts recorded.
 - The Linux system parts have 115 minutes for a time: 8 for the set-up, 85 for the tests, 15 for the seeded series of
   the first part and 5 at the end. At 90 that series was not run (2026-12-29). At 30, twelve of the 24 were cut
   (2026-12-26), so there were no times to split them by. The first full run whose parts all end gives those times;
-  then the parts are split by them and the limit goes back to 30. More parts now was rejected: without times they
-  would be split by count again.
+  then the parts are split by them and the limit goes back to 30. The times of the night of 30 December 2026 allow
+  44 parts; the limit goes back once a run has shown that they all end in time.
 - A step that prepares an input for some tests does not hold back the others when it fails. It stays red, the tests run,
   and one that fails or would skip for want of that input fails as "not prepared" (`tools/ci/not_prepared.py`). On
   28 December 2026 one crashed screenshot capture had left out a part's whole app group.
