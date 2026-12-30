@@ -106,6 +106,12 @@ struct Number {
     Number& operator=(double number) { return *this = Number(number); }
     operator double() const { return value; }
 };
+
+// A parameter's value, with whether it still is the number it was given.
+Number number_of(const Parameter& parameter) { return Number(parameter.value.get(), holds_given(parameter)); }
+
+// a + b; beside a zero the other one stays the number it was.
+Number added(Number a, Number b) { return b.value == 0. ? a : a.value == 0. ? b : Number(a.value + b.value); }
 using Row = std::vector<Number>;
 
 Row numbers(const Words& fields, const std::string& where) {
@@ -255,6 +261,7 @@ struct Refinement {
     void set(Parameter& parameter, Coded coded) {
         parameter.value = coded.value;
         if (coded.value.given) take_value(parameter, coded.value);
+        else parameter.given.clear();
         if (coded.code != 0.) {
             codes.emplace(&parameter, coded);
         }
@@ -305,7 +312,7 @@ struct Pattern {
     bool default_companion = false;
     bool enabled = true;
     double background_origin = 0.;
-    double asymmetry_limit = 180.;
+    Number asymmetry_limit{180.};
     double lo = 0.;
     double hi = 0.;
     double step = 0.;
@@ -941,7 +948,7 @@ std::array<Coded, 2> profile_pair(const PCR& pcr, Refinement& refine, Coded a, C
         b.code = refine.shared_code(b.code);
     }
     Coded out_a{first * a.value + coupled * b.value, 0.};
-    Coded out_b{second * b.value, b.code, second * b.multiplier};
+    Coded out_b{second == 1. ? b.value : Number(second * b.value), b.code, second * b.multiplier};
     if (a.code != 0. && b.code != 0. && independent_codewords(a.code, b.code)) {
         // Two independent directions span the two output parameters. Their
         // interchange is valid only when neither group also moves another field.
@@ -1272,11 +1279,11 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
     if (const InstrumentBank* file = pattern.resolution_bank(); file != nullptr && !pattern.tof()) {
         const InstrumentBase& source = file->experiment.instrument;
         if (pattern.resolution_supplies("_instrument.setup_wavelength")) {
-            const double first = source.setup_wavelength->value.get();
+            const Number first = number_of(*source.setup_wavelength);
             const bool doublet = pattern.resolution_supplies("_instrument.setup_wavelength_2");
             values[0] = first;
-            values[1] = doublet ? source.setup_wavelength_2->value.get() : first;
-            values[2] = doublet ? source.setup_wavelength_2_to_1_ratio->value.get() : 0.;
+            values[1] = doublet ? number_of(*source.setup_wavelength_2) : first;
+            values[2] = doublet ? number_of(*source.setup_wavelength_2_to_1_ratio) : Number();
         }
         if (pattern.resolution_supplies("_instrument.setup_monochromator_twotheta")) {
             const double c = std::cos(source.setup_monochromator_twotheta->value.get() * std::numbers::pi / 180.);
@@ -1295,7 +1302,7 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
         if (zero.size() != 7 && zero.size() != 9) {
             pcr.fail("Unexpected FullProf TOF calibration columns", calibration);
         }
-        const Coded reciprocal{zero.size() == 9 ? zero[6] : 0., zero.size() == 9 ? zero[7] : 0.};
+        const Coded reciprocal{zero.size() == 9 ? zero[6] : Number(), zero.size() == 9 ? zero[7] : Number()};
         if (pattern.profile == 10) {
             // FullProf's Npr 10 (TOF manual Panels 9-10): Zero and Dtt1 are the epithermal line, LINE 16 the thermal
             // line and the crossover. Dtt2 and Dtt_1overD have no place in that law.
@@ -1326,7 +1333,7 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
             // FullProf adds the pcr's calibration to the file's. The zero is never the instrument's, so the two zeros
             // add; the file's Dtt1 and Dtt2 stay as they are and the pcr's are the correction (ADR-0129).
             refine.set(instrument.calib_d_to_tof_offset,
-                       {zero[0] + file->experiment.instrument.calib_d_to_tof_offset.value.get(), zero[1]});
+                       {added(zero[0], number_of(file->experiment.instrument.calib_d_to_tof_offset)), zero[1]});
             // FullProf 8.50 ignores a Res=6 file's epithermal Dtt1 (measured with fp2k), so Npr 10's pcr Dtt1 is the
             // whole value and the correction is what it adds to the file's.
             const double file_linear = file->experiment.instrument.calib_d_to_tof_linear.value.get();
@@ -1572,7 +1579,7 @@ void cw_profile(const PCR& pcr, const Pattern& pattern, BraggPdExperiment& exp,
         };
         transform(peak.asym_beba_a0, peak.asym_beba_b0, 2);
         transform(peak.asym_beba_a1, peak.asym_beba_b1, 4);
-        peak.asym_beba_limit->value = pattern.asymmetry_limit;
+        refine.set(peak.asym_beba_limit, pattern.asymmetry_limit);
         note("FullProf Bérar–Baldinozzi asymmetry P1-P4 of experiment '" + exp.name.value() +
              "' is evaluated at each reflection by EasyDiffraction; low-angle peak shapes differ");
     }
@@ -2005,7 +2012,7 @@ void quadratic_size(const PCR& pcr, Pattern& pattern, Refinement& refine, const 
                          "TCH Y",
                      begin);
         }
-        refine.set(y, Coded{y->value.get() + isotropic.value, isotropic.code, isotropic.multiplier});
+        refine.set(y, Coded{added(number_of(*y), isotropic.value), isotropic.code, isotropic.multiplier});
         pattern.instrument_y_phase = structure.name.value();
     }
     std::vector<detail::HklTerm> form;
@@ -2110,7 +2117,7 @@ void isotropic_into_harmonic(const PCR& pcr, Pattern& pattern, Refinement& refin
                      structure.name.value() + "', which are one isotropic size term in EDI",
                  begin);
     }
-    const double value = parameter.value.get() + isotropic.value * factor;
+    const Number value = added(number_of(parameter), Number(isotropic.value * factor));
     if (held != refine.codes.end()) {
         Coded kept = held->second;
         kept.value = value;
@@ -2319,7 +2326,7 @@ void magnetic_moment(const PCR& pcr, Structure& phase, const AtomSite& site, con
         const bool b_is_orthogonal = phase.cell.angle_alpha.value.get() == 90. &&
                                      phase.cell.angle_gamma.value.get() == 90.;
         if (along_b && b_is_orthogonal) {
-            moment->crystalaxis_y.value = values[1] == 90. ? values[0] : -values[0];
+            refine.set(moment->crystalaxis_y, values[1] == 90. ? values[0] : Number(-values[0]));
         } else if (!b_is_orthogonal || phase.cell.angle_beta.value.get() != 90.) {
             pcr.fail("Spherical FullProf moments require an orthogonal cell for this conversion", source);
         } else {
@@ -3581,7 +3588,7 @@ void cw_phase_profile(const PCR& pcr, Pattern& pattern, const std::shared_ptr<Li
                          "', which are one Lorentzian size in EDI",
                      begin);
         }
-        Coded size{y.value + lorentz_size.value, y.code != 0. ? y.code : lorentz_size.code,
+        Coded size{added(y.value, lorentz_size.value), y.code != 0. ? y.code : lorentz_size.code,
                    y.code != 0. ? y.multiplier : lorentz_size.multiplier};
         const bool harmonic = size_model != 0. && size_model != 1. && size_model != -1.;
         if (quadratic || harmonic) {
@@ -4319,7 +4326,7 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
             if (overall_b->code != 0. && refine.codes.contains(&adp)) {
                 pcr.fail("FullProf overall B and a site Biso both vary", phase);
             }
-            refine.set(adp, {adp.value.get() + overall_b->value, overall_b->code});
+            refine.set(adp, {added(number_of(adp), overall_b->value), overall_b->code});
         }
     }
 }
