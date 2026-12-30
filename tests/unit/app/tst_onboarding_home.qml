@@ -106,13 +106,14 @@ TestCase {
         form.transport = function () {
             fail("Home feedback routing never invokes a network transport");
         };
+        return form;
     }
     function test_feedback_opens_one_form_with_default_attachment() {
-        stubFeedback();
+        const root = stubFeedback();
         click(button("Help and feedback"));
-        const popups = Probe.visiblePopups(app);
-        verify(popups.length > 0, "Help and feedback opens the application's form");
-        const root = popups[popups.length - 1];
+        tryCompare(root, "opened", true, 2000, "Help and feedback opens the named form");
+        compare(Probe.visiblePopups(app).filter(item => item.objectName === "feedback.form").length,
+                1, "Exactly one feedback form is open");
         const texts = Probe.objectsWithProperty(root, "text").map(item => item.text);
         for (const label of ["Include system details and log", "Show what will be sent", "Cancel", "Send"])
             verify(texts.includes(label), "The feedback form includes the agreed control: " + label);
