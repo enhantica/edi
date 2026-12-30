@@ -310,9 +310,7 @@ def test_fitted_folder_is_only_removed_if_empty(folder, tmp_path, fitted_folder_
             'fitted project installed',
             'directory flush refused after installation',
             'rollback rename refused',
-        ], (
-            f'The finished tree was installed before both failures: {outcome.stderr!r}'
-        )
+        ], f'The finished tree was installed before both failures: {outcome.stderr!r}'
         assert fitted.is_dir() and title(fitted) == MINE, (
             'The nonempty fitted project survives and can be reopened'
         )
@@ -329,8 +327,10 @@ def test_fitted_folder_is_only_removed_if_empty(folder, tmp_path, fitted_folder_
             'a file took the empty reservation before cleanup',
             'refused before installing the fitted project',
         ], f'The rival file took the name before cleanup: {outcome.stderr!r}'
-        assert fitted.is_file() and not fitted.is_symlink() and fitted.read_bytes() == (
-            b'another program owns this file\n'
+        assert (
+            fitted.is_file()
+            and not fitted.is_symlink()
+            and fitted.read_bytes() == (b'another program owns this file\n')
         ), 'Cleanup leaves every byte of the file placed by the other program'
         assert (b'The folder ' + os.fsencode(fitted)) not in outcome.stderr, (
             'The refusal does not tell the user that an incomplete fitted folder owns the name'
