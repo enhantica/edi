@@ -768,6 +768,15 @@ private slots:
         const double read = digits.toDouble() * std::pow(10.0, power);
         return (value == 0) == (read == 0) && std::abs(read - value) <= step * 0.5000001;
     }
+    // Whether `held` is the folder `expected`, which must exist, however its path is written (/var is /private/var on macOS).
+    static bool sameFolder(const QString& held, const QString& expected) {
+        const QString place = QFileInfo(expected).canonicalFilePath();
+        return !place.isEmpty() && QFileInfo(held).canonicalFilePath() == place;
+    }
+    static bool insideFolder(const QString& held, const QString& expected) {
+        const QString place = QFileInfo(expected).canonicalFilePath();
+        return !place.isEmpty() && QFileInfo(held).canonicalFilePath().startsWith(place + u'/');
+    }
     // What is wrong with one parameter cell, or nothing. `marked` counts the marks drawn, `gave` those that gave way.
     static QString cellFault(QQuickItem* cell, int& marked, int& gave) {
         const auto* item = cell->property("item").value<ParameterItem*>();
@@ -4921,7 +4930,7 @@ private slots:
         QCOMPARE(session.project(), project);
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         for (const auto& each : project->project().experiments) QVERIFY(each->collection_id.empty() && each->data_url.empty());
-        if (scan) QVERIFY2(place(project->project()).startsWith(QFileInfo(saved).canonicalFilePath() + u'/'), qPrintable(place(project->project())));
+        if (scan) QVERIFY2(insideFolder(place(project->project()), saved), qPrintable(place(project->project())));
         if (kind != QStringLiteral("local folder")) QVERIFY(links(project->project()) != linked);
 
         const QStringList copies = links(project->project());
@@ -4937,7 +4946,7 @@ private slots:
         QCOMPARE(links(project->project()), copies);
         QCOMPARE(place(project->project()), copied);
         QCOMPARE(project->datasets()->rowCount(), rows);
-        QCOMPARE(QFileInfo(project->path()).canonicalFilePath(), QFileInfo(saved).canonicalFilePath());
+        QVERIFY2(sameFolder(project->path(), saved), qPrintable(project->path()));
         QVERIFY(project->modified());
         QVERIFY(!project->needsCollectionData());
         session.setNextSaveData(QStringLiteral("linked"));
@@ -5196,14 +5205,14 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         if (!untitled) QVERIFY(QDir(first).removeRecursively());
         const auto inside = [&moved](const edi::Project& held) {
-            return QFileInfo(QString::fromStdString(edi::scan_datasets(held).directory)).canonicalFilePath().startsWith(QFileInfo(moved).canonicalFilePath() + u'/');
+            return insideFolder(QString::fromStdString(edi::scan_datasets(held).directory), moved);
         };
-        QCOMPARE(QFileInfo(project->path()).canonicalFilePath(), QFileInfo(moved).canonicalFilePath());
+        QVERIFY2(sameFolder(project->path(), moved), qPrintable(project->path()));
         QVERIFY(inside(project->project()));
 
         project->undo();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
-        QCOMPARE(QFileInfo(project->path()).canonicalFilePath(), QFileInfo(moved).canonicalFilePath());
+        QVERIFY2(sameFolder(project->path(), moved), qPrintable(project->path()));
         QCOMPARE(project->datasets()->rowCount(), 2);
         QVERIFY(inside(project->project()));
         QVERIFY2(session.save(), qPrintable(session.lastError()));
@@ -5219,7 +5228,7 @@ private slots:
 
         project->undo();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
-        QCOMPARE(QFileInfo(project->path()).canonicalFilePath(), QFileInfo(moved).canonicalFilePath());
+        QVERIFY2(sameFolder(project->path(), moved), qPrintable(project->path()));
         QVERIFY(!project->project().sequential_fit.declared());
     }
 
@@ -10180,7 +10189,7 @@ private slots:
 
         project->undo();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
-        QCOMPARE(QFileInfo(project->path()).canonicalFilePath(), QFileInfo(moved).canonicalFilePath());
+        QVERIFY2(sameFolder(project->path(), moved), qPrintable(project->path()));
         QCOMPARE(project->project().experiments.size(), std::size_t{1});
         QCOMPARE(edi::effective_fitting_mode(project->project()), std::string("single"));
         QVERIFY2(session.save(), qPrintable(session.lastError()));
@@ -10241,8 +10250,7 @@ private slots:
             return all;
         };
         const auto inside = [&moved](const edi::Project& held) {
-            return QFileInfo(QString::fromStdString(held.path)).canonicalFilePath() == QFileInfo(moved).canonicalFilePath() &&
-                   QFileInfo(QString::fromStdString(edi::scan_datasets(held).directory)).canonicalFilePath().startsWith(QFileInfo(moved).canonicalFilePath() + u'/');
+            return sameFolder(QString::fromStdString(held.path), moved) && insideFolder(QString::fromStdString(edi::scan_datasets(held).directory), moved);
         };
         // Counts over the bins' 2 µs.
         const std::vector<std::vector<double>> run1(2, {5, 10, 15}), run2(2, {10, 20, 30});
