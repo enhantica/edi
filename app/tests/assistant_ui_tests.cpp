@@ -11905,7 +11905,7 @@ private slots:
         QObject observer;
         HeldPause held;
         QStringList before;
-        QString edited;
+        QString edited, refusal = "no change made";
         const auto count = [&](edi_app::FitViewModel* fit) {
             // The end of a stopped Auto fit runs too, but fits nothing: the sequence is closed then.
             connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, fit] {
@@ -11960,7 +11960,9 @@ private slots:
                     else if (action == "Edit") {
                         for (const auto& slot : edi::named_slots(*model->assistantProject()))
                             if (edited.isEmpty() && slot.unique_name.ends_with(".cell.length_a")) edited = QString::fromStdString(slot.unique_name);
-                        model->parameterNamed(edited)->setValue(model->parameterNamed(edited)->value() + 0.001);
+                        // Refused until the next fit: only the Stop after it ends the Auto fit.
+                        refusal = shownFitRefusalFailure(window, session, [&] { model->parameterNamed(edited)->setValue(model->parameterNamed(edited)->value() + 0.001); });
+                        session.assistant()->cancel();
                     } else if (action == "Cover") {
                         QQmlComponent area(qmlEngine(&window));
                         area.setData("import QtQuick\nMouseArea { acceptedButtons: Qt.AllButtons }", QUrl());
@@ -11990,7 +11992,8 @@ private slots:
                     const auto now = undone == 1 ? scalesOf(*model->assistantProject()) : back;
                     int set = 0;
                     for (std::size_t i = 0; i < now.size() && i < back.size(); ++i) set += now[i] != back[i];
-                    if (set == 1 && now.size() == 2) leave();
+                    // Both are set together, in the field of the first: the second has not been shown yet.
+                    if (set > 0 && now.size() == 2) leave();
                 });
                 look->start(5);
             } else
@@ -12053,12 +12056,9 @@ private slots:
             const auto now = stagedState(*model->assistantProject());
             auto fresh = edi::load_project(next.toStdString());
             if (action == "Edit") {
-                // All is back but the user's own value.
-                const auto differ = stagedDifference(before, now);
-                qInfo().noquote() << "edited" << edited << differ;
-                QVERIFY(now != before && !model->fit()->stagedSequenceOpen());
+                QVERIFY(!edited.isEmpty());
+                QCOMPARE(refusal, QString());
                 QCOMPARE(scalesOf(*model->assistantProject()), first_scales);
-                return;
             }
             const auto wanted = action == "Open" ? stagedState(fresh) : before;
             QVERIFY2(now == wanted, qPrintable(stagedDifference(wanted, now)));
