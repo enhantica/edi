@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""A CIF list of weights gives the uncertainties 1/sqrt(weight) (ADR-0141).
+"""A powder CIF is read by the names of its columns, and weights give 1/sqrt(weight) (ADR-0141).
 
 cif_pow.dic on _pd_proc.ls_weight: "Weight applied to each profile point", 1/u^2 for an s.u. u, and
 "A weight value of zero is used to indicate a data point not used for refinement". The weights are
@@ -8,6 +8,8 @@ chosen so that each uncertainty is worked out by hand.
 
 from __future__ import annotations
 
+import csv
+import shutil
 import warnings
 from pathlib import Path
 
@@ -90,7 +92,7 @@ def test_only_the_first_of_two_lists_is_read_and_said(tmp_path: Path) -> None:
     text = HEAD + _cif([r[:3] for r in ROWS]) + 'data_calculated\n' + _cif(calculated)
     experiment, said = _load(_file(tmp_path, text))
     assert list(experiment.data.intensity_meas) == [float(r[1]) for r in ROWS]
-    assert "first of the file's 2 such lists" in said
+    assert "first of the file's 2 lists of a measured pattern" in said
 
 
 def test_a_time_of_flight_pattern_is_read_too(tmp_path: Path) -> None:
@@ -107,3 +109,158 @@ def test_a_third_column_of_uncertainties_stays_one(tmp_path: Path) -> None:
     text = 'data_sample\n' + _cif([r[:3] for r in ROWS], names)
     data = _load(_file(tmp_path, text))[0].data
     assert list(data.intensity_meas_su) == [float(r[2]) for r in ROWS]
+
+
+POINTS = 12
+VARIED = [str(100 + 37 * i) for i in range(POINTS)]
+
+
+def _weighted(weights: list[str]) -> str:
+    rows = [(f'{20 + i}.5', y, w) for i, (y, w) in enumerate(zip(VARIED, weights, strict=True))]
+    return 'data_a\n' + _cif(rows)
+
+
+def test_equal_weights_are_kept(tmp_path: Path) -> None:
+    experiment, said = _load(_file(tmp_path, _weighted(['0.25'] * POINTS)))
+    assert list(experiment.data.intensity_meas_su) == [2.0] * POINTS
+    assert 'square root' not in said
+
+
+def test_a_very_large_weight_is_kept(tmp_path: Path) -> None:
+    weights = ['0.01'] * (POINTS - 1) + ['1e16']
+    experiment, _ = _load(_file(tmp_path, _weighted(weights)))
+    assert list(experiment.data.intensity_meas_su) == [10.0] * (POINTS - 1) + [1e-8]
+    assert experiment.unmeasured_points == 0
+
+
+def test_only_weights_of_zero_are_refused(tmp_path: Path) -> None:
+    with pytest.raises(Exception, match='every weight in the column _pd_proc_ls_weight is 0'):
+        _load(_file(tmp_path, _weighted(['0'] * POINTS)))
+
+
+def test_uncertainties_win_over_weights(tmp_path: Path) -> None:
+    names = (*NAMES, '_pd_proc_intensity_total_su')
+    rows = [(*r[:3], str(5 + i)) for i, r in enumerate(ROWS)]
+    experiment, said = _load(_file(tmp_path, 'data_a\n' + _cif(rows, names)))
+    assert list(experiment.data.intensity_meas_su) == [5.0, 6.0, 7.0, 8.0]
+    assert 'the weights in _pd_proc_ls_weight are not used' in said
+
+
+def test_uncertainties_in_brackets_win_over_weights(tmp_path: Path) -> None:
+    rows = [(r[0], f'{r[1]}(31)', r[2]) for r in ROWS]
+    data = _load(_file(tmp_path, 'data_a\n' + _cif(rows)))[0].data
+    assert list(data.intensity_meas) == [float(r[1]) for r in ROWS]
+    assert list(data.intensity_meas_su) == [0.31] * 4
+
+
+CALCULATED = ('_pd_proc_2theta_corrected', '_pd_calc_intensity_total', '_pd_proc_ls_weight')
+
+
+@pytest.mark.parametrize('place', ['before', 'after'])
+def test_a_calculated_list_is_never_the_measurement(tmp_path: Path, place: str) -> None:
+    measured = _cif([r[:3] for r in ROWS], (*NAMES[:2], '_pd_proc_intensity_total_su'))
+    calculated = _cif([(r[0], '11.0', '0.1') for r in ROWS], CALCULATED)
+    text = 'data_a\n' + (calculated + measured if place == 'before' else measured + calculated)
+    data = _load(_file(tmp_path, text))[0].data
+    assert list(data.intensity_meas) == [float(r[1]) for r in ROWS]
+    assert list(data.intensity_meas_su) == [float(r[2]) for r in ROWS]
+
+
+def test_a_file_with_only_a_calculated_list_is_refused(tmp_path: Path) -> None:
+    text = 'data_a\n' + _cif([r[:3] for r in ROWS], CALCULATED)
+    with pytest.raises(Exception, match='no list of a measured pattern'):
+        _load(_file(tmp_path, text))
+
+
+def test_a_wider_list_is_read_by_its_names(tmp_path: Path) -> None:
+    names = ('_pd_data_point_id', '_pd_calc_intensity_total', NAMES[2], NAMES[1], NAMES[0])
+    rows = [(str(i), '7.0', r[2], r[1], r[0]) for i, r in enumerate(ROWS)]
+    data = _load(_file(tmp_path, 'data_a\n' + _cif(rows, names)))[0].data
+    assert list(data.two_theta) == [float(r[0]) for r in ROWS]
+    assert list(data.intensity_meas) == [float(r[1]) for r in ROWS]
+    assert list(data.intensity_meas_su) == pytest.approx([r[3] for r in ROWS], rel=1e-15)
+
+
+@pytest.mark.parametrize('name', ['_pd_calc_intensity_total', '_pd_proc_intensity_bkg_calc'])
+def test_a_third_column_of_something_else_is_refused_by_name(tmp_path: Path, name: str) -> None:
+    text = 'data_a\n' + _cif([r[:3] for r in ROWS], (*NAMES[:2], name))
+    with pytest.raises(Exception, match=f'{name} is neither the uncertainty nor the weight'):
+        _load(_file(tmp_path, text))
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        '\ufeffdata_a\n' + _cif([r[:3] for r in ROWS]),
+        'data_a\nloop_ # weights\n'
+        + '\n'.join(NAMES)
+        + ' # names\n'
+        + '\n'.join(' '.join(r[:3]) + ' # row' for r in ROWS),
+        'data_a\n' + _cif([tuple(f"'{v}'" for v in r[:3]) for r in ROWS]),
+        'data_a\n' + _cif([('\n'.join(v for r in ROWS for v in r[:3]),)]),
+        'data_a\nloop_ ' + ' '.join(NAMES) + ' ' + ' '.join(v for r in ROWS for v in r[:3]) + '\n',
+        'data_a\n_note\n;\n' + _cif([('1', '2', '3')]) + ';\n' + _cif([r[:3] for r in ROWS]),
+    ],
+    ids=['byte-order mark', 'comments', 'quoted', 'one value a line', 'one line', 'text field'],
+)
+def test_every_way_cif_writes_a_list_is_read(tmp_path: Path, text: str) -> None:
+    path = tmp_path / 'sample.cif'
+    path.write_text(text, encoding='utf-8')
+    data = _load(path)[0].data
+    assert list(data.two_theta) == [float(r[0]) for r in ROWS]
+    assert list(data.intensity_meas_su) == pytest.approx([r[3] for r in ROWS], rel=1e-15)
+
+
+def test_rows_with_an_unknown_value_are_skipped_and_said(tmp_path: Path) -> None:
+    rows = [r[:3] for r in ROWS]
+    rows[1] = (*rows[1][:2], '?')
+    experiment, said = _load(_file(tmp_path, 'data_a\n' + _cif(rows)))
+    assert list(experiment.data.two_theta) == [20.3, 20.32, 20.33]
+    assert '1 row with an unknown value' in said
+
+
+def test_reflections_beside_a_weighted_pattern_stay_reflections(tmp_path: Path) -> None:
+    names = tuple('_refln_' + n for n in ('index_h', 'index_k', 'index_l'))
+    names += ('_refln_F_squared_meas', '_refln_F_squared_sigma')
+    rows = [('1', '0', '0', '12.0', '3.0'), ('1', '1', '0', '30.0', '5.0')]
+    text = 'data_a\n' + _cif(rows, names) + _cif([r[:3] for r in ROWS])
+    experiment = edi.ExperimentFactory.from_data_path(
+        name='x',
+        data_path=_file(tmp_path, text),
+        sample_form='single crystal',
+        beam_mode='constant wavelength',
+        radiation_probe='neutron',
+    )
+    assert list(experiment.refln.intensity_meas) == [12.0, 30.0]
+
+
+SCAN = Path(__file__).resolve().parent / 'fixtures/scan_template/project'
+EXACT = '# uncertainties: exact'
+
+
+def _scan_chi_square(folder: Path, uncertainty: str, heading: list[str]) -> float:
+    """Of the first file, fitted with one uncertainty in every row."""
+    shutil.copytree(SCAN, folder)
+    data = folder / 'experiments/d20_scan'
+    first, *others = sorted(data.iterdir())
+    for path in others:
+        path.unlink()
+    lines = first.read_text(encoding='utf-8').splitlines()
+    rows = [line.split() for line in lines if len(line.split()) == 3 and line.strip()[0].isdigit()]
+    kept = [line for line in lines if line.startswith('TEMP')]
+    points = [f'{x} {y} {uncertainty}' for x, y, _ in rows]
+    first.write_text('\n'.join(kept + heading + points) + '\n', encoding='utf-8')
+    project = edi.Project.load(folder)
+    project.analysis.fit()
+    with (folder / 'analysis/results.csv').open(encoding='utf-8') as table:
+        return float(next(csv.DictReader(table))['fit_result.reduced_chi_square'])
+
+
+def test_a_scan_keeps_the_uncertainties_that_its_copy_calls_exact(tmp_path: Path) -> None:
+    # Twice the uncertainty is a quarter of chi-square (written to two digits), unless the counts
+    # replace both.
+    once = _scan_chi_square(tmp_path / 'a', '5', [EXACT])
+    twice = _scan_chi_square(tmp_path / 'b', '10', [EXACT])
+    assert once / twice == pytest.approx(4, rel=0.03)
+    judged = _scan_chi_square(tmp_path / 'c', '10', [])
+    assert abs(judged / twice - 1) > 0.1

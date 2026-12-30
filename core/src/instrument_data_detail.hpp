@@ -150,8 +150,8 @@ int ill_layout(const std::string& path);
 bool is_fullprof_steps(std::istream& file);
 // An ILL layout, or else Ins=0.
 InstrumentData read_fullprof(const std::string& path, const std::string& file_name);
-// A CIF list of x, intensity and _pd_proc_ls_weight (cif_data.cpp).
-bool is_weighted_cif(std::istream& file);
-InstrumentData read_weighted_cif(const std::string& bytes, const std::string& file_name);
+// A powder CIF that a reader of plain columns would not get right (cif_data.cpp).
+bool is_powder_cif(std::istream& file);
+InstrumentData read_powder_cif(const std::string& bytes, const std::string& file_name);
 
 }  // namespace edi::detail

@@ -68,12 +68,57 @@ def test_columns_whose_first_row_looks_like_a_start_and_step_stay_columns(tmp_pa
     assert list(data.intensity_meas_su) == [0.9, 0.8, 0.7]
 
 
+@pytest.mark.parametrize('each', [4, 10])
+def test_a_point_before_a_line_of_other_numbers_stays_a_point(tmp_path: Path, each: int) -> None:
+    # 0.5 to 0.9 in steps of 0.01 would be 41 points.
+    footer = ' '.join(['7'] * each) + '\n'
+    data = _load(
+        _file(tmp_path, '0.5 0.01 0.9\n' + footer * 11 + '0.6 0.02 0.8\n0.7 0.03 0.7\n')
+    ).data
+    assert list(data.two_theta) == [0.5, 0.6, 0.7]
+
+
+def test_reflections_under_a_title_of_three_numbers_stay_reflections(tmp_path: Path) -> None:
+    experiment = edi.ExperimentFactory.from_data_path(
+        name='x',
+        data_path=_file(tmp_path, '4.0 0.1 90.0\n1 0 0 12.0 3.0\n', 'a.hkl'),
+        sample_form='single crystal',
+        beam_mode='constant wavelength',
+        radiation_probe='neutron',
+    )
+    assert list(experiment.refln.intensity_meas) == [12.0]
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        '20.0 0.5 25.0\n' + _rows(COUNTS[:5], 5) + '! half way\n' + _rows(COUNTS[5:], 6),
+        'title of the run\n20.0 0.5 25.0\n' + _rows(COUNTS, 10),
+        '\n' * 9 + '20.0 0.5 25.0\n' + _rows(COUNTS, 10),
+    ],
+    ids=['comment among the intensities', 'title', 'blank lines'],
+)
+def test_comments_and_a_title_do_not_hide_the_pattern(tmp_path: Path, text: str) -> None:
+    data = _load(_file(tmp_path, text)).data
+    assert list(data.two_theta) == X
+    assert list(data.intensity_meas) == COUNTS
+
+
+def test_a_short_grid_is_read(tmp_path: Path) -> None:
+    data = _load(_file(tmp_path, '20.0 0.5 21.5\n81 100 121 144\n')).data
+    assert list(data.two_theta) == [20.0, 20.5, 21.0, 21.5]
+
+
 @pytest.mark.parametrize('points', [1, 2])
-def test_a_long_file_with_hardly_a_point_is_refused(tmp_path: Path, points: int) -> None:
+@pytest.mark.parametrize('line', ['1 2 3 4 5', '# remark'])
+def test_a_long_file_with_hardly_a_point_is_read_and_said(
+    tmp_path: Path, points: int, line: str
+) -> None:
     rows = ''.join(f'{10 + i} 100 10\n' for i in range(points))
-    path = _file(tmp_path, 'title of the run\n' + rows + '1 2 3 4 5\n' * 30)
-    with pytest.raises(Exception, match=f'only {points} of its {points + 31} lines'):
-        _load(path)
+    path = _file(tmp_path, 'title of the run\n' + rows + f'{line}\n' * 30)
+    with pytest.warns(match=f'{points + 31} lines, {points} point'):
+        data = _load(path).data
+    assert len(data.two_theta) == points
 
 
 def test_two_points_under_a_short_heading_are_read(tmp_path: Path) -> None:
