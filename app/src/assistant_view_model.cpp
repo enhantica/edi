@@ -4787,7 +4787,6 @@ struct AssistantViewModel::State {
         int waits = 0;  // tries of a step while the project was still busy
         int sync_steps = 0;  // the steps played towards `target`
         bool ticks_all = false;   // the step under way ticks a whole category at the header's menu, a few boxes too many
-        bool checks = false;      // `target` has nothing to fit: its constraints are checked without a click on Fit
         bool box_by_box = false;  // that failed on the way to `target`: only the boxes wanted are clicked
         int told = 0;        // the stages that ran, each with its step in the chat
         bool touched = false;  // the user pressed or typed something since the last step that worked
@@ -12672,8 +12671,8 @@ struct AssistantViewModel::State {
             native_start_fit_undo();
             return;  // settles in visible_sequence_step
         }
-        // Stopped: nothing is adopted, and the last cleanup takes back what the playback wrote.
-        if (!run->target && !(finished && fit->stagedSequenceCancelled())) {
+        // Stopped or given back: nothing is adopted, and the last cleanup takes back what the playback wrote.
+        if (!run->target && !(finished && fit->stagedSequenceRestored())) {
             if (finished) {
                 if (const auto* accepted = fit->stagedAccepted()) run->target = std::make_shared<edi::Project>(*accepted);
                 const auto* kept = fit->stagedFree();
@@ -12690,7 +12689,6 @@ struct AssistantViewModel::State {
                     (void)generic_present(public_row(QStringLiteral("activity"), line,
                         {{"type", QStringLiteral("fitSequenceStage")}, {"caption", line}}, QStringLiteral("completed")));
                 }
-                run->checks = inputs->kind == "check";
                 run->target = std::move(inputs->project);
                 run->target_free = std::move(inputs->free);
             }
@@ -12733,18 +12731,7 @@ struct AssistantViewModel::State {
             fit->finishStagedSequence(std::move(completion), call.fit_attempt, visible_sequence_written(), visible_sequence_related());
             return;
         }
-        if (run->checks) visible_sequence_check(run);
-        else visible_sequence_press(run);
-    }
-    // With nothing to fit there is no Fit to click: the constraints are checked on the worker, once the last step is calculated.
-    void visible_sequence_check(const std::shared_ptr<VisibleSequence>& run) {
-        if ((project->editUndecided() || project->calculating()) && run->waits++ < 600) {
-            --run->sync_steps;  // the wait shows nothing
-            visible_sequence_later(run, [this, run] { visible_sequence_next(run); });
-            return;
-        }
-        run->phase = VisibleSequence::Phase::Press;
-        if (!run->fit->startStagedFit(native_call->fit_attempt)) visible_sequence_fail(run, QObject::tr("The constraints of Auto fit could not be checked."));
+        visible_sequence_press(run);
     }
     // The pattern on screen is one the next fit fits.
     void visible_sequence_show_fitted(const std::vector<std::string>& fitted) {

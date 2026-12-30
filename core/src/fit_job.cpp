@@ -1022,7 +1022,7 @@ bool FitJob::start_sequence_fit(std::function<void(const std::vector<FitSequence
                             pattern = false;
                         }
                     }
-                    if (!rejected && !intermediate && !token.cancelled()) {
+                    if (trial && !rejected && !intermediate && !token.cancelled()) {
                         calculated = std::make_shared<Project>(steps.run->accepted());
                         calculated->calculate();
                     }
@@ -1560,7 +1560,7 @@ bool FitJob::sequence_shown() const noexcept { return state_->steps && state_->s
 
 FitTrial FitJob::sequence_trial() const noexcept {
     if (!state_->steps || state_->steps->stopped || !state_->steps->failure.empty()) return FitTrial::None;
-    // It ended with no fit, only a check.
+    // It ended without a fit.
     if (!state_->steps->rejected && !state_->steps->intermediate && !state_->steps->run->trial()) return FitTrial::None;
     return state_->steps->intermediate ? FitTrial::Intermediate : state_->steps->rejected ? FitTrial::Rejected : FitTrial::Kept;
 }

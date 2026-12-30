@@ -3200,14 +3200,9 @@ struct FitSequenceRun::State : KeptResult {
     std::string check_ties(const std::vector<MagneticScale*>& scales, const Project* moved);
     bool listing = false;    // only the list of a shown fit is made: no pattern is calculated for it
     bool unchecked = false;  // and it left out a relation that the run has to check first
-    bool ties_only = false;  // the run has nothing to fit but scales such a relation can set
     std::vector<std::string> to_check;  // a sentence on each relation the list left out
-    // The list has nothing but such relations: the next call of the run checks them.
-    bool waits_for_check() const { return listing && unchecked && plan.stages.empty(); }
     // Tells each magnetic-only phase whose scale is neither tied nor among `fitted`: its moments depend on that value.
     void warn_of_held_scales(Project& project, const std::set<std::string>& fitted);
-    // Ends a run whose only work was these relations.
-    Part<FitSequenceReport> end_with_relations();
     // Ties what shares one value in this fit: a mixed site's displacements, the two apertures.
     std::string tie_group(Project& candidate, const std::set<std::string>& free, std::vector<std::string>& ties, FitSequenceStageOutcome& outcome,
                           std::vector<std::string>& untied);
@@ -6153,7 +6148,9 @@ std::string FitSequenceRun::State::check_ties(const std::vector<MagneticScale*>&
             old->second = std::move(curve);
         }
     }
-    auto failed = component_check(bank_names, opened_banks, agreement(trial));
+    std::vector<std::string> seen_by;  // no other dataset changes
+    for (const auto* scale : scales) seen_by.push_back(scale->bank);
+    auto failed = component_check(seen_by, opened_banks, agreement(trial));
     if (failed.empty()) curves = std::move(trial);
     return failed;
 }
@@ -6174,6 +6171,7 @@ void FitSequenceRun::State::tie(const std::vector<MagneticScale*>& scales, const
     auto related = std::make_unique<Project>(*accepted);
     std::vector<std::string> relations;
     std::unique_ptr<Project> together;
+    bool shared = false;  // other datasets see these moments too
     try {
         for (const auto* scale : scales) relations.push_back(tie_magnetic_scale(*related, *scale));
         // The moments go with the scale where every dataset that sees them changes it alike.
@@ -6183,7 +6181,8 @@ void FitSequenceRun::State::tie(const std::vector<MagneticScale*>& scales, const
         const auto alike = [&](const auto* scale) { return std::abs(change(scale) - k) <= kSameScale * k; };
         const auto& phase = scales.front()->phase;
         const auto seeing = std::ranges::count_if(related->experiments, [&](const auto& bank) { return !xray_bank(*bank) && detail::takes_structure(*related, *bank, phase); });
-        if (k > 0 && std::isfinite(k) && std::ranges::all_of(scales, alike) && std::cmp_equal(seeing, scales.size())) together = with_moments(*related, phase, 1.0 / std::sqrt(k), planned);
+        shared = std::cmp_greater(seeing, scales.size());
+        if (k > 0 && std::isfinite(k) && std::ranges::all_of(scales, alike) && !shared) together = with_moments(*related, phase, 1.0 / std::sqrt(k), planned);
     } catch (const std::exception&) {
         if (scales.size() == 1) return hold("refused", "the constraint could not be set.");
     }
@@ -6200,14 +6199,19 @@ void FitSequenceRun::State::tie(const std::vector<MagneticScale*>& scales, const
         unchecked = true;
         for (const auto* scale : scales) {
             plan.held.push_back({scale->path, "structure.scale:magnetic_scale_relation_unchecked", starts.at(scale->path)});
-            to_check.push_back("The scale of " + scale->phase + " in " + scale->bank + " follows the scale of " + scale->leader + " if the " +
-                               (ties_only ? "calculation" : "first fit") + " confirms that the pattern stays the same, else it is held.");
+            to_check.push_back("The scale of " + scale->phase + " in " + scale->bank + " follows the scale of " + scale->leader +
+                               " if the fit gets no more than 2 % worse in any dataset, else it stays as it is.");
         }
         return;
     }
     if (const auto failed = same_pattern ? std::string() : check_ties(scales, moved ? related.get() : nullptr); !failed.empty()) {
+        // Each dataset for itself then, with the moments as they are.
+        if (scales.size() > 1) {
+            for (auto* scale : scales) tie({scale}, planned);
+            return;
+        }
         const std::string bank = failed.substr(failed.find(':', failed.find(':') + 1) + 1);
-        if (failed.starts_with("check_failed:")) return hold("dearer", bank + " would fit more than 2 % worse.");
+        if (failed.starts_with("check_failed:")) return hold("dearer", bank + " would fit more than 2 % worse" + (shared ? ", and the moments, which other datasets see too, cannot change for it alone." : "."));
         return hold("unknown", bank + " could not be compared with and without this constraint.");
     }
     ties_before.insert(ties_before.end(), relations.begin(), relations.end());
@@ -6232,8 +6236,11 @@ void FitSequenceRun::State::tie_magnetic_scales() {
             gone.push_back(scale.path);
         }
     if (gone.empty()) return;
-    ties_only = std::ranges::all_of(planned, [&](const auto& path) { return contains(gone, path); });
-    for (const auto& [phase, scales] : phases) tie(scales, planned);
+    // With nothing left to fit none is tied.
+    if (std::ranges::all_of(planned, [&](const auto& path) { return contains(gone, path); })) {
+        for (const auto& path : gone) report.held.push_back({path, "structure.scale:magnetic_scale_relation_alone", starts.at(path)});
+    } else
+        for (const auto& [phase, scales] : phases) tie(scales, planned);
     if (!ties_before.empty()) {
         opened = std::exchange(origin, std::make_unique<Project>(*accepted));
         starts = values_of(*accepted);
@@ -6248,16 +6255,6 @@ void FitSequenceRun::State::tie_magnetic_scales() {
     }
     std::erase_if(plan.stages, [](const auto& stage) { return stage.paths.empty() && stage.skipped.empty(); });
     if (std::ranges::all_of(plan.stages, [](const auto& stage) { return stage.paths.empty(); })) plan.stages.clear();
-}
-
-// No fit has tried these values: the pattern is calculated with them before the project takes them.
-Part<FitSequenceReport> FitSequenceRun::State::end_with_relations() {
-    try {
-        accepted->calculate(DueEstimates::Defer);
-    } catch (const std::exception& error) {
-        co_return restore("refused", std::string("engine_refusal: ") + error.what());
-    }
-    co_return co_await finish("completed", "relation_only");
 }
 
 void FitSequenceRun::State::warn_of_held_scales(Project& project, const std::set<std::string>& fitted) {
@@ -6327,10 +6324,6 @@ Part<bool> FitSequenceRun::State::run_planned(std::size_t index) {
 }
 
 Part<bool> FitSequenceRun::State::run_closing() {
-    if (plan.stages.empty() && !ties_before.empty()) {
-        co_await end_with_relations();
-        co_return true;
-    }
     bool together = first_kept;
     // The run made all its fits before everything was fitted: what it did not reach is named.
     const bool out_of_fits = !first_kept && run_fits >= kRunFits;
@@ -6403,7 +6396,7 @@ void FitSequenceRun::State::settle_part() {
 }
 
 void FitSequenceRun::State::begin_next() {
-    if (finished || part || waits_for_check()) return;
+    if (finished || part) return;
     if (!std::exchange(prepared, true)) {
         tie_magnetic_scales();
         if (cancelled()) {
@@ -6411,7 +6404,6 @@ void FitSequenceRun::State::begin_next() {
             finished = true;
             return;
         }
-        if (waits_for_check()) return;
     }
     if (next < plan.stages.size()) part.emplace(run_planned(next++));
     else {
@@ -6492,17 +6484,11 @@ void FitSequenceRun::begin() {
     auto& state = *state_;
     state.entered = std::chrono::steady_clock::now();
     state.listing = state.options.shown;
-    while (!state.finished && !state.waiting && !state.waits_for_check()) state.begin_next();
+    while (!state.finished && !state.waiting) state.begin_next();
     state.spent += std::chrono::steady_clock::now() - state.entered;
 }
 
 std::optional<FitSequenceInputs> FitSequenceRun::next_inputs() const {
-    if (state_->waits_for_check()) {
-        FitSequenceInputs check{"structure.scale", "check", state_->mode, state_->bank_names, {}, std::make_shared<Project>(*state_->accepted)};
-        check.number = 1;
-        check.notes = state_->to_check;
-        return check;
-    }
     if (!state_->waiting) return std::nullopt;
     const auto& waiting = *state_->waiting;
     FitSequenceInputs inputs{waiting.name, waiting.kind, waiting.mode, {}, {}, std::make_shared<Project>(*waiting.candidate)};
@@ -6534,7 +6520,7 @@ std::optional<FitSequenceStageOutcome> FitSequenceRun::open_row() const {
     return row;
 }
 
-std::string FitSequenceRun::next_name() const { return state_->waiting ? state_->waiting->name : state_->waits_for_check() ? "structure.scale" : std::string(); }
+std::string FitSequenceRun::next_name() const { return state_->waiting ? state_->waiting->name : std::string(); }
 
 std::shared_ptr<const Project> FitSequenceRun::trial() const { return state_->trial; }
 
@@ -7276,7 +7262,8 @@ void write_stage_row(std::ostream& out, const FitSequenceStageOutcome& stage) {
 }  // namespace
 
 std::string fit_sequence_refusal(const FitSequenceReport& report) {
-    std::string said = report.reason;
+    const bool nothing = report.reason == "no_eligible_parameter" && !report.scale_warnings.empty();
+    std::string said = nothing ? "There is nothing to fit" : report.reason;
     for (const auto& warning : report.scale_warnings) said.append(said.ends_with('.') ? " " : ". ").append(warning);
     return said;
 }
