@@ -5165,9 +5165,15 @@ private slots:
 
         // The menu's lines, as the experiment's data cell opens it to replace its one dataset.
         const auto openMenu = [&]() -> QObject* {
-            if (!click_workflow_control(*window, "experiments.datasets.0", shown)) return nullptr;
-            QObject* menu = group->findChild<QObject*>("experiments.load.dataMenu");
-            if (!QTest::qWaitFor([&] { return menu && menu->property("visible").toBool(); }, 5000)) return nullptr;
+            const auto dataMenu = [group] { return group->findChild<QObject*>("experiments.load.dataMenu"); };
+            // A closing popup is still visible and blocks reopening. Its exit shares the cell's click deadline.
+            const auto cellAfterMenuCloses = [&](const QString& name) -> QQuickItem* {
+                const auto* previous = dataMenu();
+                return previous && previous->property("visible").toBool() ? nullptr : shown(name);
+            };
+            if (!click_workflow_control(*window, "experiments.datasets.0", cellAfterMenuCloses)) return nullptr;
+            QObject* menu = nullptr;
+            if (!QTest::qWaitFor([&] { return take(menu, dataMenu()) && menu->property("opened").toBool(); }, 5000)) return nullptr;
             return menu->property("replacing").toBool() ? menu : nullptr;
         };
         QObject* menu = openMenu();
