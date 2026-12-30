@@ -13,12 +13,14 @@
 #include <QTemporaryDir>
 #include <QTimer>
 
+#include "assistant_process_receipt.hpp"
 #include "codex_agent.hpp"
 
 class AgentOutputPeer : public QObject {
     Q_OBJECT
     // One line per signal of the connection, in order.
     Q_PROPERTY(QString log READ log NOTIFY changed)
+    Q_PROPERTY(QString processEnd READ processEnd NOTIFY changed)
     // The connection reported a failure, or 300 ms have passed since a signal's receiver ended it.
     Q_PROPERTY(bool done READ done NOTIFY changed)
 
@@ -27,6 +29,7 @@ class AgentOutputPeer : public QObject {
     QStringList log_;
     QString first_action_;
     bool done_ = false;
+    AssistantProcessReceipt receipt_;
 
     static QString text(const QJsonObject& object) {
         const auto compact =
@@ -80,6 +83,7 @@ class AgentOutputPeer : public QObject {
     ~AgentOutputPeer() override { delete agent_; }
 
     QString log() const { return log_.join('\n'); }
+    QString processEnd() const { return receipt_.text(); }
     bool done() const { return done_; }
 
     // Prints `records` and then runs `ending`, a shell command; without one the program itself is
@@ -122,7 +126,9 @@ class AgentOutputPeer : public QObject {
         connect(agent_, &Agent::failed, this, [this](const QString& explanation) {
             add(QStringLiteral("failed %1").arg(explanation), true);
         });
-        return agent_->start(program, folder_.path());
+        const bool started = agent_->start(program, folder_.path());
+        if (agent_) receipt_.watch(*agent_);
+        return started;
     }
 
    signals:

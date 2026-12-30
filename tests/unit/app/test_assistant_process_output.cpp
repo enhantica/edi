@@ -16,6 +16,7 @@
 #include <QVariantMap>
 
 #include "assistant_process.hpp"
+#include "assistant_process_receipt.hpp"
 
 class AssistantOutputReader : public QObject {
     Q_OBJECT
@@ -28,6 +29,7 @@ class AssistantOutputReader : public QObject {
         QStringList ends;
         bool overLimit = false;
         QEventLoop loop;
+        AssistantProcessReceipt receipt;
         connect(&process, &edi_app::AssistantProcess::record, &loop,
                 [&records](const QJsonObject& record) {
                     records.append(
@@ -44,6 +46,7 @@ class AssistantOutputReader : public QObject {
         const bool started =
             process.start(edi_app::AssistantProcess::guardExecutable(), program, {"-c", script},
                           QDir::tempPath(), QProcessEnvironment::systemEnvironment());
+        receipt.watch(process);
         if (started && ends.isEmpty()) {
             QTimer::singleShot(20000, &loop, &QEventLoop::quit);
             loop.exec();
@@ -52,6 +55,7 @@ class AssistantOutputReader : public QObject {
                 {"records", records.join('|')},
                 {"notes", notes.join('|')},
                 {"end", ends.join('|')},
+                {"processEnd", receipt.text()},
                 {"overLimit", overLimit}};
     }
 
