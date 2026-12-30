@@ -254,7 +254,7 @@ def replayed_view_case(case):
             and target in AUTHORED_GROUP_FIELDS.get(lesson, ())
         )
         or (pattern and re.search(pattern, target))
-        or re.match(r'^fit\.results\.(agreement|value\.)', target)
+        or re.match(r'^(fit\.results\.(agreement|value\.)|experiments\.loadData\.)', target)
     ):
         return lesson, int(number), kind, target
     return None

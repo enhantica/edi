@@ -1316,6 +1316,17 @@ TestCase {
             }, 5000, "The authored dialog path exposes one rendered target: " + step.target);
             return {item: requiredTargetItems(step.target)[0], tab: ""};
         }
+        if (/^experiments\.loadData\.\d+$/.test(step.target)) {
+            const group = one(Ui.page(app), "group.experiments");
+            if (group.collapsed)
+                openCensusGroup(group.objectName);
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(100);
+                OnboardingProbe.incubate(app);
+                return requiredTargetItems(step.target).length === 1;
+            }, 5000, "The current experiment table renders exactly one empty dataset Load button: " + step.target);
+            return {item: requiredTargetItems(step.target)[0], tab: "sideBar.tab.basic"};
+        }
         const opener = panel.tutorial
             ? scripts().find(entry => entry.id === panel.tutorial.id).steps
                 .find(card => (card.check || "").split(";").includes("menu:" + step.target))
