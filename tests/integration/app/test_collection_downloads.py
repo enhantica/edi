@@ -819,6 +819,7 @@ def download_with_fault(library, collection, project, receipt, mode):
         EDI_TEST_DOWNLOAD_DESTINATION=str(project.parent.resolve()),
         EDI_TEST_DOWNLOAD_MODE=mode,
         EDI_TEST_DOWNLOAD_RECEIPT=str(receipt),
+        LC_ALL='C',
     )
     return subprocess.run(
         [
@@ -826,11 +827,11 @@ def download_with_fault(library, collection, project, receipt, mode):
             '-c',
             (
                 'import edi, sys; edi.download_data("lbco-project", sys.argv[2], '
-                'source=sys.argv[1], overwrite=not sys.argv[3].endswith("arrival"))'
+                'source=sys.argv[1], overwrite=sys.argv[3] == "overwrite")'
             ),
             collection,
             project.parent.parent.resolve(),
-            mode,
+            'overwrite' if mode in {'disk-full', 'stop', 'install-fails'} else 'plain',
         ],
         env=env,
         capture_output=True,
@@ -890,6 +891,18 @@ def test_stopped_overwrite_restores_the_edited_download_offline(tmp_path, downlo
         destination / f'.{project.parent.name}.complete',
     }, 'Recovery consumes the swap holder without leaving an extra copy or draft'
     archive.write_bytes(original)
+    restored = download_tree(destination)
+    marker = destination / f'.{project.parent.name}.complete'
+    if marker.is_file() and marker.read_text() == hashlib.sha256(original).hexdigest():
+        assert Path(cached.download(DOWNLOAD_ID, destination)) == project, (
+            'Plain download returns the restored project when reusable'
+        )
+    else:
+        with pytest.raises(ValueError, match='not a complete download'):
+            cached.download(DOWNLOAD_ID, destination)
+    assert download_tree(destination) == restored, (
+        'Plain download with the source back does not replace the recovered files'
+    )
     assert Path(cached.download(DOWNLOAD_ID, destination, overwrite=True)) == project, (
         'The same download succeeds after the source comes back'
     )
@@ -978,13 +991,16 @@ def test_plain_download_refuses_an_entry_that_arrived_during_unpack(
     receipt = tmp_path / 'fault.log'
     result = download_with_fault(download_faults, collection, project, receipt, fault)
     events = receipt.read_text().splitlines() if receipt.is_file() else []
-    assert 'rival entry created during unpack' in events, (
-        f'The other writer reaches the empty destination while the archive is being unpacked: '
-        f'{result.stderr!r}'
-    )
     if fault.startswith('no-exclusive'):
-        assert 'exclusive rename unsupported' in events, (
-            'The test reaches a drive that cannot promise no-replace for publication'
+        assert events[:2] == ['exclusive rename unsupported', 'plain rename reached'], (
+            f'The unsupported call must reach the actual plain-rename fallback: {events}'
+        )
+        assert 'rival entry created at plain rename' in events, (
+            'The rival takes the name only at the fallback publication call'
+        )
+    else:
+        assert 'rival entry created during unpack' in events, (
+            f'The other writer reaches the empty name during unpack: {result.stderr!r}'
         )
     payload = b'another program restored this folder\n'
     expected = {
@@ -1006,3 +1022,60 @@ def test_plain_download_refuses_an_entry_that_arrived_during_unpack(
         actual = edi.download_data(DOWNLOAD_ID, destination, source=collection, overwrite=True)
         assert Path(actual) == project, 'Explicit overwrite can publish at that destination'
         assert_replacement(project)
+
+
+@pytest.mark.skipif(
+    sys.platform not in {'linux', 'darwin'}, reason='uses POSIX file interposition'
+)
+def test_failed_download_install_restores_the_edited_tree_and_marker(tmp_path, download_faults):
+    collection, _ = download_fixture(tmp_path)
+    destination = tmp_path / 'out'
+    project = edited_download(collection, destination)
+    before = download_tree(destination)
+    receipt = tmp_path / 'fault.log'
+    result = download_with_fault(download_faults, collection, project, receipt, 'install-fails')
+    assert receipt.is_file() and receipt.read_text().splitlines() == [
+        'earlier project moved aside',
+        'install refused after moving the earlier project aside',
+    ], f'The actual install fails after moving the old tree: {result.stderr!r}'
+    assert result.returncode != 0 and b'Input/output error' in result.stderr, (
+        f'The overwrite reports its failed install: {result.stderr!r}'
+    )
+    assert download_tree(destination) == before, (
+        'Before returning, the failed install restores every old byte and the old marker'
+    )
+
+
+@pytest.mark.skipif(sys.platform != 'linux', reason='forces Linux exclusive rename to fail')
+@pytest.mark.parametrize('fault', ['no-exclusive-free', 'exclusive-denied'])
+def test_download_falls_back_to_plain_rename_only_when_unsupported(
+    tmp_path, download_faults, fault
+):
+    collection, archive = download_fixture(tmp_path)
+    destination = tmp_path / 'out'
+    folder = destination / project_folder_name(archive)
+    project = folder / 'case'
+    receipt = tmp_path / 'fault.log'
+    result = download_with_fault(download_faults, collection, project, receipt, fault)
+    events = receipt.read_text().splitlines() if receipt.is_file() else []
+    if fault == 'exclusive-denied':
+        assert events == ['exclusive rename denied'], (
+            'Permission denial never reaches plain rename'
+        )
+        assert result.returncode != 0 and b'Permission denied' in result.stderr, (
+            f'The caller sees the permission denial: {result.stderr!r}'
+        )
+        assert not list(destination.iterdir()), (
+            'Denied publication leaves no project, marker or draft'
+        )
+    else:
+        assert events == ['exclusive rename unsupported', 'plain rename reached'], (
+            'An unsupported exclusive rename reaches the fallback with the name still free'
+        )
+        assert result.returncode == 0, (
+            f'The free name accepts the complete download: {result.stderr!r}'
+        )
+        assert_replacement(project)
+        assert (destination / f'.{folder.name}.complete').read_text() == hashlib.sha256(
+            archive
+        ).hexdigest(), 'The fallback leaves the correct completion marker'
