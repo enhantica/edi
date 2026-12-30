@@ -251,7 +251,7 @@ void ParameterItem::refreshFileText() {
                                     category_.endsWith(QLatin1String("mode"));
         // An editor starts from the stored number, also where the file spells it with fewer digits.
         // One the save writes as it was given starts as that text.
-        const bool as_given = edi::holds_given(*parameter_);
+        const bool as_given = uncertainty.value_or(0.0) == 0.0 && edi::holds_given(*parameter_);
         edit = QString::fromStdString(as_given ? parameter_->given : edi::edit_text(number));
         saved = edit;
         if (uncertainty.is_known() && *uncertainty != 0.0) {

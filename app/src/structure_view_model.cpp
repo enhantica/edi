@@ -21,7 +21,6 @@
 
 #include "crysta/magnetic.hpp"
 #include "crysta/magnetic_type_iv.hpp"
-#include "crysta/su_format.hpp"
 #include "crysta/symmetry.hpp"
 #include "edi/ascii_text.hpp"
 #include "edi/magnetic_cell.hpp"
@@ -907,8 +906,7 @@ QString AtomSiteMomentListModel::setComponent(int row, const QString& form, int 
                 std::vector<std::pair<edi::Parameter*, double>> writes;
                 writes.reserve(edit.writes.size());
                 for (const auto& [i, written] : edit.writes) {
-                    // A component worked out from the typed one has the six digits of a computed value (ADR-0152).
-                    writes.emplace_back(components[i], written == value ? written : crysta::round_plain(written));
+                    writes.emplace_back(components[i], written);
                 }
                 refusal = editor_.apply(
                     edi::Edit::values(std::move(writes), const_cast<edi::Project*>(project)),

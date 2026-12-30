@@ -935,8 +935,7 @@ Parameter parse_parameter(const std::string& token, const std::string& where) {
                                ? to_double(uncertainty, where)  // decimal su -> absolute
                                : scaled_uncertainty(uncertainty, fractional_digits(mantissa), token, where);
         Parameter fitted(value, esd, true);
-        // Beside an s.u. the s.u. says how many digits count, also once the parameter is fixed.
-        if (esd == 0.0) fitted.given = mantissa;
+        fitted.given = mantissa;  // a save asks the s.u. first
         return fitted;
     }
     // No (well-formed) bracket: a bare fixed value; a malformed bracket also lands here and to_double
@@ -1706,9 +1705,8 @@ void refuse_superspace(const Block& block, const std::string& where) {
 }
 
 bool keep_text_parameter(Parameter& edited, const Parameter& live, const Parameter& shown) {
-    // A number typed again is the edit's own, also one that is equal: other digits, or another uncertainty beside it.
-    const bool retyped = (holds_given(shown) && edited.given != shown.given) ||
-                         edited.uncertainty.get() != shown.uncertainty.get();
+    // A number typed again is the edit's own, also in other digits that are equal; its uncertainty is asked by itself.
+    const bool retyped = holds_given(shown) && edited.given != shown.given;
     const bool keep_value = !retyped && edited.value.get() == shown.value.get() && edited.value.get() != live.value.get();
     const bool keep_su = edited.uncertainty.get() == shown.uncertainty.get() &&
                          edited.uncertainty.get() != live.uncertainty.get();

@@ -127,12 +127,13 @@ a value outside its documented range.
    while it reads back as exactly the number held, so nothing has to clear it and Undo makes it count again. A number
    set in Python or by the assistant has its shortest exact digits. A free value no fit has reached keeps its text too,
    before its `()`. A fitted value that is fixed keeps the digits its last uncertainty gives it. A computed value has
-   six significant digits, one converted to another type or unit included. So has a number a slider sets, or a moment's
-   component worked out from the one typed: it is rounded where it is set, so the open project holds what a save writes.
+   six significant digits, one converted to another type or unit included. So has a number a slider sets: it is
+   rounded where it is set, so the open project holds what a save writes. The components of a moment typed in another form
+   keep every digit, and typing one leaves the others as they are.
    A slider's limit is taken as it is. A conversion and a constraint drop the text a value was given with, whatever number
    they give; a copy of another parameter takes that one's text. An uncertainty comes first: beside one, a value has the
-   digits it gives, typed again or not. In the Text tab a number typed again is taken as typed, also when it equals the
-   rounded one shown.
+   digits it gives, typed again or not. In the Text tab a number whose digits are changed is
+   taken as typed; one whose digits stay keeps its exact value, also when its uncertainty is changed.
 
 ## Consequences
 
