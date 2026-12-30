@@ -206,7 +206,7 @@ def orbit_size(operations: list[gemmi.Op], cell: gemmi.UnitCell, written: list[s
     has those of 0.3333. If not, it is a split site or a special one written off its place.
     """
     place = [number(text) for text in written]
-    steps = [0.1 ** len(text.partition('(')[0].partition('.')[2]) for text in written]
+    steps = [10.0 ** Decimal(text.partition('(')[0]).as_tuple().exponent for text in written]
     near = []
     for image in (operation.apply_to_xyz(place) for operation in operations):
         away = [(a - b + 0.5) % 1 - 0.5 for a, b in zip(image, place, strict=True)]
