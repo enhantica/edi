@@ -33,6 +33,7 @@ class AssistantWidgetInput final : public QObject {
         Kind kind{};
         QPointer<QQuickItem> target;
         int scrollDirection = 0; // One ordinary wheel detent (+1/-1), only at the sidebar gutter.
+        int scrollAngle = 120; // That detent's angle; less where a full turn would go too far.
         bool visualOnlyDisabledTarget = false;
         bool opening = false; // In a menu just opened: the press waits until the menu shows it.
         int option = -1; // Actual finite ComboBox option.

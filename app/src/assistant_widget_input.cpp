@@ -688,7 +688,7 @@ bool AssistantWidgetInput::scroll() {
     const bool old = injecting_; injecting_ = true;
     const auto release = qScopeGuard([self, old] { if (self) self->injecting_ = old; });
     QWheelEvent event(center_, window->mapToGlobal(center_), QPoint(),
-        QPoint(0, 120 * original->scrollDirection), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false,
+        QPoint(0, original->scrollAngle * original->scrollDirection), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false,
         Qt::MouseEventNotSynthesized, &mouse_owner_->device);
     event.setTimestamp(mouse_owner_->eventStamp(QEvent::Wheel));
     QCoreApplication::sendEvent(window, &event);
