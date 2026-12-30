@@ -1444,8 +1444,10 @@ def _save_as_new(project: edi.Project, output: Path, source: str) -> None:
         target = _output_path(output)
         try:
             project._save_as_new_archive(target)
-        except edi.IoError:
-            if target.exists() or target.is_symlink():
+        except edi.IoError as error:
+            # A copy that stopped part way is there too, and its own error says so.
+            unfinished = 'could not be saved completely' in str(error)
+            if not unfinished and (target.exists() or target.is_symlink()):
                 raise ValueError(_EXISTS.format(output=output)) from None
             raise
         return
