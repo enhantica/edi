@@ -2932,29 +2932,27 @@ SaveDataPlan ProjectViewModel::saveDataPlan(bool wholeTree, bool countCarried, b
             embedded = project;
             for (const auto& experiment : embedded->experiments) {
                 if (!edi::holds_measured_data(*experiment) || !experiment->data_member.empty()) continue;
+                // Data linked to a file inside the project stays linked (includeDataInto).
+                if (experiment->collection_id.empty() && experiment->data_url.empty() &&
+                    (experiment->data_path.empty() ||
+                     !outside_project(base, QString::fromStdString(edi::linked_data_file(base, experiment->data_path)))))
+                    continue;
                 edi::online::clear_data_link(*experiment);
             }
-            // A copy is not calculated, and the save writes the calculated values too.
-            edi::adopt_settled_project(*embedded, project);
         }
+        // The save writes the calculated values, and nothing is calculated to count them. A project unchanged since it was
+        // opened, and not calculated yet, has them in its files, whose sizes count until then.
+        const bool in_files = !embedded && !modified() && !calculation_refused_ && !project_->path.empty() &&
+                              std::ranges::any_of(project_->experiments, [](const auto& experiment) {
+                                  return experiment->carried_calculation && experiment->computed_source == nullptr;
+                              });
+        const QDir folder(QString::fromStdString(project_->path));
         const auto texts = embedded ? edi::project_edi_files(*embedded) : savedFiles();
         for (const auto& [name, text] : texts) {
-            bytes += static_cast<qint64>(text.size());
+            const QFileInfo file(folder.filePath(QString::fromStdString(name)));
+            bytes += in_files && file.isFile() ? file.size() : static_cast<qint64>(text.size());
             ++files;
             generated.insert(QString::fromStdString(name));
-        }
-        // A project opened with calculated values is calculated only later. The save writes them all the same, so until
-        // then its own files say how long they are.
-        const bool awaited = !embedded && !project_->path.empty() &&
-                             std::ranges::any_of(project_->experiments, [](const auto& experiment) {
-                                 return experiment->carried_calculation && !experiment->computed_current();
-                             });
-        if (awaited) {
-            const QDir folder(QString::fromStdString(project_->path));
-            for (const auto& [name, text] : texts) {
-                const qint64 held = QFileInfo(folder.filePath(QString::fromStdString(name))).size();
-                bytes += std::max<qint64>(0, held - static_cast<qint64>(text.size()));
-            }
         }
     } catch (const std::exception&) {
         // A save that refuses says so itself; the plan counts what it can.
