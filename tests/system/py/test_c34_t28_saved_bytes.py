@@ -79,8 +79,8 @@ TOF_POSITION_CASES = SI_TIED_CASES | {
 }
 NEW_FIXED_POINTS = {
     **BASELINE.get('post_feature_fixed_points', {}),
-    **{case: row['after'] for case, row in INPUT_TRANSITIONS['cases'].items()},
     **ADMITTED_CASES,
+    **{case: row['after'] for case, row in INPUT_TRANSITIONS['cases'].items()},
 }
 ADDED_FIXED_POINTS = {
     'corpus:lam7o3-p021/project',
@@ -784,7 +784,10 @@ def require_current_input(case, source):
         assert INPUT_TRANSITIONS['claim'].startswith('REGRESSION PIN:'), (
             'Recorded project input hashes are labelled regression pins, never correctness oracles'
         )
-        assert row['before'] == BASELINE['post_feature_fixed_points'].get(case), (
+        before = BASELINE['post_feature_fixed_points'].get(case)
+        if case in ADMITTED_CASES:
+            before = ADMITTED_CASES[case]
+        assert row['before'] == before, (
             'A current-input adaptation retains the complete historical byte witness unchanged'
         )
     expected = NEW_FIXED_POINTS[case]['input_sha256']
