@@ -12,10 +12,10 @@ file may have a sidecar `<file>.meta.json` holding what the file does not say ab
 name, a description, the facility); `populate` writes those from the examples' metadata, and
 `index` folds them into the entries with the file's sha256 and size. The schema is
 `edi-data-index/1`: entries with an id, a kind (structure, experiment, data or project), name,
-description, formula (Hill notation, when the file states one), elements (the symbols present,
-Hill order), space_group, cell, radiation, technique, instrument, facility, source and files,
-each file with path, format, sha256 and bytes. A case's project entry also carries its case
-record as `case` (edi ADR-0080), which readers that do not know it ignore.
+description, formula (Hill notation, as the file states it or counted from its atom sites),
+elements (the symbols present, Hill order), space_group, cell, radiation, technique, instrument,
+facility, source and files, each file with path, format, sha256 and bytes. A case's project entry
+also carries its case record as `case` (edi ADR-0080), which readers that do not know it ignore.
 """
 
 from __future__ import annotations
@@ -23,13 +23,16 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import re
 import shutil
 import sys
 import zipfile
+from decimal import Decimal
 from pathlib import Path
 
 import gemmi
+from gemmi import cif
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/dev'))
@@ -70,7 +73,39 @@ FORMATS = {
     '.irf': 'irf',
     '.zip': 'zip',
 }
-ELEMENT = re.compile(r'^[A-Z][a-z]?')
+GROUP_NAMES = (
+    '_space_group.name_h_m',
+    '_space_group.name_H-M_alt',
+    '_space_group_name_H-M_alt',
+    '_symmetry_space_group_name_H-M',
+)
+MULTIPLICITIES = (
+    '_atom_site.multiplicity',
+    '_atom_site.site_symmetry_multiplicity',
+    '_atom_site_site_symmetry_multiplicity',
+    '_atom_site_symmetry_multiplicity',
+)
+OPERATIONS = (
+    '_space_group_symop.operation_xyz',
+    '_space_group_symop_operation_xyz',
+    '_symmetry_equiv.pos_as_xyz',
+    '_symmetry_equiv_pos_as_xyz',
+)
+# Groups whose operations are not those of a plain space group.
+OTHER_SYMMETRY = (
+    '_space_group_magn',
+    '_space_group.magn',
+    '_space_group_symop_magn',
+    '_space_group_ssg',
+    '_space_group_symop_ssg',
+    '_space_group_symop.ssg',
+    '_cell_modulation',
+    '_cell.modulation',
+    '_cell_wave_vector',
+)
+CELL = ('length_a', 'length_b', 'length_c', 'angle_alpha', 'angle_beta', 'angle_gamma')
+# An atom type or label: a mass number, the element, then a charge, a number or a separator.
+ATOM_TYPE = re.compile(r'(\d*)([A-Z][a-z]?)(?![A-Za-z])')
 
 
 def sha256_of(path: Path) -> str:
@@ -119,58 +154,177 @@ def hill_formula(formula: str) -> str:
     return ' '.join(symbol + counts[symbol] for symbol in hill(list(counts)).split())
 
 
-def structure_facts(text: str) -> dict:
-    """What a structure file says about itself: space group, cell and the elements present."""
-    facts = {}
-    group = ''
-    for tag in (
-        '_space_group.name_h_m',
-        '_space_group.name_H-M_alt',
-        '_space_group_name_H-M_alt',
-        '_symmetry_space_group_name_H-M',
+def cif_column(block: cif.Block, *tags: str) -> list[str]:
+    """The values of the first of these tags a CIF block has, as written: a loop's or one alone."""
+    return next((list(found) for found in map(block.find_values, tags) if len(found)), [])
+
+
+def site_operations(block: cif.Block) -> list[gemmi.Op]:
+    """The symmetry operations of a block: its own list, else those of the setting it names.
+
+    None for a magnetic or superspace group, or where the name leaves the origin or axes open.
+    """
+    names = [
+        t.lower() for item in block for t in (item.loop.tags if item.loop else item.pair or [''])
+    ]
+    if any(name.startswith(OTHER_SYMMETRY) for name in names):
+        return []
+    try:
+        if stated := cif_column(block, *OPERATIONS):
+            return [gemmi.Op(cif.as_string(text)) for text in stated]
+    except (RuntimeError, ValueError):
+        return []
+    name = next((cif.as_string(v) for v in cif_column(block, *GROUP_NAMES)), '')
+    code = next(
+        (cif.as_string(v) for v in cif_column(block, '_space_group.coord_system_code')), ''
+    )
+    angles = [
+        number(v) or 0
+        for tag in ('alpha', 'gamma')
+        for v in cif_tag(block, 'cell', f'angle_{tag}')
+    ]
+    if code in {'1', '2', 'h', 'r'} and (
+        group := gemmi.find_spacegroup_by_name(f'{name}:{code.upper()}')
     ):
+        return list(group.operations())
+    group = gemmi.find_spacegroup_by_name(name, *angles)
+    if group is None or group.ext in {'1', '2'}:
+        return []
+    full = group.hm.replace(' ', '') == name.partition(':')[0].replace(' ', '')
+    return list(group.operations()) if full or code in {'', 'b1'} else []
+
+
+def cif_tag(block: cif.Block, category: str, name: str) -> list[str]:
+    """A category's column, under the project's dotted tag or a plain CIF's."""
+    return cif_column(block, f'_{category}.{name}', f'_{category}_{name}')
+
+
+def orbit_size(operations: list[gemmi.Op], cell: gemmi.UnitCell, written: list[str]) -> int:
+    """How many places in the cell the operations give a site; 0 when that is not certain.
+
+    Images on or near the site are one place if their middle has the site's digits, as a third
+    has those of 0.3333. If not, it is a split site or a special one written off its place.
+    """
+    place = [number(text) for text in written]
+    steps = [10.0 ** Decimal(text.partition('(')[0]).as_tuple().exponent for text in written]
+    near = []
+    for image in (operation.apply_to_xyz(place) for operation in operations):
+        away = [(a - b + 0.5) % 1 - 0.5 for a, b in zip(image, place, strict=True)]
+        rounded = all(abs(d) < 2.1 * step < 1 for d, step in zip(away, steps, strict=True))
+        if rounded or cell.orthogonalize(gemmi.Fractional(*away)).length() < 0.5:
+            near.append(away)
+    middle = [sum(axis) / len(near) for axis in zip(*near, strict=True)]
+    sure = all(abs(d) < 0.9 * step for d, step in zip(middle, steps, strict=True))
+    return len(operations) // len(near) if sure and len(operations) % len(near) == 0 else 0
+
+
+def element_of(symbol: str) -> str:
+    """The element of an atom type or site label: `O` of `O2-` or `O1`, `D` of `2H`; '' if none."""
+    match = ATOM_TYPE.match(symbol)
+    if not match or not gemmi.Element(match.group(2)).atomic_number:
+        return ''
+    return 'D' if match.group(1, 2) == ('2', 'H') else match.group(2)
+
+
+def atom_sites(block: cif.Block) -> list[tuple[str, int, float | None]]:
+    """Each atom site's element, multiplicity in the cell and occupancy.
+
+    '', 0 and None stand for what the block does not say.
+    """
+    labels = cif_tag(block, 'atom_site', 'label') or cif_tag(block, 'atom_site', 'id')
+    kinds = cif_tag(block, 'atom_site', 'type_symbol') or ['?'] * len(labels)
+    rows = len(kinds)
+    occupancies = cif_tag(block, 'atom_site', 'occupancy') or ['.'] * rows
+    stated = cif_column(block, *MULTIPLICITIES) or ['?'] * rows
+    places = [cif_tag(block, 'atom_site', f'fract_{axis}') or ['?'] * rows for axis in 'xyz']
+    lengths = [cif_tag(block, 'cell', name) for name in CELL]
+    cell = [number(value[0]) if value else None for value in lengths]
+    operations = [] if None in cell else site_operations(block)
+    sites = []
+    for row, kind in enumerate(kinds):
+        symbol = labels[row] if cif.is_null(kind) and labels else kind
+        place = [column[row] for column in places]
+        if stated[row].isdigit():
+            multiplicity = int(stated[row])
+        elif operations and None not in map(number, place):
+            multiplicity = orbit_size(operations, gemmi.UnitCell(*cell), place)
+        else:
+            multiplicity = 0
+        occupancy = 1.0 if occupancies[row] == '.' else number(occupancies[row])
+        sites.append((element_of(cif.as_string(symbol)), multiplicity, occupancy))
+    return sites
+
+
+def amount(count: float) -> str:
+    """A count as a formula writes it: three decimals, or one digit of a smaller one; no 1."""
+    text = f'{count:.3f}' if count >= 0.0005 else format(Decimal(f'{count:.1g}'), 'f')
+    text = text.rstrip('0').rstrip('.')
+    return '' if text == '1' else text
+
+
+def counted_formula(sites: list[tuple[str, int, float | None]]) -> str:
+    """The formula of a structure's sites, like `Ba0.5 Co La0.5 O3`; '' when one is not known.
+
+    The counts are per formula unit: the atoms in the cell over the multiplicities' common factor,
+    and over that of the counts when these are whole.
+    """
+    if not all(
+        symbol and size and share is not None and share >= 0 for symbol, size, share in sites
+    ):
+        return ''
+    unit = math.gcd(*(size for _, size, _ in sites))
+    counts: dict[str, float] = {}
+    for symbol, size, share in sites:
+        if share:
+            counts[symbol] = counts.get(symbol, 0.0) + size * share / unit
+    if all(abs(count - round(count)) < 1e-6 and count > 0.5 for count in counts.values()):
+        common = math.gcd(*(round(count) for count in counts.values())) or 1
+        counts = {symbol: count / common for symbol, count in counts.items()}
+    return ' '.join(symbol + amount(counts[symbol]) for symbol in hill(list(counts)).split())
+
+
+def composition(text: str) -> dict:
+    """The formula and elements a structure file defines.
+
+    Without a stated formula or all it takes to count one, the formula is the elements alone.
+    """
+    try:
+        blocks = list(cif.read_string(text))
+    except (RuntimeError, ValueError):
+        return {}
+    blocks = [b for b in blocks if cif_tag(b, 'atom_site', 'fract_x')] or blocks[:1]
+    if not blocks:
+        return {}
+    stated = next(iter(cif_tag(blocks[0], 'chemical_formula', 'sum')), '?')
+    formula = '' if cif.is_null(stated) else ' '.join(cif.as_string(stated).split())
+    sites = [site for block in blocks for site in atom_sites(block)]
+    present = [symbol for symbol, _, share in sites if symbol and share != 0]
+    elements = hill(present or re.findall(r'[A-Z][a-z]?', formula)).split()
+    # Several blocks with sites: no block's formula is the file's.
+    known = (hill_formula(formula) or counted_formula(sites)) if len(blocks) == 1 else ''
+    facts = {
+        'formula': known or ' '.join(elements),
+        'elements': elements,
+    }
+    return {key: value for key, value in facts.items() if value}
+
+
+def structure_facts(text: str) -> dict:
+    """What a structure file says about itself: formula, elements, space group and cell."""
+    facts = composition(text)
+    group = ''
+    for tag in GROUP_NAMES:
         group = group or cif_value(text, tag)
-    formula = cif_value(text, '_chemical_formula_sum') or cif_value(text, '_chemical_formula.sum')
-    if formula:
-        facts['formula'] = hill_formula(formula)
     if group:
         facts['space_group'] = group
     # The project's dotted tags (`_cell.length_a`) or a plain CIF's (`_cell_length_a`, as COD
     # writes them).
     cell = [
         number(cif_value(text, f'_cell.{name}') or cif_value(text, f'_cell_{name}'))
-        for name in (
-            'length_a',
-            'length_b',
-            'length_c',
-            'angle_alpha',
-            'angle_beta',
-            'angle_gamma',
-        )
+        for name in CELL
     ]
     if all(v is not None for v in cell):
         facts['cell'] = cell
-    loop = re.search(r'loop_\s*((?:_atom_site[._][A-Za-z_]+\s*)+)((?:.+\n)+?)(?:\n|loop_|$)', text)
-    if loop:
-        columns = loop.group(1).split()
-        column = -1
-        for tag in ('_atom_site.type_symbol', '_atom_site_type_symbol'):
-            if tag in columns:
-                column = columns.index(tag)
-                break
-        if column >= 0:
-            symbols = []
-            for row in loop.group(2).splitlines():
-                fields = row.split()
-                if len(fields) > column:
-                    match = ELEMENT.match(fields[column])
-                    if match:
-                        symbols.append(match.group(0))
-            if symbols:
-                facts['elements'] = hill(symbols).split()
-                # A file that states no formula gives its elements as one, without counts: enough
-                # for the amount-free search and an honest column.
-                facts.setdefault('formula', ' '.join(facts['elements']))
     return facts
 
 
@@ -368,21 +522,21 @@ def write_sidecar(path: Path, meta: dict) -> None:
 def sample_facts(structure_texts: list[str]) -> dict:
     """The sample's formula and elements from a project's structure files.
 
-    One structure gives its formula; several phases give the union of their elements as one
-    formula without counts, which is what the amount-free search needs. Empty when no file names
-    an element.
+    One structure, or several with the same formula, give that formula; other phases, or one whose
+    composition is not known, give the
+    union of their elements as one formula without counts, which is what the amount-free search
+    needs. Empty when no file names an element.
     """
     formulas = []
     symbols: set[str] = set()
     for text in structure_texts:
         facts = structure_facts(text)
-        if facts.get('formula'):
-            formulas.append(facts['formula'])
+        formulas.append(facts.get('formula', ''))
         symbols.update(facts.get('elements', []))
     out: dict = {}
     if symbols:
         out['elements'] = hill(sorted(symbols)).split()
-    if len(formulas) == 1:
+    if len(set(formulas)) == 1 and formulas[0]:
         out['formula'] = formulas[0]
     elif symbols:
         out['formula'] = ' '.join(out['elements'])
@@ -641,37 +795,58 @@ def _listed_files(entry: dict) -> list[dict]:
     return [f for f in files if isinstance(f, dict) and isinstance(f.get('path'), str)]
 
 
-def _defined_formula(output: Path, entry: dict) -> str:
-    """The formula the entry's own files define: a structure file's, or a project's structures'."""
+def _structure_texts(output: Path, entry: dict, by_id: dict) -> list[str]:
+    """The structure files that define an entry's sample.
+
+    A structure's own file, those in a project's archive, or the structures an experiment lists.
+    """
+    if entry.get('kind') == 'experiment':
+        listed = entry.get('structures')
+        names = [n for n in listed if isinstance(n, str)] if isinstance(listed, list) else []
+        found = [by_id[n] for n in names if by_id.get(n, {}).get('kind') == 'structure']
+        return [text for structure in found for text in _structure_texts(output, structure, by_id)]
     files = _listed_files(entry)
-    if not files or not RELATIVE_PATH.fullmatch(files[0]['path']):
-        return ''
-    path = output / files[0]['path']
-    if not path.is_file():
-        return ''
+    path = output / files[0]['path'] if files else output
+    if not files or not RELATIVE_PATH.fullmatch(files[0]['path']) or not path.is_file():
+        return []
     if entry.get('kind') == 'structure':
-        return structure_facts(path.read_text(errors='replace')).get('formula', '')
-    if entry.get('kind') == 'project' and path.suffix == '.zip':
-        try:
-            with zipfile.ZipFile(path) as archive:
-                texts = [
-                    archive.read(name).decode('utf-8', errors='replace')
-                    for name in archive.namelist()
-                    if '/structures/' in name and name.endswith(('.edi', '.cif'))
-                ]
-        except (zipfile.BadZipFile, OSError):
-            return ''  # its digest or size check reports the damaged file
-        return sample_facts(texts).get('formula', '')
-    return ''
+        return [path.read_text(errors='replace')]
+    if entry.get('kind') != 'project' or path.suffix != '.zip':
+        return []
+    try:
+        with zipfile.ZipFile(path) as archive:
+            return [
+                archive.read(name).decode('utf-8', errors='replace')
+                for name in archive.namelist()
+                if '/structures/' in f'/{name}' and name.endswith(('.edi', '.cif'))
+            ]
+    except (zipfile.BadZipFile, OSError):
+        return []  # its digest or size check reports the damaged file
 
 
-def _entry_problems(output: Path, entry: dict, seen: set) -> list[str]:
+def _entry_problems(output: Path, entry: dict, seen: set, by_id: dict) -> list[str]:
     entry_id = entry.get('id')
     where = f'entry {entry_id!r}'
     problems = []
-    # Every entry carries its sample formula where its files define one (the owner, 2026-11-04).
-    if not entry.get('formula') and _defined_formula(output, entry):
-        problems.append(f'{where} has no formula although its files define one')
+    # Every entry carries its sample's formula and elements where its files define them (the owner,
+    # 2026-11-04).
+    missing = [key for key in ('formula', 'elements') if not entry.get(key)]
+    defined = sample_facts(_structure_texts(output, entry, by_id))
+    problems.extend(
+        f'{where} has no {key} although its files define {"one" if key == "formula" else "them"}'
+        for key in missing
+        if defined.get(key)
+    )
+    for key in ('formula', 'elements') if entry.get('kind') != 'experiment' else ():
+        ours, theirs = (
+            re.findall(r'([A-Z][a-z]?)([\d.]*)', str(f.get(key, ''))) for f in (entry, defined)
+        )
+        both = all(any(count for _, count in parts) for parts in (ours, theirs))
+        differ = (
+            sorted(ours) != sorted(theirs) if both else dict(ours).keys() != dict(theirs).keys()
+        )
+        if ours and theirs and differ and '(' not in str(entry[key]):
+            problems.append(f'{where} gives the {key} {entry[key]}, its files {defined[key]}')
     if not entry_id:
         problems.append('an entry has no id')
     elif not isinstance(entry_id, str):
@@ -791,8 +966,9 @@ def check(output: Path) -> int:
     if reader := _reader_problem(output):
         problems.append(f'the core reader refuses the index: {reader}')
     seen: set = set()
+    by_id = {e['id']: e for e in entries if isinstance(e.get('id'), str)}
     for entry in entries:
-        problems.extend(_entry_problems(output, entry, seen))
+        problems.extend(_entry_problems(output, entry, seen, by_id))
     listed = {f['path'] for e in entries for f in _listed_files(e)}
     for folder in FOLDERS.values():
         for file in sorted((output / folder).glob('*')):
