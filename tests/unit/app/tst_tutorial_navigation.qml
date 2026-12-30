@@ -25,6 +25,7 @@ TestCase {
     property string placementTutorial: ""
     property string placementExample: ""
     property bool placementScanned: false
+    property bool placementUnmeasured: false
     property bool placementHomeEntered: false
     property var panel
     property var chooser
@@ -948,7 +949,7 @@ TestCase {
         }
         return rows;
     }
-    function prepareLessonProject(id) {
+    function prepareLessonProject(id, unmeasured = false) {
         if (Session.project === null) {
             AppState.open(AppState.Page.Project);
             createLessonProject("placement_" + Qt.md5(id).slice(0, 12));
@@ -957,7 +958,7 @@ TestCase {
             verify(Session.project.loadStructure(Probe.repoUrl("tests/fixtures/onboarding/simulation-structure.edi")), "Placement setup supplies the independently authored LBCO structure");
         if (Probe.rows(Session.project.experiments).length === 0) {
             verify(Session.project.createExperiment(), "Placement setup supplies a real experiment");
-            if (["lesson-3.2", "lesson-3.3", "lesson-3.5", "pd-neut-cwl_lbco-hrpt"].includes(id)) {
+            if (!unmeasured && ["lesson-3.2", "lesson-3.3", "lesson-3.5", "pd-neut-cwl_lbco-hrpt"].includes(id)) {
                 const project = Session.project;
                 verify(project.loadDataInto(project.currentExperiment, Probe.repoUrl("tests/fixtures/background_estimate/meas-lbco-hrpt.xye")), "Fitting placement setup loads the independently vendored measured input");
                 tryVerify(() => !project.loadingData || project.dataLoadQuestion.active, 5000,
@@ -1021,7 +1022,7 @@ TestCase {
                 + rows.join("\n") + "\n"), "The fitted joint point has a saved row for every real bank");
         }
     }
-    function preparePlacementTutorial(id, example = "", scanned = false) {
+    function preparePlacementTutorial(id, example = "", scanned = false, unmeasured = false) {
         endLesson();
         const entry = scripts().find(tutorial => tutorial.id === id);
         const first = !placementHomeEntered;
@@ -1041,7 +1042,7 @@ TestCase {
         const measuredPlacement = id === "lesson-3.2" ? "pd-neut-cwl_lbco-hrpt"
             : id === "lesson-4.1" ? "sc-neut-cwl_tb2ti2o7-heidi" : "";
         const linkedData = id === "lesson-3.12" ? models[id] : "";
-        const caseId = measuredPlacement || example || linkedData || (scientific || id === "lesson-3.16" ? models[id] : "");
+        const caseId = unmeasured ? "" : measuredPlacement || example || linkedData || (scientific || id === "lesson-3.16" ? models[id] : "");
         if (id === "lesson-3.16")
             verify(caseId, "The independent roster declares the 3T2 placement project for lesson 3.16");
         if (caseId) {
@@ -1055,7 +1056,7 @@ TestCase {
             if (id === "lesson-3.16")
                 verifyLamnProject();
         } else {
-            prepareLessonProject(id);
+            prepareLessonProject(id, unmeasured);
         }
         // The isolated census already has its project. Enter the authored steps
         // after the Home introduction, without replacing that project.
@@ -1069,17 +1070,64 @@ TestCase {
         placementTutorial = id;
         placementExample = example;
         placementScanned = scanned;
+        placementUnmeasured = unmeasured;
+    }
+    function placementDialogCheck(step) {
+        if (step.target === "datasets.replaceData.ok" && step.check === "web-dialog:address")
+            return /^web-asked:address$/;
+        const checks = {
+            onlineLoad: /^web-dialog:(data|experiment|structure)$/,
+            webAddress: /^web-asked:address$/,
+            createProject: /^creating$/,
+            "structures.createDialog": /^shown:structures\.createDialog\.type$/,
+            "experiments.createDialog": /^shown:experiments\.createDialog\.type$/
+        };
+        return checks[/^[^.]+(?:\.createDialog)?/.exec(step.target)?.[0]] ?? null;
+    }
+    function placementDialogPrefix(steps, index) {
+        const step = steps[index], check = placementDialogCheck(step);
+        if (!check)
+            return -1;
+        let first = index - 1;
+        while (first >= 0 && (steps[first].page !== step.page || !check.test(steps[first].check || "")))
+            --first;
+        verify(first >= 0, "The dialog control follows its own authored opening action: " + step.target);
+        const menu = first > 0 && (steps[first - 1].check || "").split(";").includes("menu:" + steps[first].target);
+        return first - Number(menu);
     }
     function isolateLessonStep(data, selectStep = true, exampleOverride = "") {
         // Placement and predecessor checks isolate a script step in the real host.
         // Sequential user navigation has its own gate; this does not pretend to replay it.
         const steps = scripts().find(entry => entry.id === data.tutorial).steps;
         const step = steps[data.index];
+        if (step.target.startsWith("createProject.")) {
+            endLesson();
+            AppState.open(AppState.Page.Home);
+            finishPages();
+            openLessonNameDialog(data.tutorial);
+            if (authoredStep < data.index)
+                walkRequiredTutorial(data, data.index - 1, null, authoredStep);
+            compare(authoredStep, data.index, "The Home entry reaches the requested field of the real Create project dialog");
+            settleCard();
+            return steps;
+        }
+        const prefix = placementDialogPrefix(steps, data.index);
+        const loadRow = /^experiments\.loadData\.(\d+)$/.exec(steps[prefix >= 0 ? prefix : data.index].target);
+        const unmeasured = loadRow !== null;
         const example = exampleOverride || (step.target === "entry.question.ok" ? "pd-neut-cwl_lbco-hrpt" : stepExample(steps, data.index));
         const scanned = step.target.startsWith("evolution.") && data.tutorial in placementFixtures().fittedDatasets;
         if (!placementRow() || placementTutorial !== data.tutorial || placementExample !== example ||
-                placementScanned !== scanned || Session.project === null || step.target === "entry.question.ok")
-            preparePlacementTutorial(data.tutorial, example, scanned);
+                placementScanned !== scanned || placementUnmeasured !== unmeasured ||
+                Session.project === null || step.target === "entry.question.ok")
+            preparePlacementTutorial(data.tutorial, example, scanned, unmeasured);
+        if (unmeasured) {
+            // The authored Load button lives in the empty dataset cell of this experiment row.
+            const project = Session.project, row = Number(loadRow[1]);
+            for (let count = project.experiments.count; count <= row; ++count)
+                verify(project.createExperiment(), "The real project supplies each experiment preceding the authored load row");
+            project.selectExperimentGroup(row);
+            verify(project.currentExperiment.calculationOnly, "The dataset cell is empty before the authored Load action");
+        }
         const shown = steps.slice(0, data.index).filter(card => (card.check || "").startsWith("shown-experiment:")).pop();
         if (shown && Session.project.currentExperiment.name !== shown.check.slice("shown-experiment:".length)) {
             // The learner has clicked this experiment's row before, and the card on it has gone on.
@@ -1111,7 +1159,16 @@ TestCase {
             OnboardingProbe.advanceClock(1000);
             OnboardingProbe.incubate(app);
         }
-        if (selectStep) {
+        if (prefix >= 0) {
+            for (const dialog of Probe.visibleDialogs(app))
+                if (dialog.contentItem)
+                    SettingsProof.key(dialog.contentItem, Qt.Key_Escape);
+            selectAuthoredStep(prefix);
+            panel.show();
+            settleCard();
+            walkRequiredTutorial(data, data.index - 1, null, prefix);
+            compare(authoredStep, data.index, "The real preceding actions land on the requested dialog control");
+        } else if (selectStep) {
             // Replace the initial card's queued page change with the one being measured.
             selectAuthoredStep(data.index);
             panel.show();
@@ -1189,6 +1246,14 @@ TestCase {
     function discoverStepControl(step, findFolded = false) {
         if (step.target === "entry.question.ok")
             return {item: prepareConstraintQuestion(step), tab: ""};
+        if (placementDialogCheck(step)) {
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(100);
+                OnboardingProbe.incubate(app);
+                return requiredTargetItems(step.target).length === 1;
+            }, 5000, "The authored dialog path exposes one rendered target: " + step.target);
+            return {item: requiredTargetItems(step.target)[0], tab: ""};
+        }
         const opener = panel.tutorial
             ? scripts().find(entry => entry.id === panel.tutorial.id).steps
                 .find(card => (card.check || "").split(";").includes("menu:" + step.target))

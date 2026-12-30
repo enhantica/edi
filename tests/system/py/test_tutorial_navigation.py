@@ -221,7 +221,20 @@ def actor_for_cases(request, tmp_path_factory, cases):
     )
     folder = tmp_path_factory.mktemp('tutorial-navigation')
     env = {}
-    if any(':lesson-3.12-' in selection for selection in selected):
+    online_steps = {
+        f'{lesson["id"]}-{index + 1}'
+        for lesson in SCRIPTS
+        for index, step in enumerate(lesson['steps'])
+        if step['target'].startswith('onlineLoad.')
+    }
+    if any(
+        selection.rsplit(':', 1)[-1] in online_steps
+        or ':lesson-3.12-' in selection
+        or selection.endswith(
+            'test_all_lesson_pointers_keep_one_size_and_touch_the_target:lesson-3.2'
+        )
+        for selection in selected
+    ):
         collection = local_collection(folder / 'collection')
         env['EDI_ONLINE_SOURCES'] = 'easydiffraction=' + collection.as_uri()
     with environment(env):
