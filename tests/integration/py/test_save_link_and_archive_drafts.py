@@ -1,8 +1,11 @@
 """A save follows its project's folder link and removes only its stopped archive draft."""
 
 import os
+import re
 import select
+import shutil
 import signal
+import socket
 import subprocess
 import sys
 import time
@@ -109,6 +112,25 @@ def test_project_opened_through_folder_link_can_be_saved(tmp_path, monkeypatch, 
     check_reopen(destination, tmp_path, measured)
 
 
+@pytest.mark.skipif(sys.platform == 'win32', reason='Requires an unprivileged directory symlink')
+def test_ordinary_project_saved_through_its_folder_link(tmp_path):
+    actual = materialize(tmp_path / 'store' / 'source')
+    link = tmp_path / 'project-link'
+    link.symlink_to(actual, target_is_directory=True)
+    project = edi.Project.load(link)
+    assert project.structures[0].cell.length_a.value == 4.1, (
+        'The linked name opens the independently authored ordinary project'
+    )
+    project.structures[0].cell.length_a.value = 4.2
+    project.save()
+    assert link.is_symlink() and link.readlink() == actual, (
+        'In-place Save preserves the ordinary project folder link'
+    )
+    assert edi.Project.load(actual).structures[0].cell.length_a.value == 4.2, (
+        'The changed cell is saved in the actual ordinary project folder'
+    )
+
+
 @pytest.fixture(scope='module')
 def archive_pause(tmp_path_factory):
     library = tmp_path_factory.mktemp('archive-pause') / 'archive-pause.so'
@@ -179,6 +201,46 @@ def archive_draft(source, target, scratch, library):
             child.wait(timeout=5)
 
 
+@contextmanager
+def hold_draft_lock(lock):
+    script = """
+import fcntl, sys
+with open(sys.argv[1], 'r+b') as handle:
+    fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    print('locked', flush=True)
+    sys.stdin.buffer.read(1)
+"""
+    with subprocess.Popen(
+        [sys.executable, '-c', script, lock],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    ) as child:
+        try:
+            ready, _, _ = select.select([child.stdout], [], [], 5)
+            assert ready and child.stdout.readline() == b'locked\n', (
+                'The live writer owns the matching draft lock before cleanup'
+            )
+            yield child
+        finally:
+            child.communicate(input=b'', timeout=5)
+
+
+def draft_mark(archive, host):
+    return f'edi draft of {archive} on-{host}\n'.encode()
+
+
+def plant_draft(folder, archive, marker=None, *, extra=False):
+    folder.mkdir()
+    (folder / 'archive').write_bytes(archive)
+    if marker is not None:
+        (folder / 'mark').write_bytes(marker)
+        (folder / 'lock').touch()
+    if extra:
+        (folder / 'personal.bin').write_bytes(b'the user owns these bytes\0')
+    return folder
+
+
 @pytest.mark.skipif(
     sys.platform != 'linux', reason='Uses the Linux archive flush and SIGSTOP observer'
 )
@@ -204,22 +266,33 @@ def test_next_archive_save_reaps_only_the_unused_edi_draft(
         )
     assert draft.is_file(), 'An interrupted save leaves a genuine private draft for the next save'
 
-    user = tmp_path / f'publish-{stopped.pid}-0-0'
-    user.mkdir()
-    (user / 'personal.bin').write_bytes(b'the user owns these bytes\0')
-    unmarked = tmp_path / f'publish-{stopped.pid}-0-1'
-    unmarked.mkdir()
-    (unmarked / 'archive').write_bytes(draft.read_bytes())
-    protected = {user: members(user), unmarked: members(unmarked)}
+    draft_files = members(draft.parent)
+    host = re.sub(r'[^A-Za-z0-9-]', '_', socket.gethostname())
+    same_archive = draft_mark(target.name, host)
+    other_archive = draft_mark(f'other.{kind}', host)
+    other_host = draft_mark(target.name, host + '-different')
+    payload = draft.read_bytes()
+    protected = {}
+    for index, (marker, extra) in enumerate((
+        (same_archive, True),
+        (None, False),
+        (other_archive, False),
+        (other_host, False),
+    )):
+        folder = plant_draft(
+            tmp_path / f'publish-{stopped.pid}-0-{index}', payload, marker, extra=extra
+        )
+        protected[folder] = members(folder)
+    live = plant_draft(tmp_path / f'publish-{stopped.pid}-0-4', payload, same_archive)
+    protected[live] = members(live)
 
-    second_target = tmp_path / f'second.{kind}'
-    with archive_draft(source, second_target, tmp_path, archive_pause) as (living, live_draft):
-        protected[live_draft.parent] = members(live_draft.parent)
+    with hold_draft_lock(live / 'lock') as living:
         project = edi.Project.load(target)
         project.metadata.title = AFTER
         project.save()
-        assert living.poll() is None, 'The other archive publisher is still alive during cleanup'
-        assert not second_target.exists(), 'The live writer had not reached publication'
+        assert living.poll() is None, (
+            'The same archive still has a live draft owner during cleanup'
+        )
         for directory, before in protected.items():
             assert members(directory) == before, f'Cleanup leaves {directory.name} byte for byte'
         stopped_draft_removed = not draft.parent.exists()
@@ -227,3 +300,45 @@ def test_next_archive_save_reaps_only_the_unused_edi_draft(
         assert stopped_draft_removed, (
             'The next save removes the stopped Edi draft beside this archive'
         )
+    assert (
+        set(draft_files) == {Path('archive'), Path('mark'), Path('lock')}
+        and draft_files[Path('mark')] == same_archive
+    ), 'An in-place writer marks exactly its private archive, name and host before publication'
+
+
+@pytest.mark.skipif(
+    sys.platform != 'linux', reason='Uses the Linux archive flush and SIGSTOP observer'
+)
+@pytest.mark.parametrize('kind', ['zip', 'h5'])
+def test_first_archive_save_leaves_its_only_copy_if_stopped(
+    tmp_path, monkeypatch, archive_pause, kind
+):
+    monkeypatch.setenv('EDI_WORK_DIR', str(tmp_path / 'work'))
+    monkeypatch.setenv('TMPDIR', str(tmp_path))
+    source = scan_project(tmp_path / 'source')
+    target = tmp_path / f'new.{kind}'
+    with archive_draft(source, target, tmp_path, archive_pause) as (stopped, draft):
+        assert not target.exists(), (
+            'A stopped first save has never published an archive at the chosen name'
+        )
+        stopped.kill()
+        assert stopped.wait(timeout=5) == -signal.SIGKILL, (
+            'The new archive writer really stops before publication'
+        )
+    first_draft = members(draft.parent)
+    assert set(first_draft) == {Path('archive')}, (
+        'The only copy of a first Save As has no removable in-place draft marker'
+    )
+    project = edi.Project.load(source)
+    project.save_as(target)
+    project.metadata.title = AFTER
+    project.save()
+    assert members(draft.parent) == first_draft, (
+        'Later Save As and Save preserve the interrupted first archive byte for byte'
+    )
+    rescued = tmp_path / f'rescued.{kind}'
+    shutil.copyfile(draft, rescued)
+    assert edi.Project.load(rescued).metadata.title == 'The interrupted edit', (
+        'The preserved draft is the only archive with the earlier unsaved edit'
+    )
+    check_reopen(target, tmp_path, members(source / SCAN))
