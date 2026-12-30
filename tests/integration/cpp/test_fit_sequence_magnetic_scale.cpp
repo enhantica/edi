@@ -259,10 +259,30 @@ TEST_CASE("Magnetic scale checks preserve the CeB6 mode pattern before the first
 
 TEST_CASE("A ticked magnetic scale is fitted with held moments on the CeB6 difference pattern") {
     auto project = magnetic_example("pd-neut-cwl_ceb6-d20");
-    auto& scale = scale_of(project.experiment(), "ceb6_55_360");
-    const double measured_scale = scale.value.get();
-    observed_profile(project);
-    scale.value = 0.8 * measured_scale;
+    auto& bank = project.experiment();
+    auto& scale = scale_of(bank, "ceb6_55_360");
+    const double reference_scale = scale.value.get();
+    project.calculate(edi::DueEstimates::Defer);
+    const auto reference_profile = bank.data->intensity_calc.values();
+    const double entered = 0.8 * reference_scale;
+    scale.value = entered;
+    project.calculate(edi::DueEstimates::Defer);
+
+    // At fixed moments the scale enters the profile linearly. Solve its one-column weighted least-squares
+    // equation against the shipped observations, which retain a nonzero residual at the optimum.
+    const auto& pattern = bank.data.value();
+    double projection = 0.0, signal = 0.0;
+    for (std::size_t i = 0; i < pattern.intensity_meas.size(); ++i) {
+        if (pattern.calc_status[i] != "incl") continue;
+        const double change = (reference_profile[i] - pattern.intensity_calc[i]) / pattern.intensity_meas_su[i];
+        const double residual = (pattern.intensity_meas[i] - pattern.intensity_calc[i]) / pattern.intensity_meas_su[i];
+        projection += change * residual;
+        signal += change * change;
+    }
+    REQUIRE_MESSAGE(signal > 0.0, "The measured grid sees the scale of the held magnetic moments");
+    const double measured_scale = entered + (reference_scale - entered) * projection / signal;
+    CAPTURE(entered);
+    REQUIRE_MESSAGE(measured_scale > entered, "The observations require a scale change from the entry");
     scale.free = true;
     const auto selected = path_of(project, scale);
     const auto report = edi::run_fit_sequence(project, {});
@@ -270,7 +290,8 @@ TEST_CASE("A ticked magnetic scale is fitted with held moments on the CeB6 diffe
     CHECK_MESSAGE((report.relations_added.empty() && scale.dependence == edi::Dependence::Independent),
                   "A pure neutron difference pattern cannot supply a nuclear parent");
     REQUIRE_MESSAGE((report.n_free == 1 && report.parameters.size() == 1), "Only the ticked scale varies");
-    CHECK_MESSAGE((report.parameters.front().path == selected && scale.value.get() == doctest::Approx(measured_scale).epsilon(1e-5)),
+    CHECK(report.parameters.front().path == selected);
+    CHECK_MESSAGE(scale.value.get() == doctest::Approx(measured_scale).epsilon(1e-5),
                   "The known held moments tell the entered measurement scale");
 }
 
@@ -341,6 +362,8 @@ Cu Cu 0.66 0.25 0.71 1 1.15 Biso
     std::size_t points = 0;
     for (auto& bank : project.experiments) {
         points += bank->data->intensity_meas.size();
+        // The child's explicit zero scattering lengths replace the bank's named table.
+        bank->neutron_scattering_length.reset();
         auto link = std::make_shared<edi::LinkedStructure>();
         link->structure_id = "parent";
         link->scale.value = 4.0;
@@ -352,7 +375,9 @@ Cu Cu 0.66 0.25 0.71 1 1.15 Biso
     project.structures.push_back(parent);
     for (auto& bank : project.experiments)
         options.subset.push_back(path_of(project, scale_of(*bank, child_name)));
-    options.subset.push_back(path_of(project, project.experiment().background.front()->intensity));
+    auto& knots = project.experiment().background;
+    REQUIRE(!knots.empty());
+    options.subset.push_back(path_of(project, knots[knots.size() / 2]->intensity));
     observed_profile(project);
     const auto start = std::chrono::steady_clock::now();
     edi::FitSequenceRun run(project, options);
@@ -548,10 +573,10 @@ TEST_CASE("Stopping before the magnetic scale checks finish leaves the opening p
     scale.value = tied / 3.0;
     scale.free = true;
     scale.uncertainty = edi::Uncertainty::known(0.004);
-    const auto before = edi::project_edi_files(project);
     edi::FitSequenceOptions options;
     options.subset = {path_of(project, scale)};
     auto stopped = project;
+    const auto before = edi::project_edi_files(stopped);
     const auto unstopped = edi::run_fit_sequence(project, options);
     REQUIRE_MESSAGE((unstopped.relations_added.size() == 1 && unstopped.reason == "relation_only"),
                     "Without Stop these data approve the tie");
