@@ -22775,6 +22775,10 @@ AssistantViewModel::~AssistantViewModel() {
     QObject::disconnect(state_->action_window_activity);QObject::disconnect(state_->action_window_destroyed);
     // Stop observation before State/helper destruction can publish Qt events.
     if (auto* application = QCoreApplication::instance()) application->removeEventFilter(this);
+    // The state saves the open conversation as it goes, and first asks whether this pointer still holds it. The C++
+    // library on macOS clears the pointer before it deletes, so the state is deleted in place.
+    delete state_.get();
+    (void)state_.release();
 }
 QVariantMap AssistantViewModel::workReportReceipt() const { return state_->work_reports.receipt(); }
 QVariantMap AssistantViewModel::captureWorkReport() {

@@ -5458,6 +5458,7 @@ private slots:
         QTest::newRow("without-project") << "none open" << "";
         QTest::newRow("start-again") << "start" << "first";
         QTest::newRow("reset-start-again") << "reset start" << "first";
+        QTest::newRow("unsent-text-start-again") << "type start" << "first";
     }
     void conversationKeepsItsProject() {
         QFETCH(QString, then);
@@ -5551,6 +5552,7 @@ private slots:
             if (step == "new") QVERIFY2(session->createProject("b", {}, folder.filePath("b")), qPrintable(session->lastError()));
             if (step == "reset") session->closeProject();
             if (step == "message") send("continue", 2);
+            if (step == "type") assistant->setSessionDraft("typed and not sent");
             if (step == "saveas") QVERIFY2(session->saveProjectAs(QUrl::fromLocalFile(folder.filePath("copy")), false, false), qPrintable(session->lastError()));
             if (step == "saveas") QTRY_COMPARE_WITH_TIMEOUT(QFileInfo(session->projectLocation()).fileName(), QString("copy"), 30000);
             if (QTest::currentTestFailed()) return;
@@ -5588,6 +5590,7 @@ private slots:
             QCOMPARE(session->project() != nullptr, !steps.contains("reset"));
             if (session->project()) QVERIFY(same(session->projectLocation()));
             QVERIFY2(same(recorded()), qPrintable("recorded: " + recorded()));
+            if (steps.contains("type")) QTRY_COMPARE_WITH_TIMEOUT(assistant->sessionDraft(), QString("typed and not sent"), 10000);
             resumedWithoutProject();
             assistant->clearHistory();
             return;
