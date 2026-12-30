@@ -773,13 +773,6 @@ private slots:
         for (const QChar digit : QString::number(std::abs(power))) text += superscriptDigits.at(digit.digitValue());
         return text;
     }
-    static QString shortestMarkNumber(double value) {
-        if (value == 0) return QStringLiteral("0");
-        int power = int(std::floor(std::log10(std::abs(value))));
-        int first = int(std::round(std::abs(value) / std::pow(10.0, power)));
-        if (first == 10) first = 1, ++power;
-        return markScientificNumber((value < 0 ? QStringLiteral("-") : QString()) + QChar(u'0' + first), power);
-    }
     // Enumerate the legal decimal and scientific precisions from the width-independent
     // text. The actual layout only supplies the font and the space left for the digits.
     static QStringList markNumberForms(double value, const QString& unabridged) {
@@ -821,6 +814,27 @@ private slots:
         }
         return forms;
     }
+private:
+    struct MarkFit {
+        qreal numberWidth;
+        qreal room;
+
+        qreal spare() const { return room - numberWidth; }
+        // The same one-pixel advance-versus-ink tolerance as cellFault.
+        bool matches(bool hidden) const { return std::abs(spare()) <= 1 || hidden == (spare() < 0); }
+        bool confirms(bool hidden) const { return hidden ? spare() < -1 : spare() > 1; }
+    };
+    static MarkFit measuredMarkFit(const QQuickItem* cell, double value) {
+        const QFontMetricsF metrics(cell->property("font").value<QFont>());
+        const auto forms = markNumberForms(value, cell->property("valueText").toString());
+        qreal numberWidth = metrics.horizontalAdvance(forms.front());
+        for (const QString& candidate : forms)
+            numberWidth = std::min(numberWidth, metrics.horizontalAdvance(candidate));
+        // Reserve the mark's space even when it is hidden.
+        return {numberWidth, cell->width() - cell->property("leftPadding").toReal() - cell->property("fullRightPadding").toReal()};
+    }
+
+private slots:
     // What is wrong with one parameter cell, or nothing. `marked` counts the marks drawn, `gave` those that gave way.
     static QString cellFault(QQuickItem* cell, int& marked, int& gave) {
         const auto* item = cell->property("item").value<ParameterItem*>();
@@ -846,7 +860,11 @@ private slots:
         if (!tied) return {};
         if (!cell->property("helpText").toString().contains(cell->property("valueBadge").value<QObject*>()->property("title").toString()))
             return where + QStringLiteral("hover");
-        if (mark->isVisible()) {
+        const bool hidden = !mark->isVisible();
+        const MarkFit fit = measuredMarkFit(cell, item->value());
+        if (!fit.matches(hidden))
+            return where + QStringLiteral("mark hidden %1, shortest number %2 px in %3 px").arg(hidden).arg(fit.numberWidth).arg(fit.room);
+        if (!hidden) {
             ++marked;
             const qreal start = cell->property("effectiveHorizontalAlignment").toInt() == Qt::AlignRight ? room - content
                                 : cell->property("effectiveHorizontalAlignment").toInt() == Qt::AlignLeft ? 0 : (room - content) / 2;
@@ -855,9 +873,6 @@ private slots:
             return {};
         }
         ++gave;
-        // Given way only where the shortest form and the mark together have no room.
-        if (left + QFontMetricsF(font).horizontalAdvance(shortestMarkNumber(item->value())) + cell->property("markWidth").toReal() <= end - 1)
-            return where + QStringLiteral("mark gone with room for it");
         return {};
     }
     // The bundled Y2O3 project with small, tied displacements: on Y2's threefold axis 22 and 33 follow 11, and 13 and 23
@@ -1118,7 +1133,7 @@ Item {
         QList<qreal> widths{whole};
         for (int step = 0; whole - 1 - 3 * step >= 320; ++step) widths.append(whole - 1 - 3 * step);
         widths.append(whole);
-        bool sawRoomForMark = false, sawNoRoomForMark = false;
+        bool sawRoomForMark = false;
         QSet<QString> zeros;
         for (qsizetype at = 0; at < widths.size(); ++at) {
             table->setWidth(widths.at(at));
@@ -1129,24 +1144,10 @@ Item {
                     auto* current = cell(name, row);
                     const auto* parameter = current->property("item").value<ParameterItem*>();
                     if (!parameter) continue;
-                    const int before = gave;
                     const QString fault = cellFault(current, marked, gave);
                     QVERIFY2(fault.isEmpty(), qPrintable(QStringLiteral("at %1: %2").arg(widths.at(at)).arg(fault)));
-                    if (current->property("markWidth").toReal() <= 0) continue;
-                    const QFontMetricsF metrics(current->property("font").value<QFont>());
-                    qreal numberWidth = metrics.horizontalAdvance(current->property("text").toString());
-                    for (const QString& candidate : markNumberForms(parameter->value(), current->property("valueText").toString()))
-                        numberWidth = std::min(numberWidth, metrics.horizontalAdvance(candidate));
-                    // This is the room with the mark reserved, even when it is hidden.
-                    const qreal room = current->width() - current->property("leftPadding").toReal() -
-                                       current->property("fullRightPadding").toReal();
-                    const bool hidden = gave > before;
-                    // Allow one pixel for the same advance-versus-ink rounding as cellFault.
-                    QVERIFY2(std::abs(room - numberWidth) <= 1 || hidden == (room < numberWidth),
-                             qPrintable(QStringLiteral("%1 at table width %2: mark hidden %3, shortest number %4 px in %5 px")
-                                            .arg(current->objectName()).arg(widths.at(at)).arg(hidden).arg(numberWidth).arg(room)));
-                    sawRoomForMark |= room > numberWidth + 1;
-                    sawNoRoomForMark |= room < numberWidth - 1;
+                    if (!sawRoomForMark && current->property("markWidth").toReal() > 0)
+                        sawRoomForMark = measuredMarkFit(current, parameter->value()).confirms(false);
                 }
             QVERIFY(marked + gave >= 6);
             // The mark gone, its colour stays.
@@ -1160,7 +1161,43 @@ Item {
                 QVERIFY2(cell(name, 2)->property("text").toString().contains(QLatin1String(value)), qPrintable(cell(name, 2)->property("text").toString()));
         }
         QVERIFY2(sawRoomForMark, "The width sweep never found a cell with measured room for both the number and its mark");
-        QVERIFY2(sawNoRoomForMark, "The width sweep never found a cell too narrow for both the shortest number and its mark");
+        if (!dark && !free && tied == QStringLiteral("0.000070(12)")) {
+            // The table can scroll before any column gets this narrow. Give its tied number to a real cell
+            // outside the table so the test controls the width on both sides of the fit boundary.
+            const auto* source = cell("ani23", 1);
+            QVERIFY(source);
+            const QVariant item = source->property("item");
+            const auto* parameter = item.value<ParameterItem*>();
+            QVERIFY(parameter);
+            QQmlComponent singleCell(&engine);
+            singleCell.setData("import edi.app\nParameterCell { objectName: \"controlledMarkCell\"; significantDigits: 5 }", QUrl());
+            QScopedPointer<QObject> ownedCell(singleCell.createWithInitialProperties({
+                {QStringLiteral("item"), item},
+                {QStringLiteral("fullRightPadding"), source->property("fullRightPadding")},
+                {QStringLiteral("leftPadding"), source->property("leftPadding")},
+            }));
+            QVERIFY2(ownedCell, qPrintable(singleCell.errorString()));
+            auto* controlled = qobject_cast<QQuickItem*>(ownedCell.data());
+            QVERIFY(controlled);
+            controlled->setParentItem(window->contentItem());
+            controlled->setY(window->height() - controlled->height());
+            const qreal offset = 2;  // Beyond the one-pixel measurement tolerance on each side.
+            QVERIFY2(controlled->property("markRoom").toReal() > offset,
+                     "The tied cell must have enough mark space to keep its number whole");
+            const MarkFit initial = measuredMarkFit(controlled, parameter->value());
+            const qreal boundary = controlled->width() - initial.spare();
+            for (const bool mustHide : {false, true, false}) {
+                controlled->setWidth(boundary + (mustHide ? -offset : offset));
+                const MarkFit fit = measuredMarkFit(controlled, parameter->value());
+                QVERIFY2(fit.confirms(mustHide), qPrintable(QStringLiteral("Controlled mark sample must have %1 room: shortest number %2 px in %3 px")
+                                                             .arg(mustHide ? "too little" : "enough").arg(fit.numberWidth).arg(fit.room)));
+                int marked = 0, gave = 0;
+                const QString fault = cellFault(controlled, marked, gave);
+                QVERIFY2(fault.isEmpty(), qPrintable(fault));
+                QCOMPARE(marked, mustHide ? 0 : 1);
+                QCOMPARE(gave, mustHide ? 1 : 0);
+            }
+        }
         // The zero, which keeps its uncertainty while it is free, showed every decimal where it fitted and fewer where not.
         if (!free) return;
         const QString seen = QStringList(zeros.cbegin(), zeros.cend()).join(QStringLiteral(", "));
