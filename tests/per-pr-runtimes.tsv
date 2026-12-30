@@ -242213,6 +242213,8 @@ UNMEASURED:awaiting-candidate-run	tests/integration/py/test_refused_save_keeps_f
 0.016	tests/integration/py/test_release_candidate_ci.py::test_report_counts_an_incomplete_part_from_its_recorded_plan[cut]
 0.010	tests/integration/py/test_release_candidate_ci.py::test_report_counts_an_incomplete_part_from_its_recorded_plan[plan-only]
 0.011	tests/integration/py/test_release_candidate_ci.py::test_report_counts_an_incomplete_part_from_its_recorded_plan[torn-header]
+0.020	tests/integration/py/test_release_candidate_ci.py::test_report_judges_only_the_newest_attempt_of_each_part[torn-earlier]
+0.014	tests/integration/py/test_release_candidate_ci.py::test_report_judges_only_the_newest_attempt_of_each_part[torn-newest]
 0.005	tests/integration/py/test_release_candidate_ci.py::test_report_reconciles_build_inventory_against_newest_part_attempt[cut]
 0.005	tests/integration/py/test_release_candidate_ci.py::test_report_reconciles_build_inventory_against_newest_part_attempt[duplicate]
 0.005	tests/integration/py/test_release_candidate_ci.py::test_report_reconciles_build_inventory_against_newest_part_attempt[lost-part]
