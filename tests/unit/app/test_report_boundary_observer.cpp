@@ -26,6 +26,7 @@
 #include <QtQml/qqml.h>
 #include "project_view_model.hpp"
 #include "report_view_model.hpp"
+#include "report_observer_environment.hpp"
 #include "edi/io.hpp"
 #include "scan_session.hpp"
 #include <filesystem>
@@ -356,6 +357,7 @@ static void register_report_boundaries() {
         }
 #ifdef Q_OS_MACOS
         const char* key = "DYLD_INSERT_LIBRARIES";
+        edi_app::test::rememberReportLoaderEnvironment();
         qputenv("DYLD_FORCE_FLAT_NAMESPACE", "1");
 #else
         const char* key = "LD_PRELOAD";
