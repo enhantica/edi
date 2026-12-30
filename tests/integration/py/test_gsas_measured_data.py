@@ -154,7 +154,7 @@ def test_mantid_centres_keep_all_bins(tmp_path, multiplied):
     )
 
 
-def test_zero_intensity_and_zero_error_do_not_create_weighted_points(tmp_path):
+def test_measured_zero_retains_its_uncertainty_without_changing_other_bins(tmp_path):
     file = write_pattern(
         tmp_path,
         'zero.gss',
@@ -166,7 +166,7 @@ def test_zero_intensity_and_zero_error_do_not_create_weighted_points(tmp_path):
     )
     assert_rows(
         rows(experiment(file, TOF)),
-        ((1010, 8, 0.5), (1050, 11, 0), (1070, 5, 0.00005), (1090, 7, 0.25)),
+        ((1010, 8, 0.5), (1030, 0, 0.15), (1050, 11, 0), (1070, 5, 0.00005), (1090, 7, 0.25)),
     )
 
 

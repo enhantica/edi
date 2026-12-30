@@ -615,11 +615,17 @@ ExperimentWorkflowSession {
         const experiment = project.currentExperiment;
         if (fixture.observations) {
             compare(measured(experiment), fixture.observations,
-                    "The plain Bragg reader keeps the admitted rows and their explicit uncertainties");
+                    "The plain Bragg reader keeps every authored row and its explicit uncertainty");
             const skipped = loadSummary.signalArguments.map(args => String(args[0]))
                 .filter(message => /1 row.*intensity.*0 skipped/i.test(message));
-            compare(skipped.length, fixture.skippedNonpositive,
-                    "The load reports the one nonpositive row with positive uncertainty when present");
+            compare(skipped.length, 0, "The load never reports the measured zero as skipped");
+            if (fixture.measuredZero?.length) {
+                const signed = loadSummary.signalArguments.map(args => String(args[0])).filter(message =>
+                    /(?:at or below|nonpositive|zero or negative|≤\s*0)/i.test(message) &&
+                    /(?:kept|included|used|read|in the fit)/i.test(message));
+                compare(signed.length, 1, "The load tells the user about the signed measurements it retained");
+                verify(/\b(?:1|one)\b/i.test(signed[0]), "The load reports the one authored measured zero");
+            }
         }
         const intervals = Probe.rows(experiment.excludedRegions).sort((a, b) => a.start - b.start);
         if (!fixture.legacyReason)
@@ -628,6 +634,13 @@ ExperimentWorkflowSession {
         tryVerify(() => !experiment.pattern.stale && !project.calculating, 5000,
                   "The loaded pattern publishes its calculated inclusion status");
         const pattern = Probe.rows(experiment.pattern);
+        if (fixture.measuredZero) {
+            const zero = pattern.filter(row => fixture.measuredZero.includes(row.x));
+            compare(zero.map(row => row.x), fixture.measuredZero,
+                    "Each authored measured zero appears in the calculated pattern");
+            verify(zero.every(row => !row.unmeasured && row.calcStatus === "incl"),
+                   "The calculated pattern includes the measured zero in the fit");
+        }
         const inInterval = (x, bounds) => x >= bounds[0] && x <= bounds[1];
         const expectedUnmeasured = pattern.filter(row =>
             fixture.intervals.some(bounds => inInterval(row.x, bounds))).map(row => row.x);

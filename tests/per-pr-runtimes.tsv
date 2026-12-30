@@ -2129,6 +2129,9 @@ UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_load_option_steps.c
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_load_option_steps.cpp::Loaded excluded regions take the place of the earlier ones
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_loaded_dataset_names.cpp::A loaded pattern is named after its file with the characters a saved name allows
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_loaded_dataset_names.cpp::A reflection file of several datasets gives each its own rows and name
+UNMEASURED:failed-in-this-run	tests/integration/cpp/test_loading_one_rule.cpp::NeXus series preview and fit agree with the same authored text measurement
+UNMEASURED:failed-in-this-run	tests/integration/cpp/test_loading_one_rule.cpp::folder scan preview and fit preserve the authored bins and weights in every mode
+UNMEASURED:failed-in-this-run	tests/integration/cpp/test_loading_one_rule.cpp::the single and locally linked powder readers fit the authored signed bins
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::An invalid disabled second candidate row refuses the whole transaction
 UNMEASURED:over-tier-bound-in-isolated-baseline-replay	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::Cubic Gamma and X Add saves the restricted disjoint primary choice
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::Cubic same-star Add offers a singleton and its disjoint primary choice
@@ -238002,6 +238005,7 @@ UNMEASURED:awaiting-candidate-run	tests/integration/py/test_gsas_measured_data.p
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_gsas_measured_data.py::test_mantid_centres_keep_all_bins[counts-workspace]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_gsas_measured_data.py::test_mantid_centres_keep_all_bins[multiplied-distribution]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_gsas_measured_data.py::test_manual_alt_without_decimal_uses_four_implied_places
+UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_measured_zero_retains_its_uncertainty_without_changing_other_bins
 UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_multiple_banks_ignore_the_incident_monitor
 0.000	tests/integration/py/test_gsas_measured_data.py::test_plain_pattern_can_mention_bank_in_a_comment
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_gsas_measured_data.py::test_ralf_centres_obey_header_edge_and_width_across_rebin_sections[step-changes]
@@ -238036,7 +238040,6 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::t
 UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_unsupported_layout_names_file_without_modifying_a_project[SLOG-implicit]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_unsupported_layout_names_file_without_modifying_a_project[TIME_MAP]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_unsupported_layout_names_file_without_modifying_a_project[unknown]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_gsas_measured_data.py::test_zero_intensity_and_zero_error_do_not_create_weighted_points
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_gsas_older_revisions.py::test_a_file_without_a_revision_is_named[None]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_gsas_older_revisions.py::test_a_file_without_a_revision_is_named[unknown]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_gsas_older_revisions.py::test_a_pattern_of_an_older_gsas_ii[RigidBody/data/distort1.gpx-stored1-0.03]
@@ -239516,6 +239519,19 @@ UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusa
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_scan_declaration_fault_is_refused_by_name[two-file-patterns]
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_time_of_flight_single_crystal_ignores_instrument_items
 UNMEASURED:awaiting-focused-native-build	tests/integration/py/test_loader_refusals.py::test_two_structure_files_with_one_name_are_refused
+UNMEASURED:failed-in-this-run	tests/integration/py/test_loading_one_rule.py::test_cif_all_zero_weights_explains_why_refinement_has_no_points
+UNMEASURED:failed-in-this-run	tests/integration/py/test_loading_one_rule.py::test_cif_equal_weights_are_literal
+UNMEASURED:failed-in-this-run	tests/integration/py/test_loading_one_rule.py::test_cif_quoted_and_wrapped_measured_loop_ignores_later_calculation_and_reflections
+UNMEASURED:failed-in-this-run	tests/integration/py/test_loading_one_rule.py::test_cif_unknown_third_column_is_named_in_refusal
+0.000	tests/integration/py/test_loading_one_rule.py::test_first_point_that_looks_like_a_fullprof_header_remains_a_point
+UNMEASURED:failed-in-this-run	tests/integration/py/test_loading_one_rule.py::test_fullprof_grid_has_one_more_value_than_intervals
+UNMEASURED:failed-in-this-run	tests/integration/py/test_loading_one_rule.py::test_fullprof_short_grid_names_declared_and_read_counts
+UNMEASURED:failed-in-this-run	tests/integration/py/test_loading_one_rule.py::test_negative_outlier_cannot_validate_a_positive_placeholder_column
+UNMEASURED:failed-in-this-run	tests/integration/py/test_loading_one_rule.py::test_plain_data_distinguishes_measured_empty_and_missing_signed_rows
+0.010	tests/integration/py/test_loading_one_rule.py::test_plain_data_preserves_positive_admission_and_weights[positive-only]
+0.000	tests/integration/py/test_loading_one_rule.py::test_plain_data_preserves_positive_admission_and_weights[same-positives-with-signed]
+0.000	tests/integration/py/test_loading_one_rule.py::test_three_number_title_does_not_change_five_column_reflections
+UNMEASURED:failed-in-this-run	tests/integration/py/test_loading_one_rule.py::test_two_points_below_a_long_comment_header_are_counted
 0.000	tests/integration/py/test_locked_gui_fixture.py::test_locked_consumer_stages_only_a_missing_app_gui_prerequisite[cold-app]
 0.000	tests/integration/py/test_locked_gui_fixture.py::test_locked_consumer_stages_only_a_missing_app_gui_prerequisite[core]
 0.000	tests/integration/py/test_locked_gui_fixture.py::test_locked_consumer_stages_only_a_missing_app_gui_prerequisite[explicit-app]
@@ -240888,10 +240904,10 @@ UNMEASURED:awaiting-candidate-run	tests/integration/py/test_maud_range_and_scan.
 0.010	tests/integration/py/test_measured_calibration.py::test_shared_ratio_checks_each_members_second_wavelength
 0.570	tests/integration/py/test_measured_calibration.py::test_shared_start_write_marks_the_other_calibration_supplied
 0.010	tests/integration/py/test_measured_data_exclusions.py::test_d20_excludes_the_beam_and_its_low_angle_shoulder
-0.050	tests/integration/py/test_measured_data_exclusions.py::test_python_detects_runs_and_keeps_measured_points[measured-cwl]
+0.000	tests/integration/py/test_measured_data_exclusions.py::test_python_detects_runs_and_keeps_measured_points[measured-cwl]
 0.000	tests/integration/py/test_measured_data_exclusions.py::test_python_detects_runs_and_keeps_measured_points[measured-tof]
-0.030	tests/integration/py/test_measured_data_exclusions.py::test_python_detects_runs_and_keeps_measured_points[padded-cwl]
-0.000	tests/integration/py/test_measured_data_exclusions.py::test_python_detects_runs_and_keeps_measured_points[padded-tof]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_measured_data_exclusions.py::test_python_detects_runs_and_keeps_measured_points[padded-cwl]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_measured_data_exclusions.py::test_python_detects_runs_and_keeps_measured_points[padded-tof]
 0.000	tests/integration/py/test_measured_data_exclusions.py::test_single_crystal_load_does_not_exclude_reflections
 0.000	tests/integration/py/test_measured_data_exclusions.py::test_synthetic_scan_requires_a_completed_beam_at_its_start[near-start-peak]
 0.000	tests/integration/py/test_measured_data_exclusions.py::test_synthetic_scan_requires_a_completed_beam_at_its_start[scan-start-beam]
