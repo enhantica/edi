@@ -1167,7 +1167,9 @@ def test_linux_keeps_frozen_groups_and_gate_commands(event):
         assert [step['run'] for step in found] == [command], (
             f'The work that left an accepted step runs in one of its own: {title}'
         )
-        assert not found[0].get('continue-on-error'), f'It stays required: {title}'
+        assert not found[0].get('continue-on-error'), (
+            f'A step split from an accepted Linux gate must still fail the job: {title}'
+        )
 
 
 @pytest.mark.parametrize(
