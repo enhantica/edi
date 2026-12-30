@@ -45,10 +45,12 @@ static void record(const char* note) {
 
 size_t FAULT(fwrite)(const void* data, size_t size, size_t count, FILE* stream) {
     char path[PATH_MAX];
+    const char* member = NULL;
     if (mode && strcmp(mode, "stop") && size == 1 && count > 64 &&
         fault_descriptor_path(fault_fileno(stream), path, sizeof(path)) &&
-        fault_suffix(path, staging_prefix, "/case/pattern.xye") &&
-        strstr(path + strlen(staging_prefix), ".unpacking/")) {
+        !strncmp(path, staging_prefix, strlen(staging_prefix)))
+        member = strstr(path + strlen(staging_prefix), ".unpacking/");
+    if (member && !strcmp(member, ".unpacking/case/pattern.xye")) {
         if (!strcmp(mode, "disk-full")) {
             if (CACHED_REAL(fwrite)(data, 1, 64, stream) != 64 || fflush(stream)) abort();
             record("wrote 64 bytes before ENOSPC\n");
