@@ -1288,7 +1288,7 @@ bool copy_to_new_name(const fs::path& from, int parent, const fs::path& to) {
     if (whole) give_access(to, finished.st_mode & 07777, finished.st_gid, out.fd);
     whole = whole && ::fsync(out.fd) == 0 && ::fstat(out.fd, &made) == 0;
     // Somebody may have moved it, or its folder, and put another there meanwhile. Some shares make the file number from
-    // the name, so the size and the time of the last change count too. Asked before the close, which may set that time.
+    // the name, so the size and the time of the last change count too. The time only before the close, which may set it.
     const auto changed = [](const struct stat& file) {
 #if defined(__APPLE__)
         return std::pair(file.st_mtimespec.tv_sec, file.st_mtimespec.tv_nsec);
@@ -1296,9 +1296,12 @@ bool copy_to_new_name(const fs::path& from, int parent, const fs::path& to) {
         return std::pair(file.st_mtim.tv_sec, file.st_mtim.tv_nsec);
 #endif
     };
-    whole = whole && ::lstat(to.c_str(), &named) == 0 && named.st_dev == made.st_dev && named.st_ino == made.st_ino &&
-            named.st_size == finished.st_size && changed(named) == changed(made);
-    if (::close(std::exchange(out.fd, -1)) != 0 || !whole)
+    const auto still_there = [&] {
+        return ::lstat(to.c_str(), &named) == 0 && named.st_dev == made.st_dev && named.st_ino == made.st_ino &&
+               named.st_size == finished.st_size;
+    };
+    whole = whole && still_there() && changed(named) == changed(made);
+    if (::close(std::exchange(out.fd, -1)) != 0 || !whole || !still_there())
         throw IoError("The copy at " + to.string() + " could not be saved completely. Save under another name.");
     return true;
 }
