@@ -2900,6 +2900,23 @@ QString ProjectViewModel::linkedDataUnavailable() const {
     return {};
 }
 
+bool ProjectViewModel::readsDataAt(const QString& place) const {
+    namespace fs = std::filesystem;
+    const edi::Project& project = scan_template_ ? *scan_template_ : *project_;
+    const std::string& base = project.scan_data_root.empty() ? project.path : project.scan_data_root;
+    std::vector<std::string> inputs{project.linked_series_file};
+    if (project.sequential_fit.declared()) inputs.push_back((fs::path(base) / project.sequential_fit.data_dir).string());
+    for (const auto& experiment : project.experiments)
+        if (!experiment->data_path.empty()) inputs.push_back(edi::linked_data_file(base, experiment->data_path));
+    std::error_code error;
+    const fs::path target = fs::weakly_canonical(fs::path(place.toStdString()), error);
+    return !target.empty() && std::ranges::any_of(inputs, [&target](const std::string& input) {
+        std::error_code failed;
+        const fs::path file = fs::weakly_canonical(fs::path(input), failed);
+        return !input.empty() && (fs::equivalent(file, target, failed) || std::ranges::mismatch(target, file).in1 == target.end());
+    });
+}
+
 QVariant SaveDataPlan::value(const QString& key) const { return QVariantMap(*this).value(key); }
 
 SaveDataPlan::operator QVariantMap() const {

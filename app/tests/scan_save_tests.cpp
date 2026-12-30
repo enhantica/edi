@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #if defined(__unix__) || defined(__APPLE__)
+#include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
 #endif
 #include <algorithm>
 #include <atomic>
 #include <cctype>
 #include <cmath>
+#include <csignal>
 #include <map>
 #include <numbers>
 #include <filesystem>
@@ -15,6 +19,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <utility>
 #if defined(__linux__)
@@ -27,7 +32,6 @@
 #include <linux/seccomp.h>
 #include <sys/prctl.h>
 #include <sys/syscall.h>
-#include <unistd.h>
 #endif
 #include <QClipboard>
 #include <QCryptographicHash>
@@ -78,6 +82,7 @@
 #include "edi/online_link.hpp"
 #include "edi/scan_demand.hpp"
 #include "edi/project_archive.hpp"
+#include "edi/project_files.hpp"
 #include "edi/report.hpp"
 #include "edi/report_html.hpp"
 #include "edi/report_model.hpp"
@@ -157,6 +162,20 @@ bool refuse_exclusive_rename() {
     const sock_fprog program{static_cast<unsigned short>(steps.size()), steps.data()};
     return prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0 && prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &program) == 0 &&
            syscall(SYS_renameat2, AT_FDCWD, "no-such-file", AT_FDCWD, "no-such-name", RENAME_NOREPLACE) == -1 && errno == EINVAL;
+}
+#endif
+
+#if defined(__linux__) && defined(__x86_64__)
+// The kernel answers this call of this process with EIO, and does nothing.
+bool refuse_call(unsigned int call) {
+    std::array<sock_filter, 4> steps{{
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data, nr)),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, call, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EIO),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+    }};
+    const sock_fprog program{static_cast<unsigned short>(steps.size()), steps.data()};
+    return prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0 && prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &program) == 0;
 }
 #endif
 
@@ -275,7 +294,17 @@ struct CellAtoms {
 
 class ScanSaveTests : public QObject {
     Q_OBJECT
+    QTemporaryDir trash_;
 private slots:
+    // No test puts a file into the user's own trash.
+    void initTestCase() {
+        edi_app::Session::trashFile = [this](const QString& file) {
+            return QFile::rename(file, trash_.filePath(QFileInfo(file).fileName()));
+        };
+    }
+    void init() {
+        for (const QString& file : QDir(trash_.path()).entryList(QDir::Files)) QVERIFY(QFile::remove(trash_.filePath(file)));
+    }
     // What a finished fit saved about parameters that are gone stops no change and no opening: the results are outdated,
     // Undo brings them back, and a file changed by hand opens with one message. A relation that names one stays refused,
     // in words that say what to do.
@@ -752,6 +781,535 @@ private slots:
         edi_app::Session again(nullptr);
         QVERIFY2(again.openProject(QUrl::fromLocalFile(target)), qPrintable(again.lastError()));
         QCOMPARE(again.project()->title(), QStringLiteral("second"));
+    }
+
+    // Save project as with `target` as the answer of the system's dialog; `meanwhile` runs before the save goes on.
+    static bool saveAsConfirmed(edi_app::Session& session, const QUrl& target, bool zip, bool copy,
+                                const std::function<void()>& meanwhile = {}) {
+        const int request = session.beginSaveAs(copy);
+        (void)session.answerSaveAs(request, target, zip, QStringLiteral("zip"));
+        if (meanwhile) meanwhile();
+        return session.finishSaveAs(request);
+    }
+
+    // An edi project a person confirmed in the system's dialog is replaced; everything else there stays byte for byte,
+    // and the project's own place is a Save (ADR-0052).
+    void aConfirmedFileIsReplaced_data() {
+        QTest::addColumn<QString>("there");
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<bool>("copy");
+        QTest::addColumn<QString>("refusal");  // empty: replaced
+        const QString file = QStringLiteral("This file already exists. Choose a new name.");
+        const QString other = QStringLiteral("This file is not an edi project. Choose a new name.");
+        const QString changed = QStringLiteral("changed after you chose to replace it; nothing was replaced.");
+        for (const bool copy : {false, true}) {
+            const auto row = [copy](const char* there, const char* name, const QString& refusal) {
+                QTest::addRow("%s-%s-%s", there, name, copy ? "copy" : "move")
+                    << QString::fromLatin1(there) << QString::fromLatin1(name) << copy << refusal;
+            };
+            for (const char* name : {"target.zip", "target.h5", "TARGET.ZIP"}) row("project", name, {});
+            row("in its folder", "target.zip", {});
+            for (const char* there : {"bytes", "damaged"})
+                for (const char* name : {"target.zip", "target.h5"}) row(there, name, other);
+            for (const char* there : {"archive", "beside"}) row(there, "target.zip", other);
+            row("counts", "target.h5", other);
+            row("bytes", "notes.txt", file);
+            row("bytes", "target", file);
+            row("folder", "target.zip", QStringLiteral("This folder already exists. Choose a new name."));
+#if defined(Q_OS_UNIX)
+            row("link", "target.zip", QStringLiteral("This name belongs to a link. Choose a new name."));
+#endif
+            row("own", "source.zip", copy ? file : QString());
+            row("long list", "target.zip", QStringLiteral("This file could not be checked. Choose a new name."));
+            row("own place exchanged", "source.zip", other);
+            row("new", "target.zip", {});
+        }
+        QTest::newRow("changed") << "changed" << "target.zip" << false << changed;
+        QTest::newRow("changed while asked") << "asked" << "target.zip" << false << changed;
+        QTest::newRow("made while asked") << "appeared" << "target.zip" << false << file;
+        QTest::newRow("gone") << "gone" << "target.zip" << false << changed;
+        QTest::newRow("stopped save") << "stopped" << "target.zip" << false
+                                      << QStringLiteral("A save was stopped here. Open this project to get it back, or choose a new name.");
+#if defined(Q_OS_UNIX)
+        if (::geteuid() != 0) QTest::newRow("unreadable") << "unreadable" << "target.zip" << false << QStringLiteral("This file could not be checked. Choose a new name.");
+        QTest::newRow("made a link") << "relinked" << "target.zip" << false << changed;
+#endif
+        QTest::newRow("untitled") << "untitled" << "target.zip" << false << QString();
+    }
+    void aConfirmedFileIsReplaced() {
+        QFETCH(const QString, there);
+        QFETCH(const QString, name);
+        QFETCH(const bool, copy);
+        QFETCH(const QString, refusal);
+        const QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QDir places(QFileInfo(root.path()).canonicalFilePath());
+        const auto bytes = [](const QString& path) {
+            QFile in(path);
+            return in.open(QIODevice::ReadOnly) ? in.readAll() : QByteArray();
+        };
+        const auto put = [](const QString& path, const QByteArray& text) {
+            QFile out(path);
+            return out.open(QIODevice::WriteOnly) && out.write(text) == text.size();
+        };
+        const std::string fixture = EDI_SOURCE_DIR "/tests/fixtures/correlations/polynomial-1";
+        const QString source = places.filePath(QStringLiteral("source.zip")), target = places.filePath(name);
+        const QString other = places.filePath(QStringLiteral("other"));
+        edi::write_project_archive(fixture, source.toStdString());
+        if (!QStringList{"bytes", "archive", "beside", "in its folder", "counts", "folder", "link", "own", "own place exchanged", "new", "appeared", "long list"}.contains(there))
+            edi::write_project_archive(fixture, target.toStdString());
+        const QString beside = places.filePath(QStringLiteral(".target.zip.crysta-save-1"));
+        const auto archive = [&](std::vector<std::pair<std::string, std::string>> members) {
+            for (const std::string& member : edi::project_archive_members(fixture))
+                if (there != u"archive") members.emplace_back("mine/" + member, bytes(QString::fromStdString(fixture + '/' + member)).toStdString());
+            return put(target, QByteArray::fromStdString(edi::archive_bytes(members)));
+        };
+        if (there == u"bytes") QVERIFY(put(target, "the only copy"));
+        if (there == u"damaged") QVERIFY(QFile::resize(target, QFileInfo(target).size() / 2));
+        if (there == u"in its folder") QVERIFY(archive({}));
+        if (there == u"archive") QVERIFY(archive({{"run/counts.xye", "1 2 3"}, {"run/notes/project.edi", "notes"}}));
+        if (there == u"beside") QVERIFY(archive({{"counts.xye", "1 2 3"}}));
+        if (there == u"counts") QVERIFY(QFile::copy(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/series_two_theta.h5"), target));
+        if (there == u"long list") {  // its end record tells of a list of 65 MiB
+            QVERIFY(put(target, {}) && QFile::resize(target, 65 << 20));
+            QFile out(target);
+            QVERIFY(out.open(QIODevice::Append) && out.write(QByteArray::fromHex("504b0506000000000100010000001004000000000000")) == 22);
+        }
+        if (there == u"folder") QVERIFY(QDir().mkpath(target) && put(target + "/notes.txt", "notes"));
+        if (there == u"link") QVERIFY(put(other, "linked") && QFile::link(other, target));
+        const QByteArray before = bytes(target);
+#if defined(Q_OS_UNIX)
+        if (there == u"project") QVERIFY(::chmod(QFile::encodeName(target).constData(), 0640) == 0);
+        if (there == u"unreadable") QVERIFY(::chmod(QFile::encodeName(target).constData(), 0) == 0);
+#endif
+        edi_app::Session session(nullptr);
+        if (there == u"untitled") QVERIFY(session.startUntitledProject());
+        else QVERIFY2(session.openProject(QUrl::fromLocalFile(source)), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+        session.project()->setTitle(QStringLiteral("Mine"));
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+        if (there == u"own place exchanged") QVERIFY(put(source, "the only copy"));
+        const QByteArray own = bytes(source);
+        // Another program is faster than the save, which tells of itself before it writes.
+        if (QStringList{"changed", "relinked", "gone", "stopped"}.contains(there))
+            connect(session.project(), &edi_app::ProjectViewModel::projectEdited, this, [&] {
+                if (there == u"changed") QVERIFY(put(target, "newer notes"));
+                else if (there == u"gone") QFile::remove(target);
+                else if (there == u"stopped") QVERIFY(QDir().mkpath(beside + "/previous"));
+                else if (!QFileInfo(target).isSymLink())
+                    QVERIFY(QFile::rename(target, other) && QFile::link(other, target));
+            });
+        const bool saved = saveAsConfirmed(session, QUrl::fromLocalFile(target), !name.endsWith(u"target"), copy, [&] {
+            if (there == u"asked" || there == u"appeared") QVERIFY(put(target, "newer notes"));
+        });
+        const QString said = session.lastError();
+#if defined(Q_OS_UNIX)
+        if (there == u"unreadable") QVERIFY(::chmod(QFile::encodeName(target).constData(), 0600) == 0);
+#endif
+        // No draft is left beside the file.
+        const QStringList known{QStringLiteral("source.zip"), name, QStringLiteral("other"), QFileInfo(beside).fileName()};
+        for (const QString& entry : places.entryList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot))
+            QVERIFY2(known.contains(entry), qPrintable(entry));
+        // The replaced file is in the trash, whole and under a name that says what it is.
+        const QStringList trashed = QDir(trash_.path()).entryList(QDir::Files);
+        const bool replaced = refusal.isEmpty() && (there == u"project" || there == u"in its folder" || there == u"untitled");
+        QCOMPARE(trashed.size(), replaced ? 1 : 0);
+        if (replaced) {
+            const QRegularExpression named(QStringLiteral("^target \\(replaced \\d{4}-\\d\\d-\\d\\d \\d\\d\\.\\d\\d\\)\\.(zip|h5|ZIP)$"),
+                                           QRegularExpression::CaseInsensitiveOption);
+            QVERIFY2(named.match(trashed.first()).hasMatch(), qPrintable(trashed.first()));
+            QCOMPARE(bytes(trash_.filePath(trashed.first())), before);
+        }
+        if (!refusal.isEmpty()) {
+            QVERIFY(!saved);
+            QVERIFY2(said.endsWith(refusal), qPrintable(said));
+            QCOMPARE(bytes(target), there == u"changed" || there == u"asked" || there == u"appeared" ? QByteArray("newer notes")
+                                    : there == u"gone" ? QByteArray()
+                                    : there == u"own place exchanged" ? own : before);
+            QCOMPARE(bytes(source), own);
+            if (there == u"folder") QCOMPARE(bytes(target + "/notes.txt"), QByteArray("notes"));
+            if (there == u"link" || there == u"relinked") QVERIFY(QFileInfo(target).isSymLink());
+            QCOMPARE(QFileInfo(session.projectLocation()).canonicalFilePath(), source);
+            QVERIFY(session.project()->modified());
+            return;
+        }
+        QVERIFY2(saved, qPrintable(session.lastError()));
+        if (there != u"own") QCOMPARE(bytes(source), own);
+        if (there != u"untitled") QCOMPARE(QFileInfo(session.projectLocation()).canonicalFilePath(), copy ? source : target);
+#if defined(Q_OS_UNIX)
+        struct stat entry{};
+        if (there == u"project") QVERIFY(::stat(QFile::encodeName(target).constData(), &entry) == 0 && (entry.st_mode & 0777) == 0640);
+#endif
+        edi_app::Session reopened(nullptr);
+        QVERIFY2(reopened.openProject(QUrl::fromLocalFile(target)), qPrintable(reopened.lastError()));
+        QCOMPARE(reopened.project()->title(), QStringLiteral("Mine"));
+        // Without the dialog the same name stays refused.
+        const QByteArray now = bytes(target);
+        QVERIFY(!session.saveProjectAs(QUrl::fromLocalFile(target), true, copy));
+        QCOMPARE(session.lastError(), QStringLiteral("This file already exists. Choose a new name."));
+        QCOMPARE(bytes(target), now);
+    }
+
+    // A file replaced while another edi works in it: that edi asks before it saves over it. And the project's own place,
+    // changed by another program, is asked about as by a Save.
+    void aReplacedFileIsAskedAboutWhereItIsOpen() {
+        const QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const std::string fixture = EDI_SOURCE_DIR "/tests/fixtures/correlations/polynomial-1";
+        const QUrl mine = QUrl::fromLocalFile(root.filePath(QStringLiteral("mine.zip"))), theirs = QUrl::fromLocalFile(root.filePath(QStringLiteral("theirs.zip")));
+        for (const QUrl& place : {mine, theirs}) edi::write_project_archive(fixture, place.toLocalFile().toStdString());
+        edi_app::Session first(nullptr), second(nullptr);
+        for (auto [session, place] : {std::pair{&first, mine}, std::pair{&second, theirs}}) {
+            QVERIFY2(session->openProject(place), qPrintable(session->lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(session->project()->readyForEdit(), 15000);
+            session->project()->setTitle(place.fileName());
+            QTRY_VERIFY_WITH_TIMEOUT(session->project()->readyForEdit(), 15000);
+        }
+        QVERIFY2(saveAsConfirmed(first, theirs, true, false), qPrintable(first.lastError()));
+        QFile file(theirs.toLocalFile());
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray replaced = file.readAll();
+        QSignalSpy asked(&second, &edi_app::Session::saveOverwriteNeeded);
+        for (const bool chosen : {false, true}) {
+            QVERIFY(!(chosen ? saveAsConfirmed(second, theirs, true, false) : second.save()));
+            QVERIFY(second.saveGoesOn());
+            QTRY_COMPARE(asked.size(), chosen ? 2 : 1);
+            second.answerSaveOverwrite(asked.last().at(0).toInt(), false);
+        }
+        QVERIFY(file.seek(0));
+        QCOMPARE(file.readAll(), replaced);
+    }
+
+#if defined(Q_OS_UNIX)
+    // A full disk, or a program stopped in the middle of the new archive, leaves the earlier file.
+    void anUnfinishedReplacementKeepsTheFile() {
+        const std::string fixture = EDI_SOURCE_DIR "/tests/fixtures/correlations/polynomial-1";
+        for (const bool stopped : {false, true}) {
+            const QTemporaryDir root;
+            const QString target = root.filePath(QStringLiteral("target.zip"));
+            QFile file(target);
+            QVERIFY(file.open(QIODevice::ReadWrite) && file.write("the only copy") > 0 && file.flush());
+            const QString kept = root.filePath(QStringLiteral("kept.zip"));
+            const edi::Project project = edi::load_project(fixture);
+            const auto seen = edi::read_project_files(target.toStdString());
+            const pid_t child = ::fork();
+            if (child == 0) {
+                if (stopped) ::signal(SIGXFSZ, [](int) { ::_exit(4); });
+                else ::signal(SIGXFSZ, SIG_IGN);
+                const rlimit size{600, 600};  // bytes, less than the archive
+                ::setrlimit(RLIMIT_FSIZE, &size);
+                try {
+                    edi::detail::write_project_archive_over(fixture, target.toStdString(), project, *seen, kept.toStdString());
+                } catch (const std::exception&) {
+                    ::_exit(3);
+                }
+                ::_exit(0);
+            }
+            int ended = 0;
+            QVERIFY(child > 0 && ::waitpid(child, &ended, 0) == child);
+            QVERIFY(WIFEXITED(ended));
+            QCOMPARE(WEXITSTATUS(ended), stopped ? 4 : 3);
+            QVERIFY(file.seek(0));
+            QCOMPARE(file.readAll(), QByteArray("the only copy"));
+            QVERIFY(QFileInfo(target).size() == 13);
+            QVERIFY(!QFileInfo::exists(kept));
+            // A name that is taken keeps both files.
+            QVERIFY(QFile::copy(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/series_two_theta.h5"), kept));
+            const auto taken = edi::read_project_files(kept.toStdString())->digests;
+            QVERIFY_THROWS_EXCEPTION(std::exception, edi::detail::write_project_archive_over(fixture, target.toStdString(), project, *seen, kept.toStdString()));
+            QVERIFY(edi::read_project_files(kept.toStdString())->digests == taken && QFileInfo(target).size() == 13);
+            QVERIFY(QFile::remove(kept));
+            // What it says it wrote is what is there, and the earlier file has the other name.
+            const auto written = edi::detail::write_project_archive_over(fixture, target.toStdString(), project, *seen, kept.toStdString());
+            const auto now = edi::read_project_files(target.toStdString());
+            QVERIFY(written && written->place == now->place && written->one_file && written->digests == now->digests);
+            QVERIFY(QFileInfo(target).size() > 600 && QFileInfo(kept).size() == 13);
+            edi::load_project(target.toStdString());  // a whole archive
+        }
+    }
+#endif
+
+    // Without a trash the replaced file stays beside the new one, a second one of the same minute too, and edi says so.
+#if defined(__linux__) && defined(__x86_64__)
+    // The earlier file keeps its second name when the exchange reports a failure, also on a disk without hard links,
+    // where a whole copy gets that name.
+    void aFailedExchangeKeepsTheEarlierFile() {
+        const std::string fixture = EDI_SOURCE_DIR "/tests/fixtures/correlations/polynomial-1";
+        for (const bool linked : {true, false}) {
+            for (const bool exchanged : {true, false}) {
+                const QTemporaryDir root;
+                const QString target = root.filePath(QStringLiteral("target.zip")), kept = root.filePath(QStringLiteral("kept.zip"));
+                const auto bytes = [](const QString& path) {
+                    QFile in(path);
+                    return in.open(QIODevice::ReadOnly) ? in.readAll() : QByteArray();
+                };
+                QFile file(target);
+                QVERIFY(file.open(QIODevice::WriteOnly) && file.write("the only copy") > 0);
+                file.close();
+                const edi::Project project = edi::load_project(fixture);
+                const auto seen = edi::read_project_files(target.toStdString());
+                const pid_t child = ::fork();
+                if (child == 0) {
+                    if (!linked && !(refuse_call(SYS_link) && refuse_call(SYS_linkat))) ::_exit(5);
+                    if (!exchanged && !refuse_call(SYS_rename)) ::_exit(5);
+                    try {
+                        edi::detail::write_project_archive_over(fixture, target.toStdString(), project, *seen, kept.toStdString());
+                    } catch (const std::exception& refusal) {
+                        const QByteArray said = refusal.what();  // the new file may be there
+                        ::_exit(said.contains("kept as " + kept.toUtf8()) && !said.contains("cannot write") ? 3 : 4);
+                    }
+                    ::_exit(0);
+                }
+                int ended = 0;
+                QVERIFY(child > 0 && ::waitpid(child, &ended, 0) == child);
+                QVERIFY(WIFEXITED(ended));
+                QCOMPARE(WEXITSTATUS(ended), exchanged ? 0 : 3);
+                QCOMPARE(bytes(kept), QByteArray("the only copy"));
+                QCOMPARE(bytes(target) == "the only copy", !exchanged);
+                QCOMPARE(QDir(root.path()).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot).size(), 2);
+            }
+        }
+    }
+#endif
+    void aReplacedFileStaysWithoutATrash() {
+        const QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const std::string fixture = EDI_SOURCE_DIR "/tests/fixtures/correlations/polynomial-1";
+        const QString source = root.filePath(QStringLiteral("source.zip")), target = root.filePath(QStringLiteral("run.1.zip"));
+        for (const QString& place : {source, target}) edi::write_project_archive(fixture, place.toStdString());
+        const auto digest = [](const QString& file) { return edi::read_project_files(file.toStdString())->digests.begin()->second; };
+        const auto trash = std::exchange(edi_app::Session::trashFile, [](const QString&) { return false; });
+        const auto back = qScopeGuard([&trash] { edi_app::Session::trashFile = trash; });
+        edi_app::Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(source)), qPrintable(session.lastError()));
+        std::set<std::string> earlier;
+        for (const int saves : {1, 2}) {
+            QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+            session.project()->setTitle(QStringLiteral("Mine %1").arg(saves));
+            QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+            earlier.insert(digest(target));
+            QSignalSpy said(session.project(), &edi_app::ProjectViewModel::message);
+            QVERIFY2(saveAsConfirmed(session, QUrl::fromLocalFile(target), true, true), qPrintable(session.lastError()));
+            const QStringList kept = QDir(root.path()).entryList({QStringLiteral("run.1 (replaced *.zip")}, QDir::Files);
+            QCOMPARE(kept.size(), saves);
+            QVERIFY(said.size() == 1 && said.first().at(0).toString().contains(QStringLiteral("could not go to the trash. It is still there as run.1 (replaced ")));
+            std::set<std::string> there;
+            for (const QString& file : kept) there.insert(digest(root.filePath(file)));
+            QVERIFY(there == earlier);
+        }
+    }
+
+#if defined(Q_OS_UNIX)
+    // The folder the name led to at the answer is the one written to, and one that cannot be looked through may hold
+    // a stopped save.
+    void theConfirmedFolderIsTheOneWrittenTo() {
+        const QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const std::string fixture = EDI_SOURCE_DIR "/tests/fixtures/correlations/polynomial-1";
+        const QString source = root.filePath(QStringLiteral("source.zip")), link = root.filePath(QStringLiteral("link"));
+        const QString one = root.filePath(QStringLiteral("one")), two = root.filePath(QStringLiteral("two"));
+        edi::write_project_archive(fixture, source.toStdString());
+        for (const QString& folder : {one, two}) QVERIFY(QDir().mkpath(folder) && QFile::copy(source, folder + "/target.zip"));
+        const auto before = edi::read_project_files(source.toStdString())->digests.begin()->second;
+        edi_app::Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(source)), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+        session.project()->setTitle(QStringLiteral("Mine"));
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+        const auto refused = [&](const char* why, const std::function<void()>& meanwhile) {
+            QVERIFY(QFile::link(one, link));
+            const bool saved = saveAsConfirmed(session, QUrl::fromLocalFile(link + "/target.zip"), true, false, meanwhile);
+            QVERIFY(::chmod(QFile::encodeName(one).constData(), 0700) == 0 && QFile::remove(link));
+            QVERIFY(!saved);
+            QVERIFY2(session.lastError().contains(QString::fromLatin1(why)), qPrintable(session.lastError()));
+            for (const QString& folder : {one, two})
+                QCOMPARE(edi::read_project_files((folder + "/target.zip").toStdString())->digests.begin()->second, before);
+        };
+        refused("changed after you chose to replace it", [&] { QVERIFY(QFile::remove(link) && QFile::link(two, link)); });
+        if (::geteuid() != 0) refused("could not be checked; nothing was replaced", [&] { QVERIFY(::chmod(QFile::encodeName(one).constData(), 0300) == 0); });
+    }
+#endif
+
+    // Measured data is never replaced, whoever reads it and whichever name leads to it, nor is an edi project the open
+    // one links its data from. The answer about linked data belongs to the Save as it was given for.
+    void measuredDataIsNotReplaced() {
+        const QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const auto at = [&](const char* name) { return root.filePath(QString::fromLatin1(name)); };
+        QVERIFY(QDir().mkpath(at("data")));
+        const QString series = at("data/run.h5");
+        QVERIFY(QFile::copy(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/series_two_theta.h5"), series));
+        const auto bytes = [&] {
+            QFile in(series);
+            return in.open(QIODevice::ReadOnly) ? in.readAll() : QByteArray();
+        };
+        const QByteArray measured = bytes();
+        QVERIFY(!measured.isEmpty());
+        edi_app::Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(at("project")), false, false), qPrintable(session.lastError()));
+        auto* project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        const int load = project->loadDatasets(project->experimentModels().constFirst(), {QUrl::fromLocalFile(series)}, true, false);
+        QVERIFY2(wait_for_load_answered(*project, load), qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit() && project->hasLinkedData(), 60000);
+        QVERIFY(QFile::copy(series, at("other.h5")));  // no link of this project
+        QStringList names{series, at("data/../data/run.h5"), at("other.h5")};
+#if defined(Q_OS_UNIX)
+        QVERIFY(QFile::link(at("data"), at("linked")));
+        QVERIFY(::link(QFile::encodeName(series).constData(), QFile::encodeName(at("again.h5")).constData()) == 0);
+        names << at("linked/run.h5") << at("again.h5");
+#endif
+        const auto refused = [&](const QString& name, const char* why) {
+            for (const bool copy : {false, true})
+                for (const char* data : {"linked", "copy"}) {
+                    const QByteArray before = bytes();
+                    session.setNextSaveData(QString::fromLatin1(data));
+                    QVERIFY(!saveAsConfirmed(session, QUrl::fromLocalFile(name), true, copy));
+                    QVERIFY2(session.lastError().contains(QString::fromLatin1(why)), qPrintable(session.lastError()));
+                    QCOMPARE(bytes(), before);
+                }
+        };
+        for (const QString& name : std::as_const(names)) refused(name, "This file is not an edi project");
+        QCOMPARE(bytes(), measured);
+        QVERIFY(!project->readsDataAt(at("data/other.h5")));
+        QVERIFY(project->readsDataAt(at("data")));  // it goes with its folder
+        // The answer given for this Save as holds, whatever is asked for another save meanwhile.
+        session.setNextSaveData(QStringLiteral("linked"));
+        QVERIFY2(saveAsConfirmed(session, QUrl::fromLocalFile(at("new.zip")), true, true,
+                                 [&] { session.setNextSaveData(QStringLiteral("copy")); }), qPrintable(session.lastError()));
+        session.setNextSaveData(QStringLiteral("copy"));
+        QVERIFY2(saveAsConfirmed(session, QUrl::fromLocalFile(at("whole.zip")), true, true), qPrintable(session.lastError()));
+        QVERIFY(QFileInfo(at("new.zip")).size() < QFileInfo(at("whole.zip")).size());
+        // Refused before it began, a save leaves its answer to no other: the next one keeps the link.
+        bool tried = false;
+        const auto inside = connect(project, &edi_app::ProjectViewModel::projectEdited, this, [&] {
+            if (std::exchange(tried, true)) return;
+            session.setNextSaveData(QStringLiteral("copy"));
+            QVERIFY(!saveAsConfirmed(session, QUrl::fromLocalFile(at("early.zip")), true, true));
+        });
+        project->setTitle(QStringLiteral("Mine"));
+        QVERIFY(tried && disconnect(inside) && !QFileInfo::exists(at("early.zip")));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(at("next.zip")), true, true), qPrintable(session.lastError()));
+        QVERIFY(QFileInfo(at("next.zip")).size() < QFileInfo(at("whole.zip")).size());
+        // The linked file is an edi project now, which alone would be replaced.
+        QVERIFY(QFile::remove(series));
+        edi::write_project_archive(EDI_SOURCE_DIR "/tests/fixtures/correlations/polynomial-1", series.toStdString());
+        refused(series, "reads measured data from");
+        QVERIFY(QFile::remove(series) && QFile::copy(at("other.h5"), series));  // the measured data again
+        QCOMPARE(bytes(), measured);
+        // The answer holds through the later question about a file changed elsewhere while the first one was open.
+        project->setIncludeDataOnSave(QStringLiteral("ask"));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QSignalSpy data(&session, &edi_app::Session::saveDataChoiceNeeded), over(&session, &edi_app::Session::saveOverwriteNeeded);
+        session.setNextSaveData(QStringLiteral("linked"));
+        QVERIFY2(saveAsConfirmed(session, QUrl::fromLocalFile(at("mine.zip")), true, false), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        project->setTitle(QStringLiteral("Mine again"));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY(!session.save());
+        QCOMPARE(data.size(), 1);
+        edi::write_project_archive(EDI_SOURCE_DIR "/tests/fixtures/correlations/polynomial-1", at("mine.zip").toStdString());
+        session.answerSaveData(data.first().at(0).toInt(), QStringLiteral("linked"));
+        QTRY_COMPARE(over.size(), 1);
+        session.answerSaveOverwrite(over.first().at(0).toInt(), true);
+        QTRY_VERIFY2_WITH_TIMEOUT(!project->modified(), qPrintable(session.lastError()), 15000);
+        QCOMPARE(data.size(), 1);
+        QVERIFY(project->hasLinkedData());
+    }
+
+    // One Save as at a time: the next one, a Cancel or another project ends it, and its answer then does nothing.
+    void anEndedSaveAsDoesNothing() {
+        const QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const std::string fixture = EDI_SOURCE_DIR "/tests/fixtures/correlations/polynomial-1";
+        const QString source = root.filePath(QStringLiteral("source.zip")), target = root.filePath(QStringLiteral("target.zip"));
+        for (const QString& place : {source, target}) edi::write_project_archive(fixture, place.toStdString());
+        const auto before = edi::read_project_files(target.toStdString())->digests;
+        edi_app::Session session(nullptr);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(source)), qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+        session.project()->setTitle(QStringLiteral("Mine"));
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+        const auto asked = [&](bool copy) {
+            const int request = session.beginSaveAs(copy);
+            // Named without its ending, so edi asks about the file.
+            const QString asks = session.answerSaveAs(request, QUrl::fromLocalFile(root.filePath(QStringLiteral("target"))), true, QStringLiteral("zip"));
+            return asks == target ? request : 0;
+        };
+        const auto ended = [&](int request) {
+            return !session.saveAsCurrent(request) && !session.finishSaveAs(request) && !session.cancelSaveAs(request) &&
+                   edi::read_project_files(target.toStdString())->digests == before;
+        };
+        QVERIFY(ended(0));  // a dialog that never opened
+        const int first = asked(false), second = asked(true);
+        QVERIFY(first > 0 && second > 0);
+        QVERIFY(ended(first) && session.saveAsCurrent(second));
+        QVERIFY(session.cancelSaveAs(second) && ended(second));
+        const int direct = asked(false);  // one without a dialog, as the assistant's, ends it too
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(root.filePath(QStringLiteral("direct.zip"))), true, true), qPrintable(session.lastError()));
+        QVERIFY(ended(direct));
+        const int replaced = asked(true);
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(source)), qPrintable(session.lastError()));
+        QVERIFY(ended(replaced));
+    }
+
+    // The ending edi adds to a typed name can name a file the system did not ask about: edi asks, once.
+    void anAddedEndingIsAskedAbout() {
+        QTest::failOnWarning(QRegularExpression(QStringLiteral("ReplaceProjectDialog.qml")));
+        const QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const std::string fixture = EDI_SOURCE_DIR "/tests/fixtures/correlations/polynomial-1";
+        const QString source = root.filePath(QStringLiteral("source.zip")), target = root.filePath(QStringLiteral("target.zip"));
+        for (const QString& place : {source, target}) edi::write_project_archive(fixture, place.toStdString());
+        const auto bytes = [&] {
+            QFile in(target);
+            return in.open(QIODevice::ReadOnly) ? in.readAll() : QByteArray();
+        };
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(window && session);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(source)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(session->project()->readyForEdit(), 60000);
+        auto* chooser = window->findChild<QObject*>("project.saveZipChooser");
+        auto* question = window->findChild<QObject*>("saveAs.replace");
+        QVERIFY(chooser && question);
+        // Named as the system's dialog returns it.
+        const auto choose = [&](const QString& name) {
+            chooser->setProperty("request", session->beginSaveAs(false));
+            chooser->setProperty("selectedFile", QUrl::fromLocalFile(root.filePath(name)));
+            return QMetaObject::invokeMethod(chooser, "accepted");
+        };
+        const auto location = [&] { return QFileInfo(session->projectLocation()).canonicalFilePath(); };
+        const QByteArray before = bytes();
+        for (const bool accepted : {false, true}) {
+            QVERIFY(choose(QStringLiteral("target")));
+            QTRY_VERIFY(question->property("opened").toBool());
+            QCOMPARE(question->property("projectName").toString(), QStringLiteral("target.zip"));
+            QCOMPARE(bytes(), before);
+            QVERIFY(QMetaObject::invokeMethod(question, accepted ? "accept" : "reject"));
+            QTRY_VERIFY(!question->property("visible").toBool());
+            if (!accepted) QCOMPARE(bytes(), before);
+        }
+        QVERIFY(bytes() != before);
+        QCOMPARE(location(), QFileInfo(target).canonicalFilePath());
+        // A name the system asked about in full, and a name nothing has: no question.
+        QTRY_VERIFY_WITH_TIMEOUT(session->project()->readyForEdit(), 60000);
+        QVERIFY(choose(QStringLiteral("source.zip")));
+        QVERIFY(!question->property("visible").toBool());
+        QCOMPARE(location(), QFileInfo(source).canonicalFilePath());
+        QTRY_VERIFY_WITH_TIMEOUT(session->project()->readyForEdit(), 60000);
+        QVERIFY(choose(QStringLiteral("free")));
+        QVERIFY(!question->property("visible").toBool());
+        QCOMPARE(location(), QFileInfo(root.filePath(QStringLiteral("free.zip"))).canonicalFilePath());
     }
 
 #if defined(Q_OS_UNIX)
@@ -7855,6 +8413,7 @@ private slots:
         session.answerSaveOverwrite(asked.at(1).at(0).toInt(), true);
         QTRY_COMPARE(asked.size(), 3);
         QCOMPARE(bytes(changed), later);
+        QVERIFY(QDir(trash_.path()).isEmpty());
         session.answerSaveOverwrite(asked.at(2).at(0).toInt(), true);
         QTRY_COMPARE(ended.size(), 2);
         QVERIFY2(ended.at(1).at(0).toBool(), qPrintable(session.lastError()));
@@ -7863,6 +8422,10 @@ private slots:
         QCOMPARE(edi::load_project(place.toStdString()).metadata.title, std::string("Mine"));
         QVERIFY2(session.save(), qPrintable(session.lastError()));
         QCOMPARE(asked.size(), 3);
+        // The file that was found in the archive's place is in the trash, once: edi's own is not.
+        const QStringList trashed = QDir(trash_.path()).entryList(QDir::Files);
+        QCOMPARE(trashed.size(), archive ? 1 : 0);
+        if (archive) QCOMPARE(bytes(trash_.filePath(trashed.first())), later);
     }
 
     // A file where the project's folder was, or a folder where its archive was: the save says so and ends, without a

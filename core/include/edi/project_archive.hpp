@@ -3,12 +3,14 @@
 
 #include <map>
 #include <optional>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
 #include "edi/io.hpp"
+#include "edi/project_files.hpp"
 #include "edi/safe_names.hpp"
 
 // A project's `.zip` archive (edi ADR-0052): one archive of the whole project folder, its members
@@ -68,6 +70,10 @@ std::string unpack_project_archive(std::string_view bytes, const std::string& ta
 // Whether `path` names a project archive: a regular file whose name ends in `.zip`, or `.h5` for a project saved as
 // HDF5 (ADR-0130), in any case.
 bool is_project_archive(const std::string& path);
+/// Whether the file at `path` is itself a project, as an open finds one, and nothing else: its list of members has
+/// `project.edi` at the top, or in its one top folder with no file beside that. False for a file of another kind.
+/// IoError when the list of a `.zip` cannot be read or takes more than 64 MiB.
+bool holds_project(const std::string& path);
 
 // Unpack the project archive at `path` into `target` as unpack_project_archive does, under the project grammar: a
 // `.zip`'s members, or the files an HDF5 project holds in `/entry/edi_project`. Throws IoError.
@@ -117,8 +123,17 @@ std::string fresh_archive_directory_at(const std::string& kind, const std::strin
 void write_project_archive_fresh(const std::string& directory, const std::string& archive);
 /// `source`: the project's own folder or archive. The new archive takes its mode, no more open than the umask allows,
 /// readable and writable by its owner and run by nobody, and its group as a new folder does (set_new_folder_access).
-void write_project_archive_fresh(const std::string& directory, const std::string& archive, const Project& project,
+/// What was written, for accept_project_files.
+std::shared_ptr<const ProjectFiles> write_project_archive_fresh(const std::string& directory, const std::string& archive, const Project& project,
                                  const std::string& source = {});
+/// The archive over the file at `archive` that `seen` (read_project_files) was read from when the user confirmed it.
+/// What was written, for accept_project_files. NameTakenError, with nothing replaced, when that file changed since or is
+/// gone, a link is there, or a stopped save keeps its project beside it. The earlier file stays as `kept`, a free name
+/// beside it: a second name of the same file, or a copy where the disk has none; without it nothing is replaced. It
+/// stays also when the replacing fails: IoError names it.
+std::shared_ptr<const ProjectFiles> write_project_archive_over(const std::string& directory, const std::string& archive,
+                                                               const Project& project, const ProjectFiles& seen,
+                                                               const std::string& kept);
 /// Publish a child of an existing recorded temporary root atomically to a fresh
 /// final name. Refuses any final collision; owns no user destination reservation.
 void publish_fresh_project_path(const std::string& staged, const std::string& target);

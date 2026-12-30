@@ -705,8 +705,12 @@ void flush_name(const fs::path& target) {
 }  // namespace
 
 // `source`: the project's own folder or archive, whose permissions an archive at a new name takes (ADR-0137).
-static void write_project_archive_impl(const std::string& directory, const std::string& archive,bool replace,
-                                       const Project* project = nullptr, const std::string& source = {}) {
+// `seen`: the file to replace as the user confirmed it; one that differs right before the rename stays. It keeps the
+// name `kept`, made before that look: the file looked at is the one that stays.
+// What was written, read before anyone else can reach it, for a fresh archive and one over `seen`.
+static std::shared_ptr<const ProjectFiles> write_project_archive_impl(const std::string& directory, const std::string& archive,bool replace,
+                                       const Project* project = nullptr, const std::string& source = {},
+                                       const ProjectFiles* seen = nullptr, const std::string& kept = {}) {
     const fs::path folder = fs::weakly_canonical(fs::path(directory));
     const fs::path requested=fs::path(archive);
     const fs::path target=replace?fs::weakly_canonical(requested)
@@ -770,18 +774,48 @@ static void write_project_archive_impl(const std::string& directory, const std::
     // Nobody else reaches the draft in its private folder, so its permissions are set before it gets its name.
     set_archive_access(staged, target, source, replace);
     flush_draft(staged, archive);
+    std::shared_ptr<ProjectFiles> written;
+    if (!replace || seen != nullptr) {
+        written = std::make_shared<ProjectFiles>(*read_project_files(staged.string()));
+        written->place = fs::weakly_canonical(target).string();
+        written->digests = {{target.filename().string(), written->digests.at(staged.filename().string())}};
+    }
     if (!replace) {
         detail::publish_fresh_project_path(staged.string(), target.string());
         flush_name(target);
-        return;
+        return written;
     }
+    std::shared_ptr<void> archive_lock;
     std::error_code error;
+    if (seen != nullptr) {
+        archive_lock = lock_project(target.string());
+        fs::create_hard_link(target, kept, error);
+        if (const fs::path copied = fs::path(private_root) / "earlier";
+            error && error != std::errc::file_exists && fs::copy_file(target, copied, error)) {
+            flush_draft(copied, archive);
+            detail::publish_fresh_project_path(copied.string(), kept);
+        }
+        if (error == std::errc::no_such_file_or_directory)
+            throw detail::NameTakenError(archive + " is gone after it was chosen to be replaced");
+        if (error) throw IoError("cannot keep the earlier " + archive + " as " + kept + ": nothing was replaced");
+        flush_name(kept);
+        if (target.string() != seen->place || !fs::is_regular_file(fs::symlink_status(requested)) ||
+            stopped_save_beside(target.string(), true) ||
+            read_project_files(target.string())->digests != seen->digests) {
+            fs::remove(kept, error);
+            throw detail::NameTakenError(archive + " changed after it was chosen to be replaced");
+        }
+    }
     fs::rename(staged, target, error);
     if (error) {
+        // A network drive can report a failure after it replaced the file, so the second name stays.
         fs::remove(staged, error);
-        throw IoError("cannot write " + archive);
+        throw IoError(seen == nullptr ? "cannot write " + archive
+                                      : "edi could not check whether the new " + archive +
+                                            " was written. The earlier file is kept as " + kept + ".");
     }
     flush_name(target);
+    return written;
 }
 
 void write_project_archive(const std::string& directory,const std::string& archive) {
@@ -793,9 +827,14 @@ void detail::write_project_archive_fresh(const std::string& directory,const std:
 void write_project_archive(const std::string& directory, const std::string& archive, const Project& project) {
     write_project_archive_impl(directory, archive, true, &project);
 }
-void detail::write_project_archive_fresh(const std::string& directory, const std::string& archive,
-                                         const Project& project, const std::string& source) {
-    write_project_archive_impl(directory, archive, false, &project, source);
+std::shared_ptr<const ProjectFiles> detail::write_project_archive_fresh(const std::string& directory, const std::string& archive,
+                                                                       const Project& project, const std::string& source) {
+    return write_project_archive_impl(directory, archive, false, &project, source);
+}
+std::shared_ptr<const ProjectFiles> detail::write_project_archive_over(const std::string& directory, const std::string& archive,
+                                                                      const Project& project, const ProjectFiles& seen,
+                                                                      const std::string& kept) {
+    return write_project_archive_impl(directory, archive, true, &project, {}, &seen, kept);
 }
 
 namespace {
@@ -1190,16 +1229,64 @@ std::string files_beside_project(const std::string& folder) {
     return found == made().beside.end() ? std::string{} : first_names(found->second);
 }
 
+// The names in a .zip's list of members.
+static std::vector<std::string> zip_members(Reader& reader) {
+    std::vector<std::string> names;
+    for (mz_uint index = 0; index < mz_zip_reader_get_num_files(&reader.zip); ++index) {
+        mz_zip_archive_file_stat entry{};
+        if (!mz_zip_reader_file_stat(&reader.zip, index, &entry)) return {};
+        names.emplace_back(entry.m_filename);
+    }
+    return names;
+}
+
+bool holds_project(const std::string& path) {
+    std::vector<std::string> names;
+    try {
+        if (h5_name(path)) {
+            nexus::read_project_h5(
+                path,
+                [&names](const std::vector<nexus::ProjectH5Member>& members) {
+                    for (const nexus::ProjectH5Member& member : members) names.push_back(member.name);
+                    throw std::invalid_argument("listed");  // the list is all that is asked for
+                },
+                {});
+        } else {
+            // Only the list at the end is read, and miniz gets no memory for one of more than 64 MiB.
+            std::ifstream in(path, std::ios::binary);
+            Reader reader;
+            reader.zip.m_pIO_opaque = &in;
+            reader.zip.m_pRead = [](void* file, mz_uint64 at, void* to, std::size_t size) -> std::size_t {
+                auto& from = *static_cast<std::ifstream*>(file);
+                from.seekg(static_cast<std::streamoff>(at)).read(static_cast<char*>(to), static_cast<std::streamsize>(size));
+                return from ? size : 0;
+            };
+            reader.zip.m_pRealloc = [](void*, void* had, std::size_t items, std::size_t size) {
+                return items * size > (std::size_t{64} << 20U) ? nullptr : std::realloc(had, items * size);
+            };
+            reader.open = mz_zip_reader_init(&reader.zip, fs::file_size(path), 0) != 0;
+            if (reader.open) names = zip_members(reader);
+            else if (!in || mz_zip_get_last_error(&reader.zip) == MZ_ZIP_ALLOC_FAILED) throw IoError("cannot read the list of " + path);
+        }
+    } catch (const IoError&) {
+        throw;
+    } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): a file that cannot be read has no names
+    }
+    std::erase_if(names, [](const std::string& name) { return system_member(name); });
+    if (names.empty()) return false;
+    if (std::ranges::find(names, "project.edi") != names.end()) return true;
+    const std::string folder = names.front().substr(0, names.front().find('/')) + '/';
+    return std::ranges::find(names, folder + "project.edi") != names.end() &&
+           std::ranges::all_of(names, [&folder](const std::string& name) { return name.starts_with(folder); });
+}
+
 std::string files_beside_project_in(std::string_view zip) {
     Reader reader;
     if (zip.empty() || !mz_zip_reader_init_mem(&reader.zip, zip.data(), zip.size(), 0)) return {};
     reader.open = true;
     bool in_folder = false;
     std::vector<std::string> names;
-    for (mz_uint index = 0; index < mz_zip_reader_get_num_files(&reader.zip); ++index) {
-        mz_zip_archive_file_stat entry{};
-        if (!mz_zip_reader_file_stat(&reader.zip, index, &entry)) return {};
-        std::string name = entry.m_filename;
+    for (std::string& name : zip_members(reader)) {
         if (name == "project.edi") return {};
         const std::size_t cut = name.find('/');
         if (cut != std::string::npos) in_folder = in_folder || name.substr(cut) == "/project.edi";

@@ -11026,7 +11026,7 @@ void recover_project_writes(const std::string& root) {
     crysta::output::recover_project_writes(std::filesystem::path(root));
 }
 
-bool stopped_save_beside(const std::string& path) {
+bool stopped_save_beside(const std::string& path, bool unlisted) {
     std::filesystem::path folder = std::filesystem::absolute(std::filesystem::path(path)).lexically_normal();
     if (folder.filename().empty()) folder = folder.parent_path();
     // The holders crysta's folder swap makes, the earlier project in `previous`.
@@ -11037,7 +11037,7 @@ bool stopped_save_beside(const std::string& path) {
         if (at->path().filename().string().starts_with(prefix) && std::filesystem::is_directory(at->path() / "previous", ignored))
             return true;
     }
-    return false;
+    return error && unlisted;
 }
 
 void settle_project(const std::string& root) {

@@ -379,6 +379,31 @@
           "proof": null,
           "overloads": 1
         },
+        "beginSaveAs": {
+          "domain": "save-operation",
+          "proof": "app/tests/scan_save_tests.cpp",
+          "overloads": 1
+        },
+        "answerSaveAs": {
+          "domain": "save-operation",
+          "proof": "app/tests/scan_save_tests.cpp",
+          "overloads": 1
+        },
+        "finishSaveAs": {
+          "domain": "save-operation",
+          "proof": "app/tests/scan_save_tests.cpp",
+          "overloads": 1
+        },
+        "cancelSaveAs": {
+          "domain": "save-operation",
+          "proof": "app/tests/scan_save_tests.cpp",
+          "overloads": 1
+        },
+        "saveAsCurrent": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
         "setNextSaveData": {
           "domain": "save-operation",
           "proof": "tests/system/py/test_linked_save_inventory.py",
