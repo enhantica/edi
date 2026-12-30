@@ -1618,7 +1618,11 @@ TestCase {
         group.collapsed = true;
         verify(group.collapsed, "The owning group starts closed before " + direction + ": " + group.objectName);
         navigate();
-        tryCompare(test, "authoredStep", index, 5000, direction + " reaches the named authored step");
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(100);
+            OnboardingProbe.incubate(app);
+            return authoredStep === index;
+        }, 5000, direction + " reaches the named authored step");
         return expectSidebarArrival(step, group.objectName, direction);
     }
     function jumpToSidebarStep(index) {
