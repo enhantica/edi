@@ -505,16 +505,27 @@ def test_create_location_joins_folder_and_edited_name_once(folder, name, expecte
 def test_save_asks_once_then_uses_the_existing_location():
     source = text('Main.qml')
     accepted = body(item(source, 'saveAs.choice'), 'onAccepted:')
+    picker = body(object_id(source, 'saveZip'), 'onAccepted:')
+    replace = body(item(source, 'saveAs.replace'), 'onAccepted:')
     script = (
         """let asks=0,saves=0,assistantSaveIntent="";const typed=[];
-    const calls=[];
+    const calls=[],replacement=[];
+    let currentRequest=53;
+    const saveReplace={request:0,visible:true,
+      open(){this.visible=true;
+        replacement.push(['question',this.request,this.folder.split(String.fromCharCode(92)).join('/'),
+          this.projectName])}};
     const saveAsChoice={
       zip:false,h5:false,copy:false,diskWritable:true,linkedData:false,dataChoice:"copy",
       open(){asks++}};
     const WebFiles={available:false};
     const window={saveProjectAs,assistantSaveIntent:'',
       finishTyping(){typed.push(asks+saves)}};
-    const AppState={textEdit:null};
+    const AppState={textEdit:null,
+      retirePopup(popup){replacement.push(['retire',popup===saveReplace,popup.visible]);
+        popup.visible=false},
+      saveAsFinished(saved){replacement.push(['settled',saved])}};
+    const DialogFolders={remember(key,path){replacement.push(['remember',key,path])}};
     const saveError={open(){throw Error('save failed')}};
     let tutorial=false;
     const guard=()=>true;
@@ -526,12 +537,20 @@ def test_save_asks_once_then_uses_the_existing_location():
       setNextSaveData(value){if(value!=="")throw Error('Unexpected linked data')},
       downloadWebProject(owner,name){calls.push(['download',owner===guard,name])},
       saveWebProjectAs(format,copy,owner){calls.push(['web',format,copy,owner===guard])},
+      saveAsCurrent(request){return request===currentRequest},
+      answerSaveAs(request,path,zip,ending){
+        replacement.push(['answer',request,path,zip,ending]);return path+'.'+ending},
+      finishSaveAs(request){
+        replacement.push(['write',request]);currentRequest=0;return true},
       suggestedSaveTarget(zip){return zip?'/chosen/name.zip':'/chosen/name'}};
-    const saveZip={openAt(path){calls.push(['zip',path])}};
+    const saveZip={request:53,selectedFile:'/chosen/name',ending:'zip',
+      openAt(path){calls.push(['zip',path])}};
     const saveFolder={openAt(path){calls.push(['folder',path])}};
     function saveProject(){SAVE_ACTION}
     function saveProjectAs(intent=""){SAVE_AS_ACTION}
     function accept(){with(saveAsChoice){ACCEPT_CHOICE}}
+    function acceptArchiveName(){with(saveZip){ACCEPT_ARCHIVE}}
+    function acceptReplace(){with(saveReplace){CONFIRM_REPLACE}}
     saveProject();Session.needsSaveAs=false;saveProject();
     for(const browser of [false,true])
     for(const zip of [false,true])for(const copy of [false,true]){
@@ -540,10 +559,13 @@ def test_save_asks_once_then_uses_the_existing_location():
     tutorial=true;accept();saveAsChoice.diskWritable=true;accept();
     tutorial=false;saveAsChoice.h5=true;
     for(const copy of [false,true]){saveAsChoice.copy=copy;accept();}
-    process.stdout.write(JSON.stringify({lifecycle:[asks,saves],typed,calls}));"""
+    WebFiles.available=false;acceptArchiveName();acceptReplace();acceptReplace();
+    process.stdout.write(JSON.stringify({lifecycle:[asks,saves],typed,calls,replacement}));"""
         .replace('SAVE_ACTION', body(source, 'function saveProject('))
         .replace('SAVE_AS_ACTION', body(source, 'function saveProjectAs('))
         .replace('ACCEPT_CHOICE', accepted)
+        .replace('ACCEPT_ARCHIVE', picker)
+        .replace('CONFIRM_REPLACE', replace)
     )
     outcome = run_javascript(script, timeout=3)
     assert outcome.returncode == 0, (
@@ -575,6 +597,18 @@ def test_save_asks_once_then_uses_the_existing_location():
     ], (
         'The native Save chooser preserves destinations and flags, routes NeXus, and carries '
         'tutorial ownership across both browser routes'
+    )
+
+    assert observed['replacement'] == [
+        ['retire', True, True],
+        ['remember', 'saveProject', '/chosen/name'],
+        ['answer', 53, '/chosen/name', True, 'zip'],
+        ['question', 53, '/chosen', 'name.zip'],
+        ['write', 53],
+        ['settled', True],
+    ], (
+        'Save As retires an earlier question and writes the confirmed archive once '
+        'using the same request the picker supplied'
     )
 
 
