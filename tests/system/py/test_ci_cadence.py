@@ -1413,6 +1413,29 @@ def check_assistant_ui_run_each(tmp_path):
         )
 
 
+def native_scan_save_identity_faults(report, function, location, error, detail):
+    other_line = re.sub(r'\d+(?=\)$)', lambda match: str(int(match[0]) + 1), location)
+    other_assertion = "'the scale stayed unchanged' returned FALSE."
+    return (
+        (
+            'different assertion at a different line in the registered function',
+            report.replace(error, other_assertion, 1).replace(location, other_line, 1),
+            1,
+            1,
+        ),
+        ('different function', report.replace(function, 'unregisteredFailure', 1), 1, 1),
+        (
+            'different source file',
+            report.replace('scan_save_tests.cpp', 'other_tests.cpp', 1),
+            1,
+            1,
+        ),
+        ('different source line', report.replace(location, other_line, 1), 1, 1),
+        ('different assertion text', report.replace(error, other_assertion, 1), 1, 1),
+        ('different observed value', report.replace(detail, '(0.75)', 1), 1, 1),
+    )
+
+
 def check_native_scan_save_outcomes(tmp_path):
     function = 'magneticScaleFollowsAHeldNuclearScale'
     node = f'app/tests/scan_save_tests.cpp::ScanSaveTests::{function}'
@@ -1448,6 +1471,9 @@ def check_native_scan_save_outcomes(tmp_path):
     native = tmp_path / 'scan-save'
     for label, report, status, expected in (
         ('registered red only', complete, 1, 0 if active_exception else 1),
+        *native_scan_save_identity_faults(
+            complete, function, location, error, row['message_contains']
+        ),
         ('unregistered extra failure', extra_red, 2, 2),
         (
             'missing companion suite despite two totals',
