@@ -25,15 +25,18 @@ SCOPES = [
     'web-open',
     'browser-warning',
 ]
-CONTROLS = ('counterexamples', 'shared_wrap_width', 'disabled_choice_class', 'balanced_placement')
-EXPECTED_RECEIPTS = Counter([
-    'initTestCase()',
-    'cleanupTestCase()',
-    'test_open_tooltip_stays_above_when_text_grows()',
-    'test_outdated_fit_tooltip_keeps_result_clickable()',
-    *(f'test_{control}()' for control in CONTROLS),
-    *(f'test_live_tree({scope})' for scope in SCOPES),
-])
+CONTROLS = {
+    'counterexamples': ('initTestCase()', 'test_counterexamples()', 'cleanupTestCase()'),
+    'shared_wrap_width': ('test_shared_wrap_width()',),
+    'disabled_choice_class': ('test_disabled_choice_class()',),
+    'balanced_placement': (
+        'test_balanced_placement()',
+        'test_open_tooltip_stays_above_when_text_grows()',
+        'test_outdated_fit_tooltip_keeps_result_clickable()',
+    ),
+}
+RECEIPTS_BY_SCOPE = {**CONTROLS, **{scope: (f'test_live_tree({scope})',) for scope in SCOPES}}
+EXPECTED_RECEIPTS = Counter(name for names in RECEIPTS_BY_SCOPE.values() for name in names)
 
 
 @pytest.fixture(scope='module')
@@ -57,7 +60,7 @@ def tooltip_receipts():
     )
 
 
-@pytest.mark.parametrize('scope', [*CONTROLS, *SCOPES])
+@pytest.mark.parametrize('scope', list(RECEIPTS_BY_SCOPE))
 def test_every_live_tooltip_uses_the_app_delegate(scope, tooltip_receipts):
     run = tooltip_receipts
     output = run.stdout + run.stderr
@@ -94,11 +97,11 @@ def test_every_live_tooltip_uses_the_app_delegate(scope, tooltip_receipts):
         'The complete live tooltip census exits only with its declared Qt assertion result: '
         + output
     )
-    receipt = f'test_{scope}()' if scope in CONTROLS else f'test_live_tree({scope})'
-    status, _, detail = next(row for row in receipts if row[1] == receipt)
-    assert status == 'PASS', (
-        f'The requested tooltip context reports {status} for {receipt}: {detail}\n{output}'
-    )
+    for status, name, detail in receipts:
+        if name in RECEIPTS_BY_SCOPE[scope]:
+            assert status == 'PASS', (
+                f'The requested tooltip context reports {status} for {name}: {detail}\n{output}'
+            )
 
     if scope not in CONTROLS:
         rows = [
