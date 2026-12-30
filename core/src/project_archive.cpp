@@ -713,61 +713,9 @@ void flush_name(const fs::path& target) {
 }  // namespace
 
 namespace {
-std::string computer_name();
-
-// What a draft of a save over the archive `target` holds in its file `mark`, on this computer.
-std::string draft_mark(const fs::path& target) {
-    return "edi draft of " + target.filename().string() + " " + computer_name() + "\n";
+std::string locked_directory(const std::string& kind, const fs::path& base);
 }
-
-// The private folder a save of a project into its own archive writes its draft in. The lock comes before the mark, so
-// a marked folder whose lock is free belongs to a save that was stopped.
-struct DraftFolder {
-    fs::path path;
-    detail::LockHandle lock = detail::kNoLock;
-    explicit DraftFolder(const fs::path& target) : path(detail::fresh_archive_directory_at("publish", target.parent_path().string())) {}
-    DraftFolder(const DraftFolder&) = delete;
-    DraftFolder& operator=(const DraftFolder&) = delete;
-    ~DraftFolder() {
-        if (lock != detail::kNoLock) detail::drop_lock(lock);
-        try {
-            remove_archive_directory(path.string());
-        } catch (...) {  // NOLINT(bugprone-empty-catch): the next save removes a marked one
-        }
-    }
-    void mark(const fs::path& target) {
-        lock = detail::take_lock(path / "lock");
-        if (lock != detail::kNoLock) std::ofstream(path / "mark", std::ios::binary) << draft_mark(target);
-    }
-};
-
-// Removes what stopped saves over the archive `target` left beside it, once a later save is in place. A folder that
-// holds anything but a draft's own files stays.
-void remove_stopped_drafts(const fs::path& target) try {
-    const std::regex own_name(R"(publish-\d+-\d+-\d+)");  // fresh_archive_directory_at's
-    std::error_code error;
-    std::vector<fs::path> drafts;
-    for (fs::directory_iterator it(target.parent_path(), error), end; !error && it != end; it.increment(error))
-        if (std::regex_match(it->path().filename().string(), own_name) &&
-            fs::is_directory(fs::symlink_status(it->path(), error)) &&
-            fs::is_regular_file(fs::symlink_status(it->path() / "mark", error)) &&
-            detail::whole_file(it->path() / "mark") == draft_mark(target))
-            drafts.push_back(it->path());
-    for (const fs::path& draft : drafts) {
-        const auto own = [](const fs::directory_entry& entry) {
-            const fs::path name = entry.path().filename();
-            return name == "archive" || name == "lock" || name == "mark";
-        };
-        if (!std::all_of(fs::directory_iterator(draft), fs::directory_iterator(), own)) continue;
-        const detail::LockHandle held = detail::take_lock(draft / "lock");
-        if (held == detail::kNoLock) continue;  // that save is still at work
-        detail::drop_lock(held);
-        for (const char* file : {"archive", "lock", "mark"}) fs::remove(draft / file, error);
-        fs::remove(draft, error);
-    }
-} catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the save is done; the next one looks again
-}
-}  // namespace
+static void remove_stale_in(const fs::path& base, bool drafts = false);
 
 // `source`: the project's own folder or archive, whose permissions an archive at a new name takes (ADR-0137).
 // `seen`: the file to replace as the user confirmed it; one that differs right before the rename stays. It keeps the
@@ -808,12 +756,9 @@ static std::shared_ptr<const ProjectFiles> write_project_archive_impl(const std:
     // Every save writes its draft in a folder of its own beside the archive (ADR-0137): a draft two saves of the
     // same archive shared could be renamed into place while the other still writes it. Replacing or fresh, only
     // the last rename differs.
-    DraftFolder own_draft(target);
-    const fs::path& private_root = own_draft.path;
-    std::error_code status;
-    // The draft of a new archive, or of one in another's place, can be the only copy of its project: it is not marked.
-    if (replace && seen == nullptr && fs::is_regular_file(target, status)) own_draft.mark(target);
-    const fs::path staged = private_root / "archive";
+    const std::string private_root=locked_directory("publish", target.parent_path());
+    struct Release {std::string root;~Release() noexcept {try{if(!root.empty())remove_archive_directory(root);}catch(...){}}} release{private_root};
+    const fs::path staged = fs::path(private_root)/"archive";
     if (h5) {
         // The same members a .zip holds, each a dataset of the HDF5 project.
         try {
@@ -859,7 +804,7 @@ static std::shared_ptr<const ProjectFiles> write_project_archive_impl(const std:
     if (seen != nullptr) {
         archive_lock = lock_project(target.string());
         fs::create_hard_link(target, kept, error);
-        if (const fs::path copied = private_root / "earlier";
+        if (const fs::path copied = fs::path(private_root) / "earlier";
             error && error != std::errc::file_exists && fs::copy_file(target, copied, error)) {
             flush_draft(copied, archive);
             detail::publish_fresh_project_path(copied.string(), kept);
@@ -884,7 +829,10 @@ static std::shared_ptr<const ProjectFiles> write_project_archive_impl(const std:
                                             " was written. The earlier file is kept as " + kept + ".");
     }
     flush_name(target);
-    remove_stopped_drafts(target);
+    try {
+        remove_stale_in(target.parent_path(), true);
+    } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the save is done; the next one looks again
+    }
     return written;
 }
 
@@ -1764,14 +1712,16 @@ static bool written_lately(const fs::path& path) {
     return static_cast<bool>(error);
 }
 
-static void remove_stale_in(const fs::path& base) {
+// `drafts`: `base` is a folder of the user's, where only what a stopped save of an archive left goes: a folder with
+// nothing in it but the draft.
+static void remove_stale_in(const fs::path& base, bool drafts) {
     std::error_code error;
     if (!fs::is_directory(fs::symlink_status(base, error))) return;
     const std::regex own_name(R"([a-z0-9-]+-\d+-\d+-\d+\.lock)");  // fresh_archive_directory_at's
     std::vector<fs::path> locks;
     for (fs::directory_iterator it(base, error), end; !error && it != end; it.increment(error))
         if (std::regex_match(it->path().filename().string(), own_name) &&
-            fs::is_regular_file(fs::symlink_status(it->path(), error)) &&
+            fs::is_regular_file(fs::symlink_status(it->path(), error)) && fs::file_size(it->path(), error) < 1000 &&
             detail::whole_file(it->path()) == work_folder_mark(fs::path(it->path()).replace_extension()))
             locks.push_back(it->path());
     for (const fs::path& lock : locks) {
@@ -1779,7 +1729,12 @@ static void remove_stale_in(const fs::path& base) {
         const detail::LockHandle held = detail::take_lock(lock);
         if (held == detail::kNoLock) continue;  // in use
         const fs::file_type there = fs::symlink_status(folder, error).type();
+        const auto draft = [](const fs::directory_entry& entry) {
+            std::error_code unread;
+            return entry.path().filename() == "archive" && fs::is_regular_file(entry.symlink_status(unread));
+        };
         const bool old = !written_lately(lock) &&
+                         (!drafts || std::all_of(fs::directory_iterator(folder, error), fs::directory_iterator(), draft)) &&
                          (there == fs::file_type::not_found || (there == fs::file_type::directory && !written_lately(folder)));
         if (old) fs::remove_all(folder, error);
         detail::drop_lock(held);
