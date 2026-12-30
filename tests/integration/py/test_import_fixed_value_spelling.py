@@ -150,3 +150,69 @@ def test_foreign_fixed_inputs_and_conversions_keep_their_own_precision(tmp_path,
     assert (reopened.value, reopened.free) == (given, False), (
         'The first native save gives back the full fixed cell value after reopen'
     )
+
+
+def saved_bank(project, destination):
+    project.save_as(destination)
+    banks = list((destination / 'experiments').glob('*.edi'))
+    assert len(banks) == 1, 'The independently authored input writes one native bank'
+    return gemmi.cif.read_file(str(banks[0])).sole_block()
+
+
+def test_fullprof_fortran_wavelength_is_exact_and_coinciding_derived_angle_is_rounded(tmp_path):
+    source, _, _ = fullprof(tmp_path / 'foreign')
+    # FullProf converts Cthm to a monochromator angle. Put that identical
+    # number into the unrelated fixed atomic displacement.
+    angle = math.acos(math.sqrt(0.87654321)) * 180 / math.pi
+    sites._edited(
+        source,
+        [
+            (
+                '0 7 1 0 0 0 1 0 0 0 0 1 0 0 0 0 0 0 0',
+                '0 7 1 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0',
+            ),
+            ('!  Resolution file for Pattern#   1\nlab6.irf\n', ''),
+            ('1.540560 1.540560', '1.5405987D+00 1.540560'),
+            ('0.36186', repr(angle)),
+        ],
+    )
+    project = edi.Project.load(source)
+    instrument = project.experiments[0].instrument
+    wavelength = instrument.setup_wavelength
+    assert (wavelength.value, wavelength.free) == (1.5405987, False), (
+        'FullProf reads the independently written Fortran wavelength at full precision'
+    )
+    displacement = project.structures[0].atom_sites[0].adp_iso
+    assert (displacement.value, displacement.free) == (angle, False), (
+        'The unrelated authored number enters the model as a fixed atomic displacement'
+    )
+    assert instrument.setup_monochromator_twotheta.value == angle, (
+        'The Cthm conversion and the unrelated authored token have identical binary values'
+    )
+    target = tmp_path / 'native'
+    saved = saved_bank(project, target)
+    structure = gemmi.cif.read_file(str(target / 'structures' / 'CeO2.edi')).sole_block()
+    (displacement_text,) = (
+        row[1] for row in structure.find(['_atom_site.id', '_atom_site.adp_iso']) if row[0] == 'CE'
+    )
+    actual = (saved.find_value('_instrument.setup_wavelength'), saved.find_value(ANGLE))
+    assert (*actual, displacement_text) == ('1.5405987', '20.5708', repr(angle)), (
+        'The direct wavelength and displacement retain their digits; the numerically equal '
+        'converted angle uses six significant digits'
+    )
+
+
+def test_topas_calculated_line_area_ratio_uses_six_digits(tmp_path):
+    source, _, _ = topas(tmp_path / 'foreign')
+    sites._edited(
+        source,
+        [('la 1 lo 1.5405981', 'la 3 lo 1.5405981'), ('la 0.5 lo 1.544497', 'la 1 lo 1.544497')],
+    )
+    project = edi.Project.load(source)
+    assert project.experiments[0].instrument.setup_wavelength_2_to_1_ratio.value == 1 / 3, (
+        'The TOPAS reader computes the ratio from the two independently authored line areas'
+    )
+    saved = saved_bank(project, tmp_path / 'native')
+    assert saved.find_value('_instrument.setup_wavelength_2_to_1_ratio') == '0.333333', (
+        'The computed quotient stays at six significant digits through the first native save'
+    )
