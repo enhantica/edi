@@ -283,6 +283,39 @@ Item {
             for (const category of data.records)
                 compare(recordedRows(editor.text, category), original[category], "The accepted edit preserves all held rows and values: " + category);
         }
+        function test_edit_keeps_both_propagation_vectors() {
+            Session.closeProject();
+            const file = "structures/parent.edi";
+            const root = SettingsProof.copyProject(Qt.resolvedUrl("../../fixtures/magnetic_type_iv/gui/note-unlinked"));
+            // Use the fixture's geometry and moment rows without entering mode editing.
+            const fixture = SettingsProof.repoText("tests/fixtures/magnetic_k_set/coupled_p4_mode.edi").split("\n_iso_magneticmode_number ")[0] + "\n";
+            const category = "parent_propagation_vector";
+            const vectors = recordedRows(fixture, category);
+            compare(vectors.trim().split("\n").slice(-2), ["1 1/2,0,0", "2 0,1/2,0"],
+                    "The independent fourfold fixture declares both coupled arms");
+            verify(SettingsProof.write(root, file, fixture), "The temporary project receives the fourfold structure");
+            verify(Session.openProject(root), "The project opens with both propagation vectors");
+            tryVerify(() => Session.project.readyForEdit(), 25000, "The fourfold structure is ready for a real Text edit");
+            const editor = openText(Session.project.currentStructure), apply = applyButton(), show = showChoice();
+            choose(show, 1);
+            tryCompare(editor, "readOnly", true, 1000, "Everything displays the complete structure");
+            compare(recordedRows(editor.text, category), vectors, "Everything displays both original propagation vectors");
+            choose(show, 0);
+            const before = editor.text;
+            editor.text = before.replace(/^(_cell\.length_c[ \t]+)\S+/m, "$1" + "1.5");
+            verify(editor.text !== before, "The Text edit changes the independent c-axis length");
+            tryCompare(apply, "enabled", true, 1000, "The c-axis edit is ready for Apply");
+            click(apply);
+            const refusal = findChild(tab, "text.refusal");
+            tryVerify(() => !apply.enabled || refusal.text !== "", 5000, "Apply responds to the c-axis edit");
+            compare(refusal.text, "", "The c-axis edit is accepted without a Text refusal");
+            compare(Session.project.currentStructure.text.inputText.match(/^_cell\.length_c[ \t]+([^ \t\n]+)/m)?.[1],
+                    "1.5", "The accepted edit changes the actual structure");
+            choose(show, 1);
+            tryCompare(editor, "readOnly", true, 1000, "Everything shows the edited structure");
+            compare(recordedRows(editor.text, category), vectors, "Editing c preserves both propagation vectors");
+        }
+
         function test_everything_is_read_only() {
             tryCompare(Session.project, "calculating", false, 5000, "The calculated-data witness finishes its real model calculation");
             const experiment = Session.project.currentExperiment;

@@ -532,6 +532,7 @@ jobs:
           pixi run --skip-deps display-glyphs-check || status=1
           pixi run --skip-deps native-wiring || status=1
           pixi run -e app --skip-deps bash tools/ci/app-pr-number-display.sh || status=1
+          pixi run -e app --skip-deps bash tools/ci/app-pr-project-results.sh || status=1
           exit "$status"
       - name: Rank marks, moment tooltip and selected scan reports
         if: ${{ !cancelled() && runner.os == 'Linux' && needs.changes.outputs.mode == 'fast' && needs.changes.outputs.fast_app == 'true' && steps.apphost.outcome == 'success' }}
