@@ -6597,6 +6597,16 @@ Project empty_project(const std::string& name, const std::string& description) {
     return project;
 }
 
+std::optional<std::pair<double, double>> parameter_text_value(const std::string& text) {
+    try {
+        const Parameter read = parse_parameter(text, "text");
+        const Uncertainty& su = read.uncertainty.get();
+        return std::pair{read.value.get(), su.is_known() ? *su : 0.0};
+    } catch (const std::exception&) {
+        return std::nullopt;
+    }
+}
+
 void register_peak_type(const std::string& token, BeamModeEnum mode) {
     // ADR-0020 §3: this table and crysta's registry are not locked, and a calculation on the
     // worker thread reads them. So a type is registered before the first worker is built, never

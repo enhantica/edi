@@ -1159,6 +1159,86 @@ private slots:
         QCOMPARE(QString::fromStdString(edi::table_number(0.00012, "0.00", true, true)), QStringLiteral("0.000120"));
         QCOMPARE(QString::fromStdString(edi::table_number(0.00012, "0.00012", true)), QStringLiteral("0.00012"));
     }
+    void aNumberAtRestIsWrittenFromItsValue_data() {
+        QTest::addColumn<QString>("token");
+        QTest::addColumn<QString>("resting");
+        QTest::newRow("a power of ten") << "1e-4" << "0.0001";
+        QTest::newRow("zeros at the end") << "0.000120" << "0.00012";
+        QTest::newRow("an s.u. as a decimal") << "0.000003700(0.00000000809)" << "3.7000(81)×10⁻⁶";
+        QTest::newRow("an s.u. of the last digits") << "0.00000012367(67)" << "1.2367(67)×10⁻⁷";
+        QTest::newRow("a rounded value with its zeros") << "2.500(10)" << "2.500(10)";
+        QTest::newRow("a small number") << "0.0000012345678" << "1.2345678×10⁻⁶";
+        QTest::newRow("every digit") << "40126.4375" << "40126.4375";
+        QTest::newRow("a round number") << "-100000" << "-100000";
+        QTest::newRow("a large number") << "125000000" << "1.25×10⁸";
+        QTest::newRow("zero") << "0.0" << "0";
+        QTest::newRow("a name") << "Fe1" << "Fe1";
+    }
+    // Every place that shows a number while it is not edited, whatever the file wrote.
+    void aNumberAtRestIsWrittenFromItsValue() {
+        QFETCH(const QString, token);
+        QFETCH(const QString, resting);
+        const auto read = edi::parameter_text_value(token.toStdString());
+        QCOMPARE(read.has_value(), token != u"Fe1");
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        engine.loadData(QStringLiteral(R"(
+import QtQuick
+import edi.app
+Window {
+    width: 1500; height: 200; visible: true
+    property string token
+    property var number: ""
+    Row {
+        width: 1500; height: 40
+        TextCell { objectName: "parameter"; width: 300; value: token; parameterValue: true; accepts: "number" }
+        TextCell { objectName: "limit"; width: 300; value: token; numberCell: true }
+        ValueField { objectName: "typed"; width: 300; accepts: "number"; fieldValue: number }
+        ValueField { objectName: "typedText"; width: 300; accepts: "number"; fieldValue: token }
+        ValueField { objectName: "typedItem"; width: 300; accepts: "number"; uid: "minimizer.chi_square_tolerance"; fieldValue: number }
+    }
+})").toUtf8());
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        window->requestActivate();
+        QTRY_VERIFY(window->isActive());
+        window->setProperty("token", token);
+        const auto item = [&](const char* name) { return window->findChild<QQuickItem*>(QLatin1String(name)); };
+        const auto focus = [&](QQuickItem* one, bool on) {
+            on ? one->forceActiveFocus(Qt::MouseFocusReason) : one->setFocus(false);
+            QTRY_COMPARE(one->hasActiveFocus(), on);
+        };
+        for (const char* name : {"parameter", "limit"}) {
+            QTRY_COMPARE(item(name)->property("shown").toString(), resting);
+            focus(item(name), true);
+            QTRY_COMPARE(item(name)->property("shown").toString(), token);
+            focus(item(name), false);
+            QTRY_COMPARE(item(name)->property("shown").toString(), resting);
+            QCOMPARE(item(name)->property("fullText").toString(), token);
+        }
+        QTRY_COMPARE(item("typedText")->property("text").toString(), resting);
+        if (!read) return;
+        // A field of the page and a typed field have the number, not its text.
+        const QString alone = QString(resting).remove(QRegularExpression(QStringLiteral(R"(\(\d+\))")));
+        QJSValue numberText = engine.singletonInstance<QJSValue>("edi.app", "NumberText");
+        QCOMPARE(numberText.property("resting").callWithInstance(numberText, {read->first, read->second}).toString(), alone);
+        if (read->second > 0) return;
+        QVERIFY(window->setProperty("number", read->first));
+        for (const char* name : {"typed", "typedItem"}) {
+            // The file keeps six digits of such an item.
+            const QString written = item(name)->property("writtenValue").toString();
+            const auto held = edi::parameter_text_value(written.toStdString());
+            QVERIFY2(held, qPrintable(written));
+            const QString atRest = numberText.property("resting").callWithInstance(numberText, {held->first}).toString();
+            QTRY_COMPARE(item(name)->property("text").toString(), atRest);
+            QSignalSpy committed(item(name), SIGNAL(committed(QString)));
+            focus(item(name), true);
+            QTRY_COMPARE(item(name)->property("text").toString(), written);
+            focus(item(name), false);
+            QTRY_COMPARE(item(name)->property("text").toString(), atRest);
+            QCOMPARE(committed.count(), 0);
+        }
+    }
     // An input keeps up to six digits where a table has three; a round number reads alike in both.
     void anInputKeepsSixDigits() {
         const auto input = [](double value) { return QString::fromStdString(edi::input_number(value)); };

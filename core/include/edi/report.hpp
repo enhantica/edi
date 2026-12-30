@@ -131,6 +131,13 @@ std::pair<std::string, std::string> table_value_su(double value, const std::stri
 // A table cell's number as written: a value with its s.u. in brackets in the shorter form, "4677.88(56)" or
 // "1.865(15)×10⁻¹⁰" (the bracket keeps its last-digit units); a value without one by table_number.
 std::string table_text(double value, const std::string& text, bool display);
+// A number as every field and cell shows it while it is not edited, from its value and its s.u. (0: none) and never from
+// the text it was read from: rounded by its s.u. under `su_rule`, or without one with every digit it has, each in its
+// shorter form. `bracketed` has the s.u. after the value, "1.2367(67)×10⁻⁷". A place too narrow for it shortens this text.
+struct RestingNumber {
+    std::string value, su, bracketed;
+};
+RestingNumber resting_number(double value, double su, const std::string& su_rule = kDefaultSuRule);
 // A plain-text number's exponents ("7.45e9", "1.23e3") in the shorter form ("7.45×10⁹", "1230").
 std::string display_exponents(const std::string& text);
 
