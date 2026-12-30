@@ -11,6 +11,7 @@ from tests.system.py.test_e11_t5_dev_native_integration import (  # noqa: F401 -
     control_expression,
     frozen_actor_probe,
     main_actor,
+    point_rows,
     qml,
     tool_call,
 )
@@ -125,8 +126,7 @@ def test_a_step_taken_back_after_its_answer_still_opens_the_window(main_actor, t
     )
 
 
-def test_assistant_load_rollback_is_visible(main_actor, tmp_path):  # noqa: F811
-    actor = main_actor([[]], show_actions=False)
+def refused_load_inputs(tmp_path):
     project = tmp_path / 'project'
     shutil.copytree(FIXTURES / 'excluded_display/cw', project)
     experiment = project / 'experiments/pattern.edi'
@@ -143,6 +143,22 @@ def test_assistant_load_rollback_is_visible(main_actor, tmp_path):  # noqa: F811
     )
     source = tmp_path / 'low-angle.xye'
     source.write_text('1.5 60 1\n2.25 90 2\n4.125 110 3\n', encoding='ascii')
+    return project, source
+
+
+def load_notices(actor):
+    return qml(
+        actor,
+        """(function() {
+            const model = Session.loadWarnings;
+            return Array.from({length: model.count}, (_, i) => model.text(i, "message"));
+        })()""",
+    )
+
+
+def test_assistant_load_rollback_is_visible(main_actor, tmp_path):  # noqa: F811
+    actor = main_actor([[]], show_actions=False)
+    project, source = refused_load_inputs(tmp_path)
     assert actor.command('open', path=str(project))['reply']['opened'], (
         'The valid simulation opens before the assistant acts'
     )
@@ -150,6 +166,12 @@ def test_assistant_load_rollback_is_visible(main_actor, tmp_path):  # noqa: F811
     assert qml(actor, 'Session.project.currentExperiment.calculationOnly'), (
         'The valid opening simulation has no measured data'
     )
+    original_background = point_rows(actor)
+    assert [(row['position'], row['intensity']) for row in original_background] == [
+        (10, 40),
+        (90, 80),
+    ], 'The open simulation contains the two old background anchors from the input'
+    message_count = len(load_notices(actor))
     offset = (
         'Session.project.currentExperiment.instrument'
         '.parameterNamed("calib_twotheta_offset").value'
@@ -170,17 +192,26 @@ def test_assistant_load_rollback_is_visible(main_actor, tmp_path):  # noqa: F811
         "experiment 'pattern': no point remains to calculate after the excluded regions "
         'and the points the 2theta offset moves outside 0 to 180 degrees'
     )
-    # A refusal arriving after the native answer opens the window. During the answer,
-    # Session puts it in the Messages list instead.
-    in_messages = """(function() {
-        const model = Session.loadWarnings;
-        return Array.from({length: model.count}, (_, i) => model.text(i, "message"));
-    })()"""
-    actor.until(
-        lambda _row: (
-            qml(actor, 'Session.lastError') == expected
-            and (qml(actor, WINDOWS) == 1 or expected in qml(actor, in_messages))
-        )
+
+    def shown(row):
+        dialogs = [
+            text['display']
+            for text in row['ui']['texts']
+            if text['visible']
+            and text['name'] in {'refusal.dialog.message', 'change.error.message'}
+        ]
+        latest_message = load_notices(actor)[message_count:][-1:]
+        return expected in dialogs or latest_message == [expected]
+
+    actor.until(shown)
+    assert shown(actor.command('inspect')), (
+        'The visible refusal or the latest Messages entry identifies the exact load rollback'
+    )
+    assert qml(actor, 'Session.lastError') == expected, (
+        'The notice gives the reason from the first calculation for taking back this load'
+    )
+    assert point_rows(actor) == original_background, (
+        'The calculation refusal restores the old background anchors and their flags'
     )
     assert qml(actor, 'Session.project.currentExperiment.calculationOnly'), (
         'The calculation refusal restores the original simulation'

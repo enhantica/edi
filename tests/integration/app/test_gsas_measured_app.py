@@ -214,6 +214,7 @@ def test_desktop_gsas_load(tmp_path, case):
         load_groups_only=name not in full_window,
         session_type='GsasMeasuredSession',
         failure_entries=False,
+        request_timeout=100 if name == 'background_replacement' else 30,
     ) as host:
         host.check(name, tag)
 

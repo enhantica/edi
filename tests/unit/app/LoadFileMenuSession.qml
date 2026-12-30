@@ -1098,6 +1098,11 @@ OnlineLoadSession {
         }
     }
 
+    function backgroundPoints(experiment) {
+        return Probe.rows(experiment.background).map(row =>
+            [String(row.id), row.position, row.intensity.value, row.intensity.free]);
+    }
+
     function check_picker_calculation_takes_back_load() {
         const project = prepare("powder", "neutron");
         verify(project.loadStructure(fixture({file: "easydiffraction/structures/lbco.cif"})),
@@ -1109,6 +1114,15 @@ OnlineLoadSession {
         verify(experiment.calculationOnly, "The original simulation can calculate before any measurement is chosen");
         compare(experiment.instrument.parameterNamed("calib_twotheta_offset").value, 5,
                 "The offset makes every point of the chosen low-angle file fall below zero");
+        for (const [id, position, intensity] of [["old-left", 10, 47], ["old-right", 90, 83]]) {
+            const change = experiment.background.changeDefined("add", id, position, intensity, false);
+            verify(change.applied, "The simulation accepts the old background point " + id + ": " + change.message);
+            decided(project);
+        }
+        const originalBackground = backgroundPoints(experiment);
+        verify(originalBackground.some(row => row[0] === "old-left" && row[2] === 47) &&
+               originalBackground.some(row => row[0] === "old-right" && row[2] === 83),
+               "The rollback begins with both distinct manual background points");
         const before = [project.canUndo, project.undoLabel, experiment.name, experiment.dataFile];
         const expected = "The data were not loaded, as the pattern cannot be calculated with them: experiment 'picker_target': " +
                          "no point remains to calculate after the excluded regions and the points the 2theta offset moves outside 0 to 180 degrees";
@@ -1127,6 +1141,9 @@ OnlineLoadSession {
             compare(settlements, [[receipt, false]], "The picked file is refused by its own calculation");
             const restored = project.currentExperiment;
             verify(restored.calculationOnly, "The restored experiment is still a simulation");
+            compare(backgroundPoints(restored), originalBackground,
+                    "The reversed load restores every old background point, value and Free flag");
+            compare(openMessages(), [expected], "The visible notice reports only the calculated load rollback");
             compare([project.canUndo, project.undoLabel, restored.name, restored.dataFile], before,
                     "The reversed load leaves the prior experiment and Undo in place");
         } finally {
@@ -1171,14 +1188,39 @@ OnlineLoadSession {
         verify(before.every(values => values.length > 0), "Both experiments have independently replaceable backgrounds");
         const settlements = [];
         const record = (id, loaded) => settlements.push([id, loaded]);
+        const firstFile = "first-replacement.xye";
+        let first = 0;
+        let second = 0;
+        let overlap = false;
+        const startSecond = () => {
+            if (!project.calculating || first === 0 || second !== 0 ||
+                project.currentExperiment.dataFile !== firstFile ||
+                settlements.some(([id]) => id === first))
+                return;
+            second = -1;
+            const answerReplacement = (question, name) => {
+                if (name === "datasets.replaceData") {
+                    project.answerOneWay(question, true);
+                    second = project.startedDataLoad();
+                    overlap = project.calculating && !settlements.some(([id]) => id === first);
+                }
+            };
+            project.oneWayAsked.connect(answerReplacement);
+            try {
+                project.loadDataInto(get(1), input().paths["second-replacement.xye"]);
+            } finally {
+                project.oneWayAsked.disconnect(answerReplacement);
+            }
+        };
         project.dataLoadSettled.connect(record);
+        project.calculatingChanged.connect(startSecond);
         try {
-            const first = requestBackgroundReplacement(project, get(0), "first-replacement.xye");
+            first = requestBackgroundReplacement(project, get(0), firstFile);
             MeasuredLoad.confirm(this, app);
-            tryVerify(() => project.currentExperiment.dataFile === "first-replacement.xye", 8000,
-                      "The first replacement publishes its input before the next request");
-            // Start the other request at admission, without waiting for the first preview or its receipt.
-            const second = requestBackgroundReplacement(project, get(1), "second-replacement.xye");
+            tryVerify(() => second > first, 8000, "The second numbered load starts from the first calculation");
+            verify(overlap, "The first replacement is calculating and has no terminal receipt when the second load begins");
+            // The one-way answer was already delivered in the calculating notification.
+            closeOpen(["datasets.replaceData"]);
             MeasuredLoad.confirm(this, app);
             tryVerify(() => settlements.length >= 2, 12000, "Both numbered loads settle");
             verify(second > first, "The nearby loads have independent receipts");
@@ -1200,6 +1242,7 @@ OnlineLoadSession {
             const expected = targets.map(name => "Loading new data replaced the background for " + name + ".");
             compare(keptNotices, expected, "Each load gives one exact replacement notice for its own dataset");
         } finally {
+            project.calculatingChanged.disconnect(startSecond);
             project.dataLoadSettled.disconnect(record);
         }
     }
