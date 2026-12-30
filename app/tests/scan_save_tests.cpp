@@ -1826,9 +1826,18 @@ private slots:
         QCoreApplication::processEvents();
         QCOMPARE(item->property("value").toDouble(), stored);
         // The table's value and s.u.: the value to the s.u.'s last decimal, the s.u. with one or two significant digits.
-        const auto decimals = [](const QString& text) {
-            const qsizetype dot = text.indexOf(u'.');
-            return dot < 0 ? 0 : static_cast<int>(text.size() - dot - 1);
+        // An s.u. below 0.0001 has a power of ten.
+        const auto power = [](const QString& text) {
+            QString digits = text.section(QStringLiteral("×10"), 1);
+            const QString raised = QStringLiteral("⁰¹²³⁴⁵⁶⁷⁸⁹");
+            for (QChar& one : digits)
+                one = one == u'⁻' ? QChar(u'-') : QChar(u'0' + static_cast<char16_t>(raised.indexOf(one)));
+            return digits.toInt();
+        };
+        const auto decimals = [&](const QString& text) {
+            const QString plain = text.section(QStringLiteral("×10"), 0, 0);
+            const qsizetype dot = plain.indexOf(u'.');
+            return (dot < 0 ? 0 : static_cast<int>(plain.size() - dot - 1)) - power(text);
         };
         const QString shown = item->property("fileValue").toString();
         const QString su = item->property("fileSu").toString();
@@ -1838,8 +1847,10 @@ private slots:
                                     .arg(stored, 0, 'g', 17)
                                     .arg(uncertainty, 0, 'g', 17)
                                     .arg(saved);
-        const QString digits = QString(su).remove(u'.').remove(QRegularExpression(QStringLiteral("^0+")));
+        const QString mantissa = su.section(QStringLiteral("×10"), 0, 0);
+        const QString digits = QString(mantissa).remove(u'.').remove(QRegularExpression(QStringLiteral("^0+")));
         QVERIFY2(digits.size() >= 1 && digits.size() <= 2, qPrintable(message));
+        QCOMPARE(su.contains(QStringLiteral("×10")), uncertainty < 1e-4);
         QVERIFY2(decimals(shown) == decimals(su), qPrintable(message));
         QVERIFY2(std::abs(shown.toDouble() - stored) <= uncertainty, qPrintable(message));
         if (exact) {
@@ -1899,7 +1910,7 @@ private slots:
         // A new s.u. that leaves the value's text as it is still tells the table its s.u. changed.
         // One step of the s.u.'s last digit, as the rule rounds it up, never across a power of ten.
         const double unit = std::pow(10.0, -decimals(su));
-        core->uncertainty = crysta::Uncertainty::known(su.toDouble() + (su.back().digitValue() <= 7 ? 0.5 * unit : -1.5 * unit));
+        core->uncertainty = crysta::Uncertainty::known(mantissa.toDouble() * std::pow(10.0, power(su)) + (mantissa.back().digitValue() <= 7 ? 0.5 * unit : -1.5 * unit));
         QSignalSpy valueSpy(item, SIGNAL(fileValueChanged()));
         QSignalSpy suSpy(item, SIGNAL(fileSuChanged()));
         parameter->publish();
@@ -5066,7 +5077,7 @@ private slots:
         std::map<int, DisplayForms> forms{{0, {{"-18000(5100)", "-18000", "-1.8×10⁴", "-2×10⁴"}, "-18000"}},
                                           {1, {{"9300(1600)", "9300", "9.3×10³", "9×10³"}, "9300"}},
                                           {2, {{"-3700(1500)", "-3700", "-3.7×10³", "-4×10³"}, "-3700"}},
-                                          {6, {{"-3774.98", "-3775.0", "-3775", "-3.8×10³", "-4×10³"}, "-3775"}}};
+                                          {6, {{"-3774.98", "-3775", "-3.8×10³", "-4×10³"}, "-3775"}}};
         const auto wrong = [&] {
             QStringList all;
             for (const auto& [at, display] : forms) {
