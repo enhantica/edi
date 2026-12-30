@@ -1113,6 +1113,34 @@ TestCase {
         const menu = first > 0 && (steps[first - 1].check || "").split(";").includes("menu:" + steps[first].target);
         return first - Number(menu);
     }
+    function assistantPlacement(steps, data) {
+        const step = steps[data.index], earlier = steps.slice(0, data.index);
+        const toggle = earlier.findIndex(card => card.target === "assistant.toggle");
+        verify(toggle >= 0, "The assistant control follows the authored action opening its pane");
+        verify(ApplicationInfo.assistantAvailable, "The account table uses the test's locally available provider");
+        AppState.open(workflowPages[step.page]);
+        finishPages();
+        selectAuthoredStep(toggle);
+        panel.show();
+        settleCard();
+        walkRequiredTutorial(data, toggle, null, toggle);
+        if (data.index === toggle + 1)
+            return;
+
+        walkRequiredTutorial(data, toggle + 1, null, toggle + 1);
+        if (/^assistant\.connection\.(provider|accept)$/.test(step.target)) {
+            const add = requiredTargetItems("assistant.addAccount");
+            compare(add.length, 1, "The visible account table exposes its own Add account action");
+            press(add[0], "Open the real provider dialog without signing in");
+        } else if (earlier.some(card => card.target === "assistant.closeAccounts")) {
+            const close = requiredTargetItems("assistant.closeAccounts");
+            compare(close.length, 1, "The worked example can close the real account table without signing in");
+            press(close[0], "Close the account table before the connected or offline explanation");
+        }
+        selectAuthoredStep(data.index);
+        panel.show();
+        settleCard();
+    }
     function isolateLessonStep(data, selectStep = true, exampleOverride = "") {
         // Placement and predecessor checks isolate a script step in the real host.
         // Sequential user navigation has its own gate; this does not pretend to replay it.
@@ -1177,7 +1205,10 @@ TestCase {
             OnboardingProbe.advanceClock(1000);
             OnboardingProbe.incubate(app);
         }
-        if (prefix >= 0) {
+        if (step.target.startsWith("assistant.") && !step.target.startsWith("assistant.toggle")
+                && steps.slice(0, data.index).some(card => card.target === "assistant.toggle")) {
+            assistantPlacement(steps, data);
+        } else if (prefix >= 0) {
             for (const dialog of Probe.visibleDialogs(app))
                 if (dialog.contentItem)
                     SettingsProof.key(dialog.contentItem, Qt.Key_Escape);
@@ -1264,6 +1295,19 @@ TestCase {
     function discoverStepControl(step, findFolded = false) {
         if (step.target === "entry.question.ok")
             return {item: prepareConstraintQuestion(step), tab: ""};
+        if (step.target.startsWith("assistant.")) {
+            if (["assistant.files.add", "assistant.send"].includes(step.target) && !Session.assistant.connected) {
+                verify(panel.current.target === step.target && panel.opened && !panel.outlineBox?.visible,
+                    "The worked example shows the disconnected explanation without pointing to a control that requires an account");
+                return {item: null, tab: ""};
+            }
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(100);
+                OnboardingProbe.incubate(app);
+                return requiredTargetItems(step.target).length === 1;
+            }, 5000, "The assistant path exposes the named real control: " + step.target);
+            return {item: requiredTargetItems(step.target)[0], tab: ""};
+        }
         if (placementDialogCheck(step)) {
             tryVerify(() => {
                 OnboardingProbe.advanceClock(100);

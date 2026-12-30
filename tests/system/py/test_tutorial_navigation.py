@@ -1,6 +1,7 @@
 """Real Home entry, rendered callouts and user-driven written tutorial navigation."""
 
 import json
+import os
 import re
 from pathlib import Path
 
@@ -227,6 +228,15 @@ def actor_for_cases(request, tmp_path_factory, cases):
         for index, step in enumerate(lesson['steps'])
         if step['target'].startswith('onlineLoad.')
     }
+    if any(':lesson-7.' in selection for selection in selected):
+        if os.name == 'nt':
+            offline_provider = folder / 'offline-provider.cmd'
+            offline_provider.write_text('@exit /b 1\n', encoding='utf-8')
+        else:
+            offline_provider = folder / 'offline-provider'
+            offline_provider.write_text('#!/bin/sh\nexit 1\n', encoding='utf-8')
+            offline_provider.chmod(0o700)
+        env['EDI_CLAUDE_DEVELOPMENT_EXECUTABLE'] = str(offline_provider)
     if any(
         selection.rsplit(':', 1)[-1] in online_steps
         or ':lesson-3.12-' in selection
