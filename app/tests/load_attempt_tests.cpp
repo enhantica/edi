@@ -66,6 +66,7 @@
 #include "edi/report_model.hpp"
 #include "edi/report_save.hpp"
 #include "edi/scan.hpp"
+#include "edi/scan_demand.hpp"
 #include "edi/selectors.hpp"
 #include "edi/version.hpp"
 #include "app_info.hpp"
@@ -4936,7 +4937,7 @@ private slots:
         QCOMPARE(links(project->project()), copies);
         QCOMPARE(place(project->project()), copied);
         QCOMPARE(project->datasets()->rowCount(), rows);
-        QCOMPARE(project->path(), saved);
+        QCOMPARE(QFileInfo(project->path()).canonicalFilePath(), QFileInfo(saved).canonicalFilePath());
         QVERIFY(project->modified());
         QVERIFY(!project->needsCollectionData());
         session.setNextSaveData(QStringLiteral("linked"));
@@ -5197,12 +5198,12 @@ private slots:
         const auto inside = [&moved](const edi::Project& held) {
             return QFileInfo(QString::fromStdString(edi::scan_datasets(held).directory)).canonicalFilePath().startsWith(QFileInfo(moved).canonicalFilePath() + u'/');
         };
-        QCOMPARE(project->path(), moved);
+        QCOMPARE(QFileInfo(project->path()).canonicalFilePath(), QFileInfo(moved).canonicalFilePath());
         QVERIFY(inside(project->project()));
 
         project->undo();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
-        QCOMPARE(project->path(), moved);
+        QCOMPARE(QFileInfo(project->path()).canonicalFilePath(), QFileInfo(moved).canonicalFilePath());
         QCOMPARE(project->datasets()->rowCount(), 2);
         QVERIFY(inside(project->project()));
         QVERIFY2(session.save(), qPrintable(session.lastError()));
@@ -5218,7 +5219,7 @@ private slots:
 
         project->undo();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
-        QCOMPARE(project->path(), moved);
+        QCOMPARE(QFileInfo(project->path()).canonicalFilePath(), QFileInfo(moved).canonicalFilePath());
         QVERIFY(!project->project().sequential_fit.declared());
     }
 
@@ -10179,7 +10180,7 @@ private slots:
 
         project->undo();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
-        QCOMPARE(project->path(), moved);
+        QCOMPARE(QFileInfo(project->path()).canonicalFilePath(), QFileInfo(moved).canonicalFilePath());
         QCOMPARE(project->project().experiments.size(), std::size_t{1});
         QCOMPARE(edi::effective_fitting_mode(project->project()), std::string("single"));
         QVERIFY2(session.save(), qPrintable(session.lastError()));
@@ -10240,7 +10241,7 @@ private slots:
             return all;
         };
         const auto inside = [&moved](const edi::Project& held) {
-            return QString::fromStdString(held.path) == moved &&
+            return QFileInfo(QString::fromStdString(held.path)).canonicalFilePath() == QFileInfo(moved).canonicalFilePath() &&
                    QFileInfo(QString::fromStdString(edi::scan_datasets(held).directory)).canonicalFilePath().startsWith(QFileInfo(moved).canonicalFilePath() + u'/');
         };
         // Counts over the bins' 2 µs.
@@ -11113,6 +11114,11 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!project->project().experiments.empty() && edi::holds_measured_data(*project->project().experiments.front()), 15000);
         const edi::ScanDatasets datasets = edi::scan_datasets(project->project());
         QCOMPARE(datasets.files, (std::vector<std::string>{"run_1.xye", "run_2.xye", "run_3.xye"}));
+        // A read on this thread refuses a file that is still on its way.
+        QTRY_VERIFY_WITH_TIMEOUT(std::ranges::all_of(datasets.files, [&datasets](const std::string& file) {
+            const auto demand = edi::scan_demand_for(datasets.directory);
+            return !demand || demand->local(file);
+        }), 15000);
         for (int i = 1; i <= 3; ++i) {
             const edi::PdDataBase data = edi::read_scan_dataset(datasets.directory, datasets.files[static_cast<std::size_t>(i - 1)],
                                                                 edi::BeamModeEnum::CONSTANT_WAVELENGTH);
