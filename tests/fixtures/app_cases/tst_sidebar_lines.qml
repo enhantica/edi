@@ -134,7 +134,7 @@ Item {
             root.shownGroups = [];
             root.shownGroups = list;
             tryVerify(() => column.groups.length === list.length && column.groups.every((each, i) => each === groups.itemAt(i)), 3000);
-            wait(20);
+            laidOut();
         }
         function group(name): var {
             for (let i = 0; i < groups.count; ++i)
@@ -161,7 +161,12 @@ Item {
         }
         function settle() {
             tryVerify(() => !column.groups.some(each => each.folding), 3000);
+            laidOut();
+        }
+        // A title's row places its icon just before the next frame is drawn, which can take longer than the wait.
+        function laidOut() {
             wait(20);
+            verify(waitForPolish(root.Window.window), "the titles are laid out");
         }
         function names(line): string {
             return line.map(each => each.objectName.slice(6)).join(" ");
