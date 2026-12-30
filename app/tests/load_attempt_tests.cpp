@@ -905,6 +905,38 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(owner.data(), "over", Q_RETURN_ARG(QVariant, over), Q_ARG(QVariant, value), Q_ARG(QVariant, text)));
         QVERIFY2(over.toReal() <= 0.02, qPrintable(over.toString()));
     }
+    // A number keeps the owner's limit in a cell of any width: the shown number has a power of ten below 0.0001 and only there.
+    void aNarrowNumberKeepsTheLimit_data() {
+        QTest::addColumn<double>("value");
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<QStringList>("forms");
+        QTest::newRow("rounds up to the limit") << -0.00009994 << "-9.99×10⁻⁵" << QStringList{"-9.99×10⁻⁵", "-0.0001"};
+        QTest::newRow("with its s.u.") << 0.00009994 << "9.994(12)×10⁻⁵" << QStringList{"9.994(12)×10⁻⁵", "9.994×10⁻⁵", "9.99×10⁻⁵", "0.00010", "0.0001"};
+        QTest::newRow("below") << 0.0000914 << "9.14×10⁻⁵" << QStringList{"9.14×10⁻⁵", "9.1×10⁻⁵", "9×10⁻⁵"};
+        QTest::newRow("above") << 0.000104 << "0.000104" << QStringList{"0.000104", "0.0001"};
+        QTest::newRow("smaller power") << 0.000009994 << "9.99×10⁻⁶" << QStringList{"9.99×10⁻⁶", "1×10⁻⁵"};
+    }
+    void aNarrowNumberKeepsTheLimit() {
+        QFETCH(const double, value);
+        QFETCH(const QString, text);
+        QFETCH(const QStringList, forms);
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nimport edi.app\nItem { FontMetrics { id: metrics; font.pixelSize: 13 }\n"
+                          "function shown(value, text) { const found = [];\n"
+                          "for (let room = 200; room > 1; room -= 0.5) { const one = NumberText.rowValue(value, text, room, metrics);\n"
+                          "if (!found.includes(one)) found.push(one); } return found.join(\" \"); }\n"
+                          "function over(value, text) { const room = NumberText.shortestWidth(text, metrics);\n"
+                          "return metrics.advanceWidth(NumberText.rowValue(value, text, room, metrics)) - room; } }", QUrl());
+        QScopedPointer<QObject> owner(component.create());
+        QVERIFY2(owner, qPrintable(component.errorString()));
+        QVariant shown, over;
+        QVERIFY(QMetaObject::invokeMethod(owner.data(), "shown", Q_RETURN_ARG(QVariant, shown), Q_ARG(QVariant, value), Q_ARG(QVariant, text)));
+        QCOMPARE(shown.toString(), forms.join(QLatin1Char(' ')));
+        QVERIFY(QMetaObject::invokeMethod(owner.data(), "over", Q_RETURN_ARG(QVariant, over), Q_ARG(QVariant, value), Q_ARG(QVariant, text)));
+        QVERIFY2(over.toReal() <= 0.02, qPrintable(over.toString()));
+    }
     // The room of a column is that of its widest number, whatever stands beside it and in whatever order, in both fonts
     // of a number and at every size of the text.
     void theRoomOfAColumnIsItsWidestNumbers() {
@@ -922,8 +954,8 @@ Item {
             const forms = [bare];
             if (value === 0)
                 forms.push("0");
-            else if (isFinite(value) && NumberText.isNumber(bare) && !/[%°]$/.test(bare))
-                forms.push(NumberText.poweredDigits(value, 1));
+            else if (isFinite(value) && NumberText.isNumber(bare) && !/[%°]$/.test(bare) && !(Number(bare) !== 0 && Math.abs(Number(bare)) >= 1e-4 && Math.abs(Number(bare)) < 1))
+                forms.push(NumberText.roundedPower(value, 1));
             if (value !== 0 && /^[-+]?[0-9]*\.?[0-9]+$/.test(bare))
                 forms.push(NumberText.plainDigits(value, Math.max(1, Math.floor(Math.log10(Math.abs(value))) + 1)));
             return Math.min(...forms.map(form => NumberText.renderedWidth(form, metrics)));

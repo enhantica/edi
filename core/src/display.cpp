@@ -625,10 +625,22 @@ std::string edit_text(double value) {
     return text;
 }
 
-std::string shown_text(std::string_view uid, double value, std::string_view variant, bool display) {
+namespace {
+// Whether an item is a statistic, whose fixed decimals stay as they are: "6.70 %" beside "6.72 %".
+bool is_statistic(std::string_view uid) {
+    return uid.starts_with("fit_result") || uid.starts_with("fit_parameter_correlation") || uid.starts_with("correlation_chart");
+}
+
+std::string number_text(std::string_view uid, double value, std::string_view variant, bool display, bool statistic) {
     const crysta::DisplayFormat format = format_of(item(uid), variant);
     const std::string text = crysta::format_display(value, format);
-    return table_number(shown_number(uid, value, variant), text, display);
+    return table_number(shown_number(uid, value, variant), text, display,
+                        statistic || format.kind == crysta::DisplayFormat::Kind::Percent);
+}
+}  // namespace
+
+std::string shown_text(std::string_view uid, double value, std::string_view variant, bool display) {
+    return number_text(uid, value, variant, display, is_statistic(uid));
 }
 
 double shown_number(std::string_view uid, double value, std::string_view variant) {
@@ -669,7 +681,7 @@ double display_step(std::string_view uid, double value, std::string_view variant
 std::string statistic_text(std::string_view uid, std::optional<double> value, std::string_view variant) {
     if (!value || !std::isfinite(*value)) return std::string(kNoValue);
     const std::string units = units_label(uid, variant);
-    const std::string number = shown_text(uid, *value, variant);
+    const std::string number = number_text(uid, *value, variant, true, true);
     return units.empty() ? number : number + " " + units;
 }
 

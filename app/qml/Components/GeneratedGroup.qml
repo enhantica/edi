@@ -125,6 +125,7 @@ Column {
                         label: categoryData.labels[field.index] ?? field.modelData
                         unit: categoryData.units[field.index] ?? ""
                         accepts: field.kind === "number" ? "number" : "text"
+                        asGiven: categoryData.output || !group.showsNumber(field.modelData, field.kind)
                         fieldValue: group.outputText(field.index, field.modelData, field.kind, field.value)
                         editable: field.editable
                         onCommitted: text => group.apply(0, field.modelData, text)
@@ -166,7 +167,7 @@ Column {
                         if (atomsInCell && ["number", "displacement"].includes(dataKinds[index]))
                             numbers[index + 1] = row => {
                                 const token = categoryData.value(row, cell.column);
-                                return token === "" || !isFinite(Number(token)) ? token : NumberText.compact(Session.display(cell.uid, Number(token)));
+                                return token === "" || !isFinite(Number(token)) ? token : NumberText.compact(Session.display(cell.uid, Number(token)), true);
                             };
                     return numbers;
                 }
