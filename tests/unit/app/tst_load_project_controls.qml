@@ -37,13 +37,15 @@ TestCase {
         });
         verify(app !== null, "The project entry controls run in the production Main window");
         app.requestActivate();
-        tryCompare(app, "active", true, 2000, "Real input belongs to the active production window");
-        Ui.click(test, Probe, app, "appBar.tab.home");
-        Ui.click(test, Probe, app, "home.start");
+        tryVerify(() => app.active && app.geometryRestored, 2000,
+                  "Real input belongs to the active production window after its geometry restore");
+        Ui.click(test, Probe, app, "appBar.tab.home", true);
+        Ui.click(test, Probe, app, "home.start", true);
         const loader = app.contentArea[AppState.Page.Project];
-        tryVerify(() => AppState.projectPageEnabled && loader.status === Loader.Ready && loader.item !== null,
-                  10000, "Home Start admits and loads the Project page before pointer input");
-        Ui.click(test, Probe, app, "appBar.tab.project");
+        tryVerify(() => AppState.projectPageEnabled && Ui.page(app) === loader && !app.pagesSlide &&
+                  loader.status === Loader.Ready && Ui.find(loader, "group.getStarted", true) !== null,
+                  10000, "Home Start brings the loaded Project sidebar into the active viewport");
+        Ui.click(test, Probe, app, "appBar.tab.project", true);
     }
 
     function cleanup() {
@@ -69,7 +71,7 @@ TestCase {
     }
 
     function projectButtons() {
-        Ui.expandGroup(test, Probe, app, "group.getStarted");
+        Ui.expandGroup(test, Probe, app, "group.getStarted", true);
         return Render.descendants(group()).filter(item => String(item).includes("SideBarButton") && typeof item.text === "string" && item.visible);
     }
 
@@ -111,7 +113,7 @@ TestCase {
     function prepareState(data) {
         if (data.loaded) {
             verify(Session.openProject(SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/loop_parameter_ids/line-segment"))), "The loaded-state check starts from an ordinary open project");
-            Ui.click(test, Probe, app, "appBar.tab.project");
+            Ui.click(test, Probe, app, "appBar.tab.project", true);
         }
     }
 
