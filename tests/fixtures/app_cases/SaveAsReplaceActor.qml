@@ -302,7 +302,7 @@ TestCase {
         settled(secondPicker);
         compare(finished.count, 1, "Only the second Save As reaches an outcome after the stale answer");
         compare(finished.signalArguments[0][0], true, "The second Save a copy publishes its own destination");
-        compare(Session.projectLocation, SettingsProof.localPath(source), "The second request keeps its copy mode and the open project");
+        verify(SettingsProof.sameExistingPath(Session.projectLocation, SettingsProof.localPath(source)), "The second request keeps its copy mode and the open project");
         compare(SettingsProof.projectFolderBytes(source), sourceBefore, "The copy leaves the current project's saved bytes intact");
         compare(bytes(firstName), before, "The second save does not touch the first request's destination");
         allLeft(firstName, secondName);

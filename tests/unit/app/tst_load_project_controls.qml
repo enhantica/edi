@@ -30,20 +30,18 @@ TestCase {
     function init() {
         failOnWarning(Probe.softwareOffscreenWithoutGl() ? /\A(?!(?:QRhiGles2: Failed to create (?:temporary context|context)|window doesn\x27t exist\.)\z)[\s\S]*\z/ : /.*/);
         Session.closeProject();
-        app = application.createObject(null, {
-            width: 1280,
-            height: 800,
-            visible: true
-        });
+        app = Ui.createTestWindow(application, 1280, 800);
         verify(app !== null, "The project entry controls run in the production Main window");
         app.requestActivate();
-        tryCompare(app, "active", true, 2000, "Real input belongs to the active production window");
-        Ui.click(test, Probe, app, "appBar.tab.home");
-        Ui.click(test, Probe, app, "home.start");
+        tryVerify(() => app.active && app.geometryRestored, 2000,
+                  "Real input belongs to the active production window after its geometry restore");
+        Ui.click(test, Probe, app, "appBar.tab.home", true);
+        Ui.click(test, Probe, app, "home.start", true);
         const loader = app.contentArea[AppState.Page.Project];
-        tryVerify(() => AppState.projectPageEnabled && loader.status === Loader.Ready && loader.item !== null,
-                  10000, "Home Start admits and loads the Project page before pointer input");
-        Ui.click(test, Probe, app, "appBar.tab.project");
+        tryVerify(() => AppState.projectPageEnabled && Ui.page(app) === loader && !app.pagesSlide &&
+                  loader.status === Loader.Ready && Ui.find(loader, "group.getStarted", true) !== null,
+                  10000, "Home Start brings the loaded Project sidebar into the active viewport");
+        Ui.click(test, Probe, app, "appBar.tab.project", true);
     }
 
     function cleanup() {
@@ -69,7 +67,7 @@ TestCase {
     }
 
     function projectButtons(timeLeft = ms => ms) {
-        Ui.expandGroup(test, Probe, app, "group.getStarted", false, timeLeft);
+        Ui.expandGroup(test, Probe, app, "group.getStarted", true, timeLeft);
         return Render.descendants(group()).filter(item => String(item).includes("SideBarButton") && typeof item.text === "string" && item.visible);
     }
 
@@ -111,7 +109,7 @@ TestCase {
     function prepareState(data) {
         if (data.loaded) {
             verify(Session.openProject(SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/loop_parameter_ids/line-segment"))), "The loaded-state check starts from an ordinary open project");
-            Ui.click(test, Probe, app, "appBar.tab.project");
+            Ui.click(test, Probe, app, "appBar.tab.project", true);
         }
     }
 
@@ -123,8 +121,6 @@ TestCase {
         prepareState(data);
         const timeLeft = Ui.readinessDeadline(test, 4000, "the restored Project window and its three buttons");
         tryCompare(app, "geometryRestored", true, timeLeft(2000), "The Project window completes its startup restore");
-        app.width = 1280;
-        app.height = 800;
         tryVerify(() => app.width === 1280 && app.height === 800, timeLeft(2000),
                   "The Project buttons use the authored 1280 × 800 window");
         Ui.waitForWorkflowPage(test, app, null, timeLeft);
@@ -138,8 +134,10 @@ TestCase {
         verify(buttons.every(button => Math.abs(button.width - buttons[0].width) < 1),
                "The three project actions share the same visible row width");
         for (const button of buttons) {
-            Ui.scrollIntoView(button);
-            tryVerify(() => !Ui.moving(Ui.page(app)), timeLeft(2000), "The sidebar scroll settles for " + button.objectName);
+            tryVerify(() => {
+                Ui.scrollIntoView(button);
+                return !Ui.moving(Ui.page(app)) && Ui.rendered(button);
+            }, timeLeft(2000), "The sidebar scroll settles with " + button.objectName + " in view");
             verify(waitForPolish(Ui.page(app), timeLeft(2000)), "The sidebar lays out " + button.objectName);
             app.update();
             verify(waitForRendering(app.contentItem, timeLeft(2000)), "The sidebar draws " + button.objectName);
