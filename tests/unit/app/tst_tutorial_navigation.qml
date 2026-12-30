@@ -1567,6 +1567,36 @@ TestCase {
     function test_field_has_an_explicit_group_and_tab_predecessor_data() {
         return lessonRows();
     }
+    function registeredSidebarFields(lesson) {
+        const fixture = SettingsProof.text(Qt.resolvedUrl("../../fixtures/tutorial_cases"),
+            "authored_group_fields.json");
+        return JSON.parse(fixture)[lesson] ?? [];
+    }
+    function sidebarFieldBounds(item) {
+        const inputs = inputFields(item, true);
+        let surface = item;
+        if (Ui.rendered(item.tutorialFrame))
+            surface = item.tutorialFrame;
+        else if ((item instanceof Templates.CheckBox || item instanceof Templates.Switch)
+                && Ui.rendered(item.indicator))
+            surface = item.indicator;
+        else if (inputs.length === 1)
+            surface = inputs[0].background;
+        else if (Ui.rendered(item.background) && item.backgroundAtRest !== false)
+            surface = item.background;
+        const box = Geometry.rect(surface, app.contentItem);
+        let left = box.left, right = box.right, top = box.top, bottom = box.bottom;
+        for (let parent = surface.parent; parent; parent = parent.parent) {
+            if (!parent.clip)
+                continue;
+            const clip = Geometry.rect(parent, app.contentItem);
+            left = Math.max(left, clip.left);
+            right = Math.min(right, clip.right);
+            top = Math.max(top, clip.top);
+            bottom = Math.min(bottom, clip.bottom);
+        }
+        return {left, right, top, bottom};
+    }
     function expectSidebarArrival(step, group, route) {
         const label = route + " into " + group + " / " + step.target;
         let item = null;
@@ -1579,39 +1609,63 @@ TestCase {
             return item && !sidebarFieldGroup(item).collapsed;
         }, 5000, "Arrival opens the owning sidebar group and exposes its one rendered field: " + label);
         settleCard();
-        const field = Geometry.rect(item, app.contentItem), frame = targetFrame();
-        const centre = Geometry.center(frame);
-        verify(Ui.exposed(item) && Ui.rendered(panel.outlineBox),
+        const field = sidebarFieldBounds(item), frame = targetFrame();
+        verify(Ui.exposed(item) && Ui.rendered(panel.outlineBox)
+            && field.right > field.left && field.bottom > field.top,
             "The field and its frame are both exposed in the window: " + label);
+        const clearance = [field.left - frame.left, frame.right - field.right,
+            field.top - frame.top, frame.bottom - field.bottom];
         const padding = 7; // ADR-0120 clearance, border and scene rounding.
-        const aroundField = centre.x >= field.left && centre.x <= field.right
-            && centre.y >= field.top && centre.y <= field.bottom
-            && frame.left >= field.left - padding && frame.right <= field.right + padding
-            && frame.top >= field.top - padding && frame.bottom <= field.bottom + padding;
-        verify(aroundField, "The frame surrounds this field rather than another row or group: "
+        verify(clearance.every(edge => edge >= -0.5 && edge <= padding),
+            "The frame encloses all four sides of the rendered field: "
             + JSON.stringify({label, field, frame}));
+        return sidebarFieldGroup(item);
     }
     function checkSidebarArrival(step, index, group, direction, navigate) {
         group.collapsed = true;
         verify(group.collapsed, "The owning group starts closed before " + direction + ": " + group.objectName);
         navigate();
         tryCompare(test, "authoredStep", index, 5000, direction + " reaches the named authored step");
-        expectSidebarArrival(step, group.objectName, direction);
+        return expectSidebarArrival(step, group.objectName, direction);
     }
     function jumpToSidebarStep(index) {
         selectAuthoredStep(index);
         panel.show();
         settleCard();
     }
-    function checkSidebarReturnRoutes(step, index, group) {
+    function checkSidebarReturnRoutes(step, index, group, observe = () => {}) {
         if (index + panel.firstStep + 1 < panel.steps.length) {
             jumpToSidebarStep(index + 1);
-            checkSidebarArrival(step, index, group, "Back", () =>
+            const reached = checkSidebarArrival(step, index, group, "Back", () =>
                 press(one(panel, "tutorial.back"), "Back to the sidebar field", false, false));
+            observe("Back", reached);
         }
         // Go elsewhere first, so even a jump from the last card is a step change.
         jumpToSidebarStep(index > 0 ? index - 1 : index + 1);
-        checkSidebarArrival(step, index, group, "jump", () => jumpToSidebarStep(index));
+        const reached = checkSidebarArrival(step, index, group, "jump", () => jumpToSidebarStep(index));
+        observe("jump", reached);
+    }
+    function checkSidebarOpeningCard(authored, index, group) {
+        const opening = authored.slice(0, index).findIndex(card =>
+            card.page === authored[index].page && card.target === group.objectName
+            && (card.check || "").split(";").includes("open:" + group.objectName));
+        if (opening < 0)
+            return;
+        group.collapsed = true;
+        jumpToSidebarStep(opening);
+        verify(group.collapsed && Ui.exposed(group.titleArea),
+            "The written opening card leaves the group closed and exposes its header");
+        const header = Geometry.rect(group.titleArea, app.contentItem);
+        verify(Geometry.distance(bodyBox(), header) <= 2 * one(panel, "tutorial.text").font.pixelSize,
+            "The opening card points beside its own visible header");
+        Ui.click(test, Probe, app, group.objectName, false, () => {
+            OnboardingProbe.advanceClock(1000);
+            OnboardingProbe.incubate(app);
+        });
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(100);
+            return !group.collapsed && authoredStep > opening;
+        }, 2000, "The learner's actual header click opens the group and completes its card");
     }
     function test_field_has_an_explicit_group_and_tab_predecessor(data) {
         const authored = scripts().find(entry => entry.id === data.tutorial).steps;
@@ -1637,8 +1691,11 @@ TestCase {
         isolateLessonStep(data, !lamn);
         const found = discoverStepControl(step, lamn && step.target === "microstructure.strain_model.0");
         const group = sidebarFieldGroup(found.item);
+        if (registeredSidebarFields(data.tutorial).includes(step.target))
+            verify(group !== null, "A registered sidebar field retains its foldable owning group: " + step.target);
         if (!group)
             return;
+        checkSidebarOpeningCard(authored, data.index, group);
         if (found.tab && found.tab !== "sideBar.tab.basic")
             verify(authored.slice(0, data.index).some(item => item.page === step.page && item.target === found.tab),
                 "A field in another sidebar tab has an explicit preceding tab-switch step: " + step.target);
@@ -4555,8 +4612,7 @@ TestCase {
         }
     }
     function followAuthoredSidebar(data, inspect) {
-        const arrivalPaths = JSON.parse(SettingsProof.text(Qt.resolvedUrl("../../fixtures/tutorial_cases"),
-            "authored_group_fields.json"))[data.tutorial] ?? [];
+        const arrivalPaths = registeredSidebarFields(data.tutorial);
         let before, project;
         // The step changes before its reveal. Read the actual groups the learner left open
         // on each page and tab, including the default-open group and any remembered state.
@@ -4571,6 +4627,9 @@ TestCase {
         try {
             walkRequiredTutorial(data, panel.steps.length - 1, (step, item, authored, index) => {
                 const group = sidebarFieldGroup(item);
+                const registered = arrivalPaths.includes(step.target);
+                if (registered)
+                    verify(group !== null, "The authored walk reaches the registered field in its foldable group: " + step.target);
                 if (group) {
                     const state = project === Session.project ? before.get(group) : undefined;
                     let pane = group;
@@ -4579,12 +4638,15 @@ TestCase {
                     const tab = pane?.objectName.slice("sideBar.content.".length);
                     const tabInstructed = !tab || tab === "basic" || panel.steps.slice(panel.firstStep, panel.firstStep + index)
                         .some(card => card.page === step.page && card.target === "sideBar.tab." + tab);
-                    if (arrivalPaths.includes(step.target)) {
+                    const record = (route, reached) => console.info("TUTORIAL_SIDEBAR_ARRIVAL "
+                        + JSON.stringify({id: data.tutorial, step: index + 1, route, group: reached.objectName,
+                            collapsedBefore: route === "Next" ? state ?? null : true,
+                            open: !reached.collapsed, tabInstructed}));
+                    if (registered)
                         expectSidebarArrival(step, group.objectName, "authored Next");
-                        checkSidebarReturnRoutes(step, index, group);
-                    }
-                    console.info("TUTORIAL_SIDEBAR_ARRIVAL " + JSON.stringify({id: data.tutorial, step: index + 1,
-                        group: group.objectName, collapsedBefore: state ?? null, open: !group.collapsed, tabInstructed}));
+                    record("Next", group);
+                    if (registered)
+                        checkSidebarReturnRoutes(step, index, group, record);
                 }
                 inspect(step, item, authored, index);
             });
