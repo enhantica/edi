@@ -14517,7 +14517,7 @@ std::vector<AdpDefinitenessWarning> adp_definiteness_warnings(const Project& pro
 namespace {
 std::mutex engine_warnings_mutex;
 struct EngineWarning {
-    std::uint64_t scope;  // of the project it is about
+    std::uint64_t scope = 0;  // of the project it is about
     std::string text;
     bool operator==(const EngineWarning&) const = default;
 };

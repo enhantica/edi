@@ -88,9 +88,14 @@ def test_surfaces_call_the_dictionary_bridge_instead_of_their_own_tables():
             f'{relative} reaches the dictionary directly through its shared display bridge'
         )
     item = (ROOT / 'app/src/parameter_item.cpp').read_text()
-    assert 'edi::label(' in item and 'edi::units_label(' in item, (
-        'ParameterItem obtains the displayed parameter label and unit from the dictionary bridge'
-    )
+    for assignment, key in ((' = spec != nullptr ? ', 'uid_.toStdString()'), ('(', 'entry.uid')):
+        for member, accessor in (
+            ('display_name_', 'shown_label'),
+            ('display_units_', 'units_label'),
+        ):
+            assert f'{member}{assignment}QString::fromStdString(edi::{accessor}({key}))' in item, (
+                f'ParameterItem obtains {member} for {key} from the dictionary bridge'
+            )
     table = (ROOT / 'app/src/parameter_table_model.cpp').read_text()
     rows = table.split('void ParameterTableModel::sync()', 1)[1].split('setTableRows(rows);', 1)[0]
     assert '#include "parameter_item.hpp"' in table and all(

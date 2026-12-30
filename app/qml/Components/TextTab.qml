@@ -203,6 +203,8 @@ EaComponents.SideBarColumn {
                 id: textEdit
                 objectName: "text.view"
                 readonly property Item tutorialFrame: textFrame
+                // A tutorial step on it is about the whole view (TutorialPanel.standsForAll).
+                readonly property bool standsForView: true
                 readonly property Item tutorialContent: textView
                 readOnly: !tab.editable
                 selectByMouse: true

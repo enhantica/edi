@@ -91,6 +91,11 @@ TestCase {
                     // IUCr 99 keeps two uncertainty digits and rounds the value to the same place.
                     return Object.assign({}, row, {decimals: 1 - Math.floor(Math.log10(Number(token[1])))});
                 }
+                if (block.name === "cosio" && key(row) === "atom_site/Co2/fract_z" &&
+                    ["pd-neut-cwl_cosio-d20_scan-162f", "pd-neut-cwl_cosio-d20_scan-324f"].includes(data.tag)) {
+                    // Both structure files give an s.u. of 0.001875… (0.0019 to two digits).
+                    return Object.assign({}, row, {decimals: 4});
+                }
                 // These two inputs declare z_Al1 = z_Ti1 in analysis/analysis.edi.
                 if ((data.tag === "pd-xray-cwl_latp-bm01_scan" || data.tag === "pd-xray-cwl_latp_scan-4f") &&
                     block.name === "latp" && key(row) === "atom_site/Al1/fract_z") {
@@ -205,9 +210,14 @@ TestCase {
                 const exact = Math.abs(value - row.value) < 1e-10;
                 const room = field.width - field.leftPadding - field.rightPadding;
                 fieldMetrics.font = field.font;
-                // ADR-0017 §21: a field keeps the digits that fit. Derive the permitted rounding from
-                // the independent value and font geometry, with at least two significant digits.
-                let expected = Number(row.value.toPrecision(2));
+                // ADR-0017 §21: one digit is allowed only if both complete two-digit forms are too wide.
+                const two = Number(row.value.toPrecision(2));
+                const one = Number(row.value.toPrecision(1));
+                const tokenWidth = (rounded, digits) => Math.min(fieldMetrics.advanceWidth(String(rounded)),
+                    fieldMetrics.advanceWidth(Ui.scientificText(row.value.toExponential(digits - 1))));
+                const twoFits = tokenWidth(two, 2) <= room + 0.01;
+                const oneFits = tokenWidth(one, 1) <= room + 0.01;
+                let expected = !twoFits && oneFits ? one : two;
                 const most = row.decimals === undefined ? 6 :
                     row.decimals + 1 + Math.floor(Math.log10(Math.abs(row.value)));
                 for (let digits = most; digits >= 2; --digits) {

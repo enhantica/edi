@@ -17,6 +17,7 @@ std::atomic<bool>& on_demand() {
 }
 thread_local bool reads_wait = true;
 thread_local std::function<bool()> wait_cancelled;
+std::atomic<bool> waits_ended{false};
 std::mutex& registry_lock() {
     static std::mutex lock;
     return lock;
@@ -69,7 +70,8 @@ ScanWaitCancel::ScanWaitCancel(std::function<bool()> cancelled) : before_(std::m
 
 ScanWaitCancel::~ScanWaitCancel() { wait_cancelled = std::move(before_); }
 
-bool scan_wait_cancelled() { return wait_cancelled && wait_cancelled(); }
+void end_scan_waits() { waits_ended = true; }
+bool scan_wait_cancelled() { return waits_ended || (wait_cancelled && wait_cancelled()); }
 
 namespace {
 // The request this thread's ensure has out, while its fetch runs: a fetcher that gives up on it takes `settled`.
@@ -189,7 +191,7 @@ bool ScanDemand::reads(const online::DataLink& link, const std::vector<online::L
 void ScanDemand::close_and_settle() {
     close();
     std::unique_lock held(lock_);
-    while (busy_[0] || busy_[1]) changed_.wait_for(held, std::chrono::milliseconds(100));
+    while (!waits_ended && (busy_[0] || busy_[1])) changed_.wait_for(held, std::chrono::milliseconds(100));
 }
 
 void ScanDemand::close() {

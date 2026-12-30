@@ -134,6 +134,10 @@ Item {
     }
 
     objectName: "scanView." + mode
+    // A tutorial step on it is about the whole view (TutorialPanel.standsForAll).
+    readonly property bool standsForView: true
+    // The plot without its axes and toolbar, whose room counts there (TutorialPanel.lacksRoom).
+    readonly property rect plotArea: view.plotArea
 
     // Shown once: the datasets are read from then on, for either view.
     onShownChanged: ApplicationInfo.scanViewLifecycle(0)

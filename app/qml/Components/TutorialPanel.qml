@@ -141,6 +141,12 @@ Popup {
     readonly property color progressColor: AppColors.calloutHeader
     // The step's control as revealed, shown or not.
     property Item revealed: null
+    // The step's table row has been brought into view. It is done once for a step: from then on the user scrolls the
+    // table, and the callout only follows the row while it shows.
+    property bool rowBrought: false
+    // When that row was first made and where it was last seen: until it stays in sight it is brought again, for 10 s.
+    property real rowSince: 0
+    property string rowPlace: ""
     // Whether the callout has been placed, with or without a target.
     property bool anchored: false
     // The step's control is in a dialog or popup, which can close under it.
@@ -1330,6 +1336,7 @@ Popup {
     }
     // Whether a step's `check` holds in the open project (app/tutorials/manifest.json); a step without one has
     // nothing to wait for.
+    // Only looks: it runs from a timer, so it never scrolls a table to what it looks for.
     function holds(check) {
         if (!check)
             return true;
@@ -1511,14 +1518,14 @@ Popup {
         case "text":
             {
                 // "createProject.name=lbco": the field holds a text, the user's or the one Next types.
-                const field = panel.locate(argument.split("=")[0]) as TextInput;
+                const field = panel.locate(argument.split("=")[0], false) as TextInput;
                 return field !== null && field.text !== "";
             }
         case "example":
             return project !== null && project.name === argument;
         case "menu":
             {
-                const entry = panel.locate(argument);
+                const entry = panel.locate(argument, false);
                 return entry !== null && entry.visible;
             }
         case "web-asked":
@@ -1538,7 +1545,7 @@ Popup {
             }
         case "menu-closed":
             {
-                const entry = panel.locate(argument);
+                const entry = panel.locate(argument, false);
                 return entry === null || !entry.visible;
             }
         case "examples-search":
@@ -1549,18 +1556,23 @@ Popup {
         case "field":
             {
                 const equals = argument.indexOf("=");
-                return panel.fieldHolds(panel.locate(argument.slice(0, equals)), argument.slice(equals + 1));
+                const name = argument.slice(0, equals);
+                // A parameter's value is its own: its table row need not be made.
+                const field = name.includes("@") ? {
+                    item: panel.parameterNamed(name.slice(name.indexOf("@") + 1))
+                } : panel.locate(name, false);
+                return panel.fieldHolds(field, argument.slice(equals + 1));
             }
         case "pick":
             {
                 const equals = argument.indexOf("=");
-                const box = panel.locate(argument.slice(0, equals)) as T.ComboBox;
+                const box = panel.locate(argument.slice(0, equals), false) as T.ComboBox;
                 return box !== null && box.currentIndex >= 0 && box.currentIndex === panel.optionIndex(box, argument.slice(equals + 1));
             }
         case "token":
             {
                 const equals = argument.indexOf("=");
-                const selector = panel.locate(argument.slice(0, equals));
+                const selector = panel.locate(argument.slice(0, equals), false);
                 return selector !== null && selector.token === argument.slice(equals + 1);
             }
         case "rows":
@@ -1571,19 +1583,19 @@ Popup {
         case "shown":
             {
                 // A dialog, popup or control on screen.
-                const item = panel.locate(argument);
+                const item = panel.locate(argument, false);
                 return item !== null && item.visible && ItemLocator.shown(item);
             }
         case "hidden":
             {
                 // A panel or control gone from the screen, as a toggle hides it.
-                const item = panel.locate(argument);
+                const item = panel.locate(argument, false);
                 return item === null || !item.visible || !ItemLocator.shown(item);
             }
         case "current":
             {
                 const equals = argument.indexOf("=");
-                const list = panel.locate(argument.slice(0, equals));
+                const list = panel.locate(argument.slice(0, equals), false);
                 return list !== null && list.currentIndex === Number(argument.slice(equals + 1));
             }
         case "reflection-excluded":
@@ -1601,7 +1613,7 @@ Popup {
         case "checked":
             {
                 const equals = argument.indexOf("=");
-                const box = panel.locate(argument.slice(0, equals));
+                const box = panel.locate(argument.slice(0, equals), false);
                 return box !== null && box.checked === (argument.slice(equals + 1) === "true");
             }
         case "free-menu":
@@ -1716,7 +1728,7 @@ Popup {
         case "open":
             {
                 // A group unfolded, or a tab chosen.
-                const item = panel.locate(argument);
+                const item = panel.locate(argument, false);
                 const group = item as EaElements.GroupBox;
                 const tab = item as T.AbstractButton;
                 return (group !== null && !group.collapsed) || (tab !== null && (tab.checked || (tab.TabBar.tabBar !== null && tab.TabBar.tabBar.currentIndex === tab.TabBar.index)));
@@ -1943,6 +1955,9 @@ Popup {
         panel.hideOutline();
         panel.side = "";
         panel.revealed = null;
+        panel.rowBrought = false;
+        panel.rowSince = 0;
+        panel.rowPlace = "";
         panel.revealing = true;
         changePageLater.restart();
     }
@@ -2021,6 +2036,7 @@ Popup {
             panel.heldAtStart = panel.holds(panel.current.check) && !panel.doneAhead;
         const item = panel.locate(panel.current.target, false);
         panel.openTabs(window, item);
+        panel.askConstraint();
         if (item && panel.current.open && ItemLocator.shown(item))
             (item as T.AbstractButton)?.click();
         panel.revealing = false;
@@ -2029,6 +2045,18 @@ Popup {
         settled.last = "";
         settled.start();
         panel.place();
+    }
+
+    // A step about the question a new constraint asks: reached by Next, nobody has left the row yet, so it is left here,
+    // once. A question the user has closed stays closed until Next.
+    function askConstraint() {
+        const clause = panel.current.target === "entry.question.ok" ? panel.checkClauses(panel.current.check).find(one => one.startsWith("constraint:")) : undefined;
+        if (clause === undefined || !Session.project)
+            return;
+        const constraints = Session.project.analysis.constraints;
+        const row = panel.constraintRow(constraints, panel.namedConstraint(clause.slice("constraint:".length)), true);
+        if (row >= 0)
+            constraints.leaveRow(row);
     }
 
     // The step's sidebar and main-view tabs made current, however the step was reached. A step about a tab leaves that
@@ -2058,6 +2086,43 @@ Popup {
         panel.revealedToolbar = null;
     }
 
+    function placeOf(item) {
+        const r = item && ItemLocator.shown(item) ? ItemLocator.visibleRect(item) : null;
+        return r ? `${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.width)},${Math.round(r.height)}` : "none";
+    }
+    // Scroll `table` to its row, which starts the time the step has to bring it into view.
+    function bringRow(table, row) {
+        const made = table.revealRow(row);
+        if (made && panel.rowSince === 0)
+            panel.rowSince = Date.now();
+        return made;
+    }
+    // Brought once the row is in sight and has stopped moving.
+    function noteRow() {
+        const row = panel.tableOf(panel.revealed) !== null;
+        if (row && panel.rowSince === 0)
+            panel.rowSince = Date.now();
+        const place = row ? panel.placeOf(panel.revealed) : "none";
+        panel.rowBrought = place !== "none" && place === panel.rowPlace;
+        panel.rowPlace = place;
+    }
+    function tableOf(item) {
+        return panel.ancestors(item).find(ancestor => ancestor instanceof DataTable) as DataTable ?? null;
+    }
+    // A table makes only the rows in its view. For a control of a row not made yet (`atomSite.label.7`), the same
+    // control of the nearest row above it, whose table can bring the row into view; null when nothing is missing.
+    function nearestRow(window, name) {
+        const at = name.lastIndexOf(".") + 1;
+        if (!/^\d+$/.test(name.slice(at)) || ItemLocator.findAnywhere(window, name))
+            return null;
+        for (let row = Number(name.slice(at)) - 1; row >= 0; --row) {
+            const item = ItemLocator.findAnywhere(window, name.slice(0, at) + row);
+            if (item)
+                return panel.tableOf(item) ? item : null;
+        }
+        return null;
+    }
+
     function revealControl() {
         const window = Overlay.overlay.Window.window;
         const name = panel.current.target;
@@ -2068,7 +2133,8 @@ Popup {
         // A virtual row may not exist yet. Open the group through its list, then bring the row into that list's viewport.
         // A folded Aliases or Constraints group has no rows to find: it is opened through its Append button.
         const relation = name.match(/^(alias|constraint)\.remove\./);
-        const container = relation ? (relation[1] === "alias" ? "aliases.append" : "constraints.append") : examplesRow ? "examples.list" : reflection ? "singleCrystal.reflections" : parameter ? "parameters.list" : name;
+        const near = panel.nearestRow(window, name);
+        const container = relation ? (relation[1] === "alias" ? "aliases.append" : "constraints.append") : examplesRow ? "examples.list" : reflection ? "singleCrystal.reflections" : parameter ? "parameters.list" : near ? near.objectName : name;
         const visible = panel.locate(container, false);
         const host = ItemLocator.findAnywhere(window, `workflow.${panel.current.page}.sidebarHost`);
         const candidates = host?.parent ? panel.named(host.parent, container) : [];
@@ -2098,14 +2164,17 @@ Popup {
                 group.collapsed = false;
         }
         let target = item;
-        if (examplesRow) {
+        if (near) {
+            const table = panel.tableOf(near);
+            target = panel.bringRow(table, Number(name.split(".").pop())) ? ItemLocator.findUnder(table, name) : null;
+        } else if (examplesRow) {
             const table = item as DataTable;
             const id = name.slice("examples.open.".length);
             target = ItemLocator.findUnder(table, name);
             if (!target || !ItemLocator.shown(target)) {
                 for (let row = 0; table && row < table.count; ++row) {
                     if (Session.examples.text(row, "exampleId") === id) {
-                        table.revealRow(row);
+                        panel.bringRow(table, row);
                         target = ItemLocator.findUnder(table, name);
                         break;
                     }
@@ -2788,7 +2857,7 @@ Popup {
         const shown = parameter !== null && table.sourceModel ? table.sourceModel.rowOf(parameter) : -1;
         if (shown < 0)
             return built;
-        table.revealRow(shown);
+        panel.bringRow(table, shown);
         rows.length = 0;
         walk(host ? host.parent : window.contentItem);
         for (const row of rows) {
@@ -2852,7 +2921,8 @@ Popup {
         return chain;
     }
     function anchorItem(window) {
-        const shown = item => item && ItemLocator.shown(item) && panel.onCurrentTabs(item);
+        const area = item => panel.framesView(item) ? panel.mainViewOf(item)?.pane ?? null : null;
+        const shown = item => item && (ItemLocator.shown(item) || ItemLocator.shown(area(item))) && panel.onCurrentTabs(item);
         if (shown(panel.revealed) && !panel.current.target.includes("@"))
             return panel.revealed;
         const again = panel.locate(panel.current.target, false);
@@ -2860,6 +2930,14 @@ Popup {
             panel.revealed = again;
             panel.revealedInPopup = panel.popupOf(again) !== null;
             return again;
+        }
+        // A plot without room, in the tab shown: the search above finds in the main view only what is drawn.
+        const view = AppState.mainView as MainView;
+        const held = view?.shown && view.pageKey === panel.current.page && view.displayedItem ? panel.named(view.displayedItem, panel.current.target).find(item => shown(item)) ?? null : null;
+        if (held) {
+            panel.revealed = held;
+            panel.revealedInPopup = false;
+            return held;
         }
         // An entry of the Free menu once the menu has closed (chosen by hand, or closed): the menu's header, which
         // opens it again, so the step keeps its callout. The same for a toolbar's More chart options.
@@ -3014,9 +3092,89 @@ Popup {
     property Item framedItem: null
     property bool framedBox: false
 
+    // The main view `item` is in, else null: the same chart in a report has none.
+    function mainViewOf(item) {
+        for (let at = item.parent; at; at = at.parent) {
+            if (at instanceof MainView)
+                return at as MainView;
+        }
+        return null;
+    }
+    // Whether `item` stands for its view as a whole: it says so (`standsForView`) and is in no other such view, as a figure
+    // of the report is.
+    function standsForAll(item) {
+        return item.standsForView === true && !panel.ancestors(item).some(ancestor => ancestor !== item && ancestor.standsForView === true);
+    }
+    // Whether a step on `item` frames its view: it stands for the view, or it is a part (`partOfView`) with less than half
+    // of it in sight, as in a window too low for it. A view is there once its area is, whether or not its plot is drawn.
+    function framesView(item) {
+        if (panel.standsForAll(item))
+            return true;
+        if (item.partOfView !== true || panel.mainViewOf(item) === null)
+            return false;
+        const seen = ItemLocator.visibleRect(item);
+        return seen.width * seen.height < item.width * item.height / 2 || !ItemLocator.shown(item);
+    }
+    // Whether a step on `item` has the frame on its view though what it names cannot be read there: less than half of that
+    // is in sight, or its plot is lower or narrower than a readable one. An empty plot is not a matter of room.
+    function lacksRoom(item) {
+        if (!panel.framesView(item) || item.drawsNothing === true)
+            return false;
+        if (!panel.standsForAll(item))
+            return true;
+        const seen = ItemLocator.visibleRect(item), plot = item.plotArea ?? seen;
+        if (Math.min(seen.width, seen.height, plot.width, plot.height) < AppSizes.readablePlot)
+            return true;
+        // A text is as long as it is: only its pane has to be in sight.
+        const pane = panel.mainViewOf(item)?.pane ?? panel.visualTarget(item);
+        return seen.width * seen.height < Math.min(item.width, pane.width) * Math.min(item.height, pane.height) / 2;
+    }
+    // The part of `element`, a part of a view in `main`, whose frame crosses none of the buttons at the bottom left: it ends
+    // above them, or, where that takes more than a third of it, starts at their right.
+    function clearOfButtons(main, item, element) {
+        const out = panel.frameLine + (panel.framedBox ? panel.boxClearance : panel.textClearance);
+        for (const button of main.cornerButtons) {
+            if (!ItemLocator.shown(button) || panel.isWithin(item, button))
+                continue;
+            const box = ItemLocator.visibleRect(button);
+            const right = element.x + element.width, bottom = element.y + element.height;
+            const apart = right + out <= box.x || element.x - out >= box.x + box.width || bottom + out <= box.y || element.y - out >= box.y + box.height;
+            const around = element.x <= box.x && right >= box.x + box.width && element.y <= box.y && bottom >= box.y + box.height;
+            if (apart || around)
+                continue;
+            const height = Math.floor(box.y) - out - element.y, left = Math.ceil(box.x + box.width) + out;
+            if (height >= element.height * 2 / 3)
+                element = Qt.rect(element.x, element.y, element.width, height);
+            else if (left < right)
+                element = Qt.rect(left, element.y, right - left, element.height);
+        }
+        return element;
+    }
+
     // `element`: the visible part of what the step shows; `rect`: the frame around it, which the arrow touches and the card
     // keeps its distance from.
     function targetGeometry(item) {
+        // A view as a whole fills its area, with the tabs, the sidebar and the status bar at its edges: they hold the frame.
+        // The Text tab and the report have no main view around them and are their area themselves.
+        const main = panel.mainViewOf(item);
+        const framesView = panel.framesView(item);
+        const area = main ? ItemLocator.visibleRect(main.pane) : framesView ? ItemLocator.visibleRect(panel.visualTarget(item)) : null;
+        const edges = area ? {
+            x: area.x,
+            y: area.y,
+            width: area.width,
+            height: area.height,
+            cornerRadius: 0
+        } : null;
+        if (framesView) {
+            const element = area;
+            const frame = panel.frameAround(element, true, 0, edges);
+            return {
+                element,
+                rect: frame.rect,
+                frame
+            };
+        }
         const visual = panel.visualTarget(item);
         const box = visual instanceof Rectangle ? visual : panel.ownBox(visual);
         if (panel.framedItem !== visual) {
@@ -3043,7 +3201,11 @@ Popup {
             if (right > left)
                 element = Qt.rect(left, element.y, right - left, element.height);
         }
-        const frame = panel.frameAround(element, panel.framedBox, box instanceof Rectangle ? box.radius : 0, {
+        // A part of a view is held by the view's area too.
+        const inView = main !== null && menu === null && element.y >= area.y - 1 && element.y < area.y + area.height;
+        if (inView)
+            element = panel.clearOfButtons(main, item, element);
+        const frame = panel.frameAround(element, panel.framedBox, box instanceof Rectangle ? box.radius : 0, inView ? edges : {
             x: menu?.x ?? 0,
             y: menu?.y ?? 0,
             width: menu?.width ?? Overlay.overlay.width,
@@ -3477,6 +3639,8 @@ Popup {
     property Item placedTarget: null
     property rect placedTargetRect
     property string targetHelp: ""
+    // The step's view has the frame, but the window is too small for what the step names (lacksRoom).
+    property bool needsRoom: false
     // The step's control is not on screen; the walk of the lessons stops there (DemoDriver).
     property bool targetMissing: false
     // The card lies over controls this step does not use, so that it can point at its target.
@@ -3624,7 +3788,8 @@ Popup {
         panel.placedTarget = item;
         const page = panel.current.page;
         const label = target && !item ? panel.pageLabel(window, page) : "";
-        panel.targetHelp = !target || item ? "" : label && EaGlobals.Vars.appBarCurrentIndex !== panel.pages[page] ? qsTr("Open the %1 page to find this control.").arg(label) : "";
+        panel.needsRoom = item !== null && panel.lacksRoom(item);
+        panel.targetHelp = panel.needsRoom ? qsTr("Make the window larger to see this.") : !target || item ? "" : label && EaGlobals.Vars.appBarCurrentIndex !== panel.pages[page] ? qsTr("Open the %1 page to find this control.").arg(label) : "";
         panel.targetMissing = !!target && !item;
         panel.hideOutline();
 
@@ -3676,11 +3841,13 @@ Popup {
                 rect: r,
                 popup
             });
+        // Last, in a window narrower than the usual card, one as wide as the window: a long text fits below a view only so.
+        const otherWidths = [32, 20, 36, 16].map(size => size * em).concat(width < 28 * em ? [width - em, width - em / 2] : []);
         let cardWidth = preferredWidth;
         let position = panel.introducing ? null : panel.choosePlacement(geometry, sides, keepClear, plots, controls, cardWidth, panel.heightAtWidth(cardWidth));
         if (!panel.introducing && panel.draggedStep !== panel.step && (!position || position.covered > 0 || (item && (!position.side || position.tier > 0)))) {
             // Try a taller or shorter card before giving up the fixed arrow. Keep the original font and padding.
-            for (const candidateWidth of [32, 20, 36, 16].map(size => size * em)) {
+            for (const candidateWidth of otherWidths) {
                 if (Math.abs(candidateWidth - preferredWidth) < 1)
                     continue;
                 const candidate = panel.choosePlacement(geometry, sides, keepClear, plots, controls, candidateWidth, panel.heightAtWidth(candidateWidth));
@@ -3703,7 +3870,7 @@ Popup {
                 if (next === 3)
                     firm.push(...panel.listRoom(item));
                 const yielding = panel.yieldingRects(keepClear, controls, next);
-                for (const candidateWidth of [preferredWidth].concat([32, 20, 36, 16].map(size => size * em))) {
+                for (const candidateWidth of [preferredWidth].concat(otherWidths)) {
                     const candidate = panel.choosePlacement(geometry, sides, firm, plots, yielding, candidateWidth, panel.heightAtWidth(candidateWidth));
                     if (candidate?.side && candidate.covered === 0 && (!nearest || candidate.tier < nearest.tier || (candidate.tier === nearest.tier && candidate.overControls < nearest.overControls))) {
                         nearest = candidate;
@@ -4314,11 +4481,9 @@ Popup {
             }
             if (panel.stepTarget())
                 panel.revealControl();
-            const item = panel.revealed;
-            const r = item && ItemLocator.shown(item) ? ItemLocator.visibleRect(item) : null;
-            const now = r ? `${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.width)},${Math.round(r.height)}` : "none";
+            const now = panel.placeOf(panel.revealed);
             const elapsed = Date.now() - since;
-            if ((now !== last || elapsed < 250 || (!r && panel.stepTarget())) && elapsed < 3000) {
+            if ((now !== last || elapsed < 250 || (now === "none" && panel.stepTarget())) && elapsed < 3000) {
                 last = now;
                 return;
             }
@@ -4326,6 +4491,8 @@ Popup {
             if (panel.shownStep !== panel.step && panel.tutorial !== null)
                 RunLog.note(`tutorial ${panel.tutorial.id}: step ${panel.step + 1 - panel.firstStep} of ${panel.stepCount}`);
             panel.shownStep = panel.step;
+            panel.rowPlace = last;
+            panel.noteRow();
             panel.settling = false;
             panel.place();
         }
@@ -4341,8 +4508,15 @@ Popup {
             panel.updateWait();
             // A page opened for the first time can still be building when the step's reveal ends: its folded group is
             // opened once the control exists, until it has been found.
-            if (panel.revealed === null && !panel.revealing && !panel.settling && panel.stepTarget())
-                panel.revealControl();
+            if ((panel.revealed === null || panel.tableOf(panel.revealed) !== null) && !panel.rowBrought && !panel.revealing && !panel.settling && panel.stepTarget()) {
+                // The time is looked at first: once it is up, the table is not scrolled again.
+                if (panel.rowSince > 0 && Date.now() - panel.rowSince > 10000) {
+                    panel.rowBrought = true;
+                } else {
+                    panel.revealControl();
+                    panel.noteRow();
+                }
+            }
             panel.place();
         }
     }
@@ -4501,7 +4675,8 @@ Popup {
     readonly property Column cardBody: Column {
         parent: cardScroll.contentItem
         width: panel.availableWidth
-        spacing: EaStyle.Sizes.fontPixelSize * 0.75
+        // Closer in a small window whose card has a line more, so that a long last step still fits below its view.
+        spacing: EaStyle.Sizes.fontPixelSize * (panel.needsRoom ? 0.5 : 0.75)
 
         // The step's title, and Step N of M at the right of the same line.
         Item {

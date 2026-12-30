@@ -270,7 +270,7 @@ versioned history. Every reader then shows the same text: the GitHub release, th
 application's What's new popup, which reads the history bundled into the installers. After a release the file is
 emptied on `dev` for the next one. Single pull requests into `main` still use their titles.
 
-From 26.21 a release with the file takes its notes from the file alone. The 26.19 release listed every note twice
+From 27.1 a release with the file takes its notes from the file alone. The 26.19 release listed every note twice
 and added a pull request title to Fixed, and its test build 26.19.1 offered every change of 26.19 again, since a test
 build took its notes from a file last written for 26.19. So with the file in the release no pull request title becomes
 a note; only a release without it, a fix straight into `main`, still takes its pull requests' titles. Preparation and

@@ -16,6 +16,8 @@ import edi.app
 // line per row, in the app's theme colours.
 Flickable {
     id: preview
+    // A tutorial step on it is about the whole view (TutorialPanel.standsForAll).
+    readonly property bool standsForView: true
     // Scrolled to whole device pixels: a 1 px border or a hairline falls between two otherwise and is lost.
     pixelAligned: true
 

@@ -130,9 +130,11 @@ run them. `Report` compares that list with what the parts recorded.
   the assistant's edits, the screenshot capture; at most 8 measured) have 30.
 - The macOS system parts have 120 minutes; the one with most of the tutorial walks needs about 77. The macOS CIF parts have
   120 too: their test step may take 85, and the set-up and the uploads need the rest.
-- The Linux system parts have 90 minutes for a time. At 30, twelve of the 24 were cut (2026-12-26), so there were no
-  times to split them by. The first full run whose parts all end gives those times; then the parts are split by them
-  and the limit goes back to 30. More parts now was rejected: without times they would be split by count again.
+- The Linux system parts have 115 minutes for a time: 8 for the set-up, 85 for the tests, 15 for the seeded series of
+  the first part and 5 at the end. At 90 that series was not run (2026-12-29). At 30, twelve of the 24 were cut
+  (2026-12-26), so there were no times to split them by. The first full run whose parts all end gives those times;
+  then the parts are split by them and the limit goes back to 30. More parts now was rejected: without times they
+  would be split by count again.
 - A step that prepares an input for some tests does not hold back the others when it fails. It stays red, the tests run,
   and one that fails or would skip for want of that input fails as "not prepared" (`tools/ci/not_prepared.py`). On
   28 December 2026 one crashed screenshot capture had left out a part's whole app group.

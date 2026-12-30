@@ -38,7 +38,19 @@ same class kept coming back in lessons not yet looked at.
    a side without room stops there and is drawn whole, over the outermost 2 px of the element, while the other
    sides stay outside; its corners are square, but in a rounded window corner it takes that rounding. An element cut by
    its scrolling area is
-   framed around its visible part. One function gives the frame for every element (`TutorialPanel.frameAround`), and
+   framed around its visible part. A step on a view of the main area as a whole (Structure, Pattern, Meas vs calc,
+   Correlations, Stacked, Map, Evolution) frames everything from the tabs down to the status bar, with the selector, the toolbar and the buttons
+   at the bottom left (the owner, 2026-12-29): the view fills that area, so all four sides of the line lie just inside its edges
+   and cover neither tabs, sidebar nor status bar. The item that stands for its whole view says so (`standsForView`) and
+   the main view gives the area (`MainView.pane`). The Text tab and the report fill their pane the same way and are framed
+   as their own area; a figure inside the report is a part. Such a step is shown once its area is, also in a window so low
+   that the plot in it has no room and is not drawn; a part (`partOfView`) less than half in sight gives its view the frame.
+   When the view has the frame but what the step names cannot be read there (less than half in sight, or a plot under
+   four lines of text), the card adds "Make the window larger to see this." until the window is large enough. In a
+   window narrower than the usual card a long text may take the window's width, so that it fits beside the view. A text
+   about one part (the difference, the ticks, a selector) points at that part. A step on one part of a view keeps the frame around that part,
+   held by the same area. Where its line would cross the buttons at the bottom left it ends above them, or starts at their right
+   where that would take more than a third of its height. One function gives the frame for every element (`TutorialPanel.frameAround`), and
    the arrow and the card's distance start from the frame. It follows rows and dialogs as they move during layout and
    leaves content readable. The walk also checks that the
    card leaves the target and the controls used by this and the next step visible. The project heading, chart toolbar

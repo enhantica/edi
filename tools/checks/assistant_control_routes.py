@@ -30,6 +30,8 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = Path('app/src/assistant_view_model.cpp')
 ROUTES = Path('app/src/assistant_control_routes.hpp')
 CATEGORIES = Path('app/src/category_list_model.cpp')
+# The values a new experiment is asked for: EssentialFields names a field after each.
+ASKED = Path('core/src/data_load.cpp')
 QML = Path('app/qml')
 TABS = {'basicItem': 'basic', 'extrasItem': 'extras'}
 TIERS = {'basic': 'Basic', 'extras': 'Extras'}
@@ -182,8 +184,17 @@ class Tree:
 
     def __init__(self, root: Path) -> None:
         self.files = {}
+        asked = root / ASKED
+        self.asked = asked_items(asked.read_text(encoding='utf-8')) if asked.is_file() else []
         for path in sorted((root / QML).rglob('*.qml')):
-            self.files[path.stem] = parse(path.read_text(encoding='utf-8'))
+            tree = self.files[path.stem] = parse(path.read_text(encoding='utf-8'))
+            for block in tree.walk():
+                if block.type == 'EssentialFields':
+                    block.names += [
+                        f'{prefix}.{item}'
+                        for prefix in re.findall(r'\bprefix\s*:\s*"([^"]+)"', block.text)
+                        for item in self.asked
+                    ]
         self.tiers, self.parts = category_tiers((root / CATEGORIES).read_text(encoding='utf-8'))
         self.places: dict[str, set[Place]] = {}
         self.names = {
@@ -252,6 +263,15 @@ class Tree:
                 self.put(child, place, (*seen, block.type), given)
         for child in block.children:
             self.put(child, place, seen, own)
+
+
+def asked_items(text: str) -> list[str]:
+    """The items `essential_values` hands out: the constant of each of its `add` calls."""
+    text = without_comments(text)
+    values = dict(re.findall(r'\b(k\w+Item)\s*=\s*"([^"]+)"', text))
+    body = re.search(r'\bessential_values\([^)]*\) \{\n(.*?)^\}', text, re.DOTALL | re.MULTILINE)
+    added = re.findall(r'\badd\(\s*(k\w+Item)\b', body[1]) if body else []
+    return [values[name] for name in added]
 
 
 def content_maps(text: str) -> dict[str, dict[str, list[str]]]:

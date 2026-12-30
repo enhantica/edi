@@ -287,6 +287,8 @@ Rectangle {
     // The structure's own area under the controls row: what a tutorial callout about the view points at.
     Item {
         objectName: "structure.view.plot"
+        // A tutorial step on it is about the whole view (TutorialPanel.standsForAll).
+        readonly property bool standsForView: true
         y: toolbarRow.visible ? toolbarRow.y + toolbarRow.height : 0
         width: view.width
         height: view.height - y

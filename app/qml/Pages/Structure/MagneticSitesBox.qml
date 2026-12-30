@@ -43,7 +43,8 @@ BoundedToolbarComboBox {
     // The loaded table by its own type, so its measured width and height are known to the lint.
     readonly property DataTable table: tableLoader.item as DataTable
     popup.width: Math.min(Math.max(box.table && box.table.naturalWidth > 0 ? box.table.naturalWidth : EaStyle.Sizes.fontPixelSize * 44, box.width), Math.floor(box.allocatedWidth), box.Window.window ? box.Window.window.width - 2 * EaStyle.Sizes.fontPixelSize : Number.MAX_VALUE)
-    popup.height: Math.min(box.table ? box.table.contentHeight : EaStyle.Sizes.tableRowHeight, EaStyle.Sizes.tableRowHeight * 12)
+    // With the strip of the sideways bar, which would cover the last site.
+    popup.height: Math.min(box.table ? box.table.contentHeight + box.table.barRoom : EaStyle.Sizes.tableRowHeight, EaStyle.Sizes.tableRowHeight * 12)
     popup.padding: 0
     // The table is made when the list is opened: built with the dialog, it fitted its columns again on every change
     // there, most of the dialog's opening time (measured 2026-11-29).
@@ -74,7 +75,7 @@ BoundedToolbarComboBox {
                 sourceModel: box.popup.visible ? box.rows : null
                 // The Atom sites group's columns, the row number first, and the choice last, where the app's tables keep
                 // their row action (owner, 2026-11-28).
-                columnKinds: ["index", "name", "short", "value", "value", "value", "short", "value", "control"]
+                columnKinds: ["index", "name", "short", "value", "value", "value", "code", "value", "control"]
 
                 header: EaComponents.ListViewHeader {
                     EaComponents.ListViewLabel {
@@ -101,7 +102,7 @@ BoundedToolbarComboBox {
                         uid: "atom_site.fract_z"
                     }
                     HeaderLabel {
-                        horizontalAlignment: Text.AlignHCenter
+                        horizontalAlignment: Text.AlignRight
                         uid: "atom_site.wyckoff_letter"
                     }
                     HeaderLabel {
@@ -173,7 +174,7 @@ BoundedToolbarComboBox {
                     }
                     EaComponents.ListViewLabel {
                         readonly property int letterIndex: box.rows ? box.rows.wyckoffLetters.indexOf(row.wyckoffLetter) : -1
-                        horizontalAlignment: Text.AlignHCenter
+                        horizontalAlignment: Text.AlignRight
                         text: letterIndex >= 0 ? box.rows.wyckoffNames[letterIndex] : row.wyckoffLetter
                     }
                     ParameterCell {

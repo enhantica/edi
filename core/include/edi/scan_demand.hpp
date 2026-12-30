@@ -100,6 +100,9 @@ class ScanWaitCancel {
    private:
     std::function<bool()> before_;
 };
+/// The program ends: every wait for a scan file, on any thread, is cancelled now and from now on, since the GUI thread
+/// gives no more answers.
+void end_scan_waits();
 /// Whether this thread's wait for a scan file was cancelled.
 bool scan_wait_cancelled();
 /// For a fetcher that stops waiting for a request it already sent (a Stop, a close, its own time limit): what to call

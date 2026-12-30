@@ -261,7 +261,7 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    MAUD tube is unpolarised (MAUD's default polarisation ratio 0); a stated nonzero ratio is refused, and the
    monochromator angle is taken only when the file gives one. "Save instrument file as…" writes FullProf `.irf`
    and GSAS-II `.instprm`.
-   Edi's own instrument file ends in `.edi` (since 26.21; before, in `.cif`, with the same contents). It is written as
+   Edi's own instrument file ends in `.edi` (since 27.1; before, in `.cif`, with the same contents). It is written as
    `.edi` only, and a `.cif` is still read. An `.edi` of a project's powder experiment is read as well: its instrument
    is taken, with the corrections added in, and its data, phases and background are not. Its loops may be empty, and
    its numbers may carry the uncertainty as a project keeps it, `0.231(0.0078)`. An `.edi` of a single crystal, a
