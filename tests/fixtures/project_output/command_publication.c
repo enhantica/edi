@@ -33,6 +33,7 @@ DECLARE_REAL(rename);
 DECLARE_REAL(rmdir);
 DECLARE_REAL(symlink);
 static const char* setting_archive;
+static const char* setting_archive_lost_reply;
 static const char* setting_contender_fd;
 static const char* setting_contender_lock;
 static const char* setting_disappearing_parent;
@@ -81,6 +82,7 @@ __attribute__((constructor)) static void load_fixture(void) {
     LOAD_REAL(rmdir);
     LOAD_REAL(symlink);
     setting_archive = fault_setting("EDI_COMMAND_PUBLICATION_ARCHIVE");
+    setting_archive_lost_reply = fault_setting("EDI_COMMAND_PUBLICATION_ARCHIVE_LOST_REPLY");
     setting_contender_fd = fault_setting("EDI_COMMAND_PUBLICATION_CONTENDER_FD");
     setting_contender_lock = fault_setting("EDI_COMMAND_PUBLICATION_CONTENDER_LOCK");
     setting_disappearing_parent = fault_setting("EDI_COMMAND_PUBLICATION_DISAPPEARING_PARENT");
@@ -222,6 +224,17 @@ int FAULT(rename)(const char* from, const char* to) {
             fault_text(from), fault_text("\t"), fault_text(to), fault_text("\n")
         };
         record_parts(parts, 4);
+    }
+    if (setting_archive_lost_reply && strcmp(to, setting_archive_lost_reply) == 0) {
+        struct stat before;
+        if (lstat(to, &before) == 0 && S_ISREG(before.st_mode) && before.st_size > 0 && original(from, to) == 0) {
+            record("project exchanged before the failure reply\n");
+            errno = EIO;
+            return -1;
+        }
+        record("the exchange did not start over a complete destination\n");
+        errno = EACCES;
+        return -1;
     }
     if ((archive && strcmp(to, archive) == 0) ||
         (save_parent && strncmp(to, save_parent, strlen(save_parent)) == 0)) {

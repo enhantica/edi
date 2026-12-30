@@ -559,6 +559,7 @@ class LoadAttemptTests : public QObject {
 
 private slots:
     void initTestCase() {
+        Session::trashFile = [](const QString&) { return false; };
         edi_app::use_neutral_formats();
         finish_each_garbage_collection();
         use_fresh_settings();

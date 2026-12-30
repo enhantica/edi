@@ -1747,6 +1747,7 @@ class AssistantUiTests : public QObject {
 
 private slots:
     void initTestCase() {
+        edi_app::Session::trashFile = [](const QString&) { return false; };
         qputenv("QT_QUICK_CONTROLS_HOVER_ENABLED", "1");
         edi_app::use_fresh_settings();
         applicationName_ = QCoreApplication::applicationName();
@@ -3202,6 +3203,7 @@ private slots:
         for (const char* route : {"assistant", "report"})
             for (const char* there : {"notes", "new"})
                 QTest::addRow("%s-%s", route, there) << QString::fromLatin1(route) << QString::fromLatin1(there);
+        QTest::addRow("assistant-file") << QStringLiteral("assistant") << QStringLiteral("file");
     }
 
     void saveAsThroughTheWindowNeedsANewName() {
@@ -3220,6 +3222,10 @@ private slots:
         if (there == QLatin1String("notes")) {
             QFile file(notes);
             QVERIFY(QDir().mkpath(target) && file.open(QIODevice::WriteOnly) && file.write("the only copy\n") > 0);
+        } else if (there == QLatin1String("file")) {
+            QFile file(target);
+            QVERIFY2(file.open(QIODevice::WriteOnly | QIODevice::NewOnly) &&
+                     file.write("the only copy\n") == 14, "The assistant's requested name holds an unrelated regular file");
         }
 
         QQmlApplicationEngine engine;
@@ -3295,8 +3301,15 @@ private slots:
         }
         QTest::qWait(300);
         QCOMPARE(session->needsSaveAs(), first);
-        QCOMPARE(QDir(target).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot), QStringList{QStringLiteral("notes.txt")});
-        QFile file(notes);
+        const bool regular = there == QLatin1String("file");
+        if (regular) {
+            QVERIFY2(QFileInfo(target).isFile() && !QFileInfo(target).isSymLink(),
+                     "The assistant's automatic Save As leaves the old regular file in place");
+        } else {
+            QCOMPARE(QDir(target).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot),
+                     QStringList{QStringLiteral("notes.txt")});
+        }
+        QFile file(regular ? target : notes);
         QVERIFY(file.open(QIODevice::ReadOnly));
         QCOMPARE(file.readAll(), QByteArray("the only copy\n"));
         if (route == QLatin1String("report")) QVERIFY2(session->lastError().endsWith(QStringLiteral("Choose a new name.")), qPrintable(session->lastError()));
