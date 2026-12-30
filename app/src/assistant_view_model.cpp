@@ -22778,7 +22778,7 @@ AssistantViewModel::~AssistantViewModel() {
     // The state saves the open conversation as it goes, and first asks whether this pointer still holds it. The C++
     // library on macOS clears the pointer before it deletes, so the state is deleted in place.
     delete state_.get();
-    (void)state_.release();
+    (void)state_.release();  // NOLINT(bugprone-unused-return-value): the state is deleted in the line above
 }
 QVariantMap AssistantViewModel::workReportReceipt() const { return state_->work_reports.receipt(); }
 QVariantMap AssistantViewModel::captureWorkReport() {
