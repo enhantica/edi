@@ -578,6 +578,64 @@ QStringList assistantErrors(edi_app::RunLog& log) {
     return errors;
 }
 
+// The scale of every linked structure, by its parameter.
+std::map<const edi::Parameter*, double> linkedScales(edi::Project& project) {
+    std::map<const edi::Parameter*, double> values;
+    for (const auto& entry : edi::parameter_entries(project))
+        if (entry.parameter && entry.path.ends_with(".scale") && entry.path.find("linked_structures[") != std::string::npos)
+            values.emplace(entry.parameter, entry.parameter->value.get());
+    return values;
+}
+
+// The scales a shown fit holds are set together in the open field of the first of them. Each look finds the field that is
+// open and notes the look that saw them change.
+struct ScalesSetTogether {
+    struct Open {
+        const edi::Parameter* parameter = nullptr;
+        QQuickItem* editor = nullptr;
+        bool reads = false;  // the editor shows the project's value
+    };
+    QQuickItem* content;
+    std::map<const edi::Parameter*, double> last;
+    QSignalSpy presses;  // clicks on Fit
+    qsizetype pressed = 0;  // of them before the values were set
+    int together = 0;  // the values that changed in one open field
+    const edi::Parameter* first = nullptr;  // that field
+    std::map<const edi::Parameter*, double> written;  // the values then
+    bool later = false;  // another one has opened since
+
+    ScalesSetTogether(QQuickItem& root, QQuickItem& button, edi::Project& project)
+        : content(&root), last(linkedScales(project)), presses(&button, SIGNAL(clicked())) {}
+    qsizetype clicks() const { return presses.count() - pressed; }
+    Open look(edi::Project& project) {
+        const auto now = linkedScales(project);
+        const auto was = std::exchange(last, now);
+        Open open;
+        QList<QQuickItem*> items{content};
+        while (!items.isEmpty() && !open.parameter) {
+            auto* item = items.takeLast();
+            if (!item->isVisible()) continue;
+            const auto* shown = item->objectName().endsWith(".popup.value") ? qobject_cast<edi_app::ParameterItem*>(item->property("item").value<QObject*>()) : nullptr;
+            if (shown && now.contains(shown->parameter())) {
+                bool number = false;
+                const double text = item->property("text").toString().toDouble(&number), value = now.at(shown->parameter());
+                open = {shown->parameter(), item, number && std::abs(text - value) <= 1e-4 * std::abs(value)};
+            }
+            items += item->childItems();
+        }
+        if (open.parameter && together == 0) {
+            for (const auto& [parameter, value] : now) together += was.contains(parameter) && was.at(parameter) != value;
+            if (together > 0) {
+                first = open.parameter;
+                written = now;
+                pressed = presses.count();
+            }
+        }
+        later = later || (together > 0 && open.parameter && open.parameter != first);
+        return open;
+    }
+};
+
 auto offlinePeer(const QJsonArray& sequence, const QString& receipt = {}) {
     const QList<QPair<QByteArray, QByteArray>> values{
         {"EDI_CODEX_DEVELOPMENT_EXECUTABLE", QCoreApplication::applicationFilePath().toUtf8()},
@@ -9112,62 +9170,28 @@ private slots:
         QVERIFY(storage.isValid());
         qputenv("EDI_UI_RECORD_RESULTS", "1");
         const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
-        const auto scales = [](edi::Project& live) {
-            std::map<const edi::Parameter*, double> values;
-            for (const auto& entry : edi::parameter_entries(live))
-                if (entry.parameter && entry.path.ends_with(".scale") && entry.path.find("linked_structures[") != std::string::npos)
-                    values.emplace(entry.parameter, entry.parameter->value.get());
-            return values;
-        };
         std::map<const edi::Parameter*, double> before, after;
         std::set<const edi::Parameter*> opened;
-        const edi::Parameter* first = nullptr;  // the field the values are set in
         QPointer<QQuickItem> cover;
         QString hidden;  // the later field under the cover
         bool over = false, begun = false;
-        int together = 0;  // the values that changed in one open field
-        std::unique_ptr<QSignalSpy> presses;
-        qsizetype pressed = 0;  // before the values were set
+        std::unique_ptr<ScalesSetTogether> set;
         QObject observer;
         const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
             auto* model = session.project();
-            before = scales(*model->assistantProject());
+            before = linkedScales(*model->assistantProject());
             auto* button = namedItem(window.contentItem(), "statusBar.fit.button");
             QVERIFY(button);
-            presses = std::make_unique<QSignalSpy>(button, SIGNAL(clicked()));
+            set = std::make_unique<ScalesSetTogether>(*window.contentItem(), *button, *model->assistantProject());
             connect(model->fit(), &edi_app::FitViewModel::runningChanged, &observer, [&, fit = model->fit(), assistant = session.assistant()] {
-                if (together == 0 || !fit->running() || std::exchange(begun, true)) return;
+                if (set->together == 0 || !fit->running() || std::exchange(begun, true)) return;
                 QTimer::singleShot(0, assistant, [assistant] { assistant->cancel(); });
             });
-            const auto look = [&, model, scales, last = before, root = &window]() mutable {
+            const auto look = [&, model, root = &window] {
                 if (!model->assistantProject() || begun) return;
-                const auto now = scales(*model->assistantProject());
-                const auto was = std::exchange(last, now);
-                const edi::Parameter* field = nullptr;
-                QQuickItem* editor = nullptr;
-                bool reads = false;
-                QList<QQuickItem*> items{root->contentItem()};
-                while (!items.isEmpty() && !field) {
-                    auto* item = items.takeLast();
-                    if (!item->isVisible()) continue;
-                    const auto* shown = item->objectName().endsWith(".popup.value") ? qobject_cast<edi_app::ParameterItem*>(item->property("item").value<QObject*>()) : nullptr;
-                    if (shown && now.contains(shown->parameter())) {
-                        field = shown->parameter();
-                        editor = item;
-                        bool number = false;
-                        const double text = item->property("text").toString().toDouble(&number);
-                        reads = number && std::abs(text - now.at(field)) <= 1e-4 * std::abs(now.at(field));
-                    }
-                    items += item->childItems();
-                }
-                if (!field) return;
-                if (together == 0) {
-                    for (const auto& [parameter, value] : now) together += was.contains(parameter) && was.at(parameter) != value;
-                    if (together == 0) return;
-                    first = field;
-                    pressed = presses->count();
-                }
-                if (covered && field != first) {
+                const auto open = set->look(*model->assistantProject());
+                if (!open.parameter || set->together == 0) return;
+                if (covered && open.parameter != set->first) {
                     if (!cover) {
                         QQmlComponent area(qmlEngine(root));
                         area.setData("import QtQuick\nMouseArea { acceptedButtons: Qt.AllButtons }", QUrl());
@@ -9176,39 +9200,38 @@ private slots:
                         cover->setParent(root->contentItem());
                         cover->setParentItem(root->contentItem());
                         cover->setZ(1e7);
-                        hidden = editor->objectName();
+                        hidden = open.editor->objectName();
                     }
-                    const QRectF box = sceneBox(*editor);
+                    const QRectF box = sceneBox(*open.editor);
                     cover->setPosition(box.topLeft());
                     cover->setSize(box.size());
                     const auto beside = root->contentItem()->childItems();
                     over = cover->isVisible() && std::ranges::all_of(beside, [&](const auto* item) { return item == cover || item->z() < cover->z(); }) &&
                            sceneBox(*cover).contains(box.center());
-                } else if (reads)
-                    opened.insert(field);
+                } else if (open.reads)
+                    opened.insert(open.parameter);
             };
             // Each frame too, before it is drawn: a field that opens is covered before it is seen.
-            const auto shared = std::make_shared<std::decay_t<decltype(look)>>(look);
-            connect(&window, &QQuickWindow::afterAnimating, &observer, [shared] { (*shared)(); });
+            connect(&window, &QQuickWindow::afterAnimating, &observer, look);
             auto* sample = new QTimer(&observer);
             sample->setInterval(10);
             sample->setTimerType(Qt::PreciseTimer);
-            connect(sample, &QTimer::timeout, &observer, [shared] { (*shared)(); });
+            connect(sample, &QTimer::timeout, &observer, look);
             sample->start();
         };
         const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
             auto* model = session.project();
             QTRY_VERIFY_WITH_TIMEOUT(!model->fit()->running() && !model->calculating() && !model->fitHoldsProject(), 30000);
-            after = scales(*model->assistantProject());
+            after = linkedScales(*model->assistantProject());
         };
         QList<QJsonObject> out;
         toolAnswers(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/sc-neut-cwl_cosio-heidi/project"), storage.filePath("held"),
                     {QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", QJsonObject{{"purpose", "Fit the model with Auto fit"}}}}},
                     true, out, watch, settled, 300000);
         if (QTest::currentTestFailed()) return;
-        const auto fits = presses->count() - pressed;  // Fit clicked after the values were set
-        qInfo().noquote() << "set together:" << together << "opened:" << opened.size() << "fits:" << fits << "covered:" << hidden << QJsonDocument(out.value(0)).toJson(QJsonDocument::Compact).left(1500);
-        QCOMPARE(together, 3);
+        const auto fits = set->clicks();  // Fit clicked after the values were set
+        qInfo().noquote() << "set together:" << set->together << "opened:" << opened.size() << "fits:" << fits << "covered:" << hidden << QJsonDocument(out.value(0)).toJson(QJsonDocument::Compact).left(1500);
+        QCOMPARE(set->together, 3);
         QCOMPARE(opened.size(), std::size_t(covered ? 1 : 3));
         QCOMPARE(fits, qsizetype(covered ? 0 : 1));
         QCOMPARE(after, before);
@@ -11901,11 +11924,17 @@ private slots:
         const bool cleared = action.endsWith("New session");
         bool left = false, inTime = false, waited = false;
         int fits = 0, ends = 0, undone = 0;
-        QElapsedTimer since;
+        QElapsedTimer since, begun;
+        begun.start();
         QObject observer;
         HeldPause held;
+        std::unique_ptr<ScalesSetTogether> set;
+        // Both scales have the values set together, the first one's field is open with its value, the second has not been shown,
+        // and Fit has not been clicked since the Undo.
+        std::function<bool()> bothSet;
         QStringList before;
         QString edited, refusal = "no change made";
+        bool goesOn = false;  // after the refused change
         const auto count = [&](edi_app::FitViewModel* fit) {
             // The end of a stopped Auto fit runs too, but fits nothing: the sequence is closed then.
             connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, fit] {
@@ -11919,7 +11948,7 @@ private slots:
                     values.push_back(entry.parameter->value.get());
             return values;
         };
-        std::vector<double> back, first_scales;  // after the Undo, and before the fit
+        std::vector<double> first_scales;  // before the fit
         const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
             auto* model = session.project();
             before = stagedState(*model->assistantProject());
@@ -11928,10 +11957,15 @@ private slots:
             QVERIFY(undo);
             auto* fit = model->fit();
             count(fit);
+            bothSet = [&, model] {
+                const auto open = set->look(*model->assistantProject());
+                return set->together == 2 && set->last.size() == 2 && set->last == set->written && open.parameter == set->first && open.reads &&
+                       !set->later && set->presses.isEmpty();
+            };
             const auto leave = [&, model, fit, undo] {
                 left = true;
                 QMetaObject::invokeMethod(&observer, [&, model, fit, undo] {
-                    inTime = fit->running() == running && fits == last && undone == int(between || last == 2) && model->fitHoldsProject();
+                    inTime = fit->running() == running && fits == last && undone == int(between || last == 2) && model->fitHoldsProject() && (!between || bothSet());
                     if (cleared) {
                         // The new chat comes in the held pause. The old fit goes on once that chat is ready.
                         auto* assistant = session.assistant();
@@ -11961,8 +11995,13 @@ private slots:
                         for (const auto& slot : edi::named_slots(*model->assistantProject()))
                             if (edited.isEmpty() && slot.unique_name.ends_with(".cell.length_a")) edited = QString::fromStdString(slot.unique_name);
                         // Refused until the next fit: only the Stop after it ends the Auto fit.
-                        refusal = shownFitRefusalFailure(window, session, [&] { model->parameterNamed(edited)->setValue(model->parameterNamed(edited)->value() + 0.001); });
-                        session.assistant()->cancel();
+                        auto* length = model->parameterNamed(edited);
+                        const double was = length->value();
+                        refusal = shownFitRefusalFailure(window, session, [&] { length->setValue(was + 0.001); });
+                        QTimer::singleShot(50, &observer, [&, model, fit, was] {
+                            goesOn = model->parameterNamed(edited)->value() == was && model->fitHoldsProject() && fit->stagedSequenceOpen();
+                            session.assistant()->cancel();
+                        });
                     } else if (action == "Cover") {
                         QQmlComponent area(qmlEngine(&window));
                         area.setData("import QtQuick\nMouseArea { acceptedButtons: Qt.AllButtons }", QUrl());
@@ -11981,19 +12020,18 @@ private slots:
             auto* clicked = new QTimer(&observer);
             clicked->setSingleShot(true);
             connect(undo, SIGNAL(clicked()), clicked, SLOT(start()));
-            connect(clicked, &QTimer::timeout, &observer, [&, model] {
+            auto* button = namedItem(window.contentItem(), "statusBar.fit.button");
+            QVERIFY(button);
+            connect(clicked, &QTimer::timeout, &observer, [&, model, button, root = window.contentItem()] {
                 ++undone;
-                back = scalesOf(*model->assistantProject());
+                if (between && undone == 1) set = std::make_unique<ScalesSetTogether>(*root, *button, *model->assistantProject());
             });
             if (between) {
                 auto* look = new QTimer(&observer);
-                connect(look, &QTimer::timeout, &observer, [&, look, model, leave] {
+                look->setTimerType(Qt::PreciseTimer);
+                connect(look, &QTimer::timeout, &observer, [&, look, leave] {
                     if (left) return look->stop();
-                    const auto now = undone == 1 ? scalesOf(*model->assistantProject()) : back;
-                    int set = 0;
-                    for (std::size_t i = 0; i < now.size() && i < back.size(); ++i) set += now[i] != back[i];
-                    // Both are set together, in the field of the first: the second has not been shown yet.
-                    if (set > 0 && now.size() == 2) leave();
+                    if (set && undone == 1 && bothSet()) leave();
                 });
                 look->start(5);
             } else
@@ -12058,6 +12096,7 @@ private slots:
             if (action == "Edit") {
                 QVERIFY(!edited.isEmpty());
                 QCOMPARE(refusal, QString());
+                QVERIFY2(goesOn, "The refused change leaves its value and the Auto fit as they were");
                 QCOMPARE(scalesOf(*model->assistantProject()), first_scales);
             }
             const auto wanted = action == "Open" ? stagedState(fresh) : before;
@@ -12068,7 +12107,7 @@ private slots:
         QList<QJsonObject> out;
         toolAnswers(first, storage.filePath("scales"),
                     {QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", QJsonObject{{"purpose", "Fit the model with Auto fit"}}}}},
-                    true, out, watch, settled, 300000, {}, [&] { return since.isValid(); });
+                    true, out, watch, settled, 700000, {}, [&] { return since.isValid() || begun.hasExpired(600000); });  // a moment that never comes is a red row
         for (const auto& answer : out) {
             const auto text = QJsonDocument(answer).toJson(QJsonDocument::Compact);
             qInfo().noquote() << "answer" << text.right(800);
