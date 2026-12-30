@@ -79,7 +79,7 @@ TestCase {
         verify(new Set(pixels).size > 2, "The cell's value is drawn as text, not left empty");
         return {left, top, width, height, pixels: pixels.join()};
     }
-    function edgePixelMatches(first, second) {
+    function edgePixelMatches(first, second, softwareBorder) {
         if (first.width !== second.width || first.height !== second.height)
             return false;
         if (first.pixels === second.pixels)
@@ -90,11 +90,12 @@ TestCase {
         for (let index = 0; index < firstPixels.length; ++index) {
             if (firstPixels[index] === secondPixels[index])
                 continue;
-            if (++changed > 1)
+            if (softwareBorder ? (index + 1) % first.width !== 0 : ++changed > 1)
                 return false;
+            const limit = softwareBorder ? 1 : 2;
             const old = Qt.color(firstPixels[index]), now = Qt.color(secondPixels[index]);
             if (old.a !== now.a || ["r", "g", "b"].some(channel =>
-                    Math.abs(Math.round(old[channel] * 255) - Math.round(now[channel] * 255)) > 2))
+                    Math.abs(Math.round(old[channel] * 255) - Math.round(now[channel] * 255)) > limit))
                 return false;
         }
         return true;
@@ -160,17 +161,24 @@ TestCase {
         value.update();
         shown();
         const redrawn = drawn(value);
-        const allowEdgePixel = !data.away && GraphicsInfo.api === GraphicsInfo.OpenGL;
-        const redrawMatches = allowEdgePixel ? edgePixelMatches(drawnAfter, redrawn) : drawnAfter.pixels === redrawn.pixels;
-        const staleMatches = allowEdgePixel && edgePixelMatches(drawnBefore, redrawn);
-        if (!redrawMatches || staleMatches || drawnAfter.pixels === drawnBefore.pixels) {
+        // Run 52594267624 showed one level of software shading at the cell's right border.
+        const softwareBorder = !data.away && GraphicsInfo.api === GraphicsInfo.Software;
+        const openGlEdge = !data.away && GraphicsInfo.api === GraphicsInfo.OpenGL;
+        function matches(first, second) {
+            if (softwareBorder || openGlEdge)
+                return edgePixelMatches(first, second, softwareBorder);
+            return first.pixels === second.pixels;
+        }
+        const redrawMatches = matches(drawnAfter, redrawn);
+        const firstFrameIsStale = matches(drawnBefore, drawnAfter);
+        const redrawnFrameIsStale = matches(drawnBefore, redrawn);
+        if (!redrawMatches || firstFrameIsStale || redrawnFrameIsStale) {
             reportDrawnCell(data.tag, "before", drawnBefore);
             reportDrawnCell(data.tag, "after", drawnAfter);
             reportDrawnCell(data.tag, "redrawn", redrawn);
         }
-        verify(redrawn.pixels !== drawnBefore.pixels, "The new value looks different from the old one once the cell is drawn again");
-        verify(drawnAfter.pixels !== drawnBefore.pixels, `After the fit the table draws ${value.text}, the value it holds, not ${textBefore} from before the fit`);
-        verify(!staleMatches, "The OpenGL edge-pixel allowance still rejects the old drawn value");
+        verify(!redrawnFrameIsStale, "The new value looks different from the old one once the cell is drawn again");
+        verify(!firstFrameIsStale, `After the fit the table draws ${value.text}, the value it holds, not ${textBefore} from before the fit`);
         verify(redrawMatches, "The table draws the same when the cell is drawn once more, so nothing in it was out of date");
     }
 }
