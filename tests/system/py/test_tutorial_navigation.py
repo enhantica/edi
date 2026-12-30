@@ -291,16 +291,24 @@ def check_replayed_view(receipt, row):
             'The same authored view measures the pointer at the reached control'
         )
         return
-    states = markers(run, 'TUTORIAL_SIDEBAR_ARRIVAL ', lesson)
-    for state in states:
-        if state['step'] == number:
-            assert state['collapsed'] is False, (
-                'The authored path opens the field group before asking for the field: '
-                f'{lesson} step {number} {state["group"]}'
-            )
-            assert state['tabInstructed'], (
-                'The real sidebar tab used by this field has its own preceding step'
-            )
+    arrivals = [
+        state
+        for state in markers(run, 'TUTORIAL_SIDEBAR_ARRIVAL ', lesson)
+        if state['step'] == number
+    ]
+    if target in AUTHORED_GROUP_FIELDS.get(lesson, ()):
+        assert len(arrivals) == 1, (
+            f'The authored walk records the group of the expected sidebar field {lesson} '
+            f'step {number} {target} exactly once'
+        )
+    for state in arrivals:
+        assert state['collapsed'] is False, (
+            'The authored path opens the field group before asking for the field: '
+            f'{lesson} step {number} {state["group"]}'
+        )
+        assert state['tabInstructed'], (
+            'The real sidebar tab used by this field has its own preceding step'
+        )
 
 
 def selected_rows(request):
