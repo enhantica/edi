@@ -14091,6 +14091,19 @@ std::string shortest_text(double value) {
     return {buffer.data(), end.ptr};
 }
 
+namespace {
+bool reads_as(const std::string& text, double value) {
+    double read = 0.0;
+    return detail::read_number(text, read) == detail::NumberToken::ok && read == value;
+}
+}  // namespace
+
+void give_text(Parameter& parameter, const std::string& text) {
+    if (reads_as(text, parameter.value.get())) parameter.given = text;
+}
+
+bool holds_given(const Parameter& parameter) { return reads_as(parameter.given, parameter.value.get()); }
+
 bool same_number(const Parameter& parameter, double value) {
     return parameter.value.get() == value ||
            crysta::same_fitted_value(value, parameter.value.get(), parameter.uncertainty.get(), crysta::kDefaultSuRule);

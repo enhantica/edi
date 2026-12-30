@@ -1467,6 +1467,7 @@ void swap_in(ExperimentBase& experiment, const InstrumentProfile& profile) {
         const bool placeholder = parameter->placeholder;
         if (field_role(tag) == FieldRole::Offset) {
             parameter->value = found->second->value.get();  // taken, its free state the experiment's (I7)
+            parameter->given = found->second->given;
         } else {
             *parameter = *found->second;
         }

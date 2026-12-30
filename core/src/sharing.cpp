@@ -928,6 +928,7 @@ void join_value(Parameter& member, const Parameter& source) {
     const bool same = same_number(member, source.value.get());
     assign_value(member, source.value.get());
     if (!same) member.uncertainty = source.uncertainty.get();
+    member.given = source.given;
 }
 
 // A planned group: its row, and, where sharing takes effect, the ticked copy's value and one free flag, free if any
@@ -1123,6 +1124,7 @@ void equalize_phase_groups(Project& project) {
             auto* parameter = const_cast<Parameter*>(member.parameter);  // one of the project's own parameters
             if (!member.dependent && parameter != leader && parameter->value.get() != leader->value.get()) {
                 parameter->value = leader->value.get();
+                parameter->given = leader->given;
             }
         }
     }

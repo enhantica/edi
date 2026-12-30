@@ -1198,6 +1198,7 @@ void write_sequence_values(Project& live, Project& from, std::map<std::string, S
         if (fields.value) {
             if (target.value.get() != source.value.get()) {
                 target.value = source.value.get();
+                target.given = source.given;
                 target.epoch = detail::Epoch();
             }
             held->second.value = target.value.written();
@@ -1442,6 +1443,7 @@ std::optional<RelationsUndo> FitJob::sequence_back() {
             parameter->value.get() == before->second->value.get())
             continue;
         parameter->value = before->second->value.get();
+        parameter->given = before->second->given;
         parameter->uncertainty = before->second->uncertainty.get();
     }
     return sequence_undo(state_->live, *inputs->project, {}, rejected, owned);

@@ -1709,7 +1709,10 @@ bool keep_text_parameter(Parameter& edited, const Parameter& live, const Paramet
     const bool keep_value = edited.value.get() == shown.value.get() && edited.value.get() != live.value.get();
     const bool keep_su = edited.uncertainty.get() == shown.uncertainty.get() &&
                          edited.uncertainty.get() != live.uncertainty.get();
-    if (keep_value) edited.value = live.value.get();
+    if (keep_value) {
+        edited.value = live.value.get();
+        edited.given = live.given;
+    }
     if (keep_su) edited.uncertainty = live.uncertainty.get();
     return keep_value || keep_su;
 }
@@ -9082,6 +9085,8 @@ bool adopt_values(Project& project, const Project& saved) {
             parameter.value = found->second->value.get();
             changed = true;
         }
+        // Without its uncertainty in the file, a fitted value that was fixed has only its text to say its digits.
+        if (!found->second->given.empty()) parameter.given = found->second->given;
         (void)take_saved_uncertainty(parameter, *found->second);
     }
     // And the fit's own list the digits written; which parameters it names never changes.

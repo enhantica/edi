@@ -1478,6 +1478,10 @@ bool same_number(const Parameter& parameter, double value);
 
 // The fewest digits that read back as `value`, without an exponent.
 std::string shortest_text(double value);
+// `text` as the value of `parameter` as given, when it reads as the number it holds; any other text changes nothing.
+void give_text(Parameter& parameter, const std::string& text);
+// Whether `given` still reads as the number the parameter holds.
+bool holds_given(const Parameter& parameter);
 
 // The value of a parameter somebody sets, a number typed or dragged. The uncertainty was the old value's, so another
 // value has none (ADR-0152); the same number again keeps it. Its shortest text is the value as given; a typed one

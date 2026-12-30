@@ -85,7 +85,10 @@ std::optional<RelationsUndo> sequence_undo(Project& live, Project& target, const
     std::erase_if(undo.parameters, [&](const auto& state) { return !named.contains(state.unique_name); });
     for (auto& state : undo.parameters) {
         const Back& to = named.at(state.unique_name);
-        if (to.fields.value) state.value = to.to->value.get();
+        if (to.fields.value) {
+            state.value = to.to->value.get();
+            state.given = to.to->given;
+        }
         if (!to.fields.uncertainty) continue;
         state.uncertainty = to.to->uncertainty.get();
     }
