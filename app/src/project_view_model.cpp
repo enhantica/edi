@@ -12243,6 +12243,7 @@ void ProjectViewModel::setAdjusting(bool adjusting) {
     if (!adjusting && std::exchange(adjusted_, false) && !retired_) {
         const PublicationScope publication(*this);
         const QPointer<ProjectViewModel> self(this);
+        const bool moved = modified_held_;  // else a calculation came while the slider was held, and the user changed nothing
         closeDragUndo();
         try {
             syncUndo();
@@ -12270,7 +12271,7 @@ void ProjectViewModel::setAdjusting(bool adjusting) {
                 if (std::exchange(released_texts_due_, false)) refreshTextsAndReport();
                 if (retired_) return;
             }
-            notifyProjectEdited();
+            if (moved) notifyProjectEdited();
             if (retired_) return;
         } catch (...) {
             // The drag's values and its Undo step stand; what follows them could not be shown.
@@ -13146,7 +13147,8 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
         if (!self || retired_) { result.message = applied_warning; return result; }
         // A drag step keeps its revision current without announcing it (`edited` starts the browser's recovery
         // timer); the release announces the change once.
-        if (adjusting_ && !structural) {
+        const bool dragged = adjusting_ && !structural && !widget_input_executing_;
+        if (dragged) {
             ++revision_;
             modified_held_ = true;
         } else {
@@ -13156,7 +13158,7 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
         publishCalculating();
         if (!self || retired_) { result.message = applied_warning; return result; }
         edit_publication_failed_ = false;
-        if (!adjusting_ || structural) notifyProjectEdited();  // a drag tells them once, on release
+        if (!dragged) notifyProjectEdited();  // a drag tells them once, on release
         if (!self || retired_) { result.message = applied_warning; return result; }
         result.published = true;
         result.message.clear();

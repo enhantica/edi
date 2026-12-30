@@ -5483,6 +5483,105 @@ private slots:
             workerDone(project);
         }
     }
+    // A value of a shown Auto fit that lands while the user holds a slider is the fit's: Undo of the drag takes back only what
+    // the slider changed, whether it had moved before that value or not at all.
+    void shownFitValueIsNoPartOfAHeldSlidersDrag_data() {
+        QTest::addColumn<bool>("moved");
+        QTest::addColumn<bool>("restored");
+        QTest::newRow("held, the fit's value goes back") << false << true;
+        QTest::newRow("held, the fit's value stays") << false << false;
+        QTest::newRow("moved, the fit's value goes back") << true << true;
+        QTest::newRow("moved, the fit's value stays") << true << false;
+    }
+    void shownFitValueIsNoPartOfAHeldSlidersDrag() {
+        QFETCH(bool, moved);
+        QFETCH(bool, restored);
+        ProjectViewModel project(lbcoProject(std::nullopt), nullptr);
+        const auto decided = [&] { return !project.calculating() && !project.editUndecided() && project.readyForEdit(); };
+        QTRY_VERIFY_WITH_TIMEOUT(decided(), 60000);
+        const auto before = widths(project);
+        auto fitted = before;
+        fitted[2] = 0.3;
+        const auto cell = [&] { return project.assistantProject()->structures[0]->cell.length_a.value.get(); };
+        const double side = cell();
+        const bool modified = project.modified();
+        project.fit()->starting_.before = std::make_shared<edi::Project>(*project.assistantProject());
+        project.openShownFit([] {});
+        project.setAdjusting(true);
+        if (moved) project.parameterNamed("lbco.cell.length_a")->setValue(3.9);
+        QCOMPARE(cell(), moved ? 3.9 : side);
+        setForNextFit(project, {{'w', 0.3}});
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(widths(project), fitted);
+        project.setAdjusting(false);
+        workerDone(project);
+        if (restored) setForNextFit(project, {{'w', before[2]}});
+        if (QTest::currentTestFailed()) return;
+        workerDone(project);
+        project.endShownFit(restored);
+        QTRY_VERIFY_WITH_TIMEOUT(decided(), 30000);
+        QCOMPARE(widths(project), restored ? before : fitted);
+        QCOMPARE(cell(), moved ? 3.9 : side);
+        QCOMPARE(project.modified(), modified || moved || !restored);
+        if (!restored) {
+            // What the fit left is one step of its own.
+            QVERIFY(project.canUndo());
+            project.undo();
+            QTRY_VERIFY_WITH_TIMEOUT(decided(), 30000);
+            QCOMPARE(widths(project), before);
+            QCOMPARE(cell(), moved ? 3.9 : side);
+        }
+        QCOMPARE(project.canUndo(), moved);
+        if (moved) project.undo();
+        QTRY_VERIFY_WITH_TIMEOUT(decided(), 30000);
+        QCOMPARE(widths(project), before);
+        QCOMPARE(cell(), side);
+        QCOMPARE(project.modified(), modified);
+        QVERIFY(!project.canUndo());
+    }
+    // A released slider announces a change of the project only when it made one, once: not for a calculation that came while it
+    // was held, a move that was refused, or a value of a shown Auto fit, which announces itself.
+    void releasedSliderAnnouncesOnlyItsOwnChange_data() {
+        QTest::addColumn<QString>("held");
+        for (const char* held : {"not moved", "moved", "moved twice", "moved and back", "shown fit: not moved", "shown fit: moved",
+                                 "shown fit: move refused", "shown fit: its own value"})
+            QTest::newRow(held) << held;
+    }
+    void releasedSliderAnnouncesOnlyItsOwnChange() {
+        QFETCH(QString, held);
+        ProjectViewModel project(lbcoProject(std::nullopt), nullptr);
+        const auto decided = [&] { return !project.calculating() && !project.editUndecided() && project.readyForEdit(); };
+        QTRY_VERIFY_WITH_TIMEOUT(decided(), 60000);
+        const bool shown = held.startsWith("shown fit"), own = held.endsWith("its own value"), refused = held.endsWith("refused");
+        auto* cell = project.parameterNamed("lbco.cell.length_a");
+        QVERIFY(cell);
+        const double side = cell->value();
+        if (shown) {
+            project.fit()->starting_.before = std::make_shared<edi::Project>(*project.assistantProject());
+            project.openShownFit([] {});
+        }
+        if (refused) setForNextFit(project, {{'w', 0.3}});
+        if (QTest::currentTestFailed()) return;
+        QSignalSpy edited(&project, &ProjectViewModel::projectEdited);
+        project.setAdjusting(true);
+        if (own) setForNextFit(project, {{'w', 0.3}});
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(edited.size(), own ? 1 : 0);
+        const bool moved = held.contains("moved") && !held.contains("not");
+        if (moved || refused) cell->setValue(3.9);
+        if (held.endsWith("twice")) cell->setValue(3.91);
+        if (held.endsWith("back")) cell->setValue(side);
+        if (refused) QCOMPARE(cell->value(), side);
+        project.preview_->recalculate();
+        workerDone(project);
+        QVERIFY(project.adjusted_);
+        QCOMPARE(edited.size(), own ? 1 : 0);
+        project.setAdjusting(false);
+        workerDone(project);
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 30000);
+        QCOMPARE(edited.size(), moved || own ? 1 : 0);
+        QVERIFY(project.assistantProject()->experiments[0]->computed_current());
+    }
     // A shown Auto fit sets the values its next fit starts from, here width terms with which no pattern can be calculated.
     // They come together, and that fit decides about them: none goes back before it, however soon the calculation ends. A
     // change of the user's is refused until then; before and after, it is an ordinary one.
