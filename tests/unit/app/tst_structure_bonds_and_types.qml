@@ -234,19 +234,27 @@ Item {
             click(findChild(page, "sideBar.tab.text"));
             const tab = findChild(page, "sideBar.content.text");
             const sidebar = findChild(page, "workflow.structure.manualSidebar");
+            const window = surface.Window.window;
             let editor, apply;
             // A loader can expose the editor before the Text pane has slid into place.
-            tryVerify(() => {
+            const paneReady = () => {
                 if (!tab || !sidebar || page.displayedSidebarItem !== tab ||
                     Math.abs(tab.mapToItem(sidebar, 0, 0).x) >= 1)
                     return false;
                 editor = findChild(tab, "text.view");
                 apply = findChild(tab, "text.apply");
                 return editor !== null && !editor.readOnly && apply !== null && Ui.exposed(apply);
-            }, 2000, "The visible Text pane exposes its editable block and Apply before editing");
-            const window = surface.Window.window;
-            window.update();
-            verify(waitForRendering(tab), "The ready Text pane is drawn before the edit");
+            };
+            const deadline = Date.now() + 1000;
+            tryVerify(() => {
+                if (!paneReady())
+                    return false;
+                const remaining = deadline - Date.now();
+                if (remaining <= 0)
+                    return false;
+                window.update();
+                return waitForRendering(tab, remaining) && Date.now() <= deadline && paneReady();
+            }, 1000, "The editable Text pane and Apply are in place and drawn within one second");
             const before = editor.text;
             const edit = () => {
                 editor.text = before.replace(/^(\s*Fe1\s+[^\n]*?)\b(?:H|D)\b/m, (_, prefix) => prefix + symbol);
