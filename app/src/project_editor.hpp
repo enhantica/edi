@@ -180,8 +180,9 @@ class ProjectEditor {
     virtual void announce_replaced_parent(const QString&) {}
     // The same closed typed writes used by genuine parameter widgets. A native
     // recorded-input scope may own their Undo without replacing widget events.
-    virtual QString assign_parameter_value(edi::Parameter& parameter, double value) {
-        return apply(edi::Edit::value(parameter, value), false);
+    // `text`: the value as typed, which a save writes; empty for a number nobody typed as text.
+    virtual QString assign_parameter_value(edi::Parameter& parameter, double value, const std::string& text = {}) {
+        return apply(edi::Edit::value(parameter, value, text), false);
     }
     struct BackgroundOutcome { bool applied = false, published = false; QString message; };
     virtual BackgroundOutcome edit_background_point(edi::ExperimentBase&, const edi::BackgroundPointInput&) {

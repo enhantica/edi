@@ -230,6 +230,7 @@ void ParameterItem::setSpelling(const std::string& rule, bool exact) {
 
 void ParameterItem::refreshFileText() {
     // Empty for a parameter the dictionary does not know; a page then shows the value itself.
+    if (own_ == nullptr) given_ = parameter_->given;
     QString value;
     QString su;
     QString edit;
@@ -248,7 +249,9 @@ void ParameterItem::refreshFileText() {
         const bool mode_amplitude = category_.startsWith(QLatin1String("iso_")) &&
                                     category_.endsWith(QLatin1String("mode"));
         // An editor starts from the stored number, also where the file spells it with fewer digits.
-        edit = QString::fromStdString(edi::edit_text(number));
+        // One the save writes as it was given starts as that text.
+        const bool as_given = edi::holds_given(*parameter_);
+        edit = QString::fromStdString(as_given ? parameter_->given : edi::edit_text(number));
         saved = edit;
         if (uncertainty.is_known() && *uncertainty != 0.0) {
             // A value the save writes with every digit (a cell that rounded would not load) still reads rounded by
@@ -267,7 +270,11 @@ void ParameterItem::refreshFileText() {
             // file's six significant digits of a small amplitude would not fit the Value column at the table's size.
             value = QString::fromStdString(edi::table_number(number, edi::display_text(uid_.toStdString(), number), true));
         } else {
-            value = QString::fromStdString(edi::table_number(number, text.value, true));
+            // A table has its own number of digits, whatever text the file holds.
+            value = QString::fromStdString(
+                edi::table_number(number, !as_given ? text.value
+                                          : exact_  ? edi::shortest_text(number)
+                                                    : edi::file_text(uid_.toStdString(), number), true));
         }
         // The word stands for an s.u. the fit could not compute where nothing can be hovered, as in the report (owner records
         // 2026-11-08, 2026-12-20); a cell shows the warning icon instead.
@@ -485,7 +492,9 @@ namespace {
 QString symmetry_refusal() { return QObject::tr("the space group fixes this parameter or ties it to another"); }
 }  // namespace
 
-void ParameterItem::setValue(double value) {
+void ParameterItem::setTypedValue(const QString& text, double value) { assign(value, text.trimmed().toStdString()); }
+
+void ParameterItem::assign(double value, const std::string& text) {
     if (own_ != nullptr) {
         setLastError(tr("a descriptor: its value is edited on its page"));
         return;
@@ -501,7 +510,7 @@ void ParameterItem::setValue(double value) {
     }
     edi::Parameter* parameter = parameter_;
     const edi::ParameterSpec* spec = parameter->spec;
-    setLastError(field_refusal(editor_.assign_parameter_value(*parameter, value), spec, short_name_, display_units_));
+    setLastError(field_refusal(editor_.assign_parameter_value(*parameter, value, text), spec, short_name_, display_units_));
 }
 
 void ParameterItem::setFree(bool free) {
@@ -566,7 +575,10 @@ void ParameterItem::publishValue() {
     const bool was_outside = outsideRange();
     const bool had_uncertainty = uncertainty_.has_value();
     const int changed = readNumbers();
-    if (changed == 0) return;
+    if (changed == 0) {
+        if (parameter_->given != given_) refreshFileText();
+        return;
+    }
     announceNumbers(changed, was_outside, had_uncertainty);
     refreshFileText();
 }
