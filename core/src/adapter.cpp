@@ -67,6 +67,7 @@
 #include "import_symmetry.hpp"
 #include "crysta/expression.hpp"
 #include "crysta/project_spelling.hpp"
+#include "instrument_data_detail.hpp"
 #include "identity_bridge.hpp"  // The loader's reach into crysta's identity rules
 #include "crysta/derived_values.hpp"
 #include "crysta/magnetic.hpp"
@@ -6047,9 +6048,12 @@ bool holds_gsas_data(std::istream& input) {
     return false;
 }
 
-// What kind of measured file the open file at `path` is: plain columns (empty), "GSAS", or a diffractometer maker.
+// What kind of measured file the open file at `path` is: plain columns (empty), "GSAS", or a diffractometer maker. A CIF
+// of nothing but rows of x, intensity and s.u. counts as columns here: a project links it as before.
 std::string converted_kind(const std::string& path, std::istream& file) {
-    return holds_gsas_data(file) ? "GSAS" : instrument_data_maker(path, file);
+    if (holds_gsas_data(file)) return "GSAS";
+    std::string maker = instrument_data_maker(path, file);
+    return maker == "CIF" && detail::cif_rows_are_columns(file) ? std::string{} : maker;
 }
 
 // The same with the file opened here, once for both questions.
@@ -6060,12 +6064,11 @@ std::string converted_kind(const std::string& path) {
 
 std::string a_data_file_of(const std::string& maker) {
     if (maker == "CIF") return "a powder CIF, whose columns are told by their names";
-    if (maker == "FullProf") return "a FullProf data file (its first line is a start, step and end)";
     return (maker == "ILL" ? "an " : "a ") + maker + " data file";
 }
 
 // Whether a maker's x is always 2θ; the other files do not say, and their x is the experiment's.
-bool only_two_theta(const std::string& maker) { return maker != "CIF" && maker != "FullProf"; }
+bool only_two_theta(const std::string& maker) { return maker != "CIF"; }
 
 // Why a project cannot link a file of `kind` (converted_kind) or read it in place, or empty for plain columns.
 std::string converted_refusal(const std::string& kind, const std::string& path, const std::string& name = {}) {
@@ -6091,7 +6094,8 @@ std::string gsas_data_refusal(const std::string& path, const std::string& name) 
 }
 
 std::string instrument_data_refusal(const std::string& path, const std::string& name) {
-    return converted_refusal(instrument_data_maker(path), path, name);
+    const std::string kind = converted_kind(path);
+    return kind == "GSAS" ? std::string{} : converted_refusal(kind, path, name);
 }
 
 std::string bruker_data_refusal(const std::string& path, const std::string& name) {
@@ -7000,6 +7004,10 @@ std::vector<std::string> scan_source_files(const ScanDatasets& datasets) {
     return paths;
 }
 
+namespace {
+void engine_message(const std::string& severity, const std::string& code, const std::string& message);
+}
+
 PdDataBase read_scan_dataset(const std::string& directory, const std::string& file, BeamModeEnum mode,
                              const InstrumentPreset& known, const std::string& series_digest) {
     // A downloaded member is read only as its folder's checked list records it, whichever view asks; a copy changed
@@ -7013,6 +7021,7 @@ PdDataBase read_scan_dataset(const std::string& directory, const std::string& fi
     };
     std::optional<Stamp> checked;
     std::vector<std::string> axis_text;
+    std::string few_points;
     const crysta::PdDataBase read = [&] {
         std::error_code ec;
         if (!nexus::has_hdf5_extension(directory) || !std::filesystem::is_regular_file(directory, ec)) {
@@ -7023,7 +7032,7 @@ PdDataBase read_scan_dataset(const std::string& directory, const std::string& fi
                                                 "linked data again");
             }
             if (const std::string refusal = scan_file_refusal(member); !refusal.empty()) throw std::invalid_argument(refusal);
-            return crysta::read_sequential_scan_data(member, &axis_text);
+            return crysta::read_sequential_scan_data(member, &axis_text, &few_points);
         }
         // A point of an HDF5 series: `directory` is its file and `file` the point's key, read as the fit reads it.
         nexus::Layout layout = nexus::layout(directory);
@@ -7034,6 +7043,7 @@ PdDataBase read_scan_dataset(const std::string& directory, const std::string& fi
     }();
     if (checked && stamp() != *checked)
         throw std::invalid_argument(file + " changed while it was read: download the project's linked data again");
+    if (!few_points.empty()) engine_message("warning", "", file + ": " + few_points);
     PdDataBase data;
     std::vector<double> axis(read.grid.begin(), read.grid.end());
     (mode == BeamModeEnum::CONSTANT_WAVELENGTH ? data.two_theta : data.time_of_flight) = std::move(axis);
@@ -7149,8 +7159,8 @@ namespace {
 // there is one), then sorted by x. crysta's rule says whether the column counts as missing, which sigma is usable, and which
 // row was not measured: that one is kept, with a sigma of zero, and so is a point at a detector's mask value. `leave_out`
 // leaves out a row whose sigma counts as missing. A positive sigma that the reader `derived` from the counts is usable as
-// it is, but for that value. An `exact` column comes from weights and is not judged: a zero was not measured, any other
-// value counts. `x_text`, when given, is each x as the file writes it.
+// it is, but for that value. An `exact` column comes from weights and is taken by the rule of a saved project, which
+// keeps equal ones. `x_text`, when given, is each x as the file writes it.
 PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bool leave_out = false, bool derived = false,
                             const std::vector<std::string>& x_text = {}, bool exact = false) {
     using crysta::SuppliedUncertainty;
@@ -7164,10 +7174,12 @@ PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bo
     std::unordered_map<double, std::size_t> seen;  // the kept row at each x
     const bool supplied = !rows.sigma.empty();
     const std::vector<SuppliedUncertainty> judged =
-        supplied && !derived && !exact ? crysta::judge_uncertainties(rows.sigma, rows.y) : std::vector<SuppliedUncertainty>{};
+        !supplied || derived ? std::vector<SuppliedUncertainty>{}
+        : exact              ? crysta::take_uncertainties(rows.sigma, rows.y)
+                             : crysta::judge_uncertainties(rows.sigma, rows.y);
     const std::vector<double> counting = crysta::counting_uncertainties(rows.y);
     crysta::PlainDataCounts counts;
-    counts.same_uncertainty = !judged.empty() && crysta::same_uncertainty(rows.sigma, rows.y);
+    counts.same_uncertainty = !judged.empty() && !exact && crysta::same_uncertainty(rows.sigma, rows.y);
     for (std::size_t i = 0; i < rows.x.size() && i < rows.y.size(); ++i) {
         const double x = rows.x[i];
         const double y = rows.y[i];
@@ -7178,7 +7190,6 @@ PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bo
         }
         const SuppliedUncertainty use = !judged.empty() ? judged[i]
                                         : given > 0.0   ? SuppliedUncertainty::Usable
-                                        : exact         ? SuppliedUncertainty::Unmeasured
                                                         : SuppliedUncertainty::Missing;
         const bool unmeasured = use == SuppliedUncertainty::Unmeasured || crysta::detector_mask(y);
         const bool missing = !unmeasured && use == SuppliedUncertainty::Missing;
@@ -7312,6 +7323,15 @@ PlainDataRows read_gsas_pattern(GsasData file, const std::string& where) {
     return read;
 }
 
+// A CIF names its axis: refused in an experiment of the other one.
+void require_axis(const InstrumentData& file, BeamModeEnum beam_mode, const std::string& name) {
+    const bool wanted = beam_mode != BeamModeEnum::CONSTANT_WAVELENGTH;
+    for (const InstrumentScan& scan : file.scans)
+        if (!scan.axis.empty() && scan.time_of_flight != wanted)
+            throw IoError(name + ": its position " + scan.axis + " is " + (wanted ? "2θ" : "time of flight") +
+                          ", and the experiment takes " + (wanted ? "time of flight" : "2θ (constant wavelength)"));
+}
+
 // A diffractometer data file's ranges or scans (ADR-0141), the first holding the others as a GSAS file's banks do, each
 // with the tube's wavelengths. Their uncertainties are from the counts, so none of them says that a point was not
 // measured; only an ILL file can give its own.
@@ -7342,7 +7362,7 @@ std::string copy_scan_file(const std::string& from, const std::string& directory
     const fs::path source(from);
     const std::string name = source.filename().string();
     const bool gsas = is_gsas_data_file(from);
-    const std::string maker = gsas ? std::string{} : instrument_data_maker(from);
+    const std::string maker = gsas ? std::string{} : converted_kind(from);
     const bool instrument = !maker.empty();
     const std::string wanted = as.empty() ? name : as;
     const std::string copied = gsas || instrument ? (whole_name ? wanted : fs::path(wanted).stem().string()) + ".xye" : wanted;
@@ -7351,6 +7371,7 @@ std::string copy_scan_file(const std::string& from, const std::string& directory
     if (fs::exists(target, error))
         throw IoError("Two of the files would be named " + copied + " in the project; a scan's files need distinct names");
     if (!gsas && !instrument) {
+        if (instrument_data_maker(from) == "CIF") require_axis(read_instrument_data(from), beam_mode, name);
         if (!fs::copy_file(source, target, error) || error) throw IoError(name + " could not be copied into the project");
         return copied;
     }
@@ -7369,6 +7390,7 @@ std::string copy_scan_file(const std::string& from, const std::string& directory
         if (beam_mode != BeamModeEnum::CONSTANT_WAVELENGTH && only_two_theta(maker))
             throw IoError(name + " is " + a_data_file_of(maker) + ": it holds patterns in 2θ, measured at constant wavelength");
         InstrumentData file = read_instrument_data(from);
+        require_axis(file, beam_mode, name);
         if (file.scans.size() > 1)
             throw IoError(name + " holds " + std::to_string(file.scans.size()) +
                           " scans, and a scan reads one pattern from each file. Load the files as separate experiments.");
@@ -7406,7 +7428,9 @@ DataFileRead read_data_file(const DataKind& kind, const std::string& reader_path
         if (kind.beam_mode != BeamModeEnum::CONSTANT_WAVELENGTH && only_two_theta(maker))
             throw IoError(name + " is " + a_data_file_of(maker) + ": it holds patterns in 2θ, measured at constant wavelength");
         read.instrument = true;
-        read.pattern = read_instrument_pattern(read_instrument_data(reader_path, name), name);
+        InstrumentData file = read_instrument_data(reader_path, name);
+        require_axis(file, kind.beam_mode, name);
+        read.pattern = read_instrument_pattern(std::move(file), name);
         return read;
     }
     if (!kind.reflections) {
@@ -14585,18 +14609,36 @@ void note_start_adjustment(const std::string& code, const std::string& message) 
     }
 }
 
-void print_engine_diagnostics() {
-    crysta::set_diagnostic_handler(
-        [](const std::string& severity, const std::string& code, const std::string& message) {
-            note_start_adjustment(code, message);
-            if (!log_shows(severity)) return;
-            // A relation Auto fit sets for one fit, which the user does not have.
-            if (code == "crysta.domain.constraint_range" && message.starts_with("constraint 'touching_")) return;
-            const std::lock_guard<std::mutex> lock(printed_mutex);
-            if (printed.insert(std::to_string(messages_of) + '\n' + code + '\n' + message).second) {
-                std::cerr << severity << ' ' << code << ": " << message << '\n';
-            }
-        });
+void print_engine_message(const std::string& severity, const std::string& code, const std::string& message) {
+    note_start_adjustment(code, message);
+    if (!log_shows(severity)) return;
+    // A relation Auto fit sets for one fit, which the user does not have.
+    if (code == "crysta.domain.constraint_range" && message.starts_with("constraint 'touching_")) return;
+    const std::lock_guard<std::mutex> lock(printed_mutex);
+    if (printed.insert(std::to_string(messages_of) + '\n' + code + '\n' + message).second) {
+        std::cerr << severity << (code.empty() ? "" : " ") << code << ": " << message << '\n';
+    }
+}
+
+void collect_engine_message(const std::string& severity, const std::string& code, const std::string& message) {
+    note_start_adjustment(code, message);
+    if (!log_shows(severity)) return;
+    if (code == "crysta.domain.adp_not_positive_definite" || code == "crysta.domain.constraint_range") {
+        return;
+    }
+    if (engine_warnings_read != nullptr) {
+        if (std::ranges::find(*engine_warnings_read, message) == engine_warnings_read->end()) engine_warnings_read->push_back(message);
+        return;
+    }
+    EngineWarning warning{messages_here != 0 ? messages_here : messages_of.load(), message};
+    const std::lock_guard<std::mutex> lock(engine_warnings_mutex);
+    if (warning.scope >= engine_warnings_from && std::ranges::find(engine_warnings, warning) == engine_warnings.end()) {
+        engine_warnings.push_back(std::move(warning));
+    }
+}
+
+void engine_message(const std::string& severity, const std::string& code, const std::string& message) {
+    (engine_collected ? collect_engine_message : print_engine_message)(severity, code, message);
 }
 }  // namespace
 
@@ -14606,7 +14648,7 @@ void set_log_level(const std::string& level) {
         throw std::invalid_argument("log level '" + level + "' is not one of error, warning, info, debug");
     }
     message_level = rank;
-    if (!engine_collected) print_engine_diagnostics();
+    if (!engine_collected) crysta::set_diagnostic_handler(print_engine_message);
 }
 
 std::string log_level() {
@@ -14621,22 +14663,7 @@ bool log_shows(const std::string& severity) {
 
 void collect_engine_warnings() {
     engine_collected = true;
-    crysta::set_diagnostic_handler([](const std::string& severity, const std::string& code, const std::string& message) {
-        note_start_adjustment(code, message);
-        if (!log_shows(severity)) return;
-        if (code == "crysta.domain.adp_not_positive_definite" || code == "crysta.domain.constraint_range") {
-            return;
-        }
-        if (engine_warnings_read != nullptr) {
-            if (std::ranges::find(*engine_warnings_read, message) == engine_warnings_read->end()) engine_warnings_read->push_back(message);
-            return;
-        }
-        EngineWarning warning{messages_here != 0 ? messages_here : messages_of.load(), message};
-        const std::lock_guard<std::mutex> lock(engine_warnings_mutex);
-        if (warning.scope >= engine_warnings_from && std::ranges::find(engine_warnings, warning) == engine_warnings.end()) {
-            engine_warnings.push_back(std::move(warning));
-        }
-    });
+    crysta::set_diagnostic_handler(collect_engine_message);
 }
 
 std::vector<std::string> take_engine_warnings() {

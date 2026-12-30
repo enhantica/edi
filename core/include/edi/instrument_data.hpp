@@ -25,8 +25,10 @@ struct InstrumentScan {
     std::vector<double> y;
     std::vector<double> sigma;
     std::vector<std::string> x_text;  ///< each x as the file writes it; none when x is converted or generated
+    std::string axis;             ///< the file's name of x, when it says which of the two it is
+    bool time_of_flight = false;  ///< what that name says: time of flight, else 2θ
     bool supplied = false;  ///< the file gives the uncertainties; otherwise they are from the counts
-    bool exact = false;     ///< they are taken as given, whatever they look like: they come from weights
+    bool exact = false;     ///< they come from weights, and equal or odd ones are kept
     std::string note;       ///< what the load says of how the points were read, often empty
     std::optional<double> counting_time;  ///< seconds per point, when every point has the same
     std::optional<double> temperature;    ///< K
@@ -43,9 +45,8 @@ struct InstrumentData {
 };
 
 /// The maker of the diffractometer data file at `path`, by what it holds or by an extension only that maker uses:
-/// "Bruker", "PANalytical", "Rigaku", "STOE" or "ILL", or empty for any other file. "CIF" is a powder CIF whose columns
-/// have to be told by their names, as with weights in place of uncertainties, and "FullProf" a start, step and end
-/// followed by intensities; the x of both is of either beam mode. Safe to call from several threads.
+/// "Bruker", "PANalytical", "Rigaku", "STOE" or "ILL", or empty for any other file. "CIF" is a CIF that names
+/// powder items; its x is of either beam mode. Safe to call from several threads.
 /// Which layouts each maker's reader takes is in ADR-0141.
 std::string instrument_data_maker(const std::string& path);
 /// The same of the file at `path` already open as `file`, in binary mode; it is read from its start.

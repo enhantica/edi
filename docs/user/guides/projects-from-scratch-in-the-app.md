@@ -57,11 +57,14 @@ layouts. Each scan gives one dataset. STOE and ILL files give no wavelength, so 
 file gives the lines its wave type names, Kα1 and Kα2 or Kα1 alone. Counts that are not whole numbers, as some Rigaku
 detectors write, get √y as their uncertainty. A Rigaku map of many scans at different ω is refused, as it is not a
 powder pattern.
-Two text layouts are told by what they hold, and copied in the same way. A powder CIF is read by the names of its columns:
+A powder CIF is read by the names of its columns:
 a position with a measured or processed intensity, and its uncertainty. Where the file gives weights instead
-(`_pd_proc_ls_weight`), the uncertainties are 1/√weight, and a weight of 0 leaves its point out of the fit. A FullProf file
-that starts with a start, a step and an end holds only intensities after them, and gets √y, at least 1.
-When a long file gives only one or two points, the load says so: check that it holds rows of x, y and s.u.
+(`_pd_proc_ls_weight`), the uncertainties are 1/√weight. A weight of 0 leaves its point out of the fit, also beside an
+uncertainty. **Import CIF** reads the weights in the same way. The copy
+of a scan's file marks such uncertainties as exact; older versions ignore that mark and may judge them anew.
+A FullProf file of a start, a step and an end followed by the intensities is read too, with √y as the uncertainty. Where its
+intensities stand two or three to a line it looks like columns: import its `.pcr` project instead. When a long file gives
+only one or two points, the load says so: check that it holds rows of x, y and s.u.
 In the web app the browser's file chooser opens and reads a chosen file whole, up to 50 MB. Load a larger NeXus
 file there from the data collection (**From EasyDiffraction database…**) or a web address (**From web address…**), or open a
 project that already holds it.

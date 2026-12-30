@@ -215,58 +215,6 @@ Data weighted_counts(const fs::path& path, const std::string& where, bool d20) {
     return result;
 }
 
-std::optional<Stepped> read_stepped(std::istream& file) {
-    std::string line;
-    Words fields;
-    const auto next = [&] {
-        while (std::getline(file, line)) {
-            fields = words(std::string_view(line).substr(0, line.find_first_of("!#")));
-            if (!fields.empty()) return true;
-        }
-        return false;
-    };
-    Stepped read;
-    for (int i = 0; i <= 7 && next(); ++i) {
-        if (fields.size() < 3 || fields[0].find_first_of("0123456789+-.") != 0) continue;
-        read.header = trim(line);
-        read.first_line = fields;
-        break;
-    }
-    if (read.header.empty()) return std::nullopt;
-    while (next()) {
-        Row row;
-        for (const std::string& field : fields)
-            if (const auto value = detail::fullprof_number(field)) row.push_back(*value);
-        if (row.size() != fields.size()) {
-            read.only_numbers = false;
-            continue;
-        }
-        read.widths.push_back(row.size());
-        if (read.only_numbers) read.values.insert(read.values.end(), row.begin(), row.end());
-    }
-    return read;
-}
-
-Data stepped_data(const fs::path& path, const std::string& where) {
-    auto file = input(path);
-    const std::optional<Stepped> read = read_stepped(file);
-    if (!read) {
-        throw IoError(where + ": expected the FullProf start, step and end header");
-    }
-    const Grid grid = grid_from_line(read->header, where);
-    if (read->values.size() < grid.count) {
-        throw IoError(where + ": the line '" + read->header + "' is a start, step and end of " + std::to_string(grid.count) +
-                      " points, and the file holds " + std::to_string(read->values.size()) + " intensities");
-    }
-    Data result;
-    for (std::size_t i = 0; i < grid.count; ++i) {
-        const double y = read->values[i];
-        result.push(grid.first + static_cast<double>(i) * grid.step, y, std::sqrt(std::max(1., y)));
-    }
-    result.unread = read->values.size() - grid.count;
-    return result;
-}
-
 Data two_axis_data(const fs::path& path, const std::string& where) {
     auto file = input(path);
     for (int i = 0; i < 3; ++i) {
@@ -324,23 +272,6 @@ std::vector<std::string> head_lines(std::istream& file, std::size_t count) {
     return lines;
 }
 
-// Whether a file is FullProf's Ins=0: a line of only a start, step and end, then rows of intensities. Rows of two or three
-// numbers are x, intensity and uncertainty, and stay so. Only the last row of enough intensities can be as short.
-bool is_stepped(std::istream& file) {
-    const std::optional<Stepped> read = read_stepped(file);
-    if (!read || read->first_line.size() != 3 || !all_numbers(read->first_line) || read->widths.empty()) return false;
-    std::size_t count = 0;
-    try {
-        count = grid_from_line(read->header, {}).count;
-    } catch (const IoError&) {
-        return false;
-    }
-    const auto a_point = [](std::size_t width) { return width == 2 || width == 3; };
-    const bool enough = read->values.size() >= count;
-    const auto last = read->widths.end() - (enough && read->widths.size() > 1 ? 1 : 0);
-    return count > 1 && (enough || read->only_numbers) && std::none_of(read->widths.begin(), last, a_point);
-}
-
 // Detector count and intensity pairs, `width` characters each.
 bool pair_row(const std::string& line, std::size_t width) {
     if (line.empty() || line.size() > 10 * width || line.size() % width != 0) return false;
@@ -353,7 +284,6 @@ bool pair_row(const std::string& line, std::size_t width) {
 
 const char* layout_name(int layout) {
     switch (layout) {
-        case 0: return "FullProf Ins=0";
         case 3: return "ILL D1B/D20, FullProf Ins=3";
         case 5: return "ILL two-axis with monitors, FullProf Ins=5";
         default: return "ILL D1A/D2B, FullProf Ins=6";
@@ -396,18 +326,14 @@ int ill_layout(std::istream& file) {
     return 0;
 }
 
-bool is_fullprof_steps(std::istream& file) { return is_stepped(file); }
-
-InstrumentData read_fullprof(const std::string& path, const std::string& file_name) {
+InstrumentData read_ill(const std::string& path, const std::string& file_name) {
     const int layout = ill_layout(path);
+    if (layout == 0) throw IoError(file_name + " is not an ILL data file in a FullProf layout");
     InstrumentData file;
     file.header.format = layout_name(layout);
     const std::string where = file_name + " (" + file.header.format + ")";
-    const Data data = layout == 0   ? stepped_data(path, where)
-                      : layout == 3 ? weighted_counts(path, where, true)
-                      : layout == 5 ? two_axis_data(path, where)
-                                    : ial_data(path, where);
-    if (layout == 5 || layout == 6) {
+    const Data data = layout == 3 ? weighted_counts(path, where, true) : layout == 5 ? two_axis_data(path, where) : ial_data(path, where);
+    if (layout != 3) {
         std::ifstream input(path, std::ios::binary);
         file.header.sample = trim(head_lines(input, 1).front());
     }
@@ -417,9 +343,6 @@ InstrumentData read_fullprof(const std::string& path, const std::string& file_na
     scan.sigma = data.sigma;
     scan.supplied = data.supplied;
     scan.temperature = data.temperature;
-    if (data.unread > 0)
-        scan.note = "the header gives " + std::to_string(data.x.size()) + " points, and the file's last " +
-                    std::to_string(data.unread) + " values after them were not read";
     file.scans.push_back(std::move(scan));
     return file;
 }

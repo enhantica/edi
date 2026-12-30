@@ -413,6 +413,31 @@ fs::path resolution_path(const PCR& pcr, std::size_t declaration) {
     pcr.fail("Missing FullProf resolution companion " + portable, declaration);
 }
 
+Data stepped_data(const fs::path& path) {
+    auto file = input(path);
+    std::string line;
+    std::optional<Grid> grid;
+    for (int i = 0; i <= 7 && std::getline(file, line); ++i) {
+        const auto fields = words(line);
+        if (fields.size() >= 3 && fields[0].find_first_of("0123456789+-.") == 0) {
+            grid = grid_from_line(line, path.string());
+            break;
+        }
+    }
+    if (!grid) {
+        throw IoError(path.string() + ": expected the FullProf start, step and end header");
+    }
+    Data result;
+    for (std::string field; result.x.size() < grid->count && file >> field;) {
+        const double y = number(field, path.string());
+        result.push(grid->first + static_cast<double>(result.x.size()) * grid->step, y, std::sqrt(std::max(1., y)));
+    }
+    if (result.x.size() != grid->count) {
+        throw IoError(path.string() + ": intensity count disagrees with the FullProf data header");
+    }
+    return result;
+}
+
 Data dmc_data(const fs::path& path) {
     auto file = input(path);
     data_line(file, path.string());
@@ -719,7 +744,7 @@ void powder_data(const PCR& pcr, Pattern& pattern) {
     const auto path = companion(pcr, pattern);
     Data source;
     switch (pattern.format) {
-        case 0: source = fullprof_text::stepped_data(path, path.string()); break;
+        case 0: source = stepped_data(path); break;
         case 1: source = fullprof_text::weighted_counts(path, path.string(), false); break;
         case 3: source = fullprof_text::weighted_counts(path, path.string(), true); break;
         case 5: source = fullprof_text::two_axis_data(path, path.string()); break;
