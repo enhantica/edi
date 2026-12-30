@@ -5820,6 +5820,9 @@ struct FitResultBase : FitOutcome {
     // The same crysta label for each edi identity path in `values`, so a report can name a value as the machine
     // record does (param.<label>) without re-deriving crysta's grammar.
     std::map<std::string, std::string> engine_labels;
+    // By unique name, what Auto fit fixed after this fit had it free or set by a relation of its own: the results files
+    // give it no uncertainty.
+    std::vector<std::string> fixed_at_end;
     // The Pawley intensity columns the fit varied beside `engine_values`, those not held at 0, as crysta counts them
     // in the degrees of freedom; 0 for Rietveld and Le Bail.
     std::size_t intensity_columns = 0;

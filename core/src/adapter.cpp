@@ -17651,6 +17651,26 @@ bool prepare_fit_record(const Project& model, crysta::Project& engine, const std
     return true;
 }
 
+// The terms Auto fit fixed after the fit are fixed here too, without the relation it fitted them by.
+void fix_in_record(crysta::Project& engine, const std::vector<std::string>& names) {
+    std::set<const crysta::Parameter*> fixed;
+    for (const std::string& name : names) {
+        try {
+            crysta::Parameter& term = crysta::resolve_unique_name(engine, name);
+            term.set_free(false);
+            term.set_uncertainty(std::nullopt);
+            fixed.insert(&term);
+        } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch): of an experiment this fit was not of
+        }
+    }
+    const crysta::RelationGraph graph = crysta::compile_relations(engine);
+    std::set<std::string> relations;
+    for (const crysta::Relation& relation : graph.relations())
+        if (fixed.contains(relation.target)) relations.insert(relation.constraint_id);
+    for (auto& constraint : engine.constraints)
+        if (relations.contains(constraint.id.value())) constraint.enabled = false;
+}
+
 // Leaves the writing of a fit's results files to whoever holds it (FitRecordLater).
 void keep_fit_record(crysta::Project& engine, const crysta::FitResultBase& result) {
     auto kept = std::make_shared<std::pair<crysta::Project, crysta::FitResultBase>>(std::move(engine), result);
@@ -17659,6 +17679,7 @@ void keep_fit_record(crysta::Project& engine, const crysta::FitResultBase& resul
             kept->second.mark_not_physical();
             kept->second.where = outcome.where;
         }
+        if (!outcome.fixed_at_end.empty()) fix_in_record(kept->first, outcome.fixed_at_end);
         return crysta::write_fit_record(kept->first, kept->second);
     });
 }
