@@ -538,7 +538,12 @@ TestCase {
         const switchBox = show(stepFor("report.contents.charts", "report", "basic"));
         compare(switchBox.objectName, "report.contents.charts");
         verify(switchBox.width > switchBox.indicator.width);
-        verifyOutline(switchBox.indicator, true);
+        // The tick and its text share the frame, with a text's room.
+        const tick = ItemLocator.visibleRect(switchBox.indicator), words = ItemLocator.visibleRect(switchBox.contentItem), framed = ItemLocator.sceneRect(panel.outlineBox);
+        const textTop = words.y + (words.height - switchBox.contentItem.contentHeight) / 2;
+        verify(framed.x <= tick.x - 6 && framed.x > tick.x - 8);
+        fuzzyCompare(framed.y, Math.min(tick.y, textTop) - 6, 1.01);
+        verify(framed.x + framed.width > tick.x + tick.width + switchBox.contentItem.contentWidth);
         closeTutorial();
 
         const combo = show(alias);
