@@ -794,11 +794,7 @@ static std::shared_ptr<const ProjectFiles> write_project_archive_impl(const std:
         written->digests = {{target.filename().string(), written->digests.at(staged.filename().string())}};
         written->members = members;
     }
-    if (!replace) {
-        detail::publish_fresh_project_path(staged.string(), target.string());
-        flush_name(target);
-        return written;
-    }
+    if (!replace) detail::publish_fresh_project_path(staged.string(), target.string());
     std::shared_ptr<void> archive_lock;
     std::error_code error;
     if (seen != nullptr) {
@@ -820,8 +816,8 @@ static std::shared_ptr<const ProjectFiles> write_project_archive_impl(const std:
             throw detail::NameTakenError(archive + " changed after it was chosen to be replaced");
         }
     }
-    fs::rename(staged, target, error);
-    if (error) {
+    if (replace) fs::rename(staged, target, error);
+    if (replace && error) {
         // A network drive can report a failure after it replaced the file, so the second name stays.
         fs::remove(staged, error);
         throw IoError(seen == nullptr ? "cannot write " + archive
@@ -830,7 +826,7 @@ static std::shared_ptr<const ProjectFiles> write_project_archive_impl(const std:
     }
     flush_name(target);
     try {
-        remove_stale_in(target.parent_path(), true);
+        remove_stale_in(fs::path(private_root).parent_path(), true);
     } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the save is done; the next one looks again
     }
     return written;
@@ -1717,7 +1713,7 @@ static bool written_lately(const fs::path& path) {
 static void remove_stale_in(const fs::path& base, bool drafts) {
     std::error_code error;
     if (!fs::is_directory(fs::symlink_status(base, error))) return;
-    const std::regex own_name(R"([a-z0-9-]+-\d+-\d+-\d+\.lock)");  // fresh_archive_directory_at's
+    const std::regex own_name((drafts ? "publish" : "[a-z0-9-]+") + std::string(R"(-\d+-\d+-\d+\.lock)"));  // fresh_archive_directory_at's
     std::vector<fs::path> locks;
     for (fs::directory_iterator it(base, error), end; !error && it != end; it.increment(error))
         if (std::regex_match(it->path().filename().string(), own_name) &&
@@ -1734,8 +1730,9 @@ static void remove_stale_in(const fs::path& base, bool drafts) {
             return entry.path().filename() == "archive" && fs::is_regular_file(entry.symlink_status(unread));
         };
         const bool old = !written_lately(lock) &&
-                         (!drafts || std::all_of(fs::directory_iterator(folder, error), fs::directory_iterator(), draft)) &&
-                         (there == fs::file_type::not_found || (there == fs::file_type::directory && !written_lately(folder)));
+                         (there == fs::file_type::not_found ||
+                          (there == fs::file_type::directory && !written_lately(folder) &&
+                           (!drafts || std::all_of(fs::directory_iterator(folder, error), fs::directory_iterator(), draft))));
         if (old) fs::remove_all(folder, error);
         detail::drop_lock(held);
         if (old && !fs::exists(fs::symlink_status(folder, error))) fs::remove(lock, error);
