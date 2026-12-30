@@ -3,6 +3,7 @@
 
 #include <cmath>
 
+#include <QPointer>
 #include <algorithm>
 #include <tuple>
 
@@ -102,7 +103,12 @@ void ParameterTableModel::sync() {
             ++group_counts[item->fitGroup() - 1];
         }
     }
+    const QPointer<ParameterTableModel> self(this);
+    ++syncing_;
     setTableRows(rows);
+    if (!self) return;
+    if (--syncing_ == 0) emit synced();
+    if (!self) return;
     // Free, fixed (could be freed) and not fittable partition the rows (edi ADR-0053).
     int fixed_count = count() - free_count - not_fittable_count;
     if (fit_counts_) std::tie(free_count, fixed_count) = *fit_counts_;
@@ -161,23 +167,39 @@ void ParameterFilterModel::setSourceModel(QAbstractItemModel* source) {
     source_connections_.clear();
     QSortFilterProxyModel::setSourceModel(source);
     if (source != nullptr) {
-        source_connections_.append(connect(source, &QAbstractItemModel::modelReset, this, &ParameterFilterModel::refresh));
-        source_connections_.append(connect(source, &QAbstractItemModel::rowsInserted, this, &ParameterFilterModel::refresh));
-        source_connections_.append(connect(source, &QAbstractItemModel::rowsRemoved, this, &ParameterFilterModel::refresh));
+        source_connections_.append(connect(source, &QAbstractItemModel::modelReset, this, [this] { followSource(false); }));
+        source_connections_.append(connect(source, &QAbstractItemModel::rowsInserted, this, [this] { followSource(false); }));
+        source_connections_.append(connect(source, &QAbstractItemModel::rowsRemoved, this, [this] { followSource(false); }));
         // A change of values only (a fit's step, an edit) leaves every picker and count as it is: only the roles the
         // filters read rebuild them, so a fit no longer scans every row at each change (ADR-0102 rule 2).
         source_connections_.append(connect(source, &QAbstractItemModel::dataChanged, this,
                                            [this](const QModelIndex&, const QModelIndex&, const QList<int>& roles) {
-                                               if (!affectsFilters(roles)) return;
-                                               refresh();
-                                               // The proxy re-filters a changed row only for its own filter role, so
-                                               // a role this filter reads (a parameter becoming a shared copy) asks
-                                               // for it here.
-                                               beginFilterChange();
-                                               endFilterChange(Direction::Rows);
+                                               if (affectsFilters(roles)) followSource(true);
                                            }));
+        // A fit's end changes the free flag of many rows: the pickers were rebuilt and the whole table filtered again for
+        // each of them (ADR-0102 rule 4).
+        if (const auto* table = qobject_cast<ParameterTableModel*>(source))
+            source_connections_.append(connect(table, &ParameterTableModel::synced, this, [this] {
+                if (refresh_owed_) followSource(filter_owed_);
+            }));
     }
+    refresh_owed_ = filter_owed_ = false;
     refresh();
+}
+
+void ParameterFilterModel::followSource(bool filter_again) {
+    if (const auto* table = qobject_cast<const ParameterTableModel*>(sourceModel()); table != nullptr && table->syncing()) {
+        refresh_owed_ = true;
+        filter_owed_ = filter_owed_ || filter_again;
+        return;
+    }
+    refresh_owed_ = filter_owed_ = false;
+    refresh();
+    if (!filter_again) return;
+    // The proxy re-filters a changed row only for its own filter role, so a role this filter reads (a parameter becoming
+    // a shared copy) asks for it here.
+    beginFilterChange();
+    endFilterChange(Direction::Rows);
 }
 
 namespace {

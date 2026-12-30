@@ -937,7 +937,6 @@ class ApplicationInfo : public QObject {
     /// Application-owned colours, results, menus and list projections use the actual calling QML scope.
     Q_INVOKABLE QJSValue appColour(int kind, const QJSValue& first, const QJSValue& second, const QJSValue& third) const;
     Q_INVOKABLE QJSValue fitResultProjection(int kind) const;
-    Q_INVOKABLE void fitResultsPassive(const QJSValue& row) const;
     Q_INVOKABLE QJSValue fitResultsSummaryWidth(const QJSValue& title, const QJSValue& cell) const;
     Q_INVOKABLE QJSValue fitResultsColumnWidth(bool value) const;
     Q_INVOKABLE void fitResultsRevisionChanged() const;
@@ -1181,9 +1180,10 @@ class ApplicationInfo : public QObject {
     // Where a window of `width` x `height` kept at `x`, `y` opens: there when that point is on a connected screen, else
     // centred on the primary screen's available area (a screen unplugged since).
     Q_INVOKABLE QPoint onScreenPosition(int x, int y, int width, int height) const;
-    /// Store the original Main Window settings after restoration and outside maximized/fullscreen.
-    Q_INVOKABLE void storeWindowGeometry(QObject* window, QObject* settings) const;
-    /// Restore the existing settings through the screen-placement owner and actual Main store hook.
+    /// Store the Main Window settings after restoration: the state, and the geometry outside maximized/fullscreen. A window
+    /// that fills its screen may be on its way to one of these, so it is stored only at `closing`.
+    Q_INVOKABLE void storeWindowGeometry(QObject* window, QObject* settings, bool closing = false) const;
+    /// Restore the existing settings through the screen-placement owner and actual Main store hook, then show the window.
     Q_INVOKABLE void restoreWindowGeometry(QObject* window, QObject* settings) const;
     Q_INVOKABLE QColor elementColor(const QString& typeSymbol, const QColor& fallback,
                                     const QString& scheme = QStringLiteral("jmol")) const;

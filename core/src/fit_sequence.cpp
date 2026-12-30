@@ -1693,8 +1693,11 @@ bool tensor_positive(const std::map<std::string, double>& tensor, const std::set
 // every failing bank and phase named (`first_only` off), where a stage stops at the first.
 // `varied` names what the judged fit varied; without it, the candidate's own fit's list says so, and before any fit
 // what is free.
+// `stopped` ends the walk over the widths early; what it found so far is then no judgement.
 std::vector<std::string> physical_failures(Project& accepted, Project& candidate, bool every, bool widths_only, bool first_only,
-                                           const std::set<std::string>* varied = nullptr, std::map<std::string, Narrowest>* narrowest = nullptr) {
+                                           const std::set<std::string>* varied = nullptr, std::map<std::string, Narrowest>* narrowest = nullptr,
+                                           const CancelCallback& stopped = {}) {
+    const auto halted = [&stopped] { return stopped && stopped(); };
     const auto before = values_of(accepted);
     const auto experiments = fitted_experiments(candidate);
     const auto entries = parameter_entries(candidate);
@@ -1828,7 +1831,7 @@ std::vector<std::string> physical_failures(Project& accepted, Project& candidate
     std::optional<Project> plain;
     bool plain_asked = false;
     for (const auto index : fit_context(candidate)) {
-        if (first_only && !failures.empty()) break;
+        if ((first_only && !failures.empty()) || halted()) break;
         const auto& bank = *candidate.experiments[index];
         const std::string name(bank.name.value());
         if (!bank.data || bank.calculation_only || !changed_profiles.contains(name)) continue;
@@ -1945,6 +1948,7 @@ std::vector<std::string> physical_failures(Project& accepted, Project& candidate
                     d.push_back(refln.d_spacing[row]);
                 }
                 if (chosen.empty()) continue;
+                if (halted()) return;
                 std::vector<ReflectionWidth> widths;
                 try {
                     widths = reflection_widths(candidate, bank, structure_id, hkl, d);
@@ -1983,7 +1987,7 @@ std::vector<std::string> physical_failures(Project& accepted, Project& candidate
         // The staged fit judges its reflections alone.
         const auto point_widths = [&](const std::string& structure_id, std::vector<std::size_t> rows) {
             const auto& spacing = placed.data->d_spacing.values();
-            if (rows.empty() || spacing.size() != source.x->size()) return;
+            if (rows.empty() || spacing.size() != source.x->size() || halted()) return;
             const auto position = [&](std::size_t row) { return refln.position[row]; };
             std::ranges::sort(rows, {}, position);
             std::vector<std::array<int, 3>> hkl;
@@ -2011,7 +2015,7 @@ std::vector<std::string> physical_failures(Project& accepted, Project& candidate
         for (const auto& [structure_id, rows] : rows_of) {
             phase_widths(structure_id, rows);
             if (widths_only) point_widths(structure_id, rows);
-            if (first_only && !bank_failures.empty()) break;
+            if ((first_only && !bank_failures.empty()) || halted()) break;
         }
         // A bank with no reflection in its range has nothing to judge, whatever another bank found.
         if (!any && bank_failures.empty()) bank_failures.push_back(unavailable);
@@ -4599,7 +4603,7 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
             co_await press(*candidate, outcome.name, kind);
             continues = false;
             returns = passed = nullptr;
-            began = {};
+            began = decltype(began)();
             try {
                 if (!options.shown) {
                     if (!phases_asked) {
@@ -5959,8 +5963,13 @@ void FitSequenceRun::State::warn_of_held_scales(Project& project, const std::set
         }
         if (held.empty()) continue;
         std::string places;
-        for (std::size_t i = 0; scales > 1 && i < held.size(); ++i) places += (i == 0 ? " in " : i + 1 == held.size() ? " and " : ", ") + held[i];
-        report.scale_warnings.push_back("The scale of the magnetic phase " + name + places + " is held at its value in the project: its moments depend on it.");
+        for (std::size_t i = 0; scales > 1 && i < held.size(); ++i) {
+            places += i == 0 ? " in " : i + 1 == held.size() ? " and " : ", ";
+            places += held[i];
+        }
+        std::string warning = "The scale of the magnetic phase ";
+        warning.append(name).append(places).append(" is held at its value in the project: its moments depend on it.");
+        report.scale_warnings.push_back(std::move(warning));
         report.hints.push_back(report.scale_warnings.back());
     }
 }
@@ -6377,6 +6386,43 @@ bool widths_unjudged(const Project& fitted) {
 
 std::vector<std::string> fit_width_check(Project& fitted, const std::set<std::string>& varied) {
     return physical_failures(fitted, fitted, true, true, false, &varied);
+}
+
+namespace {
+// Every experiment the check reads has its pattern.
+bool patterns_current(const Project& project) {
+    return std::ranges::all_of(project.experiments, [](const auto& experiment) {
+        return !experiment->data || experiment->calculation_only || experiment->computed_current();
+    });
+}
+}  // namespace
+
+std::shared_ptr<JudgedWidths> judge_fitted_widths(Project& fitted, const CancelCallback& stopped,
+                                                  const std::function<void()>& checking) noexcept {
+    try {
+        const auto halted = [&stopped] { return stopped && stopped(); };
+        if (halted() || !patterns_current(fitted)) return nullptr;
+        auto judged = std::make_shared<JudgedWidths>();
+        judged->varied = varied_by_fit(fitted);
+        if (halted()) return nullptr;
+        if (checking) checking();
+        judged->found = physical_failures(fitted, fitted, true, true, false, &judged->varied, nullptr, stopped);
+        return halted() ? nullptr : judged;
+    } catch (const std::exception&) {
+        return nullptr;  // whoever shows the result judges it, and meets the same refusal there
+    }
+}
+
+std::vector<std::string> fit_width_check(Project& fitted, const std::set<std::string>& varied, const JudgedWidths* known) {
+    // A name of no parameter changes nothing here.
+    const auto same_parameters = [&] {
+        return std::ranges::all_of(named_slots(fitted), [&](const NamedSlot& slot) {
+            return varied.contains(slot.unique_name) == known->varied.contains(slot.unique_name);
+        });
+    };
+    if (known != nullptr && patterns_current(fitted) && unchanged_since(fitted, known->stamps) && same_parameters())
+        return known->found;
+    return fit_width_check(fitted, varied);
 }
 
 std::vector<std::string> fit_width_check(Project& fitted) {

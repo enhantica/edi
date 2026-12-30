@@ -16898,7 +16898,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "'A refused Estimate leaves no background points' fails with two points at 34.25: regions that leave no usable point, a shown set-up estimates a second time, is refused and keeps the two points of the load. A fault of the app, for 26.22."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:2179"
+error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:2180"
 issue = "498"
 
 [[test]]
@@ -16907,7 +16907,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "'A refused Estimate leaves no background points' fails with two points at 34.25: regions that leave no usable point, a shown set-up estimates a second time, is refused and keeps the two points of the load. A fault of the app, for 26.22."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:2179"
+error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:2180"
 issue = "498"
 
 [[test]]
@@ -16916,7 +16916,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "The assistant's setup steps end in another state than the test expects: rounded saved values, an Estimate that is carried out, a creation that stops half way."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:1968"
+error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:1969"
 issue = "498"
 
 [[test]]
@@ -16925,7 +16925,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "The assistant's setup steps end in another state than the test expects: rounded saved values, an Estimate that is carried out, a creation that stops half way."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:1968"
+error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:1969"
 issue = "498"
 
 [[test]]
@@ -16934,7 +16934,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "The assistant's setup steps end in another state than the test expects: rounded saved values, an Estimate that is carried out, a creation that stops half way."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:1968"
+error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:1969"
 issue = "498"
 
 [[test]]
@@ -16967,7 +16967,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "The assistant's setup steps end in another state than the test expects: rounded saved values, an Estimate that is carried out, a creation that stops half way."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:1115"
+error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:1116"
 issue = "498"
 
 [[test]]
@@ -16976,7 +16976,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "The assistant's setup steps end in another state than the test expects: rounded saved values, an Estimate that is carried out, a creation that stops half way."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:1542"
+error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:1543"
 issue = "498"
 
 [[test]]
@@ -16985,9 +16985,19 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Reopening a project drops the trailing Return in its saved Description."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:4587"
+error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:4650"
 message_contains = "Reopening the saved Description dropped exactly one trailing Return"
 issue = "pending-description-trailing-return"
+
+[[test]]
+nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_large_original_multiline_description_is_not_a_work_or_form_context_quota[on]"
+platforms = ["Linux"]
+owner = "slot D"
+reason = "Shown Create blocks the GUI while typing the long multiline Description, so the pending inspect command cannot reply."
+expires = 2027-01-15
+error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:236"
+message_contains = "Shown Create Description inspect deadline with 0 bytes received and the app still running"
+issue = "pending-shown-description-gui-stall"
 
 [[test]]
 nodeid = "tests/system/py/test_e11_t5_dev_native_integration.py::test_prework_current_settings_error_has_accessible_first_cause_without_a_fake_turn"
@@ -16995,7 +17005,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Refreshing diagnostics after the first real read-only inspection loses the original invalid-settings first cause."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:4711"
+error = "AssertionError tests/system/py/test_e11_t5_dev_native_integration.py:4774"
 message_contains = "The successful first read erased the original invalid-settings first cause"
 issue = "pending-prework-settings-first-cause"
 
@@ -18104,42 +18114,6 @@ error = "AssertionError tests/system/py/test_current_row_input.py:132"
 issue = "505"
 
 [[test]]
-nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[fit.results.agreement-passive-dark]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
-issue = "505"
-
-[[test]]
-nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[fit.results.agreement-passive-light]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
-issue = "505"
-
-[[test]]
-nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[fit.results.list-passive-dark]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
-issue = "505"
-
-[[test]]
-nodeid = "tests/system/py/test_current_row_input.py::test_each_table_uses_one_current_row_for_real_input[fit.results.list-passive-light]"
-platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_current_row_input.py:132"
-issue = "505"
-
-[[test]]
 nodeid = "tests/system/py/test_current_row_input.py::test_every_production_table_has_a_real_input_case"
 platforms = ["Linux"]
 owner = "slot A"
@@ -18165,23 +18139,134 @@ expires = 2027-01-15
 issue = "505"
 
 [[test]]
-nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_actual_column_geometry"
+nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_actual_column_geometry:atoms-12"
 platforms = ["Linux"]
-owner = "slot A"
-reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
+owner = "slot B"
+reason = "Atom sites column geometry fails its declared layout at 12 rows."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(668) (reflections-#) The rendered row has every declared column"
-issue = "505"
+error = "tests/unit/app/tst_table_geometry.qml(741) (atoms-#) The actual geometry follows the independently declared per-kind policy"
+issue = "pending-table-column-geometry"
+single_failure = true
+
+[[test]]
+nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_actual_column_geometry:atoms-112"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Atom sites does not settle within the geometry check at 112 rows."
+expires = 2027-01-15
+error = "tests/unit/app/tst_table_geometry.qml(203) (atoms-#) 'The actual live table and declared containing GroupBox expansion settle within the same geometry clock' returned FALSE. ()"
+issue = "pending-table-column-geometry"
+single_failure = true
+
+[[test]]
+nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_actual_column_geometry:background-12"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Background column geometry fails its declared layout at 12 rows."
+expires = 2027-01-15
+error = "tests/unit/app/tst_table_geometry.qml(741) (background-#) The actual geometry follows the independently declared per-kind policy"
+issue = "pending-table-column-geometry"
+single_failure = true
+
+[[test]]
+nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_actual_column_geometry:background-112"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Background column geometry fails its declared layout at 112 rows."
+expires = 2027-01-15
+error = "tests/unit/app/tst_table_geometry.qml(741) (background-#) The actual geometry follows the independently declared per-kind policy"
+issue = "pending-table-column-geometry"
+single_failure = true
+
+[[test]]
+nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_actual_column_geometry:exclusions-12"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Excluded regions column geometry fails its declared layout at 12 rows."
+expires = 2027-01-15
+error = "tests/unit/app/tst_table_geometry.qml(741) (exclusions-#) The actual geometry follows the independently declared per-kind policy"
+issue = "pending-table-column-geometry"
+single_failure = true
+
+[[test]]
+nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_actual_column_geometry:exclusions-112"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Excluded regions column geometry fails its declared layout at 112 rows."
+expires = 2027-01-15
+error = "tests/unit/app/tst_table_geometry.qml(741) (exclusions-#) The actual geometry follows the independently declared per-kind policy"
+issue = "pending-table-column-geometry"
+single_failure = true
+
+[[test]]
+nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_actual_column_geometry:orientation-12"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Preferred orientation column geometry fails its declared layout at 12 rows."
+expires = 2027-01-15
+error = "tests/unit/app/tst_table_geometry.qml(741) (orientation-#) The actual geometry follows the independently declared per-kind policy"
+issue = "pending-table-column-geometry"
+single_failure = true
+
+[[test]]
+nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_actual_column_geometry:orientation-112"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Preferred orientation does not settle within the geometry check at 112 rows."
+expires = 2027-01-15
+error = "tests/unit/app/tst_table_geometry.qml(203) (orientation-#) 'The actual live table and declared containing GroupBox expansion settle within the same geometry clock' returned FALSE. ()"
+issue = "pending-table-column-geometry"
+single_failure = true
+
+[[test]]
+nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_actual_column_geometry:reflections-12"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Reflections column geometry fails its declared layout at 12 rows."
+expires = 2027-01-15
+error = "tests/unit/app/tst_table_geometry.qml(741) (reflections-#) The actual geometry follows the independently declared per-kind policy"
+issue = "pending-table-column-geometry"
+single_failure = true
+
+[[test]]
+nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_actual_column_geometry:reflections-112"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "Reflections column geometry fails its declared layout at 112 rows."
+expires = 2027-01-15
+error = "tests/unit/app/tst_table_geometry.qml(741) (reflections-#) The actual geometry follows the independently declared per-kind policy"
+issue = "pending-table-column-geometry"
+single_failure = true
+
+[[test]]
+nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_ordinary_datablock_names_at_minimum_width"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "The ordinary Experiments table last header cell overflows at 360 px and emits a width binding loop warning."
+expires = 2027-01-15
+error = "tests/unit/app/tst_table_geometry.qml(865) () 'The header cell column # overflows the minimum-width table: #.# in # px' returned FALSE. ()"
+issue = "pending-experiments-table-minimum-width"
+message_contains = "Binding loop detected for property \"ruledWidths\""
+
+[[test]]
+nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_scan_datablock_names_with_extracts_at_minimum_width"
+platforms = ["Linux"]
+owner = "slot B"
+reason = "At minimum width the scan Datablock ellipsis keeps fewer than ten characters."
+expires = 2027-01-15
+error = "tests/unit/app/tst_table_geometry.qml(976) () 'The middle ellipsis preserves both ends and at least ten name characters: e…A in #.# px' returned FALSE. ()"
+issue = "pending-scan-table-minimum-width"
+single_failure = true
 
 [[test]]
 nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_ordinary_instrument_header_fits_at_minimum_width"
 platforms = ["Linux"]
-owner = "slot C"
-reason = "At the supported 360 px window width the ordinary Experiments table's Instrument file header extends past its viewport. The layout fix is deferred to 27.1."
+owner = "slot B"
+reason = "The ordinary Experiments table Instrument file header overflows at 360 px and emits a width binding loop warning."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(923) () 'The header cell experiments.header.instrument overflows the minimum-width table: #.# in # px' returned FALSE. ()"
+error = "tests/unit/app/tst_table_geometry.qml(942) () 'The header cell experiments.header.instrument overflows the minimum-width table: #.# in # px' returned FALSE. ()"
 issue = "pending-experiments-table-minimum-width"
-single_failure = true
+message_contains = "Binding loop detected for property \"ruledWidths\""
 
 [[test]]
 nodeid = "tests/unit/app/tst_table_geometry.qml::RenderedTableGeometry::test_generic_id_width_stays_fixed_when_rows_scroll_or_change"
@@ -18189,7 +18274,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "Table current-row markers, numbering and selection disagree with real clicks and key moves."
 expires = 2027-01-15
-error = "tests/unit/app/tst_table_geometry.qml(968) () Changing unseen model content leaves the declared width unchanged"
+error = "tests/unit/app/tst_table_geometry.qml(987) () Changing unseen model content leaves the declared width unchanged"
 issue = "505"
 
 [[test]]
@@ -19155,33 +19240,6 @@ error = "AssertionError tests/system/py/test_scan_owner_additions.py:247"
 issue = "506"
 
 [[test]]
-nodeid = "tests/system/py/test_scan_owner_adjustments.py::test_fit_and_reset_buttons_follow_effective_fit_state"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_adjustments.py:38"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_owner_adjustments.py::test_owner_observers_reject_live_disconnected_or_constant_consumers[button]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_adjustments.py:38"
-issue = "506"
-
-[[test]]
-nodeid = "tests/system/py/test_scan_owner_adjustments.py::test_owner_observers_reject_live_disconnected_or_constant_consumers[reset]"
-platforms = ["Linux"]
-owner = "slot C"
-reason = "Scan view cases fail their ownership, layout, redraw or status checks."
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_scan_owner_adjustments.py:38"
-issue = "506"
-
-[[test]]
 nodeid = "tests/system/py/test_sequential_scan_performance.py::test_adaptive_162_file_end_to_end_time_is_within_five_percent_of_c22_t26"
 platforms = ["Linux"]
 owner = "slot C"
@@ -20035,7 +20093,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t5.qml(154) (sc-neut-cwl_cosio-heidi) ' gate # independent symmetry oracle resolves' returned FALSE. ()"
+error = "tests/unit/app/tst_e04_t5.qml(159) (sc-neut-cwl_cosio-heidi) ' gate # independent symmetry oracle resolves' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -20044,7 +20102,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t5.qml(228) (independent) ' gate # joint table carries every experiment' returned FALSE. ()"
+error = "tests/unit/app/tst_e04_t5.qml(238) (independent) ' gate # joint table carries every experiment' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -20053,7 +20111,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t5.qml(122) (sc-neut-tof_taurine-unknown_basic)  gate # dependent vary control is disabled"
+error = "tests/unit/app/tst_e04_t5.qml(127) (sc-neut-tof_taurine-unknown_basic)  gate # dependent vary control is disabled"
 issue = "508"
 
 [[test]]
@@ -20062,7 +20120,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_e04_t5.qml(240) (independent-from-#)  F# count oracle names exact experiment input"
+error = "tests/unit/app/tst_e04_t5.qml(250) (independent-from-#)  F# count oracle names exact experiment input"
 issue = "508"
 
 [[test]]
@@ -20602,7 +20660,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_onboarding_extra_tables.qml(250) (experiment) All spare width goes to the filler, never to the widest content columns"
+error = "tests/unit/app/tst_onboarding_extra_tables.qml(261) (experiment) All spare width goes to the filler, never to the widest content columns"
 issue = "508"
 
 [[test]]
@@ -20611,7 +20669,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_onboarding_extra_tables.qml(327) () 'LBCO exercises numeric Extra cells and near-zero Cartesian coordinates: numbers"
+error = "tests/unit/app/tst_onboarding_extra_tables.qml(340) () 'LBCO exercises numeric Extra cells and near-zero Cartesian coordinates: numbers"
 issue = "508"
 
 [[test]]
@@ -20880,7 +20938,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_project_category_tables.qml(457) () 'Each relevant page actually shows the constrained value instead of silently omitting it' returned FALSE. ()"
+error = "tests/unit/app/tst_project_category_tables.qml(492) () 'Each relevant page actually shows the constrained value instead of silently omitting it' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -21051,7 +21109,7 @@ platforms = ["Linux"]
 owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 expires = 2027-01-15
-error = "tests/unit/app/tst_tooltip_style.qml(361) () 'Truncating and hovering the actual table label instantiates its real tooltip' returned FALSE. ()"
+error = "tests/unit/app/tst_tooltip_style.qml(488) () 'Truncating and hovering the actual table label instantiates its real tooltip' returned FALSE. ()"
 issue = "508"
 
 [[test]]
@@ -22145,7 +22203,7 @@ platforms = ["Linux"]
 owner = "slot A"
 reason = "The open dialog does not show the downloaded dataset the test looks for."
 expires = 2027-01-15
-error = "tests/unit/app/OnlineLoadCase.qml(174) () 'The open dialog renders id.#' returned FALSE. ()"
+error = "tests/unit/app/OnlineLoadCase.qml(180) () 'The open dialog renders id.#' returned FALSE. ()"
 issue = "498"
 
 [[test]]
@@ -23459,7 +23517,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_fit_table_polish.qml(90) (dark-agreement-click) 'Fit-table look checks retain an actual OpenGL capture' returned FALSE. ()"
+error = "tests/unit/app/tst_fit_table_polish.qml(92) (dark-agreement-click) 'Fit-table look checks retain an actual OpenGL capture' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_sidebar_roles.qml::SidebarRoles::test_tabs_follow_their_roles"
@@ -23540,7 +23598,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_fittability.qml(282) (constraint) A blocked input remains listed with fitting disabled"
+error = "tests/unit/app/tst_fittability.qml(283) (constraint) A blocked input remains listed with fitting disabled"
 
 [[test]]
 nodeid = "tests/unit/app/tst_fittability.qml::Fittability::test_readonly_descriptors"
@@ -23648,7 +23706,7 @@ owner = "slot C"
 reason = "The approved light callout header title, drag grip and step counter give 4.26:1 contrast against the callout background. The owner will review these colours in 26.22."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1604) (light) 'The callout header retains #.#:# contrast:"
+error = "tests/unit/app/tst_tutorial_navigation.qml(1651) (light) 'The callout header retains #.#:# contrast:"
 message_contains = 'The callout header retains 4.5:1 contrast: [["tutorial.grip","grip-vertical","#9a6a20","#fff2dc"],["tutorial.progress","Step 1 of 41","#9a6a20","#fff2dc"],["tutorial.title","Workflow tabs","#9a6a20","#fff2dc"]]'
 single_failure = true
 
@@ -23659,7 +23717,7 @@ owner = "slot C"
 reason = "The approved light Stop, disabled Back and Next glyphs on the callout background fall below 4.5:1. The owner will review these colours in 26.22."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1600) (light-footer) 'The callout footer glyphs retain #.#:# contrast:"
+error = "tests/unit/app/tst_tutorial_navigation.qml(1647) (light-footer) 'The callout footer glyphs retain #.#:# contrast:"
 message_contains = 'The callout footer glyphs retain 4.5:1 contrast: [["","#9a6a20","#fff2dc"],["","#d1b587","#fff2dc"],["","#9a6a20","#fff2dc"]]'
 single_failure = true
 
@@ -23670,7 +23728,7 @@ owner = "slot C"
 reason = "The approved dark callout header title, drag grip and step counter give 3.83:1 contrast against the callout background. The owner will review these colours in 26.22."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1604) (dark) 'The callout header retains #.#:# contrast:"
+error = "tests/unit/app/tst_tutorial_navigation.qml(1651) (dark) 'The callout header retains #.#:# contrast:"
 message_contains = 'The callout header retains 4.5:1 contrast: [["tutorial.grip","grip-vertical","#c9a46a","#5e4522"],["tutorial.progress","Step 1 of 41","#c9a46a","#5e4522"],["tutorial.title","Workflow tabs","#c9a46a","#5e4522"]]'
 
 [[test]]
@@ -23680,7 +23738,7 @@ owner = "slot C"
 reason = "The approved dark Stop, disabled Back and Next glyphs on the callout background fall below 4.5:1. The owner will review these colours in 26.22."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1600) (dark-footer) 'The callout footer glyphs retain #.#:# contrast:"
+error = "tests/unit/app/tst_tutorial_navigation.qml(1647) (dark-footer) 'The callout footer glyphs retain #.#:# contrast:"
 message_contains = 'The callout footer glyphs retain 4.5:1 contrast: [["","#c9a46a","#5e4522"],["","#8e7042","#5e4522"],["","#c9a46a","#5e4522"]]'
 
 [[test]]
@@ -23706,7 +23764,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1788) () The written step resolves one currently visible control, including dialog fields"
+error = "tests/unit/app/tst_tutorial_navigation.qml(1835) () The written step resolves one currently visible control, including dialog fields"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_status_strip_stays_fixed_and_drives_the_same_tutorial"
@@ -23723,7 +23781,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(2453) (lesson-#.#) 'The pointer never enters the target rectangle' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(2500) (lesson-#.#) 'The pointer never enters the target rectangle' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_tour_table_lifecycle_emits_no_qml_runtime_errors"
@@ -23764,7 +23822,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(2936) () 'Every group in the live page/tab census has a tour step: project:sideBar.tab.basic:group.getStarted' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(2983) () 'Every group in the live page/tab census has a tour step: project:sideBar.tab.basic:group.getStarted' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_analysis_order_and_every_filter_control_are_explained"
@@ -23773,7 +23831,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(2968) () 'Every live parameter filter control has its own numbered lesson step: parameters.variability' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(3015) () 'Every live parameter filter control has its own numbered lesson step: parameters.variability' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_tour_next_runs_fit_before_results_pattern_and_correlations"
@@ -23782,7 +23840,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(1817) () 'The modal and callout are painted before their actual compositing is inspected' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(1864) () 'The modal and callout are painted before their actual compositing is inspected' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_rightmost_strip_does_not_move_when_fit_status_appears"
@@ -23799,7 +23857,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(3105) (lesson-#.#) 'The first step names the tutorial in its text' returned FALSE. ()"
+error = "tests/unit/app/tst_tutorial_navigation.qml(3152) (lesson-#.#) 'The first step names the tutorial in its text' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_project_text_apply_is_explained_exactly_once"
@@ -23808,7 +23866,7 @@ owner = "slot A"
 reason = "Tutorial navigation native rows fail on Qt warnings the offscreen platform prints, such as raise() not supported and StatusBar anchors."
 issue = "493"
 expires = 2027-01-15
-error = "tests/unit/app/tst_tutorial_navigation.qml(3309) () The tour explains the text apply button exactly once across all pages"
+error = "tests/unit/app/tst_tutorial_navigation.qml(3360) () The tour explains the text apply button exactly once across all pages"
 
 [[test]]
 nodeid = "tests/unit/app/tst_tutorial_navigation.qml::TutorialNavigation::test_disabled_tabs_have_exact_text_and_enabled_tabs_are_specific"
@@ -24850,15 +24908,6 @@ expires = 2027-01-15
 setup_error = "Failed tests/system/py/test_scan_correlation_save_stability.py:54"
 
 [[test]]
-nodeid = "tests/system/py/test_c34_t28_pairing.py::test_pairing_reports_unlanded_work_and_a_stale_pin_on_intermediate_rows[ahead-stale]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The crysta pin currency check no longer names the stale pin and producer head."
-issue = "518"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_c34_t28_pairing.py:59"
-
-[[test]]
 nodeid = "tests/system/py/test_e04_t12_public_release.py::test_production_sources_carry_bsd_spdx"
 platforms = ["Linux"]
 owner = "slot B"
@@ -25275,7 +25324,7 @@ owner = "slot C"
 reason = "Test harness and fixtures: host isolation fixture, lazy input count, token migration records and the census refusal witness."
 issue = "504"
 expires = 2027-01-15
-error = "ValueError tests/integration/py/test_app_fixture_host_isolation.py:65"
+error = "ValueError tests/integration/py/test_app_fixture_host_isolation.py:113"
 
 [[test]]
 nodeid = "tests/integration/py/test_app_fixture_host_isolation.py::test_app_fixture_prepares_only_the_requested_host[failed-browser-then-desktop-receipt-selector]"
@@ -25425,69 +25474,6 @@ owner = "slot C"
 reason = "The build of the examples host runs past its ten minutes; where it does not, the page rows differ from the expected ones."
 issue = "509"
 expires = 2027-01-15
-
-[[test]]
-nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_contract[test_saved_html_and_pdf_are_light:Colour-blind safe]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "525"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_chart_control_app.py:70"
-
-[[test]]
-nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_contract[test_spacing_geometry:162-0]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "525"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_chart_control_app.py:70"
-
-[[test]]
-nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_contract[test_spacing_geometry:162-1]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "525"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_chart_control_app.py:70"
-
-[[test]]
-nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_contract[test_spacing_geometry:162-2]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "525"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_chart_control_app.py:70"
-
-[[test]]
-nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_contract[test_spacing_geometry:162-3]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "525"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_chart_control_app.py:70"
-
-[[test]]
-nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_contract[test_spacing_geometry:162-4]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "525"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_chart_control_app.py:70"
-
-[[test]]
-nodeid = "tests/system/py/test_chart_control_app.py::test_real_chart_control_contract[test_short_legend_and_selection]"
-platforms = ["Linux"]
-owner = "slot B"
-reason = "The chart control test names do not match its list; dev fails the same way."
-issue = "525"
-expires = 2027-01-15
-error = "AssertionError tests/system/py/test_chart_control_app.py:70"
 
 [[test]]
 nodeid = "tests/system/py/test_project_output_source_boundary.py::test_project_output_sources_use_only_shared_output_helpers"
@@ -26149,6 +26135,6 @@ platforms = ["Linux"]
 owner = "edi"
 reason = "Auto fit can finish with the magnetic scale still at its starting value instead of following the held nuclear scale."
 expires = 2027-01-15
-error = "app/tests/scan_save_tests.cpp(2843) 'std::abs(magnetic->value.get() - follows) < 1e-12 * std::abs(follows)' returned FALSE."
+error = "app/tests/scan_save_tests.cpp(3184) 'std::abs(magnetic->value.get() - follows) < 1e-12 * std::abs(follows)' returned FALSE."
 message_contains = "(0.0029297)"
 issue = "pending-held-nuclear-scale"

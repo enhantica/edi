@@ -90,7 +90,7 @@
     "ci.yml/selector-receipt": {"limit": 150, "why": "for now; 30 is the rule. It waits for the native build, then builds a browser app for over an hour with two compilers. The first full run in which it ends gives the time, and the limit goes back to 30"},
     "ci.yml/selector-receipt-desktop": {"limit": 30, "why": "new; no green run yet"},
     "ci.yml/static-macos": {"limit": 359, "why": "no green run yet; the longest finished one took 80.8 minutes"},
-    "ci.yml/system": {"limit": 90, "why": "for now; 30 is the rule. At 30 twelve parts were cut on 26 December. The first full run whose parts all end gives the times to split them by, and the limit goes back to 30"},
+    "ci.yml/system": {"limit": 115, "why": "for now; 30 is the rule. At 30 twelve parts were cut on 26 December, and at 90 part 1 had 6 minutes left for the seeded series, which may take 15. The first full run whose parts all end gives the times to split them by, and the limit goes back to 30"},
     "ci.yml/system-durations": {"limit": 10, "why": "not measured yet; it ran after green system parts only until 25 December"},
     "ci.yml/system-macos": {"limit": 120, "why": "no green run yet; at 30 most parts were cut on 26 and 28 December. The part with most of the tutorial walks needs about 77 minutes, from their times on Linux in run 52215689324"},
     "ci.yml/system-time": {"limit": 10, "why": "runs at night, after green system parts only"},

@@ -1758,7 +1758,9 @@ jobs:
   # keeps its durations as an artifact, and the `system durations` job merges them for the
   # next run's split.
   system:
-    timeout-minutes: 90  # for now: 30 is the rule, once a full run whose parts all end has given their times (ADR-0147)
+    # For now: 30 is the rule, once a full run whose parts all end has given their times. Part 1 needs 8 for the set-up,
+    # 85 for the tests, 15 for the seeded series and 5 at the end (ADR-0147).
+    timeout-minutes: 115
     name: system · Linux · ${{ matrix.part }}/24
     # System shards run at night and for releases (ADR-0121).
     if: ${{ !cancelled() && needs.build-linux.outputs.app_archive == 'success' && needs.changes.outputs.mode == 'full' && needs.changes.outputs.macos_only != 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
@@ -1773,7 +1775,7 @@ jobs:
       SYSTEM_PARTS: 24
       SYSTEM_TIER: system
       EDI_OUTCOMES: ${{ github.workspace }}/build/outcomes
-      JOB_MINUTES: 90
+      JOB_MINUTES: 115
     strategy:
       fail-fast: false
       matrix:

@@ -114,10 +114,7 @@
           "title": "Read the parameter shown",
           "text": "The selector above the chart names the parameter shown. The chart follows it from point to point. The selector lists every parameter the series fits.",
           "page": "analysis",
-          "target": "evolution.view",
-          "reads": [
-            "evolution.parameters"
-          ]
+          "target": "evolution.parameters"
         },
         {
           "title": "Open the Extra tab",

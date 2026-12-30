@@ -2852,7 +2852,8 @@ Popup {
         return chain;
     }
     function anchorItem(window) {
-        const shown = item => item && ItemLocator.shown(item) && panel.onCurrentTabs(item);
+        const area = item => panel.framesView(item) ? panel.mainViewOf(item)?.pane ?? null : null;
+        const shown = item => item && (ItemLocator.shown(item) || ItemLocator.shown(area(item))) && panel.onCurrentTabs(item);
         if (shown(panel.revealed) && !panel.current.target.includes("@"))
             return panel.revealed;
         const again = panel.locate(panel.current.target, false);
@@ -2860,6 +2861,14 @@ Popup {
             panel.revealed = again;
             panel.revealedInPopup = panel.popupOf(again) !== null;
             return again;
+        }
+        // A plot without room, in the tab shown: the search above finds in the main view only what is drawn.
+        const view = AppState.mainView as MainView;
+        const held = view?.shown && view.pageKey === panel.current.page && view.displayedItem ? panel.named(view.displayedItem, panel.current.target).find(item => shown(item)) ?? null : null;
+        if (held) {
+            panel.revealed = held;
+            panel.revealedInPopup = false;
+            return held;
         }
         // An entry of the Free menu once the menu has closed (chosen by hand, or closed): the menu's header, which
         // opens it again, so the step keeps its callout. The same for a toolbar's More chart options.
@@ -2900,14 +2909,14 @@ Popup {
         return null;
     }
     function visualTarget(item) {
-        if (item.objectName.startsWith("parameters.row.") || item instanceof DataTable || item instanceof Grid)
-            return item;
         if (item.tutorialFrame && ItemLocator.shown(item.tutorialFrame))
             return item.tutorialFrame;
+        if (item.objectName.startsWith("parameters.row.") || item instanceof DataTable || item instanceof Grid)
+            return item;
         if (item instanceof T.CheckBox || item instanceof T.Switch)
             return ItemLocator.shown(item.indicator) ? item.indicator : item;
         if (item instanceof T.ToolButton || (item instanceof T.AbstractButton && item.fontIcon && !item.text))
-            return panel.boxOf(item) ?? item;
+            return panel.ownBox(item) ?? item;
         if ((item as T.AbstractButton) !== null)
             return item;
         if ((item as EaElements.GroupBox) !== null)
@@ -2916,7 +2925,7 @@ Popup {
         // A table combo has a transparent background. Its fitted width includes the value and both sets of icons.
         if (input instanceof T.ComboBox && input.inTable)
             return input;
-        return panel.boxOf(input) ?? (ItemLocator.shown(input) ? input : item);
+        return panel.ownBox(input) ?? (ItemLocator.shown(input) ? input : item);
     }
 
     function stepTarget() {
@@ -2930,15 +2939,214 @@ Popup {
         return name;
     }
 
-    function targetGeometry(item) {
-        const visual = panel.visualTarget(item);
-        const frame = visual instanceof Rectangle ? visual : panel.boxOf(visual);
-        let rect = ItemLocator.visibleRect(visual);
-        if (item.objectName !== panel.current.target && item.collapsible !== undefined)
-            rect = Qt.rect(rect.x, rect.y, rect.width, Math.min(rect.height, EaStyle.Sizes.fontPixelSize * 2.5));
+    // Whether a rectangle draws a box of its own, rather than only holding a text or an icon.
+    function hasBox(frame) {
+        return frame instanceof Rectangle && (frame.color.a > 0 || frame.border.width > 0 && frame.border.color.a > 0);
+    }
+
+    // The background of a control that has a box of its own, else null. A background drawn only under the pointer or with the
+    // focus is none, whenever the step starts: such a control says so (`backgroundAtRest`), and one whose box is a painted
+    // child names it (`tutorialFrame`).
+    function ownBox(control) {
+        const box = panel.boxOf(control);
+        return control?.backgroundAtRest !== false && panel.hasBox(box) ? box : null;
+    }
+
+    // The part of a control without a box that its texts and icons take across: a table cell is wider than its number.
+    function drawnSpan(item, span) {
+        if (!item.visible || item.opacity === 0)
+            return span;
+        if ((item instanceof Text || item instanceof TextInput) && item.text !== "" && item.contentWidth > 0) {
+            const free = item.width - item.leftPadding - item.rightPadding - item.contentWidth;
+            const alignment = item.effectiveHorizontalAlignment;
+            const start = item.leftPadding + (free <= 0 || alignment === Text.AlignLeft || alignment === Text.AlignJustify ? 0 : alignment === Text.AlignRight ? free : free / 2);
+            const left = item.mapToItem(Overlay.overlay, start, 0).x;
+            const right = item.mapToItem(Overlay.overlay, start + item.contentWidth, 0).x;
+            span = span ? {
+                left: Math.min(span.left, left),
+                right: Math.max(span.right, right)
+            } : {
+                left,
+                right
+            };
+        }
+        for (const child of item.children)
+            span = panel.drawnSpan(child, span);
+        return span;
+    }
+
+    // The frame around what a step shows, the same rule for every element (edi ADR-0120): completely outside it, close to
+    // an element with a box of its own, with more room around one that is only text or icons, its corners concentric with
+    // the element's.
+    readonly property int frameLine: 2
+    readonly property int boxClearance: 1
+    readonly property int textClearance: 4
+    readonly property int textFrameRadius: 5
+    // `within`: what holds the frame, the window or the open menu of a row.
+    function frameAround(element, boxed, radius, within) {
+        const out = panel.frameLine + (boxed ? panel.boxClearance : panel.textClearance);
+        const left = Math.floor(element.x) - out, top = Math.floor(element.y) - out;
+        const right = Math.ceil(element.x + element.width) + out, bottom = Math.ceil(element.y + element.height) + out;
+        return panel.heldInside(within, left, top, right, bottom, boxed ? radius + out : panel.textFrameRadius);
+    }
+    // At the border of the window or of an open menu a side without room stops there and is drawn whole, over the element's
+    // outermost pixels; the other sides stay outside. A held side ends in a square corner, whose line covers nothing further
+    // in; in a rounded corner of the window the frame takes that rounding.
+    function heldInside(within, left, top, right, bottom, radius) {
+        const farRight = within.x + within.width, farBottom = within.y + within.height;
+        const atLeft = left <= within.x, atTop = top <= within.y, atRight = right >= farRight, atBottom = bottom >= farBottom;
+        const rect = Qt.rect(Math.max(within.x, left), Math.max(within.y, top), 0, 0);
+        rect.width = Math.min(farRight, right) - rect.x;
+        rect.height = Math.min(farBottom, bottom) - rect.y;
+        const own = Math.min(radius, rect.width / 2, rect.height / 2);
+        const corner = (one, other) => one && other ? within.cornerRadius : one || other ? 0 : own;
         return {
             rect,
-            radius: frame instanceof Rectangle ? frame.radius : 0
+            atLeft,
+            atTop,
+            atRight,
+            atBottom,
+            topLeft: corner(atLeft, atTop),
+            topRight: corner(atRight, atTop),
+            bottomLeft: corner(atLeft, atBottom),
+            bottomRight: corner(atRight, atBottom)
+        };
+    }
+    // How round the system draws the corners of a window; one that fills the screen has square ones.
+    function cornerRadiusOf(visibility, os) {
+        return visibility !== Window.Windowed ? 0 : os === "osx" ? 10 : os === "windows" ? 8 : 0;
+    }
+    property real windowCornerRadius: panel.cornerRadiusOf(Overlay.overlay?.Window.window?.visibility, Qt.platform.os)
+
+    // The element last framed and whether it has a box, settled once: a button that is only text gets a tint under the
+    // pointer, and its frame must not move for that.
+    property Item framedItem: null
+    property bool framedBox: false
+
+    // The main view `item` is in, else null: the same chart in a report has none.
+    function mainViewOf(item) {
+        for (let at = item.parent; at; at = at.parent) {
+            if (at instanceof MainView)
+                return at as MainView;
+        }
+        return null;
+    }
+    // Whether `item` stands for its view as a whole: it says so (`standsForView`) and is in no other such view, as a figure
+    // of the report is.
+    function standsForAll(item) {
+        return item.standsForView === true && !panel.ancestors(item).some(ancestor => ancestor !== item && ancestor.standsForView === true);
+    }
+    // Whether a step on `item` frames its view: it stands for the view, or it is a part (`partOfView`) with less than half
+    // of it in sight, as in a window too low for it. A view is there once its area is, whether or not its plot is drawn.
+    function framesView(item) {
+        if (panel.standsForAll(item))
+            return true;
+        if (item.partOfView !== true || panel.mainViewOf(item) === null)
+            return false;
+        const seen = ItemLocator.visibleRect(item);
+        return seen.width * seen.height < item.width * item.height / 2 || !ItemLocator.shown(item);
+    }
+    // Whether a step on `item` has the frame on its view though what it names cannot be read there: less than half of that
+    // is in sight, or its plot is lower or narrower than a readable one. An empty plot is not a matter of room.
+    function lacksRoom(item) {
+        if (!panel.framesView(item) || item.drawsNothing === true)
+            return false;
+        if (!panel.standsForAll(item))
+            return true;
+        const seen = ItemLocator.visibleRect(item), plot = item.plotArea ?? seen;
+        if (Math.min(seen.width, seen.height, plot.width, plot.height) < AppSizes.readablePlot)
+            return true;
+        // A text is as long as it is: only its pane has to be in sight.
+        const pane = panel.mainViewOf(item)?.pane ?? panel.visualTarget(item);
+        return seen.width * seen.height < Math.min(item.width, pane.width) * Math.min(item.height, pane.height) / 2;
+    }
+    // The part of `element`, a part of a view in `main`, whose frame crosses none of the buttons at the bottom left: it ends
+    // above them, or, where that takes more than a third of it, starts at their right.
+    function clearOfButtons(main, item, element) {
+        const out = panel.frameLine + (panel.framedBox ? panel.boxClearance : panel.textClearance);
+        for (const button of main.cornerButtons) {
+            if (!ItemLocator.shown(button) || panel.isWithin(item, button))
+                continue;
+            const box = ItemLocator.visibleRect(button);
+            const right = element.x + element.width, bottom = element.y + element.height;
+            const apart = right + out <= box.x || element.x - out >= box.x + box.width || bottom + out <= box.y || element.y - out >= box.y + box.height;
+            const around = element.x <= box.x && right >= box.x + box.width && element.y <= box.y && bottom >= box.y + box.height;
+            if (apart || around)
+                continue;
+            const height = Math.floor(box.y) - out - element.y, left = Math.ceil(box.x + box.width) + out;
+            if (height >= element.height * 2 / 3)
+                element = Qt.rect(element.x, element.y, element.width, height);
+            else if (left < right)
+                element = Qt.rect(left, element.y, right - left, element.height);
+        }
+        return element;
+    }
+
+    // `element`: the visible part of what the step shows; `rect`: the frame around it, which the arrow touches and the card
+    // keeps its distance from.
+    function targetGeometry(item) {
+        // A view as a whole fills its area, with the tabs, the sidebar and the status bar at its edges: they hold the frame.
+        // The Text tab and the report have no main view around them and are their area themselves.
+        const main = panel.mainViewOf(item);
+        const framesView = panel.framesView(item);
+        const area = main ? ItemLocator.visibleRect(main.pane) : framesView ? ItemLocator.visibleRect(panel.visualTarget(item)) : null;
+        const edges = area ? {
+            x: area.x,
+            y: area.y,
+            width: area.width,
+            height: area.height,
+            cornerRadius: 0
+        } : null;
+        if (framesView) {
+            const element = area;
+            const frame = panel.frameAround(element, true, 0, edges);
+            return {
+                element,
+                rect: frame.rect,
+                frame
+            };
+        }
+        const visual = panel.visualTarget(item);
+        const box = visual instanceof Rectangle ? visual : panel.ownBox(visual);
+        if (panel.framedItem !== visual) {
+            panel.framedItem = visual;
+            panel.framedBox = panel.hasBox(box);
+        }
+        let element = ItemLocator.visibleRect(visual);
+        if (item.objectName !== panel.current.target && item.collapsible !== undefined)
+            element = Qt.rect(element.x, element.y, element.width, Math.min(element.height, EaStyle.Sizes.fontPixelSize * 2.5));
+        if (element.width <= 0 || element.height <= 0)
+            return {
+                element,
+                rect: element,
+                frame: null
+            };
+        // A control with a tick or a circle beside its text is framed whole, and so is a row as wide as its menu, whose edge
+        // holds the frame: the card's arrow reaches it from outside the menu, over no other row.
+        const popup = panel.popupOf(visual);
+        const menu = popup && element.width >= ItemLocator.visibleRect(popup).width - 2 ? ItemLocator.visibleRect(popup) : null;
+        const whole = menu !== null || (visual as T.AbstractButton)?.indicator?.visible;
+        if (!panel.framedBox && !whole && (visual instanceof T.AbstractButton || visual instanceof T.ComboBox || visual instanceof TextInput || visual instanceof Text)) {
+            const span = panel.drawnSpan(visual, null);
+            const left = span ? Math.max(element.x, span.left) : 0, right = span ? Math.min(element.x + element.width, span.right) : 0;
+            if (right > left)
+                element = Qt.rect(left, element.y, right - left, element.height);
+        }
+        // A part of a view is held by the view's area too.
+        const inView = main !== null && menu === null && element.y >= area.y - 1 && element.y < area.y + area.height;
+        if (inView)
+            element = panel.clearOfButtons(main, item, element);
+        const frame = panel.frameAround(element, panel.framedBox, box instanceof Rectangle ? box.radius : 0, inView ? edges : {
+            x: menu?.x ?? 0,
+            y: menu?.y ?? 0,
+            width: menu?.width ?? Overlay.overlay.width,
+            height: menu?.height ?? Overlay.overlay.height,
+            cornerRadius: menu ? 0 : panel.windowCornerRadius
+        });
+        return {
+            element,
+            rect: frame.rect,
+            frame
         };
     }
 
@@ -3362,6 +3570,8 @@ Popup {
     property Item placedTarget: null
     property rect placedTargetRect
     property string targetHelp: ""
+    // The step's view has the frame, but the window is too small for what the step names (lacksRoom).
+    property bool needsRoom: false
     // The step's control is not on screen; the walk of the lessons stops there (DemoDriver).
     property bool targetMissing: false
     // The card lies over controls this step does not use, so that it can point at its target.
@@ -3449,11 +3659,16 @@ Popup {
         }
         const geometry = panel.targetGeometry(panel.placedTarget);
         const r = geometry.rect;
+        const e = geometry.element, f = geometry.frame;
         const o = ItemLocator.sceneRect(panel.outlineBox);
         const past = (value, wanted) => Math.abs(value - wanted) > 0.75;
         const problems = covered;
-        if (past(o.x, r.x + 2) || past(o.y, r.y + 2) || past(o.width, r.width - 4) || past(o.height, r.height - 4) || past(panel.outlineBox.radius, Math.min(geometry.radius, o.width / 2, o.height / 2)))
+        const box = panel.outlineBox;
+        if (!f || past(o.x, r.x) || past(o.y, r.y) || past(o.width, r.width) || past(o.height, r.height) || past(box.topLeftRadius, f.topLeft) || past(box.topRightRadius, f.topRight) || past(box.bottomLeftRadius, f.bottomLeft) || past(box.bottomRightRadius, f.bottomRight))
             problems.push(`the outline does not match ${panel.current.target}`);
+        const line = box.border.width;
+        if (f && (!f.atLeft && o.x + line > e.x || !f.atTop && o.y + line > e.y || !f.atRight && o.x + o.width - line < e.x + e.width || !f.atBottom && o.y + o.height - line < e.y + e.height))
+            problems.push(`the outline lies over ${panel.current.target}`);
         for (const content of panel.placedTarget.tutorialContents ?? [panel.placedTarget.tutorialContent]) {
             if (!content)
                 continue;
@@ -3504,15 +3719,17 @@ Popup {
         panel.placedTarget = item;
         const page = panel.current.page;
         const label = target && !item ? panel.pageLabel(window, page) : "";
-        panel.targetHelp = !target || item ? "" : label && EaGlobals.Vars.appBarCurrentIndex !== panel.pages[page] ? qsTr("Open the %1 page to find this control.").arg(label) : "";
+        panel.needsRoom = item !== null && panel.lacksRoom(item);
+        panel.targetHelp = panel.needsRoom ? qsTr("Make the window larger to see this.") : !target || item ? "" : label && EaGlobals.Vars.appBarCurrentIndex !== panel.pages[page] ? qsTr("Open the %1 page to find this control.").arg(label) : "";
         panel.targetMissing = !!target && !item;
         panel.hideOutline();
 
         const geometry = item ? panel.targetGeometry(item) : {
             rect: Qt.rect(width / 2, height / 2, 0, 0),
-            radius: 0
+            element: Qt.rect(width / 2, height / 2, 0, 0),
+            frame: null
         };
-        const r = geometry.rect;
+        const r = geometry.rect, e = geometry.element;
         panel.placedTargetRect = r;
         const popup = item ? panel.popupOf(item) : null;
         const dialogRect = popup ? ItemLocator.visibleRect(popup) : null;
@@ -3529,7 +3746,7 @@ Popup {
         // Charts live in a view beside the workflow content item. Use the view that actually draws on screen.
         const main = view?.shown && view.pageKey === activePage ? view : ItemLocator.find(window, `workflow.${activePage}.mainContent`);
         const sidebarRect = sidebar ? ItemLocator.visibleRect(sidebar) : Qt.rect(0, 0, 0, 0);
-        const withinSidebar = r.x >= sidebarRect.x - 1 && r.x + r.width <= sidebarRect.x + sidebarRect.width + 1 && r.y >= sidebarRect.y - 1 && r.y + r.height <= sidebarRect.y + sidebarRect.height + 1;
+        const withinSidebar = e.x >= sidebarRect.x - 1 && e.x + e.width <= sidebarRect.x + sidebarRect.width + 1 && e.y >= sidebarRect.y - 1 && e.y + e.height <= sidebarRect.y + sidebarRect.height + 1;
         const inSidebar = item && sidebarRect.width > 0 && (panel.isWithin(item, sidebar) || withinSidebar);
         let sides = [];
         if (item) {
@@ -3555,11 +3772,13 @@ Popup {
                 rect: r,
                 popup
             });
+        // Last, in a window narrower than the usual card, one as wide as the window: a long text fits below a view only so.
+        const otherWidths = [32, 20, 36, 16].map(size => size * em).concat(width < 28 * em ? [width - em, width - em / 2] : []);
         let cardWidth = preferredWidth;
         let position = panel.introducing ? null : panel.choosePlacement(geometry, sides, keepClear, plots, controls, cardWidth, panel.heightAtWidth(cardWidth));
         if (!panel.introducing && panel.draggedStep !== panel.step && (!position || position.covered > 0 || (item && (!position.side || position.tier > 0)))) {
             // Try a taller or shorter card before giving up the fixed arrow. Keep the original font and padding.
-            for (const candidateWidth of [32, 20, 36, 16].map(size => size * em)) {
+            for (const candidateWidth of otherWidths) {
                 if (Math.abs(candidateWidth - preferredWidth) < 1)
                     continue;
                 const candidate = panel.choosePlacement(geometry, sides, keepClear, plots, controls, candidateWidth, panel.heightAtWidth(candidateWidth));
@@ -3582,7 +3801,7 @@ Popup {
                 if (next === 3)
                     firm.push(...panel.listRoom(item));
                 const yielding = panel.yieldingRects(keepClear, controls, next);
-                for (const candidateWidth of [preferredWidth].concat([32, 20, 36, 16].map(size => size * em))) {
+                for (const candidateWidth of [preferredWidth].concat(otherWidths)) {
                     const candidate = panel.choosePlacement(geometry, sides, firm, plots, yielding, candidateWidth, panel.heightAtWidth(candidateWidth));
                     if (candidate?.side && candidate.covered === 0 && (!nearest || candidate.tier < nearest.tier || (candidate.tier === nearest.tier && candidate.overControls < nearest.overControls))) {
                         nearest = candidate;
@@ -3622,24 +3841,28 @@ Popup {
         panel.anchored = !item || Boolean(position);
         panel.placedWidth = cardWidth;
         panel.placedOrigin = position ? Qt.point(position.x, position.y) : Qt.point(Math.max(0, (width - cardWidth) / 2), Math.max(0, (height - panel.heightAtWidth(cardWidth)) / 2));
-        panel.side = position?.covered === 0 && item && r.width > 4 && r.height > 4 && !panel.cardMoved ? position.side : "";
+        panel.side = position?.covered === 0 && item && e.width > 4 && e.height > 4 && !panel.cardMoved ? position.side : "";
         if (panel.side !== "") {
             panel.arrowAnchor = position.anchor;
             panel.arrowOffset = position.offset;
         }
-        if (!item || r.width <= 4 || r.height <= 4)
+        if (!item || e.width <= 4 || e.height <= 4)
             return;
         const parent = popup ?? Overlay.overlay;
         if (panel.outlineBox === null)
             panel.outlineBox = outlineComponent.createObject(parent);
         else if (panel.outlineBox.parent !== parent)
             panel.outlineBox.parent = parent;
-        const start = Overlay.overlay.mapToItem(parent, r.x + 2, r.y + 2);
+        const start = Overlay.overlay.mapToItem(parent, r.x, r.y);
+        const frame = geometry.frame;
         panel.outlineBox.x = start.x;
         panel.outlineBox.y = start.y;
-        panel.outlineBox.width = r.width - 4;
-        panel.outlineBox.height = r.height - 4;
-        panel.outlineBox.radius = Math.min(geometry.radius, (r.width - 4) / 2, (r.height - 4) / 2);
+        panel.outlineBox.width = r.width;
+        panel.outlineBox.height = r.height;
+        panel.outlineBox.topLeftRadius = frame.topLeft;
+        panel.outlineBox.topRightRadius = frame.topRight;
+        panel.outlineBox.bottomLeftRadius = frame.bottomLeft;
+        panel.outlineBox.bottomRightRadius = frame.bottomRight;
         panel.outlineBox.visible = true;
     }
 
@@ -4284,7 +4507,7 @@ Popup {
             visible: false
             z: 1000
             color: "transparent"
-            border.width: 2
+            border.width: panel.frameLine
             border.color: AppColors.calloutBorder
 
             function pulse() {
@@ -4376,7 +4599,8 @@ Popup {
     readonly property Column cardBody: Column {
         parent: cardScroll.contentItem
         width: panel.availableWidth
-        spacing: EaStyle.Sizes.fontPixelSize * 0.75
+        // Closer in a small window whose card has a line more, so that a long last step still fits below its view.
+        spacing: EaStyle.Sizes.fontPixelSize * (panel.needsRoom ? 0.5 : 0.75)
 
         // The step's title, and Step N of M at the right of the same line.
         Item {

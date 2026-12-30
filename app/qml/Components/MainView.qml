@@ -142,6 +142,7 @@ EaComponents.MainContent {
     // A shown view slides to the new tab as the sidebar does (the owner, 2026-11-17); only a hidden one is put on it
     // at once, and again when it shows (onShownChanged).
     onTabIndexChanged: {
+        restingTab = -1;
         if (!view.shown)
             Qt.callLater(showCurrentPage);
         else
@@ -160,14 +161,27 @@ EaComponents.MainContent {
     // tab's page whenever the view shows, or the tab changes while it is hidden.
     // A resize keeps the pages' list at its old offset in pixels, another page at the new width, and a relayout through
     // a zero width (the sidebar moving under the main view) can move the pages' own index: the tab bar holds the
-    // user's choice, and the list is put back on its page once the size has settled.
-    onWidthChanged: Qt.callLater(showCurrentPage)
-    onHeightChanged: Qt.callLater(showCurrentPage)
+    // user's choice. The list may take its new layout later than this view, so its place is checked before each frame
+    // is drawn, after all layout; never during a slide, which only a resize ends.
+    property int restingTab: -1
+    onWidthChanged: restingTab = tabIndex
+    Connections {
+        target: view.shown ? view.Window.window : null
+        function onAfterAnimating() {
+            const pages = view.restingTab === view.tabIndex ? view.pagesView : null;
+            const page = pages ? pages.itemAt(view.tabIndex) : null;
+            if (page && (pages.currentIndex !== view.tabIndex || Math.abs(page.x - (pages.contentItem as ListView).contentX) > 0.5))
+                view.showCurrentPage();
+        }
+    }
     function showCurrentPage() {
+        restingTab = tabIndex;
         const pages = view.pagesView;
         const list = pages ? pages.contentItem as ListView : null;
-        if (list && view.tabIndex >= 0)
+        if (list && view.tabIndex >= 0) {
+            pages.setCurrentIndex(view.tabIndex);
             list.positionViewAtIndex(view.tabIndex, ListView.Beginning);
+        }
     }
 
     Connections {
@@ -468,6 +482,17 @@ EaComponents.MainContent {
         }
     }
 
+    // The area a view fills: all below the tabs, down to the status bar, with the selector, the view's toolbar and the
+    // buttons at the bottom left. A tutorial step on a view as a whole frames this.
+    Item {
+        id: viewPane
+        objectName: "mainArea.viewPane"
+        anchors.fill: parent
+        anchors.topMargin: view.children.length > 1 ? view.children[1].y - blockSelector.reservedHeight : 0
+    }
+    readonly property Item pane: viewPane
+    // The buttons at the bottom left, over the views: the frame around a part of a view keeps clear of them.
+    readonly property list<Item> cornerButtons: [saveImage, saveData]
     // The tabs' view (the base's SwipeView, the main area's second child, anchored under the tab bar) starts below the
     // selector.
     Binding {
@@ -506,6 +531,7 @@ EaComponents.MainContent {
 
     // The shown pattern's numbers or the shown structure, beside Save image (edi ADR-0145).
     SaveDataButton {
+        id: saveData
         objectName: "mainArea.saveDataRow"
         anchors.left: saveImage.right
         anchors.bottom: saveImage.bottom

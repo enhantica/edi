@@ -14517,7 +14517,7 @@ std::vector<AdpDefinitenessWarning> adp_definiteness_warnings(const Project& pro
 namespace {
 std::mutex engine_warnings_mutex;
 struct EngineWarning {
-    std::uint64_t scope;  // of the project it is about
+    std::uint64_t scope = 0;  // of the project it is about
     std::string text;
     bool operator==(const EngineWarning&) const = default;
 };
@@ -17653,8 +17653,13 @@ void keep_fit_record(crysta::Project& engine, const crysta::FitResultBase& resul
 
 void write_engine_fit_record(const Project& model, crysta::Project& engine, const crysta::FitResultBase& result) {
     const std::string& root = model.path.empty() ? model.scan_data_root : model.path;
-    // A stopped fit leaves the last finished fit's files.
-    if (crysta::classify_fit_status(result) == crysta::FitStatus::Cancelled || !prepare_fit_record(model, engine, root)) {
+    // A stopped fit leaves the last finished fit's files as they are, also when its values are saved: that fit's
+    // counts do not describe them.
+    if (crysta::classify_fit_status(result) == crysta::FitStatus::Cancelled) {
+        model.link()->fit_record.reset();
+        return;
+    }
+    if (!prepare_fit_record(model, engine, root)) {
         return;
     }
     // Kept so a save writes the record again from the values it saved (refresh_agreement_records).

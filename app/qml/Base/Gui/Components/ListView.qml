@@ -71,6 +71,8 @@ ListView {
         return selectionActive && row >= 0 && row < count ? row : -1;
     }
     property Item markerItem: null
+    // Where the marker stands across the content.
+    property real markerX: EaStyle.Sizes.borderThickness
     property bool markerMoves: false
     property int markerModelRevision: 0
     function refreshMarker() {
@@ -300,7 +302,7 @@ ListView {
         objectName: "currentRowBar"
         parent: listView.contentItem
         z: 2
-        x: EaStyle.Sizes.borderThickness
+        x: listView.markerX
         y: listView.markerItem ? listView.markerItem.y : 0
         width: 2
         height: listView.markerItem ? listView.markerItem.height : 0
@@ -342,8 +344,12 @@ ListView {
         }
     }
 
+    // The box a tutorial step frames: the border below.
+    readonly property Item tutorialFrame: tableBorder
+
     // Table border, z above all content.
     Rectangle {
+        id: tableBorder
         parent: listView
         z: 4
         anchors.fill: parent

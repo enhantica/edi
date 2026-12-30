@@ -55,6 +55,9 @@ QtObject {
     // holds them (the owner, 2026-11-24).
     readonly property real paneMinimum: 120
     readonly property real residualMinimum: 40
+    // A plot lower or narrower than this, four lines of text, cannot be read: a tutorial step on it frames its view and asks
+    // for a larger window (TutorialPanel.lacksRoom).
+    readonly property real readablePlot: EaStyle.Sizes.fontPixelSize * 4
     // What the main view needs there for them: its tab bar, the block selector's row, the chart toolbar's with its gaps,
     // the x labels and title, and the panes with the project's most Bragg rows (PatternChart's own lengths).
     function bottomMainNeed(braggRows: int): real {
@@ -117,11 +120,24 @@ QtObject {
         font.family: EaStyle.Fonts.fontFamily
         font.pixelSize: EaStyle.Sizes.fontPixelSize
     }
-    // A parameter field's least readable width: a value at four significant digits with its sign, the row's widest
-    // unit, the field's paddings. A row of fields keeps every field at least this wide, wrapping into even rows (six
-    // as three and three) rather than cropping a number (the owner, 2026-11-23, "field rows reduce precision, then wrap").
+    readonly property FontMetrics autoUnits: FontMetrics {
+        font.family: EaStyle.Fonts.fontFamily
+        font.pixelSize: EaStyle.Sizes.textMinorPixelSize
+    }
+    // What the gap before a field's unit may give to a number with no other room: all but 2 px, and nothing where the unit
+    // begins with a digit (10⁻¹² Å⁻⁴), which would read as the number's own.
+    function unitGapSpare(unit: string): real {
+        return unit === "" || /^[0-9]/.test(unit) ? 0 : Math.max(0, EaStyle.Sizes.fontPixelSize * 0.5 - 2);
+    }
+    // A parameter field's least readable width beside its unit: a value at four significant digits with its sign, or the
+    // shortest form of a very small one, free and so in bold, whichever is wider, and the field's paddings
+    // (ParamTextField), less what the gap before the unit gives to such a number. The power's three raised signs are
+    // measured as the ones PT Sans has, so the columns are the same on every system. A row of fields keeps every field
+    // at least this wide, wrapping into even rows (six as three and three) rather than cropping a number (the owner,
+    // 2026-11-23, "field rows reduce precision, then wrap").
     function fieldMinimumFor(unit: string): real {
-        return fieldWidthFor("-0.000", unit);
+        const small = autoBold.advanceWidth("-8×10¹¹¹") + autoUnits.advanceWidth(unit) + EaStyle.Sizes.fontPixelSize * (unit === "" ? 1.25 : 1.75) - unitGapSpare(unit);
+        return Math.max(fieldWidthFor("-0.000", unit), Math.ceil(small));
     }
     // The width that shows `text` whole beside its unit.
     function fieldWidthFor(text: string, unit: string): real {
@@ -132,7 +148,16 @@ QtObject {
     function fieldColumns(count: int, most: int, width: real, spacing: real, unit: string): int {
         return fieldColumnsOf(count, most, width, spacing, fieldMinimumFor(unit));
     }
-    // The same for fields that need at least `least`.
+    // The columns of a row in a group whose rows share `shared` columns: all of them where each field is at least `least`
+    // wide, else every second or third edge of the same grid, so the rows still stand in line (one field a row at the
+    // narrowest).
+    function alignedColumns(shared: int, width: real, spacing: real, least: real): int {
+        for (let columns = shared; columns > 1; --columns)
+            if (shared % columns === 0 && (width - (columns - 1) * spacing) / columns >= least)
+                return columns;
+        return 1;
+    }
+    // The same as fieldColumns for fields that need at least `least`.
     function fieldColumnsOf(count: int, most: int, width: real, spacing: real, least: real): int {
         const fits = columns => (width - (columns - 1) * spacing) / columns >= least;
         if (fits(most))
@@ -147,13 +172,17 @@ QtObject {
     // The mark after a shared or constrained value (ValueMark): one glyph of the icon face at the small icon size. The
     // Value column holds it besides the value, never the Start column (the owner, 2026-12-08).
     readonly property real valueBadgeSpace: Math.ceil(markMetrics.advanceWidth(EaStyle.Fonts.icon("ed:value-shared").text))
+    // The room after a value at the right of its cell for its list's arrow (SearchableComboBox): a small gap, then the arrow,
+    // which is five eighths of its size wide.
+    readonly property real listArrowRoom: EaStyle.Sizes.fontPixelSize * 0.45 + EaStyle.Sizes.smallIconPixelSize * 0.625
     readonly property FontMetrics markMetrics: FontMetrics {
         font.family: EaStyle.Fonts.icon("ed:value-shared").family
         font.pixelSize: EaStyle.Sizes.smallIconPixelSize
     }
     readonly property real autoValueColumn: Math.ceil(autoBold.advanceWidth("-0.00000")) + 2 * tableCellMargin
     readonly property real autoUncertaintyColumn: Math.ceil(autoPlain.advanceWidth("0.00000")) + 2 * tableCellMargin
-    readonly property real autoChangeColumn: Math.ceil(autoPlain.advanceWidth("\u2212100.0%")) + 2 * tableCellMargin
+    // A change of any size stays whole: at last a digit and its power of ten, over the cell's left margin.
+    readonly property real autoChangeColumn: Math.ceil(Math.max(autoPlain.advanceWidth("\u2212100.0%"), autoPlain.advanceWidth("\u22120\u00d710\u2070\u2070%") - tableCellMargin)) + 2 * tableCellMargin
     // As the parameter table sizes them: the bounds at their title or an infinite bound, the unit at deg² less the pull
     // that draws it one space after its value, the row number at two digits in bold, the Free column at its title and
     // arrow with its paddings (ParametersGroup.freeColumnWidth).

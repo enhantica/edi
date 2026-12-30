@@ -68,6 +68,20 @@ AppDialog {
         return sections;
     }
 
+    // The releases with a change for this app.
+    function withNotes(all) {
+        return Array.from(all).filter(day => day.text !== "" || !day.version);
+    }
+
+    // A release's notes, "- " and a title in HTML on each line (release_changes), as a list. They never pass through a
+    // Markdown reader, which would turn an address into a link and more of the text into formatting.
+    function notesList(lines) {
+        const code = `<span style="font-family:'${EaStyle.Fonts.monoFontFamily}'">`;
+        const gap = Math.round(EaStyle.Sizes.fontPixelSize * 0.45);
+        const items = lines.split("\n").map((line, i) => `<li style="white-space:pre-wrap;margin-top:${i > 0 ? gap : 0}px">${line.slice(2)}</li>`);
+        return `<ul>${items.join("")}</ul>`.replace(/<code>/g, code).replace(/<\/code>/g, "</span>");
+    }
+
     // Keeps the newest date as seen, written to the settings file at once.
     function markSeen(date) {
         if (releaseHistory) {
@@ -89,7 +103,7 @@ AppDialog {
 
     // At the first start after an update, once; a first start with no date stored yet takes the newest as seen.
     function showIfUpdated() {
-        const all = ApplicationInfo.changes();
+        const all = withNotes(ApplicationInfo.changes());
         if (all.length === 0)
             return;
         days = all;
@@ -131,7 +145,7 @@ AppDialog {
     contentHeight: Math.min(column.implicitHeight, EaStyle.Sizes.fontPixelSize * 30)
 
     onAboutToShow: {
-        days = updateMode ? DesktopUpdates.availableChanges : ApplicationInfo.changes();
+        days = withNotes(updateMode ? DesktopUpdates.availableChanges : ApplicationInfo.changes());
         seen = lastSeen;
         showAll = false;
     }
@@ -242,7 +256,8 @@ AppDialog {
                             }
 
                             NotesText {
-                                text: section.modelData.notes
+                                textFormat: day.modelData.version ? Text.RichText : Text.MarkdownText
+                                text: day.modelData.version ? dialog.notesList(section.modelData.notes) : section.modelData.notes
                             }
                         }
                     }

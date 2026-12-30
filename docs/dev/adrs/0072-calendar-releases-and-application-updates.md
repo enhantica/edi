@@ -276,3 +276,10 @@ build took its notes from a file last written for 26.19. So with the file in the
 a note; only a release without it, a fix straight into `main`, still takes its pull requests' titles. Preparation and
 publication refuse a body with a repeated note or a note over 160 characters, its own pull request link not counted. A test build lists the file's notes that the newest release tag's copy of the file did not
 carry, or one line saying users see no change, and `data/installer-preview-notes.json` is gone.
+
+From 27.1 the notes are short, since the app shows them in its update window and in What's new: `next.md` has at most
+60 lines, one for each thing a user meets, and only the sections Added, Changed and Fixed
+(`tools/checks/release_notes.py`). The app shows the notes that name it: `desktop` in the desktop app, `web` in the
+browser, and those older ones that name no interface. A section left without a note is not shown, nor is such a
+release. Code between backticks is drawn in the code font, `<sub>` and `<sup>` pairs as indices; anything else in a
+note is text.

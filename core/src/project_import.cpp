@@ -443,6 +443,7 @@ public:
     void follow(Parameter* parameter, const std::string& id, const std::string& path,
                 const std::vector<FollowedShift>& shifts) {
         std::vector<std::string> names;
+        names.reserve(shifts.size());
         for (const auto& shift : shifts) names.push_back(alias(shift.leader, shift.id, shift.path));
         auto constraint = std::make_shared<ParameterConstraint>();
         const std::string target = alias(parameter, id, path);

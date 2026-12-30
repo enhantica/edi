@@ -27,6 +27,7 @@ Item {
             property bool spansWidth: false
             property real rowPadding: 10
             property bool scrollsInSidebar: false
+            property bool narrowsFirst: false
             property real maximumTextColumnShare: 0.25
             property real autoColumnPadding: 16
             property var spreadColumns: []
@@ -102,6 +103,8 @@ Item {
                 scrollsInSidebar: true, width: 339 + gap * 2 + 20
             });
             sameWidths(made.ruled(), [40, 200, 200]);
+            made.narrowsFirst = true;
+            sameWidths(made.ruled(), [40, 149, 149]);
         }
         function test_a_kind_of_column_stops_at_its_title() {
             const made = table({

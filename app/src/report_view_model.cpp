@@ -113,6 +113,11 @@ void ReportViewModel::withdrawBuilds() const {
     dirty_ = true;
 }
 
+std::pair<qint64, qint64> ReportViewModel::input() const {
+    const auto* scan = project_.scanSession();
+    return {static_cast<qint64>(project_.revision()), scan ? static_cast<qint64>(scan->index().end) : qint64{-1}};
+}
+
 void ReportViewModel::refresh() {
     project_.invalidateSnapshots();  // whatever asked for the refresh changed what the report reads
     // The settings the project now states, announced when they changed (an edit, or its undo).
@@ -135,10 +140,8 @@ void ReportViewModel::refresh() {
     publish(published_writes_cif_, writesCif(), &ReportViewModel::writesCifChanged);
     // A hidden report already stale for this same input has nothing new to wait for: a change notifies it more than
     // once, and the build when shown reads everything anyway.
-    const auto* scan = project_.scanSession();
-    const std::pair input{static_cast<qint64>(project_.revision()), scan ? static_cast<qint64>(scan->index().end) : qint64{-1}};
-    if (!active_ && dirty_ && input == hidden_input_) return;
-    hidden_input_ = input;
+    if (!active_ && dirty_ && !behind()) return;
+    marked_input_ = input();
     dirty_ = true;
     EDI_UI_TRACE("view-invalidation", traceViewState());
     // A hidden page waits: its saved reports' states need the model, and building it for every change of a running

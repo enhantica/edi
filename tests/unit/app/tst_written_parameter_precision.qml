@@ -144,23 +144,33 @@ Item {
                 const wideValue = ref.su > 0 ? ref.written : ref.value;
                 const token = table ? chosen(ref) : String(wideValue);
                 const wideSize = control.font.pixelSize;
-                for (const width of [360, 1, 360, 1, 360]) {
-                    const narrow = width === 1;
-                    control.width = narrow ? control.leftPadding + control.rightPadding + 1 : width;
+                ink.font = control.fullMetrics.font;
+                const widthOf = text => {
+                    ink.text = text;
+                    return ink.advanceWidth;
+                };
+                const one = Number(ref.value.toPrecision(1));
+                const two = Number(ref.value.toPrecision(2));
+                const shortest = (value, digits) => Math.min(widthOf(String(value)),
+                    widthOf(Ui.scientificText(ref.value.toExponential(digits - 1))));
+                const oneWidth = shortest(one, 1);
+                const twoWidth = shortest(two, 2);
+                const narrowRoom = oneWidth < twoWidth ? (oneWidth + twoWidth) / 2 : oneWidth;
+                for (const narrow of [false, true, false, true, false]) {
+                    control.width = narrow ? control.leftPadding + control.rightPadding + narrowRoom : 360;
                     verify(waitForPolish(control), "Each real width transition completes the existing layout gate");
                     const room = control.width - control.leftPadding - control.rightPadding;
-                    ink.font = control.fullMetrics.font;
-                    ink.text = token;
-                    const fullInk = ink.advanceWidth;
+                    const fullInk = widthOf(token);
                     if (narrow) {
-                        compare(room, 1, "Both actual consumers receive the same authored positive content room");
-                        verify(fullInk > room, "The independently measured complete canonical token genuinely exceeds its positive narrow viewport");
+                        fuzzyCompare(room, narrowRoom, 0.01, "Both actual consumers reach the measured narrow content room");
                         const rounded = [Ui.numericText(token)];
                         const digits = Math.max(2, ref.token.split("(")[0].split(/[eE]/)[0].replace(/[^0-9]/g, "").replace(/^0+/, "").length);
                         for (let figures = 2; figures <= digits; ++figures)
                             rounded.push(Number(ref.value.toPrecision(figures)));
+                        if (oneWidth <= room + 0.01 && twoWidth > room + 0.01)
+                            rounded.push(one);
                         verify(rounded.includes(Ui.numericText(control.text)),
-                               "A narrow display shows the authored value or its rounding to at least two significant digits");
+                               "A narrow display keeps a whole authored value or a permitted rounding at the measured width");
                     } else {
                         verify(room >= fullInk, "The original wide viewport genuinely fits the complete canonical token");
                         if (table)

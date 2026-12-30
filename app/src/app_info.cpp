@@ -3636,7 +3636,9 @@ void ApplicationInfo::startUntitledOnProjectPage(const QJSValue& page) const {
     if (!assistantContextField(frame, "Session", "project").isNull()) return;
     const auto rule = assistantContextField(frame, "Preferences", "newProjectSuRule");
     const bool libraries = assistantContextField(frame, "Preferences", "newReportLibraries").strictlyEquals(QJSValue(QStringLiteral("embedded")));
+    projectWrite(frame, "AppState", "startingUntitled", QJSValue(true));
     projectInvoke(frame, "Session", "startUntitledProject", {rule, QJSValue(libraries)});
+    projectWrite(frame, "AppState", "startingUntitled", QJSValue(false));
 }
 void ApplicationInfo::resetWorkflow() const {
     const auto frame = panelUsageEngine(this);
@@ -4899,7 +4901,7 @@ void parameterTextRefit(const PanelUsageFrame& f, bool textCell, bool digits) {
     // table cell too narrow for its number shows fewer digits, then two digits times a power of ten, never a smaller
     // font (NumberText.rowValue; ADR-0017 §21); a field row's value is already the row's text.
     QJSValue shown = panelUsageContextRead(f, textCell ? "written" : "valueText");
-    const bool focused = panelUsageTruth(panelUsageContextRead(f, "activeFocus"));
+    const bool focused = panelUsageTruth(panelUsageContextRead(f, textCell ? "typing" : "activeFocus"));
     const bool numeric = textCell && panelUsageTruth(panelUsageContextRead(f, "numeric"));
     const auto numberText = panelUsageContextRead(f, "NumberText");
     if (numeric && !focused) shown = panelUsageMemberCall(f, numberText, "compact", {shown});
@@ -4910,7 +4912,11 @@ void parameterTextRefit(const PanelUsageFrame& f, bool textCell, bool digits) {
         const bool fits = !textCell || numeric ||
                           (panelUsageTruth(panelUsageContextRead(f, "showsNumber")) &&
                            panelUsageTruth(panelUsageMemberCall(f, numberText, "isNumber", {shown})));
-        if (fits && current())
+        if (fits && !textCell && current()) {
+            const auto beside = panelUsageMemberCall(f, numberText, "besideMark", {number, shown, panelUsageContextRead(f, "room"), panelUsageContextRead(f, "markRoom"), panelUsageContextRead(f, "fullMetrics")});
+            shown = beside.property("text");
+            if (current()) panelUsageContextWrite(f, "markGivesWay", QJSValue(!beside.property("marked").toBool()));
+        } else if (fits && current())
             shown = panelUsageMemberCall(f, numberText, "rowValue", {number, shown, panelUsageContextRead(f, "room"), panelUsageContextRead(f, "fullMetrics")});
     }
     if (current()) panelUsageContextWrite(f, "shownValue", shown);
@@ -6839,6 +6845,11 @@ bool tableDeferredCurrent(const PanelUsageFrame& f, const QJSValue& table, const
 QJSValue tableArrayFrom(const PanelUsageFrame& f, const QJSValue& value) {
     const auto array = panelUsageContextRead(f, "Array"); return panelUsageMemberCall(f, array, "from", {value});
 }
+// The right padding a table reads and sets: a cell with a mark keeps its whole one apart, as the mark's room goes to the
+// number where both do not fit (ParameterCell, DerivedCell).
+const char* tableRightPadding(const QObject* cell) {
+    return cell != nullptr && cell->metaObject()->indexOfProperty("fullRightPadding") >= 0 ? "fullRightPadding" : "rightPadding";
+}
 bool tableHas(const PanelUsageFrame& f, const QJSValue& object, const char* property) {
     if (!panelUsageReady(f)) return false;
     QV4::Scope scope(f.vm());
@@ -6902,12 +6913,12 @@ QJSValue tableAppliedFiller(const PanelUsageFrame& f, const QJSValue& cell, bool
     if (!panelUsageTruth(base)) return QJSValue(0);
     const auto natural = panelUsageRead(f, base, "naturalRight");
     if (natural.isUndefined()) return QJSValue(0);
-    return viewArithmetic(f, panelUsageRead(f, cell, "rightPadding"), natural, 0);
+    return viewArithmetic(f, panelUsageRead(f, cell, tableRightPadding(cell.toQObject())), natural, 0);
 }
 QJSValue tablePadded(const PanelUsageFrame& f, const QJSValue& cell, const QJSValue& width) {
     const auto left = tableNullish(panelUsageRead(f, cell, "leftPadding"), QJSValue(0));
     const auto first = panelUsageAdd(f, width, left);
-    return panelUsageAdd(f, first, tableNullish(panelUsageRead(f, cell, "rightPadding"), QJSValue(0)));
+    return panelUsageAdd(f, first, tableNullish(panelUsageRead(f, cell, tableRightPadding(cell.toQObject())), QJSValue(0)));
 }
 // A NumberLabel, by the text of its number. A cell with another kind of property of that name is measured by its own
 // text: a flag named `number` once made every text column as wide as the word "false".
@@ -6926,7 +6937,7 @@ QJSValue tableMeasure(const PanelUsageFrame& f, const QJSValue& cell, bool fresh
         const auto base = fresh ? freshBase : panelUsageMemberCall(f, panelUsageContextRead(f, "basePaddings"), "get", {cell});
         const auto left = panelUsageTruth(base) ? tableNullish(panelUsageRead(f, base, "left"), QJSValue(0)) : QJSValue(0);
         const auto box = panelUsageAdd(f, left, panelUsageRead(f, panelUsageRead(f, cell, "indicator"), "width"));
-        return panelUsageAdd(f, box, panelUsageRead(f, cell, "rightPadding"));
+        return panelUsageAdd(f, box, panelUsageRead(f, cell, tableRightPadding(cell.toQObject())));
     }
     if (tableNumberLabel(f, cell)) {
         const auto metrics = panelUsageContextRead(f, "metrics");
@@ -6972,6 +6983,8 @@ QJSValue tableTextMeasurement(const PanelUsageFrame& f, const QJSValue& width,
 struct TableFreshInputs {
     int fillerIndex = -1;
     double fillerWidth = 0, margin = 0;
+    // A code column's left padding, and its title's and texts' room for its lists' arrows (DataTable.codeInset).
+    double codeInset = 0, codeArrowRoom = 0;
     bool insetButtons = false;
     QObject* metrics = nullptr;
     QObject* boldMetrics = nullptr;
@@ -6984,9 +6997,15 @@ double tableFreshNumber(const QObject* object, const char* name) {
     const double value = object->property(name).toDouble(&ok);
     return ok ? value : 0;
 }
+// A code's paddings: at least its column's own at the left, and at the right the cell margin and, in a cell without a
+// list's arrow, that arrow's room.
+double tableCodeLeft(double left, double inset) { return std::max(left, inset); }
+double tableCodeRight(const QObject* cell, double right, double margin, double arrowRoom) {
+    return std::max(right, margin) + (tableFreshHas(cell, "holdsArrow") ? 0.0 : arrowRoom);
+}
 void tableFreshAlign(QQuickItem* cell, const QString& kind) {
     if (tableFreshHas(cell, "keepsAlignment")) return;
-    const int alignment = kind == QLatin1String("number") || kind == QLatin1String("check") ? int(Qt::AlignRight)
+    const int alignment = kind == QLatin1String("number") || kind == QLatin1String("check") || kind == QLatin1String("code") ? int(Qt::AlignRight)
                         : kind == QLatin1String("icon") ? int(Qt::AlignHCenter) : int(Qt::AlignLeft);
     if (tableFreshHas(cell, "columnAlignment")) cell->setProperty("columnAlignment", alignment);
     else if (tableFreshHas(cell, "horizontalAlignment")) cell->setProperty("horizontalAlignment", alignment);
@@ -6999,29 +7018,31 @@ bool tableFreshPad(QQuickItem* cell, int column, const QString& kind, const Tabl
     const bool rightAligned = kind == QLatin1String("number") || kind == QLatin1String("check");
     // At least the cell margin on both sides of a text or a number, and after a check box (T1).
     const bool margined = rightAligned || kind == QLatin1String("text");
-    double right = margined ? std::max(tableFreshNumber(cell, "rightPadding"), in.margin) : tableFreshNumber(cell, "rightPadding");
+    double right = margined ? std::max(tableFreshNumber(cell, tableRightPadding(cell)), in.margin) : tableFreshNumber(cell, tableRightPadding(cell));
+    const bool code = kind == QLatin1String("code");
+    if (code) right = tableCodeRight(cell, right, in.margin, in.codeArrowRoom);
     naturalRight = right;
     // A text cell takes the spare width as room for its text; a number keeps it as padding, by its neighbours.
     if (column == in.fillerIndex && kind != QLatin1String("text")) right += in.fillerWidth;
-    cell->setProperty("rightPadding", right);
+    cell->setProperty(tableRightPadding(cell), right);
     auto* indicator = kind == QLatin1String("check") ? cell->property("indicator").value<QQuickItem*>() : nullptr;
     if (indicator != nullptr) {
         // Set, not bound: the box's implicit width follows its padding, and its column's width its implicit one.
-        cell->setProperty("leftPadding", std::max(left, cell->width() - tableFreshNumber(cell, "rightPadding") - indicator->width()));
+        cell->setProperty("leftPadding", std::max(left, cell->width() - tableFreshNumber(cell, tableRightPadding(cell)) - indicator->width()));
         return true;
     }
     // A number's column is a pixel less than its margins, so its whole-pixel reserve and its neighbour's stay within the
     // gap's one pixel (T1).
-    cell->setProperty("leftPadding", margined ? std::max(left, rightAligned ? in.margin - 1 : in.margin) : left);
+    cell->setProperty("leftPadding", code ? tableCodeLeft(left, in.codeInset) : margined ? std::max(left, rightAligned ? in.margin - 1 : in.margin) : left);
     return true;
 }
 double tableFreshPadded(const QQuickItem* cell, double width) {
-    return width + tableFreshNumber(cell, "leftPadding") + tableFreshNumber(cell, "rightPadding");
+    return width + tableFreshNumber(cell, "leftPadding") + tableFreshNumber(cell, tableRightPadding(cell));
 }
 double tableFreshMeasure(QJSEngine* engine, QQuickItem* cell, const QString& kind, bool padded, double left, const TableFreshInputs& in) {
     if (kind == QLatin1String("check")) {
         if (auto* indicator = cell->property("indicator").value<QQuickItem*>())
-            return (padded ? left : 0) + indicator->width() + tableFreshNumber(cell, "rightPadding");
+            return (padded ? left : 0) + indicator->width() + tableFreshNumber(cell, tableRightPadding(cell));
     }
     if (tableFreshHas(cell, "measuredNumberWidth"))
         return tableFreshPadded(cell, tableFreshNumber(cell, "measuredNumberWidth"));
@@ -7190,13 +7211,13 @@ QJSValue ApplicationInfo::tablePadForFiller(const QJSValue& cell, const QJSValue
     QJSValue base;
     if (fresh) {
         const auto literal = panelUsageLiteral(f);
-        panelUsageWrite(f, literal.value, "left", panelUsageRead(f, cell, "leftPadding")); panelUsageWrite(f, literal.value, "right", panelUsageRead(f, cell, "rightPadding"));
+        panelUsageWrite(f, literal.value, "left", panelUsageRead(f, cell, "leftPadding")); panelUsageWrite(f, literal.value, "right", panelUsageRead(f, cell, tableRightPadding(cell.toQObject())));
         base = panelUsageComplete(f, literal);
     } else {
         auto paddings = panelUsageContextRead(f, "basePaddings");
         if (!panelUsageTruth(panelUsageMemberCall(f, paddings, "has", {cell}))) {
             paddings = panelUsageContextRead(f, "basePaddings"); const auto literal = panelUsageLiteral(f);
-            panelUsageWrite(f, literal.value, "left", panelUsageRead(f, cell, "leftPadding")); panelUsageWrite(f, literal.value, "right", panelUsageRead(f, cell, "rightPadding"));
+            panelUsageWrite(f, literal.value, "left", panelUsageRead(f, cell, "leftPadding")); panelUsageWrite(f, literal.value, "right", panelUsageRead(f, cell, tableRightPadding(cell.toQObject())));
             panelUsageWrite(f, literal.value, "styled", QJSValue(QString{}));
             panelUsageMemberCall(f, paddings, "set", {cell, panelUsageComplete(f, literal)});
         }
@@ -7212,6 +7233,8 @@ QJSValue ApplicationInfo::tablePadForFiller(const QJSValue& cell, const QJSValue
     auto right = panelUsageRead(f, base, "right");
     const bool text = kind.strictlyEquals(QJSValue(QStringLiteral("text")));
     if (text || (rightAligned && !lastCheck)) right = QJSValue(std::max(right.toNumber(), margin));
+    const bool code = kind.strictlyEquals(QJSValue(QStringLiteral("code")));
+    if (code) right = QJSValue(tableCodeRight(cell.toQObject(), right.toNumber(), margin, panelUsageContextRead(f, "codeArrowRoom").toNumber()));
     const auto naturalRight = right;
     right = panelUsageAdd(f, right, !text && assistantSameName(f, column, "fillerIndex") ? panelUsageContextRead(f, "fillerWidth") : QJSValue(0));
     if (!panelUsageTruth(projectCall(f, owns))) return {};
@@ -7226,11 +7249,11 @@ QJSValue ApplicationInfo::tablePadForFiller(const QJSValue& cell, const QJSValue
     // actual padding, never a claim that the requested filler was applied.
     panelUsageWrite(f, base, "naturalRight", naturalRight);
     if (!panelUsageReady(f)) return {};
-    assistantMemberWrite(f, cell, "rightPadding", right);
+    assistantMemberWrite(f, cell, tableRightPadding(cell.toQObject()), right);
     if (!panelUsageTruth(projectCall(f, owns))) return {};
     if (kind.strictlyEquals(QJSValue(QStringLiteral("check"))) && panelUsageTruth(panelUsageRead(f, cell, "indicator"))) {
         // Set, not bound: the box's implicit width follows its padding, and its column's width its implicit one.
-        const auto room = viewArithmetic(f, viewArithmetic(f, panelUsageRead(f, cell, "width"), panelUsageRead(f, cell, "rightPadding"), 0),
+        const auto room = viewArithmetic(f, viewArithmetic(f, panelUsageRead(f, cell, "width"), panelUsageRead(f, cell, tableRightPadding(cell.toQObject())), 0),
                                          panelUsageRead(f, panelUsageRead(f, cell, "indicator"), "width"), 0);
         const auto math = panelUsageContextRead(f, "Math");
         assistantMemberWrite(f, cell, "leftPadding", panelUsageMemberCall(f, math, "max", {panelUsageRead(f, base, "left"), room}));
@@ -7245,6 +7268,7 @@ QJSValue ApplicationInfo::tablePadForFiller(const QJSValue& cell, const QJSValue
     }
     auto left = panelUsageRead(f, base, "left");
     if (text || rightAligned) left = QJSValue(std::max(left.toNumber(), rightAligned ? margin - 1 : margin));
+    if (code) left = QJSValue(tableCodeLeft(left.toNumber(), panelUsageContextRead(f, "codeInset").toNumber()));
     assistantMemberWrite(f, cell, "leftPadding", left);
     return base;
 }
@@ -7265,7 +7289,7 @@ void ApplicationInfo::tableAlignCell(const QJSValue& cell, const QJSValue& kind,
         if (panelUsageMemberCall(f, kinds, "get", {cell}).strictlyEquals(kind)) return;
         panelUsageMemberCall(f, kinds, "set", {cell, kind});
     }
-    const bool number = kind.strictlyEquals(QJSValue(QStringLiteral("number"))) || kind.strictlyEquals(QJSValue(QStringLiteral("check")));
+    const bool number = kind.strictlyEquals(QJSValue(QStringLiteral("number"))) || kind.strictlyEquals(QJSValue(QStringLiteral("check"))) || kind.strictlyEquals(QJSValue(QStringLiteral("code")));
     const auto alignment = assistantContextField(f, "Text", number ? "AlignRight" : kind.strictlyEquals(QJSValue(QStringLiteral("icon"))) ? "AlignHCenter" : "AlignLeft");
     if (tableHas(f, cell, "columnAlignment")) assistantMemberWrite(f, cell, "columnAlignment", alignment);
     else if (tableHas(f, cell, "horizontalAlignment")) assistantMemberWrite(f, cell, "horizontalAlignment", alignment);
@@ -7396,12 +7420,24 @@ void tableKindFloors(const PanelUsageFrame& f, const std::vector<double>& column
     if (panelUsageTruth(panelUsageContextRead(f, "kindFloors"))) {
         const auto headings = tableNumbers(panelUsageContextRead(f, "kindHeadings"));
         QHash<QString, double> kindFloor;
+        const bool scrolls = panelUsageTruth(panelUsageContextRead(f, "narrowsFirst"));
+        const auto needs = scrolls ? panelUsageContextRead(f, "numberNeeds") : QJSValue();
         for (std::size_t index = 1; index < columns.size(); ++index) {
             const QString kind = typeOf(index);
             if (!numberColumns[index] || (kind != QLatin1String("value") && kind != QLatin1String("uncertainty") && kind != QLatin1String("change") &&
                                           kind != QLatin1String("displacement") && kind != QLatin1String("number") && kind != QLatin1String("bracketed")))
                 continue;
             kindFloor[kind] = std::max({kindFloor.value(kind), leastNumber, index < headings.size() ? std::ceil(headings[index]) : 0.0});
+            // A small displacement, in the bold of a free value, stays whole in its shortest form: a sign, a digit and its
+            // power of ten, of two digits. The ink of a raised 4 passes the text's own width by a pixel. So does any
+            // parameter's value in a table that scrolls sideways. Such a table names its numbers: the shortest forms of
+            // those it holds then count instead (DataTable.numberNeeds), the widest of a kind's columns for all of them.
+            const auto need = scrolls ? textIndex(f, needs, QJSValue(QString::number(index))) : QJSValue();
+            if (need.isNumber())
+                kindFloor[kind] = std::max(kindFloor[kind], need.toNumber());
+            else if (kind == QLatin1String("displacement") || (kind == QLatin1String("value") && scrolls))
+                kindFloor[kind] = std::max(kindFloor[kind], std::ceil(projectInvoke(f, "boldMetrics", "advanceWidth", {QJSValue(QStringLiteral("-0×10⁻⁰⁰"))}).toNumber()) + 1 +
+                                                                2 * assistantContextField(f, "AppSizes", "tableCellMargin").toNumber());
         }
         for (std::size_t index = 1; index < columns.size(); ++index)
             if (kindFloor.contains(typeOf(index)) && numberColumns[index]) numberFloors[index] = kindFloor.value(typeOf(index));
@@ -7452,7 +7488,8 @@ QJSValue tableFixedWidths(const PanelUsageFrame& f, const QJSValue& columnsValue
     }
     if (room < used) {
         // A table that scrolls sideways keeps every column whole instead (Measured data, ADR-0103).
-        if (panelUsageTruth(panelUsageContextRead(f, "scrollsInSidebar"))) return columnsValue;
+        // Atom sites and Atomic displacement narrow them first, down to the shortest whole number.
+        if (panelUsageTruth(panelUsageContextRead(f, "scrollsInSidebar")) && !panelUsageTruth(panelUsageContextRead(f, "narrowsFirst"))) return columnsValue;
         std::vector<double> tight(columns.cbegin(), columns.cend());
         tighten_numbers(tight, numberColumns, room, numberFloors);
         return tableWidthsArray(f, tight);
@@ -7586,7 +7623,7 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
             if (fits[index]) widest = std::max(widest, fitted[index]);
         const double each = fitting > 0 ? std::floor(std::max(std::max(0.0, room) / fitting, widest)) : 0;
         for (std::size_t index = 0; index < count; ++index) widths[index] = fits[index] ? each : columns[index];
-        if (!panelUsageTruth(panelUsageContextRead(f, "scrollsInSidebar")))
+        if (!panelUsageTruth(panelUsageContextRead(f, "scrollsInSidebar")) || panelUsageTruth(panelUsageContextRead(f, "narrowsFirst")))
             tighten_numbers(widths, numberColumns, width - spacing * gaps - rowPadding * 2, numberFloors);
         return tableWidthsArray(f, widths);
     }
@@ -7612,7 +7649,7 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
     }
     tableGiveSpare(widths, fits, fitted, fillerIndex, count, margin, width, spacing, gaps, rowPadding);
     // A flexible column at its floor beside fixed numbers too wide for the row: the numbers narrow first.
-    if (!panelUsageTruth(panelUsageContextRead(f, "scrollsInSidebar")))
+    if (!panelUsageTruth(panelUsageContextRead(f, "scrollsInSidebar")) || panelUsageTruth(panelUsageContextRead(f, "narrowsFirst")))
         tighten_numbers(widths, numberColumns, width - spacing * gaps - rowPadding * 2, numberFloors, fillerIndex);
     return tableWidthsArray(f, widths);
 }
@@ -7647,7 +7684,7 @@ bool tableMeasureFreshRow(const PanelUsageFrame& f, const QJSValue& life, const 
         double left = 0, naturalRight = 0;
         const bool padded = tableFreshPad(cell, static_cast<int>(index), kind, freshInputs, left, naturalRight);
         const double measured = tableFreshMeasure(f.data(), cell, kind, padded, left, freshInputs);
-        const double filler = padded ? tableFreshNumber(cell, "rightPadding") - naturalRight : 0;
+        const double filler = padded ? tableFreshNumber(cell, tableRightPadding(cell)) - naturalRight : 0;
         auto& width = freshWidths[static_cast<std::size_t>(index)];
         width = std::max(width, std::ceil(measured - filler));
     }
@@ -7687,7 +7724,7 @@ bool tableStyleViewRow(const PanelUsageFrame& f, const QJSValue& life, QQuickIte
         if (!base.isObject()) {
             base = f->newObject();
             base.setProperty(QStringLiteral("left"), tableFreshNumber(cell, "leftPadding"));
-            base.setProperty(QStringLiteral("right"), tableFreshNumber(cell, "rightPadding"));
+            base.setProperty(QStringLiteral("right"), tableFreshNumber(cell, tableRightPadding(cell)));
             base.setProperty(QStringLiteral("styled"), QString());
             panelUsageMemberCall(f, viewPaddings, "set", {cellValue, base});
         }
@@ -7696,19 +7733,21 @@ bool tableStyleViewRow(const PanelUsageFrame& f, const QJSValue& life, QQuickIte
         double right = base.property(QStringLiteral("right")).toNumber();
         const bool margined = rightAligned || kind == QLatin1String("text");
         if (margined) right = std::max(right, freshInputs.margin);
+        const bool code = kind == QLatin1String("code");
+        if (code) right = tableCodeRight(cell, right, freshInputs.margin, freshInputs.codeArrowRoom);
         const double naturalRight = right;
         if (index == freshInputs.fillerIndex && kind != QLatin1String("text")) right += freshInputs.fillerWidth;
         const QString style = kind + QLatin1Char(':') + QJSValue(right).toString();
         if (kind != QLatin1String("check") && base.property(QStringLiteral("styled")).toString() == style) continue;
         base.setProperty(QStringLiteral("styled"), style);
         base.setProperty(QStringLiteral("naturalRight"), naturalRight);
-        cell->setProperty("rightPadding", right);
+        cell->setProperty(tableRightPadding(cell), right);
         if (!stillOwned(index)) { complete = false; return false; }
         const double left = base.property(QStringLiteral("left")).toNumber();
         auto* indicator = kind == QLatin1String("check") ? cell->property("indicator").value<QQuickItem*>() : nullptr;
         if (indicator != nullptr) {
             // Set, not bound: the box's implicit width follows its padding, and its column's width its implicit one.
-            cell->setProperty("leftPadding", std::max(left, cell->width() - tableFreshNumber(cell, "rightPadding") - indicator->width()));
+            cell->setProperty("leftPadding", std::max(left, cell->width() - tableFreshNumber(cell, tableRightPadding(cell)) - indicator->width()));
             if (!panelUsageTruth(panelUsageMemberCall(f, viewChecks, "has", {cellValue}))) {
                 panelUsageMemberCall(f, viewChecks, "add", {cellValue});
                 panelUsageDeferredMemberCall(f, panelUsageRead(f, cellValue, "widthChanged"), "connect",
@@ -7716,14 +7755,15 @@ bool tableStyleViewRow(const PanelUsageFrame& f, const QJSValue& life, QQuickIte
             }
             continue;
         }
-        cell->setProperty("leftPadding", margined ? std::max(left, rightAligned ? freshInputs.margin - 1 : freshInputs.margin) : left);
+        cell->setProperty("leftPadding", code ? tableCodeLeft(left, freshInputs.codeInset)
+                                       : margined ? std::max(left, rightAligned ? freshInputs.margin - 1 : freshInputs.margin) : left);
         // A row button's box a cell margin off its column's edges, the last one's at the right edge (T1, T3).
         if (freshInputs.insetButtons && kind == QLatin1String("icon") && tableFreshHas(cell, "leftInset") && tableFreshHas(cell, "rightInset")) {
             const double rightInset = index == owned.size() - 1 ? 0.0 : freshInputs.margin;
             cell->setProperty("leftInset", freshInputs.margin);
             cell->setProperty("rightInset", rightInset);
             // The icon centred in the box.
-            cell->setProperty("leftPadding", tableFreshNumber(cell, "rightPadding") + freshInputs.margin - rightInset);
+            cell->setProperty("leftPadding", tableFreshNumber(cell, tableRightPadding(cell)) + freshInputs.margin - rightInset);
         }
     }
     if (!editorLife(f, life)) { complete = false; return false; }
@@ -7772,7 +7812,8 @@ QJSValue ApplicationInfo::tableFitColumns(const QJSValue& rows, const QJSValue& 
     if (!fresh) {
         const auto sizes = assistantContextField(f, "EaStyle", "Sizes");
         styleBase = QStringLiteral("%1|%2|%3|%4|").arg(panelUsageContextRead(f, "fillerIndex").toString(), panelUsageContextRead(f, "fillerWidth").toString(),
-            panelUsageRead(f, sizes, "tableColumnSpacing").toString(), panelUsageRead(f, sizes, "fontPixelSize").toString());
+            panelUsageRead(f, sizes, "tableColumnSpacing").toString(), panelUsageRead(f, sizes, "fontPixelSize").toString())
+            + panelUsageContextRead(f, "codeArrowRoom").toString() + QLatin1Char('|');
     }
     QString styleKinds;
     TableFreshInputs freshInputs;
@@ -7785,6 +7826,8 @@ QJSValue ApplicationInfo::tableFitColumns(const QJSValue& rows, const QJSValue& 
         freshInputs.fillerIndex = panelUsageContextRead(f, "fillerIndex").toInt();
         freshInputs.fillerWidth = panelUsageContextRead(f, "fillerWidth").toNumber();
         freshInputs.margin = assistantContextField(f, "AppSizes", "tableCellMargin").toNumber();
+        freshInputs.codeInset = panelUsageContextRead(f, "codeInset").toNumber();
+        freshInputs.codeArrowRoom = panelUsageContextRead(f, "codeArrowRoom").toNumber();
         freshInputs.insetButtons = panelUsageTruth(panelUsageContextRead(f, "insetButtons"));
         viewPaddings = panelUsageContextRead(f, "basePaddings");
         viewKinds = panelUsageContextRead(f, "cellKinds");
@@ -7795,6 +7838,8 @@ QJSValue ApplicationInfo::tableFitColumns(const QJSValue& rows, const QJSValue& 
         freshInputs.fillerIndex = panelUsageContextRead(f, "fillerIndex").toInt();
         freshInputs.fillerWidth = panelUsageContextRead(f, "fillerWidth").toNumber();
         freshInputs.margin = assistantContextField(f, "AppSizes", "tableCellMargin").toNumber();
+        freshInputs.codeInset = panelUsageContextRead(f, "codeInset").toNumber();
+        freshInputs.codeArrowRoom = panelUsageContextRead(f, "codeArrowRoom").toNumber();
         freshInputs.metrics = panelUsageContextRead(f, "metrics").toQObject();
         freshInputs.boldMetrics = panelUsageContextRead(f, "boldMetrics").toQObject();
         freshWidths = tableNumbers(widths);
@@ -7923,6 +7968,11 @@ void ApplicationInfo::tableCombineWidths() const {
             // widest, left-aligned with a full margin on both sides.
             const QString kindSample = kind == QLatin1String("number") ? QStringLiteral("-00000.00") : tableTypeSample(kind);
             double sample = projectInvoke(f, "metrics", "advanceWidth", {QJSValue(kindSample)}).toNumber();
+            // A displacement also in the bold of a free value, and as a beta tensor's small one: with a sign and two
+            // digits, plain or times a power of ten.
+            if (kind == QLatin1String("displacement"))
+                for (const QString& typical : {QStringLiteral("-0.00000"), QStringLiteral("-0.0×10⁻⁰")})
+                    sample = std::max(sample, projectInvoke(f, "boldMetrics", "advanceWidth", {QJSValue(typical)}).toNumber());
             // A column with its own longest text (columnSamples) holds it, and leaves the others at their kind's width.
             const auto longest = textIndex(f, samples, QJSValue(QString::number(index)));
             const bool own = longest.isString() && !longest.toString().isEmpty();
@@ -7987,7 +8037,7 @@ namespace {
 // five, names twelve; icon and check-box columns, and an undeclared one, take their header's width.
 QString tableTypeSample(const QString& type) {
     if (type == QLatin1String("number")) return QStringLiteral("-0.0000000");
-    if (type == QLatin1String("short")) return QStringLiteral("00000");
+    if (type == QLatin1String("short") || type == QLatin1String("code")) return QStringLiteral("00000");
     // An s.u. has two significant digits (0.00017, 0.046); a smaller one switches to scientific notation (ADR-0051).
     if (type == QLatin1String("uncertainty")) return QStringLiteral("0.0000");
     // A fitted parameter's value: a sign and up to seven digits after a leading zero (-0.0745749, 10.2503); a longer
@@ -7999,9 +8049,8 @@ QString tableTypeSample(const QString& type) {
     if (type == QLatin1String("bracketed")) return QStringLiteral("-0.0000000(00)");
     // A unit, the longest written being the time-of-flight μs/Å².
     if (type == QLatin1String("unit")) return QStringLiteral("\u03bcs/\u00c5\u00b2");
-    // A displacement parameter: six characters, the widest it shows (a U of 0.0045, a B of 1.012; the owner, 2026-11-23);
-    // a longer one is fitted (fewer digits,
-    // then ×10ⁿ) and a smaller beta shows in smaller text.
+    // A displacement parameter: six characters (a U of 0.0045, a B of 1.012; the owner, 2026-11-23). Its column holds a
+    // small beta besides (tableCombineWidths).
     if (type == QLatin1String("displacement")) return QStringLiteral("0.0000");
     // A fit's change of a value: a signed percentage and its arrow.
     if (type == QLatin1String("change")) return QStringLiteral("999.9%\u2191");
@@ -8097,7 +8146,8 @@ std::optional<std::vector<double>> tableDeclaredContent(const PanelUsageFrame& f
         const bool edited = text.isObject() && text.property(QStringLiteral("edited")).toBool();
         const bool boldText = text.isObject() && text.property(QStringLiteral("bold")).toBool();
         const double widest = tableRoleWidth(model, role, edited, boldText, atOnce, metrics, bold);
-        widths[static_cast<std::size_t>(index)] = widest > 0 ? std::ceil(widest) + 2 * margin : 0.0;
+        widths[static_cast<std::size_t>(index)] = widest <= 0 ? 0.0
+            : std::ceil(widest) + margin + (kind.toString() == QLatin1String("code") ? panelUsageContextRead(f, "codeInset").toNumber() + panelUsageContextRead(f, "codeArrowRoom").toNumber() : margin);
     }
     return widths;
 }
@@ -8203,7 +8253,7 @@ bool tableTextOutgrew(const PanelUsageFrame& f, const QJSValue& drawn, const QJS
     for (int index = 0; panelUsageReady(f) && index < count; ++index) {
         const auto column = QJSValue(index);
         const QString kind = textIndex(f, kinds, column).toString();
-        if (kind != QLatin1String("name") && kind != QLatin1String("text") && kind != QLatin1String("short")) continue;
+        if (kind != QLatin1String("name") && kind != QLatin1String("text") && kind != QLatin1String("short") && kind != QLatin1String("code")) continue;
         if (textIndex(f, widths, column).toNumber() > textIndex(f, drawn, column).toNumber() + 0.5) return true;
     }
     return false;
@@ -8557,9 +8607,11 @@ bool ApplicationInfo::tableRevealRow(int index) const {
         const auto before = panelUsageContextRead(f, "contentY"); panelUsageContextWrite(f, "contentY", viewArithmetic(f, before, viewArithmetic(f, header, top, 0), 0));
     } else {
         const auto end = panelUsageAdd(f, top, panelUsageRead(f, row, "height"));
-        if (assistantRelation(f, end, panelUsageContextRead(f, "height"), 1)) {
+        // The sideways bar's strip is no room for a row.
+        const auto bottom = viewArithmetic(f, panelUsageContextRead(f, "height"), panelUsageContextRead(f, "barRoom"), 0);
+        if (assistantRelation(f, end, bottom, 1)) {
             const auto before = panelUsageContextRead(f, "contentY"), actual = panelUsageAdd(f, top, panelUsageRead(f, row, "height"));
-            const auto delta = viewArithmetic(f, actual, panelUsageContextRead(f, "height"), 0); panelUsageContextWrite(f, "contentY", panelUsageAdd(f, before, delta));
+            const auto delta = viewArithmetic(f, actual, bottom, 0); panelUsageContextWrite(f, "contentY", panelUsageAdd(f, before, delta));
         }
     }
     panelUsageGlobalCall(f, "forceLayout", {});
@@ -12329,12 +12381,6 @@ QJSValue ApplicationInfo::fitResultProjection(int kind) const {
     if (kind == 1) return panelUsageMemberCall(f, assistantContextField(f, "dialog", "factorColumns"), "some", {panelUsageClosure(f, 361, {}, 1)});
     return panelUsageDeferredMemberCall(f, assistantGeometryArray(f, {assistantContextField(f, "AppSizes", "iconOnlyColumnWidth"), assistantContextField(f, "agreementArea", "datasetColumnWidth")}), "concat", [&] { return QJSValueList{panelUsageMemberCall(f, assistantContextField(f, "dialog", "factorColumns"), "map", {panelUsageClosure(f, 364, {}, 0)})}; });
 }
-void ApplicationInfo::fitResultsPassive(const QJSValue& row) const {
-    const auto f = panelUsageEngine(this); panelUsageEach(f, panelUsageRead(f, row, "resources"), [&](const QJSValue& handler) {
-        if (panelUsageTruth(rowInstanceOf(f, handler, "HoverHandler"))) assistantMemberWrite(f, handler, "enabled", QJSValue(false));
-        return panelUsageReady(f);
-    });
-}
 QJSValue ApplicationInfo::fitResultsSummaryWidth(const QJSValue& title, const QJSValue& cell) const {
     const auto f = panelUsageEngine(this); const auto revision = assistantContextField(f, "dialog", "resultsRevision"); Q_UNUSED(revision)
     auto widest = projectInvoke(f, "table", "advance", {title});
@@ -13651,7 +13697,43 @@ void ApplicationInfo::composerRefreshFilePresentation(QObject* composer, bool ad
     if (frame->live()) composerDraftWrite(*frame, frame->view, "pendingFileCount", QJSValue(pending));
 }
 
-void ApplicationInfo::storeWindowGeometry(QObject* window, QObject* settings) const {
+namespace {
+// When the system enlarges the window as it is shown (seen on macOS), Qt draws the first picture before it handles the
+// waiting resize event, and the content stayed laid out for the smaller window for up to a second.
+class LayoutBeforeExpose : public QObject {
+   public:
+    using QObject::QObject;
+    bool eventFilter(QObject* object, QEvent* event) override {
+        auto* window = event->type() == QEvent::Expose ? qobject_cast<QQuickWindow*>(object) : nullptr;
+        if (window != nullptr && window->contentItem()->size() != QSizeF(window->size())) {
+            QResizeEvent resize(window->size(), window->contentItem()->size().toSize());
+            QCoreApplication::sendEvent(window, &resize);
+        }
+        return false;
+    }
+};
+
+// A window kept on a larger screen is made as large as this one's free area and lies in it.
+void fit_on_screen(QWindow& window) {
+    const auto* there = QGuiApplication::screenAt(window.position());
+    const auto* screen = there != nullptr ? there : QGuiApplication::primaryScreen();
+    if (screen == nullptr) return;
+    const QRect room = screen->availableGeometry();
+    QRect at{window.position(), window.size().boundedTo(room.size())};
+    if (at.size() == window.size()) return;
+    at.moveTo(std::clamp(at.x(), room.x(), room.x() + room.width() - at.width()),
+              std::clamp(at.y(), room.y(), room.y() + room.height() - at.height()));
+    window.setGeometry(at);
+}
+
+bool fills_its_screen(const QWindow& window) {
+    const QRect frame = window.frameGeometry();
+    const auto* there = QGuiApplication::screenAt(frame.center());
+    return frame.contains((there != nullptr ? there : window.screen())->availableGeometry());
+}
+}  // namespace
+
+void ApplicationInfo::storeWindowGeometry(QObject* window, QObject* settings, bool closing) const {
     const QPointer<QJSEngine> engine(qjsEngine(this));
     if (!messageScriptReady(engine) || engine->thread() != QThread::currentThread()) return;
     const auto view = engine->newQObject(window);
@@ -13660,6 +13742,13 @@ void ApplicationInfo::storeWindowGeometry(QObject* window, QObject* settings) co
     };
     const auto restored = read(view, "geometryRestored");
     if (!messageScriptReady(engine) || !restored.toBool() || edi_app::WebFiles::available()) return;
+    if (const auto* shown = qobject_cast<QWindow*>(window)) {
+        const auto state = shown->visibility();
+        if (state == QWindow::Hidden || state == QWindow::Minimized) return;  // what was kept before stays
+        // The system enlarges the window before it says that it is maximized or full screen.
+        if (state == QWindow::Windowed && !closing && fills_its_screen(*shown)) return;
+        settings->setProperty("state", state == QWindow::Maximized ? "maximized" : state == QWindow::FullScreen ? "fullscreen" : "windowed");
+    }
     auto visibility = read(view, "visibility");
     if (!messageScriptReady(engine) || visibility.strictlyEquals(QJSValue(int(QWindow::Maximized)))) return;
     visibility = read(view, "visibility");
@@ -13671,14 +13760,6 @@ void ApplicationInfo::storeWindowGeometry(QObject* window, QObject* settings) co
         messageScriptWrite(engine, target, QString::fromLatin1(field), value);
         if (!messageScriptReady(engine)) return;
     }
-#ifdef Q_OS_WIN
-    // With the title bar merged into the app bar, Qt still counts its strip as frame on Windows, so the
-    // window's own position and the restored one disagree by that strip; keep the frame's position instead.
-    if (auto* merged = qobject_cast<QWindow*>(window); merged && merged->flags().testFlag(Qt::ExpandedClientAreaHint)) {
-        messageScriptWrite(engine, target, QStringLiteral("x"), QJSValue(merged->framePosition().x()));
-        messageScriptWrite(engine, target, QStringLiteral("y"), QJSValue(merged->framePosition().y()));
-    }
-#endif
 }
 
 void ApplicationInfo::restoreWindowGeometry(QObject* window, QObject* settings) const {
@@ -13727,16 +13808,30 @@ void ApplicationInfo::restoreWindowGeometry(QObject* window, QObject* settings) 
             messageScriptWrite(engine, view, QString::fromLatin1(field), value);
             if (!messageScriptReady(engine)) return;
         }
-#ifdef Q_OS_WIN
-        // The kept position is the frame's (storeWindowGeometry); put the frame back there.
-        if (auto* merged = qobject_cast<QWindow*>(window); merged && merged->flags().testFlag(Qt::ExpandedClientAreaHint))
-            merged->setFramePosition(QPoint(read(position, "x").toInt(), read(position, "y").toInt()));
-#endif
+        if (auto* placed = qobject_cast<QWindow*>(window)) fit_on_screen(*placed);
+    } else if (!edi_app::WebFiles::available()) {  // the size to go back to when the window is maximized before any other is kept
+        for (const char* field : {"x", "y", "width", "height"}) settings->setProperty(field, window->property(field));
     }
     messageScriptWrite(engine, view, QStringLiteral("geometryRestored"), QJSValue(true));
     if (!messageScriptReady(engine)) return;
     const auto store = read(view, "storeGeometry");
     if (messageScriptReady(engine)) messageScriptCall(engine, store, view, {});
+    // Shown only now, so that it opens once with this size, and with its state over it.
+    if (auto* shown = qobject_cast<QWindow*>(window)) {
+        const auto state = edi_app::WebFiles::available() ? QString() : settings->property("state").toString();
+        shown->installEventFilter(new LayoutBeforeExpose(shown));
+#ifdef Q_OS_WIN
+        const QRect wanted = shown->geometry();
+#endif
+        shown->create();  // with this size, which the system goes back to
+#ifdef Q_OS_WIN
+        shown->resize(wanted.size());  // Qt makes a window with a merged title bar a few pixels larger than asked
+        if (!defaults) shown->setPosition(wanted.topLeft());
+#endif
+        if (state == QLatin1String("maximized")) shown->showMaximized();
+        else if (state == QLatin1String("fullscreen")) shown->showFullScreen();
+        else shown->show();
+    }
 }
 
 

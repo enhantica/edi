@@ -10,9 +10,11 @@
 #include <QDir>
 #include <QRegularExpression>
 #include <QScopeGuard>
+#include <QSettings>
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QFontMetricsF>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -35,7 +37,9 @@
 #include <QtTest/QtTest>
 #include <cmath>
 #include <filesystem>
+#include <format>
 #include <fstream>
+#include <functional>
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -80,6 +84,7 @@
 #include "online_sources.hpp"
 #include "file_places.hpp"
 #include "project_view_model.hpp"
+#include "report_view_model.hpp"
 #include "load_wait.hpp"
 #include "measured_data.hpp"
 #include "neutral_formats.hpp"
@@ -99,6 +104,8 @@ namespace edi_app {
 namespace {
 
 const QString kFixtures = QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/app_cases/load_failure");
+// A single-crystal project of 4 KB.
+const QString kSmallArchive = QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/project_archive/sc-neut-cwl_tb2ti2o7-heidi_basic.zip");
 
 // An experiment's weighted sum of squares of measured less calculated F², and how many reflections it has.
 struct Misfit {
@@ -372,10 +379,45 @@ struct PickedFolder {
 
 }  // namespace
 
+// The sizes the main window has while it is shown, from its first event on.
+class WindowSizes : public QObject {
+   public:
+    using QObject::QObject;
+    bool eventFilter(QObject* object, QEvent* event) override {
+        const auto* window = qobject_cast<QQuickWindow*>(object);
+        if (window != nullptr && window->property("geometryRestored").isValid()) {
+            if (event->type() == QEvent::Show) ++shows;
+            if (event->type() == QEvent::Show || event->type() == QEvent::Expose) sizes << window->size();
+        }
+        return false;
+    }
+    int shows = 0;
+    QList<QSize> sizes;
+};
+
+// The window kept in the settings, by the base components and by edi; a null rectangle is none.
+void keepWindow(const QRect& base, const QRect& window, const QString& state) {
+    QSettings settings(edi_app::settings_file_path(), QSettings::IniFormat);
+    const auto keep = [&settings](const QString& group, const QRect& at) {
+        settings.remove(group);
+        if (at.isNull()) return;
+        for (const auto& [name, value] : {std::pair{"/x", at.x()}, {"/y", at.y()}, {"/width", at.width()}, {"/height", at.height()}})
+            settings.setValue(group + QLatin1String(name), value);
+    };
+    keep(QStringLiteral("ApplicationWindow.Geometry"), base);
+    keep(QStringLiteral("Window"), window);
+    if (!state.isEmpty()) settings.setValue(QStringLiteral("Window/state"), state);
+}
+QPair<QRect, QString> keptWindow() {
+    const QSettings settings(edi_app::settings_file_path(), QSettings::IniFormat);
+    const auto at = [&settings](const char* name) { return settings.value(QLatin1String("Window/") + QLatin1String(name)); };
+    return {QRect(at("x").toInt(), at("y").toInt(), at("width").toInt(), at("height").toInt()), at("state").toString()};
+}
+
 class LoadAttemptTests : public QObject {
     Q_OBJECT
     QTemporaryDir collection_;
-    QString missingExample_, brokenExample_;
+    QString missingExample_, brokenExample_, goodExample_;
 
     // The file a project refusal attaches, asked while the refusal is announced, as the error popup asks.
     struct Refusals {
@@ -519,25 +561,35 @@ private slots:
         edi_app::use_neutral_formats();
         finish_each_garbage_collection();
         use_fresh_settings();
-        // A private collection: one bundled example whose download is not there, one whose project cannot be read.
+        // A private collection: one bundled example whose download is not there, one whose project cannot be read, and
+        // one that opens.
         const QStringList bundled = ExampleListModel::bundledIds();
-        QVERIFY(bundled.size() >= 2);
+        QVERIFY(bundled.size() >= 3);
         missingExample_ = bundled.at(0);
         brokenExample_ = bundled.at(1);
+        goodExample_ = bundled.at(2);
         QVERIFY(collection_.isValid());
         QVERIFY(QDir(collection_.path()).mkpath(QStringLiteral("projects")));
         const QString zip = collection_.filePath(QStringLiteral("projects/broken.zip"));
         edi::write_project_archive((kFixtures + QStringLiteral("/bad_structure")).toStdString(), zip.toStdString());
-        QFile archive(zip);
-        QVERIFY(archive.open(QIODevice::ReadOnly));
-        const QByteArray bytes = archive.readAll();
+        const QString good = collection_.filePath(QStringLiteral("projects/good.zip"));
+        QVERIFY(QFile::copy(kSmallArchive, good));
+        const auto read = [](const QString& path) {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const QByteArray bytes = read(zip), goodBytes = read(good);
+        QVERIFY(!bytes.isEmpty() && !goodBytes.isEmpty());
         const QString entry = QStringLiteral(
             R"({"id":"%1","kind":"project","name":"%1","files":[{"path":"%2","format":"zip","sha256":"%3","bytes":%4}]})");
-        const QString index = QStringLiteral(R"({"schema":"edi-data-index/1","entries":[%1,%2]})")
+        const QString index = QStringLiteral(R"({"schema":"edi-data-index/1","entries":[%1,%2,%3]})")
                                   .arg(entry.arg(missingExample_, QStringLiteral("projects/missing.zip"), QString(64, u'0')).arg(10),
                                        entry.arg(brokenExample_, QStringLiteral("projects/broken.zip"),
                                                  QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex()))
-                                           .arg(bytes.size()));
+                                           .arg(bytes.size()),
+                                       entry.arg(goodExample_, QStringLiteral("projects/good.zip"),
+                                                 QString::fromLatin1(QCryptographicHash::hash(goodBytes, QCryptographicHash::Sha256).toHex()))
+                                           .arg(goodBytes.size()));
         QFile out(collection_.filePath(QStringLiteral("index.json")));
         QVERIFY(out.open(QIODevice::WriteOnly));
         out.write(index.toUtf8());
@@ -690,6 +742,1602 @@ private slots:
         QCOMPARE(project->takeRefusedFile({}), QString());
     }
 
+    // A number is never cut and never another number: at every width the text is an allowed form of its value, whole
+    // inside its cell, and its mark stands after it or has given way because the two have no room. A cut 7.0×10⁻⁵ read
+    // 7.0×10⁻.
+    static bool allowedForm(QString text, double value) {
+        // With the unit sign and the uncertainty a cell may write after the digits.
+        text.remove(QRegularExpression(QStringLiteral(" ?%$"))).remove(QRegularExpression(QStringLiteral("\\([0-9]+\\)")));
+        text.replace(QString::fromUtf8("−"), QStringLiteral("-")).remove(QLatin1Char('+'));
+        const qsizetype times = text.indexOf(QString::fromUtf8("×10"));
+        const QString digits = times < 0 ? text : text.left(times);
+        int power = 0;
+        if (times >= 0) {
+            QString raised = text.mid(times + 3).replace(QString::fromUtf8("⁻"), QStringLiteral("-"));
+            const QString superscriptDigits = QString::fromUtf8("⁰¹²³⁴⁵⁶⁷⁸⁹");
+            for (int digit = 0; digit < 10; ++digit) raised.replace(superscriptDigits.at(digit), QString::number(digit));
+            bool whole = false;
+            power = raised.toInt(&whole);
+            if (!whole) return false;
+        }
+        if (!QRegularExpression(QStringLiteral("^-?[0-9]+(\\.[0-9]+)?$")).match(digits).hasMatch()) return false;
+        // Rounded at its own last digit and nowhere else.
+        const qsizetype point = digits.indexOf(QLatin1Char('.'));
+        const double step = std::pow(10.0, power - (point < 0 ? 0 : static_cast<int>(digits.size() - point - 1)));
+        const double read = digits.toDouble() * std::pow(10.0, power);
+        return (value == 0) == (read == 0) && std::abs(read - value) <= step * 0.5000001;
+    }
+    // What is wrong with one parameter cell, or nothing. `marked` counts the marks drawn, `gave` those that gave way.
+    static QString cellFault(QQuickItem* cell, int& marked, int& gave) {
+        const auto* item = cell->property("item").value<ParameterItem*>();
+        const QString text = cell->property("text").toString();
+        const QString where = QStringLiteral("%1 %2 in %3: ").arg(cell->objectName(), text).arg(cell->width());
+        if (item == nullptr) return where + QStringLiteral("no parameter");
+        if (!allowedForm(text, item->value())) return where + QStringLiteral("not %1").arg(item->value());
+        const qreal left = cell->property("leftPadding").toReal(), content = cell->property("contentWidth").toReal();
+        const qreal end = cell->width() - cell->property("padding").toReal();
+        QFont font = cell->property("font").value<QFont>();
+        if (font.bold() != item->isFree()) return where + QStringLiteral("weight");
+        QQuickItem* mark = nullptr;
+        for (QQuickItem* child : cell->childItems())
+            if (child->objectName().startsWith(QStringLiteral("valueBadge."))) mark = child;
+        const bool tied = cell->property("markWidth").toReal() > 0;
+        if (tied != (mark != nullptr)) return where + QStringLiteral("mark missing");
+        const qreal room = cell->width() - left - cell->property("rightPadding").toReal();
+        // The ink of a raised 4 passes its own width by a pixel.
+        if (content > room + 1)
+            return where + QStringLiteral("cut, %1 in %2, focused %3, shown %4, own room %5, gives way %6")
+                               .arg(content).arg(room).arg(cell->hasActiveFocus()).arg(cell->property("shownValue").toString())
+                               .arg(cell->property("room").toReal()).arg(cell->property("markGivesWay").toBool());
+        if (!tied) return {};
+        if (!cell->property("helpText").toString().contains(cell->property("valueBadge").value<QObject*>()->property("title").toString()))
+            return where + QStringLiteral("hover");
+        if (mark->isVisible()) {
+            ++marked;
+            const qreal start = cell->property("effectiveHorizontalAlignment").toInt() == Qt::AlignRight ? room - content
+                                : cell->property("effectiveHorizontalAlignment").toInt() == Qt::AlignLeft ? 0 : (room - content) / 2;
+            if (mark->x() + 1 < left + start + content) return where + QStringLiteral("mark over the number");
+            if (mark->x() + mark->implicitWidth() > end + 1) return where + QStringLiteral("mark outside");
+            return {};
+        }
+        ++gave;
+        // Given way only where the shortest form and the mark together have no room.
+        const bool zero = item->value() == 0;
+        int power = zero ? 0 : int(std::floor(std::log10(std::abs(item->value()))));
+        int first = int(std::round(std::abs(item->value()) / std::pow(10.0, power)));
+        if (first == 10) first = 1, ++power;
+        const QString superscriptDigits = QString::fromUtf8("⁰¹²³⁴⁵⁶⁷⁸⁹");
+        QString shortest = (item->value() < 0 ? QStringLiteral("-") : QString()) + QChar(u'0' + first) + QString::fromUtf8(power < 0 ? "×10⁻" : "×10");
+        for (const QChar digit : QString::number(std::abs(power))) shortest += superscriptDigits.at(digit.digitValue());
+        if (zero) shortest = QStringLiteral("0");
+        if (left + QFontMetricsF(font).horizontalAdvance(shortest) + cell->property("markWidth").toReal() <= end - 1)
+            return where + QStringLiteral("mark gone with room for it");
+        return {};
+    }
+    // The bundled Y2O3 project with small, tied displacements: on Y2's threefold axis 22 and 33 follow 11, and 13 and 23
+    // follow 12, each with its mark.
+    static QString smallDisplacements(const QTemporaryDir& root, const QString& tied) {
+        QString folder = root.filePath(QStringLiteral("project"));
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project", folder.toStdString(),
+                              std::filesystem::copy_options::recursive);
+        QFile file(folder + QStringLiteral("/structures/y2o3.edi"));
+        if (!file.open(QIODevice::ReadOnly)) return {};
+        QString text = QString::fromUtf8(file.readAll());
+        file.close();
+        // Written with (), the first component is free and the others follow it.
+        const QString followed = tied.endsWith(QStringLiteral("()")) ? tied.chopped(2) : tied;
+        text.replace(QStringLiteral("Y2 0.00111() 0.00111 0.00111 0() 0 0"),
+                     QStringLiteral("Y2 0.00111 0.00111 0.00111 %1 %2 %2").arg(tied, followed));
+        text.replace(QStringLiteral("O1 0.00111() 0.00111() 0.00111() 0() 0() 0()"),
+                     QStringLiteral("O1 0.00111 0.00111 0.00111 -0.00026() -0.00017 -0.00026"));
+        // A zero with decimals has no digit to round away.
+        text.replace(QStringLiteral("Y1 0.00111() 0.00111() 0.00111() 0 0 0()"),
+                     QStringLiteral("Y1 0.00111() 0.00111() 0.00111() 0 0 0.00000(3)"));
+        if (!text.contains(QStringLiteral("-0.00017")) || !text.contains(tied) || !text.contains(QStringLiteral("0.00000(3)"))) return {};
+        if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(text.toUtf8()) <= 0) return {};
+        return folder;
+    }
+    // A cell never shows a number wider than its room while a rounding of it, with one significant digit at least and all
+    // its digits before the point, fits: 3.8909 is 4 where 3.9 is too wide.
+    void aNumberFitsWhereARoundingOfItDoes_data() {
+        QTest::addColumn<double>("value");
+        for (const double value : {3.8909, 3.89, 3.9, 4.04, 1.05, 9.44, 9.6, 9.96, 38.909, 99.4, 99.6, 563.27, 999.7, 1.0, 40.0, 100.0, 0.96, 0.56, 0.0561, 0.00389})
+            for (const double sign : {1.0, -1.0}) QTest::newRow(qPrintable(QString::number(sign * value))) << sign * value;
+    }
+    void aNumberFitsWhereARoundingOfItDoes() {
+        QFETCH(const double, value);
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nimport edi.app\nItem { FontMetrics { id: metrics; font.pixelSize: 13 }\n"
+                          "function shown(value, text, room) { return NumberText.rowValue(value, text, room, metrics); }\n"
+                          "function wide(text) { return metrics.advanceWidth(text); } }", QUrl());
+        QScopedPointer<QObject> owner(component.create());
+        QVERIFY2(owner, qPrintable(component.errorString()));
+        const auto wide = [&](const QString& text) {
+            QVariant width;
+            QMetaObject::invokeMethod(owner.data(), "wide", Q_RETURN_ARG(QVariant, width), Q_ARG(QVariant, text));
+            return width.toReal();
+        };
+        const int least = std::max(0, -int(std::floor(std::log10(std::abs(value)))));
+        for (const QString& unit : {QString(), QStringLiteral("%")})
+            for (const int zeros : {0, 2}) {
+                // As it is written, and with zeros behind it.
+                QString text = QString::fromStdString(std::format("{}", value));
+                if (zeros > 0) text += (text.contains(QLatin1Char('.')) ? QString() : QStringLiteral(".")) + QString(zeros, QLatin1Char('0'));
+                const int decimals = text.contains(QLatin1Char('.')) ? int(text.size() - text.indexOf(QLatin1Char('.')) - 1) : 0;
+                QList<double> roundings{wide(text + unit)};
+                for (int kept = least; kept < decimals; ++kept) roundings.append(wide(QString::fromStdString(std::format("{:.{}f}", value, kept)) + unit));
+                const qreal narrowest = *std::min_element(roundings.cbegin(), roundings.cend());
+                for (int half = int(std::ceil(narrowest * 2)); half * 0.5 <= roundings.constFirst() + 1; ++half) {
+                    const qreal room = half * 0.5;
+                    QVariant shown;
+                    QMetaObject::invokeMethod(owner.data(), "shown", Q_RETURN_ARG(QVariant, shown), Q_ARG(QVariant, value), Q_ARG(QVariant, text + unit), Q_ARG(QVariant, room));
+                    QVERIFY2(wide(shown.toString()) <= room + 0.02, qPrintable(QStringLiteral("%1 in %2 px: %3").arg(text + unit).arg(room).arg(shown.toString())));
+                }
+            }
+    }
+    // The room a table keeps for a number, found from a text already rounded, holds the number itself: 0.0949999 reads 0.095
+    // and is shortened to 0.09.
+    void theRoomOfARoundedTextHoldsItsNumber_data() {
+        QTest::addColumn<double>("value");
+        QTest::addColumn<QString>("text");
+        QTest::newRow("0.095") << 0.0949999 << "0.095";
+        QTest::newRow("0.095, negative") << -0.0949999 << "-0.095";
+        QTest::newRow("0.95") << 0.9499996 << "0.95";
+        QTest::newRow("0.0095") << 0.00949999 << "0.0095";
+        QTest::newRow("0.095, with its s.u.") << 0.0949999 << "0.095(2)";
+        QTest::newRow("0.095, exact") << 0.095 << "0.095";
+        QTest::newRow("0.35") << 0.3499999 << "0.35";
+    }
+    void theRoomOfARoundedTextHoldsItsNumber() {
+        QFETCH(const double, value);
+        QFETCH(const QString, text);
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nimport edi.app\nItem { FontMetrics { id: metrics; font.pixelSize: 13 }\n"
+                          "function over(value, text) { const room = NumberText.shortestWidth(text, metrics);\n"
+                          "return metrics.advanceWidth(NumberText.rowValue(value, text, room, metrics)) - room; } }", QUrl());
+        QScopedPointer<QObject> owner(component.create());
+        QVERIFY2(owner, qPrintable(component.errorString()));
+        QVariant over;
+        QVERIFY(QMetaObject::invokeMethod(owner.data(), "over", Q_RETURN_ARG(QVariant, over), Q_ARG(QVariant, value), Q_ARG(QVariant, text)));
+        QVERIFY2(over.toReal() <= 0.02, qPrintable(over.toString()));
+    }
+    // The room of a column is that of its widest number, whatever stands beside it and in whatever order, in both fonts
+    // of a number and at every size of the text.
+    void theRoomOfAColumnIsItsWidestNumbers() {
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData(R"qml(import QtQuick
+import edi.app
+Item {
+    FontMetrics { id: metrics }
+    // Every form a cell may give the number, as the rule names them.
+    function room(text) {
+        const bare = NumberText.withoutUncertainty(text), number = NumberText.numberOf(bare);
+        const shortest = value => {
+            const forms = [bare];
+            if (value === 0)
+                forms.push("0");
+            else if (isFinite(value) && NumberText.isNumber(bare) && !/[%°]$/.test(bare))
+                forms.push(NumberText.poweredDigits(value, 1));
+            if (value !== 0 && /^[-+]?[0-9]*\.?[0-9]+$/.test(bare))
+                forms.push(NumberText.plainDigits(value, Math.max(1, Math.floor(Math.log10(Math.abs(value))) + 1)));
+            return Math.min(...forms.map(form => NumberText.renderedWidth(form, metrics)));
+        };
+        return Math.max(shortest(number), shortest(number * (1 - 1e-9)));
+    }
+    function wrong() {
+        const texts = ["", "?", ".", "0", "0.000", "-0.0", "5", "-7", ".5", "0.095", "0.95", "9.5", "10", "563", "-1234.56", "12345678901234567890", "0.1234567890123456789012345678901234567890",
+            "0.123(4)", "-0.0123(45)", "12(3)", "1.5(2)×10⁴", "9×10⁻⁹", "-2.6×10⁻⁴", "1e-5", "12.3%", "45°", "+3.4", "−78.6", "NaN", "0.0000001", "-0.00095"];
+        for (let at = 0; at < 400; ++at)
+            texts.push(((at % 2 ? -1 : 1) * Math.pow(10, at % 13 - 7) * (1 + at * 0.7321 % 9)).toFixed(at % 8));
+        const found = [];
+        for (const size of [9, 14, 23])
+            for (const bold of [false, true]) {
+                metrics.font = Qt.font({ family: "PT Sans", pixelSize: size, bold: bold });
+                const rooms = texts.map(room);
+                texts.forEach((text, at) => {
+                    if (NumberText.shortestWidth(text, metrics) !== rooms[at])
+                        found.push(`${text} at ${size}`);
+                });
+                for (let from = 0; from < texts.length; from += 7) {
+                    const column = texts.slice(from, from + 40), widest = Math.max(...rooms.slice(from, from + 40));
+                    if (NumberText.widestShortest(column, metrics) !== widest || NumberText.widestShortest(column.reverse(), metrics) !== widest)
+                        found.push(`the column from ${from} at ${size}`);
+                }
+            }
+        return found.join("; ");
+    }
+})qml", QUrl());
+        QScopedPointer<QObject> owner(component.create());
+        QVERIFY2(owner, qPrintable(component.errorString()));
+        QVariant wrong;
+        QVERIFY(QMetaObject::invokeMethod(owner.data(), "wrong", Q_RETURN_ARG(QVariant, wrong)));
+        QVERIFY2(wrong.toString().isEmpty(), qPrintable(wrong.toString()));
+    }
+    // The room a table keeps is its own structure's: another structure's numbers set it afresh, in a table with a model for
+    // each structure and in one that keeps its model.
+    void anotherStructureSetsTheRoomAfresh() {
+        QTemporaryDir root;
+        const QString folder = root.filePath(QStringLiteral("project"));
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project", folder.toStdString(),
+                              std::filesystem::copy_options::recursive);
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(folder)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nimport QtQuick.Controls\nimport edi.app\n"
+                          "ApplicationWindow { width: 700; height: 600; visible: true\n"
+                          "AtomSitesGroup { width: 460; structure: Session.project.currentStructure }\n"
+                          "DataTable { objectName: \"kept\"; y: 400; width: 300; model: 1; narrowsFirst: true; columns: [40, 100]\n"
+                          "columnNumbers: ({ 1: row => Session.project.currentStructureIndex === 0 ? \"-1.23456\" : \"1\" })\n"
+                          "delegate: TableRow { Item { height: 20 } Item { height: 20 } } } }", QUrl());
+        QScopedPointer<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(holder.data());
+        QVERIFY(window && session->project()->property("currentStructureIndex").toInt() == 0);
+        QQuickItem* cell = nullptr;
+        QTRY_VERIFY([&] { cell = item_named(window, QStringLiteral("atomSite.fractX.0")); return cell != nullptr; }());
+        cell->property("item").value<ParameterItem*>()->setValue(-9e-109);
+        for (const char* name : {"kept", "atomSites.list"}) {
+            session->project()->setProperty("currentStructureIndex", 0);
+            auto* table = item_named(window, QLatin1String(name));
+            QVERIFY(table);
+            const auto needs = [&] { return QJsonDocument::fromVariant(table->property("numberNeeds").value<QJSValue>().isUndefined() ? table->property("numberNeeds") : table->property("numberNeeds").value<QJSValue>().toVariant()).toJson(); };
+            QTest::qWait(1500);
+            const QByteArray first = needs();
+            session->project()->setProperty("currentStructureIndex", 1);
+            QTest::qWait(1500);
+            const QByteArray second = needs();
+            QVERIFY2(first != second && second.size() > 4, second);
+            session->project()->setProperty("currentStructureIndex", 0);
+            QTest::qWait(1500);
+            QCOMPARE(needs(), first);
+            session->project()->setProperty("currentStructureIndex", 1);
+            QTest::qWait(1500);
+            QCOMPARE(needs(), second);
+        }
+    }
+    void numbersEndBeforeTheirMarks_data() {
+        QTest::addColumn<QString>("tied");
+        QTest::addColumn<bool>("free");
+        QTest::addColumn<bool>("dark");
+        for (const bool dark : {false, true})
+            for (const bool free : {false, true}) {
+                const QByteArray how = QByteArray(free ? ", free" : "") + (dark ? ", dark" : "");
+                QTest::newRow("a power of ten" + how) << "0.000070(12)" << free << dark;
+                QTest::newRow("a negative one" + how) << "-0.00009" << free << dark;
+            }
+        QTest::newRow("a negative one with two raised digits, free") << "-0.00000000009()" << true << false;
+    }
+    void numbersEndBeforeTheirMarks() {
+        QFETCH(const QString, tied);
+        QFETCH(const bool, free);
+        QFETCH(const bool, dark);
+        QTemporaryDir root;
+        const QString folder = smallDisplacements(root, tied);
+        QVERIFY(!folder.isEmpty());
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(folder)), qPrintable(session->lastError()));
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nimport QtQuick.Controls\nimport EasyApplication.Gui.Style as EaStyle\nimport edi.app\n"
+                          "ApplicationWindow { property int theme: EaStyle.Colors.SystemTheme\n"
+                          "onThemeChanged: EaStyle.Colors.theme = theme\n"
+                          "readonly property int darkTheme: EaStyle.Colors.DarkTheme\n"
+                          "readonly property int lightTheme: EaStyle.Colors.LightTheme\n"
+                          "readonly property int systemTheme: EaStyle.Colors.SystemTheme\n"
+                          "readonly property bool darkNow: EaStyle.Colors.isDarkPalette\n"
+                          "readonly property color grey: EaStyle.Colors.textReadOnly\n"
+                          "readonly property real sideBar: AppSizes.sideBarDefaultFull - EaStyle.Sizes.sideBarWidth\n"
+                          "width: 1000; height: 400; visible: true; color: EaStyle.Colors.contentBackground\n"
+                          "AtomSiteAdpGroup { structure: Session.project.currentStructure } }", QUrl());
+        QScopedPointer<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(holder.data());
+        QVERIFY(window);
+        QTRY_VERIFY(item_named(window, QStringLiteral("atomSiteAdp.ani23.2")) != nullptr);
+        auto* table = item_named(window, QStringLiteral("atomSiteAdps.list"));
+        QVERIFY(table);
+        const auto system = qScopeGuard([window] { window->setProperty("theme", window->property("systemTheme")); });
+        window->setProperty("theme", window->property(dark ? "darkTheme" : "lightTheme"));
+        QTRY_COMPARE(window->property("darkNow").toBool(), dark);
+        const auto cell = [&](const QString& name, int row) {
+            return item_named(window, QStringLiteral("atomSiteAdp.%1.%2").arg(name).arg(row));
+        };
+        const QStringList names{"iso", "ani11", "ani22", "ani33", "ani12", "ani13", "ani23"};
+        int freed = 0;
+        for (int row = 0; row < 3; ++row)
+            for (const QString& name : names) {
+                QVERIFY2(cell(name, row), qPrintable(name));
+                auto* item = cell(name, row)->property("item").value<ParameterItem*>();
+                if (item && (item->isFittable() || item->isFree())) {
+                    item->setFree(free);
+                    QCOMPARE(item->isFree(), free);
+                    ++freed;
+                }
+            }
+        QVERIFY(freed >= 6);
+        const qreal whole = table->width() + window->property("sideBar").toReal();
+        // The table of the smallest window is narrower than 340.
+        QList<qreal> widths{whole};
+        for (int step = 0; whole - 1 - 3 * step >= 320; ++step) widths.append(whole - 1 - 3 * step);
+        widths.append(whole);
+        int mostGave = 0;
+        QSet<QString> zeros;
+        for (qsizetype at = 0; at < widths.size(); ++at) {
+            table->setWidth(widths.at(at));
+            QTest::qWait(at == 0 || at + 1 == widths.size() ? 300 : 20);
+            int marked = 0, gave = 0;
+            for (int row = 0; row < 3; ++row)
+                for (const QString& name : names) {
+                    if (cell(name, row)->property("item").value<ParameterItem*>() == nullptr) continue;
+                    const QString fault = cellFault(cell(name, row), marked, gave);
+                    QVERIFY2(fault.isEmpty(), qPrintable(QStringLiteral("at %1: %2").arg(widths.at(at)).arg(fault)));
+                }
+            QVERIFY(marked + gave >= 6);
+            mostGave = std::max(mostGave, gave);
+            // The mark gone, its colour stays.
+            if (gave > 0) QTRY_COMPARE(cell("ani23", 1)->property("color").value<QColor>(), window->property("grey").value<QColor>());
+            zeros.insert(cell("ani23", 0)->property("text").toString());
+            if (widths.at(at) != whole) continue;
+            // At the sidebar's width, and again after the table was narrow, every mark stands and no digit is lost.
+            QCOMPARE(gave, 0);
+            QTRY_COMPARE(cell("ani23", 1)->property("color").value<QColor>(), window->property("grey").value<QColor>());
+            for (const auto& [name, value] : {std::pair{"ani12", "0.00026"}, std::pair{"ani13", "0.00017"}})
+                QVERIFY2(cell(name, 2)->property("text").toString().contains(QLatin1String(value)), qPrintable(cell(name, 2)->property("text").toString()));
+        }
+        // Only a negative one is ever too wide for its mark: the columns are as wide as the widest of the table's shortest forms.
+        QCOMPARE(mostGave > 0, tied.startsWith(QLatin1Char('-')));
+        // The zero, which keeps its uncertainty while it is free, showed every decimal where it fitted and fewer where not.
+        if (!free) return;
+        const QString seen = QStringList(zeros.cbegin(), zeros.cend()).join(QStringLiteral(", "));
+        QVERIFY2(zeros.size() >= 2 && std::ranges::any_of(zeros, [](const QString& zero) { return zero.startsWith(QStringLiteral("0.00000")); }), qPrintable(seen));
+    }
+    // The Atomic displacement table narrows its number columns, all equal, to the shortest whole form of its own numbers
+    // and only then scrolls, its sideways bar in view at rest. While a value is typed no column moves;
+    // where a new number needs more, the columns gain it together once the field is left.
+    void aScrollingTableFitsItsOwnNumbers() {
+        QTemporaryDir root;
+        const QString folder = root.filePath(QStringLiteral("project"));
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project", folder.toStdString(),
+                              std::filesystem::copy_options::recursive);
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(folder)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nimport QtQuick.Controls\nimport edi.app\n"
+                          "ApplicationWindow { width: 1000; height: 400; visible: true\n"
+                          "readonly property real cellMargin: AppSizes.tableCellMargin\n"
+                          "AtomSiteAdpGroup { structure: Session.project.currentStructure } }", QUrl());
+        QScopedPointer<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(holder.data());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QTRY_VERIFY(item_named(window, QStringLiteral("atomSiteAdp.ani23.2")) != nullptr);
+        auto* table = item_named(window, QStringLiteral("atomSiteAdps.list"));
+        QVERIFY(table);
+        const auto cell = [&](const QString& name, int row) {
+            return item_named(window, QStringLiteral("atomSiteAdp.%1.%2").arg(name).arg(row));
+        };
+        const auto widths = [&] {
+            QList<double> all;
+            for (const QVariant& width : table->property("columnWidths").value<QJSValue>().toVariant().toList()) all.append(width.toDouble());
+            return all;
+        };
+        const auto bar = [&]() -> QQuickItem* {
+            for (QQuickItem* child : table->childItems())
+                if (child->property("policy").isValid() && child->property("orientation").toInt() == Qt::Horizontal) return child;
+            return nullptr;
+        };
+        QVERIFY(bar());
+        QTRY_COMPARE(widths().size(), 10);
+        QTest::qWait(300);
+        QVERIFY(!table->property("scrollsSideways").toBool());
+        QVERIFY(!bar()->isVisible());
+        const qreal height = table->height();
+        const auto cellEnd = [&](QQuickItem* one) { return one->mapToItem(table, QPointF(one->width(), 0)).x(); };
+        for (int width = 700; !table->property("scrollsSideways").toBool() && width > 200; width -= 4) {
+            table->setWidth(width);
+            QTest::qWait(20);
+        }
+        QVERIFY(table->property("scrollsSideways").toBool());
+        QTest::qWait(3500);
+        QVERIFY(bar()->isVisible());
+        QCOMPARE(bar()->property("contentItem").value<QQuickItem*>()->opacity(), 1.0);
+        // The bar has its own strip: the table is that much higher, and the bar, at its widest while it is held, still
+        // starts below the rows.
+        const qreal strip = table->property("barRoom").toReal();
+        QVERIFY(strip > 0);
+        QCOMPARE(table->height(), height + strip);
+        const QPointF onBar = bar()->mapToScene(QPointF(bar()->width() / 3, bar()->height() / 2));
+        QTest::mousePress(window, Qt::LeftButton, {}, onBar.toPoint());
+        QTRY_VERIFY(bar()->property("pressed").toBool());
+        QTest::qWait(400);
+        QQuickItem* lowest = cell(QStringLiteral("ani11"), 2);
+        QVERIFY(lowest->mapToItem(table, QPointF(0, lowest->height())).y() <= bar()->y() + 0.5);
+        QCOMPARE(bar()->height(), strip);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, onBar.toPoint());
+        // No number is cut at the right edge: a column that is not whole there is not shown, until the table is at its end.
+        const QStringList names{"iso", "ani11", "ani22", "ani33", "ani12", "ani13", "ani23"};
+        const auto notShown = [&] {
+            int hidden = 0;
+            for (const QString& name : names) {
+                QQuickItem* one = cell(name, 0);
+                const bool whole = cellEnd(one) <= table->width() + 0.5;
+                if (one->opacity() > 0 && !whole) return -1;
+                if (one->opacity() == 0 && !whole) ++hidden;
+            }
+            return hidden;
+        };
+        table->setWidth(table->width() - 60);
+        QTRY_VERIFY2(notShown() > 0, qPrintable(QString::fromStdString(std::format("{}", notShown()))));
+        table->setProperty("contentX", table->property("contentWidth").toReal() - table->width());
+        QTRY_COMPARE(notShown(), 0);
+        QCOMPARE(cell(QStringLiteral("ani23"), 0)->opacity(), 1.0);
+        table->setProperty("contentX", 0);
+        QTRY_VERIFY(notShown() > 0);
+        // One that takes the focus comes into view.
+        cell(QStringLiteral("ani23"), 0)->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(cellEnd(cell(QStringLiteral("ani23"), 0)) <= table->width() + 0.5);
+        window->contentItem()->forceActiveFocus();
+        cell(QStringLiteral("ani23"), 0)->setFocus(false);
+        table->setProperty("contentX", 0);
+        QFont bold = cell(QStringLiteral("ani11"), 0)->property("font").value<QFont>();
+        bold.setBold(true);
+        const auto need = [&](const char* text) {
+            return std::ceil(QFontMetricsF(bold).horizontalAdvance(QString::fromUtf8(text))) + 1 + 2 * window->property("cellMargin").toReal();
+        };
+        const QList<double> atRest = widths();
+        // Equal, and as wide as 0.00111 needs with one digit, not as the widest small number there may be.
+        for (const int column : {3, 4, 5, 6, 7, 8, 9}) QVERIFY2(std::abs(atRest.at(column) - need("0.001")) <= 1, qPrintable(QString::fromStdString(std::format("{} for {}", atRest.at(column), need("0.001")))));
+        QVERIFY(atRest.at(4) < need("-0×10⁻⁰⁰"));
+        for (int row = 0; row < 3; ++row) QVERIFY(cell(QStringLiteral("ani11"), row)->property("text").toString().startsWith(QStringLiteral("0.001")));
+        const auto stays = [&](int milliseconds) {
+            QElapsedTimer since;
+            for (since.start(); since.elapsed() < milliseconds; QTest::qWait(20))
+                if (widths() != atRest) return false;
+            return true;
+        };
+        // A typed number that needs more room.
+        QQuickItem* typed = cell(QStringLiteral("ani12"), 1);
+        typed->forceActiveFocus(Qt::MouseFocusReason);
+        QTRY_VERIFY(typed->hasActiveFocus());
+        QVERIFY(QMetaObject::invokeMethod(typed, "selectAll"));
+        for (const char key : QByteArray("-0.00000000009")) {
+            QTest::keyClick(window, key);
+            QVERIFY(widths() == atRest);
+        }
+        QTest::keyClick(window, Qt::Key_Return);
+        auto* parameter = typed->property("item").value<ParameterItem*>();
+        QVERIFY(parameter);
+        QTRY_COMPARE(parameter->value(), -0.00000000009);
+        typed->forceActiveFocus(Qt::MouseFocusReason);
+        QVERIFY(stays(2500));
+        typed->setFocus(false);
+        window->contentItem()->forceActiveFocus();
+        QTRY_VERIFY_WITH_TIMEOUT(widths().at(7) > atRest.at(7), 10000);
+        const QList<double> gained = widths();
+        for (const int column : {3, 4, 5, 6, 7, 8, 9}) QVERIFY(std::abs(gained.at(column) - need("-9×10⁻¹¹")) <= 1);
+        for (const int column : {0, 1, 2}) QCOMPARE(gained.at(column), atRest.at(column));
+        // Short again, it keeps the room it has.
+        parameter->setValue(0);
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        QTest::qWait(1500);
+        QCOMPARE(widths(), gained);
+    }
+    // A click as long as a hand's: a list holds a press back for 10 ms before the items under it get it.
+    static void click(QQuickWindow* window, const QPoint& at) {
+        QTest::mousePress(window, Qt::LeftButton, {}, at);
+        QTest::qWait(60);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, at);
+        QTest::qWait(20);
+    }
+    // A cell the table's edge cuts is not shown, and a press there never reaches it: no hidden Remove takes an atom away, no
+    // hidden field or list opens. The row takes the press. Whole in view, the button works.
+    void aHiddenCellTakesNoPress_data() {
+        QTest::addColumn<QString>("group");
+        QTest::addColumn<QString>("list");
+        QTest::newRow("atom sites") << "AtomSitesGroup" << "atomSites.list";
+        QTest::newRow("displacements") << "AtomSiteAdpGroup" << "atomSiteAdps.list";
+    }
+    void aHiddenCellTakesNoPress() {
+        QFETCH(const QString, group);
+        QFETCH(const QString, list);
+        QTemporaryDir root;
+        const QString folder = root.filePath(QStringLiteral("project"));
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project", folder.toStdString(),
+                              std::filesystem::copy_options::recursive);
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(folder)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        QQmlComponent component(&engine);
+        component.setData(QStringLiteral("import QtQuick\nimport QtQuick.Controls\nimport edi.app\n"
+                                         "ApplicationWindow { width: 700; height: 400; visible: true\n"
+                                         "%1 { width: 260; structure: Session.project.currentStructure } }").arg(group).toUtf8(), QUrl());
+        QScopedPointer<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(holder.data());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        QQuickItem* table = nullptr;
+        QTRY_VERIFY([&] { table = item_named(window, list); return table != nullptr && table->property("count").toInt() == 3; }());
+        table->setWidth(260);
+        QTRY_VERIFY_WITH_TIMEOUT(table->property("scrollsSideways").toBool(), 20000);
+        QTest::qWait(1500);
+        const auto cells = [&] {
+            QQuickItem* row = nullptr;
+            QMetaObject::invokeMethod(table, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, row), Q_ARG(int, 1));
+            for (QList<QQuickItem*> all{row}; row != nullptr && !all.isEmpty(); all.removeFirst()) {
+                if (all.first()->childItems().size() >= 9) return all.first()->childItems();
+                all += all.first()->childItems();
+            }
+            return QList<QQuickItem*>{};
+        };
+        QVERIFY(cells().size() >= 9);
+        const auto rows = [&] { return table->property("count").toInt(); };
+        const auto opened = [&] {
+            for (const QString& name : {QStringLiteral("QQuickPopup"), QStringLiteral("QQuickDialog")})
+                for (const QObject* object : window->findChildren<QObject*>())
+                    if (object->inherits(qPrintable(name)) && object->property("visible").toBool() && object->property("modal").toBool()) return true;
+            return false;
+        };
+        const auto inUse = [&](QQuickItem* cell) {
+            for (QQuickItem* item = window->activeFocusItem(); item != nullptr; item = item->parentItem())
+                if (item == cell) return true;
+            return false;
+        };
+        QSet<qsizetype> pressed, covered;
+        const double end = table->property("contentWidth").toReal() - table->width();
+        for (int at = 0; at < end; at += 5) {
+            table->setProperty("contentX", at);
+            QTest::qWait(10);
+            const QList<QQuickItem*> all = cells();
+            const double kept = all.at(1)->mapToItem(table, QPointF(all.at(1)->width(), 0)).x();
+            for (qsizetype column = 2; column < all.size(); ++column) {
+                QQuickItem* cell = all.at(column);
+                const double left = cell->mapToItem(table, QPointF()).x(), right = left + cell->width();
+                if (cell->opacity() > 0) continue;
+                // Cut by the right edge, or partly under the kept columns.
+                QPointF point;
+                if (left < table->width() - 2 && right > table->width()) {
+                    point.setX((left + table->width()) / 2);
+                    pressed.insert(column);
+                } else if (left < kept && right > kept + 2) {
+                    point.setX((kept + right) / 2);
+                    covered.insert(column);
+                } else {
+                    continue;
+                }
+                table->setProperty("currentIndex", 0);
+                const QPointF scene = table->mapToScene(QPointF(point.x(), cell->mapToItem(table, QPointF(0, cell->height() / 2)).y()));
+                click(window, scene.toPoint());
+                QTest::qWait(20);
+                QCOMPARE(rows(), 3);
+                QVERIFY2(!inUse(cell) && !opened(), qPrintable(QString::number(column)));
+                QCOMPARE(table->property("currentIndex").toInt(), 1);
+                QCOMPARE(table->property("contentX").toReal(), at);
+            }
+        }
+        QVERIFY(!session->project()->canUndo());
+        // The last columns, those that start out of view.
+        QVERIFY2(pressed.size() >= 4 && covered.size() >= 3, qPrintable(QStringLiteral("%1 %2").arg(pressed.size()).arg(covered.size())));
+        if (list != QLatin1String("atomSites.list")) return;
+        QVERIFY(pressed.contains(cells().size() - 1));
+        // At rest, the table's edge through the button.
+        table->setProperty("contentX", 0);
+        table->setWidth(table->property("contentWidth").toReal() - 14);
+        QTest::qWait(1500);
+        QQuickItem* remove = item_named(window, QStringLiteral("atomSite.remove.1"));
+        QVERIFY(remove);
+        QCOMPARE(remove->opacity(), 0.0);
+        QVERIFY(remove->isEnabled());
+        const auto press = [&] {
+            const double left = remove->mapToItem(table, QPointF()).x();
+            const QPointF seen((left + std::min(table->width(), left + remove->width())) / 2, remove->mapToItem(table, QPointF(0, remove->height() / 2)).y());
+            click(window, table->mapToScene(seen).toPoint());
+        };
+        press();
+        QTest::qWait(50);
+        QCOMPARE(rows(), 3);
+        // The keyboard still reaches it, and brings it into view, at the left as well.
+        remove->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(remove->opacity() == 1.0 && table->property("contentX").toReal() > 0);
+        window->contentItem()->forceActiveFocus();
+        remove->setFocus(false);
+        table->setWidth(260);
+        table->setProperty("contentX", table->property("contentWidth").toReal() - table->width());
+        QTRY_COMPARE(remove->opacity(), 1.0);
+        QQuickItem* first = cells().at(3);
+        QTRY_COMPARE(first->opacity(), 0.0);
+        first->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_COMPARE(first->opacity(), 1.0);
+        window->contentItem()->forceActiveFocus();
+        first->setFocus(false);
+        // A list in its cell as well, which loses the focus once it is scrolled under the kept columns.
+        QQuickItem* box = item_named(window, QStringLiteral("atomSite.wyckoffLetter.1"));
+        QVERIFY(box);
+        QQuickItem* holding = box;
+        while (holding != nullptr && !cells().contains(holding)) holding = holding->parentItem();
+        QVERIFY(holding);
+        table->setProperty("contentX", 0);
+        QTRY_COMPARE(holding->opacity(), 0.0);
+        box->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_COMPARE(holding->opacity(), 1.0);
+        QVERIFY(table->property("contentX").toReal() > 0);
+        table->setProperty("contentX", table->property("contentWidth").toReal() - table->width());
+        QTRY_VERIFY(holding->opacity() == 1.0 || !box->hasActiveFocus());
+        table->setProperty("contentX", table->property("contentWidth").toReal() - table->width());
+        QTRY_COMPARE(remove->opacity(), 1.0);
+        press();
+        QTRY_COMPARE(rows(), 2);
+    }
+    // A cell keeps the enabled state its table gives it, under the kept columns and after, whatever the whole table's was
+    // when it went there.
+    void aCoveredCellKeepsItsOwnState() {
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nimport QtQuick.Controls\nimport EasyApplication.Gui.Components as EaComponents\nimport edi.app\n"
+                          "ApplicationWindow { id: window; width: 400; height: 300; visible: true; property bool allowed: false\n"
+                          "property int sorted: 0\n"
+                          "DataTable { objectName: \"table\"; width: 200; model: 2; scrollsInSidebar: true; columns: [40, 100, 100]\n"
+                          "header: EaComponents.ListViewHeader { Item { height: 20 } Item { height: 20 }\n"
+                          "Item { objectName: \"title\"; height: 20; Component.onCompleted: parent.z = 1; TapHandler { onTapped: ++window.sorted } } }\n"
+                          "delegate: TableRow { id: row; required property int modelData\n"
+                          "Item { height: 20 } Item { objectName: `covered.${row.index}`; height: 20; enabled: window.allowed } Item { height: 20 } } } }", QUrl());
+        QScopedPointer<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(holder.data());
+        QVERIFY(window);
+        QQuickItem *table = nullptr, *cell = nullptr;
+        QTRY_VERIFY([&] { table = item_named(window, QStringLiteral("table")); cell = item_named(window, QStringLiteral("covered.0")); return table != nullptr && cell != nullptr; }());
+        QVERIFY(table && cell);
+        QTRY_VERIFY(table->property("scrollsSideways").toBool() && cell->x() > 0);
+        for (const bool allowed : {false, true}) {
+            window->setProperty("allowed", allowed);
+            table->setProperty("contentX", 0);
+            QTRY_COMPARE(cell->isEnabled(), allowed);
+            table->setEnabled(false);
+            table->setProperty("contentX", 30);
+            QTRY_COMPARE(cell->opacity(), 0.0);
+            table->setEnabled(true);
+            table->setProperty("contentX", 0);
+            QTRY_COMPARE(cell->isEnabled(), allowed);
+            QCOMPARE(cell->opacity(), 1.0);
+        }
+        // Nor does a title that is not shown sort.
+        QQuickItem* title = item_named(window, QStringLiteral("title"));
+        QVERIFY(title && QTest::qWaitForWindowExposed(window));
+        const auto press = [&] {
+            const double left = title->mapToItem(table, QPointF()).x();
+            const QPointF at((left + std::min(table->width(), left + title->width())) / 2, title->mapToItem(table, QPointF(0, title->height() / 2)).y());
+            click(window, table->mapToScene(at).toPoint());
+        };
+        QCOMPARE(title->opacity(), 0.0);
+        press();
+        QCOMPARE(window->property("sorted").toInt(), 0);
+        table->setProperty("contentX", table->property("contentWidth").toReal() - table->width());
+        QTRY_COMPARE(title->opacity(), 1.0);
+        press();
+        QTRY_COMPARE(window->property("sorted").toInt(), 1);
+    }
+    // The single-crystal table's two actions, a title that sorts and the Fit icon that leaves a reflection out: neither works
+    // where its cell is not shown, cut at the right or under the kept columns, and both do once shown whole.
+    void aHiddenReflectionActionTakesNoPress() {
+        QTemporaryDir root;
+        const QString folder = root.filePath(QStringLiteral("project"));
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/sc-neut-cwl_cosio-heidi/project", folder.toStdString(),
+                              std::filesystem::copy_options::recursive);
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(folder)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nimport QtQuick.Controls\nimport edi.app\n"
+                          "ApplicationWindow { width: 700; height: 400; visible: true\n"
+                          "SingleCrystalTable { objectName: \"reflections\"; width: 300; experiment: Session.project.currentExperiment } }", QUrl());
+        QScopedPointer<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(holder.data());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        QQuickItem *table = nullptr, *icon = nullptr;
+        QTRY_VERIFY([&] { icon = item_named(window, QStringLiteral("singleCrystal.reflections.fitUse.1")); return icon != nullptr; }());
+        for (table = icon; table != nullptr && !table->property("scrollsSideways").isValid();) table = table->parentItem();
+        QVERIFY(table);
+        table->setWidth(300);
+        QTRY_VERIFY(table->property("scrollsSideways").toBool());
+        QTest::qWait(1500);
+        const auto sorted = [&] {
+            auto* model = table->property("sourceModel").value<QObject*>();
+            return model->property("sortRole").toString() + QLatin1Char(' ') + model->property("sortAscending").toString();
+        };
+        const auto status = [&] { return item_named(window, QStringLiteral("singleCrystal.reflections.fitUse.1"))->property("status").toString(); };
+        const auto kept = [&] {
+            QQuickItem* last = item_named(window, QStringLiteral("singleCrystal.reflections.sort.l"));
+            return last->mapToItem(table, QPointF(last->width(), 0)).x();
+        };
+        // In the middle of what is left of its place in view.
+        const auto press = [&](QQuickItem* cell) {
+            const double left = cell->mapToItem(table, QPointF()).x();
+            const double from = std::max(kept(), left), to = std::min(table->width(), left + cell->width());
+            QVERIFY2(to - from > 3, qPrintable(QStringLiteral("%1 to %2").arg(from).arg(to)));
+            click(window, table->mapToScene(QPointF((from + to) / 2, cell->mapToItem(table, QPointF(0, cell->height() / 2)).y())).toPoint());
+            QTest::qWait(700);
+        };
+        const auto scrollTo = [&](double at) {
+            table->setProperty("contentX", table->property("originX").toReal() + at);
+            QTest::qWait(50);
+        };
+        const QString order = sorted(), used = status();
+        QCOMPARE(used, QStringLiteral("o"));
+        // Where the edge or the kept columns cut the cell in half.
+        const auto cutAtRight = [&](QQuickItem* cell) { return cell->x() + cell->width() / 2 - table->width(); };
+        const auto cutAtLeft = [&](QQuickItem* cell) {
+            scrollTo(0);
+            return cell->x() + cell->width() / 2 - kept();
+        };
+        QQuickItem* title = item_named(window, QStringLiteral("singleCrystal.reflections.sort.intensityMeas"));
+        QVERIFY(title);
+        for (const double at : {cutAtRight(title), cutAtLeft(title)}) {
+            scrollTo(at);
+            QCOMPARE(title->opacity(), 0.0);
+            press(title);
+            QCOMPARE(sorted(), order);
+        }
+        scrollTo(cutAtRight(icon));
+        QCOMPARE(icon->opacity(), 0.0);
+        press(icon);
+        QCOMPARE(status(), used);
+        QVERIFY(!session->project()->canUndo());
+        // Shown whole.
+        scrollTo(table->property("contentWidth").toReal() - table->width());
+        icon = item_named(window, QStringLiteral("singleCrystal.reflections.fitUse.1"));
+        QCOMPARE(icon->opacity(), 1.0);
+        press(icon);
+        QTRY_COMPARE(status(), QStringLiteral("x"));
+        scrollTo(title->x() + title->width() - table->width() + 5);
+        QCOMPARE(title->opacity(), 1.0);
+        press(title);
+        QTRY_VERIFY(sorted() != order);
+    }
+    // Each row of parameter fields takes the columns its own widest unit leaves room for: the shortest form of a free
+    // value, in bold with a sign and two raised digits, stands whole beside the unit of every field, with every model a
+    // selector offers (edi ADR-0017 section 5). The rows of the Peak profile group stay on one grid.
+    void aRowOfFieldsHoldsItsNumbers_data() {
+        QTest::addColumn<QString>("project");
+        for (const char* const name : {"pd-neut-cwl_lamn-3t2", "pd-neut-tof_lamn-pol-str", "pd-neut-tof_si-sepd_ikeda-carpenter", "sc-neut-cwl_cosio-heidi", "pd-xray-cwl_pbso4-lab"}) QTest::newRow(name) << name;
+    }
+    void aRowOfFieldsHoldsItsNumbers() {
+        QFETCH(const QString, project);
+        QTemporaryDir root;
+        const QString folder = root.filePath(QStringLiteral("project"));
+        std::filesystem::copy(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/%1/project").arg(project).toStdString(), folder.toStdString(), std::filesystem::copy_options::recursive);
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(folder)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls
+            import EasyApplication.Gui.Style as EaStyle
+            import edi.app
+            ApplicationWindow {
+                id: win
+                width: 760; height: 1100; visible: true; color: EaStyle.Colors.contentBackground
+                readonly property var experiment: Session.project.currentExperiment
+                readonly property real normal: AppSizes.sideBarDefaultFull
+                function side(width) { EaStyle.Sizes.sideBarWidth = width; }
+                function widthOf(text) { return AppSizes.autoBold.advanceWidth(text); }
+                Column {
+                    x: EaStyle.Sizes.fontPixelSize; y: x; spacing: x
+                    InstrumentGroup { experiment: win.experiment }
+                    PeakGroup { experiment: win.experiment }
+                    ExtinctionGroup { experiment: win.experiment }
+                    AbsorptionGroup { experiment: win.experiment }
+                    SurfaceRoughnessGroup { experiment: win.experiment }
+                }
+            }
+        )", QUrl());
+        const std::unique_ptr<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(holder.get());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        const auto width_of = [&](const QString& text) {
+            QVariant width;
+            QMetaObject::invokeMethod(window, "widthOf", Q_RETURN_ARG(QVariant, width), Q_ARG(QVariant, text));
+            return width.toReal();
+        };
+        const auto fields = [window] {
+            QList<QQuickItem*> all{window->contentItem()}, found;
+            for (qsizetype at = 0; at < all.size(); ++at) {
+                if (!all.at(at)->isVisible()) continue;
+                all += all.at(at)->childItems();
+                if (all.at(at)->property("pageValue").isValid() && all.at(at)->property("item").value<ParameterItem*>() != nullptr) found.append(all.at(at));
+            }
+            return found;
+        };
+        // The least space before a unit: 2 px, or its whole gap where it begins with a digit.
+        const auto separation = [](const QQuickItem* field) {
+            const QString unit = field->property("units").toString();
+            return unit.isEmpty() ? 0.0 : unit.front().isDigit() ? field->property("unitsGap").toReal() : 2.0;
+        };
+        const auto room_of = [&](const QQuickItem* field) { return field->width() - field->property("leftPadding").toReal() - field->property("unitsSpace").toReal() + field->property("unitsGap").toReal() - separation(field); };
+        const auto left_of = [](const QQuickItem* field) { return field->mapToScene(QPointF()).x(); };
+        QSet<QString> units;
+        const auto check = [&](const QString& with) {
+            // The full sidebar, the one a window of 1440 has, and the smallest.
+            for (const qreal side : {window->property("normal").toReal(), 649.0, 360.0}) {
+                QMetaObject::invokeMethod(window, "side", Q_ARG(QVariant, side));
+                QTest::qWait(60);
+                for (const QQuickItem* field : fields()) {
+                    units.insert(field->property("units").toString());
+                    for (const char* const number : {"-0.000", "-8×10⁻¹⁰", "-8×10⁻¹²"})
+                        QVERIFY2(width_of(QString::fromUtf8(number)) <= room_of(field) + 0.01,
+                                 qPrintable(QStringLiteral("%1 at %2 with %3: %4 beside %5 needs %6, has %7").arg(field->objectName()).arg(side).arg(with, QString::fromUtf8(number), field->property("units").toString()).arg(width_of(QString::fromUtf8(number))).arg(room_of(field))));
+                }
+            }
+        };
+        check(QStringLiteral("the project's models"));
+        if (QTest::currentTestFailed()) return;
+        const bool stephens = project.contains("lamn-3t2");
+        if (stephens) {
+            // The strain coefficients three to a row where the other rows of the group stand in six, on edges of the same
+            // grid; two at the minimum width.
+            QMetaObject::invokeMethod(window, "side", Q_ARG(QVariant, 649));
+            QTest::qWait(60);
+            QSet<int> six, strain;
+            QQuickItem* first = nullptr;
+            for (QQuickItem* const field : fields()) {
+                const QString name = field->objectName();
+                if (name.startsWith("instrument_profile.")) six.insert(qRound(left_of(field)));
+                if (!name.contains(".strain.") || !field->property("units").toString().contains(QStringLiteral("Å⁻⁴"))) continue;
+                strain.insert(qRound(left_of(field)));
+                if (first == nullptr) first = field;
+            }
+            QVERIFY(first);
+            QCOMPARE(six.size(), 6);
+            QCOMPARE(strain.size(), 3);
+            for (const int edge : strain) QVERIFY2(std::ranges::any_of(six, [&](int one) { return std::abs(one - edge) <= 1; }), qPrintable(QString::number(edge)));
+        }
+        // Values a fit left, the whole text at the normal sidebar and at the minimum: V has room for
+        // one digit only once the gap before its unit gave way, the third time-of-flight width stands two to a row there.
+        struct Case { const char* field; double value; std::array<const char*, 2> shown; };
+        QList<Case> cases;
+        if (stephens) cases = {{"microstructure.LaMnO3.strain.S400", 3.452e-10, {"3.452e-10", "3.452e-10"}}, {"instrument_profile.broad_gauss_v", -1.234567e-12, {"-1×10⁻¹²", nullptr}}};
+        if (project.contains("lamn-pol-str")) cases = {{"instrument_profile.broad_gauss_sigma_2", -1.234567e-12, {"-1.234567e-12", "-1.234567e-12"}}};
+        for (const Case& one : cases) {
+            QQuickItem* field = nullptr;
+            for (QQuickItem* const each : fields())
+                if (each->objectName() == QLatin1String(one.field)) field = each;
+            QVERIFY2(field, one.field);
+            auto* item = field->property("item").value<ParameterItem*>();
+            const auto rests = [&] { return session->project()->readyForEdit() && !session->project()->calculating(); };
+            QTRY_VERIFY_WITH_TIMEOUT(rests(), 60000);
+            item->setProperty("value", one.value);
+            item->setProperty("free", true);
+            QTRY_VERIFY_WITH_TIMEOUT(rests() && item->property("free").toBool(), 60000);
+            QVERIFY2(std::abs(item->property("value").toDouble() - one.value) < 1e-3 * std::abs(one.value), qPrintable(item->property("lastError").toString()));
+            for (const int at : {0, 1}) {
+                QMetaObject::invokeMethod(window, "side", Q_ARG(QVariant, at == 0 ? 649.0 : 360.0));
+                QTest::qWait(100);
+                const QString text = field->property("text").toString();
+                const double room = field->width() - field->property("leftPadding").toReal() - field->property("rightPadding").toReal();
+                const double before = field->property("rightPadding").toReal() - field->property("unitsSpace").toReal() + field->property("unitsGap").toReal();
+                const QString said = QStringLiteral("%1 at %2: %3, %4 px in %5, %6 px before the unit").arg(field->objectName()).arg(at == 0 ? 649 : 360).arg(text).arg(field->property("contentWidth").toReal()).arg(room).arg(before);
+                qInfo().noquote() << said;
+                if (one.shown[static_cast<std::size_t>(at)] != nullptr) QVERIFY2(text == QString::fromUtf8(one.shown[static_cast<std::size_t>(at)]), qPrintable(said));
+                QVERIFY2(field->property("contentWidth").toReal() <= room + 0.05, qPrintable(said));
+                QVERIFY2(before >= separation(field) - 0.01, qPrintable(said));
+            }
+            QMetaObject::invokeMethod(window, "side", Q_ARG(QVariant, 649.0));
+        }
+        QSet<QString> tried;
+        ExperimentViewModel* const experiment = session->project()->currentExperiment();
+        for (const auto& [chosen, options] : {std::pair{"strainModel", "strainModelOptions"}, std::pair{"sizeModel", "sizeModelOptions"}, std::pair{"extinctionType", "extinctionTypeOptions"},
+                                              std::pair{"absorptionType", "absorptionTypeOptions"}, std::pair{"surfaceRoughnessType", "surfaceRoughnessTypeOptions"}, std::pair{"peakType", "peakTypeOptions"}}) {
+            auto* list = experiment->property(options).value<OptionListModel*>();
+            // A single crystal shows the extinction alone.
+            if (project.startsWith("sc-") && chosen != QLatin1String("extinctionType")) continue;
+            const QVariant before = experiment->property(chosen);
+            for (int row = 0; list != nullptr && row < list->property("count").toInt(); ++row) {
+                if (!list->isEnabled(list->tokenAt(row))) continue;
+                const QString token = list->tokenAt(row);
+                QTRY_VERIFY_WITH_TIMEOUT(session->project()->readyForEdit() && !session->project()->calculating(), 60000);
+                experiment->setProperty(chosen, token);
+                // A model the data cannot have is refused with a reason; no other may stay unselected.
+                QTRY_VERIFY2_WITH_TIMEOUT(session->project()->readyForEdit() && (experiment->property(chosen).toString() == token || !experiment->property("lastError").toString().isEmpty()), qPrintable(QStringLiteral("%1 %2").arg(chosen, token)), 10000);
+                if (experiment->property(chosen).toString() != token) continue;
+                QTest::qWait(60);
+                if (const QString model = QLatin1String(chosen); token != "none") {
+                    const QString part = model == "strainModel" ? QStringLiteral(".strain.") : model == "sizeModel" ? QStringLiteral(".size.") : model == "surfaceRoughnessType" ? "surface_roughness." + token
+                        : model == "absorptionType" ? QStringLiteral("absorption.") : model == "extinctionType" ? QStringLiteral("extinction.") : QStringLiteral("instrument_profile.");
+                    QVERIFY2(std::ranges::any_of(fields(), [&](const QQuickItem* field) { return field->objectName().contains(part); }), qPrintable(QStringLiteral("%1 %2 shows no field %3").arg(model, token, part)));
+                }
+                tried.insert(QStringLiteral("%1 %2").arg(chosen, token));
+                check(QStringLiteral("%1 %2").arg(chosen, list->tokenAt(row)));
+                if (QTest::currentTestFailed()) return;
+            }
+            // One model may exclude another (a cylinder's absorption and a rough surface).
+            QTRY_VERIFY_WITH_TIMEOUT(session->project()->readyForEdit() && !session->project()->calculating(), 60000);
+            experiment->setProperty(chosen, before);
+        }
+        QVERIFY(units.size() > 1);
+        const QStringList wanted = stephens ? QStringList{"strainModel isotropic", "strainModel stephens", "sizeModel isotropic", "absorptionType cylinder-hewat"}
+            : project.contains("lamn-pol-str") ? QStringList{"strainModel stephens", "sizeModel uniaxial", "sizeModel ellipsoid", "sizeModel harmonic"}
+            : project.startsWith("pd-xray") ? QStringList{"surfaceRoughnessType suortti", "surfaceRoughnessType pitschke"}
+            : project.startsWith("sc-") ? QStringList{"extinctionType becker-coppens-type-1"} : QStringList{"strainModel stephens", "sizeModel isotropic"};
+        for (const QString& one : wanted) QVERIFY2(tried.contains(one), qPrintable(one + QStringLiteral(" not among ") + QStringList(tried.values()).join(", ")));
+    }
+
+
+    // The Wyckoff position stands at the right, its title too, in every table that has it: chosen from a list or plain
+    // text, the values end where the title ends, one and a half em after the column before it.
+    void theWyckoffColumnStandsAtTheRight_data() {
+        QTest::addColumn<QString>("project");
+        QTest::addColumn<QString>("shown");
+        QTest::addColumn<QString>("list");
+        QTest::addColumn<bool>("chosen");
+        const QString sites = QStringLiteral("AtomSitesGroup { width: 460; structure: Session.project.currentStructure }");
+        QTest::newRow("a list") << "pd-neut-cwl_y2o3-spodi" << sites << "atomSites.list" << true;
+        QTest::newRow("plain text") << "pd-neut-cwl_ho2banio5-d1b" << sites << "atomSites.list" << false;
+        QTest::newRow("mode table") << "pd-neut-cwl_ho2banio5-d1b" << "SymmetryModesGroup { width: 460; structure: Session.project.currentStructure }" << "symmetryModes.list" << false;
+        QTest::newRow("magnetic sites") << "pd-neut-cwl_y2o3-spodi"
+                                        << "MagneticSitesBox { id: box; allocatedWidth: 640; structure: Session.project.currentStructure; sites: [{ id: \"Y1\", type: \"Y\" }]; chosen: [\"Y1\"]; Component.onCompleted: popup.open() }"
+                                        << "magnetic.sites.list" << false;
+    }
+    void theWyckoffColumnStandsAtTheRight() {
+        QFETCH(const QString, project);
+        QFETCH(const QString, shown);
+        QFETCH(const QString, list);
+        QFETCH(const bool, chosen);
+        QTemporaryDir root;
+        const QString folder = root.filePath(QStringLiteral("project"));
+        std::filesystem::copy(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/%1/project").arg(project).toStdString(), folder.toStdString(),
+                              std::filesystem::copy_options::recursive);
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(folder)), qPrintable(session->lastError()));
+        QQmlComponent component(&engine);
+        component.setData(QStringLiteral("import QtQuick\nimport QtQuick.Controls\nimport EasyApplication.Gui.Style as EaStyle\nimport edi.app\n"
+                                         "ApplicationWindow { width: 700; height: 600; visible: true; color: EaStyle.Colors.contentBackground\n"
+                                         "readonly property real em: EaStyle.Sizes.fontPixelSize\n%1 }").arg(shown).toUtf8(), QUrl());
+        QScopedPointer<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(holder.data());
+        QVERIFY(window);
+        QQuickItem* table = nullptr;
+        QTRY_VERIFY([&] { table = item_named(window, list); return table != nullptr && table->property("drawn").toBool(); }());
+        QTest::qWait(500);
+        const QVariantList kinds = table->property("columnKinds").toList();
+        const qsizetype column = kinds.indexOf(QVariant(QStringLiteral("code")));
+        QVERIFY(column > 0);
+        // A row's cells, or the title's, and where the text of one is drawn: its own, or the closed list's.
+        const auto cells = [](QQuickItem* row) {
+            for (QList<QQuickItem*> all{row}; !all.isEmpty(); all.removeFirst()) {
+                if (all.first()->childItems().size() >= 7) return all.first()->childItems();
+                all += all.first()->childItems();
+            }
+            return QList<QQuickItem*>{};
+        };
+        // The drawn pixels tell, not the padding of the box: a text at the left of a wide box ends elsewhere.
+        QTest::qWait(300);
+        const QImage image = window->grabWindow();
+        const double scale = image.width() / static_cast<double>(window->width());
+        const auto ends = [&](QQuickItem* cell) {
+            double arrow = 0;
+            for (QQuickItem* child : cell->childItems())
+                if (child->isVisible() && child->property("fittedWidth").isValid()) {
+                    cell = child->property("contentItemLabel").isValid() ? child->property("contentItemLabel").value<QQuickItem*>() : child;
+                    // The closed list's arrow is drawn in the padding of its text.
+                    if (child->property("contentItemLabel").isValid()) arrow = std::max(0.0, cell->property("rightPadding").toDouble() - 2);
+                }
+            const QRect box = [&] { const QRectF at = cell->mapRectToScene(QRectF(0, cell->height() * 0.2, cell->width() - arrow, cell->height() * 0.6)); return QRectF(at.topLeft() * scale, at.size() * scale).toAlignedRect().intersected(image.rect()); }();
+            const QColor ground = image.pixelColor(box.topLeft());
+            int first = box.right() + 1, last = -1;
+            for (int x = box.left(); x <= box.right(); ++x)
+                for (int y = box.top(); y <= box.bottom(); ++y)
+                    if (std::abs(image.pixelColor(x, y).lightness() - ground.lightness()) > 40) { first = std::min(first, x); last = x; }
+            const double origin = table->mapToScene(QPointF()).x();
+            return std::pair{first / scale - origin, (last + 1) / scale - origin};
+        };
+        const QList<QQuickItem*> titles = cells(table->property("headerItem").value<QQuickItem*>());
+        QVERIFY(titles.size() == kinds.size());
+        const double edge = ends(titles.at(column)).second;
+        // From the widest text of the column before, or its title, to the widest here, or the title.
+        const auto text_end = [&](QQuickItem* cell) {
+            const double padding = cell->property("fullRightPadding").isValid() ? cell->property("fullRightPadding").toDouble() : cell->property("rightPadding").toDouble();
+            const bool text = kinds.at(column - 1).toString() == QLatin1String("short");
+            return cell->mapToItem(table, QPointF(text ? cell->property("leftPadding").toDouble() + cell->property("contentWidth").toDouble() : cell->width() - padding, 0)).x();
+        };
+        double left = ends(titles.at(column)).first, before = text_end(titles.at(column - 1));
+        int rows = 0, lists = 0;
+        for (int row = 0; row < table->property("count").toInt(); ++row) {
+            QQuickItem* item = nullptr;
+            QMetaObject::invokeMethod(table, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, item), Q_ARG(int, row));
+            if (item == nullptr) continue;
+            const QList<QQuickItem*> all = cells(item);
+            QVERIFY(all.size() == kinds.size());
+            if (all.at(column)->opacity() < 1 || !item->isVisible() || item->mapToItem(table, QPointF(0, item->height())).y() > table->height()) continue;
+            const auto [start, end] = ends(all.at(column));
+            QVERIFY2(std::abs(end - edge) <= 1.5, qPrintable(QString::fromStdString(std::format("row {}: {} under a title that ends at {}", row, end, edge))));
+            left = std::min(left, start);
+            before = std::max(before, text_end(all.at(column - 1)));
+            for (QQuickItem* child : all.at(column)->childItems())
+                if (child->isVisible() && child->property("indicator").value<QQuickItem*>() != nullptr) {
+                    ++lists;
+                    QQuickItem* arrow = child->property("indicator").value<QQuickItem*>();
+                    const double at = arrow->mapToItem(table, QPointF()).x() - end;
+                    QVERIFY2(at >= -0.5 && at <= window->property("em").toDouble() * 0.7, qPrintable(QString::number(at)));
+                }
+            ++rows;
+        }
+        QVERIFY(rows > 0);
+        QCOMPARE(lists, chosen ? rows : 0);
+        const double gap = left - before, due = window->property("em").toDouble() * 1.5;
+        // Each of the two columns is rounded up to whole pixels, and a glyph's ink starts and ends inside its own width.
+        QVERIFY2(gap >= due - 0.5 && gap <= due + 3.5, qPrintable(QString::fromStdString(std::format("{} px, due {}", gap, due))));
+        if (!chosen) return;
+        // A click on the letter opens the list at the position the site has, and another one chosen there is shown.
+        QQuickItem* const box = item_named(window, QStringLiteral("atomSite.wyckoffLetter.0"));
+        QVERIFY(box);
+        const QString was = box->property("displayText").toString();
+        click(window, box->mapToScene(QPointF(box->width() / 2, box->height() / 2)).toPoint());
+        const auto entries = [&] {
+            QList<QQuickItem*> all{window->contentItem()->parentItem() != nullptr ? window->contentItem()->parentItem() : window->contentItem()}, found;
+            for (qsizetype at = 0; at < all.size(); ++at) {
+                if (!all.at(at)->isVisible()) continue;
+                all += all.at(at)->childItems();
+                if (all.at(at)->property("highlighted").isValid() && all.at(at)->property("text").isValid() && all.at(at)->property("index").isValid()) found.append(all.at(at));
+            }
+            return found;
+        };
+        const auto marked = [&] { return std::ranges::count_if(entries(), [](const QQuickItem* entry) { return entry->property("highlighted").toBool(); }); };
+        QTRY_COMPARE_WITH_TIMEOUT(marked(), 1, 10000);
+        QTest::qWait(300);
+        QQuickItem* other = nullptr;
+        for (QQuickItem* const entry : entries()) {
+            if (entry->property("highlighted").toBool()) {
+                QVERIFY2(entry->property("text").toString().startsWith(was), qPrintable(entry->property("text").toString()));
+                continue;
+            }
+            const QRectF at = entry->mapRectToScene(QRectF(QPointF(), entry->size()));
+            if (other == nullptr && at.top() > 0 && at.bottom() < window->height() && entry->isEnabled()) other = entry;
+        }
+        QVERIFY(other);
+        const QString picked = other->property("text").toString();
+        click(window, other->mapToScene(QPointF(other->width() / 3, other->height() / 2)).toPoint());
+        QTRY_VERIFY2_WITH_TIMEOUT(item_named(window, QStringLiteral("atomSite.wyckoffLetter.0"))->property("displayText").toString() != was, qPrintable(picked), 20000);
+        QVERIFY2(picked.startsWith(item_named(window, QStringLiteral("atomSite.wyckoffLetter.0"))->property("displayText").toString()), qPrintable(picked));
+    }
+    // A row looks one: over its number and the columns that stay while the others scroll it has the colour it has everywhere
+    // else, under the pointer or not, and the marker of a row clicked stands at its left end.
+    void aRowIsOneColour_data() {
+        QTest::addColumn<QString>("project");
+        QTest::addColumn<QString>("shown");
+        QTest::addColumn<QString>("list");
+        QTest::addColumn<bool>("dark");
+        for (const bool dark : {false, true}) {
+            const QByteArray theme = dark ? ", dark" : ", light";
+            const QString structure = QStringLiteral(" { width: 460; structure: Session.project.currentStructure }"), experiment = QStringLiteral(" { width: 460; experiment: Session.project.currentExperiment }");
+            QTest::newRow("atom sites" + theme) << "pd-neut-cwl_lbco-hrpt" << "AtomSitesGroup" + structure << "atomSites.list" << dark;
+            QTest::newRow("displacements" + theme) << "sc-neut-cwl_tb2ti2o7-heidi_anisotropic-adp" << "AtomSiteAdpGroup" + structure << "atomSiteAdps.list" << dark;
+            QTest::newRow("modes" + theme) << "pd-neut-cwl_ho2banio5-d1b" << "SymmetryModesGroup" + structure << "symmetryModes.list" << dark;
+            QTest::newRow("measured data" + theme) << "pd-neut-cwl_lbco-hrpt" << "MeasuredRangeGroup" + experiment << "data.list" << dark;
+            QTest::newRow("reflections" + theme) << "pd-neut-cwl_lbco-hrpt" << "ReflectionsGroup" + experiment << "reflections.list" << dark;
+            QTest::newRow("reflections of a crystal" + theme) << "sc-neut-cwl_tb2ti2o7-heidi_anisotropic-adp" << "SingleCrystalTable" + experiment << "singleCrystal.reflections" << dark;
+        }
+    }
+    void aRowIsOneColour() {
+        QFETCH(const QString, project);
+        QFETCH(const QString, shown);
+        QFETCH(const QString, list);
+        QFETCH(const bool, dark);
+        QTemporaryDir root;
+        const QString folder = root.filePath(QStringLiteral("project"));
+        std::filesystem::copy(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/%1/project").arg(project).toStdString(), folder.toStdString(), std::filesystem::copy_options::recursive);
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(folder)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        QQmlComponent component(&engine);
+        component.setData(QStringLiteral("import QtQuick\nimport QtQuick.Controls\nimport EasyApplication.Gui.Style as EaStyle\nimport edi.app\n"
+                                         "ApplicationWindow { width: 700; height: 600; visible: true; color: EaStyle.Colors.contentBackground\n"
+                                         "property int theme: EaStyle.Colors.SystemTheme\nonThemeChanged: EaStyle.Colors.theme = theme\nreadonly property int lightTheme: EaStyle.Colors.LightTheme\n"
+                                         "readonly property int darkTheme: EaStyle.Colors.DarkTheme\nreadonly property int systemTheme: EaStyle.Colors.SystemTheme\n%1 }").arg(shown).toUtf8(), QUrl());
+        const QScopedPointer<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(holder.data());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        const auto system = qScopeGuard([window] { window->setProperty("theme", window->property("systemTheme")); });
+        window->setProperty("theme", window->property(dark ? "darkTheme" : "lightTheme"));
+        QTRY_VERIFY_WITH_TIMEOUT(item_named(window, list) != nullptr && item_named(window, list)->property("drawn").toBool() && item_named(window, list)->property("count").toInt() > 1, 30000);
+        QQuickItem* const table = item_named(window, list);
+        QVERIFY(table);
+        table->setWidth(260);
+        QTRY_VERIFY_WITH_TIMEOUT(table->property("scrollsSideways").toBool(), 20000);
+        QTest::qWait(1500);
+        const auto row = [&](int index) {
+            QQuickItem* item = nullptr;
+            QMetaObject::invokeMethod(table, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, item), Q_ARG(int, index));
+            return item;
+        };
+        // The colours of a row along a line above its text, from its left end to the scroll bar.
+        const auto colours = [&](const QImage& image, int index) {
+            QSet<QRgb> found;
+            const QPointF left = table->mapToScene(QPointF(4, 0));
+            const double ratio = double(image.width()) / window->width(), y = row(index)->mapToScene(QPointF(0, 3)).y();
+            for (int x = 0; x < int(table->width()) - 24; ++x) found.insert(image.pixel(int((left.x() + x) * ratio), int(y * ratio)));
+            return found;
+        };
+        QVERIFY(row(0) && row(1));
+        const QPoint away(window->width() - 5, window->height() - 5);
+        const double most = table->property("contentWidth").toReal() - table->width();
+        for (const double scrolled : {0.0, most / 2, most}) {
+            table->setProperty("contentX", table->property("originX").toReal() + scrolled);
+            for (const bool enabled : {true, false}) {
+                table->setEnabled(enabled);
+                for (const int index : {0, 1}) {
+                    QTest::mouseMove(window, away);
+                    QTest::qWait(500);
+                    const QImage plain = window->grabWindow().convertToFormat(QImage::Format_RGB32);
+                    QTest::mouseMove(window, QPoint(int(table->mapToScene(QPointF(12, 0)).x()), int(row(index)->mapToScene(QPointF(0, row(index)->height() / 2)).y())));
+                    QTest::qWait(500);
+                    const QImage hovered = window->grabWindow().convertToFormat(QImage::Format_RGB32);
+                    const QByteArray where = list.toUtf8() + " row " + QByteArray::number(index) + " at " + QByteArray::number(scrolled) + (enabled ? "" : ", disabled");
+                    if (const QString pictures = qEnvironmentVariable("PIC"); !pictures.isEmpty() && index == 0 && enabled)
+                        hovered.save(QStringLiteral("%1/row-%2-%3.png").arg(pictures, QString::fromUtf8(QTest::currentDataTag())).arg(int(scrolled)));
+                    QVERIFY2(colours(plain, index).size() == 1, where + " without the pointer");
+                    QVERIFY2(colours(hovered, index).size() == 1, where + " under the pointer");
+                    // A table that is only read has no colour of its own under the pointer.
+                    QCOMPARE(colours(plain, index) != colours(hovered, index), !table->property("readOnly").toBool());
+                }
+            }
+            table->setEnabled(true);
+            click(window, QPoint(int(table->mapToScene(QPointF(12, 0)).x()), int(row(1)->mapToScene(QPointF(0, row(1)->height() / 2)).y())));
+            const auto all = table->property("contentItem").value<QQuickItem*>()->childItems();
+            const auto marker = std::ranges::find_if(all, [](const QQuickItem* item) { return item->objectName() == "currentRowBar"; });
+            QVERIFY(marker != all.end());
+            QTRY_VERIFY((*marker)->isVisible());
+            QCOMPARE((*marker)->mapToItem(table, QPointF()).x(), 1.0);
+        }
+    }
+    // The amplitude is the last column of a table of modes, after the Wyckoff position: at every width of the sidebar it is
+    // whole in view, or the table scrolls sideways to it.
+    void aModeAmplitudeIsAlwaysReached_data() {
+        QTest::addColumn<QString>("project");
+        QTest::addColumn<QString>("shown");
+        QTest::addColumn<QString>("list");
+        QTest::newRow("magnetic") << "pd-neut-cwl_ho2banio5-d1b" << "SymmetryModesGroup { structure: Session.project.currentStructure }" << "symmetryModes.list";
+        QTest::newRow("magnetic, two irreps") << "pd-neut-tof_ho2bacuo5-wish" << "SymmetryModesGroup { structure: Session.project.currentStructure }" << "symmetryModes.list";
+    }
+    void aModeAmplitudeIsAlwaysReached() {
+        QFETCH(const QString, project);
+        QFETCH(const QString, shown);
+        QFETCH(const QString, list);
+        QTemporaryDir root;
+        const QString folder = root.filePath(QStringLiteral("project"));
+        std::filesystem::copy(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/%1/project").arg(project).toStdString(), folder.toStdString(), std::filesystem::copy_options::recursive);
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(folder)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        QQmlComponent component(&engine);
+        component.setData(QStringLiteral("import QtQuick\nimport QtQuick.Controls\nimport EasyApplication.Gui.Style as EaStyle\nimport EasyApplication.Gui.Components as EaComponents\nimport edi.app\n"
+                                         "ApplicationWindow { width: 760; height: 600; visible: true; color: EaStyle.Colors.contentBackground\n"
+                                         "function side(width) { EaStyle.Sizes.sideBarWidth = width; }\n"
+                                         "Item { width: EaStyle.Sizes.sideBarWidth; height: parent.height; EaComponents.SideBarColumn { %1 } } }").arg(shown).toUtf8(), QUrl());
+        const std::unique_ptr<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(holder.get());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        QQuickItem* table = nullptr;
+        for (const double side : {649.0, 420.0, 360.0}) {
+            QMetaObject::invokeMethod(window, "side", Q_ARG(QVariant, side));
+            QTRY_VERIFY([&] { table = item_named(window, list); return table != nullptr && table->property("drawn").toBool() && table->property("count").toInt() > 0; }());
+            QTest::qWait(1300);
+            QVERIFY(table->property("spansWidth").toBool());
+            QVERIFY2(table->width() <= side, qPrintable(QStringLiteral("%1 in %2").arg(table->width()).arg(side)));
+            if (table->property("scrollsSideways").toBool()) table->setProperty("contentX", table->property("originX").toDouble() + table->property("contentWidth").toDouble() - table->width());
+            QTest::qWait(100);
+            QQuickItem* const cell = item_named(window, QStringLiteral("symmetryMode.amplitude.0"));
+            QVERIFY(cell);
+            const QRectF at = cell->mapRectToItem(table, QRectF(QPointF(), cell->size()));
+            const QString said = QStringLiteral("%1: %2 from %3 to %4 in %5, scrolls %6").arg(side).arg(cell->property("text").toString()).arg(at.left()).arg(at.right()).arg(table->width()).arg(table->property("scrollsSideways").toBool());
+            qInfo().noquote() << "MODES" << said;
+            QVERIFY2(at.left() >= 0 && at.right() <= table->width() + 0.5, qPrintable(said));
+            for (const QQuickItem* one = cell; one != table && one != nullptr; one = one->parentItem()) QVERIFY2(one->opacity() == 1 && one->isVisible(), qPrintable(said));
+            QVERIFY2(cell->property("contentWidth").toDouble() <= cell->width() - cell->property("leftPadding").toDouble() - cell->property("rightPadding").toDouble() + 0.5, qPrintable(said));
+        }
+    }
+    // The list of magnetic sites is as high as its rows and the sideways bar, so the last site is not under the bar.
+    void theLastMagneticSiteStaysReachable() {
+        QTemporaryDir root;
+        const QString folder = root.filePath(QStringLiteral("project"));
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project", folder.toStdString(), std::filesystem::copy_options::recursive);
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(folder)), qPrintable(session->lastError()));
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nimport QtQuick.Controls\nimport edi.app\n"
+                          "ApplicationWindow { id: win; width: 700; height: 600; visible: true; property string picked\n"
+                          "property real room: 320\n"
+                          "MagneticSitesBox { allocatedWidth: win.room; structure: Session.project.currentStructure; sites: [{ id: \"Y1\", type: \"Y\" }]; chosen: [\"Y1\"]; onToggled: id => win.picked = id; Component.onCompleted: popup.open() } }", QUrl());
+        const std::unique_ptr<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(holder.get());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        QQuickItem* table = nullptr;
+        QTRY_VERIFY([&] { table = item_named(window, QStringLiteral("magnetic.sites.list")); return table != nullptr && table->property("drawn").toBool(); }());
+        for (int room = 320; !table->property("scrollsSideways").toBool() && room > 160; room -= 20) {
+            window->setProperty("room", room);
+            QTest::qWait(150);
+        }
+        QVERIFY2(table->property("scrollsSideways").toBool(), qPrintable(QStringLiteral("%1 in %2").arg(table->property("rowsWidth").toDouble()).arg(table->width())));
+        QTest::qWait(500);
+        const double strip = table->property("barRoom").toDouble();
+        QVERIFY(strip > 0);
+        table->setProperty("contentX", table->property("originX").toDouble() + table->property("contentWidth").toDouble() - table->width());
+        QTest::qWait(100);
+        QQuickItem* const last = item_named(window, QStringLiteral("magnetic.site.%1").arg(table->property("count").toInt() - 1));
+        QVERIFY(last);
+        const QRectF at = last->mapRectToItem(table, QRectF(QPointF(), last->size()));
+        QVERIFY2(at.bottom() <= table->height() - strip + 0.5 && at.right() <= table->width() + 0.5, qPrintable(QStringLiteral("%1, %2 in %3, %4 with a bar of %5").arg(at.right()).arg(at.bottom()).arg(table->width()).arg(table->height()).arg(strip)));
+        click(window, last->mapToScene(QPointF(last->width() / 2, last->height() / 2)).toPoint());
+        QTRY_COMPARE(window->property("picked").toString(), QStringLiteral("O1"));
+    }
+    // A structure of 1200 atoms, of which the tables read their first, their last and those in view: a number in the middle
+    // that needs more room gets it when it is scrolled to, and one typed there once the field is left.
+    void aRowFarDownGetsItsRoom_data() {
+        QTest::addColumn<QString>("group");
+        QTest::addColumn<QString>("list");
+        QTest::addColumn<QString>("named");
+        QTest::addColumn<int>("column");
+        QTest::newRow("atom sites") << "AtomSitesGroup" << "atomSites.list" << "atomSite.fractX.%1" << 3;
+        QTest::newRow("displacements") << "AtomSiteAdpGroup" << "atomSiteAdps.list" << "atomSiteAdp.ani12.%1" << 7;
+    }
+    void aRowFarDownGetsItsRoom() {
+        QFETCH(const QString, group);
+        QFETCH(const QString, list);
+        QFETCH(const QString, named);
+        QFETCH(const int, column);
+        QTemporaryDir root;
+        const QString folder = root.filePath(QStringLiteral("project"));
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project", folder.toStdString(),
+                              std::filesystem::copy_options::recursive);
+        std::filesystem::remove_all((folder + QStringLiteral("/experiments")).toStdString());
+        std::filesystem::remove_all((folder + QStringLiteral("/analysis")).toStdString());
+        QString sites, tensors;
+        for (int atom = 1; atom <= 1200; ++atom) {
+            sites += QStringLiteral("O%1 O 0.%2 0.%3 0.5 a 1 0.5 Uani\n").arg(atom).arg(100000 + atom * 7919 % 900000).arg(100000 + atom * 6101 % 900000);
+            tensors += QStringLiteral("O%1 0.0%2 0.01 0.01 0.00%2 0 0\n").arg(atom).arg(1000 + atom * 7919 % 9000);
+        }
+        QFile file(folder + QStringLiteral("/structures/y2o3.edi"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QString text = QString::fromUtf8(file.readAll());
+        file.close();
+        const qsizetype first = text.indexOf(QStringLiteral("Y1 Y ")), loop = text.indexOf(QStringLiteral("\nloop_"), first), second = text.indexOf(QStringLiteral("Y1 0.00111"));
+        QVERIFY(first > 0 && loop > first && second > loop);
+        text = text.first(first) + sites + text.sliced(loop, second - loop) + tensors;
+        text.replace(QStringLiteral("\"I a -3\""), QStringLiteral("\"P 1\""));
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate) && file.write(text.toUtf8()) > 0);
+        file.close();
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(folder)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        QQmlComponent component(&engine);
+        component.setData(QStringLiteral("import QtQuick\nimport QtQuick.Controls\nimport edi.app\n"
+                                         "ApplicationWindow { width: 700; height: 700; visible: true\n"
+                                         "%1 { width: 260; structure: Session.project.currentStructure } }").arg(group).toUtf8(), QUrl());
+        QScopedPointer<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(holder.data());
+        QVERIFY(window);
+        QQuickItem* table = nullptr;
+        QTRY_VERIFY([&] { table = item_named(window, list); return table != nullptr && table->property("count").toInt() == 1200; }());
+        table->setWidth(260);
+        QTRY_VERIFY_WITH_TIMEOUT(table->property("scrollsSideways").toBool(), 20000);
+        QTest::qWait(1500);
+        const auto wide = [&] { return table->property("columnWidths").value<QJSValue>().property(static_cast<quint32>(column)).toNumber(); };
+        const auto cell = [&](int row) { return item_named(window, named.arg(row)); };
+        const auto whole = [&](int row) {
+            QQuickItem* one = cell(row);
+            return one != nullptr && one->property("contentWidth").toReal() <= one->width() - one->property("leftPadding").toReal() - one->property("rightPadding").toReal() + 0.5;
+        };
+        const auto show = [&](int row) { return QMetaObject::invokeMethod(table, "revealRow", Q_ARG(int, row)); };
+        const double before = wide();
+        // Changed out of view, then seen.
+        QVERIFY(show(600));
+        QTRY_VERIFY(cell(600) != nullptr);
+        auto* parameter = cell(600)->property("item").value<ParameterItem*>();
+        QVERIFY(parameter);
+        QVERIFY(show(0));
+        QTRY_VERIFY(cell(600) == nullptr);
+        parameter->setValue(-0.00009);
+        QTest::qWait(2000);
+        QCOMPARE(wide(), before);
+        QVERIFY(show(600));
+        QTRY_VERIFY_WITH_TIMEOUT(wide() > before, 10000);
+        QTRY_VERIFY(whole(600));
+        const double seen = wide();
+        // Typed there.
+        QQuickItem* typed = cell(599);
+        QVERIFY(typed);
+        typed->forceActiveFocus(Qt::MouseFocusReason);
+        QTRY_VERIFY(typed->hasActiveFocus());
+        QVERIFY(QMetaObject::invokeMethod(typed, "selectAll"));
+        for (const char key : QByteArray("-0.00000000009")) QTest::keyClick(window, key);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTest::qWait(1500);
+        typed->setFocus(false);
+        window->contentItem()->forceActiveFocus();
+        QTRY_VERIFY_WITH_TIMEOUT(wide() > seen, 10000);
+        QTRY_VERIFY(whole(599));
+        // Seen because the table grew taller, its first row the same.
+        table->setProperty("contentY", table->property("originY").toReal() + 300 * table->property("tableRowHeight").toReal());
+        QTest::qWait(1500);
+        const double top = table->property("contentY").toReal(), tall = table->height() + 6 * table->property("tableRowHeight").toReal();
+        const int below = 300 + static_cast<int>(table->height() / table->property("tableRowHeight").toReal()) + 3;
+        table->setHeight(tall);
+        QTRY_VERIFY(cell(below) != nullptr);
+        auto* later = cell(below)->property("item").value<ParameterItem*>();
+        table->setHeight(tall - 6 * table->property("tableRowHeight").toReal());
+        QTest::qWait(1500);
+        const double lastSeen = wide();
+        later->setValue(-9e-109);
+        QTest::qWait(2500);
+        QCOMPARE(wide(), lastSeen);
+        table->setHeight(tall);
+        QTRY_VERIFY_WITH_TIMEOUT(wide() > lastSeen, 10000);
+        QCOMPARE(table->property("contentY").toReal(), top);
+        QTRY_VERIFY(whole(below));
+    }
+    // A free value is bold, so a table that can hold one keeps the room for bold; a read-only table does not.
+    void aReadOnlyTableKeepsNoRoomForBold() {
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nimport QtQuick.Controls\nimport edi.app\n"
+                          "ApplicationWindow { id: window; width: 400; height: 300; visible: true\n"
+                          "readonly property real cellMargin: AppSizes.tableCellMargin\n"
+                          "component Numbers: DataTable { width: 300; model: 2; narrowsFirst: true\n"
+                          "columnNumbers: ({ 0: row => row === 0 ? \"0.3335\" : \"0.25\" })\n"
+                          "delegate: TableRow { required property int modelData } }\n"
+                          "Column { Numbers { objectName: \"editable\" } Numbers { objectName: \"calculated\"; readOnly: true } } }", QUrl());
+        QScopedPointer<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(holder.data());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        const auto need = [&](const char* name) {
+            QQuickItem* table = item_named(window, QString::fromLatin1(name));
+            return table == nullptr ? 0.0 : table->property("numberNeeds").value<QJSValue>().property(0).toNumber();
+        };
+        const auto expected = [&](bool bold) {
+            QFont font = QGuiApplication::font();
+            font.setFamily(engine.singletonInstance<QObject*>("EasyApplication.Gui.Style", "Fonts")->property("fontFamily").toString());
+            font.setPixelSize(engine.singletonInstance<QObject*>("EasyApplication.Gui.Style", "Sizes")->property("fontPixelSize").toInt());
+            font.setBold(bold);
+            return std::ceil(QFontMetricsF(font).horizontalAdvance(QStringLiteral("0.3"))) + 1 + 2 * window->property("cellMargin").toReal();
+        };
+        QTRY_VERIFY(need("editable") > 0 && need("calculated") > 0);
+        QVERIFY2(std::abs(need("editable") - expected(true)) <= 1, qPrintable(QString::number(need("editable"))));
+        QVERIFY2(std::abs(need("calculated") - expected(false)) <= 1, qPrintable(QString::number(need("calculated"))));
+        QVERIFY(need("calculated") < need("editable"));
+    }
+    // In the app's window, where that table scrolls, a fit moves no column, from its start until it is at rest again.
+    void aFitMovesNoColumnOfAScrollingTable() {
+        QTemporaryDir root;
+        const QString folder = root.filePath(QStringLiteral("project"));
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_anisotropic-adp/project", folder.toStdString(),
+                              std::filesystem::copy_options::recursive);
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        window->resize(1024, 1500);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(folder)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        auto* preferences = engine.singletonInstance<QObject*>("edi.app", "Preferences");
+        QVERIFY(preferences);
+        preferences->setProperty("autoCollapse", false);
+        QQuickItem* tab = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT([&] { tab = item_named(window, QStringLiteral("appBar.tab.report")); return tab != nullptr && tab->isEnabled(); }(), 60000);
+        tab = item_named(window, QStringLiteral("appBar.tab.structure"));
+        QVERIFY(tab);
+        QTest::mouseClick(window, Qt::LeftButton, {}, tab->mapToScene(QPointF(tab->width() / 2, tab->height() / 2)).toPoint());
+        // A folded group makes its table once it is opened.
+        const auto opened = [&]() -> QQuickItem* {
+            QList<QQuickItem*> all{window->contentItem()};
+            for (qsizetype at = 0; at < all.size(); ++at) {
+                all += all.at(at)->childItems();
+                if (all.at(at)->isVisible() && all.at(at)->property("collapsible").toBool() && all.at(at)->property("collapsed").toBool())
+                    all.at(at)->setProperty("collapsed", false);
+            }
+            return item_named(window, QStringLiteral("atomSiteAdps.list"));
+        };
+        QQuickItem* table = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT([&] { table = opened(); return table != nullptr; }(), 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(table->isVisible() && table->property("drawn").toBool() && table->property("scrollsSideways").toBool(), 20000);
+        const auto widths = [&] { return table->property("columnWidths").value<QJSValue>().toVariant().toList(); };
+        QTest::qWait(1500);
+        const QVariantList before = widths();
+        QCOMPARE(before.size(), 10);
+        FitViewModel* fit = session->project()->fit();
+        QTRY_VERIFY2_WITH_TIMEOUT(fit->available(), qPrintable(fit->unavailableReason()), 20000);
+        QSignalSpy running(fit, &FitViewModel::runningChanged);
+        bool moved = false;
+        fit->start();
+        QTRY_VERIFY_WITH_TIMEOUT(!running.isEmpty(), 20000);
+        QElapsedTimer since;
+        for (since.start(); fit->running() && since.elapsed() < 30000; QTest::qWait(10)) moved = moved || widths() != before;
+        if (fit->running()) fit->cancel();
+        QTRY_VERIFY_WITH_TIMEOUT(!fit->running() && !session->project()->calculating(), 60000);
+        // Twice the second of rest after which a column may gain.
+        for (since.start(); since.elapsed() < 2500; QTest::qWait(10)) moved = moved || widths() != before;
+        QVERIFY(!moved);
+    }
+    // The same in the app's own window, from the smallest it opens at to the normal sidebar: the displacements, the
+    // cell's fields with their marks and units, and the parameter table with a fit's negative change.
+    void numbersStayWholeInTheWindow_data() {
+        QTest::addColumn<QString>("tied");
+        QTest::addColumn<double>("start");
+        QTest::newRow("one raised digit") << "-0.00009" << 1.2345e-9;
+        QTest::newRow("a displacement with two") << "-0.00000000009()" << 1.2345e-9;
+        QTest::newRow("a change with two") << "-0.00009" << 1.2345e-12;
+    }
+    void numbersStayWholeInTheWindow() {
+        QFETCH(const QString, tied);
+        QFETCH(const double, start);
+        QTemporaryDir root;
+        const QString folder = smallDisplacements(root, tied);
+        QVERIFY(!folder.isEmpty());
+        double change = 0;
+        {
+            edi::Project project = edi::load_project(folder.toStdString());
+            auto& result = project.fit_result;
+            result.result_kind = "deterministic";
+            result.success = true;
+            result.scope = "joint";
+            result.exit_reason = "done";
+            result.covariance_available = true;
+            result.reduced_chi_square = 2.0;
+            std::vector<edi::FittedParameter> rows;
+            for (const edi::NamedSlot& slot : edi::named_slots(project)) {
+                edi::Parameter& parameter = *slot.parameter;
+                if (!parameter.free.get()) continue;
+                const double value = parameter.value.get();
+                parameter.uncertainty = edi::Uncertainty::known(value == 0 ? 1e-6 : std::abs(value) * 0.01);
+                // From a small positive start to -0.00026: by some 10⁷ or 10¹⁰ percent.
+                parameter.start_value = value == -0.00026 ? start : value;
+                if (value == -0.00026) change = (value - start) / start * 100;
+                parameter.start_uncertainty = edi::Uncertainty::none();
+                rows.push_back(edi::fitted_parameter(slot.unique_name, value, parameter.uncertainty.get()));
+            }
+            QVERIFY(change < -1e6);
+            result.set_members(rows);
+            edi::save_project(project, folder.toStdString());
+        }
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        window->resize(1300, 1500);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(folder)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        const auto items = [window](const std::function<bool(QQuickItem*)>& match) {
+            QList<QQuickItem*> all{window->contentItem()}, found;
+            for (qsizetype at = 0; at < all.size(); ++at) all += all.at(at)->childItems();
+            for (QQuickItem* item : all)
+                if (item->isVisible() && item->width() > 0 && item->mapToScene(QPointF()).x() >= 0 && match(item)) found.append(item);
+            return found;
+        };
+        const auto named = [&](const QString& name) {
+            const auto found = items([&](QQuickItem* item) { return item->objectName() == name; });
+            return found.isEmpty() ? nullptr : found.constLast();
+        };
+        // Every page is built, and what moves has come to rest.
+        QTRY_VERIFY_WITH_TIMEOUT(named(QStringLiteral("appBar.tab.report")) != nullptr && named(QStringLiteral("appBar.tab.report"))->isEnabled(), 60000);
+        const auto rests = [&] {
+            QList<QRectF> at;
+            for (QQuickItem* item : items([](QQuickItem*) { return true; })) at.append(item->mapRectToScene(QRectF(QPointF(), item->size())));
+            static QList<QRectF> last;
+            const bool same = at == last;
+            last = at;
+            return same;
+        };
+        // Every group stays open, and the sidebar is wide enough for the Change column where the window allows it.
+        auto* preferences = engine.singletonInstance<QObject*>("edi.app", "Preferences");
+        QVERIFY(preferences);
+        preferences->setProperty("autoCollapse", false);
+        const QList<int> widths{1500, 1300, 1000, 700, 500, 420, 360, 1300};
+        for (const char* const page : {"structure", "analysis"}) {
+            window->resize(1300, 1500);
+            QQuickItem* tab = nullptr;
+            QTRY_VERIFY_WITH_TIMEOUT([&] { tab = named(QStringLiteral("appBar.tab.%1").arg(QLatin1String(page))); return tab != nullptr && tab->isEnabled(); }(), 60000);
+            QTest::mouseClick(window, Qt::LeftButton, {}, tab->mapToScene(QPointF(tab->width() / 2, tab->height() / 2)).toPoint());
+            const bool structure = QByteArray(page) == "structure";
+            preferences->setProperty("sideBarWidthMode", QByteArray(page) == "analysis" ? "full" : "auto");
+            QTRY_VERIFY_WITH_TIMEOUT(named(QByteArray(page) == "analysis" ? QStringLiteral("parameters.list") : QStringLiteral("sideBar.tab.basic")) != nullptr, 20000);
+            QTest::qWait(500);
+            for (QQuickItem* group : items([](QQuickItem* item) { return item->property("collapsible").toBool() && item->property("collapsed").isValid(); }))
+                group->setProperty("collapsed", false);
+            QTest::qWait(500);
+            for (const int width : widths) {
+                window->resize(width, 1500);
+                QTRY_COMPARE(window->width(), width);
+                QTest::qWait(600);
+                for (int same = 0, waited = 0; same < 3 && waited < 60; ++waited) {
+                    same = rests() ? same + 1 : 0;
+                    QTest::qWait(100);
+                }
+                int marked = 0, gave = 0, cells = 0, changes = 0;
+                const auto faults = [&] {
+                    QStringList found;
+                    marked = gave = cells = 0;
+                    for (QQuickItem* cell : items([](QQuickItem* item) { return item->property("markGivesWay").isValid() && item->property("item").value<ParameterItem*>() != nullptr; })) {
+                        ++cells;
+                        if (const QString fault = cellFault(cell, marked, gave); !fault.isEmpty()) found.append(fault);
+                    }
+                    return found;
+                };
+                QTRY_VERIFY2_WITH_TIMEOUT(faults().isEmpty(), qPrintable(QStringLiteral("%1, window %2: %3").arg(QLatin1String(page)).arg(width).arg(faults().join(QStringLiteral("; ")))), 5000);
+                for (QQuickItem* cell : items([](QQuickItem* item) { return item->objectName().startsWith(QStringLiteral("parameters.change.")); }))
+                    for (QQuickItem* label : cell->childItems()) {
+                        const QString text = label->property("text").toString();
+                        if (text.isEmpty()) continue;
+                        ++changes;
+                        const QString said = QStringLiteral("window %1: %2 in %3").arg(width).arg(text).arg(label->width());
+                        QVERIFY2(text.startsWith(QString::fromUtf8("−")) && text.endsWith(QLatin1Char('%')) && allowedForm(text, change), qPrintable(said));
+                        QVERIFY2(label->property("contentWidth").toReal() <= label->width() + 1, qPrintable(said));
+                    }
+                QVERIFY2(cells > 0, page);
+                if (structure) QVERIFY(marked + gave >= 6);
+                if (QByteArray(page) == "analysis" && width == 1500) QVERIFY(changes > 0);
+                if (width == 1300) QCOMPARE(gave, 0);
+                const QString pictures = qEnvironmentVariable("EDI_NUMBER_PICTURES");
+                if (!pictures.isEmpty()) window->grabWindow().save(QStringLiteral("%1/%2-%3.png").arg(pictures, QLatin1String(page)).arg(width));
+            }
+        }
+    }
+
     // Removing an atom an alias names leaves relations that cannot hold: the edit says so in one popup (a refusal
     // carrying no file), and the moment table, read from a binding, shows undetermined s.u. instead of ending the app.
     void brokenRelationsArePoppedUpNotFatal() {
@@ -714,6 +2362,212 @@ private slots:
         // Another structural edit with the same problem says nothing new.
         structure->atomSites()->remove(structure->atomSites()->rowCount() - 1);
         QCOMPARE(refusals.size(), 1);
+    }
+
+    // A table comes to rest. A header label no one gives a width, as in a table folded away before its first layout, is as
+    // wide as its text: it keeps the long form, which it once lost to a rounded width, then its icon, and so on without end.
+    void headerLabelsComeToRest() {
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nimport QtQuick.Controls\nimport edi.app\n"
+                          "ApplicationWindow { width: 400; height: 200; visible: true; property alias label: label; Row { height: 40\n"
+                          "AdaptiveLabel { id: label } } }", QUrl());
+        QScopedPointer<QObject> window(component.create());
+        QVERIFY2(window, qPrintable(component.errorString()));
+        auto* label = window->property("label").value<QQuickItem*>();
+        QVERIFY(label);
+        int changes = 0;
+        connect(label, &QQuickItem::widthChanged, this, [&changes] { ++changes; });
+        const QStringList texts{QStringLiteral("Meas"), QStringLiteral("s.u."), QStringLiteral("Calc"), QStringLiteral("Bkg"), QStringLiteral("2x (deg)"),
+                                QStringLiteral("Fraction x"), QStringLiteral("Size x"), QStringLiteral("Occupied")};
+        for (const QString& text : texts)
+            for (const QString& brief : {QString(), QStringLiteral("x")})
+                for (const QString& icon : {QStringLiteral("mountain"), QString()})
+                    for (int step = 0; step <= 8; ++step) {
+                        const qreal size = 10 + 0.75 * step;
+                        // A header's cells have no padding before their table is laid out.
+                        const qreal padding = int(size * 4) % 2 == 0 ? 0 : 2.15;
+                        label->setProperty("leftPadding", padding);
+                        label->setProperty("rightPadding", padding);
+                        label->setProperty("shortText", brief);
+                        label->setProperty("icon", icon);
+                        label->setProperty("longText", text);
+                        QFont font = label->property("font").value<QFont>();
+                        font.setPointSizeF(size);
+                        label->setProperty("font", font);
+                        QTest::qWait(15);
+                        const QString said = QStringLiteral("%1, short %2, icon %3, size %4: %5, %6 px").arg(text, brief, icon).arg(size).arg(label->property("form").toString()).arg(label->width());
+                        changes = 0;
+                        QTest::qWait(15);
+                        QVERIFY2(changes == 0, qPrintable(said + QStringLiteral(", %1 changes without a cause").arg(changes)));
+                        QVERIFY2(label->property("form").toString() == QStringLiteral("long") && label->width() > 0, qPrintable(said));
+                    }
+        // Given a width, every pixel from room for the long form down to none and back: one choice each, the same both ways,
+        // and no text wider than its label while a shorter form is left.
+        label->setProperty("longText", QStringLiteral("Fraction x"));
+        label->setProperty("shortText", QStringLiteral("x (Å)"));
+        label->setProperty("icon", QStringLiteral("mountain"));
+        label->setProperty("leftPadding", 2.15);
+        label->setProperty("rightPadding", 2.15);
+        QTest::qWait(30);
+        const int widest = int(label->property("longWidth").toReal()) + 4;
+        int forms = 0;
+        QSignalSpy choices(label, SIGNAL(formChanged()));
+        QHash<int, QString> down;
+        for (int step = 0; step <= 2 * widest; ++step) {
+            const int width = std::abs(widest - step);
+            choices.clear();
+            label->setWidth(width + 0.3);
+            QTest::qWait(15);
+            const QString form = label->property("form").toString();
+            QVERIFY2(choices.size() <= 1, qPrintable(QStringLiteral("%1 px: %2 choices").arg(width).arg(choices.size())));
+            if (step <= widest) down.insert(width, form);
+            else QCOMPARE(form, down.value(width));
+            if (form != QStringLiteral("icon")) QVERIFY2(label->property("contentWidth").toReal() + 4.3 <= label->width() + 0.51, qPrintable(QStringLiteral("%1 px: %2").arg(width).arg(form)));
+            forms |= form == QStringLiteral("long") ? 1 : form == QStringLiteral("short") ? 2 : 4;
+        }
+        QCOMPARE(forms, 7);
+    }
+    // Each table that drops columns, and the one a header moved in: at every width, a pixel at a time and longer around the
+    // width where a column goes or comes, the columns are decided once and then stay.
+    void tablesComeToRest_data() {
+        QTest::addColumn<QString>("content");
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<int>("from");
+        QTest::addColumn<int>("to");
+        QTest::addColumn<bool>("drops");
+        QTest::newRow("Parameters") << "ParametersGroup { project: Session.project; tableViewportHeight: 700 }" << "parameters.list" << 340 << 780 << true;
+        QTest::newRow("data.list") << "MeasuredRangeGroup { experiment: Session.project.currentExperiment }" << "data.list" << 340 << 720 << false;
+        QTest::newRow("Load online, structures") << "OnlineLoadDialog { id: online; project: Session.project }\nTimer { interval: 100; running: true; onTriggered: online.openFor('structure', null, false) }" << "onlineLoad.results" << 300 << 900 << true;
+        QTest::newRow("Load online, data") << "OnlineLoadDialog { id: online; project: Session.project }\nTimer { interval: 100; running: true; onTriggered: online.openFor('data', Session.project.currentExperiment, false) }" << "onlineLoad.results" << 300 << 900 << true;
+    }
+    void tablesComeToRest() {
+        QFETCH(QString, content);
+        QFETCH(QString, name);
+        QFETCH(int, from);
+        QFETCH(int, to);
+        QFETCH(bool, drops);
+        QTemporaryDir root;
+        const QString copy = root.filePath(QStringLiteral("project"));
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project", copy.toStdString(), std::filesystem::copy_options::recursive);
+        // The dialog reads its sources when it opens: here from a closed port of this computer, never from the network.
+        const QByteArray sources = qgetenv("EDI_ONLINE_SOURCES");
+        const auto restore = qScopeGuard([&] { sources.isEmpty() ? qunsetenv("EDI_ONLINE_SOURCES") : qputenv("EDI_ONLINE_SOURCES", sources); });
+        qputenv("EDI_ONLINE_SOURCES", "cod=http://127.0.0.1:9;easydiffraction=http://127.0.0.1:9");
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(copy)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        QQmlComponent component(&engine);
+        component.setData(("import QtQuick\nimport QtQuick.Controls\nimport edi.app\nApplicationWindow { width: 1000; height: 800; visible: true\n" + content + " }").toUtf8(), QUrl());
+        QScopedPointer<QObject> owner(component.create());
+        QVERIFY2(owner, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(owner.data());
+        QQuickItem* table = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT([&] { table = item_named(window, name); return table != nullptr; }(), 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(table->property("drawn").toBool() && !table->property("measureRunning").toBool(), 30000);
+        QTest::qWait(500);
+        auto* header = table->property("headerItem").value<QQuickItem*>();
+        QVERIFY(header);
+        // Every change of a header cell's place, width or form.
+        int changes = 0, cells = 0;
+        for (QList<QQuickItem*> all{header}; !all.isEmpty();) {
+            QQuickItem* item = all.takeFirst();
+            all += item->childItems();
+            if (!item->property("fullText").isValid()) continue;
+            ++cells;
+            connect(item, &QQuickItem::widthChanged, this, [&changes] { ++changes; });
+            connect(item, &QQuickItem::visibleChanged, this, [&changes] { ++changes; });
+        }
+        QVERIFY(cells > 4);
+        const auto shown = [&] {
+            QList<int> dropped;
+            if (drops)
+                for (const QVariant& column : table->property("droppedColumns").value<QJSValue>().toVariant().toList()) dropped.append(column.toInt());
+            return dropped;
+        };
+        QHash<int, QList<int>> down;
+        int switches = 0;
+        for (int step = 0; step <= 2 * (to - from); ++step) {
+            const int width = from + std::abs(to - from - step);
+            const QList<int> before = shown();
+            changes = 0;
+            table->setWidth(width);
+            QTest::qWait(12);
+            const bool switched = shown() != before;
+            if (switched) ++switches;
+            // Around a switch, the table is watched for longer.
+            QTest::qWait(switched ? 250 : 0);
+            QVERIFY2(changes <= 4 * cells, qPrintable(QStringLiteral("%1 px: %2 changes of %3 headers").arg(width).arg(changes).arg(cells)));
+            if (switched) {
+                changes = 0;
+                const QList<int> now = shown();
+                QTest::qWait(250);
+                QVERIFY2(changes == 0 && shown() == now, qPrintable(QStringLiteral("%1 px: %2 changes at rest").arg(width).arg(changes)));
+            }
+            if (step <= to - from) down.insert(width, shown());
+            else QVERIFY2(shown() == down.value(width), qPrintable(QStringLiteral("%1 px: other columns on the way back").arg(width)));
+        }
+        if (drops) QVERIFY2(switches >= 4, qPrintable(QString::number(switches)));
+        changes = 0;
+        QTest::qWait(500);
+        QCOMPARE(changes, 0);
+    }
+    // In the app during a tutorial, which makes the folded groups' tables too: with Measured data folded away on the Info
+    // tab, and unfolded, no header moves by itself.
+    void aFoldedTableComesToRest() {
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        window->resize(1440, 900);
+        window->show();
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project"))), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        const auto every = [window] {
+            QList<QQuickItem*> all{window->contentItem()};
+            for (qsizetype at = 0; at < all.size(); ++at) all += all.at(at)->childItems();
+            return all;
+        };
+        const auto named = [&](const QString& name) -> QQuickItem* {
+            for (QQuickItem* item : every())
+                if (item->objectName() == name && item->isVisible() && item->mapToScene(QPointF()).x() >= 0 && item->mapToScene(QPointF()).x() < window->width()) return item;
+            return nullptr;
+        };
+        const auto click = [&](const QString& name) {
+            QQuickItem* item = named(name);
+            QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(named(QStringLiteral("appBar.tab.report")) && named(QStringLiteral("appBar.tab.report"))->isEnabled(), 60000);
+        // Before the page is made: its folded tables are then made without ever having been laid out.
+        auto* state = engine.singletonInstance<QObject*>("edi.app", "AppState");
+        QVERIFY(state && state->setProperty("tutorialRunning", true));
+        click(QStringLiteral("appBar.tab.experiment"));
+        QTRY_VERIFY_WITH_TIMEOUT(named(QStringLiteral("sideBar.tab.info")) != nullptr, 20000);
+        QTest::qWait(500);
+        click(QStringLiteral("sideBar.tab.info"));
+        QTRY_VERIFY_WITH_TIMEOUT(named(QStringLiteral("group.data")) != nullptr, 20000);
+        QQuickItem* group = named(QStringLiteral("group.data"));
+        for (const bool folded : {true, false}) {
+            group->setProperty("collapsed", folded);
+            QTest::qWait(4000);
+            QObject watch;
+            QHash<QString, int> changes;
+            int headers = 0;
+            for (QQuickItem* item : every())
+                if (item->property("form").isValid() && item->property("longWidth").isValid()) {
+                    ++headers;
+                    connect(item, &QQuickItem::widthChanged, &watch, [&changes, item] { ++changes[item->property("longText").toString()]; });
+                }
+            QVERIFY(headers > 10);
+            QTest::qWait(1000);
+            QVERIFY2(changes.isEmpty(), qPrintable(QStringLiteral("%1: %2").arg(folded ? QStringLiteral("folded") : QStringLiteral("unfolded"), changes.keys().join(QStringLiteral(", ")))));
+        }
     }
 
     // A load started while another load's refusal is announced keeps its own file, and the first refusal, asked
@@ -2013,7 +3867,7 @@ private:
         }
         auto project = edi::load_project(dir.path().toStdString());
         QCOMPARE(project.experiments.size(), std::size_t{2});
-        const auto near = [](double value, double expected) { return std::abs(value - expected) <= 1e-9 * expected; };
+        const auto matchesExpected = [](double value, double expected) { return std::abs(value - expected) <= 1e-9 * expected; };
         const double rwp_start = std::sqrt(start / squares), rwp_end = std::sqrt(end / squares);
         int starts = 0;
         std::vector<edi::IterationRecord> steps;
@@ -2030,8 +3884,8 @@ private:
             QCOMPARE(preamble.n_free, directions);
             QCOMPARE(preamble.pre_fit.degrees_of_freedom, degrees);
             QCOMPARE(preamble.pre_fit.observation_weight, squares);
-            QVERIFY2(near(preamble.pre_fit.rwp, rwp_start), "Both banks contribute to starting Rwp");
-            QVERIFY2(near(preamble.pre_fit.reduced_chi_square, start / degrees), "The pooled start uses the first trial's free directions");
+            QVERIFY2(matchesExpected(preamble.pre_fit.rwp, rwp_start), "Both banks contribute to starting Rwp");
+            QVERIFY2(matchesExpected(preamble.pre_fit.reduced_chi_square, start / degrees), "The pooled start uses the first trial's free directions");
         };
         callbacks.on_iteration = [&](const edi::IterationRecord& record) { steps.push_back(record); };
         edi::FitSequenceOptions options;
@@ -2039,21 +3893,21 @@ private:
         const edi::FitSequenceReport report = edi::run_fit_sequence(project, options, callbacks);
         QCOMPARE(starts, 1);
         QVERIFY(!steps.empty());
-        if (!exact) QVERIFY2(near(steps.front().rwp, rwp_start), "The flat bank still counts when it cannot improve");
-        QVERIFY(near(steps.back().rwp, rwp_end));
-        QVERIFY(report.rwp.has_value() && near(*report.rwp, rwp_end));
-        QVERIFY(project.fit_result.prof_wr_factor.has_value() && near(*project.fit_result.prof_wr_factor, rwp_end));
+        if (!exact) QVERIFY2(matchesExpected(steps.front().rwp, rwp_start), "The flat bank still counts when it cannot improve");
+        QVERIFY(matchesExpected(steps.back().rwp, rwp_end));
+        QVERIFY(report.rwp.has_value() && matchesExpected(*report.rwp, rwp_end));
+        QVERIFY(project.fit_result.prof_wr_factor.has_value() && matchesExpected(*project.fit_result.prof_wr_factor, rwp_end));
         const QJsonObject json = QJsonDocument::fromJson(QByteArray::fromStdString(edi::fit_sequence_report_json(report))).object();
-        QVERIFY(near(json.value("rwp").toDouble(), rwp_end));
+        QVERIFY(matchesExpected(json.value("rwp").toDouble(), rwp_end));
         if (exact) {
             // ADR-0124: all eight observations contribute, and only the rough bank's constant varies.
             QCOMPARE(report.n_points, std::size_t{8});
             QCOMPARE(report.n_free, std::size_t{1});
             QCOMPARE(json.value("degrees_of_freedom").toDouble(), 7.0);
-            QVERIFY2(near(report.reduced_chi_square, end / 7.0), "The exact bank contributes four degrees of freedom");
+            QVERIFY2(matchesExpected(report.reduced_chi_square, end / 7.0), "The exact bank contributes four degrees of freedom");
             for (const auto& step : steps) {
                 QCOMPARE(step.degrees_of_freedom, 7.0);
-                QVERIFY2(near(step.observation_weight, squares), "The exact bank contributes its measured squares");
+                QVERIFY2(matchesExpected(step.observation_weight, squares), "The exact bank contributes its measured squares");
             }
         }
         QVERIFY(QString::fromStdString(edi::fit_sequence_report_text(report))
@@ -4204,6 +6058,467 @@ private slots:
         QCOMPARE(project->project().experiments.size(), experiments + (cancelled ? 0 : 1));
         if (!cancelled) QVERIFY(project->project().experiments.back()->instrument.setup_wavelength->placeholder);
     }
+    // The frame of a tutorial step lies outside its element: no pixel of the element changes when the step shows it, a box
+    // keeps 1 px clear and a text or an icon 4 px.
+    // Only at the border of the window, or of the menu a row is in, a side without room lies on the element, over its
+    // outermost 2 px.
+    void aStepsFrameLiesOutsideItsElement_data() {
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<bool>("boxed");
+        QTest::addColumn<QString>("border");
+        QTest::addColumn<bool>("dark");
+        for (const bool dark : {false, true}) {
+            const char* const theme = dark ? ", dark" : "";
+            for (const char* const name : {"button", "field", "combo", "scrolled", "progress", "table"}) QTest::addRow("%s%s", name, theme) << name << true << "" << dark;
+            for (const char* const name : {"cell", "word", "icon", "ok", "row", "choice"}) QTest::addRow("%s%s", name, theme) << name << false << "" << dark;
+            for (const char* const at : {"left", "top", "right", "bottom", "left top", "right bottom"})
+                QTest::addRow("at the %s%s", at, theme) << "edge" << true << at << dark;
+            QTest::addRow("at the left top of the screen%s", theme) << "edge" << true << "left top, screen" << dark;
+        }
+    }
+    void aStepsFrameLiesOutsideItsElement() {
+        QFETCH(const QString, name);
+        QFETCH(const bool, boxed);
+        QFETCH(const QString, border);
+        QFETCH(const bool, dark);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls
+            import EasyApplication.Gui.Style as EaStyle
+            import EasyApplication.Gui.Elements as EaElements
+            import EasyApplication.Gui.Components as EaComponents
+            import edi.app
+            ApplicationWindow {
+                id: win
+                property int theme: EaStyle.Colors.SystemTheme
+                onThemeChanged: EaStyle.Colors.theme = theme
+                readonly property int darkTheme: EaStyle.Colors.DarkTheme
+                readonly property int lightTheme: EaStyle.Colors.LightTheme
+                readonly property int systemTheme: EaStyle.Colors.SystemTheme
+                readonly property bool darkNow: EaStyle.Colors.isDarkPalette
+                property alias walkthrough: panel
+                property alias dialog: asked
+                property alias menu: menu
+                width: 900; height: 640; visible: true; color: EaStyle.Colors.contentBackground
+                TutorialPanel { id: panel }
+                Item { objectName: "workflow.frames.mainContent"; anchors.fill: parent }  // the page the step is on
+                Rectangle { objectName: "framed.edge"; width: 120; height: 40; radius: 4; x: 390; y: 300; color: "slategrey" }
+                EaElements.SideBarButton { objectName: "framed.button"; x: 60; y: 60; width: 180; text: "Fit" }
+                EaElements.TextField { objectName: "framed.field"; x: 60; y: 130; width: 180; text: "3.89"; background: Rectangle { color: "slategrey"; radius: 3 } }
+                EaElements.ComboBox { objectName: "framed.combo"; x: 60; y: 200; width: 180; model: ["One"]; background: Rectangle { color: "slategrey"; radius: 3 } }
+                TextInput { objectName: "framed.cell"; x: 60; y: 270; width: 180; height: 30; readOnly: true; text: "-0.00026"; font: button.font
+                    color: "slategrey"; horizontalAlignment: Text.AlignRight; verticalAlignment: Text.AlignVCenter }
+                Text { objectName: "framed.word"; x: 60; y: 330; text: "Structure"; color: "slategrey"; font: button.font }
+                Text { objectName: "framed.icon"; x: 60; y: 390; text: "\uf013"; color: "slategrey"; font.family: EaStyle.Fonts.iconsFamily; font.pixelSize: 18 }
+                Button { id: button; visible: false }
+                FitProgressBar { objectName: "framed.progress"; x: 640; y: 60; width: 180; height: 18; fraction: 0.4; text: "12/30" }
+                DataTable { objectName: "framed.table"; x: 640; y: 180; width: 190; columnKinds: ["index", "text"]; sourceModel: ["Chi-square", "Points"]
+                    header: EaComponents.ListViewHeader { EaComponents.ListViewLabel {} EaComponents.ListViewLabel { text: "Result" } }
+                    delegate: TableRow { id: line; required property string modelData
+                        EaComponents.ListViewLabel { text: line.index + 1 } EaComponents.ListViewLabel { text: line.modelData } } }
+                EaElements.MenuItem { objectName: "framed.choice"; x: 640; y: 120; width: 180; height: 30; text: "Rename"; hoverEnabled: true }
+                Flickable { x: 60; y: 450; width: 180; height: 60; contentHeight: 200; clip: true; contentY: 30
+                    Rectangle { objectName: "framed.scrolled"; y: 60; width: 180; height: 90; color: "slategrey" } }
+                Popup { id: menu; objectName: "menu"; x: 640; y: 380; width: 190; padding: 0; closePolicy: Popup.NoAutoClose; enter: null
+                    Column { topPadding: 14; bottomPadding: 14; spacing: 16
+                        EaElements.RadioButton { objectName: "framed.row"; width: 190; height: 20; leftPadding: 12; text: "Free"; checked: true }
+                        EaElements.RadioButton { objectName: "nextRow"; width: 190; height: 20; leftPadding: 12; text: "Mixed" } } }
+                Dialog { id: asked; x: 500; y: 80; width: 300; height: 200; closePolicy: Popup.NoAutoClose; enter: null
+                    EaElements.Button { objectName: "framed.ok"; anchors.centerIn: parent; text: "OK"; flat: true; background: null } }
+            }
+        )", QUrl());
+        QScopedPointer<QObject> holder(component.create());
+        QVERIFY2(holder, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(holder.data());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        const auto system = qScopeGuard([window] { window->setProperty("theme", window->property("systemTheme")); });
+        window->setProperty("theme", window->property(dark ? "darkTheme" : "lightTheme"));
+        QTRY_COMPARE(window->property("darkNow").toBool(), dark);
+        if (name == "ok") QVERIFY(QMetaObject::invokeMethod(window->property("dialog").value<QObject*>(), "open"));
+        if (name == "row") QVERIFY(QMetaObject::invokeMethod(window->property("menu").value<QObject*>(), "open"));
+        QQuickItem* item = nullptr;
+        QTRY_VERIFY([&] { item = item_named(window, "framed." + name); return item != nullptr; }());
+        if (border.contains("left")) item->setX(0);
+        if (border.contains("top")) item->setY(0);
+        if (border.contains("right")) item->setX(window->width() - item->width());
+        if (border.contains("bottom")) item->setY(window->height() - item->height());
+        // The pointer over it: its passing background is no box.
+        if (name == "choice") {
+            const QPoint over = item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint();
+            QTest::mouseMove(window, over);
+            QTest::mouseMove(window, over + QPoint(2, 0));
+            QTRY_VERIFY(item->property("hovered").toBool());
+        }
+        QTest::qWait(1300);  // the controls fade to the colours of the theme
+        const QImage before = window->grabWindow().convertToFormat(QImage::Format_RGB32);
+        // What must stay as it was: a box whole, as far as its scrolling area shows it; of the others the width of their text.
+        QRectF drawn = item->mapRectToScene(QRectF(QPointF(), item->size()));
+        if (!boxed && name != "row") {
+            qreal left = drawn.right(), right = drawn.left();
+            QList<QQuickItem*> all{item};
+            for (qsizetype at = 0; at < all.size(); ++at) {
+                all += all.at(at)->childItems();
+                const qreal content = all.at(at)->property("contentWidth").toReal();
+                if (!all.at(at)->isVisible() || content <= 0 || all.at(at)->property("text").toString().isEmpty()) continue;
+                const qreal from = all.at(at)->property("leftPadding").toReal(), free = all.at(at)->width() - from - all.at(at)->property("rightPadding").toReal() - content;
+                const int align = all.at(at)->property("effectiveHorizontalAlignment").toInt();
+                const qreal start = all.at(at)->mapToScene(QPointF(from + (align == Qt::AlignRight ? free : align == Qt::AlignHCenter ? free / 2 : 0), 0)).x();
+                left = std::min(left, start);
+                right = std::max(right, start + content);
+            }
+            QVERIFY(right > left);
+            drawn.setLeft(std::max(left, drawn.left()));
+            drawn.setRight(std::min(right, drawn.right()));
+        }
+        QRect element = drawn.toAlignedRect();
+        auto* panel = window->property("walkthrough").value<QObject*>();
+        // A window that fills the screen has square corners, on every system.
+        const auto corner_of = [&](QWindow::Visibility shown, const QString& os) {
+            QVariant radius;
+            QMetaObject::invokeMethod(panel, "cornerRadiusOf", Q_RETURN_ARG(QVariant, radius), Q_ARG(QVariant, int(shown)), Q_ARG(QVariant, os));
+            return radius.toReal();
+        };
+        QCOMPARE(corner_of(QWindow::Windowed, "osx"), 10);
+        QCOMPARE(corner_of(QWindow::Windowed, "windows"), 8);
+        QCOMPARE(corner_of(QWindow::Windowed, "linux"), 0);
+        for (const char* const os : {"osx", "windows"})
+            for (const auto shown : {QWindow::Maximized, QWindow::FullScreen}) QCOMPARE(corner_of(shown, QLatin1String(os)), 0);
+        const qreal window_corner = border.contains("screen") ? corner_of(QWindow::Maximized, "osx") : 10;
+        panel->setProperty("windowCornerRadius", window_corner);
+        const QVariantMap step{{"title", "Here"}, {"text", "This."}, {"page", "frames"}, {"target", "framed." + name}};
+        QVERIFY(QMetaObject::invokeMethod(panel, "start", Q_ARG(QVariant, QVariantMap({{"id", "frames"}, {"title", "Frames"}, {"steps", QVariantList{step}}}))));
+        const auto outline = [&] { return panel->property("outlineBox").value<QQuickItem*>(); };
+        QTRY_VERIFY_WITH_TIMEOUT(outline() && outline()->isVisible() && outline()->opacity() == 1, 10000);
+        QTest::qWait(500);
+        const QImage after = window->grabWindow().convertToFormat(QImage::Format_RGB32);
+        // The step scrolls its element into view first: the part shown is measured then, and is of one colour.
+        const bool scrolled = name == "scrolled";
+        if (scrolled) {
+            auto* const area = item->parentItem()->parentItem();
+            element = item->mapRectToScene(QRectF(QPointF(), item->size())).toAlignedRect() & area->mapRectToScene(area->boundingRect()).toAlignedRect();
+            QVERIFY(!element.isEmpty() && element.height() < item->height());
+        }
+        const QRect frame = outline()->mapRectToScene(outline()->boundingRect()).toAlignedRect();
+        QVERIFY2(window->contentItem()->boundingRect().toRect().contains(frame), "the frame leaves the window");
+        const auto background = item->property("background").value<QQuickItem*>();
+        const qreal radius = name == "table" ? 0 : name == "progress" ? item->height() / 2 : boxed ? (background != nullptr ? background : item)->property("radius").toReal() : 0;
+        // The menu holds the frame of its row as the window does.
+        auto* const menu = window->property("menu").value<QObject*>()->property("contentItem").value<QQuickItem*>()->parentItem();
+        const QRect held = name == "row" ? menu->mapRectToScene(QRectF(QPointF(), menu->size())).toAlignedRect() : QRect(QPoint(), window->size());
+        const int clear = boxed ? 1 : 4;
+        const QRect wanted = element.adjusted(-clear - 2, -clear - 2, clear + 2, clear + 2);
+        const bool left = wanted.left() <= held.left(), top = wanted.top() <= held.top(), right = wanted.right() >= held.right(), bottom = wanted.bottom() >= held.bottom();
+        if (name == "row") QVERIFY(left && right);
+        else for (const auto& [side, is] : {std::pair{"left", left}, std::pair{"top", top}, std::pair{"right", right}, std::pair{"bottom", bottom}})
+            QCOMPARE(is, border.contains(QLatin1String(side)));
+        QCOMPARE(frame, wanted & held);
+        // Where two sides are held the corner is the window's; where one is, it is square, so the line covers no more.
+        const auto corner = [&](const char* which, bool one, bool other) {
+            QCOMPARE(outline()->property(which).toReal(), one && other ? (name == "row" ? 0 : window_corner) : one || other ? 0 : boxed ? radius + 3 : 5);
+        };
+        corner("topLeftRadius", left, top);
+        corner("topRightRadius", right, top);
+        corner("bottomLeftRadius", left, bottom);
+        corner("bottomRightRadius", right, bottom);
+        // The arrow ends at the middle of the frame's side the card is on.
+        const QString side = panel->property("side").toString();
+        const QPoint tip = side == "above" ? QPoint(frame.center().x(), frame.top() - 3) : side == "below" ? QPoint(frame.center().x(), frame.bottom() + 3)
+                           : side == "left" ? QPoint(frame.left() - 3, frame.center().y()) : QPoint(frame.right() + 3, frame.center().y());
+        QVERIFY2(after.pixel(tip) != before.pixel(tip), qPrintable("no arrow " + side));
+        QVERIFY(panel->property("opacity").toReal() == 1 && window->contentItem()->boundingRect().contains(QRectF(panel->property("x").toReal(), panel->property("y").toReal(), panel->property("width").toReal(), panel->property("height").toReal())));
+        if (name == "row") {  // the card stands beside the menu, over none of its rows
+            auto* const next = item_named(window, "nextRow");
+            const QRectF card(panel->property("x").toReal(), panel->property("y").toReal(), panel->property("width").toReal(), panel->property("height").toReal());
+            QVERIFY(!card.intersects(next->mapRectToScene(QRectF(QPointF(), next->size()))));
+            QVERIFY(!card.intersects(item->mapRectToScene(QRectF(QPointF(), item->size()))));
+        }
+        // The line itself, whole on every side.
+        const QRgb line = panel->property("edge").value<QColor>().rgb();
+        for (const QPoint at : {QPoint(frame.left(), frame.center().y()), QPoint(frame.right(), frame.center().y()),
+                                QPoint(frame.center().x(), frame.top()), QPoint(frame.center().x(), frame.bottom())})
+            // The outermost pixel of a full half circle is blended a little.
+            QVERIFY2(std::abs(qRed(after.pixel(at)) - qRed(line)) + std::abs(qGreen(after.pixel(at)) - qGreen(line)) + std::abs(qBlue(after.pixel(at)) - qBlue(line)) < 30,
+                     qPrintable(QColor(after.pixel(at)).name() + " for " + QColor(line).name()));
+        // The corner of the rectangle outside a rounded box is not the box.
+        const auto rounded_off = [&](int x, int y) {
+            const qreal dx = radius - 0.5 - std::min(x - element.left(), element.right() - x);
+            const qreal dy = radius - 0.5 - std::min(y - element.top(), element.bottom() - y);
+            return dx > 0 && dy > 0 && dx * dx + dy * dy > radius * radius;
+        };
+        // At a held side the line itself is allowed, 2 px, and in a rounded corner of the window its arc.
+        const auto at_border = [&](int x, int y) {
+            const int fromLeft = left ? x - held.left() : 1000, fromRight = right ? held.right() - x : 1000;
+            const int fromTop = top ? y - held.top() : 1000, fromBottom = bottom ? held.bottom() - y : 1000;
+            return std::min({fromLeft, fromRight, fromTop, fromBottom}) < 2 ||
+                   (std::min(fromLeft, fromRight) < window_corner && std::min(fromTop, fromBottom) < window_corner);
+        };
+        for (int y = element.top(); y <= element.bottom(); ++y)
+            for (int x = element.left(); x <= element.right(); ++x)
+                if (!at_border(x, y) && !rounded_off(x, y))
+                    QVERIFY2(after.pixel(x, y) == (scrolled ? QColor("slategrey").rgb() : before.pixel(x, y)), qPrintable(QStringLiteral("changed at %1, %2").arg(x).arg(y)));
+    }
+
+    // A step on a view of the main area as a whole frames all of it, from the tabs down to the status bar, just inside its
+    // edges. One on a part of a view frames that part. Neither line crosses the buttons at the bottom left.
+    void aStepOnAWholeViewFramesItsArea_data() {
+        QTest::addColumn<QString>("project");
+        QTest::addColumn<QString>("page");
+        QTest::addColumn<QString>("tab");
+        QTest::addColumn<QString>("target");
+        QTest::addColumn<bool>("whole");
+        QTest::addColumn<QString>("lesson");
+        const QString powder = QStringLiteral("pd-neut-cwl_lbco-hrpt"), scan = QStringLiteral("pd-neut-cwl_cosio-d20_scan-3f"), crystal = QStringLiteral("sc-neut-cwl_tb2ti2o7-heidi");
+        QTest::newRow("Structure") << powder << "structure" << "structure" << "structure.view.plot" << true << QString();
+        QTest::newRow("Pattern") << powder << "analysis" << "pattern" << "chart.view.main" << true << QString();
+        QTest::newRow("Meas vs calc") << powder << "analysis" << "measCalc" << "measCalc.points" << true << QString();
+        QTest::newRow("Meas vs calc of a crystal") << crystal << "analysis" << "measCalc" << "singleCrystal.points" << true << QString();
+        QTest::newRow("Text") << powder << "structure" << "text" << "text.view" << true << QString();
+        QTest::newRow("the report") << powder << "report" << "report" << "report.preview" << true << QString();
+        QTest::newRow("the correlation matrix") << powder << "analysis" << "correlations" << "correlations.grid" << true << QString();
+        QTest::newRow("Stacked") << scan << "analysis" << "stacked" << "scanView.stacked" << true << QString();
+        QTest::newRow("Map") << scan << "analysis" << "map" << "scanView.map" << true << QString();
+        QTest::newRow("Evolution") << scan << "analysis" << "evolution" << "evolution.view" << true << QString();
+        QTest::newRow("Bragg ticks") << powder << "analysis" << "pattern" << "chart.view.bragg" << false << QString();
+        QTest::newRow("the difference curve") << powder << "analysis" << "pattern" << "chart.view.residual" << false << QString();
+        QTest::newRow("a toolbar button") << powder << "analysis" << "pattern" << "chart.toolbar.reset" << false << QString();
+        // The steps of the lessons themselves, whose plots have no room in the smallest window.
+        QTest::newRow("lesson 3.5") << powder << "analysis" << "correlations" << "correlations.grid" << true << "3.5";
+        QTest::newRow("lesson 3.5, the cell") << powder << "analysis" << "correlations" << "correlations.cell@La.adp_iso|Ba.adp_iso" << false << "3.5";
+        QTest::newRow("lesson 4.2") << crystal << "analysis" << "measCalc" << "singleCrystal.points" << true << "4.2";
+        QTest::newRow("lesson 4.2, the difference") << crystal << "analysis" << "pattern" << "chart.view.residual" << false << "4.2";
+        QTest::newRow("lesson 4.3") << "sc-neut-tof_taurine-senju" << "analysis" << "measCalc" << "singleCrystal.points" << true << "4.3";
+        QTest::newRow("lesson 5.6") << "sc-neut-cwl_cosio-heidi" << "analysis" << "measCalc" << "singleCrystal.points" << true << "5.6";
+    }
+    void aStepOnAWholeViewFramesItsArea() {
+        QFETCH(const QString, project);
+        QFETCH(const QString, page);
+        QFETCH(const QString, tab);
+        QFETCH(const QString, target);
+        QFETCH(const bool, whole);
+        QFETCH(const QString, lesson);
+        QTemporaryDir root;
+        const QString folder = root.filePath(QStringLiteral("project"));
+        std::filesystem::copy(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/%1/project").arg(project).toStdString(), folder.toStdString(),
+                              std::filesystem::copy_options::recursive);
+        const bool cell = target.contains(QLatin1Char('@'));
+        if (cell) {
+            // As the lesson has it here: La and Ba both free, without the constraint that ties them.
+            const auto change = [&folder](const QString& name, const std::function<void(QString&)>& edit) {
+                QFile file(folder + name);
+                QVERIFY(file.open(QIODevice::ReadOnly));
+                QString written = QString::fromUtf8(file.readAll());
+                const QString before = written;
+                edit(written);
+                QVERIFY(written != before);
+                file.close();
+                QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+                file.write(written.toUtf8());
+            };
+            change("/structures/lbco.edi", [](QString& text) { text.replace("a 0.5 0.5 Biso", "a 0.5 0.5() Biso"); });
+            change("/analysis/analysis.edi", [](QString& text) { text.truncate(text.indexOf("loop_\n_constraint.id")); });
+        }
+        QQmlApplicationEngine engine;
+        configure_engine(engine);
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        window->resize(1440, 900);
+        window->show();
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(folder)), qPrintable(session->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 60000);
+        const auto on_screen = [window](const QString& name) -> QQuickItem* {
+            QList<QQuickItem*> all{window->contentItem()};
+            for (qsizetype at = 0; at < all.size(); ++at) {
+                if (!all.at(at)->isVisible() || all.at(at)->opacity() == 0) continue;
+                const QRectF rect = all.at(at)->mapRectToScene(QRectF(QPointF(), all.at(at)->size()));
+                if (all.at(at)->objectName() == name && rect.width() > 0 && rect.left() >= -1 && rect.right() <= window->width() + 1) return all.at(at);
+                all += all.at(at)->childItems();
+            }
+            return nullptr;
+        };
+        const auto rect_of = [](const QQuickItem* item) { return item->mapRectToScene(QRectF(QPointF(), item->size())); };
+        const auto press = [&](const QString& name) {
+            QTRY_VERIFY_WITH_TIMEOUT(on_screen(name) && on_screen(name)->isEnabled(), 60000);
+            click(window, rect_of(on_screen(name)).center().toPoint());
+        };
+        press("appBar.tab." + page);
+        QTest::qWait(800);
+        if (tab == "correlations" || tab == "evolution") {
+            FitViewModel* fit = session->project()->fit();
+            QTRY_VERIFY2_WITH_TIMEOUT(session->project()->readyForEdit() && fit->property("available").toBool(), qPrintable(fit->property("unavailableReason").toString()), 20000);
+            QSignalSpy running(fit, &FitViewModel::runningChanged);
+            fit->start();
+            QTRY_VERIFY_WITH_TIMEOUT(!running.isEmpty(), 20000);
+            QTRY_VERIFY_WITH_TIMEOUT(!fit->property("running").toBool() && !session->project()->calculating(), 90000);
+        }
+        const bool text = tab == "text", report = tab == "report";
+        const QString tab_name = text ? "sideBar.tab.text" : report ? "mainArea.report.tab.report" : "mainArea.tab." + tab;
+        press(tab_name);
+        // The text itself can be wider than its view.
+        QString drawn = target;
+        if (cell) {
+            QTRY_VERIFY_WITH_TIMEOUT(on_screen("correlations"), 60000);
+            const QStringList labels = on_screen("correlations")->property("labels").toStringList();
+            const auto place_of = [&labels](const QString& end) { return std::ranges::find_if(labels, [&end](const QString& one) { return one.contains(end); }) - labels.begin(); };
+            const auto la = place_of("La"), ba = place_of("Ba");
+            QVERIFY2(la < labels.size() && ba < labels.size(), qPrintable(labels.join(' ')));
+            drawn = QStringLiteral("correlations.cell.%1.%2").arg(std::max(la, ba)).arg(std::min(la, ba));
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(on_screen(text ? QStringLiteral("text.show") : drawn), 60000);
+        auto* panel = item_named(window, QStringLiteral("tutorialPanel"));
+        QObject* step = panel;
+        if (step == nullptr) step = window->findChild<QObject*>(QStringLiteral("tutorialPanel"));
+        QVERIFY(step);
+        QVariantMap card{{"title", "Here"}, {"text", "This view."}, {"page", page}, {text ? "tab" : "mainTab", text ? tab : tab_name}, {"target", target}};
+        bool ends = false;
+        if (!lesson.isEmpty()) {
+            QFile file(QStringLiteral(EDI_SOURCE_DIR "/app/tutorials/lessons/%1.json").arg(lesson));
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            card.clear();
+            const auto written = QJsonDocument::fromJson(file.readAll()).toVariant();
+            const std::function<void(const QVariant&)> look = [&](const QVariant& at) {
+                if (at.toMap().contains("target")) ends = at.toMap().value("target") == target;
+                if (at.toMap().value("target") == target) card = at.toMap();
+                for (const QVariant& one : at.toMap()) look(one);
+                for (const QVariant& one : at.toList()) look(one);
+            };
+            look(written);
+            QVERIFY(!card.isEmpty());
+            // The tab the step before it opened, as the app places a lesson's steps.
+            card["mainTab"] = tab_name;
+        }
+        const auto outline = [&] { return step->property("outlineBox").value<QQuickItem*>(); };
+        // How much of the plot itself is drawn, read from its area: at least four lines of text each way and half of it.
+        // A button of the toolbar is in no view that could be too small for it.
+        const bool part_of_none = text || report || target == "chart.toolbar.reset";
+        // A scan's plot comes with its data, after the view.
+        const QString plotted = tab == "stacked" || tab == "map" ? target + ".layer" : drawn;
+        QTRY_VERIFY_WITH_TIMEOUT(part_of_none || on_screen(plotted), 60000);
+        const QPointer<QQuickItem> plot = part_of_none ? nullptr : on_screen(plotted);
+        const auto line_height = [&] { return item_named(window, QStringLiteral("tutorial.text"))->property("font").value<QFont>().pixelSize(); };
+        const auto readable = [&] {
+            if (part_of_none) return true;
+            if (plot.isNull() || !plot->isVisible()) return false;
+            const QVariant inner = plot->property("plotArea");
+            const QRectF all = plot->mapRectToScene(inner.isValid() ? inner.toRectF() : QRectF(QPointF(), plot->size()));
+            const QRectF seen = all & QRectF(QPointF(), window->size());
+            const double least = drawn == target && target != "chart.view.bragg" ? 4 * line_height() : 1;
+            return seen.width() >= least && seen.height() >= least && seen.width() * seen.height() * 2 >= all.width() * all.height();
+        };
+        const auto asks = [&] {
+            const QQuickItem* help = item_named(window, QStringLiteral("tutorial.targetHelp"));
+            return help != nullptr && help->isVisible() && help->property("text").toString() == "Make the window larger to see this.";
+        };
+        // In the smallest window the matrix and the plot of the points have no room and are not drawn: their view is framed.
+        // The step is begun in the wide window, kept while the window shrinks, and begun again in the small one.
+        // At last the window grows again under the same step.
+        for (const auto& [size, begins] : {std::pair(QSize(1440, 900), true), std::pair(QSize(360, 640), false), std::pair(QSize(360, 640), true), std::pair(QSize(1440, 900), false)}) {
+            window->resize(size.expandedTo(window->minimumSize()));
+            if (begins && window->width() < 400) QTest::qWait(1000);
+            if (begins) QVERIFY(QMetaObject::invokeMethod(step, "start", Q_ARG(QVariant, QVariantMap({{"id", "views"}, {"title", "Views"}, {"steps", QVariantList{card}}, {"completion", QVariantList{"keep"}}}))));
+            // The last step of a lesson also says how to keep its project or close it.
+            if (begins) step->setProperty("temporary", ends);
+            QTest::qWait(1500);
+            const QByteArray where = QByteArray::number(window->width()) + "x" + QByteArray::number(window->height());
+            QTRY_VERIFY2_WITH_TIMEOUT(outline() && outline()->isVisible() && outline()->opacity() == 1, where, 10000);
+            QTest::qWait(500);
+            const QRectF frame = rect_of(outline());
+            const auto inner = frame.adjusted(2, 2, -2, -2);
+            // The page's main view, wherever a narrow window moved the item of the step.
+            QQuickItem* view = nullptr;
+            for (QList<QQuickItem*> all{window->contentItem()}; view == nullptr && !all.isEmpty(); all.removeFirst()) {
+                const double left = rect_of(all.first()).left();
+                if (all.first()->isVisible() && all.first()->property("cornerButtons").isValid() && left >= 0 && left < window->width()) view = all.first();
+                else all += all.first()->childItems();
+            }
+            // The Text tab is in the sidebar, and the report's page has no main view.
+            if (text || report) view = on_screen("workflow." + page + (text ? ".sidebarHost" : ".mainContent"));
+            QVERIFY(view);
+            QVERIFY(on_screen(tab_name));
+            const QRectF main = rect_of(view), tabs = rect_of(on_screen(tab_name));
+            const bool in_small_window = window->width() < 400;
+            // The card says so where the plot cannot be read, as in every step of the lessons here, and nowhere else.
+            QTRY_COMPARE(asks(), !readable());
+            if (!in_small_window) QVERIFY2(!asks(), where);
+            if (in_small_window && !lesson.isEmpty()) QVERIFY2(asks(), where);
+            // The difference has no room in the smallest window: its view has the frame.
+            if (whole || (in_small_window && (target == "chart.view.residual" || cell))) {
+                QCOMPARE(frame.left(), main.left());
+                QCOMPARE(frame.right(), main.right());
+                QCOMPARE(frame.bottom(), main.bottom());
+                QVERIFY2(frame.top() >= tabs.bottom() - 0.5 && frame.top() <= tabs.bottom() + 4, where);
+                QCOMPARE(outline()->property("topLeftRadius").toReal(), 0.0);
+            } else {
+                QVERIFY2(frame.height() < main.height() * 0.7, where);
+            }
+            for (const char* const name : {"mainArea.saveImage", "mainArea.saveDataRow", "mainArea.blocks", "chart.toolbar.reset"})
+                if (QQuickItem* one = on_screen(QLatin1String(name)); one != nullptr && target != QLatin1String(name)) {
+                    const QRectF rect = rect_of(one);
+                    QVERIFY2(inner.contains(rect) || !frame.intersects(rect), qPrintable(where + ": the line crosses " + name));
+                }
+            const QRectF shown(step->property("x").toReal(), step->property("y").toReal(), step->property("width").toReal(), step->property("height").toReal());
+            QVERIFY2(QRectF(QPointF(), window->size()).contains(shown) && step->property("opacity").toReal() == 1, where);
+            QVariant problem;
+            QVERIFY(QMetaObject::invokeMethod(step, "coverageProblem", Q_RETURN_ARG(QVariant, problem)));
+            QVERIFY2(problem.toString().isEmpty(), qPrintable(where + ": " + problem.toString()));
+        }
+        if (target == "chart.view.residual") {
+            // Between the two sizes: a low window keeps the difference about 40 px high, drawn but too low to read.
+            const auto height = [&plot] { return plot->property("plotArea").toRectF().height(); };
+            const auto between = [&] { return window->width() < 400 && height() >= 30 && height() <= 50; };
+            for (int tall = 640; tall <= 1000 && !between(); tall += 20) {
+                window->resize(QSize(360, tall).expandedTo(window->minimumSize()));
+                QTest::qWait(400);
+            }
+            QVERIFY2(between(), qPrintable(QString::number(height())));
+            QTRY_VERIFY(asks());
+            QVERIFY(!readable());
+            QTRY_VERIFY(outline() && outline()->isVisible() && rect_of(outline()).height() > height() * 3);
+        }
+        if (cell) {
+            // The cell out of sight while the rest of the matrix is there.
+            QQuickItem* grid = on_screen("correlations.grid");
+            const double x = grid->x();
+            grid->setX(x - rect_of(plot).right() - 2);
+            QTRY_VERIFY(asks());
+            QVERIFY(grid->isVisible() && rect_of(grid).right() > 100);
+            grid->setX(x);
+            QTRY_VERIFY(!asks());
+        }
+        if (tab == "measCalc" || tab == "correlations") {
+            window->resize(QSize(360, 640).expandedTo(window->minimumSize()));
+            QTest::qWait(1500);
+            // Another tab opened by hand: the frame does not stay around a view the step is not about.
+            press("mainArea.tab.pattern");
+            QTRY_VERIFY_WITH_TIMEOUT(!outline() || !outline()->isVisible() || outline()->opacity() == 0, 10000);
+            QTest::qWait(1000);
+            QVERIFY(!outline() || !outline()->isVisible() || outline()->opacity() == 0);
+        }
+        if (!report) return;
+        // A chart in the report is a part of it, though it stands for its view on its own page.
+        bool made = false;
+        QVERIFY(QMetaObject::invokeMethod(on_screen(target), "showFigure", Q_RETURN_ARG(bool, made), Q_ARG(QString, "report.pattern.0")));
+        QVERIFY(made);
+        const auto figure = [&]() -> QQuickItem* {
+            for (QList<QQuickItem*> all{on_screen(target)}; !all.isEmpty(); all.removeFirst()) {
+                if (all.first()->objectName() == "chart.view.main") return all.first();
+                all += all.first()->childItems();
+            }
+            return nullptr;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(figure(), 20000);
+        for (const auto& [item, stands] : {std::pair(figure(), false), std::pair(on_screen(target), true)}) {
+            QVERIFY(item->property("standsForView").toBool());
+            QVariant answer;
+            QVERIFY(QMetaObject::invokeMethod(step, "standsForAll", Q_RETURN_ARG(QVariant, answer), Q_ARG(QVariant, QVariant::fromValue(item))));
+            QCOMPARE(answer.toBool(), stands);
+        }
+    }
 
     // Cancel and Escape end that wait at once: the calculation can finish while the dialog still fades out. One dismissed
     // while its experiment is being made comes back with its choices and the reason when the calculation refuses it.
@@ -5081,7 +7396,7 @@ private slots:
 #if defined(__APPLE__)
         const QString name = dialog;
 #else
-        const QString name = held;
+        const QString& name = held;
 #endif
         const QString project = root.filePath(QStringLiteral("project"));
         QCOMPARE(danmaxProject(project, root.filePath(name + QStringLiteral(".h5")), copy), QString());
@@ -5257,7 +7572,7 @@ private slots:
         const std::filesystem::path other = root.filePath(QStringLiteral("other.h5")).toStdString();
         std::filesystem::copy_file(EDI_SOURCE_DIR "/tests/fixtures/online_links/danmax-dataxrd1d.h5", other);
         const std::string digest = edi::online::file_sha256(other.string());
-        const auto read = [&](const std::string& point, auto... proof) {
+        const auto read = [&](const std::string& point, const auto&... proof) {
             try {
                 const edi::PdDataBase data = edi::read_scan_dataset(other.string(), point, edi::BeamModeEnum::CONSTANT_WAVELENGTH,
                                                                     edi::InstrumentPreset{}, proof...);
@@ -5408,7 +7723,8 @@ private slots:
                 int point = 0;
                 for (const auto& file : std::filesystem::directory_iterator(wish)) {
                     if (point == 2 || !file.path().filename().string().ends_with(bank)) continue;
-                    const std::string to = place.string() + "/data/" + name + std::to_string(++point) + bank;
+                    std::string to = place.string();
+                    to.append("/data/").append(name).append(std::to_string(++point)).append(bank);
                     QVERIFY(QFile::copy(QString::fromStdString(file.path().string()), QString::fromStdString(to)));
                 }
                 QCOMPARE(point, 2);
@@ -7575,7 +9891,7 @@ private slots:
         const auto settled = [](ProjectViewModel* project) {
             return !project->fit()->running() && !project->calculating() && project->readyForEdit();
         };
-        const auto near = [](double value, double other) { return std::abs(value - other) <= 0.06 * other; };
+        const auto matchesExpected = [](double value, double other) { return std::abs(value - other) <= 0.06 * other; };
 
         const QString saved = root.filePath(QStringLiteral("saved"));
         double fitted = 0.0;
@@ -7599,7 +9915,7 @@ private slots:
         ProjectViewModel* project = session.project();
         QTRY_VERIFY2_WITH_TIMEOUT(settled(project), "the opened project is ready", 60000);
         const double opened = shown(project);
-        QVERIFY2(near(opened, fitted), qPrintable(QStringLiteral("opened with %1, the fit gave %2").arg(opened).arg(fitted)));
+        QVERIFY2(matchesExpected(opened, fitted), qPrintable(QStringLiteral("opened with %1, the fit gave %2").arg(opened).arg(fitted)));
         const auto edit = [&](const std::string& name, double value) {
             const QString refused = project->assign_parameter_value(parameter(project, name), value);
             return QTest::qWaitFor([&] { return settled(project); }, 60000) ? refused : QStringLiteral("not ready after the edit");
@@ -7619,12 +9935,140 @@ private slots:
         const double source = parameter(project, "lbco.atom_site.La.adp_iso").value.get();
         QCOMPARE(edit("lbco.atom_site.La.adp_iso", source + 0.5), QString());
         const double share = parameter(project, "lbco.atom_site.O.adp_iso").uncertainty.get().number().value_or(0.0) / 2.0;
-        QVERIFY2(share > 0.0 && !near(share, opened), "the share of the other source differs from the whole");
-        QVERIFY2(near(shown(project), share), "with another value the fixed source no longer counts");
+        QVERIFY2(share > 0.0 && !matchesExpected(share, opened), "the share of the other source differs from the whole");
+        QVERIFY2(matchesExpected(shown(project), share), "with another value the fixed source no longer counts");
         QVERIFY2(step(true), "the value is undone");
         QCOMPARE(shown(project), opened);
         QVERIFY2(step(false), "the value is typed again");
-        QVERIFY2(near(shown(project), share), "after the Redo the fixed source no longer counts");
+        QVERIFY2(matchesExpected(shown(project), share), "after the Redo the fixed source no longer counts");
+    }
+
+    // The window opens once, with the size kept for it, whatever size the base components kept (the maximized one, after
+    // the window was closed maximized), and the kept state goes over that size.
+    void windowOpensWithItsKeptSize_data() {
+        QTest::addColumn<QRect>("kept");
+        QTest::addColumn<QString>("state");
+        QTest::addColumn<QRect>("opens");
+        QTest::addColumn<QRect>("normal");
+        const QRect all(0, 0, 800, 800);  // the offscreen platform's screen; it adds a frame of 2 px
+        const QRect framed(2, 2, 796, 796);
+        const QRect normalWindow(40, 30, 620, 560);
+        QTest::newRow("kept by 26.20") << normalWindow << QString() << normalWindow << normalWindow;
+        QTest::newRow("windowed") << normalWindow << QStringLiteral("windowed") << normalWindow << normalWindow;
+        QTest::newRow("maximized") << normalWindow << QStringLiteral("maximized") << framed << normalWindow;
+        QTest::newRow("full screen") << normalWindow << QStringLiteral("fullscreen") << all << normalWindow;
+        QTest::newRow("from a larger screen") << QRect(100, 90, 1600, 1200) << QString() << all.translated(2, 2) << all.translated(2, 2);
+        QTest::newRow("from a screen that is gone") << QRect(5000, 4000, 620, 560) << QString() << QRect(90, 120, 620, 560) << QRect(90, 120, 620, 560);
+    }
+    void windowOpensWithItsKeptSize() {
+        QFETCH(QRect, kept);
+        QFETCH(QString, state);
+        QFETCH(QRect, opens);
+        QFETCH(QRect, normal);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        keepWindow(QRect(0, 0, 800, 800), kept, state);
+        const auto forget = qScopeGuard([] { keepWindow({}, {}, {}); });
+        WindowSizes seen;
+        QCoreApplication::instance()->installEventFilter(&seen);
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QCOMPARE(window->geometry(), opens);
+        QCOMPARE(window->contentItem()->size(), QSizeF(opens.size()));
+        // Shown once, and never with another size than the kept one or the one its state gives.
+        QCOMPARE(seen.shows, 1);
+        for (const QSize& size : std::as_const(seen.sizes)) QVERIFY2(size == normal.size() || size == opens.size(), qPrintable(QStringLiteral("%1 x %2").arg(size.width()).arg(size.height())));
+        QCOMPARE(window->visibility(), state == u"maximized" ? QWindow::Maximized : state == u"fullscreen" ? QWindow::FullScreen : QWindow::Windowed);
+        window->showNormal();
+        QTRY_COMPARE(window->geometry(), normal);
+    }
+    // What the next start gets: the last size and place of the window before it was enlarged, also when it was enlarged at
+    // the end of a drag, and that it was enlarged. The enlarged size comes first, the state later.
+    void enlargedWindowKeepsItsOldSize_data() {
+        QTest::addColumn<bool>("full");
+        QTest::addColumn<int>("late");
+        QTest::newRow("maximized") << false << 0;
+        QTest::newRow("maximized, told late") << false << 200;
+        QTest::newRow("full screen") << true << 0;
+        QTest::newRow("full screen, told late") << true << 700;
+    }
+    void enlargedWindowKeepsItsOldSize() {
+        QFETCH(bool, full);
+        QFETCH(int, late);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        keepWindow(QRect(0, 0, 800, 800), QRect(40, 30, 620, 560), {});
+        const auto forget = qScopeGuard([] { keepWindow({}, {}, {}); });
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        for (int x = 50; x <= 150; x += 10) {  // a drag without a pause
+            window->setGeometry(x, 60, 640, 580);
+            QTest::qWait(10);
+        }
+        const auto enlarged = qMakePair(QRect(150, 60, 640, 580), full ? QStringLiteral("fullscreen") : QStringLiteral("maximized"));
+        window->setGeometry(2, 2, 796, 796);  // all of the offscreen platform's screen, with its frame of 2 px
+        QTest::qWait(late);
+        full ? window->showFullScreen() : window->showMaximized();
+        QTRY_COMPARE(keptWindow(), enlarged);
+        window->close();
+        QTest::qWait(800);  // past the settings' own wait
+        QCOMPARE(keptWindow(), enlarged);
+    }
+    // A window that a person made as large as the screen is kept with that size.
+    void windowFillingTheScreenIsKeptAtClosing() {
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        keepWindow(QRect(0, 0, 800, 800), QRect(40, 30, 620, 560), {});
+        const auto forget = qScopeGuard([] { keepWindow({}, {}, {}); });
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->setGeometry(2, 2, 796, 796);
+        QCoreApplication::processEvents();
+        window->close();
+        QTRY_COMPARE(keptWindow().first.size(), QSize(796, 796));
+        QCOMPARE(keptWindow().second, QStringLiteral("windowed"));
+    }
+    // A window as large as the screen, dragged from a larger one, hangs over the edge: its place there is kept.
+    void largeWindowOverTheEdgeKeepsItsPlace() {
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        keepWindow(QRect(0, 0, 800, 800), QRect(40, 30, 620, 560), {});
+        const auto forget = qScopeGuard([] { keepWindow({}, {}, {}); });
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        const QRect dragged(150, 60, 796, 796);
+        window->setGeometry(dragged);
+        QCoreApplication::processEvents();
+        window->showMaximized();
+        QTRY_COMPARE(keptWindow(), qMakePair(dragged, QStringLiteral("maximized")));
+    }
+    // The system may enlarge the window as it shows it: the first picture is drawn before the resize event is handled.
+    void contentFillsTheWindowAtItsFirstPicture() {
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->resize(700, 610);
+        QVERIFY(window->contentItem()->size() != QSizeF(700, 610));  // the resize event waits
+        QExposeEvent expose(QRegion(0, 0, 700, 610));
+        QCoreApplication::sendEvent(window, &expose);
+        QCOMPARE(window->contentItem()->size(), QSizeF(700, 610));
+        QCOMPARE(window->property("contentItem").value<QQuickItem*>()->size(), QSizeF(700, 610));
     }
 
     // A scan made from a fitted experiment holds its first file's data, which that fit did not describe.
@@ -12989,8 +15433,14 @@ private slots:
     // A web-linked series on a machine whose cache holds nothing of it, not even its block table, is read in blocks by
     // HTTP range (ADR-0130 §5) with the table the project saved: opening and Download fetch only ranges of the file,
     // every one answered 206, never the whole file, which this host refuses, and no table from the host. The
-    // template's pattern is then in the project.
+    // template's pattern is then in the project and in an already open report.
+    void webSeriesIsReadByRange_data() {
+        QTest::addColumn<bool>("reportOpen");
+        QTest::newRow("fit-then-download") << false;
+        QTest::newRow("download-with-report-open") << true;
+    }
     void webSeriesIsReadByRange() {
+        QFETCH(bool, reportOpen);
         QTemporaryDir cache;
         QTemporaryDir root;
         QVERIFY(cache.isValid() && root.isValid());
@@ -13027,6 +15477,33 @@ private slots:
         project = session.project();
         QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
         QVERIFY(project->needsCollectionData());
+        const auto cached_whole = [&cache] {
+            QDirIterator whole(cache.path(), {QStringLiteral("series.h5")}, QDir::Files, QDirIterator::Subdirectories);
+            return whole.hasNext() ? bytes(whole.next()) : QByteArray();
+        };
+        if (reportOpen) {
+            ReportViewModel* report = project->report();
+            const auto measuredPoints = [report] {
+                std::size_t points = 0;
+                for (const auto& experiment : report->reportModel().experiments)
+                    for (const auto& curve : experiment.pattern.presentation.series)
+                        if (curve.kind == edi::SeriesKind::Measured) points += curve.points.size();
+                return points;
+            };
+            report->setActive(true);
+            QTRY_VERIFY2_WITH_TIMEOUT(report->complete(),
+                                      "The open report settles while the source is still remote", 15000);
+            QVERIFY2(measuredPoints() == 0, "The report has no measured points before the download");
+            const auto revision = project->revision();
+            project->downloadCollectionData();
+            QTRY_COMPARE_WITH_TIMEOUT(cached_whole(), bytes(series), 15000);
+            // The authored fixture has 2,000 measured points per dataset (online_links/build_nexus.py).
+            QTRY_VERIFY2_WITH_TIMEOUT(report->complete() && measuredPoints() == 2000,
+                                      "Download makes the already open report show the series template's measured grid",
+                                      30000);
+            QVERIFY2(project->revision() == revision, "The report refreshed without an edit to the project");
+            return;
+        }
         // What a fit asks for: the template, read in blocks.
         bool fetched = false;
         QString fetch_error;
@@ -13042,10 +15519,6 @@ private slots:
             QVERIFY2(request.startsWith(QStringLiteral("GET /series.h5 HTTP/1.1 bytes=")), qPrintable(request));
         const edi::BraggPdExperiment* read = edi::hdf5_series_experiment(project->project());
         QVERIFY(read && edi::holds_measured_data(*read));
-        auto cached_whole = [&cache] {
-            QDirIterator whole(cache.path(), {QStringLiteral("series.h5")}, QDir::Files, QDirIterator::Subdirectories);
-            return whole.hasNext() ? bytes(whole.next()) : QByteArray();
-        };
         QVERIFY(cached_whole().isEmpty());
 
         // Only part of the file is here, so a save that copies it in refuses and says to download it.
@@ -13931,10 +16404,10 @@ private slots:
             return nullptr;
         };
         QQuickItem* button = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT((button = item_named(window, structures ? QStringLiteral("appBar.tab.structure")
-                                                                        : QStringLiteral("appBar.tab.experiment"))) && button->isEnabled(), 30000);
+        QTRY_VERIFY_WITH_TIMEOUT([&] { button = item_named(window, structures ? QStringLiteral("appBar.tab.structure")
+                                                                        : QStringLiteral("appBar.tab.experiment")); return button != nullptr && button->isEnabled(); }(), 30000);
         QVERIFY(QMetaObject::invokeMethod(button, "click"));
-        QTRY_VERIFY_WITH_TIMEOUT((button = inPage(QStringLiteral("sideBar.tab.text"))) && button->isEnabled(), 30000);
+        QTRY_VERIFY_WITH_TIMEOUT([&] { button = inPage(QStringLiteral("sideBar.tab.text")); return button != nullptr && button->isEnabled(); }(), 30000);
         QVERIFY(QMetaObject::invokeMethod(button, "click"));
         if (series) {  // not at the first point, so that going back to it shows
             project->setCurrentExperimentIndex(2);
@@ -13950,7 +16423,7 @@ private slots:
         };
         choose(1);
         QQuickItem* editor = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT((editor = inPage(QStringLiteral("text.view"))) && !editor->property("text").toString().isEmpty(), 30000);
+        QTRY_VERIFY_WITH_TIMEOUT([&] { editor = inPage(QStringLiteral("text.view")); return editor != nullptr && !editor->property("text").toString().isEmpty(); }(), 30000);
         QQuickItem* tab = editor;
         while (tab && !tab->property("shownFile").isValid()) tab = tab->parentItem();
         QVERIFY(tab);
@@ -14043,6 +16516,225 @@ private slots:
             QCoreApplication::processEvents();
         }
         QVERIFY(std::ranges::all_of(loaders, finished));
+    }
+    // Project and Structure are built while Home is shown. Opening Structure without a project keeps the finished page
+    // though it starts an untitled project; a project that is opened gets a page of its own. Nothing is built while the
+    // pages slide to a finished one; one opened before it is there goes on being built.
+    void pagesAreReadyBeforeTheyAreOpened_data() {
+        QTest::addColumn<bool>("early");
+        QTest::newRow("ready") << false;
+        QTest::newRow("early") << true;
+    }
+    void pagesAreReadyBeforeTheyAreOpened() {
+        QFETCH(const bool, early);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        auto* state = engine.singletonInstance<QObject*>("edi.app", "AppState");
+        QVERIFY(session && state);
+        QList<QQuickItem*> loaders;
+        for (const QVariant& each : window->property("pageLoaders").value<QJSValue>().toVariant().toList())
+            loaders << qobject_cast<QQuickItem*>(each.value<QObject*>());
+        QCOMPARE(loaders.size(), 5);
+        QVERIFY(!loaders.contains(nullptr));
+        const auto built = [&loaders](int page) { return loaders.at(page)->property("item").value<QObject*>(); };
+        const auto item = [window](const char* name) -> QQuickItem* {
+            QList<QQuickItem*> items{window->contentItem()};
+            while (!items.isEmpty()) {
+                QQuickItem* const at = items.takeLast();
+                if (at->objectName() == QLatin1String(name)) return at;
+                items << at->childItems();
+            }
+            return nullptr;
+        };
+        const QQuickItem* pages = loaders.constFirst();
+        while (pages != nullptr && !pages->inherits("QQuickListView")) pages = pages->parentItem();
+        QVERIFY(pages);
+        // Clicks, and gives the slices built from then until the page is in place.
+        const auto slide = [&](const char* name, int page) {
+            QQuickItem* const button = item(name);
+            if (button == nullptr || !button->isEnabled()) return -1;
+            const int before = edi_app::page_slices(&engine);
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                              button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint());
+            const auto away = [&] { return std::abs(loaders.at(page)->x() - pages->property("contentX").toReal()) >= 1; };
+            if (!away()) return -2;
+            int during = 0;
+            QElapsedTimer waited;
+            waited.start();
+            while (away() && waited.elapsed() < 10000) {
+                during = edi_app::page_slices(&engine) - before;
+                QCoreApplication::processEvents(QEventLoop::AllEvents | QEventLoop::WaitForMoreEvents, 20);
+            }
+            return away() ? -3 : during;
+        };
+
+        if (early) {
+            QVERIFY(!built(0) && !built(1));
+            QVERIFY(slide("home.start", 0) > 0);
+            QVERIFY(!built(1));
+            QVERIFY(slide("appBar.tab.structure", 1) > 0);
+            QTRY_VERIFY_WITH_TIMEOUT(session->untitled() && built(1), 60000);
+            QCOMPARE(built(1)->property("project").value<QObject*>(), session->project());
+            QTRY_VERIFY_WITH_TIMEOUT(built(2) && built(3) && built(4), 60000);
+            return;
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(built(0) && built(1), 60000);
+        QCOMPARE(state->property("reached").toInt(), 0);
+        QVERIFY(session->project() == nullptr);
+        QVERIFY(!built(2));
+        const QPointer<QObject> project = built(0);
+        const QPointer<QObject> structure = built(1);
+
+        QCOMPARE(slide("home.start", 0), 0);
+        QVERIFY(session->project() == nullptr);
+        QCOMPARE(slide("appBar.tab.structure", 1), 0);
+        QTRY_VERIFY_WITH_TIMEOUT(session->untitled(), 20000);
+        QVERIFY(structure);
+        QCOMPARE(built(0), project.data());
+        QCOMPARE(built(1), structure.data());
+        QCOMPARE(structure->property("project").value<QObject*>(), session->project());
+        QTRY_VERIFY_WITH_TIMEOUT(built(2) && built(3) && built(4), 60000);
+        QCOMPARE(built(1), structure.data());
+
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project"))),
+                 qPrintable(session->lastError()));
+        QTRY_VERIFY(structure.isNull());
+        QCOMPARE(built(0), project.data());
+        // The later pages are still being built when the finished Structure page is opened.
+        QTRY_VERIFY_WITH_TIMEOUT(built(1), 60000);
+        QTRY_VERIFY(item("appBar.tab.structure")->isEnabled());
+        QVERIFY(!built(4));
+        QCOMPARE(slide("appBar.tab.structure", 1), 0);
+        QTRY_VERIFY_WITH_TIMEOUT(built(2) && built(3) && built(4), 60000);
+    }
+    // The first project arrives while Home still builds the Project or the Structure page. What was built of Structure goes
+    // before the project appears; the Project page stays and is finished with it.
+    void firstProjectOpensWhileHomeBuilds_data() {
+        QTest::addColumn<int>("page");
+        QTest::addColumn<QString>("way");
+        for (const int page : {0, 1})
+            for (const char* const way : {"folder", "archive", "example", "untitled"})
+                QTest::addRow("%s: %s", page == 0 ? "project page" : "structure page", way) << page << QString::fromLatin1(way);
+    }
+    void firstProjectOpensWhileHomeBuilds() {
+        QFETCH(const int, page);
+        QFETCH(const QString, way);
+        QQmlIncubationController building;  // before the engine: it outlives the pages
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        engine.setIncubationController(&building);  // the pages are built only here, the smallest piece at a time
+        engine.loadFromModule("edi.app", "Main");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto* session = engine.singletonInstance<Session*>("edi.app", "Session");
+        auto* state = engine.singletonInstance<QObject*>("edi.app", "AppState");
+        QVERIFY(session && state);
+        QList<QQuickItem*> loaders;
+        for (const QVariant& each : window->property("pageLoaders").value<QJSValue>().toVariant().toList())
+            loaders << qobject_cast<QQuickItem*>(each.value<QObject*>());
+        QCOMPARE(loaders.size(), 5);
+        QVERIFY(!loaders.contains(nullptr));
+        const auto finished = [](const QQuickItem* loader) { return loader->property("item").value<QObject*>() != nullptr; };
+        const auto open = [&] {
+            if (way == QStringLiteral("example")) return session->openExample(goodExample_);
+            if (way == QStringLiteral("archive")) return session->openProject(QUrl::fromLocalFile(kSmallArchive));
+            if (way == QStringLiteral("untitled"))  // as a tutorial's step to Structure
+                return QMetaObject::invokeMethod(state, "open", Q_ARG(QVariant, 2));
+            return session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project")));
+        };
+        QQuickItem* const loader = loaders.at(page);
+        QVERIFY(window->setProperty("pagesAhead", true));  // the intro is over
+        // The page is left after so many pieces; the same window goes back to Home for the next round.
+        for (const int pieces : {1, 300}) {
+            QVERIFY(session->project() == nullptr);
+            QVERIFY(state->setProperty("reached", 0));
+            if (finished(loaders.constFirst()) && page == 0) break;  // that page stays: it is unfinished only once
+            const auto part = [&] { return !loader->childItems().isEmpty() && !finished(loader); };
+            QElapsedTimer waited;
+            waited.start();
+            int seen = 0;
+            for (int step = 1; seen < pieces && waited.elapsed() < 30000; ++step) {
+                std::atomic<bool> on = false;
+                building.incubateWhile(&on);
+                if (step % 20 == 0) QCoreApplication::processEvents();
+                if (part()) ++seen;
+            }
+            QCOMPARE(seen, pieces);
+            QCoreApplication::processEvents();
+            QVERIFY(part());
+            const QPointer<QQuickItem> unfinished = loader->childItems().constFirst();
+            bool gone = false;
+            int changes = 0;
+            const auto look = connect(session, &Session::projectChanged, window, [&] {
+                if (++changes == 1) gone = unfinished.isNull();
+            });
+            QVERIFY2(open(), qPrintable(session->lastError()));
+            QTRY_VERIFY_WITH_TIMEOUT(session->project() != nullptr, 20000);
+            disconnect(look);
+            QCOMPARE(changes, 1);
+            QCOMPARE(gone, page == 1);
+            waited.restart();
+            while (!std::ranges::all_of(loaders, finished) && waited.elapsed() < 60000) {
+                building.incubateFor(50);
+                QCoreApplication::processEvents();
+            }
+            QVERIFY(std::ranges::all_of(loaders, finished));
+            QCOMPARE(!unfinished.isNull(), page == 0);
+            QCOMPARE(loaders.at(1)->property("item").value<QObject*>()->property("project").value<QObject*>(), session->project());
+            session->closeProject();
+        }
+    }
+    // The window is closed while Home still builds the Project or the Structure page, after ever more slices of the app's
+    // own controller; then the engine goes, as at the end of the program.
+    void quitWhileHomeBuilds_data() {
+        QTest::addColumn<int>("page");
+        QTest::addColumn<int>("slices");
+        for (const int page : {0, 1})
+            for (const int slices : {1, 2, 5, 12}) QTest::addRow("%s: %d", page == 0 ? "project page" : "structure page", slices) << page << slices;
+    }
+    void quitWhileHomeBuilds() {
+        QFETCH(const int, page);
+        QFETCH(const int, slices);
+        QPointer<QQuickItem> unfinished;
+        {
+            QQmlApplicationEngine engine;
+            edi_app::configure_engine(engine);
+            engine.loadFromModule("edi.app", "Main");
+            QVERIFY(!engine.rootObjects().isEmpty());
+            auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+            QVERIFY(window);
+            window->show();
+            QVERIFY(QTest::qWaitForWindowExposed(window));
+            auto* loader = qobject_cast<QQuickItem*>(
+                window->property("pageLoaders").value<QJSValue>().toVariant().toList().at(page).value<QObject*>());
+            QVERIFY(loader);
+            const auto part = [loader] {
+                return !loader->childItems().isEmpty() && loader->property("item").value<QObject*>() == nullptr;
+            };
+            QVERIFY(window->setProperty("pagesAhead", true));
+            QElapsedTimer waited;
+            waited.start();
+            for (int from = -1; from < 0 || edi_app::page_slices(&engine) - from < slices - 1;) {
+                QVERIFY(waited.elapsed() < 30000);
+                QCoreApplication::processEvents(QEventLoop::AllEvents | QEventLoop::WaitForMoreEvents, 20);
+                if (from < 0 && part()) from = edi_app::page_slices(&engine);
+            }
+            QVERIFY(part());
+            unfinished = loader->childItems().constFirst();
+            QVERIFY(window->close());
+            QVERIFY(!window->isVisible());
+        }
+        QVERIFY(unfinished.isNull());
     }
     // The Project page stays when the project is replaced or closed. A tab of it still being built is dropped: it goes
     // before the next project appears, whichever way that comes, and is built anew for it.
@@ -14373,6 +17065,132 @@ private slots:
             QCOMPARE(clicks.size(), 1);  // on the box, none on the row
             QCOMPARE(box->property("currentIndex").toInt(), 0);
         }
+    }
+
+    // The texts of the dataset a series shows are made after its calculation, off the GUI thread. The report is made
+    // from the series' template, so they leave it as it is: a save whose figures are being taken meanwhile goes on.
+    void seriesReportKeepsItsFigures_data() {
+        QTest::addColumn<bool>("opened");
+        QTest::newRow("opened") << true;
+        QTest::newRow("another dataset") << false;
+    }
+    void seriesReportKeepsItsFigures() {
+        QFETCH(bool, opened);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const std::string copy = root.filePath(QStringLiteral("series")).toStdString();
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f", copy,
+                              std::filesystem::copy_options::recursive);
+        ProjectViewModel model(edi::load_project(copy + "/project"), nullptr);
+        ReportViewModel* report = model.report();
+        report->setActive(true);
+        const auto textsMade = [&model] { return model.saved_files_.has_value() && model.structure_text_pending_.empty(); };
+        if (!opened) {
+            QTRY_VERIFY_WITH_TIMEOUT(!model.calculating() && textsMade(), 60000);
+            QVERIFY(model.viewDataset(model.currentExperimentIndex() == 0 ? 1 : 0));
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(model.calculating(), 60000);
+        // The figures are asked for as the calculation ends: the texts' answer needs the event loop, so it comes later.
+        bool asked = false;
+        connect(&model, &ProjectViewModel::calculatingChanged, report, [&] {
+            if (asked || model.calculating()) return;
+            asked = true;
+            model.saved_files_.reset();
+            report->prepareSave();
+            QImage figure(4, 4, QImage::Format_ARGB32);
+            figure.fill(Qt::white);
+            report->setFigure(QStringLiteral("pattern-0"), figure);
+        }, Qt::QueuedConnection);
+        QTRY_VERIFY_WITH_TIMEOUT(asked && textsMade(), 60000);
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit(), 60000);
+        QSignalSpy refused(report, &ReportViewModel::saveFailed);
+        QSignalSpy saved(report, &ReportViewModel::saved);
+        report->saveReport(QStringLiteral("sans-serif"));
+        QTRY_VERIFY_WITH_TIMEOUT(saved.count() + refused.count() > 0, 60000);
+        QVERIFY2(refused.isEmpty(), refused.isEmpty() ? "" : qPrintable(refused.at(0).at(0).toString()));
+
+        // A change made while the figures are taken is still refused: they show the report from before it.
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit() && !model.calculating(), 60000);
+        report->prepareSave();
+        report->setFigure(QStringLiteral("pattern-0"), QImage(4, 4, QImage::Format_ARGB32));
+        model.setTitle(QStringLiteral("Changed meanwhile"));
+        QTRY_VERIFY_WITH_TIMEOUT(model.readyForEdit() && !model.calculating(), 60000);
+        report->saveReport(QStringLiteral("sans-serif"));
+        QTRY_COMPARE_WITH_TIMEOUT(refused.count(), 1, 60000);
+        QVERIFY(refused.at(0).at(0).toString().contains(QStringLiteral("changed while its figures were taken")));
+    }
+
+    // Results of a series changed on disk refuse the save once and are read again: the report is made again with them,
+    // though the file kept its length and only another dataset was chosen since. A PDF is written.
+    void changedSeriesResultsReachTheReport_data() {
+        QTest::addColumn<bool>("banks");
+        QTest::newRow("results.csv") << false;
+        QTest::newRow("results_experiments.csv") << true;
+    }
+    void changedSeriesResultsReachTheReport() {
+        QFETCH(bool, banks);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString place = root.filePath(QStringLiteral("series"));
+        std::filesystem::copy(EDI_SOURCE_DIR "/tests/fixtures/report_evolution/project", place.toStdString(),
+                              std::filesystem::copy_options::recursive);
+        ProjectViewModel model(edi::load_project(place.toStdString()), nullptr);
+        ReportViewModel* report = model.report();
+        report->setActive(true);
+        const auto rests = [&model] {
+            return model.readyForEdit() && !model.calculating() && model.structure_text_pending_.empty();
+        };
+        const auto figures = [report] {
+            QImage figure(4, 4, QImage::Format_ARGB32);
+            figure.fill(Qt::white);
+            report->setFigure(QStringLiteral("evolution-0"), figure);
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(model.saved_files_.has_value() && rests(), 60000);
+        report->setWritesPdf(true);
+        QTRY_VERIFY_WITH_TIMEOUT(rests(), 60000);
+        QVERIFY(report->writesHtml() && report->writesPdf());
+        QSignalSpy refused(report, &ReportViewModel::saveFailed);
+        QSignalSpy saved(report, &ReportViewModel::saved);
+        report->prepareSave();
+        figures();
+        report->saveReport(QStringLiteral("sans-serif"));
+        QVERIFY2(refused.isEmpty(), refused.isEmpty() ? "" : qPrintable(refused.at(0).at(0).toString()));
+        QCOMPARE(saved.count(), 1);
+        const QString html = place + QStringLiteral("/reports/relations.html");
+        QVERIFY(bytes(place + QStringLiteral("/reports/relations.pdf")).startsWith("%PDF"));
+        QVERIFY(bytes(html).contains("4.55925") && !bytes(html).contains("4.65925"));
+
+        const QString results = place + QStringLiteral("/analysis/results.csv");
+        if (banks) {
+            QVERIFY(write(place + QStringLiteral("/analysis/results_experiments.csv"), "point,experiment,file_path\n"));
+        } else {
+            const QByteArray before = bytes(results);
+            QByteArray after = before;
+            after.replace("4.55925", "4.65925");
+            QCOMPARE(after.size(), before.size());
+            QVERIFY(after != before && write(results, after));
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(rests(), 60000);
+        report->prepareSave();
+        figures();
+        report->saveReport(QStringLiteral("sans-serif"));
+        QCOMPARE(refused.count(), 1);
+        QVERIFY2(refused.at(0).at(0).toString().contains(QStringLiteral("changed on disk")), qPrintable(refused.at(0).at(0).toString()));
+        // The figures taken before the results were read again show the old report.
+        report->saveReport(QStringLiteral("sans-serif"));
+        QCOMPARE(refused.count(), 2);
+        QVERIFY2(refused.at(1).at(0).toString().contains(QStringLiteral("changed while its figures were taken")), qPrintable(refused.at(1).at(0).toString()));
+
+        model.saved_files_.reset();
+        QVERIFY(model.viewDataset(model.currentExperimentIndex() == 0 ? 1 : 0));
+        QTRY_VERIFY_WITH_TIMEOUT(model.saved_files_.has_value() && rests(), 60000);
+        report->prepareSave();
+        figures();
+        report->saveReport(QStringLiteral("sans-serif"));
+        QVERIFY2(refused.count() == 2, qPrintable(refused.last().at(0).toString()));
+        QCOMPARE(saved.count(), 2);
+        QCOMPARE(bytes(html).contains("4.65925"), !banks);
+        QVERIFY(bytes(place + QStringLiteral("/reports/relations.pdf")).startsWith("%PDF"));
     }
 };
 
