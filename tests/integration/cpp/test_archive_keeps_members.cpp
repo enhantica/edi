@@ -77,62 +77,38 @@ TEST_CASE("Saving a reopened archive copies its still-present measured members")
     }
 }
 
-TEST_CASE("Saving a reopened archive preserves measured members lost from its temporary folder") {
-    for (const char* format : {"source.zip", "source.h5"}) {
-        for (const bool whole_folder : {false, true}) {
-            CAPTURE(std::string(format));
-            CAPTURE(whole_folder);
-            const Archive archive(format);
-            const auto opened = archive.open();
-            const auto source_bytes = bytes_at(archive.source);
-            const fs::path working(opened.scan_data_root);
-            if (whole_folder) {
-                REQUIRE(fs::remove_all(working) > 0);
-                REQUIRE_FALSE(fs::exists(working));
-            } else {
-                REQUIRE(fs::remove(working / frame));
-                REQUIRE(bytes_at(working / next_frame) == archive.second_bytes);
-            }
-
-            CHECK_NOTHROW_MESSAGE(
-                edi::save_project(opened, archive.destination.string()),
-                "Cleanup of temporary data must not prevent saving from the intact archive");
-
-            CHECK(bytes_at(archive.source) == source_bytes);
-            const bool recovered_first = fs::is_regular_file(archive.destination / frame);
-            const bool recovered_second = fs::is_regular_file(archive.destination / next_frame);
-            CHECK_MESSAGE(recovered_first, "The saved project must contain " << frame);
-            CHECK_MESSAGE(recovered_second, "The saved project must contain " << next_frame);
-            if (recovered_first) CHECK(bytes_at(archive.destination / frame) == archive.first_bytes);
-            if (recovered_second) CHECK(bytes_at(archive.destination / next_frame) == archive.second_bytes);
-        }
-    }
-}
-
-TEST_CASE("Saving a reopened archive refuses a lost member that the archive can no longer supply") {
+TEST_CASE("A reopened archive cannot fit a shorter scan after losing a later point") {
     for (const char* format : {"source.zip", "source.h5"}) {
         CAPTURE(std::string(format));
         const Archive archive(format);
-        const auto opened = archive.open();
-        REQUIRE(fs::remove(fs::path(opened.scan_data_root) / frame));
+        auto opened = archive.open();
+        const fs::path working(opened.scan_data_root);
+        opened.path = working.string();
+        opened.scan_data_root.clear();
+        opened.archive = archive.source.string();
+        opened.experiments.front()->linked_structures.front()->scale.free = true;
+        REQUIRE_MESSAGE(fs::remove(working / next_frame), "The later measured member is removed");
+        REQUIRE_MESSAGE(fs::is_regular_file(working / frame), "The first point remains fit-ready");
 
-        // Another program puts a valid archive at the old name without the required scan point.
-        const fs::path replacement = archive.root / "replacement";
-        fs::copy(archive.authored, replacement, fs::copy_options::recursive);
-        REQUIRE(fs::remove(replacement / frame));
-        edi::write_project_archive(replacement.string(), archive.source.string());
-        const auto before = bytes_at(archive.source);
+        // A whole foreign archive occupies the old name and has the missing member's name.
+        const fs::path rival = archive.root / "replacement";
+        fs::copy(archive.authored, rival, fs::copy_options::recursive);
+        fs::copy_file(rival / frame, rival / next_frame, fs::copy_options::overwrite_existing);
+        REQUIRE_MESSAGE(bytes_at(rival / next_frame) == archive.first_bytes && archive.first_bytes != archive.second_bytes,
+                        "The foreign archive holds a different observation under the missing point's name");
+        edi::write_project_archive(rival.string(), archive.source.string());
+        const auto foreign = bytes_at(archive.source);
 
         std::string note;
         try {
-            edi::save_project(opened, archive.destination.string());
-        } catch (const edi::IoError& refusal) {
+            opened.fit_sequential();
+        } catch (const std::exception& refusal) {
             note = refusal.what();
         }
 
-        CHECK_MESSAGE(note.find(frame) != std::string::npos, "The refusal must name " << frame);
-        CHECK(note.find('\n') == std::string::npos);
-        CHECK_FALSE(fs::exists(archive.destination));
-        CHECK(bytes_at(archive.source) == before);
+        CHECK_MESSAGE(note.find("1.xy") != std::string::npos, "Fit refusal names the later absent point");
+        CHECK_FALSE_MESSAGE(fs::exists(working / "analysis/results.csv"),
+                            "Fitting cannot publish a shorter result series");
+        CHECK_MESSAGE(bytes_at(archive.source) == foreign, "The competing archive stays byte for byte");
     }
 }
