@@ -110,7 +110,7 @@ def hill(symbols: list[str]) -> str:
 def hill_formula(formula: str) -> str:
     """A stated formula with its elements in Hill order, each with its count as written.
 
-    One that is not element and count parted by spaces stays as it is: the core orders what it reads.
+    One that is not element and count parted by spaces stays as it is: the core orders it.
     """
     parts = re.findall(r'(?<!\S)([A-Z][a-z]?)([0-9.]*)(?!\S)', formula)
     counts = dict(parts)
