@@ -251,7 +251,6 @@ crash.dismiss	OK		check
 crash.popup	The last session ended unexpectedly		
 crash.report	Send to developers		paper-plane
 create.error	The project was not saved		
-createProject.replace	Replace project?		
 crystal_identity	Crystal identity		cube
 crystal_identity.preserve	Preserve		
 data	Measured data		arrows-alt-h
