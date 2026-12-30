@@ -117,10 +117,10 @@ TestCase {
         }
     }
     function placementRow() {
-        return gateTurnSelector.startsWith("TutorialNavigation::test_field_has_an_explicit_group_and_tab_predecessor:") || gateTurnSelector.startsWith("TutorialNavigation::test_field_pointer_aims_at_the_input_center:");
+        return /^test_field_(has_an_explicit_group_and_tab_predecessor|pointer_aims_at_the_input_center)$/.test(test.qtest_results.functionName);
     }
     function sequentialTourRow() {
-        return /^TutorialNavigation::test_(callout_is_next_to_its_named_control|pointer_faces_and_reaches_the_named_control|elapsed_time_never_advances_the_tour|tour_omits_expected_state_lines):/.test(gateTurnSelector);
+        return /^test_(callout_is_next_to_its_named_control|pointer_faces_and_reaches_the_named_control|elapsed_time_never_advances_the_tour|tour_omits_expected_state_lines)$/.test(test.qtest_results.functionName);
     }
     function init() {
         gateTurnSelector = Turn.begin(test, Probe);
@@ -133,7 +133,7 @@ TestCase {
         }
         tourFitStarted = false;
         requiredFitStarts = 0;
-        const viewport = /@(\d+)x(\d+)$/.exec(gateTurnSelector);
+        const viewport = /@(\d+)x(\d+)$/.exec(test.qtest_results.dataTag);
         app.width = viewport ? Number(viewport[1]) : 1200;
         app.height = viewport ? Number(viewport[2]) : 800;
         if ((!sequentialTourRow() || geometryIndex < 0) && !placementRow())
