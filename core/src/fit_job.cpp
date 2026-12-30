@@ -1008,8 +1008,8 @@ bool FitJob::start_sequence_fit(std::function<void(const std::vector<FitSequence
                     if (auto kept = record_later.take()) *steps.record = std::move(kept);
                     // What the fit left, kept or not, its pattern calculated here so the owner can show it as any
                     // fit's. One that left nothing changes nothing on screen: going back is the caller's Undo.
-                    // Neither does a run that gives the project back: its last trial is nobody's result.
-                    const bool given_back = steps.run->report().project_restored;
+                    // Neither does a run that gives the project back after it kept a fit.
+                    const bool given_back = steps.run->gave_back_kept();
                     const auto trial = given_back ? nullptr : steps.run->trial();
                     rejected = !given_back && steps.run->rejected();
                     intermediate = !given_back && steps.run->intermediate();
@@ -1348,7 +1348,7 @@ bool same_fit_values(Project& a, Project& b) {
 bool FitJob::rebase_sequence(const std::vector<std::pair<std::string, bool>>& flags, bool relations) {
     if (state_->ticket != 0 || !state_->steps) return false;
     // A stopped or failed sequence adopts nothing, so there is nothing to prove.
-    if (sequence_given_back()) {
+    if (sequence_adopts_nothing()) {
         *state_->steps->inputs = inputs_of(state_->live);
         state_->steps->snapshot->stamps = work_stamps(state_->live);
         return true;
@@ -1594,7 +1594,12 @@ bool FitJob::sequence_given_back() const noexcept {
     if (!state_->steps) return false;
     // While a fit runs, the run and its report are the worker's.
     return state_->steps->stopped || !state_->steps->failure.empty() ||
-           (state_->ticket == 0 && state_->steps->run->report().project_restored);
+           (state_->ticket == 0 && state_->steps->run->gave_back_kept());
+}
+
+bool FitJob::sequence_adopts_nothing() const noexcept {
+    return sequence_given_back() ||
+           (state_->steps && state_->ticket == 0 && state_->steps->run->report().project_restored);
 }
 
 void FitJob::deliver_held() {

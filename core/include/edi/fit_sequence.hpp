@@ -319,6 +319,9 @@ public:
     std::shared_ptr<const Project> trial() const;
     /// Whether the last fit was not kept, so the accepted state is still the one before it.
     bool rejected() const;
+    /// The project is given back after a fit of it was kept, or on a stop. False when no fit was kept: its last trial is
+    /// shown and put back like any other.
+    bool gave_back_kept() const;
     /// Whether the next fit goes on from that result, with something held.
     bool intermediate() const;
     /// Where an Undo of the last fit goes when that is not the accepted state: to the fit before it, when the next one goes

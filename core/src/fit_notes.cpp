@@ -149,7 +149,7 @@ const std::map<std::string, const char*, std::less<>>& rule_words() {
         {"magnetic_scale_relation_leader", "held: the scale of its nuclear phase is not above zero"},
         {"magnetic_scale_relation_dearer", "held: following the nuclear phase makes the agreement worse by more than 2 %"},
         {"magnetic_scale_relation_unknown", "held: the agreement with and without following the nuclear phase could not be compared"},
-        {"magnetic_scale_relation_unchecked", "follows the scale of its nuclear phase if χ² after setting the tie is no more than 2 % higher in any dataset, else it stays as it is"},
+        {"magnetic_scale_relation_unchecked", "follows the scale of its nuclear phase if χ² after setting the tie is no more than 2 % higher than at the start in any dataset, else it stays as it is"},
         {"no_tie", "no constraint to release"},
         {"same_selection", "the same parameters as before"},
         {"user_fixed", "fixed by the user"},

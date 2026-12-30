@@ -6200,7 +6200,7 @@ void FitSequenceRun::State::tie(const std::vector<MagneticScale*>& scales, const
         for (const auto* scale : scales) {
             plan.held.push_back({scale->path, "structure.scale:magnetic_scale_relation_unchecked", starts.at(scale->path)});
             to_check.push_back("The scale of " + scale->phase + " in " + scale->bank + " follows the scale of " + scale->leader +
-                               " if chi-square after setting the tie is no more than 2 % higher in any dataset, else it stays as it is.");
+                               " if chi-square after setting the tie is no more than 2 % higher than at the start in any dataset, else it stays as it is.");
         }
         return;
     }
@@ -6530,6 +6530,10 @@ bool FitSequenceRun::intermediate() const {
 }
 
 std::shared_ptr<const Project> FitSequenceRun::returns() const { return state_->waiting ? state_->returns : state_->scales_from; }
+
+bool FitSequenceRun::gave_back_kept() const {
+    return state_->report.project_restored && (state_->any_accepted || state_->report.status == "cancelled");
+}
 
 bool FitSequenceRun::rejected() const { return !state_->trial_kept && !intermediate(); }
 
