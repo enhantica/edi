@@ -814,6 +814,20 @@ def test_an_aggregate_qt_deadline_follows_completed_data_rows(
     )
 
 
+def test_qt_uses_long_allowances_only_for_named_functions(tmp_path, monkeypatch):
+    case = tmp_path / 'tst_navigation.qml'
+    monkeypatch.setattr(
+        qt_tier, 'limits', lambda: {case.name: {'limit': 30, 'long_functions': {'test_walk': 240}}}
+    )
+    ordinary = qt_tier.invocation_limit(case, separately=True, selector='Test::test_step')
+    long_function = qt_tier.invocation_limit(case, separately=True, selector='Test::test_walk')
+    long_row = qt_tier.invocation_limit(case, separately=True, selector='Test::test_walk:last')
+    assert (ordinary, long_function, long_row) == (30, 240, 240), (
+        'Whole walks retain their measured allowance by function or tag and ordinary rows '
+        'keep their deadline'
+    )
+
+
 def test_a_crash_costs_only_the_function_it_came_in(tmp_path, monkeypatch):
     case = tmp_path / 'tests/unit/app/tst_tabs.qml'
     monkeypatch.setattr(qt_tier, 'ROOT', tmp_path)

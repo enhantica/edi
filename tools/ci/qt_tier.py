@@ -196,6 +196,10 @@ def pieces(found: list[Path], seconds: dict[str, float]) -> list[tuple[Unit, flo
         if settings:
             extra = sum(len(tags) - 1 for tags in data_rows(case).values())
             took = settings['limit'] * (settings['functions'] + extra)
+            took += sum(
+                seconds - settings['limit']
+                for seconds in settings.get('long_functions', {}).values()
+            )
         count = max(minimum_pieces.get(case.name, 1), math.ceil(took / PIECE))
         units += [((case, piece, count), took / count) for piece in range(count)]
     return units
@@ -356,9 +360,11 @@ def all_listed(case: Path, found: dict[str, tuple[str, str, float]], known: dict
     )
 
 
-def invocation_limit(case: Path, *, separately: bool) -> float | None:
-    """Apply Qt's configured function timeout outside each independently scheduled process."""
-    limit = limits().get(case.name, {}).get('limit')
+def invocation_limit(case: Path, *, separately: bool, selector: str = '') -> float | None:
+    """Apply the measured function allowance outside each independently scheduled process."""
+    settings = limits().get(case.name, {})
+    function = selector.partition('::')[2].partition(':')[0]
+    limit = settings.get('long_functions', {}).get(function, settings.get('limit'))
     if limit is None and separately:
         configured = os.environ.get('QTEST_FUNCTION_TIMEOUT', '').strip()
         if configured.isdecimal() and (milliseconds := int(configured)) > 0:
@@ -396,7 +402,10 @@ def run(runner: str, unit: Unit, target: outcomes.Writer | None, known: dict) ->
     well = True
     while batches:
         batch = batches.pop(0)
-        done, out_of_time, crashed = execute(runner, case, batch, limit)
+        allowance = invocation_limit(
+            case, separately=separately, selector=batch[0] if len(batch) == 1 else ''
+        )
+        done, out_of_time, crashed = execute(runner, case, batch, allowance)
         well = well and not crashed
         if target:
             record(target, case, done)
