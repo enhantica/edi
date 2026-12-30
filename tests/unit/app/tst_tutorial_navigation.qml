@@ -1635,7 +1635,8 @@ TestCase {
         if (/^(appBar|workflow|mainArea|statusBar|group|sideBar)\.|(\.list|freeHeader)$/.test(step.target))
             return;
         // The atom and parameter tables have rows of their own: here the value typed before still moves their columns.
-        if (/^(atomSite|atomSiteAdp|parameters)\./.test(step.target))
+        if (/^(atomSite|atomSiteAdp)\./.test(step.target)
+                || (step.target.startsWith("parameters.") && tutorial !== "lesson-3.5"))
             return;
         const named = /(^onlineLoad\.field\..*|\.(name|source|address|radiationProbe))$/.test(step.target);
         let inputs = control === null ? [] : inputFields(control, named);
@@ -4430,7 +4431,6 @@ TestCase {
         }
     }
     function followAuthoredSidebar(data, inspect) {
-        const lesson = data.tutorial.startsWith("lesson-");
         const gaps = [];
         let before, project;
         // The step changes before its reveal. Read the actual groups the learner left open
@@ -4441,24 +4441,29 @@ TestCase {
                 .map(item => [item, item.collapsed]));
             project = Session.project;
         };
-        if (lesson) {
-            snapshot();
-            panel.stepChanged.connect(snapshot);
-        }
+        snapshot();
+        panel.stepChanged.connect(snapshot);
         try {
             walkRequiredTutorial(data, panel.steps.length - 1, (step, item, authored, index) => {
-                const group = lesson ? sidebarFieldGroup(item) : null;
+                const group = sidebarFieldGroup(item);
                 if (group) {
                     const state = project === Session.project ? before.get(group) : undefined;
                     const label = `step ${index + 1} ${step.target} in ${group.objectName}`;
                     if (state !== false)
                         gaps.push(label + (state === true ? " arrived closed" : " has no observed arrival state"));
+                    let pane = group;
+                    while (pane && !pane.objectName.startsWith("sideBar.content."))
+                        pane = pane.parent;
+                    const tab = pane?.objectName.slice("sideBar.content.".length);
+                    const tabInstructed = !tab || tab === "basic" || panel.steps.slice(panel.firstStep, panel.firstStep + index)
+                        .some(card => card.page === step.page && card.target === "sideBar.tab." + tab);
+                    console.info("TUTORIAL_SIDEBAR_ARRIVAL " + JSON.stringify({id: data.tutorial, step: index + 1,
+                        group: group.objectName, collapsed: state ?? null, tabInstructed}));
                 }
                 inspect(step, item, authored, index);
             });
         } finally {
-            if (lesson)
-                panel.stepChanged.disconnect(snapshot);
+            panel.stepChanged.disconnect(snapshot);
         }
         return gaps;
     }
