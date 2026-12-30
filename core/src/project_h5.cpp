@@ -277,7 +277,7 @@ void read_project_h5(const std::string& path, const std::function<void(const std
                 while (from != std::string_view::npos) {
                     const std::size_t end = whole.find('/', from);
                     const std::string step(whole.substr(from, end == std::string_view::npos ? std::string_view::npos : end - from));
-                    if (H5Lexists(at.getId(), step.c_str(), H5P_DEFAULT) <= 0)
+                    if (!at.exist(step))  // throws when the file cannot be read
                         throw std::invalid_argument(path + " is not an edi project: it holds no " + std::string(kCollection));
                     if (at.getLinkType(step) != HighFive::LinkType::Hard)
                         throw std::invalid_argument(path + " is not an edi project: " + std::string(kCollection) +
