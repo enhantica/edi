@@ -219,15 +219,14 @@ def test_generator_check_refuses_existing_escaping_paths(tmp_path, path):
 @pytest.mark.parametrize('path', ['structures/nested/witness.cif', 'nested/witness.cif'])
 def test_valid_nested_relative_path_remains_usable(tmp_path, path):
     value = document()
-    # The checker asks for the formula its file defines, here that of the committed index.
-    value['entries'][0]['formula'] = 'Ba0.5 Co La0.5 O3'
+    # The published entry carries both composition fields of the committed LBCO fixture.
+    value['entries'][0].update(formula='Ba0.5 Co La0.5 O3', elements=['Ba', 'Co', 'La', 'O'])
     value['entries'][0]['files'][0]['path'] = path
     assert edi.load_collection(json.dumps(value)).find('witness')['files'][0]['path'] == path, (
         'Valid nested relative URL paths must retain their spelling'
     )
-    assert checked(tmp_path, value, path).returncode == 0, (
-        'The checker must accept valid nested paths'
-    )
+    result = checked(tmp_path, value, path)
+    assert result.returncode == 0, f'The checker must accept valid nested paths: {result.stderr}'
 
 
 @pytest.mark.parametrize('interface', ['python', 'cli'])
