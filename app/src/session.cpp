@@ -2064,9 +2064,6 @@ bool Session::publishStaged(const QString& stage, const QString& destination, bo
     } catch (const edi::detail::NameTakenError&) {
         setLastError(name_taken(destination));
         return false;
-    } catch (const edi::detail::IncompleteCopyError& refusal) {
-        setLastError(QString::fromUtf8(refusal.what()));
-        return false;
     } catch (const std::exception& refusal) {
         setLastError(tr("%1 could not be written: %2").arg(destination, QString::fromUtf8(refusal.what())));
         return false;

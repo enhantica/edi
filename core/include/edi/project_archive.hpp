@@ -127,15 +127,8 @@ class NameTakenError : public IoError {
 public:
     using IoError::IoError;
 };
-/// A copy that stopped part way on a drive where a finished save can only be copied to its name (ADR-0052). What was
-/// written stays there, and the text names it.
-class IncompleteCopyError : public IoError {
-public:
-    using IoError::IoError;
-};
 /// Rename `from` to `to`, refusing (NameTakenError) when anything already exists at `to`: what a save publishes never
-/// replaces something made meanwhile. Copied where the drive has neither such a rename nor hard links, which may end
-/// in an IncompleteCopyError.
+/// replaces something made meanwhile.
 void rename_directory_no_replace(const std::string& from, const std::string& to);
 /// Who may open the new project folder `made`, by the rule of every save (ADR-0137): a copy takes the mode and group
 /// of the project folder `source`, no more open than the umask allows, and its owner may write; a folder that hands its

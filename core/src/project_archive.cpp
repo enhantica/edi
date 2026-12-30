@@ -628,13 +628,15 @@ bool links_marked(const std::string& path) {
 
 namespace {
 #if !defined(_WIN32)
-// The mode and group of `made`. Where the group cannot be given, its own gets no more than every user has.
-void give_access(const fs::path& made, mode_t mode, gid_t group) {
+// The mode and group of `made`, or of the open file `fd`. Where the group cannot be given, its own gets no more than
+// every user has.
+void give_access(const fs::path& made, mode_t mode, gid_t group, int fd = -1) {
     struct stat own{};
-    if (::stat(made.c_str(), &own) != 0) return;
-    if (own.st_gid != group && ::lchown(made.c_str(), static_cast<uid_t>(-1), group) != 0)
+    if ((fd < 0 ? ::stat(made.c_str(), &own) : ::fstat(fd, &own)) != 0) return;
+    const auto same = static_cast<uid_t>(-1);
+    if (own.st_gid != group && (fd < 0 ? ::lchown(made.c_str(), same, group) : ::fchown(fd, same, group)) != 0)
         mode = static_cast<mode_t>(mode & (~static_cast<mode_t>(S_IRWXG | S_ISGID) | ((mode & S_IRWXO) << 3)));
-    if (::chmod(made.c_str(), mode) != 0) return;  // a file system without modes, or it stays private
+    if ((fd < 0 ? ::chmod(made.c_str(), mode) : ::fchmod(fd, mode)) != 0) return;  // a file system without modes, or it stays private
 }
 #endif
 
@@ -984,6 +986,10 @@ std::string unpack_project_archive(std::string_view bytes, const std::string& ta
         throw IoError("the file is not a .zip archive");
     }
     reader.open = true;
+    // The end record's last two bytes give the length of the comment after it, which miniz does not check.
+    const std::string_view end = bytes.substr(std::min(bytes.rfind("PK\x05\x06"), bytes.size()));
+    if (end.size() < 22 || end.size() - 22 < static_cast<unsigned char>(end[20]) + 256U * static_cast<unsigned char>(end[21]))
+        throw IoError("the .zip archive is not complete");
     const mz_uint count = mz_zip_reader_get_num_files(&reader.zip);
     if (count == 0) {
         throw IoError("the .zip archive is empty");
@@ -1259,89 +1265,34 @@ struct Descriptor {
         if (fd >= 0) ::close(fd);
     }
 };
-// The mode of the finished `from`; its group may not be given there, so that gets no more than every user has.
-mode_t copied_mode(const fs::path& from) {
-    struct stat own{};
-    if (::stat(from.c_str(), &own) != 0) return S_IRUSR | S_IWUSR;
-    return own.st_mode & (S_IRWXU | S_IRWXO | ((own.st_mode & S_IRWXO) << 3));
-}
-int make_new_file(const fs::path& from, const fs::path& to) {
-    return ::open(to.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, copied_mode(from));
-}
-// Writes `from` through the descriptor that made its new file. Whether all of it reached the disk.
-bool fill_new_file(const fs::path& from, Descriptor& to) {
+// A finished file's new name on a drive with neither a rename that refuses an existing one nor hard links (ADR-0052):
+// copied into a file made new there. False, with errno, when it cannot be made. Nothing there is replaced or removed.
+bool copy_to_new_name(const fs::path& from, int parent, const fs::path& to) {
     const Descriptor in(::open(from.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC));
-    if (in.fd < 0 || to.fd < 0) return false;
+    if (in.fd < 0) return false;
+    Descriptor out(::openat(parent, to.filename().c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600));
+    if (out.fd < 0) return false;
     std::vector<char> bytes(std::size_t{1} << 20);
-    for (;;) {
-        const ssize_t got = ::read(in.fd, bytes.data(), bytes.size());
-        if (got < 0) return false;
-        if (got == 0) break;
-        for (ssize_t done = 0; done < got;) {
-            const ssize_t put = ::write(to.fd, bytes.data() + done, static_cast<std::size_t>(got - done));
-            if (put <= 0) return false;
-            done += put;
-        }
-    }
-    return ::fsync(to.fd) == 0 && ::close(std::exchange(to.fd, -1)) == 0;
-}
-// Whether the drive says that it has no hard links, asked inside the finished folder, which is still the save's own.
-bool has_no_links(const fs::path& folder) {
-    for (const auto& entry : fs::recursive_directory_iterator(folder)) {
-        if (!entry.is_regular_file() || entry.is_symlink()) continue;
-        const fs::path second = folder / ".edi-link-check";
-        if (::linkat(AT_FDCWD, entry.path().c_str(), AT_FDCWD, second.c_str(), 0) != 0)
-            return errno == ENOTSUP || errno == ENOSYS;
-        ::unlink(second.c_str());
-        return false;
-    }
-    return false;
-}
-// The save at a new name on a drive with neither a rename that refuses an existing one nor hard links (ADR-0052). Every
-// file and folder is made new, and nothing is replaced or removed there, so a copy that stops part way stays.
-void copy_to_new_name(const fs::path& from, const fs::path& to) {
-    const bool folder = fs::is_directory(from);
-    std::vector<fs::path> entries;
-    if (folder)
-        for (const auto& entry : fs::recursive_directory_iterator(from)) {
-            if (entry.is_symlink() || (!entry.is_directory() && !entry.is_regular_file()))
-                throw IoError("cannot copy " + entry.path().string() + " to this drive");
-            entries.push_back(entry.path().lexically_relative(from));
-        }
-    Descriptor made(folder ? -1 : make_new_file(from, to));
-    if (folder ? ::mkdir(to.c_str(), copied_mode(from)) != 0 : made.fd < 0) {
-        const int code = errno;
-        if (code == EEXIST) throw NameTakenError("cannot publish " + to.string() + " without replacing an existing entry");
-        throw IoError("cannot publish " + to.string() + ": " + std::generic_category().message(code));
-    }
+    ssize_t got = 0;
     bool whole = true;
-    if (folder) {
-        // A folder without a project.edi opens as an old project, and one with an empty project.edi does not open: it is
-        // made first and written last.
-        const fs::path record = "project.edi";
-        const bool project = std::find(entries.begin(), entries.end(), record) != entries.end();
-        Descriptor main(project ? make_new_file(from / record, to / record) : -1);
-        whole = !project || main.fd >= 0;
-        for (const fs::path& entry : entries) {
-            if (!whole) break;
-            if (project && entry == record) continue;
-            std::error_code error;
-            if (fs::is_directory(from / entry, error)) {
-                whole = ::mkdir((to / entry).c_str(), copied_mode(from / entry)) == 0;
-            } else {
-                Descriptor file(make_new_file(from / entry, to / entry));
-                whole = fill_new_file(from / entry, file);
-            }
+    while (whole && (got = ::read(in.fd, bytes.data(), bytes.size())) > 0)
+        for (ssize_t done = 0, put = 0; whole && done < got; done += put) {
+            put = ::write(out.fd, bytes.data() + done, static_cast<std::size_t>(got - done));
+            whole = put > 0;
         }
-        whole = whole && (!project || fill_new_file(from / record, main));
-    } else {
-        whole = fill_new_file(from, made);
-    }
-    if (!whole)
-        throw IncompleteCopyError("The copy at " + to.string() + " is not complete. Save under another name.");
-    std::error_code ignored;
-    fs::remove_all(from, ignored);  // as after a move
+    struct stat finished{};
+    struct stat made{};
+    struct stat named{};
+    whole = whole && got == 0 && ::fstat(in.fd, &finished) == 0;
+    if (whole) give_access(to, finished.st_mode & 07777, finished.st_gid, out.fd);
+    whole = whole && ::fsync(out.fd) == 0 && ::fstat(out.fd, &made) == 0;
+    whole = ::close(std::exchange(out.fd, -1)) == 0 && whole;
+    // Somebody may have moved it, or its folder, and put another there meanwhile.
+    if (!whole || ::lstat(to.c_str(), &named) != 0 || named.st_dev != made.st_dev || named.st_ino != made.st_ino)
+        throw IoError("The copy at " + to.string() + " could not be saved completely. Save under another name.");
+    return true;
 }
+bool not_supported(int code) { return code == ENOTSUP || code == EOPNOTSUPP || code == ENOSYS; }
 #endif
 // The one move of a stage to its final name, refusing a name that exists.
 void move_to_new_name([[maybe_unused]] const fs::path& from,[[maybe_unused]] const fs::path& to) {
@@ -1353,17 +1304,20 @@ void move_to_new_name([[maybe_unused]] const fs::path& from,[[maybe_unused]] con
         throw IoError("cannot publish "+to.string()+": "+std::system_category().message(static_cast<int>(code)));
     }
 #elif !defined(__EMSCRIPTEN__)
-    struct Directory {int fd;explicit Directory(const fs::path& path):fd(::open(path.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC)){}
-        ~Directory(){if(fd>=0)::close(fd);}} source(from.parent_path()),output(to.parent_path());
+    const Descriptor source(::open(from.parent_path().c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC));
+    const Descriptor output(::open(to.parent_path().c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC));
     const bool open=source.fd>=0 && output.fd>=0;
     if(!open || atomic_publish(source.fd,from.filename().c_str(),output.fd,to.filename().c_str(),false)) {
-        const int code=errno;
+        int code=errno;
+        if(open && not_supported(code) && fs::is_regular_file(from)) {
+            // Copied only when the hard link itself says so too.
+            if(publish_by_link(source.fd,from.filename().c_str(),output.fd,to.filename().c_str())==0)return;
+            if(not_supported(errno) && copy_to_new_name(from,output.fd,to))return;
+            code=errno;
+        }
         // The reason, so a folder made read-only is not reported as another writer.
         if(open && (code==EEXIST || code==ENOTEMPTY || code==ENOTDIR))
             throw NameTakenError("cannot publish "+to.string()+" without replacing an existing entry");
-        // Said only when both ways are not supported; for a folder the links are asked here.
-        if(open && (code==ENOTSUP || code==ENOSYS) && (!fs::is_directory(from) || has_no_links(from)))
-            return copy_to_new_name(from,to);
         if(open && code==ENOTSUP)
             throw IoError("this drive cannot add a folder without the risk of replacing one; save as a .zip or .h5 file "
                           "there, or to a folder on this computer");

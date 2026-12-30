@@ -90,16 +90,11 @@ not the project being read (measured with the app's software renderer, as on the
    the system's question before a save does not say that a whole folder goes, and measured data or notes in it would
    be lost. The last check and the write are one step, a rename that refuses an existing name. Where the file system
    has no such rename (NFS, some network drives), an archive gets the name as a second link, which refuses any existing
-   name, and a new folder is refused in plain words that suggest a .zip or .h5 file there or a folder on this computer:
-   no other way to add a folder there is sure not to replace one another program made at that moment. Where the drive
-   says that it has no hard links either (USB sticks in exFAT or FAT32 and SMB shares on macOS), a folder, an archive or
-   an export is copied to its name instead: every file and folder is made new, which refuses an existing one, and
-   written through the descriptor that made it. Nothing there is ever renamed over or removed, since a name may be
-   another program's by then. The price is that such a copy is not whole at once: one that stops part way (a full or
-   unplugged drive, another program's file inside) stays, and the save says "The copy at ... is not complete. Save
-   under another name." There is no recovery of it. `project.edi` is made first and written last, so an
-   unfinished folder does not open as a project. The assistant's work report and result are not copied so: they are
-   refused there. Only *Save* updates files, at the project's own place. *Create* keeps its own Replace question
+   name. Where the drive has no hard links either (USB sticks in exFAT or FAT32 and SMB shares on macOS), the archive is
+   copied into a file made new under that name, which refuses an existing one too. Such a copy is not whole at once:
+   one that stops part way stays, since the name may be another program's by then, and the save asks for another name.
+   On both kinds of drive a new folder is refused in plain words that suggest a .zip or .h5 file there or a folder on
+   this computer: no other way to add a folder there is sure not to replace one another program made at that moment. Only *Save* updates files, at the project's own place. *Create* keeps its own Replace question
    (owner, 2026-11-04). The web app's places still follow their own rule; it changes separately.
 
    `edi export <project> -o <file>.zip` and `Project.export_zip(path)` write the project's folder as last saved, as one archive; a project
