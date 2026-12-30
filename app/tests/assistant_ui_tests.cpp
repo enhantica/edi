@@ -4394,6 +4394,7 @@ private slots:
         QTest::newRow("letter of an input aid, an alias that was there") << true << QString("there") << QList<int>{Qt::Key_X};
         QTest::newRow("name shortened by an input aid") << true << QString("shorter") << QList<int>{Qt::Key_Backspace};
         QTest::newRow("name replaced by an input aid") << true << QString("other") << QList<int>{Qt::Key_X};
+        QTest::newRow("letter in another alias's list") << true << QString("another") << QList<int>{Qt::Key_X};
         QTest::newRow("letter in the shown search") << true << QString("shown") << QList<int>{Qt::Key_X};
         QTest::newRow("backspace in the shown search") << true << QString("shown") << QList<int>{Qt::Key_Backspace};
     }
@@ -4459,9 +4460,9 @@ private slots:
         }
         QCOMPARE(path, QString("structure.atom_sites[La].adp_iso"));
         QCOMPARE(uniqueName, QString("lbco.atom_site.La.adp_iso"));
-        if (aid) {
+        if (aid || when == "another") {
             project->analysis()->aliases()->append();
-            QVERIFY(project->analysis()->aliases()->setText(0, "id", "la_adp"));
+            QVERIFY(project->analysis()->aliases()->setText(0, "id", aid ? "la_adp" : "users"));
             QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->viewSettled(), 10000);
         }
         const QJsonObject arguments = aid
@@ -4497,6 +4498,14 @@ private slots:
             const bool click = when == "click";
             auto* field = window->activeFocusItem();
             if (when.isEmpty() || userSearch) return;
+            if (when == "another") {  // the user opens the first alias's list once the assistant has added its own row
+                auto* combo = project->assistantProject()->aliases.size() == 2 ? find("alias.parameter.0") : nullptr;
+                auto* popup = combo ? combo->property("popup").value<QObject*>() : nullptr;
+                if (!popup) return;
+                if (!popup->property("visible").toBool()) { QMetaObject::invokeMethod(popup, "open"); return; }
+                auto* list = popup->property("contentItem").value<QQuickItem*>();
+                if (!field || !list->isAncestorOf(field)) return;
+            }
             if (click) {
                 auto* combo = find("alias.parameter.0");
                 auto* list = combo ? combo->property("popup").value<QObject*>()->property("contentItem").value<QQuickItem*>() : nullptr;
@@ -4542,7 +4551,9 @@ private slots:
             const QString expected = when == "shown" || when == "shorter" ? (keys.front() == Qt::Key_X ? uniqueName + "x" : uniqueName.chopped(1))
                                                      : keys.size() == 1 ? QString("x") : QString();
             const auto& aliases = project->assistantProject()->aliases;
-            QCOMPARE(aliases.size(), std::size_t(1));
+            QCOMPARE(aliases.size(), std::size_t(when == "another" ? 2 : 1));
+            // The user is in another alias's list: the assistant's own row still gets its parameter.
+            if (when == "another") QCOMPARE(QString::fromStdString(aliases[1]->parameter_unique_name.value()), uniqueName);
             QCOMPARE(QString::fromStdString(aliases[0]->parameter_unique_name.value()), targetBefore);
             QVERIFY(targetBefore != uniqueName);
             QCOMPARE(userText, expected);
@@ -4712,74 +4723,72 @@ private slots:
         }
         assistant->clearHistory();
     }
-    // The user works in the search of an alias a shown Auto fit adds, once its name is typed there: the fit ends, what it
-    // changed goes back, and the row stays with the user's text.
+    // The user works in the search of an alias a shown Auto fit adds, once its name is typed there: the fit waits there,
+    // changes nothing, and goes on with the same step when the list is closed. Stop ends each row once it has.
     void userTypesInAShownFitsAlias_data() {
         QTest::addColumn<int>("key");  // 0: a click, -1: an input aid's text, without a key
-        QTest::addColumn<int>("held");  // the aliases there by then, the last of them the one being filled
-        QTest::newRow("key") << int(Qt::Key_Backspace) << 1;
-        QTest::newRow("click") << 0 << 1;
-        QTest::newRow("input aid") << -1 << 1;
-        QTest::newRow("key in the second alias") << int(Qt::Key_Backspace) << 2;
+        QTest::newRow("key") << int(Qt::Key_Backspace);
+        QTest::newRow("click") << 0;
+        QTest::newRow("input aid") << -1;
     }
     void userTypesInAShownFitsAlias() {
         QFETCH(int, key);
-        QFETCH(int, held);
         QTemporaryDir storage;
         QVERIFY(storage.isValid());
         qputenv("EDI_UI_RECORD_RESULTS", "1");
         const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
         QObject observer;
         QPointer<QQuickItem> search;
-        QString text;
+        QElapsedTimer since;
+        QString name, text, kept, found, then;  // the search as the user left it, and the aliases then and 3 s later
+        bool left = false, plays = false;
         const auto aliases = [](const edi::Project& model) {
             QStringList rows;
             for (const auto& row : model.aliases)
                 rows << QString::fromStdString(std::string(row->id.value()) + " " + std::string(row->parameter_unique_name.value()));
-            return rows;
+            return rows.join(", ");
         };
-        const auto free = [](edi::Project& model) {
-            QStringList names;
-            for (const auto& entry : edi::parameter_entries(model))
-                if (entry.parameter->free) names << QString::fromStdString(entry.path);
-            return names;
-        };
-        QStringList before, after, start, end;
         const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
-            start = free(*session.project()->assistantProject());
             auto* sample = new QTimer(&observer);
-            connect(sample, &QTimer::timeout, &observer, [&, root = &window, project = session.project()] {
-                auto* field = root->activeFocusItem();
-                if (search || !field || field->objectName() != QLatin1String("comboBox.search") || field->property("text").toString().isEmpty()) return;
-                before = aliases(*project->assistantProject());
-                if (before.size() < held) return;
-                search = field;
-                const QString name = field->property("text").toString();
-                if (key > 0) QTest::keyClick(root, Qt::Key(key));
-                else if (key == 0) QTest::mouseClick(root, Qt::LeftButton, Qt::NoModifier, sceneBox(*field).center().toPoint());
-                else field->setProperty("text", name.chopped(1));
-                text = key == 0 ? name : name.chopped(1);
+            connect(sample, &QTimer::timeout, &observer, [&, sample, root = &window, project = session.project(), assistant = session.assistant()] {
+                if (left) {
+                    then = aliases(*project->assistantProject());
+                    if (!then.endsWith(" " + name)) return;
+                    plays = project->fitHoldsProject();
+                    sample->stop();
+                    assistant->cancel();
+                } else if (since.isValid()) {
+                    if (since.elapsed() < 3000) return;
+                    kept = search && search->isVisible() ? search->property("text").toString() : QString("the search is gone");
+                    found += " | " + aliases(*project->assistantProject());
+                    left = true;
+                    if (kept != text) { sample->stop(); assistant->cancel(); return; }
+                    QTest::keyClick(root, Qt::Key_Escape);
+                } else if (auto* field = root->activeFocusItem(); field && field->objectName() == QLatin1String("comboBox.search") &&
+                           !field->property("text").toString().isEmpty()) {
+                    search = field;
+                    name = field->property("text").toString();
+                    found = aliases(*project->assistantProject());
+                    text = key == 0 ? name : name.chopped(1);
+                    since.start();
+                    if (key > 0) QTest::keyClick(root, Qt::Key(key));
+                    else if (key == 0) QTest::mouseClick(root, Qt::LeftButton, Qt::NoModifier, sceneBox(*field).center().toPoint());
+                    else field->setProperty("text", text);
+                }
             });
             sample->start(5);
-        };
-        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
-            auto* project = session.project();
-            QTRY_VERIFY_WITH_TIMEOUT(!project->fit()->running() && !project->fitHoldsProject() && !project->calculating(), 30000);
-            after = aliases(*project->assistantProject());
-            end = free(*project->assistantProject());
-            QVERIFY2(search && search->isVisible(), "The search the user works in stays");
-            QCOMPARE(search->property("text").toString(), text);
-            QVERIFY(project->assistantProject()->constraints.empty());
         };
         QList<QJsonObject> out;
         toolAnswers(untied_lbco(), storage.filePath("fit"),
                     {QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", QJsonObject{{"purpose", "Fit the model with Auto fit"}}}}},
-                    true, out, watch, settled, 120000);
+                    true, out, watch, {}, 120000, {"idle", "ready", "cancelled", "failed"});
         if (QTest::currentTestFailed()) return;
-        QVERIFY(!before.isEmpty());
-        QCOMPARE(after, QStringList{before.last()});
-        QCOMPARE(end, start);  // the Free flags the fit changed went back
-        QVERIFY(!out.front().value("adopted").toBool());
+        QVERIFY(!text.isEmpty());
+        QCOMPARE(kept, text);
+        const auto states = found.split(" | ");
+        QCOMPARE(states.size(), 2);
+        QCOMPARE(states[1], states[0]);  // nothing changed and nothing went back while the user was there
+        QVERIFY2(then.endsWith(" " + name) && plays, qPrintable(then));
     }
 
     void loadDataReplaysShownActions_data() {

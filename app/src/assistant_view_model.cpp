@@ -4790,7 +4790,6 @@ struct AssistantViewModel::State {
         bool box_by_box = false;  // that failed on the way to `target`: only the boxes wanted are clicked
         int told = 0;        // the stages that ran, each with its step in the chat
         bool touched = false;  // the user pressed or typed something since the last step that worked
-        std::string user_alias;  // the row the user works in: it stays when the fit takes its own back
         bool unseen = false;   // a value is set and its field has not shown it yet: no Fit goes on from there
         bool edited = false;   // the project took an edit of the user's: the fit ends
         bool stays = false;    // the Undo of a trial could not be clicked: the trial stays on the project
@@ -5054,7 +5053,7 @@ struct AssistantViewModel::State {
         call.record->control_diagnostic.latch(cause,field);
     }
     void control_failure(const std::shared_ptr<NativeWidget>& run,ControlCause cause) noexcept {
-        if(run && cause==ControlCause::ManualInput)user_works_at(run,action_window?action_window->activeFocusItem():nullptr);
+        if(run && cause==ControlCause::ManualInput && in_alias_row(run,action_window?action_window->activeFocusItem():nullptr))run->taken_over=true;
         if(widget_owned(run))control_latch(run->call,cause,control_target(run));
     }
     void control_failure(const std::shared_ptr<NativeCreateWidget>& run,ControlCause cause) noexcept {
@@ -5466,12 +5465,13 @@ struct AssistantViewModel::State {
         return false; // In particular the assistant composer is outside this tree.
     }
     bool shown_fit_plays() const noexcept { return visible_sequence && project && project->staged_fit_hold_; }
-    // Whether the user has a dialog or an unfinished text open, or holds a slider, during a shown fit. The clock stands
-    // still meanwhile, and while the user is in another application. After such a break every limit of the step begins
-    // anew.
+    // Whether the user has a dialog or an unfinished text open, works in the list the assistant opened, or holds a slider,
+    // during a shown fit. The clock stands still meanwhile, and while the user is in another application. After such a
+    // break every limit of the step begins anew.
     bool shown_fit_hold() {
         const bool plays = shown_fit_plays() && widget_input;
-        const bool held = plays && (widget_input->dialogToClose() || widget_input->manualDraftPresent() || project->adjusting());
+        const bool held = plays && (widget_input->dialogToClose() || widget_input->manualDraftPresent() || project->adjusting() ||
+            widget_input->choiceTakenByUser());
         if (shown_clock.stand(held || (plays && shown_fit_away()))) shown_tries_anew();
         return held;
     }
@@ -5500,7 +5500,7 @@ struct AssistantViewModel::State {
             shown_fit_tell_hold();
             return ShownGate::Wait;
         }
-        if (held && starts) return ShownGate::Wait;
+        if (held && (starts || widget_input->choiceTakenByUser())) return ShownGate::Wait;
         return project->takesShownAct() ? ShownGate::Go : ShownGate::Wait;
     }
     // Some dialogs stay open for long: the chat says once for each what the fit waits for.
@@ -5558,7 +5558,7 @@ struct AssistantViewModel::State {
         // sidebar/focus operation is added before this real user action.
         if (original_widget && original_widget->tool == "save_project") original_widget->save_manual_takeover = true;
         if (original_creation) original_creation->manual_takeover = true;
-        if (original_widget && !leaves) user_works_at(original_widget, control);
+        if (original_widget && !leaves && in_alias_row(original_widget, control)) original_widget->taken_over = true;
         // The user's own input cancels the operation: nothing refused from here on runs it without its cue.
         ++native_superseding;
         const auto takeover = qScopeGuard([this, receiver] {
@@ -6278,26 +6278,15 @@ struct AssistantViewModel::State {
             return false;
         }
     }
-    // The user typed, pressed or changed the text at `item`. In the alias row this step fills it is theirs from now on: the
-    // step changes nothing more, the row stays, and a shown fit ends as after any edit of the user's.
-    void user_works_at(const std::shared_ptr<NativeWidget>& run, const QQuickItem* item) noexcept {
-        try {
-            if (run->taken_over || !in_alias_row(run, item)) return;
-            run->taken_over = true;
-            if (!visible_sequence || visible_sequence->record != run->call.record) return;
-            for (const auto& row : project->assistantProject()->aliases)
-                if (row.get() == run->partial_alias) visible_sequence->user_alias = row->id.value();
-            visible_sequence_edited(visible_sequence);
-        } catch (...) {}  // the original input goes on
-    }
     // Whether `item` is in the alias row this step fills or in its parameter list.
     bool in_alias_row(const std::shared_ptr<NativeWidget>& run, const QQuickItem* item) const {
-        if (run->relation_constraint || (!run->partial_alias && run->tool != "edit_relation")) return false;
         if (widget_input && widget_input->conflictsWith(item)) return true;
         const auto row = QString::number(run->relation_base + run->relation_row);
+        const auto* combo = widget_relation_named(run, "alias.parameter." + row);
+        const auto* popup = combo ? combo->property("popup").value<QObject*>() : nullptr;
+        const auto* list = popup ? popup->property("contentItem").value<QQuickItem*>() : nullptr;
         for (; item; item = item->parentItem())
-            if (const auto name = item->objectName(); name == "comboBox.search" || name == "alias.id." + row || name == "alias.parameter." + row)
-                return true;
+            if (item == combo || item == list || item->objectName() == "alias.id." + row) return true;
         return false;
     }
     // The alias add_relations appended and left on its default target, removed when the run ends (refused, stopped,
@@ -12505,8 +12494,7 @@ struct AssistantViewModel::State {
             const auto began = start ? edi::capture_relations(*start) : edi::RelationsUndo{};
             // The rows the playback created go, and one of the project's own it switched goes back: nobody else changes an
             // alias or a constraint while it plays (edi ADR-0149).
-            auto [aliases, constraints] = visible_created(writes);
-            aliases.erase(run->user_alias);
+            const auto [aliases, constraints] = visible_created(writes);
             changed = std::erase_if(now.constraints, [&](const auto& row) { return constraints.count(std::string(row.id.value())) != 0; }) +
                           std::erase_if(now.aliases, [&](const auto& row) { return aliases.count(std::string(row.id.value())) != 0; }) != 0;
             for (auto write = writes.rbegin(); write != writes.rend(); ++write) {
@@ -22967,9 +22955,9 @@ bool AssistantViewModel::eventFilter(QObject* watched, QEvent* event) {
             if (state_->shown_fit_plays() && !history_key) {
                 if (!target || target->window() != state_->action_window) return false;
                 state_->visible_sequence->touched = true;
-                if (state_->native_widget && event->type() != QEvent::MouseMove && event->type() != QEvent::Wheel &&
+                if (state_->widget_input && event->type() != QEvent::MouseMove && event->type() != QEvent::Wheel &&
                     (event->type() != QEvent::KeyPress || static_cast<QKeyEvent*>(event)->key() != Qt::Key_Escape))
-                    state_->user_works_at(state_->native_widget, target);
+                    state_->widget_input->noteUserInput(target);
                 // The button the pointer is about to click is on for that click only.
                 return (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick ||
                         event->type() == QEvent::TouchBegin) &&

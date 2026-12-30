@@ -702,10 +702,19 @@ bool AssistantWidgetInput::conflictsWith(const QQuickItem* item) const noexcept 
 bool AssistantWidgetInput::clicksButton(const QQuickItem* item) const noexcept {
     return request_ && (request_->kind == Kind::Fit || request_->arm) && conflictsWith(item);
 }
+void AssistantWidgetInput::noteUserInput(const QQuickItem* item) noexcept {
+    if (request_ && request_->kind == Kind::SearchChoice && choice_content_ && item && choice_content_->isAncestorOf(item)) choice_taken_ = true;
+}
+bool AssistantWidgetInput::choiceTakenByUser() const {
+    if (!request_ || request_->kind != Kind::SearchChoice || !choice_popup_ || !choice_popup_->property("visible").toBool()) return false;
+    const bool written = step_ == Step::ChoiceReveal || step_ == Step::ChoicePress || step_ == Step::ChoiceRelease;
+    return step_ != Step::ChoiceSettle && (choice_taken_ || (written && search_editor_ &&
+        (search_editor_->property("text").toString() != request_->value || search_editor_->property("inputMethodComposing").toBool())));
+}
 void AssistantWidgetInput::unwatchChoicePopup() noexcept {
     for(const auto& connection:{choice_hiding_,choice_closed_connection_,choice_reopening_,choice_destroyed_})QObject::disconnect(connection);
     choice_hiding_={};choice_closed_connection_={};choice_reopening_={};choice_destroyed_={};
-    choice_observation_=0;choice_closing_=false;choice_closed_=false;
+    choice_observation_=0;choice_closing_=false;choice_closed_=false;choice_taken_=false;
 }
 bool AssistantWidgetInput::watchChoicePopup() {
     unwatchChoicePopup();
@@ -877,16 +886,13 @@ void AssistantWidgetInput::advance() noexcept {
     try {
         // cppcheck-suppress identicalConditionAfterEarlyExit ; the gate looks at the window, whose items can delete this
         if (!mayAct(request, id, step_ == Step::Move || step_ == Step::Press) || !self) return;
-        const bool valid = current(id);
-        // cppcheck-suppress identicalConditionAfterEarlyExit ; what it calls can delete this object
-        if (!self) return;
-        // An entry is chosen only while the search reads what was written there for it: any other text is the user's.
-        if (request && request->kind == Kind::SearchChoice && (step_ == Step::ChoiceReveal || step_ == Step::ChoicePress || step_ == Step::ChoiceRelease) &&
-            choicePopupOwned() && search_editor_ &&
-            (search_editor_->property("text").toString() != request->value || search_editor_->property("inputMethodComposing").toBool())) {
+        if (choiceTakenByUser()) {
             fail(request, id, ControlCause::ManualInput, QT_TR_NOOP("Finish the current manual input first"), false);
             return;
         }
+        const bool valid = current(id);
+        // cppcheck-suppress identicalConditionAfterEarlyExit ; what it calls can delete this object
+        if (!self) return;
         const bool rowStep=step_==Step::ChoicePress || step_==Step::ChoiceRelease;
         const bool searchStep=step_==Step::SearchPress || step_==Step::SearchRelease;
         const auto geometryTarget=rowStep?choice_row_:searchStep?search_editor_:request?request->target:QPointer<QQuickItem>{};
