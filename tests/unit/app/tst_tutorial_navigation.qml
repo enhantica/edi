@@ -207,9 +207,13 @@ TestCase {
             settleTour(startsFit ? item : null);
     }
     function settleTour(polishTarget) {
+        const fitting = () => Session.project?.fit.running || Session.project?.fit.waitingForData;
+        const fitWasActive = fitting();
         OnboardingProbe.advanceClock(1000);
         OnboardingProbe.advanceClock(1000);
-        verify(waitForPolish(polishTarget || app), "The injected transition settles its clicked control during a fit and the whole window for ordinary inputs");
+        // The fit can keep the window busy for more than the ordinary transition budget.
+        const limit = !polishTarget && (fitWasActive || fitting()) ? 20000 : 5000;
+        verify(waitForPolish(polishTarget || app, limit), "The injected transition settles its clicked control during a fit and the whole window for ordinary inputs");
     }
     // The list makes the rows below its visible part while the app is idle.
     function tutorialRow(id) {
@@ -1288,15 +1292,12 @@ TestCase {
         }
         Ui.scrollIntoView(Ui.target(group));
     }
-    function prepareConstraintQuestion(step) {
+    function prepareConstraintDraft(step) {
         const project = Session.project;
         const aliases = project.analysis.aliases;
         const constraints = project.analysis.constraints;
         const [verb, id, expression] = step.check.split(":");
         compare(verb, "constraint", "The confirmation card describes one constraint");
-        Ui.selectSidebarTab(test, Ui.page(app), "extras");
-        openCensusGroup("group.constraint");
-
         // The saved LBCO example already has the two aliases the lesson teaches.
         compare(Probe.rows(aliases).map(row => [row.id, row.parameter]),
                 [["biso_La", "lbco.atom_site.La.adp_iso"], ["biso_Ba", "lbco.atom_site.Ba.adp_iso"]],
@@ -1310,6 +1311,13 @@ TestCase {
         verify(row >= 0, "The Constraints group makes a real suggested row");
         constraints.enter(row, "id", id);
         compare(Probe.rows(constraints)[row].expression, expression, "The draft carries the expression taught by the preceding card");
+        return row;
+    }
+    function prepareConstraintQuestion(step) {
+        Ui.selectSidebarTab(test, Ui.page(app), "extras");
+        openCensusGroup("group.constraint");
+        const constraints = Session.project.analysis.constraints;
+        const row = prepareConstraintDraft(step);
         constraints.leaveRow(row);
         tryVerify(() => {
             OnboardingProbe.advanceClock(100);
@@ -1559,126 +1567,87 @@ TestCase {
     function test_field_has_an_explicit_group_and_tab_predecessor_data() {
         return lessonRows();
     }
+    function expectSidebarArrival(step, group, route) {
+        const label = route + " into " + group + " / " + step.target;
+        let item = null;
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(100);
+            OnboardingProbe.incubate(app);
+            const fields = requiredTargetItems(step.target, false).filter(field =>
+                sidebarFieldGroup(field)?.objectName === group);
+            item = fields.length === 1 ? fields[0] : null;
+            return item && !sidebarFieldGroup(item).collapsed;
+        }, 5000, "Arrival opens the owning sidebar group and exposes its one rendered field: " + label);
+        settleCard();
+        const field = Geometry.rect(item, app.contentItem), frame = targetFrame();
+        const centre = Geometry.center(frame);
+        verify(Ui.exposed(item) && Ui.rendered(panel.outlineBox),
+            "The field and its frame are both exposed in the window: " + label);
+        const padding = 7; // ADR-0120 clearance, border and scene rounding.
+        const aroundField = centre.x >= field.left && centre.x <= field.right
+            && centre.y >= field.top && centre.y <= field.bottom
+            && frame.left >= field.left - padding && frame.right <= field.right + padding
+            && frame.top >= field.top - padding && frame.bottom <= field.bottom + padding;
+        verify(aroundField, "The frame surrounds this field rather than another row or group: "
+            + JSON.stringify({label, field, frame}));
+    }
+    function checkSidebarArrival(step, index, group, direction, navigate) {
+        group.collapsed = true;
+        verify(group.collapsed, "The owning group starts closed before " + direction + ": " + group.objectName);
+        navigate();
+        tryCompare(test, "authoredStep", index, 5000, direction + " reaches the named authored step");
+        expectSidebarArrival(step, group.objectName, direction);
+    }
+    function jumpToSidebarStep(index) {
+        selectAuthoredStep(index);
+        panel.show();
+        settleCard();
+    }
+    function checkSidebarReturnRoutes(step, index, group) {
+        if (index + panel.firstStep + 1 < panel.steps.length) {
+            jumpToSidebarStep(index + 1);
+            checkSidebarArrival(step, index, group, "Back", () =>
+                press(one(panel, "tutorial.back"), "Back to the sidebar field", false, false));
+        }
+        // Go elsewhere first, so even a jump from the last card is a step change.
+        jumpToSidebarStep(index > 0 ? index - 1 : index + 1);
+        checkSidebarArrival(step, index, group, "jump", () => jumpToSidebarStep(index));
+    }
     function test_field_has_an_explicit_group_and_tab_predecessor(data) {
         const authored = scripts().find(entry => entry.id === data.tutorial).steps;
-        const previous = authored[data.index - 1], current = authored[data.index];
+        const previous = authored[data.index - 1], step = authored[data.index];
         if (data.tutorial.startsWith("lesson-7.") && previous?.target === "examples.search"
-                && current.target.startsWith("examples.open.")) {
-            // The worked example has an offline prefix. The search opens the
-            // Examples group before its result, with no account session needed.
+                && step.target.startsWith("examples.open.")) {
             endLesson();
             AppState.open(AppState.Page.Home);
             finishPages();
             start(data.tutorial);
-            let groupWasOpen = false;
-            const arriving = () => {
-                if (panel.step === panel.firstStep + data.index) {
-                    const group = Ui.find(Ui.page(app), "group.examples", true);
-                    groupWasOpen = group !== null && !group.collapsed;
-                }
-            };
-            panel.stepChanged.connect(arriving);
-            try {
-                walkRequiredTutorial(data, data.index, (step, item, source, index) => {
-                    if (index === data.index) {
-                        verify(groupWasOpen, "The authored search leaves Examples open before asking for its result");
-                        compare(sidebarFieldGroup(item)?.objectName, "group.examples",
-                            "The rendered result belongs to that same Examples group");
-                    }
-                });
-            } finally {
-                panel.stepChanged.disconnect(arriving);
-            }
+            walkRequiredTutorial(data, data.index, (card, item, source, index) => {
+                if (index !== data.index)
+                    return;
+                const group = sidebarFieldGroup(item);
+                compare(group?.objectName, "group.examples",
+                    "The rendered search result belongs to the Examples group");
+                expectSidebarArrival(card, "group.examples", "Next after search");
+                checkSidebarReturnRoutes(card, index, group);
+            });
             return;
         }
         const lamn = data.tutorial === "lesson-3.16";
-        const steps = isolateLessonStep(data, !lamn), step = steps[data.index];
-        const findFolded = lamn && step.target === "microstructure.strain_model.0";
-        const found = discoverStepControl(step, findFolded);
+        isolateLessonStep(data, !lamn);
+        const found = discoverStepControl(step, lamn && step.target === "microstructure.strain_model.0");
         const group = sidebarFieldGroup(found.item);
         if (!group)
-            return; // This step describes a page/tab, or a control outside any foldable group.
-        const earlier = steps.slice(0, data.index);
-        // These three are open at the start and fold when another group on their tab opens (ADR-0017 §3), so until then
-        // no step asks to open them (ADR-0064).
-        if (["group.getStarted", "group.structures", "group.experiments"].includes(group.objectName)
-                && !earlier.some(item => item.page === step.page && item.target.startsWith("group.") && (item.tab ?? "basic") === "basic"))
             return;
-        const headerIndex = earlier.findIndex(item => item.page === step.page && item.target === group.objectName);
         if (found.tab && found.tab !== "sideBar.tab.basic")
-            verify(earlier.some(item => item.page === step.page && item.target === found.tab), "A field in another sidebar tab has an explicit preceding tab-switch step: " + step.target);
-        if (headerIndex < 0) {
-            // The complete authored walk checks which group the learner actually has open on arrival.
-            // This row independently checks a direct jump to the same field from a folded group.
-            verify(!data.tutorial.startsWith("lesson-7."),
-                "A group outside the full native walks still requires its own opening step: " + step.target + " in " + group.objectName);
-            group.collapsed = true;
-            selectAuthoredStep(data.index);
-            panel.show();
-            settleCard();
-            tryVerify(() => !group.collapsed && requiredStepItems(step.target).length === 1,
-                2000, "A jump opens the field's own group and presents its single real control: " + step.target);
-            return;
-        }
-        const asksToOpen = (earlier[headerIndex].check || "").split(";").includes("open:" + group.objectName);
-        if (!asksToOpen) {
-            // The step on the group only describes it: the app opens a step's folded group itself (ADR-0064).
-            for (const index of [headerIndex, data.index]) {
-                group.collapsed = true;
-                selectAuthoredStep(index);
-                panel.show();
-                settleCard();
-                tryVerify(() => !group.collapsed, 2000, "The app opens the folded group of its step: " + steps[index].target);
-            }
-            verify(Ui.rendered(found.item), "The step's field is shown in its open group: " + step.target);
-            return;
-        }
-        // Accident: a learner reaches a group that starts closed.
-        group.collapsed = true;
-        if (lamn) {
-            OnboardingProbe.advanceClock(1000);
-            Ui.scrollIntoView(group.titleArea);
-        }
-        selectAuthoredStep(headerIndex);
-        panel.show();
-        if (!lamn)
-            settleTour();
-        // The card of the step before may still be showing.
-        tryVerify(() => {
-            OnboardingProbe.advanceClock(100);
-            OnboardingProbe.incubate(app);
-            return !panel.revealing && !panel.settling && panel.shownStep === panel.firstStep + headerIndex && panel.opacity === 1;
-        }, 5000, "The original group-opening card finishes its reveal after the header is positioned");
-        verify(waitForPolish(lamn ? panel.contentItem : app), "The explicit open-group callout is laid out before the learner acts");
-        verify(group.collapsed, "The explicit open-group step leaves the opening action to the learner");
-        verify(Ui.rendered(group.titleArea), "The opening step exposes the actual group header");
-        const callout = Geometry.rect(panel.background, app.contentItem), header = Geometry.rect(group.titleArea, app.contentItem);
-        verify(Geometry.distance(callout, header) <= 2 * one(panel, "tutorial.text").font.pixelSize,
-            "The explicit opening callout points beside the group's header: " + JSON.stringify({group: group.objectName, callout: callout, header: header}));
-        if (lamn) {
-            const point = Ui.clickPoint(group.titleArea);
-            verify(point !== null, "The original revealed group header has a visible input point");
-            mouseClick(group.titleArea, point.x, point.y);
-            tryVerify(() => {
-                OnboardingProbe.advanceClock(100);
-                OnboardingProbe.incubate(app);
-                return !group.collapsed;
-            }, 2000, "The learner's click opens the original group after the header is positioned");
-        } else {
-            Ui.click(test, Probe, app, group.objectName, false, () => { OnboardingProbe.advanceClock(1000); OnboardingProbe.incubate(app); });
-        }
-        tryCompare(group, "collapsed", false, 2000, "The learner's actual header click completes the open-group state");
-        tryVerify(() => {
-            if (lamn)
-                OnboardingProbe.advanceClock(100);
-            return authoredStep > headerIndex;
-        }, 2000, "An explicit group-opening action advances once the learner opens the group");
-        if (findFolded) {
-            tryVerify(() => {
-                OnboardingProbe.advanceClock(100);
-                OnboardingProbe.incubate(group);
-                return Ui.find(group, step.target, true) === found.item;
-            }, 2000, "The actual header click reveals the same strain selector in the open group");
+            verify(authored.slice(0, data.index).some(item => item.page === step.page && item.target === found.tab),
+                "A field in another sidebar tab has an explicit preceding tab-switch step: " + step.target);
+
+        checkSidebarReturnRoutes(step, data.index, group);
+        if (data.index > 0) {
+            jumpToSidebarStep(data.index - 1);
+            checkSidebarArrival(step, data.index, group, "Next", () =>
+                press(one(panel, "tutorial.next"), "Next to the sidebar field", false, false));
         }
     }
     function inputFields(control, choices = false) {
@@ -3957,7 +3926,7 @@ TestCase {
         const items = requiredTargetItems(target);
         return items.length || !target.startsWith("chart.toolbar.") ? items : requiredTargetItems(target + ".overflow");
     }
-    function requiredTargetItems(spec) {
+    function requiredTargetItems(spec, revealRow = true) {
         const reflectionPrefix = "singleCrystal.reflections.fitUse:";
         if (spec.startsWith(reflectionPrefix)) {
             const table = Ui.find(Ui.page(app), "singleCrystal.reflections", true);
@@ -3969,7 +3938,8 @@ TestCase {
                 const cell = Ui.find(table, "singleCrystal.reflections.fitUse." + row, true);
                 if (cell && Ui.rendered(cell))
                     return [cell];
-                table.revealRow(row);
+                if (revealRow)
+                    table.revealRow(row);
                 break;
             }
             return [];
@@ -4137,6 +4107,33 @@ TestCase {
         compare(requiredFitWaitMs(13), 65000, "Further datasets each add the unchanged system-tier five-second work allowance");
         compare(requiredFitWaitMs(73), 365000, "The 73-pattern scan has a finite work-derived completion guard");
     }
+    function scanCompletedBeforeStop(step) {
+        const fit = Session.project?.fit;
+        return panel.waitStep === step && fit?.scanMode && !fit.running && !fit.waitingForData &&
+            fit.outcome === "success" && AppState.fitResultsOpen;
+    }
+    function restartAndStopScan() {
+        const fit = Session.project.fit;
+        const waitForUi = predicate => {
+            OnboardingProbe.advanceClock(100);
+            OnboardingProbe.incubate(app);
+            return predicate();
+        };
+        press(liveTarget("fit.results.ok"), "Close the completed scan results", false, false);
+        tryVerify(() => waitForUi(() => !AppState.fitResultsOpen && fit.canReset), 5000,
+            "The completed tutorial scan offers Reset fits after results close");
+        press(liveTarget("statusBar.fit.reset"), "Reset the tutorial scan", false, false);
+        const question = () => Probe.visibleDialogs(app).find(dialog => dialog.objectName === "statusBar.fit.resetDialog");
+        tryVerify(() => waitForUi(() => question()?.opened), 5000, "Reset asks before clearing the tutorial results");
+        press(Ui.dialogButton(question(), "statusBar.fit.resetDialog.ok"), "Confirm clearing the tutorial scan results", false, false);
+        tryVerify(() => waitForUi(() => fit.scanFitted === 0 && !question() && fit.available), 15000,
+            "Reset makes a fresh scan available at the same tutorial card");
+        const button = liveTarget("statusBar.fit.button");
+        press(button, "Fit the reset tutorial scan", false, false);
+        tryVerify(() => waitForUi(() => fit.running && button.operation === "stopFit"), 15000,
+            "The restarted scan offers Stop while the fit runs");
+        press(button, "Stop the restarted tutorial scan", false, false);
+    }
     function walkRequiredTutorial(data, last, inspect = null, from = 0) {
         const first = panel.firstStep;
         const steps = panel.steps.slice(first);
@@ -4224,11 +4221,21 @@ TestCase {
                     }
                 }
             }
+            const scanStop = data.tutorial === "lesson-6.7" && step.check === "fit-stopped";
             tryVerify(() => {
                 OnboardingProbe.advanceClock(asyncPrefix ? 150 : 16);
                 OnboardingProbe.incubate(app);
-                return panel.step > liveIndex;
+                return panel.step > liveIndex || (scanStop && scanCompletedBeforeStop(liveIndex));
             }, 60000, "The panel advances after the declared action completes, including asynchronous loads");
+            if (scanStop && panel.step === liveIndex) {
+                restartAndStopScan();
+                tryVerify(() => {
+                    OnboardingProbe.advanceClock(16);
+                    OnboardingProbe.incubate(app);
+                    return Session.project.fit.outcome === "stopped" && panel.step > liveIndex;
+                }, 20000, "A real Stop advances the recovered scan to its stopped results");
+                console.info("TUTORIAL_SCAN_STOP_RECOVERED " + data.tutorial);
+            }
             compare(panel.step, liveIndex + 1, "The panel reaches the next written step without skipping its target");
             if (data.recipe && step.target === "background.estimate") {
                 verify(recipeBackgroundReset.count + recipeBackgroundInserted.count > 0, "Each taught Estimate replaces actual background rows before the lesson advances");
@@ -4544,6 +4551,8 @@ TestCase {
         }
     }
     function followAuthoredSidebar(data, inspect) {
+        const arrivalPaths = JSON.parse(SettingsProof.text(Qt.resolvedUrl("../../fixtures/tutorial_cases"),
+            "authored_group_fields.json"))[data.tutorial] ?? [];
         let before, project;
         // The step changes before its reveal. Read the actual groups the learner left open
         // on each page and tab, including the default-open group and any remembered state.
@@ -4566,8 +4575,12 @@ TestCase {
                     const tab = pane?.objectName.slice("sideBar.content.".length);
                     const tabInstructed = !tab || tab === "basic" || panel.steps.slice(panel.firstStep, panel.firstStep + index)
                         .some(card => card.page === step.page && card.target === "sideBar.tab." + tab);
+                    if (arrivalPaths.includes(step.target)) {
+                        expectSidebarArrival(step, group.objectName, "authored Next");
+                        checkSidebarReturnRoutes(step, index, group);
+                    }
                     console.info("TUTORIAL_SIDEBAR_ARRIVAL " + JSON.stringify({id: data.tutorial, step: index + 1,
-                        group: group.objectName, collapsed: state ?? null, tabInstructed}));
+                        group: group.objectName, collapsedBefore: state ?? null, open: !group.collapsed, tabInstructed}));
                 }
                 inspect(step, item, authored, index);
             });
@@ -4901,6 +4914,116 @@ TestCase {
             verify(lastTutorialRowScroll !== null && lastTutorialRowScroll.wheels > 0 && lastTutorialRowScroll.before !== lastTutorialRowScroll.after,
                 "Rows below the six-and-a-half-row viewport are reached through actual wheel input");
         console.info("TUTORIAL_ROW_SCROLL " + JSON.stringify({tag: data.tag, id: data.tutorial, scroll: lastTutorialRowScroll}));
+    }
+
+    function test_next_opens_and_accepts_the_lesson_constraint_once() {
+        const tutorial = "lesson-3.5";
+        const folder = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_lbco-hrpt/project"));
+        verify(Session.openProject(folder), "The LBCO example opens with the two taught aliases");
+        const constraints = Session.project.analysis.constraints;
+        const row = prepareConstraintDraft({check: "constraint:biso_Ba:biso_Ba = biso_La"});
+        OnboardingProbe.startClock();
+        const steps = beginWalkAt(tutorial, 28);
+        compare(panel.current.target, "constraint.expression.0", "Lesson 3.5 waits on the equation before the confirmation");
+        compare(constraints.askingRow(), -1, "The equation has not opened a question");
+        verify(!Session.project.analysis.text.text.includes("_constraint.id"), "The waiting row has not added a constraint");
+
+        next(30, steps.length);
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(100);
+            return constraints.askingRow() === row && requiredTargetItems("entry.question.ok").length === 1;
+        }, 3000, "Next alone opens the constraint question on lesson 3.5 step 30");
+        verify(!Session.project.analysis.text.text.includes("_constraint.id"), "The question still waits for acceptance");
+
+        next(31, steps.length);
+        const saved = () => Session.project.analysis.text.text;
+        tryVerify(() => /^biso_Ba "biso_Ba = biso_La"$/m.test(saved()), 3000, "The next click applies the taught constraint");
+        compare((saved().match(/^biso_Ba "biso_Ba = biso_La"$/gm) || []).length, 1, "The project records exactly one copy of the taught constraint");
+        compare(constraints.count, 1, "The learner has exactly one constraint row");
+        compare(constraints.askingRow(), -1, "Acceptance closes the constraint question");
+    }
+
+    function beginMagneticListStep() {
+        app.width = 1024;
+        app.height = 700;
+        const folder = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_cosio-d20/project"));
+        verify(Session.openProject(folder), "The Co₂SiO₄ example opens with its nuclear structure");
+        AppState.open(AppState.Page.Structure);
+        finishPages();
+        OnboardingProbe.startClock();
+        const tools = one(Ui.page(app), "sideBar.tab.tools");
+        if (!tools.checked)
+            press(tools, "Open the Structure Tools tab");
+        openCensusGroup("group.magnetic_analysis");
+        press(liveTarget("spaceGroup.magneticAnalysis"), "Open Co₂SiO₄ magnetic analysis");
+        let listButton = null;
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(100);
+            listButton = requiredTargetItems("magnetic.listView")[0];
+            return listButton !== undefined && listButton.enabled;
+        }, 3000, "The magnetic graph is ready to switch to its list");
+        const steps = beginWalkAt("lesson-5.3", 24);
+        compare(panel.current.target, "magnetic.listView", "Lesson 5.3 starts this transition on the list button");
+        return steps.length;
+    }
+
+    function test_next_reveals_the_named_magnetic_row_before_the_card_settles() {
+        const total = beginMagneticListStep();
+        let visibleAtPublication = false;
+        const observe = () => {
+            if (panel.shownStep !== panel.firstStep + 25)
+                return;
+            const table = requiredTargetItems("magnetic.list")[0];
+            verify(table && table.count === 8 && table.contentHeight > table.height, "The narrow window shows a scrollable eight-row table");
+            const row = table.itemAtIndex(7);
+            if (!row || !Ui.rendered(row) || table.contentY <= table.originY)
+                return;
+            const rect = row.mapToItem(table, 0, 0, row.width, row.height);
+            visibleAtPublication = rect.y >= -1 && rect.y + rect.height <= table.height + 1;
+        };
+        panel.shownStepChanged.connect(observe);
+        try {
+            next(26, total);
+        } finally {
+            panel.shownStepChanged.disconnect(observe);
+        }
+        compare(panel.current.target, "magnetic.listRow.7", "Lesson 5.3 names the eighth magnetic subgroup");
+        verify(visibleAtPublication, "The entire eighth row is already within the viewport when the card is published");
+    }
+
+    function test_a_settled_card_leaves_the_magnetic_table_where_the_user_scrolls() {
+        const total = beginMagneticListStep();
+        next(26, total);
+        settleCard();
+        const table = requiredTargetItems("magnetic.list")[0];
+        verify(table && table.contentY > table.originY, "At the settled card the magnetic table is scrolled down to row eight");
+        {
+            const row = table.itemAtIndex(7);
+            verify(row && Ui.rendered(row), "The eighth row is exposed before the learner scrolls away");
+            const point = Ui.clickPoint(row);
+            verify(point !== null, "The eighth row receives a real wheel event");
+            mouseWheel(row, point.x, point.y, 0, 1200, Qt.NoButton, Qt.NoModifier, 0);
+        }
+        const atTop = () => Math.abs(table.contentY - table.originY) <= 1;
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(16);
+            OnboardingProbe.incubate(app);
+            return atTop() && table.itemAtIndex(7) === null;
+        }, 2000, "The learner can scroll to the first rows and the offscreen eighth row is released");
+
+        clockTicks = 0;
+        sentinel.start();
+        try {
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(100);
+                OnboardingProbe.incubate(app);
+                return clockTicks >= 10;
+            }, 2000, "The live settled card sees a full second of timer ticks after the row is released");
+            verify(atTop() && table.itemAtIndex(7) === null, "The settled card leaves the learner at the top after its timer runs");
+            compare(panel.shownStep - panel.firstStep + 1, 26, "Scrolling leaves the same tutorial card open");
+        } finally {
+            sentinel.stop();
+        }
     }
 
     function test_next_advances_after_each_stated_state_data() {

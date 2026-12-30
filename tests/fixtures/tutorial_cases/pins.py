@@ -150,13 +150,20 @@ def compare_regression_pin(actual, quantities):
         assert name in actual, (
             'Gate 2: every pinned quantity must be observed on each interface: ' + name
         )
-        value = float(actual[name])
+        value, expected = float(actual[name]), row['value']
         assert math.isfinite(value), (
-            'Gate 2: a nonfinite result never agrees with a regression pin'
+            f'Gate 2: a regression pin requires a finite result: {name}, observed {value!r}'
         )
         assert math.isclose(
-            value, row['value'], abs_tol=row.get('tol_abs') or 0, rel_tol=row.get('tol_rel') or 0
+            value, expected, abs_tol=row.get('tol_abs') or 0, rel_tol=row.get('tol_rel') or 0
         ), (
             'Gate 2: each real result agrees with its labelled regression pin '
-            'within only its stated tolerance: ' + name
+            f'within only its stated tolerance: {name}, observed {value!r}, '
+            f'expected {expected!r}, relative difference {relative_difference(value, expected)}'
         )
+
+
+def relative_difference(value, expected):
+    if expected == 0:
+        return 'undefined (zero reference)'
+    return f'{(value - expected) / abs(expected):+.9g}'
