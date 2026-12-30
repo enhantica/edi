@@ -671,6 +671,66 @@ TestCase {
         verify(capture.openGL && capture.saved, "Both shared-green themes retain actual OpenGL captures");
     }
 
+    function pinnedColumnEdge(cell) {
+        if (!table.scrollsInSidebar)
+            return 0;
+        return Array.from(cell.parent.children).slice(0, table.pinnedColumns).reduce((right, column) =>
+            column.visible && column.opacity > 0 ? Math.max(right, column.mapToItem(table, column.width, 0).x) : right, 0);
+    }
+    function uncertaintyVisibilityFault(cell, glyphs) {
+        let opacity = cell.color.a;
+        for (let item = cell; item; item = item.parent) {
+            opacity *= item.opacity;
+            if (!item.visible || opacity < 0.99)
+                return "The uncertainty is hidden at " + Ui.pointerName(item);
+            if (item === table || item === appWindow.contentItem || item.clip) {
+                const bounds = cell.mapToItem(item, glyphs.x, glyphs.y, glyphs.width, glyphs.height);
+                if (bounds.x < -0.5 || bounds.y < -0.5 || bounds.x + bounds.width > item.width + 0.5 ||
+                    bounds.y + bounds.height > item.height + 0.5)
+                    return "The uncertainty is outside the visible viewport at " + Ui.pointerName(item);
+            }
+        }
+        if (cell.mapToItem(table, glyphs.x, glyphs.y).x < pinnedColumnEdge(cell) - 0.5)
+            return "The uncertainty is under a pinned column";
+        for (const x of [glyphs.x + 0.5, glyphs.x + glyphs.width / 2, glyphs.x + glyphs.width - 0.5])
+            for (const y of [glyphs.y + 0.5, glyphs.y + glyphs.height / 2, glyphs.y + glyphs.height - 0.5]) {
+                const cover = Ui.pointerCover(appWindow, cell, {x, y}, true);
+                if (cover)
+                    return "The uncertainty is covered by " + cover;
+            }
+        return "";
+    }
+    function revealUncertainty(cell, glyphs, fault) {
+        const range = table.contentWidth - table.width;
+        const bar = table.children.find(item => item.orientation === Qt.Horizontal && typeof item.policy === "number");
+        verify(table.scrollsSideways && range > 0 && bar?.interactive && bar.enabled && Ui.rendered(bar) && Ui.rendered(bar.contentItem),
+               fault + "; there is no usable horizontal scrollbar");
+        const before = table.contentX;
+        const center = cell.mapToItem(table, glyphs.x + glyphs.width / 2, glyphs.y).x;
+        const viewportCenter = (table.width + pinnedColumnEdge(cell)) / 2;
+        const wanted = Math.max(table.originX, Math.min(table.originX + range, before + center - viewportCenter));
+        const thumb = bar.contentItem;
+        const start = thumb.mapToItem(bar, thumb.width / 2, thumb.height / 2);
+        const travel = bar.width - bar.leftPadding - bar.rightPadding - thumb.width;
+        verify(travel > 0 && Math.abs(wanted - before) > 0.5, fault + "; the scrollbar cannot bring the uncertainty into view");
+        mouseDrag(bar, start.x, start.y, travel * (wanted - before) / range, 0);
+        tryVerify(() => Math.abs(table.contentX - before) > 0.5 && !table.moving,
+                  2000, "Dragging the real horizontal scrollbar moves the table and settles");
+    }
+    function uncertaintyGlyphs(cell, value, minimum) {
+        fuzzyCompare(Ui.numericText(cell.text), value, 1e-18,
+                     "The Joint table displays the independently rounded LATP uncertainty");
+        compare(cell.font.pixelSize, Style.Sizes.textMinorPixelSize, "The uncertainty keeps the normal s.u. font size");
+        ownWidth(cell, cell.text, Style.Sizes.textMinorPixelSize);
+        const width = Math.max(metrics.advanceWidth, metrics.tightBoundingRect.width, cell.contentWidth);
+        verify(!cell.truncated && width <= room(cell) + 0.5,
+               "The LATP uncertainty " + cell.text + " needs " + width + " px in " + room(cell) +
+               " px of cell room at the " + minimum + " px Manual sidebar minimum, sideways scroll " + table.scrollsSideways);
+        return Qt.rect(cell.width - cell.rightPadding - width,
+                       cell.topPadding + (cell.height - cell.topPadding - cell.bottomPadding - cell.contentHeight) / 2,
+                       width, cell.contentHeight);
+    }
+
     function test_joint_uncertainty_at_manual_minimum() {
         const mode = Preferences.sideBarWidthMode;
         const manualWidth = Preferences.sideBarManualWidth;
@@ -700,25 +760,22 @@ TestCase {
             const free = findChild(table.headerItem, "parameters.freeHeader");
             verify(shared && shared.visible && free && free.visible, "The narrow Joint table keeps Shared and Free");
             Ui.scrollIntoView(cell);
-            if (table.scrollsSideways) {
-                verify(table.contentWidth > table.width, "The sideways scrolling table has a usable horizontal range");
-                const x = cell.mapToItem(table.contentItem, 0, 0).x;
-                table.contentX = Math.max(table.originX, Math.min(table.originX + table.contentWidth - table.width,
-                                                                  x - (table.width - cell.width) / 2));
-            }
             appWindow.update();
-            verify(waitForRendering(cell), "The LATP uncertainty is drawn at the Manual minimum");
+            verify(waitForRendering(table), "The Joint Parameters table is drawn at the Manual minimum");
             verify(!Style.Sizes.sideBarBelow && Math.abs(sidebarWidth("analysis") - minimum) < 1,
                    "The drawn Joint table stays in the landscape sidebar at its Manual minimum");
-            fuzzyCompare(Ui.numericText(cell.text), Number(ref.su_text), 1e-18,
-                         "The Joint table displays the independently rounded LATP uncertainty");
-            ownWidth(cell, cell.text);
-            const glyphWidth = Math.max(metrics.advanceWidth, metrics.tightBoundingRect.width, cell.contentWidth);
-            const bounds = cell.mapToItem(table, 0, 0, cell.width, cell.height);
-            verify(cell.visible && !cell.truncated && bounds.x >= -0.5 && bounds.x + bounds.width <= table.width + 0.5 &&
-                   glyphWidth <= room(cell) + 0.5,
-                   "The LATP uncertainty " + cell.text + " needs " + glyphWidth + " px in " + room(cell) +
-                   " px of cell room at the " + minimum + " px Manual sidebar minimum, sideways scroll " + table.scrollsSideways);
+            const value = Number(ref.su_text);
+            let glyphs = uncertaintyGlyphs(cell, value, minimum);
+            const fault = uncertaintyVisibilityFault(cell, glyphs);
+            if (fault) {
+                revealUncertainty(cell, glyphs, fault);
+                appWindow.update();
+                verify(waitForRendering(table), "The whole uncertainty is drawn after horizontal input");
+                verify(!Style.Sizes.sideBarBelow && Math.abs(sidebarWidth("analysis") - minimum) < 1,
+                       "Scrolling keeps the landscape sidebar at its Manual minimum");
+                glyphs = uncertaintyGlyphs(cell, value, minimum);
+            }
+            compare(uncertaintyVisibilityFault(cell, glyphs), "", "All glyphs of the uncertainty are visible in the viewport");
         } finally {
             Preferences.sideBarManualWidth = manualWidth;
             Preferences.sideBarWidthMode = mode;
