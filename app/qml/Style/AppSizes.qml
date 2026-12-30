@@ -35,6 +35,9 @@ QtObject {
     // The window's width (Main.qml binds it) and its range, the one width test every layout reads (ADR-0103
     // decision 1): compact below 600, medium to 1024, expanded to 1600, large above; a boundary belongs to the upper.
     property real appWidth: 1280
+    // The room between the app bar's buttons and the width of the workflow tabs with their names, set by the window.
+    property real appBarRoom: Number.MAX_VALUE
+    property real appBarNames: 0
     readonly property string range: appWidth < 600 ? "compact" : appWidth < 1024 ? "medium" : appWidth < 1600 ? "expanded" : "large"
     readonly property bool compact: range === "compact"
     // Below this width the window shows either the main view or the sidebar (AppState.sideShown): the narrowest window whose main view, beside the sidebar,

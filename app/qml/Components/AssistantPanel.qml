@@ -178,7 +178,8 @@ Popup {
     readonly property bool tutorialAllowsEmptyArea: true
     property bool shown: Preferences.assistantShown
     onShownChanged: ApplicationInfo.panelShownChanged()
-    visible: ApplicationInfo.assistantAvailable && shown
+    // Out of the way while a small window shows the main view for a tutorial's step.
+    visible: ApplicationInfo.assistantAvailable && shown && !AppState.stepOnMain
     x: 0
     y: 0
     width: parent ? parent.width : 0

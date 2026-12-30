@@ -229,6 +229,7 @@ EaComponents.ContentPage {
         }
         function onStayRequested() {
             ApplicationInfo.workflowStayRequested();
+            AppState.reveal("side");
         }
     }
 
