@@ -5463,6 +5463,7 @@ private slots:
         const auto together = [&](auto& input) {
             if constexpr (requires { input.together; }) {
                 for (const auto& [other, to] : values) input.together.emplace_back(term(other), to);
+                input.next_fit = true;
                 return true;
             }
             return false;
@@ -5484,10 +5485,11 @@ private slots:
     }
     // A shown Auto fit sets the values its next fit starts from, here width terms with which no pattern can be calculated.
     // They come together, and that fit decides about them: none goes back before it, however soon the calculation ends. What
-    // the user changes meanwhile stays, judged without them.
+    // the user changes meanwhile is judged as any change: a good one stays, one that cannot be calculated goes back.
     void valuesOfAShownFitWaitForItsNextStep_data() {
         QTest::addColumn<QString>("then");
-        for (const char* then : {"the next step", "the end", "the user's change", "the user's change at once"})
+        for (const char* then : {"the next step", "the end", "the user's change", "the user's change at once",
+                                 "the user's wrong change", "the user's wrong change at once"})
             QTest::newRow(then) << then;
     }
     void valuesOfAShownFitWaitForItsNextStep() {
@@ -5506,7 +5508,12 @@ private slots:
         const double side = cell();
         QStringList told;
         connect(&project, &ProjectViewModel::assistantChangeTakenBack, this, [&](const QString&, const QString& reason) { told << reason; });
-        const auto restore = [&] { setForNextFit(project, {{'u', before[0]}, {'v', before[1]}, {'w', before[2]}}); };
+        const bool wrong = then.contains("wrong");
+        const auto restore = [&] {
+            // The width the user changed is the user's.
+            if (wrong) setForNextFit(project, {{'u', before[0]}, {'w', before[2]}});
+            else setForNextFit(project, {{'u', before[0]}, {'v', before[1]}, {'w', before[2]}});
+        };
         bool ended = false;
         project.fit()->starting_.before = std::make_shared<edi::Project>(*project.assistantProject());
         project.openShownFit([&] {
@@ -5518,16 +5525,32 @@ private slots:
                 ended = true;
             }, Qt::QueuedConnection);
         });
-        setForNextFit(project, {{'v', 0}, {'w', 0}, {'u', 0}});
+        // Values the project can be calculated with, where the user changes something before that calculation or something wrong.
+        const bool calculable = wrong || then.endsWith("at once");
+        if (calculable) setForNextFit(project, {{'w', 0.3}, {'u', before[0] + 0.01}});
+        else {
+            // Two terms for one fit and then the last by itself, as in a real Auto fit of five datasets.
+            setForNextFit(project, {{'v', 0}, {'w', 0}});
+            if (QTest::currentTestFailed()) return;
+            workerDone(project);
+            setForNextFit(project, {{'u', 0}});
+        }
         if (QTest::currentTestFailed()) return;
-        if (then != "the user's change at once") workerDone(project);
-        QCOMPARE(widths(project), (std::array<double, 3>{0, 0, 0}));
+        if (!then.endsWith("at once")) workerDone(project);
+        QCOMPARE(widths(project), calculable ? (std::array<double, 3>{before[0] + 0.01, before[1], 0.3}) : (std::array<double, 3>{0, 0, 0}));
         if (then.startsWith("the user's")) {
             QTRY_VERIFY_WITH_TIMEOUT(project.readyForEdit(), 30000);
-            project.parameterNamed("lbco.cell.length_a")->setValue(3.9);
+            if (wrong) setWidth(project, 'v', -5, false);
+            else project.parameterNamed("lbco.cell.length_a")->setValue(3.9);
             QCOMPARE(project.lastError(), QString());
             QTRY_VERIFY_WITH_TIMEOUT(ended && decided(), 30000);
             QCOMPARE(widths(project), before);
+            if (wrong) {
+                QVERIFY2(project.lastError().contains("Caglioti"), qPrintable(project.lastError()));
+                QVERIFY(project.assistantProject()->experiments[0]->computed_current());
+                QCOMPARE(cell(), side);
+                return;
+            }
             QCOMPARE(cell(), 3.9);
             QVERIFY(project.assistantProject()->experiments[0]->computed_current());
             QVERIFY(project.canUndo());
@@ -5541,6 +5564,7 @@ private slots:
         workerDone(project);
         project.endShownFit(then == "the end");
         QTRY_VERIFY_WITH_TIMEOUT(decided(), 30000);
+        QVERIFY(!project.fitHoldsProject());
         QVERIFY2(told.isEmpty(), qPrintable(told.join('\n')));
         QVERIFY(project.assistantProject()->experiments[0]->computed_current());
         if (then == "the end") QVERIFY(project.canRedo());

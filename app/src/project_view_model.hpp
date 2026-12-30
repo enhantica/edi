@@ -1791,8 +1791,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         const edi::Parameter* parameter = nullptr;
         std::vector<const edi::Parameter*> members; // Original exact free-header set; no QObject ownership.
         double value = 0;
-        // Every value a shown Auto fit sets for its next fit, this one's among them: one edit, which that fit judges.
+        // Every value a shown Auto fit sets in this step, this one's among them: one edit. With a fit to follow, that fit
+        // judges it.
         std::vector<std::pair<const edi::Parameter*, double>> together;
+        bool next_fit = false;
         bool free = false, consumed = false;
         EditOutcome outcome;
     };
@@ -2016,8 +2018,6 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         // this write set.
         std::set<std::pair<std::string, int>> fits{};
     };
-    // The calculation asked for with the values a shown Auto fit set for its next fit, until it or a later one is here.
-    std::uint64_t next_fit_request_ = 0;
     std::vector<StagedWrite> staged_writes_;
     // The project as the shown fit found it.
     std::shared_ptr<const edi::Project> staged_start_;

@@ -9023,6 +9023,101 @@ private slots:
         if (edit == "covered") QVERIFY2(said.contains(field + " did not answer within"), qPrintable(said));
     }
 
+    // The values one fit starts from are set together in the first of their fields, here three scales; the pointer opens the
+    // others before Fit is clicked. One that cannot be opened ends the Auto fit: no Fit follows and all go back.
+    void shownHeldValuesAreEachShown_data() {
+        QTest::addColumn<bool>("covered");
+        QTest::newRow("shown") << false;
+        QTest::newRow("a later field covered") << true;
+    }
+    void shownHeldValuesAreEachShown() {
+        QFETCH(bool, covered);
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const auto scales = [](edi::Project& live) {
+            std::map<const edi::Parameter*, double> values;
+            for (const auto& entry : edi::parameter_entries(live))
+                if (entry.parameter && entry.path.ends_with(".scale") && entry.path.find("linked_structures[") != std::string::npos)
+                    values.emplace(entry.parameter, entry.parameter->value.get());
+            return values;
+        };
+        std::map<const edi::Parameter*, double> before, after;
+        std::set<const edi::Parameter*> opened;
+        int together = 0, fits = 0;  // the values that changed in one open field, and the fits begun after that
+        QObject observer;
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
+            auto* model = session.project();
+            before = scales(*model->assistantProject());
+            connect(model->fit(), &edi_app::FitViewModel::runningChanged, &observer, [&, fit = model->fit(), assistant = session.assistant()] {
+                if (together == 0 || !fit->running()) return;
+                ++fits;
+                QTimer::singleShot(0, assistant, [assistant] { assistant->cancel(); });
+            });
+            auto* sample = new QTimer(&observer);
+            sample->setInterval(10);
+            sample->setTimerType(Qt::PreciseTimer);
+            connect(sample, &QTimer::timeout, &observer, [&, model, scales, last = before, root = &window]() mutable {
+                if (!model->assistantProject() || fits > 0) return;
+                const auto now = scales(*model->assistantProject());
+                const auto was = std::exchange(last, now);
+                const edi::Parameter* field = nullptr;
+                bool reads = false;
+                QList<QQuickItem*> items{root->contentItem()};
+                while (!items.isEmpty() && !field) {
+                    auto* item = items.takeLast();
+                    if (!item->isVisible()) continue;
+                    const auto* shown = item->objectName().endsWith(".popup.value") ? qobject_cast<edi_app::ParameterItem*>(item->property("item").value<QObject*>()) : nullptr;
+                    if (shown && now.contains(shown->parameter())) {
+                        field = shown->parameter();
+                        bool number = false;
+                        const double text = item->property("text").toString().toDouble(&number);
+                        reads = number && std::abs(text - now.at(field)) <= 1e-4 * std::abs(now.at(field));
+                    }
+                    items += item->childItems();
+                }
+                if (!field) return;
+                if (together == 0) {
+                    for (const auto& [parameter, value] : now) together += was.contains(parameter) && was.at(parameter) != value;
+                    if (together == 0) return;
+                }
+                if (!reads || !opened.insert(field).second || !covered || opened.size() > 1) return;
+                QQmlComponent area(qmlEngine(root));
+                area.setData("import QtQuick\nMouseArea { acceptedButtons: Qt.AllButtons }", QUrl());
+                auto* cover = qobject_cast<QQuickItem*>(area.create());
+                QVERIFY2(cover, qPrintable(area.errorString()));
+                cover->setParent(root->contentItem());
+                cover->setParentItem(root->contentItem());
+                cover->setSize(root->size());
+                cover->setZ(1e7);
+            });
+            sample->start();
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->fit()->running() && !model->calculating() && !model->fitHoldsProject(), 30000);
+            after = scales(*model->assistantProject());
+        };
+        QList<QJsonObject> out;
+        toolAnswers(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/sc-neut-cwl_cosio-heidi/project"), storage.filePath("held"),
+                    {QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", QJsonObject{{"purpose", "Fit the model with Auto fit"}}}}},
+                    true, out, watch, settled, 300000);
+        if (QTest::currentTestFailed()) return;
+        qInfo().noquote() << "set together:" << together << "opened:" << opened.size() << "fits:" << fits << QJsonDocument(out.value(0)).toJson(QJsonDocument::Compact).left(1500);
+        QCOMPARE(together, 3);
+        QCOMPARE(opened.size(), std::size_t(covered ? 1 : 3));
+        QCOMPARE(fits, covered ? 0 : 1);
+        QCOMPARE(after, before);
+        if (!covered) return;
+        const auto answer = out.front();
+        QCOMPARE(answer.value("status").toString(), QStringLiteral("refused"));
+        QVERIFY(answer.value("restored").toBool());
+        const auto step = answer.value("last_step").toObject();
+        QCOMPARE(step.value("values_set").toInt(), 3);
+        QCOMPARE(step.value("fields_opened").toArray().size(), 1);
+    }
+
     // A shown standard fit stopped, or refused, part way: the live project gets back the free flags and relations it
     // had before the sequence, the sequence's own ticks and the relation it added included, while an edit the user made
     // between stages stays; and nothing tells the user the project was restored before it is.

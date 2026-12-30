@@ -4792,6 +4792,7 @@ struct AssistantViewModel::State {
         bool stays = false;    // the Undo of a trial could not be clicked: the trial stays on the project
         quint64 told_hold = 0;  // the last hold the chat spoke of, and its dialogs: it says once for each what the fit waits for
         QList<QPointer<QObject>> told_dialogs;
+        Object last_values;     // of the failed step that set several values: how many, and the fields it opened for them
         quint64 breaks = 0;     // shown_clock.changes() when the step under way, or its pointer, last set off
         QPointer<ProjectViewModel> project;  // holds Save until the sequence's last cleanup; notes its writes
         quint64 conversation = 0;  // the chat it was started in: a later one is told nothing of it
@@ -4826,7 +4827,8 @@ struct AssistantViewModel::State {
         std::size_t parameter_asked = 0;  // the entries after these are there for the header's menu alone
         bool parameter_applied = false, parameter_uncertain = false;
         // The values a shown Auto fit's next fit holds: the first field sets them all, the others then show theirs.
-        bool together = false, together_set = false;
+        bool together = false, together_set = false, next_fit = false;
+        QJsonArray opened_fields;
         bool parameter_group = false, fit_undo_visible = false;
         bool parameter_filter_pending = false;
         NativeCall call;
@@ -6680,8 +6682,9 @@ struct AssistantViewModel::State {
                 const bool actual=entry && widget_parameter_binding_current(*entry) &&
                     (run->tool=="set_parameters" ? entry->parameter->value()==entry->value && entry->member->value.get()==entry->value :
                         entry->parameter->isFree()==entry->free && entry->member->free.get()==entry->free);
-                const bool settled=actual && (run->together_set || (input && input->consumed && input->outcome.applied && input->outcome.published));
-                run->together_set=run->together && settled;
+                const bool settled=actual && (run->together_set ? delivered : (input && input->consumed && input->outcome.applied && input->outcome.published));
+                run->together_set=run->together && (run->together_set || settled);
+                if(run->together && settled)run->opened_fields.append(entry->path);
                 run->parameter_uncertain = run->parameter_uncertain || (input && input->outcome.applied);
                 if(input && input->consumed && !input->outcome.applied && delivered)run->parameter_uncertain=false;
                 if(delivered && !settled)control_failure(run,ControlCause::Commit);
@@ -6836,6 +6839,9 @@ struct AssistantViewModel::State {
             run->input = run->tool == "set_parameters"
                 ? run->project->prepareWidgetValue(*run->parameter->parameter(), run->value)
                 : run->project->prepareWidgetFree(*run->parameter->parameter(), run->free);
+            run->input->next_fit = run->next_fit;
+            if (run->together && run->parameter_entries.empty())
+                run->input->together.emplace_back(run->parameter->parameter(), run->value);
             if (run->together)
                 for (const auto& each : run->parameter_entries) {
                     if (!widget_parameter_binding_current(each)) throw std::runtime_error("A parameter Auto fit sets is no longer the same one");
@@ -7585,7 +7591,8 @@ struct AssistantViewModel::State {
                         if(run->popup_editor)step_control(run->popup_editor->objectName());
                         widget_popup_shown(run,[this,run,entry]{return widget_entry_owned(run,entry);},[this,run,settle](bool shown) {
                             if(!shown){widget_refuse(run,QObject::tr("The field did not show the new value"));return;}
-                            if(visible_sequence)visible_sequence->unseen=false;
+                            // Until every value set with it is shown too, the step is not played again: it would pass them over.
+                            if(visible_sequence)visible_sequence->unseen=run->together && run->parameter_at+1<run->parameter_entries.size();
                             settle(true,{});
                         });
                     });
@@ -9247,6 +9254,10 @@ struct AssistantViewModel::State {
             // A factual applied current receipt must survive that delivery gap.
             const bool applied=run->parameter_applied || (run->input && run->input->outcome.applied);
             const bool uncertain=run->parameter_uncertain || (run->input && run->input->outcome.applied);
+            if(run->together)
+                return {{"status",applied?"edited":"refused"}, {"steps_completed",applied?1:0}, {"complete",complete}, {"atomic",true},
+                    {"values_set",applied?static_cast<qint64>(run->parameter_entries.size()):0}, {"fields_opened",run->opened_fields},
+                    {"calculation_pending",run->project && run->project->calculating()}, {"message",bounded_error(message)}};
             return {{"status",uncertain?(applied?"applied_unconfirmed":"unconfirmed"):complete?(applied?"edited":"unchanged"):applied?"partial":"refused"},
                 {"steps_completed",static_cast<qint64>(run->completed_steps)}, {"complete",complete}, {"atomic",false},
                 {"calculation_pending",run->project && run->project->calculating()}, {"message",bounded_error(message)}};
@@ -10675,6 +10686,15 @@ struct AssistantViewModel::State {
     }
     void native_retire(bool respond, bool closing = false, bool discard = false) {
         const QPointer<AssistantViewModel> receiver(&owner);
+        // A shown fit whose call goes while a field is open has no fit and no step left to tell it: its next look finds the
+        // call gone and takes back what it set.
+        const auto shown = native_call && visible_sequence && visible_sequence->record == native_call->record ? visible_sequence : nullptr;
+        const auto look = qScopeGuard([this, receiver, shown] {
+            if (!shown || !receiver || receiver->state_.get() != this || visible_sequence != shown) return;
+            if ((native_call && native_call->record == shown->record) || !shown->project || !shown->project->fitHoldsProject()) return;
+            if (shown->fit && shown->fit->running()) return;
+            try { visible_sequence_later(shown, [] {}); } catch (...) {}
+        });
         const auto binding = generation; const auto serial = native_serial; const auto account = usage_epoch;
         const auto receipt = native_receipt;
         const auto record = native_call ? native_call->record : nullptr;
@@ -12576,6 +12596,7 @@ struct AssistantViewModel::State {
             visible_sequence_restore_then(run, [this, run, record, reason, rejected](bool restored) {
                 try {
                     Object outcome{{"status", "refused"}, {"stages", run->stages}, {"restored", restored}};
+                    if (!run->last_values.isEmpty()) outcome["last_step"] = run->last_values;
                     visible_sequence_report_left(run, outcome);
                     if (!native_call || native_call->record != record) return;
                     auto said = reason.isEmpty() ? QStringLiteral("A visible step of Auto fit did not complete") : reason;
@@ -12754,7 +12775,10 @@ struct AssistantViewModel::State {
             return true;
         }
         native_start_widget("set_parameters", {{"values", values}});
-        if (native_widget) native_widget->together = true;
+        if (native_widget) {
+            native_widget->together = true;
+            native_widget->next_fit = !run->fit->stagedSequenceFinished();
+        }
         return true;
     }
     // Clicks Fit for the next fit, first opening the Analysis page as a user would when it is not the one shown.
@@ -12787,6 +12811,8 @@ struct AssistantViewModel::State {
                 } catch (...) {}
             }
             const auto said = outcome.value("message").toString();
+            if (outcome.contains("fields_opened"))
+                run->last_values = {{"values_set", outcome.value("values_set")}, {"fields_opened", outcome.value("fields_opened")}};
             visible_sequence_fail(run, said);
             return;
         }
@@ -12818,7 +12844,7 @@ struct AssistantViewModel::State {
     void visible_sequence_report_left(const std::shared_ptr<VisibleSequence>& run, Object& outcome) {
         const auto left = std::exchange(run->left, nullptr);
         if (!left || !project || run->project != project || run->conversation != conversation) return;
-        left->project_restored = !run->stays;
+        left->project_restored = !run->stays && outcome.value("restored").toBool(true);
         sequence_report_card(outcome, *left, false);
     }
     // One chat step per played stage and closing fit, as the user saw it run.
