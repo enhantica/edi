@@ -115,10 +115,9 @@ TestCase {
     function widthControls(folder, names = ["broad_gauss_u", "broad_gauss_w"]) {
         const project = Session.project;
         tryCompare(project, "calculating", false, 10000, "The width witness settles before Fit");
-        const experimentPage = page("experiment");
-        const group = Ui.find(experimentPage, "group.peak_profile", true);
-        verify(group, "The real Experiment page exposes its peak profile group");
-        group.collapsed = false;
+        page("experiment");
+        Ui.waitForWorkflowPage(test, app);
+        Ui.expandGroup(test, Probe, app, "group.peak_profile");
         const field = name => {
             const id = "instrument_profile." + name;
             let control;
@@ -786,20 +785,31 @@ TestCase {
     }
 
     function test_experiment_scale_and_weight_fraction() {
+        Ui.inCompactWindow(test, app, checkExperimentScaleAndWeightFraction);
+    }
+
+    function checkExperimentScaleAndWeightFraction() {
         openProject("tests/fixtures/powder_calculation/two_banks", {
             "alpha": "le_bail"
         });
         const table = linkedTable();
         const scale = findChild(rowAt(table, 0), "linkedStructure.scale.0");
-        const control = findChild(rowAt(table, 1), "linkedStructure.scale.1");
         verify(scale && scale.visible && scale.enabled, "The Le Bail phase still displays its held scale value");
         verify(!scale.item.fittable, "The Le Bail scale is ineligible for fitting");
         verify(/Le Bail|profile match|intensit/i.test(String(scale.item.fitReason)), "The disabled Free control names intensity extraction in its reason");
-        const popup = Ui.parameterPopup(test, scale, Qt.LeftButton);
+        Ui.scrollIntoView(scale);
+        const point = Ui.pointerAfterFrame(test, app, scale);
+        let delay = 0;
+        for (let parent = scale.parent; parent; parent = parent.parent)
+            if (typeof parent.pressDelay === "number")
+                delay = Math.max(delay, parent.pressDelay + 1);
+        mouseClick(scale, point.x, point.y, Qt.LeftButton, Qt.NoModifier, delay);
+        const popup = Ui.openedParameterPopup(test, scale);
         const toggle = Ui.parameterPopupItem(test, scale, popup, "free");
         verify(toggle && !toggle.enabled, "The real Le Bail scale Free checkbox is disabled");
         keyClick(Qt.Key_Escape);
         tryCompare(popup, "opened", false, 2000, "The linked scale editor closes before comparing rows");
+        const control = findChild(rowAt(table, 1), "linkedStructure.scale.1");
         verify(control && control.visible && control.enabled && control.item.fittable, "The other phase in the same experiment keeps its normal Rietveld scale");
         for (let index = 0; index < table.count; ++index) {
             const fraction = findChild(rowAt(table, index), "linkedStructure.weightFraction." + index);
