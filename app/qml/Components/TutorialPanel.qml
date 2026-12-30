@@ -3033,6 +3033,32 @@ Popup {
         return span;
     }
 
+    // Where the text that names a control is drawn, which its frame holds too: the text beside a tick, the label above a
+    // field, or the label its row or the control itself names (`tutorialCaption`); null where there is none.
+    function captionRect(item) {
+        let label = null;
+        if (item instanceof T.CheckBox || item instanceof T.Switch) {
+            label = item.text !== "" ? item.contentItem : null;
+        } else {
+            const field = panel.inputOf(item);
+            if (field.topInset > 0)
+                label = Array.from(field.children).find(child => child instanceof Text && child.text !== "" && child.y < field.topInset) ?? null;
+            for (let at = item, level = 0; at && !label && level < 3; at = at.parent, ++level)
+                label = at.tutorialCaption ?? null;
+        }
+        const span = label && ItemLocator.shown(label) ? panel.drawnSpan(label, null) : null;
+        if (!span)
+            return null;
+        const seen = ItemLocator.visibleRect(label), height = Math.min(seen.height, label.contentHeight);
+        const y = label.verticalAlignment === Text.AlignVCenter ? seen.y + (seen.height - height) / 2 : seen.y;
+        const left = Math.max(seen.x, span.left), right = Math.min(seen.x + seen.width, span.right);
+        return right > left && height > 0 ? Qt.rect(left, y, right - left, height) : null;
+    }
+    function united(a, b) {
+        const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
+        return Qt.rect(x, y, Math.max(a.x + a.width, b.x + b.width) - x, Math.max(a.y + a.height, b.y + b.height) - y);
+    }
+
     // The frame around what a step shows, the same rule for every element (edi ADR-0120): completely outside it, close to
     // an element with a box of its own, with more room around one that is only text or icons, its corners concentric with
     // the element's.
@@ -3190,20 +3216,27 @@ Popup {
             if (right > left)
                 element = Qt.rect(left, element.y, right - left, element.height);
         }
+        const caption = panel.captionRect(item), control = element;
+        if (caption)
+            element = panel.united(element, caption);
+        // A tick with its text is no box, so its frame has a text's room.
+        const boxed = panel.framedBox && !(caption && item instanceof T.AbstractButton);
         // A part of a view is held by the view's area too.
         const inView = main !== null && menu === null && element.y >= area.y - 1 && element.y < area.y + area.height;
         if (inView)
             element = panel.clearOfButtons(main, item, element);
-        const frame = panel.frameAround(element, panel.framedBox, box instanceof Rectangle ? box.radius : 0, inView ? edges : {
+        const frame = panel.frameAround(element, boxed, box instanceof Rectangle ? box.radius : 0, inView ? edges : {
             x: menu?.x ?? 0,
             y: menu?.y ?? 0,
             width: menu?.width ?? Overlay.overlay.width,
             height: menu?.height ?? Overlay.overlay.height,
             cornerRadius: menu ? 0 : panel.windowCornerRadius
         });
+        // The arrow points at the control itself, not at the middle of it and its text.
         return {
             element,
             rect: frame.rect,
+            aim: caption ? Qt.point(control.x + control.width / 2, control.y + control.height / 2) : undefined,
             frame
         };
     }
@@ -3396,16 +3429,18 @@ Popup {
         return height + Math.max(0, visibleCount - 1) * cardBody.spacing;
     }
 
-    function edgeMidpoint(rect, side) {
+    // Where the arrow meets the frame's edge: at its middle, or level with `aim`.
+    function edgeMidpoint(rect, side, aim) {
+        const x = aim?.x ?? rect.x + rect.width / 2, y = aim?.y ?? rect.y + rect.height / 2;
         switch (side) {
         case "above":
-            return Qt.point(rect.x + rect.width / 2, rect.y);
+            return Qt.point(x, rect.y);
         case "below":
-            return Qt.point(rect.x + rect.width / 2, rect.y + rect.height);
+            return Qt.point(x, rect.y + rect.height);
         case "left":
-            return Qt.point(rect.x, rect.y + rect.height / 2);
+            return Qt.point(rect.x, y);
         default:
-            return Qt.point(rect.x + rect.width, rect.y + rect.height / 2);
+            return Qt.point(rect.x + rect.width, y);
         }
     }
 
@@ -3483,7 +3518,7 @@ Popup {
         for (const side of sides) {
             const vertical = side === "above" || side === "below";
             const size = vertical ? cardWidth : cardHeight;
-            const anchor = panel.edgeMidpoint(rect, side);
+            const anchor = panel.edgeMidpoint(rect, side, geometry.aim);
             const middle = vertical ? anchor.x : anchor.y;
             const centre = middle - size / 2;
             const minimum = Math.max(vertical ? minX : minY, middle - size + panel.arrowMargin);
@@ -3744,7 +3779,7 @@ Popup {
         } else {
             const inScene = point => cardShape.mapToItem(Overlay.overlay, point);
             const tip = inScene(arrow.tip);
-            const expected = panel.edgeMidpoint(r, panel.side);
+            const expected = panel.edgeMidpoint(r, panel.side, geometry.aim);
             if (Math.hypot(tip.x - expected.x, tip.y - expected.y) > panel.arrowTipTolerance + 0.001)
                 problems.push(`the arrow misses the edge midpoint of ${panel.current.target}`);
             const horizontal = panel.side === "above" || panel.side === "below";
