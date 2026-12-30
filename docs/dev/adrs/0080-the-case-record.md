@@ -84,9 +84,8 @@ An example with an authored fitted project keeps its fit-quality limit and endpo
 the values and the source result's digest from the saved fitted project. Other examples use their
 own declared limits and regression records. A publication comparison names the publication,
 quantity and standard uncertainty separately. The live gate checks it within three combined
-standard uncertainties. Results without enough information for that comparison are reported as
-notes. A repeat fit can move a value by up to 0.2 of its standard uncertainty and reduce or
-increase chi-square by up to 0.001 of its previous value.
+standard uncertainties. A declared comparison fails when its result or required uncertainty is missing. A repeat fit can move a value by up to
+0.1 of its standard uncertainty and change chi-square by at most the fit’s own relative tolerance (default 0.0001).
 
 ## Consequences
 
@@ -250,6 +249,7 @@ quantities. Unmatched quantities are reported as `no reference`.
 Two observations need an app result. Powder reflections need the effective Gaussian and Lorentzian widths used by the
 calculation, including phase, direction, tables and corrections. The Python scan-completion callback needs the point's
 unrounded result, its bank objectives and the fitted model with measured data and flags, so a test can repeat it once.
-The current callback exposes a rounded row objective. A fit reconstructed from that row does not establish stability
-of the original point. The scan cases report this gap. FullProf IRF has no free flags, so the ceria instrument-file
+The gate checks the returned model and fit and compares matching authored point quantities with the published rows.
+Unrounded point and bank objectives, complete per-point physics, repeats from fitted points, effective widths and
+unmapped background angles remain unavailable. FullProf IRF has no free flags, so the ceria instrument-file
 requirement needs a recorded flag-bearing representation.

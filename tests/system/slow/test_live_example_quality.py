@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Open and fit every project shipped in the app catalogue."""
 
+import csv
 import json
 import math
 import shutil
@@ -175,10 +176,10 @@ def _reference_findings(route, expected, actual):
     for name, spec in block.get('quantities', {}).items():
         if spec.get('kind') != 'reference':
             continue
-        if name not in actual:
-            print(f'{route}/{name}: no reference for an observed quantity')
-            continue
         compared = True
+        if name not in actual:
+            findings.append(f'{route}/{name}: the result omits the declared quantity')
+            continue
         if name.startswith('param.') and name.endswith('.value'):
             uncertainty = actual.get(name.removesuffix('.value') + '.uncertainty')
             if finite_uncertainty(uncertainty) is None:
@@ -187,7 +188,8 @@ def _reference_findings(route, expected, actual):
             key: float(spec[key]) if spec.get(key) is not None else None
             for key in ('value', 'tol_abs', 'tol_rel')
         }
-        findings.extend(_deviations(name, numeric, float(actual[name])))
+        value = _at_written_precision(float(actual[name]), spec['value'])
+        findings.extend(_deviations(name, numeric, float(value)))
     if not compared:
         print(f'{route}: no reference')
     return findings
@@ -196,16 +198,16 @@ def _reference_findings(route, expected, actual):
 def _authored_parameters(expected, actual, label):
     findings = []
     for name, (value, su) in expected.items():
-        current = actual.get(name)
-        if current is None:
-            print(f'{label}/{name}: no reference for an observed quantity')
-            continue
-        uncertainty_key = name.removesuffix('.value') + '.uncertainty'
-        fitted_su = finite_uncertainty(actual.get(uncertainty_key))
         authored_su = finite_uncertainty(su)
         if authored_su is None and name.endswith('.weight_fraction'):
             print(f'{label}/{name}: no reference with an uncertainty for the derived fraction')
             continue
+        current = actual.get(name)
+        if current in {None, ''}:
+            findings.append(f'{label}/{name}: the result omits the declared quantity')
+            continue
+        uncertainty_key = name.removesuffix('.value') + '.uncertainty'
+        fitted_su = finite_uncertainty(actual.get(uncertainty_key))
         if fitted_su is None or authored_su is None:
             findings.append(f'{label}/{name}: a compared value has no usable uncertainty')
             continue
@@ -289,37 +291,45 @@ def _width_flags(label, values):
     ]
 
 
+def _instrument_terms(block):
+    items = {
+        gemmi.cif.as_string(tag): gemmi.cif.as_string(value)
+        for tag, value in block.find('_instrument_file_item.', ['tag', 'value'])
+    }
+    for term in PROFILE_WIDTHS:
+        tag = f'_instrument_profile.{term}'
+        value = items.get(tag) or block.find_value(tag)
+        if not value or value in {'.', '?'}:
+            yield None, False
+        else:
+            number, mark, _ = gemmi.cif.as_string(value).partition('(')
+            yield float(number), bool(mark)
+
+
 def _instrument_file_flags(source):
     sample = source / 'project/experiments/sample.edi'
     block = gemmi.cif.read_file(str(sample)).sole_block()
     name = block.find_value('_instrument_file.name')
     if not name or name in {'.', '?'}:
         return ['CeO₂ sample: no transferred instrument file']
-    format_name = block.find_value('_instrument_file.format')
-    items = {
-        gemmi.cif.as_string(tag): gemmi.cif.as_string(value)
-        for tag, value in block.find('_instrument_file_item.', ['tag', 'value'])
-    }
-    values = []
-    for term in PROFILE_WIDTHS:
-        value = items.get(f'_instrument_profile.{term}', '')
-        number, mark, _ = value.partition('(')
-        values.append((float(number) if number else None, bool(mark)))
-    findings = _width_flags(f'instrument file {name}', values)
-    input_file = source / 'data' / gemmi.cif.as_string(name)
-    if not input_file.is_file():
-        findings.append(f'instrument file {name}: described transfer file is missing')
-    elif format_name == 'fullprof-irf':
-        instrument = edi.Project.load(source / 'project').experiments['sample']
-        instrument.load_instrument_file(str(input_file))
-        for term in PROFILE_WIDTHS[:2]:
-            value = getattr(instrument.instrument_profile, term).value
-            if value != 0:
-                findings.append(f'instrument file {name}: {term} is {value:.8g}, expected zero')
-        findings.append(
-            f'instrument file {name}: FullProf IRF does not store W, X and Y free flags'
-        )
-    return findings
+    path = source / 'data' / gemmi.cif.as_string(name)
+    label = f'instrument file {path.name}'
+    if not path.is_file():
+        return [f'{label}: described transfer file is missing']
+    if path.suffix.lower() in {'.edi', '.cif'}:
+        return [
+            issue
+            for bank in gemmi.cif.read_file(str(path))
+            for issue in _width_flags(f'{label}/{bank.name}', _instrument_terms(bank))
+        ]
+    instrument = edi.Project.load(source / 'project').experiments['sample']
+    instrument.load_instrument_file(str(path))
+    findings = []
+    for term in PROFILE_WIDTHS[:2]:
+        value = getattr(instrument.instrument_profile, term).value
+        if value != 0:
+            findings.append(f'{label}: {term} is {value:.8g}, expected zero')
+    return [*findings, f'{label}: this format does not supply W, X and Y free flags']
 
 
 def _declared_physics(case, project, source):
@@ -382,10 +392,10 @@ def _same_objective(before, after, objective_rtol):
     return abs(before - after) <= objective_rtol * abs(before)
 
 
-def _scan_findings(project, quality, expected):
+def _scan_findings(project, folder, quality, expected):
     starts, points = [], []
     fit = project.analysis.fit(on_scan_start=starts.append, on_file_complete=points.append)
-    findings = []
+    findings = _physics(project, fit)
     if not fit.success or not starts or not (0 < len(points) == starts[0].total_files):
         findings.append('The shipped scan must fit every point in one run')
     for point in points:
@@ -396,22 +406,56 @@ def _scan_findings(project, quality, expected):
         last = points[-1].file_name.rsplit('/', 1)[-1]
         limit = quality.get('point_chi_square', {}).get(last)
         findings.extend(_chi_square_finding(fit.reduced_chi_square, limit, last))
+    if fit.success:
         findings.extend(_reference_findings('scan', expected, _print_record(project, fit)))
-    else:
-        print('scan: no reference')
-    # The current event is parsed from the printed row. It carries neither the unrounded
-    # objective and bank objectives nor the fitted model to use for one immediate repeat.
+    results = folder / 'analysis/results.csv'
+    reported = {}
+    if results.is_file():
+        with results.open(encoding='utf-8', newline='') as stream:
+            for row in csv.DictReader(stream):
+                point = Path(row['file_path']).name if 'file_path' in row else row['point']
+                reported[point] = row
+                for name, value in row.items():
+                    if (
+                        value
+                        and f'{name}.uncertainty' in row
+                        and (issue := _quantity_issue(name, float(value)))
+                    ):
+                        findings.append(f'{point}: {issue}')
+    for name, quantities in quality.get('points', {}).items():
+        if name not in reported:
+            findings.append(f'{name}: the scan omits the declared point')
+            continue
+        # Earlier rows identify the background by angle. Current rows use parameter IDs.
+        same = {key: pair for key, pair in quantities.items() if '.background.' not in key}
+        findings.extend(_authored_parameters(same, reported[name], name))
     findings.append(
-        'Scan quality needs the original per-point fit result and fitted model at full precision'
+        'Unavailable: unrounded point and bank objectives, full per-point physics and immediate '
+        'repeat from the fitted models, effective widths, and unmapped background angles'
     )
     return findings
 
 
-def _bank_chi_square(case, fit):
+def _bank_chi_square(case, project, fit, record):
     if case != 'pd-xray-cwl_ceo2-round-robin':
         return []
+    counts = {}
+    for bank in banks_of(project):
+        roots = (
+            f'experiments[{bank.name}].',
+            *(
+                f'structures[{phase.structure_id}].'
+                for phase in bank.linked_structures
+                if phase.enabled
+            ),
+        )
+        counts[bank.name] = sum(path.startswith(roots) for path in fit.values)
+    if sum(counts.values()) != int(record.get('n_free', -1)):
+        return ['Ceria: fitted columns cannot be assigned to their independent banks']
     actual = {
-        bank.name: bank.chi_square / bank.n_points for bank in fit.banks if bank.n_points > 0
+        bank.name: bank.chi_square / (bank.n_points - counts[bank.name])
+        for bank in fit.banks
+        if bank.name in counts and bank.n_points > counts[bank.name]
     }
     return [
         issue
@@ -422,15 +466,22 @@ def _bank_chi_square(case, fit):
 
 def _simulation_record(project):
     project.analysis.calculate()
-    data = [_data(bank) for bank in banks_of(project)]
-    intensities = [value for bank in data for value in bank.intensity_calc]
-    findings = []
-    if (
-        not intensities
-        or any(len(bank.intensity_meas) for bank in data)
-        or (not np.isfinite(intensities).all() or not np.any(np.asarray(intensities) > 0))
-    ):
-        findings.append('A simulation must calculate finite intensity without measured data')
+    intensities, findings = [], []
+    for bank in banks_of(project):
+        data = _data(bank)
+        values = np.asarray(data.intensity_calc)
+        if (
+            len(data.intensity_meas)
+            or not values.size
+            or not np.isfinite(values).all()
+            or not (values > 0).any()
+        ):
+            findings.append(
+                f'{bank.name}: simulation must calculate finite intensity without measured data'
+            )
+        intensities.extend(values)
+    if not intensities and not findings:
+        findings.append('The simulation provides no calculated bank')
     return {'n_points': len(intensities), 'checksum': sum(intensities)}, findings
 
 
@@ -456,7 +507,7 @@ def inspect_example(case, source, tmp_path, capfd, *, simulation=False):
 
     findings.extend(_declared_physics(case, project, source))
     if project._scan_declared:
-        return findings + _scan_findings(project, quality, expected)
+        return findings + _scan_findings(project, folder, quality, expected)
 
     first = project.analysis.fit()
     findings.extend(_physics(project, first))
@@ -467,7 +518,7 @@ def inspect_example(case, source, tmp_path, capfd, *, simulation=False):
         if quantity.get('kind') == 'reference':
             limit = quantity['value']
     findings.extend(_chi_square_finding(first.reduced_chi_square, limit, 'fit'))
-    findings.extend(_bank_chi_square(case, first))
+    findings.extend(_bank_chi_square(case, project, first, record))
     findings.extend(_reference_findings('fit', expected, record))
     if parameters := quality.get('points', {}).get('fit'):
         raw = _raw_outcome_columns(project, first)
