@@ -23,6 +23,7 @@
 #include <limits>
 #include <map>
 #include <optional>
+#include <regex>
 #include <sstream>
 #include <unordered_map>
 #include <vector>
@@ -462,6 +463,40 @@ std::string table_text(double value, const std::string& text, bool display) {
     if (display && power < 0 && power >= kLeastPlainPower) return number + rest;
     const std::string scientific = shifted(number, power) + rest + exponent_text(power, display);
     return display && power > 0 && shown_width(scientific) >= shown_width(number + rest) ? number + rest : scientific;
+}
+
+RestingNumber resting_number(double value, double su, const std::string& su_rule) {
+    if (!std::isfinite(value) || !std::isfinite(su) || su <= 0.0) {
+        const std::string digits = expanded(edit_text(value));
+        // The form is chosen with at least three digits, as in a table, so that 100000 stays plain.
+        const int three = static_cast<int>(digits.size()) - (value < 0.0 ? 4 : 3);
+        const std::string shown = std::isfinite(value) ? trimmed(shown_decimal(digits, std::clamp(three, 0, ending_zeros(digits)))) : digits;
+        return {shown, {}, shown};
+    }
+    const SuText rounded = su_text(value, su, su_rule);
+    auto [shown, shown_su] = table_value_su(value, rounded.value, rounded.su, true, su_rule);
+    return {std::move(shown), std::move(shown_su), table_text(value, rounded.value + "(" + rounded.bracket + ")", true)};
+}
+
+std::string typed_number_text(const std::string& text) {
+    // Matched on the text as it is: a digit above the line counts only as part of the power of ten (2² is not 22).
+    static const std::string space = "(?: |\u00A0|\u2009|\u202F)*", digits = R"((\d+\.?\d*|\.\d+))";
+    static const std::regex report("\\s*(-|\u2212|\\+)?" + digits + R"((?:\((?:\d+\.?\d*|\.\d+)\))?)" + space + "(?:×|·|x)" + space +
+                                   "10(?:\\^(-|\u2212|\\+)?(\\d+)|(⁻|⁺)?((?:⁰|¹|²|³|⁴|⁵|⁶|⁷|⁸|⁹)+))\\s*");
+    std::smatch part;
+    if (!std::regex_match(text, part, report)) return text;
+    const auto minus = [](const std::string& sign) { return sign.empty() || sign == "+" || sign == "⁺" ? "" : "-"; };
+    std::string power = part[4].str();
+    if (part[6].matched) {
+        static const std::array<std::string, 10> raised{"⁰", "¹", "²", "³", "⁴", "⁵", "⁶", "⁷", "⁸", "⁹"};
+        const std::string shown = part[6].str();
+        for (std::size_t at = 0; at < shown.size();) {
+            const auto digit = std::find_if(raised.begin(), raised.end(), [&](const std::string& one) { return shown.compare(at, one.size(), one) == 0; });
+            power += static_cast<char>('0' + (digit - raised.begin()));
+            at += digit->size();
+        }
+    }
+    return minus(part[1].str()) + part[2].str() + "e" + minus(part[3].str() + part[5].str()) + power;
 }
 
 std::string display_exponents(const std::string& text) {

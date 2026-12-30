@@ -125,6 +125,7 @@ Column {
                         label: categoryData.labels[field.index] ?? field.modelData
                         unit: categoryData.units[field.index] ?? ""
                         accepts: field.kind === "number" ? "number" : "text"
+                        asGiven: categoryData.output || !group.showsNumber(field.modelData, field.kind)
                         fieldValue: group.outputText(field.index, field.modelData, field.kind, field.value)
                         editable: field.editable
                         onCommitted: text => group.apply(0, field.modelData, text)

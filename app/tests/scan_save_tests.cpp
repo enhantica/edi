@@ -1159,6 +1159,251 @@ private slots:
         QCOMPARE(QString::fromStdString(edi::table_number(0.00012, "0.00", true, true)), QStringLiteral("0.000120"));
         QCOMPARE(QString::fromStdString(edi::table_number(0.00012, "0.00012", true)), QStringLiteral("0.00012"));
     }
+    void aNumberAtRestIsWrittenFromItsValue_data() {
+        QTest::addColumn<QString>("token");
+        QTest::addColumn<QString>("resting");
+        QTest::addColumn<QString>("item");
+        QTest::addColumn<QString>("edited");
+        QTest::newRow("a power of ten") << "1e-4" << "0.0001" << "0.0001" << "0.0001";
+        QTest::newRow("zeros at the end") << "0.000120" << "0.00012" << "0.00012" << "0.00012";
+        QTest::newRow("an s.u. as a decimal") << "0.000003700(0.00000000809)" << "3.7000(81)×10⁻⁶" << "" << "";
+        QTest::newRow("an s.u. of the last digits") << "0.00000012367(67)" << "1.2367(67)×10⁻⁷" << "" << "";
+        QTest::newRow("a rounded value with its zeros") << "2.500(10)" << "2.500(10)" << "" << "";
+        QTest::newRow("a small number") << "0.0000012345678" << "1.2345678×10⁻⁶" << "1.23457×10⁻⁶" << "0.0000012345678";
+        QTest::newRow("every digit") << "40126.4375" << "40126.4375" << "40126.4" << "40126.4375";
+        QTest::newRow("a round number") << "-100000" << "-100000" << "-100000" << "-100000";
+        QTest::newRow("a large number") << "125000000" << "1.25×10⁸" << "1.25×10⁸" << "125000000";
+        QTest::newRow("zero") << "0.0" << "0" << "0" << "0";
+        QTest::newRow("a name") << "Fe1" << "Fe1" << "" << "";
+    }
+    // Every place that shows a number while it is not edited, whatever the file wrote.
+    void aNumberAtRestIsWrittenFromItsValue() {
+        QFETCH(const QString, token);
+        QFETCH(const QString, resting);
+        QFETCH(const QString, item);
+        QFETCH(const QString, edited);
+        const auto read = edi::parameter_text_value(token.toStdString());
+        QCOMPARE(read.has_value(), token != u"Fe1");
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        engine.loadData(QStringLiteral(R"(
+import QtQuick
+import edi.app
+Window {
+    width: 1500; height: 200; visible: true
+    property string token
+    property var number: ""
+    Row {
+        width: 1500; height: 40
+        TextCell { objectName: "parameter"; width: 300; value: token; parameterValue: true; accepts: "number" }
+        TextCell { objectName: "limit"; width: 300; value: token; numberCell: true }
+        ValueField { objectName: "typed"; width: 300; accepts: "number"; fieldValue: number }
+        ValueField { objectName: "typedText"; width: 300; accepts: "number"; fieldValue: token }
+        ValueField { objectName: "typedItem"; width: 300; accepts: "number"; uid: "minimizer.chi_square_tolerance"; fieldValue: number }
+    }
+})").toUtf8());
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        window->requestActivate();
+        QTRY_VERIFY(window->isActive());
+        window->setProperty("token", token);
+        const auto named = [&](const char* name) { return window->findChild<QQuickItem*>(QLatin1String(name)); };
+        const auto focus = [&](QQuickItem* one, bool on) {
+            on ? one->forceActiveFocus(Qt::MouseFocusReason) : one->setFocus(false);
+            QTRY_COMPARE(one->hasActiveFocus(), on);
+        };
+        for (const char* name : {"parameter", "limit"}) {
+            QTRY_COMPARE(named(name)->property("shown").toString(), resting);
+            focus(named(name), true);
+            QTRY_COMPARE(named(name)->property("shown").toString(), token);
+            focus(named(name), false);
+            QTRY_COMPARE(named(name)->property("shown").toString(), resting);
+            QCOMPARE(named(name)->property("fullText").toString(), token);
+        }
+        QTRY_COMPARE(named("typedText")->property("text").toString(), resting);
+        if (!read) return;
+        // A field of the page and a typed field have the number, not its text.
+        const QString alone = QString(resting).remove(QRegularExpression(QStringLiteral(R"(\(\d+\))")));
+        QJSValue numberText = engine.singletonInstance<QJSValue>("edi.app", "NumberText");
+        QCOMPARE(numberText.property("resting").callWithInstance(numberText, {read->first, read->second}).toString(), alone);
+        if (read->second > 0) return;
+        QVERIFY(window->setProperty("number", read->first));
+        for (const char* name : {"typed", "typedItem"}) {
+            // An item's number shows the six digits of its file form.
+            const QString atRest = name == std::string_view("typed") ? resting : item;
+            QTRY_COMPARE(named(name)->property("text").toString(), atRest);
+            QSignalSpy committed(named(name), SIGNAL(committed(QString)));
+            focus(named(name), true);
+            QTRY_COMPARE(named(name)->property("text").toString(), edited);
+            focus(named(name), false);
+            QTRY_COMPARE(named(name)->property("text").toString(), atRest);
+            QCOMPARE(committed.count(), 0);
+        }
+    }
+    // Editing, copying and hovering start from every digit of a number, though it shows six.
+    void aNumberIsEditedAndCopiedWhole() {
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        engine.loadData(R"(
+import QtQuick
+import edi.app
+Window {
+    width: 1500; height: 200; visible: true
+    property real number: 0.0000012345678
+    Row {
+        width: 1500; height: 40
+        ValueField { objectName: "field"; width: 300; accepts: "number"; uid: "minimizer.chi_square_tolerance"; fieldValue: number }
+        TextCell { objectName: "cell"; width: 300; accepts: "number"; uid: "background.position"; whole: true; value: number }
+        TextCell { objectName: "limit"; width: 300; numberCell: true; uid: "excluded_region.start"; whole: true; value: number }
+        ValueField { objectName: "range"; width: 300; editable: false; accepts: "number"; uid: "data_range.two_theta_min"; fieldValue: number }
+        TextCell { objectName: "locked"; width: 300; locked: true; accepts: "number"; uid: "background.position"; value: number }
+    }
+})");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        window->requestActivate();
+        QTRY_VERIFY(window->isActive());
+        const struct { double number; const char* whole; } rows[] = {
+            {0.0000012345678, "0.0000012345678"}, {0.000001, "0.000001"}, {40126.4375123, "40126.4375123"}};
+        for (const auto& row : rows) {
+            QVERIFY(window->setProperty("number", row.number));
+            const QString whole = QString::fromLatin1(row.whole);
+            for (const char* name : {"field", "cell", "limit", "range", "locked"}) {
+                auto* const item = window->findChild<QQuickItem*>(QLatin1String(name));
+                const bool editable = name != std::string_view("range") && name != std::string_view("locked");
+                item->forceActiveFocus(Qt::MouseFocusReason);
+                QTRY_VERIFY(item->hasActiveFocus());
+                if (editable) QTRY_COMPARE(item->property("text").toString(), whole);
+                QGuiApplication::clipboard()->clear();
+                QVERIFY(QMetaObject::invokeMethod(item, "selectAll"));
+                QTest::keySequence(window, QKeySequence::Copy);
+                QTRY_VERIFY2(QGuiApplication::clipboard()->text() == whole, qPrintable(QLatin1String(name) + QLatin1Char(' ') + QGuiApplication::clipboard()->text()));
+                if (item->property("numeric").toBool()) QCOMPARE(item->property("fullText").toString(), whole);
+            }
+        }
+    }
+    // A read-only number shown with fewer digits than it has is whole on hover, its help with it; one that is typed into
+    // shows its digits on a click, and its help alone on hover.
+    void aRoundedNumberIsWholeOnHover() {
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        engine.loadData(R"(
+import QtQuick
+import QtQuick.Controls
+import edi.app
+Window {
+    width: 1500; height: 300; visible: true
+    property real number: 0
+    Row {
+        y: 100; width: 1500; height: 40; spacing: 20
+        ValueField { objectName: "item"; width: 250; accepts: "number"; uid: "minimizer.chi_square_tolerance"; fieldValue: number }
+        ValueField { objectName: "range"; width: 250; editable: false; accepts: "number"; uid: "data_range.two_theta_min"; fieldValue: number }
+        ValueField { objectName: "field"; width: 250; accepts: "number"; fieldValue: number }
+        TextCell { objectName: "cell"; width: 250; accepts: "number"; uid: "background.intensity"; value: number }
+        TextCell { objectName: "locked"; width: 250; locked: true; accepts: "number"; uid: "background.intensity"; value: number }
+    }
+})");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        window->requestActivate();
+        QTRY_VERIFY(window->isActive());
+        const struct { double number; const char* whole; bool rounded; } rows[] = {
+            {0.0000012345678, "0.0000012345678", true}, {40126.4375123, "40126.4375123", true}, {0.000001, "0.000001", false}, {2.5, "2.5", false}};
+        for (const auto& row : rows) {
+            QVERIFY(window->setProperty("number", row.number));
+            const QString whole = QString::fromLatin1(row.whole);
+            for (const char* name : {"item", "range", "field", "cell", "locked"}) {
+                auto* const item = window->findChild<QQuickItem*>(QLatin1String(name));
+                const bool read_only = name == std::string_view("range") || name == std::string_view("locked");
+                QTest::mouseMove(window, QPoint(5, 5));
+                QTest::mouseMove(window, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
+                // The text of every popup shown now.
+                const auto popups = [&] {
+                    QStringList texts;
+                    for (auto* const popup : window->findChildren<QObject*>())
+                        if (popup->inherits("QQuickToolTip") && popup->property("visible").toBool()) texts << popup->property("text").toString();
+                    return texts;
+                };
+                const auto told = [&] { return popups().join(u'|'); };
+                if (row.rounded && read_only) {
+                    QTRY_VERIFY2(told().contains(whole), qPrintable(QLatin1String(name) + u' ' + told() + u' ' + item->property("text").toString()));
+                    if (name == std::string_view("range")) QVERIFY2(told().size() > whole.size() + 10, qPrintable(told()));
+                } else {
+                    QTest::qWait(700);
+                    QVERIFY2(!told().contains(whole), qPrintable(QLatin1String(name) + u' ' + told()));
+                }
+            }
+        }
+    }
+    void aNumberFromAReportIsTyped_data() {
+        QTest::addColumn<QString>("pasted");
+        QTest::addColumn<double>("value");
+        QTest::newRow("a power of ten") << "1×10⁻⁶" << 1e-6;
+        QTest::newRow("with its s.u.") << "6.52(84)×10⁻⁹" << 6.52e-9;
+        QTest::newRow("a decimal s.u.") << "2.5(1.2)×10²" << 250.;
+        QTest::newRow("a minus sign") << "−1.25×10⁸" << -1.25e8;
+        QTest::newRow("spaces") << " 1.5 × 10⁻¹² " << 1.5e-12;
+        QTest::newRow("a point and a caret") << "3·10^-4" << 3e-4;
+        QTest::newRow("a letter and a plus") << "2 x 10⁺³" << 2000.;
+        QTest::newRow("two digits above the line") << "4·10⁻¹⁰" << 4e-10;
+        QTest::newRow("a plain number") << "0.0000012345678" << 0.0000012345678;
+        for (const char* text : {"2²", "10²", "1x106", "1×106", "1×10", "×10⁻⁶", "1×10⁻", "1×10^", "1×10⁻^6", "1×10⁶6", "1,5×10⁻⁶", "1×10⁻⁶ 2", "6.52(84×10⁻⁹", "1⁻×10⁶"})
+            QTest::newRow(text) << text << std::numeric_limits<double>::quiet_NaN();
+    }
+    // A number copied from a report or a paper is read by every input of a number.
+    void aNumberFromAReportIsTyped() {
+        QFETCH(const QString, pasted);
+        QFETCH(const double, value);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project"))));
+        QTRY_VERIFY_WITH_TIMEOUT(session->project()->readyForEdit(), 30000);
+        engine.loadData(R"(
+import QtQuick
+import edi.app
+Window {
+    width: 1500; height: 200; visible: true
+    property ParameterItem chosen: Session.project.parameterNamed("hrpt.instrument.calib_twotheta_offset")
+    property var taken: ({})
+    Row {
+        width: 1500; height: 40
+        ValueField { objectName: "field"; width: 300; accepts: "number"; fieldValue: 7; onCommitted: text => taken = { field: Number(text) } }
+        TextCell { objectName: "cell"; width: 300; accepts: "number"; value: 7; onCommitted: text => taken = { cell: Number(text) } }
+        TextCell { objectName: "limit"; width: 300; accepts: "number"; numberCell: true; value: 7; onCommitted: text => taken = { limit: Number(text) } }
+        ParameterField { objectName: "parameter"; width: 300; opensPopup: false; item: chosen }
+    }
+})");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        window->requestActivate();
+        QTRY_VERIFY(window->isActive());
+        auto* const parameter = window->property("chosen").value<edi_app::ParameterItem*>();
+        QVERIFY(parameter);
+        for (const char* name : {"field", "cell", "limit", "parameter"}) {
+            auto* const item = window->findChild<QQuickItem*>(QLatin1String(name));
+            const double before = parameter->value();
+            item->forceActiveFocus(Qt::MouseFocusReason);
+            QTRY_VERIFY(item->hasActiveFocus());
+            QGuiApplication::clipboard()->setText(pasted);
+            QVERIFY(QMetaObject::invokeMethod(item, "selectAll"));
+            QTest::keySequence(window, QKeySequence::Paste);
+            QTRY_COMPARE(item->property("text").toString(), pasted);
+            QTest::keyClick(window, Qt::Key_Return);
+            const bool of_parameter = name == std::string_view("parameter");
+            const auto taken = [&] {
+                return of_parameter ? parameter->value() : window->property("taken").value<QJSValue>().property(QLatin1String(name)).toNumber();
+            };
+            if (std::isnan(value)) {
+                QTRY_VERIFY(!item->property("refusal").toString().isEmpty());
+                if (of_parameter) QCOMPARE(parameter->value(), before);
+                else QVERIFY(std::isnan(taken()));
+            } else {
+                QTRY_VERIFY2(taken() == value, qPrintable(QLatin1String(name) + QLatin1Char(' ') + QString::number(taken(), 'g', 17) + QLatin1Char(' ') + item->property("refusal").toString()));
+                QVERIFY2(item->property("refusal").toString().isEmpty(), qPrintable(item->property("refusal").toString()));
+            }
+        }
+    }
     // An input keeps up to six digits where a table has three; a round number reads alike in both.
     void anInputKeepsSixDigits() {
         const auto input = [](double value) { return QString::fromStdString(edi::input_number(value)); };
