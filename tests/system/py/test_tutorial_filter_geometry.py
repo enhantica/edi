@@ -84,10 +84,11 @@ def test_filter_geometry_observer_refuses_drift(damage):
     if damage == 'extra-facet':
         good['selectors'].append(good['selectors'][0])
     elif damage == 'width':
-        good['selectors'][3]['rect']['right'] += 7
+        good['selectors'][2]['rect']['right'] += 7
     elif damage == 'single-column':
         good['selectors'][1]['rect'] = rect(0, 40)
     else:
         good['reset']['right' if damage == 'reset-width' else 'bottom'] += 7
-    with pytest.raises(AssertionError, match='Gate 3/4:'):
+    message = 'equal rendered sizes' if damage == 'width' else 'Gate 3/4:'
+    with pytest.raises(AssertionError, match=message):
         assert_filter_geometry(good)
