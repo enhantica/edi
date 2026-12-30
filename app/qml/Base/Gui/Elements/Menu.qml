@@ -26,6 +26,8 @@ T.Menu {
 
     // Above the dialog it opens from, else Qt puts it behind.
     onAboutToShow: z = AppState.popupLevel(parent, T.Overlay.overlay)
+    // An option seen fading out is not chosen any more.
+    onAboutToHide: PopupRetirement.blockInput(control)
 
     // Entries that come after the menu is made are laid out while it is closed. Those first laid out as it opens are left
     // out of what a screen reader in the browser is told.

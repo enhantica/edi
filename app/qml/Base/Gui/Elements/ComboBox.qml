@@ -186,6 +186,8 @@ T.ComboBox {
     }
 
     popup: T.Popup {
+        id: list
+
         y: control.editable ? control.height - 5 : 0
         width: control.width
         height: Math.min(contentItem.implicitHeight, control._windowHeight() - topMargin - bottomMargin)
@@ -203,6 +205,9 @@ T.ComboBox {
             // Above the dialog the box is in: Qt sees to it only while the box's tooltip is not open.
             z = AppState.popupLevel(control, T.Overlay.overlay);
         }
+
+        // An option seen fading out is not chosen any more.
+        onAboutToHide: PopupRetirement.blockInput(list)
 
         enter: Transition {
             // grow_fade_in
