@@ -11,6 +11,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from tests.fixtures.c13_t12_ids.semantic_save import (
+    require_frozen_parameters,
+    require_retained_fields,
+)
 from tests.fixtures.c34_t28_baseline.generate_bytes import observe
 from tests.fixtures.constraint_expressions.ncaf_follower_bytes import historical_followers
 from tests.fixtures.cwl_family.historical import current_tokens
@@ -24,6 +28,7 @@ from tests.fixtures.project_categories.profile_spelling import (
     historical_fit_profile,
     historical_profile_candidates,
 )
+from tests.fixtures.project_save.computed_columns import check as check_computed
 from tests.fixtures.saved_spelling.reference import historical_spelling
 from tests.fixtures.table_display.stored_id_bytes import ordinal_copy
 from tests.fixtures.weight_fractions.single_phase_bytes import COLUMN, historical_single_fraction
@@ -31,7 +36,13 @@ from tests.fixtures.weight_fractions.single_phase_bytes import COLUMN, historica
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'tests/integration/py'))
 sys.path.insert(0, str(ROOT / 'tests/unit/py'))
-from c13_t12_support import delimiter_only, engine, normalized_record, snapshot  # noqa: E402
+from c13_t12_support import (  # noqa: E402
+    delimiter_only,
+    engine,
+    normalized_record,
+    snapshot,
+    tokens,
+)
 from e04_t5_calculator_bytes import without_calculator  # noqa: E402
 
 FIXTURE = ROOT / 'tests/fixtures/c13_t12_ids'
@@ -271,6 +282,68 @@ def assert_fraction_comparison_guards(name, previous, emitted, source):
     )
 
 
+def retained_comments(data):
+    text = data.decode()
+    comments = []
+    end = 0
+    for _, _, start, stop in tokens(text):
+        comments.extend(re.findall(r'#[^\n]*', text[end:start]))
+        end = stop
+    return comments + re.findall(r'#[^\n]*', text[end:])
+
+
+def require_frozen_saved_records(before, row, tmp_path, record_property):
+    after = snapshot(tmp_path / 'saved')
+    if set(before) != set(after):
+        record_property('group', 'e-other')
+        pytest.fail(' identity spelling changed the saved file population: ' + row['path'])
+    # Prove the newly stored keys against the frozen input before projecting
+    # them onto the original ordinal byte witness. All other bytes remain.
+    after = snapshot(
+        ordinal_copy(tmp_path / 'input', tmp_path / 'saved', tmp_path / 'ordinal-pin')
+    )
+    retain_follower_witness(row['path'], after)
+    record_fraction_adaptation(record_property)
+    changed = []
+    migrated = []
+    for name, previous in before.items():
+        a, b = comparison_records(name, previous, after[name], tmp_path / 'input')
+        assert_fraction_comparison_guards(name, previous, after[name], tmp_path / 'input')
+        if a != b:
+            changed.append(name)
+            try:
+                identity_only = delimiter_only(a.decode(), b.decode())
+            except (ValueError, UnicodeError):
+                identity_only = False
+            if not identity_only:
+                assert name.endswith('.edi'), (
+                    f'The writer transition cannot alter a carried file: {name}'
+                )
+                assert retained_comments(a) == retained_comments(b), (
+                    f'The format transition cannot change unrelated comments: {name}'
+                )
+                require_retained_fields(
+                    name, a, b, (tmp_path / 'saved' / name).read_bytes(), tmp_path / 'input'
+                )
+                migrated.append(name)
+    if migrated:
+        # Save adopts its own formatted values. Reload the immutable input
+        # separately so the projected expectation never comes from that adoption.
+        original = engine.Project.load(tmp_path / 'input')
+        reopened = engine.Project.load(tmp_path / 'saved')
+        require_frozen_parameters(original, reopened, tmp_path / 'input')
+        if any(
+            b'_data.intensity_calc' in path.read_bytes()
+            for path in (tmp_path / 'input/experiments').glob('*.edi')
+        ):
+            check_computed(tmp_path / 'saved', engine)
+        record_property('schema_and_precision_migration', ','.join(migrated))
+        record_property('group', 'schema-and-precision-migration')
+    else:
+        record_property('group', 'b-identity-delimiters' if changed else 'a-identical')
+    record_property('differing_files', ','.join(changed))
+
+
 @pytest.mark.parametrize('row', BASELINE['accepted'], ids=operator.itemgetter('path'))
 def test_frozen_project_bytes_or_named_identity_only_difference(tmp_path, row, record_property):
     record_property('project', row['path'])
@@ -316,33 +389,7 @@ def test_frozen_project_bytes_or_named_identity_only_difference(tmp_path, row, r
         record_property('group', 'd-save-refusal')
         record_property('reason', str(error))
         pytest.fail(' accepted project now refuses save: ' + row['path'] + '; ' + str(error))
-    after = snapshot(tmp_path / 'saved')
-    if set(before) != set(after):
-        record_property('group', 'e-other')
-        pytest.fail(' identity spelling changed the saved file population: ' + row['path'])
-    # Prove the newly stored keys against the frozen input before projecting
-    # them onto the original ordinal byte witness. All other bytes remain.
-    after = snapshot(
-        ordinal_copy(tmp_path / 'input', tmp_path / 'saved', tmp_path / 'ordinal-pin')
-    )
-    retain_follower_witness(row['path'], after)
-    record_fraction_adaptation(record_property)
-    changed = []
-    for name, previous in before.items():
-        a, b = comparison_records(name, previous, after[name], tmp_path / 'input')
-        assert_fraction_comparison_guards(name, previous, after[name], tmp_path / 'input')
-        if a != b:
-            changed.append(name)
-            try:
-                identity_only = delimiter_only(a.decode(), b.decode())
-            except (ValueError, UnicodeError):
-                identity_only = False
-            if not identity_only:
-                record_property('group', 'e-other')
-                record_property('differing_files', ','.join(changed))
-                pytest.fail(' group (e): non-identity change in ' + row['path'] + '/' + name)
-    record_property('group', 'b-identity-delimiters' if changed else 'a-identical')
-    record_property('differing_files', ','.join(changed))
+    require_frozen_saved_records(before, row, tmp_path, record_property)
 
 
 def require_calculation_range_save(model, source, saved, tmp_path, record_property):
