@@ -15,17 +15,18 @@ SOURCE = Path(os.environ.get('EDI_ONBOARDING_SOURCE_ROOT', ROOT))
 
 def test_citation_placeholder_has_one_machine_readable_source():
     path = SOURCE / 'CITATION.cff'
-    assert path.is_file(), 'The placeholder citation has one committed CITATION.cff source'
+    assert path.is_file(), 'The published citation has one committed CITATION.cff source'
     citation = yaml.safe_load(path.read_text())
     assert isinstance(citation, dict), 'The citation source is a structured CFF document'
     for field in ['cff-version', 'message', 'title', 'authors', 'doi']:
         assert citation.get(field), (
-            'The shared placeholder citation contains every required citation field'
+            'The shared published citation contains every required citation field'
         )
-    assert str(citation['doi']).startswith('10.'), 'The placeholder DOI retains a DOI-shaped value'
-    assert 'placeholder' in json.dumps(citation).lower(), (
-        'The temporary citation identifies itself as a placeholder '
-        'until the real citation is supplied'
+    assert citation['doi'] == '10.5281/zenodo.24127939', (
+        'The citation source retains the published Zenodo DOI adopted by the project'
+    )
+    assert 'placeholder' not in json.dumps(citation).lower(), (
+        'The published citation has replaced the temporary placeholder copy'
     )
 
 
@@ -38,7 +39,8 @@ def test_capture_launcher_forwards_native_contract_without_a_display(tmp_path):
     executable.write_text(
         '#!/bin/sh\n'
         'printf "%s\\n" "$EDI_CAPTURE_WIDTH" "$EDI_CAPTURE_HEIGHT" "$@" '
-        '> "$ONBOARDING_LAUNCH_RECEIPT"\n',
+        '> "$ONBOARDING_LAUNCH_RECEIPT"\n'
+        'mkdir -p "$2" && printf captured > "$2/capture.txt"\n',
         newline='\n',
     )
     executable.chmod(0o755)
@@ -62,16 +64,19 @@ def test_capture_launcher_forwards_native_contract_without_a_display(tmp_path):
     assert run.returncode == 0, (
         'The launcher runs the injected native executable without a display: ' + run.stderr
     )
-    assert receipt.read_text().splitlines() == [
+    width, height, mode, staging, flag, walkthrough = receipt.read_text().splitlines()
+    assert [width, height, mode, flag, walkthrough] == [
         '1480',
         '800',
         '--docs-capture',
-        str(output),
         '--docs-script',
         str(script),
-    ], (
-        'The launcher preserves preview dimensions, mode, argument boundaries '
-        'and the selected walkthrough'
+    ], 'The launcher preserves preview dimensions, capture mode and the selected script argument'
+    assert Path(staging).name == 'bundle' and Path(staging) != output, (
+        'The actual app captures into a private staging bundle before the final copy'
+    )
+    assert not Path(staging).exists() and (output / 'capture.txt').read_text() == 'captured', (
+        'The launcher publishes the staged receipt to the selected destination and clears staging'
     )
 
 
