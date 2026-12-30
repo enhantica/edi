@@ -16,6 +16,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <vector>
 
 #include "edi/background_estimate.hpp"
@@ -271,14 +272,16 @@ void select_background_type(ExperimentBase& experiment, const std::string& token
     if (token == experiment.background_type) {
         return;
     }
-    // The measured axis's ends, for the constants the new type needs.
+    // The ends of the data in use, or of the whole axis where nothing is measured, for the constants the new type needs.
     double low = 0.0;
     double high = 1.0;
     if (experiment.data.has_value()) {
         try {
             const std::vector<double>& axis = experiment.data->axis();
             const auto [lowest, highest] = std::minmax_element(axis.begin(), axis.end());
-            if (lowest != axis.end() && std::isfinite(*lowest) && std::isfinite(*highest) && *lowest < *highest) {
+            if (const auto used = used_data_ends(experiment)) {
+                std::tie(low, high) = *used;
+            } else if (lowest != axis.end() && std::isfinite(*lowest) && std::isfinite(*highest) && *lowest < *highest) {
                 low = *lowest;
                 high = *highest;
             }
