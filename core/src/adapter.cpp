@@ -10872,6 +10872,8 @@ std::vector<std::string> write_fit_record_again(Project& project, const std::str
     if (!kept || !project.fit_result.held()) {
         return written;
     }
+    // Of a model changed since the fit they would give values no fit found: they stay as the fit wrote them.
+    if (fit_lost_part(project) || !changed_since_fit(project).empty()) return written;
     with_saved_project(project, [&project, &directory, &kept, &written](crysta::Project& engine) {
         try {
             crysta::calculate_project(engine, crysta::DueEstimates::Defer);

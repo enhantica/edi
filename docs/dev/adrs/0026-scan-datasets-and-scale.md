@@ -222,8 +222,10 @@ scan readers treat such a record as no results, and a scan fit removes it before
 or Python, writes the record into its scratch folder, as it writes a scan's results.
 
 A save that adopts the values it wrote (ADR-0052) writes the record again from them, as it writes the `_fit_result`
-record, while the project still holds the fit whose record it is; an undone fit ends that. The files, the record and a
-reopened project then agree, and `edi fit` writes the same tables as `crysta fit`, which writes them after its save.
+record, while the project still holds the fit whose record it is; an undone fit ends that. While the result is marked
+"changed since the fit" (ADR-0152) a save leaves the files as they are: they are the fit's record, not the edited
+project's. Without such a change the files, the record and a reopened project then agree, and `edi fit` writes the same
+tables as `crysta fit`, which writes them after its save.
 
 The files are always the last fit the project took (2026-12-20): a fit that is stopped, refused or made out of date by an
 edit leaves them, and a staged fit writes those of its accepted fit only, never of a stage it tried and dropped. The fit

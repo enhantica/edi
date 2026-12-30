@@ -632,8 +632,8 @@ void refresh_agreement_records(Project& project);
 /// results gave, for a save that calculates its rounded values again.
 std::shared_ptr<void> hold_known_warnings(const Project& project);
 // The fit's two results files written again into `directory` from the saved values (ADR-0026), once the save's files are
-// final, by a project that still keeps its last fit's result. Any other project is left as it is. Returns their paths in
-// `directory`, none when nothing was written.
+// final, by a project that still keeps its last fit's result and values. Any other's stay as they are. Returns their
+// paths in `directory`, none when nothing was written.
 std::vector<std::string> write_fit_record_again(Project& project, const std::string& directory);
 
 // The project's report as a CIF, written by crysta from the project a save would write: every item under its default
