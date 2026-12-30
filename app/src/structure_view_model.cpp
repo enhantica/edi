@@ -421,6 +421,12 @@ std::optional<std::uint64_t>& AtomSiteListModel::fixedSeed() {
 
 void AtomSiteListModel::fixRandomSeed(std::uint64_t seed) { fixedSeed() = seed; }
 
+QString AtomSiteListModel::added(const QString& refusal, const std::string& id) {
+    if (!refusal.isEmpty()) return refusal;
+    if (const std::string text = edi::left_out_of_modes(structure_, id); !text.empty()) editor_.announce_left_out_of_modes(QString::fromStdString(text));
+    return {};
+}
+
 QString AtomSiteListModel::append() {
     edi::Structure& structure = structure_;
     // A random element on the general position at random coordinates (the owner, 2026-10-11, edi::new_atom_site).
@@ -430,7 +436,9 @@ QString AtomSiteListModel::append() {
     std::uniform_real_distribution<double> unit(0.0, 1.0);
     edi::AtomSite site = edi::new_atom_site(structure, [this, &unit] { return unit(*random_); });
     const ProjectEditor::CreationAction action{ProjectEditor::CreationAction::Kind::AtomAppend,&structure,{},QString::fromStdString(site.id.value())};
-    return editor_.apply_creation_control(edi::Edit::append(structure.atom_sites, site), true, action);
+    const QPointer<AtomSiteListModel> self(this);
+    const QString refusal = editor_.apply_creation_control(edi::Edit::append(structure.atom_sites, site), true, action);
+    return self ? added(refusal, site.id.value()) : refusal;
 }
 
 QString AtomSiteListModel::duplicate(int row) {
@@ -447,7 +455,9 @@ QString AtomSiteListModel::duplicate(int row) {
         }
         return false;
     });
-    return editor_.apply(edi::Edit::duplicate_atom_site(structure, *source, id), true);
+    const QPointer<AtomSiteListModel> self(this);
+    const QString refusal = editor_.apply(edi::Edit::duplicate_atom_site(structure, *source, id), true);
+    return self ? added(refusal, id) : refusal;
 }
 
 QString AtomSiteListModel::remove(int row) {

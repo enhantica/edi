@@ -206,6 +206,9 @@ bool magnetic_parent_holds(const Structure& structure);
 // A declared parent space group that does not hold the new operations is replaced by the group's own in the same edit.
 // This says so by name, comparing the description before the edit with the structure after it; empty when it was kept.
 std::string replaced_magnetic_parent(const MagneticDescription& before, const Structure& after);
+// What is said of a site added while displacive or occupancy modes are on: they keep the sites they were made for. Empty
+// when neither is on.
+std::string left_out_of_modes(const Structure& structure, const std::string& site);
 // The same with a group from crysta's table of the 1651 magnetic space groups, by BNS number, in its BNS setting.
 void set_magnetic_space_group(Structure& structure, const std::string& number_bns);
 // A magnetic structure read without `_space_group` (edi ADR-0078, site symmetry from the magnetic group): for types

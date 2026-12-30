@@ -2501,6 +2501,14 @@ std::string no_parent_reason(const MagneticDescription& magnetic) {
 }
 }  // namespace
 
+std::string left_out_of_modes(const Structure& structure, const std::string& site) {
+    std::string modes;
+    for (const auto& [token, name] : {std::pair{"displ", "displacive"}, std::pair{"occ", "occupancy"}})
+        if (std::ranges::find(structure.mode_families, token) != structure.mode_families.end()) modes += (modes.empty() ? "" : " and ") + std::string(name);
+    if (modes.empty()) return {};
+    return site + " is not part of the " + modes + " modes. To include it, remove it, switch these modes off, add it again and switch them on: their amplitudes then start at 0.";
+}
+
 std::string replaced_magnetic_parent(const MagneticDescription& before, const Structure& after) {
     if (!structure_magnetic(after) || !parent_given(before) || before.derived.parent_inferred ||
         !after.magnetic->derived.parent_inferred) {

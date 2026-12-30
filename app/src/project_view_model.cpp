@@ -1483,7 +1483,10 @@ void ProjectViewModel::noteLoaded(const QString& name, const edi::DataLoadOutcom
                                  ? tr("The point of %1 at %2 was not measured: no fit takes it").arg(name, from)
                                  : tr("The points of %1 from %2 to %3 were not measured: no fit takes them").arg(name, from, to));
     }
-    if (outcome.background_estimated)
+    if (outcome.background_replaced)
+        emit information(tr("Background of %1 estimated for the new data: its fitted or entered values were replaced, Undo brings them back").arg(name) +
+                         (outcome.background_note.empty() ? QString() : QStringLiteral(". ") + QString::fromStdString(outcome.background_note)));
+    else if (outcome.background_estimated)
         emit information(outcome.background_note.empty()
                              ? tr("Background of %1 estimated automatically").arg(name)
                              : tr("Background of %1 estimated automatically: %2").arg(name, QString::fromStdString(outcome.background_note)));
@@ -7508,7 +7511,7 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
     const QPointer<ProjectViewModel> self(this);
     run_in_background([self, id, cancelled, next, produced = std::move(produced), patterns = std::move(patterns),
                        choices = std::move(choices), linked, origin, places, rereads = std::move(rereads),
-                       files = std::move(files)] {
+                       files = std::move(files), held = project_->experiments.size()] {
         LoadNotes notes;
         QString error;
         try {
@@ -7523,6 +7526,7 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
                 if (choices)
                     options.essentials = takeNewFields(*next->experiments[at], *choices, patterns[k], std::move(options.essentials));
                 notes.emplace_back(bank.name.value(), apply_load(*next, at, options));
+                if (at >= held) notes.back().second.background_replaced = false;  // a new experiment had none of its own
                 // ADR-0130: the storage choice. Linked, the experiment keeps its data in this session and saves the
                 // collection entry or web address with the digest of the bytes received.
                 // A local file is linked by its path, as Load N datasets as links a folder's files.
@@ -7642,6 +7646,7 @@ bool ProjectViewModel::completePlanNow(const LoadPlan& plan) {
                 options.excluded_regions = widget_file_input_->excluded_regions;
             }
             notes.emplace_back(bank.name.value(), apply_load(*plan.next, at, options));
+            if (at >= project_->experiments.size()) notes.back().second.background_replaced = false;
         }
     } catch (const std::exception& refusal) {
         if (self && !retired_) {
