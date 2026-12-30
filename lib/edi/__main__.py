@@ -39,8 +39,6 @@ from __future__ import annotations
 import argparse
 import contextlib
 import contextvars
-import ctypes
-import errno
 import hashlib
 import io
 import json
@@ -1375,10 +1373,6 @@ def _check_output(output: str, source: str) -> None:
 
 _EXISTS = '--output {output} already exists: give a new folder'
 
-_RENAME_NOREPLACE = 1  # Linux renameat2
-_RENAME_EXCL = 4  # macOS renamex_np
-_AT_FDCWD = -100
-
 
 def _publish(source: Path, output: str, project: str) -> None:
     """Move the finished folder to --output, refusing if anything is there by now.
@@ -1412,25 +1406,8 @@ def _rename_no_replace(source: Path, target: Path, output: str) -> None:
         except FileExistsError:
             raise ValueError(_EXISTS.format(output=output)) from None
         return
-    libc = ctypes.CDLL(None, use_errno=True)
-    paths = (os.fsencode(source), os.fsencode(target))
-    if sys.platform == 'darwin':
-        result = libc.renamex_np(*paths, ctypes.c_uint(_RENAME_EXCL))
-    else:
-        result = libc.renameat2(
-            _AT_FDCWD, paths[0], _AT_FDCWD, paths[1], ctypes.c_uint(_RENAME_NOREPLACE)
-        )
-    if result == 0:
-        return
-    code = ctypes.get_errno()
-    if code in {errno.EEXIST, errno.ENOTEMPTY}:
+    if not _native._rename_no_replace(source, target):
         raise ValueError(_EXISTS.format(output=output))
-    if code in {errno.EINVAL, errno.ENOSYS, errno.ENOTSUP}:
-        raise ValueError(
-            f'--output {output}: this drive cannot add a folder without the risk of replacing '
-            'one; give a .zip or .h5 file there, or a folder on this computer'
-        )
-    raise OSError(code, os.strerror(code), str(target))
 
 
 def _save_as_new(project: edi.Project, output: Path, source: str) -> None:

@@ -3309,6 +3309,18 @@ NB_MODULE(_edi, m) {
         "made"_a, "source"_a,
         "Internal: give the new project folder `made` the permissions of the project folder `source` (ADR-0137); the "
         "usual ones when `source` is an archive.");
+    m.def(
+        "_rename_no_replace",
+        [](const std::filesystem::path& from, const std::filesystem::path& to) {
+            try {
+                edi::detail::rename_directory_no_replace(core_path(from), core_path(to));
+            } catch (const edi::detail::NameTakenError&) {
+                return false;
+            }
+            return true;
+        },
+        "source"_a, "target"_a,
+        "Internal: rename `source` to `target`, which must be free (ADR-0052). False when something has that name.");
     nb::class_<HeldProjectLock>(m, "_ProjectLock")
         .def(
             "__init__",
