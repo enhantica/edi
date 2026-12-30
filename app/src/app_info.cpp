@@ -57,6 +57,7 @@
 #include <QDateTime>
 #include <QTimeZone>
 #include <QEvent>
+#include <QPointerEvent>
 #include <QGuiApplication>
 #include <QStyleHints>
 #include <QJSManagedValue>
@@ -12820,8 +12821,32 @@ void ApplicationInfo::applyColorScheme(int theme) const {
         QGuiApplication::styleHints()->setColorScheme(scheme);
 }
 
+namespace {
+// Tells the window of each press before Qt gives it to an open menu, which a press outside closes (Main.qml, pressedAt).
+class PressFirst : public QObject {
+public:
+    explicit PressFirst(QQuickWindow* window) : QObject(window) { window->installEventFilter(this); }
+
+protected:
+    bool eventFilter(QObject* window, QEvent* event) override {
+        if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::TouchBegin) {
+            auto* pointer = static_cast<QPointerEvent*>(event);
+            const QPointF at = pointer->pointCount() > 0 ? pointer->point(0).position() : QPointF(-1.0, -1.0);
+            QMetaObject::invokeMethod(window, "pressedAt", Q_ARG(double, at.x()), Q_ARG(double, at.y()));
+        } else if (event->type() == QEvent::MouseButtonRelease || event->type() == QEvent::TouchEnd) {
+            QMetaObject::invokeMethod(window, "pressEnded");
+        }
+        return false;
+    }
+};
+}  // namespace
+
 void ApplicationInfo::finishUiEvent(int kind, const QJSValue& value) const {
     const auto f = panelUsageEngine(this);
+    if (kind == 16) {
+        if (auto* window = qobject_cast<QQuickWindow*>(value.toQObject())) new PressFirst(window);
+        return;
+    }
     if (kind == 0) { projectWrite(f, "control", "enterFlash", QJSValue(true)); projectInvoke(f, "enterFlashTimer", "start"); return; }
     if (kind == 1) { panelUsageContextWrite(f, "flashing", QJSValue(true)); projectInvoke(f, "flashEnd", "restart"); return; }
     if (kind == 2) {

@@ -285,6 +285,8 @@ EaComponents.ListViewParameter {
     // Return's second signal and cannot acquire a successor draft.
     onEditingFinished: commit()
     function commit() {
+        if (AppState.holds(cell))
+            return;
         // Text typed into a cell that had the focus when the fit started is dropped, not applied.
         if (cell.fitRunning) {
             resetEditorText();
@@ -317,6 +319,7 @@ EaComponents.ListViewParameter {
         ParameterField {
             id: popupEditor
             objectName: cell.objectName + ".popup.value"
+            readonly property Item popupOwner: cell
             item: cell.item
             // Typed into here: the popup's own editor opens no popup.
             opensPopup: false

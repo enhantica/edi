@@ -121,6 +121,8 @@ EaElements.ParamTextField {
 
     // Return and leaving the field both commit; the second of the two finds nothing new.
     function commit() {
+        if (AppState.holds(field))
+            return;
         ApplicationInfo.commitValueField(() => {
             text = Qt.binding(() => field.value);
         });

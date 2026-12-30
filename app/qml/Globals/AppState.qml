@@ -11,6 +11,8 @@ import edi.app
 // Which workflow pages are open and which one is shown — the original's page-unlocking flow
 // (easydiffractionbeta Globals/Vars.qml): Home opens Project; each page's Continue opens the next.
 QtObject {
+    id: appState
+
     enum Page {
         Home,
         Project,
@@ -62,6 +64,7 @@ QtObject {
         target: Session
         function onProjectChanged() {
             ApplicationInfo.resetPatternProjectView();
+            AppState.evolutionWanted = false;
             AppState.measCalcZoom = [];
             AppState.singleCrystalZoom = {};
         }
@@ -137,6 +140,12 @@ QtObject {
     signal createFailed
     // The Analysis page's Evolution tab, asked for from the results window after a scan (edi ADR-0017 §19).
     signal evolutionRequested
+    // Until the Analysis page's main view, which may still be made, has shown it.
+    property bool evolutionWanted: false
+    onEvolutionRequested: {
+        evolutionWanted = true;
+        reveal("main");
+    }
     // The window's one main view of the Structure, Experiment and Analysis pages (MainView), set by the window.
     property var mainView: null
     // Help and feedback, asked for from Home, About or the crash popup: the window's form opens on `kind` ("feedback",
@@ -165,21 +174,88 @@ QtObject {
     property bool tutorialRunning: false
     // The controls the running tutorial's card and the next ones on its page point at.
     property list<string> tutorialFields: []
-    // The side the running tutorial's step is about, "main" or "side"; empty leaves the user's choice.
+    // What the workflow pages show: the main view and the sidebar, or one of them in a small window (the owner,
+    // 2026-12-30; ADR-0103 W7). Four ask for a side, in this order: the assistant while it works with the controls, a
+    // tutorial's step or a link that leads to a side (`stepSide`, "main" or "side"), the open assistant, which lies over
+    // the sidebar, and the user's choice. Only the user's own switch writes that choice.
+    property bool assistantActs: false
     property string stepSide: ""
-    // The assistant is open over the sidebar's place, or works with the controls there.
-    property bool assistantBeside: false
+    property bool assistantOpen: false
     readonly property bool sideChosen: AppSizes.oneSide ? Preferences.sideBarInstead : Preferences.sideBarBeside
-    // What the workflow pages show: both sides, or one of them in a small window (the owner, 2026-12-30).
-    readonly property bool sideShown: assistantBeside || stepSide === "side" || (sideChosen && !(AppSizes.oneSide && stepSide === "main"))
+    readonly property bool stepOnMain: AppSizes.oneSide && stepSide === "main" && !assistantActs
+    readonly property bool sideShown: assistantActs || stepSide === "side" || !stepOnMain && (assistantOpen || sideChosen)
     readonly property bool mainShown: !AppSizes.oneSide || !sideShown
-    // The user's own choice, which also ends what a tutorial's step had shown.
+    // The user's own choice, which also ends what a step or a link had shown.
     function showSideBar(shown: bool): void {
         stepSide = "";
         if (AppSizes.oneSide)
             Preferences.sideBarInstead = shown;
         else
             Preferences.sideBarBeside = shown;
+    }
+    // A link to something on one side shows it, until the user switches or the window gets room for both.
+    function reveal(side: string): void {
+        if (side === "side" ? !sideShown : !mainShown)
+            stepSide = side;
+    }
+    readonly property bool oneSide: AppSizes.oneSide
+    onOneSideChanged: if (!tutorialRunning)
+        stepSide = ""
+    // F6, where a menu that edits keeps the window's own shortcut from it.
+    signal sideSwitchRequested
+
+    // Text being typed on a side that goes out of sight stays as it is, neither taken nor given up, and has the focus
+    // again when its side is back. One editor for each side; `popupOwner` is the cell whose menu an editor is in.
+    property Item heldInSide: null
+    property Item heldInMain: null
+    // The assistant is on its way out: Qt moves the focus once more when it is gone, so typing comes back after that.
+    property bool assistantLeaves: false
+    onAssistantLeavesChanged: Qt.callLater(giveBackTyping)
+    readonly property bool sideUsable: sideShown && !assistantOpen && !assistantActs
+    onSideUsableChanged: Qt.callLater(giveBackTyping)
+    onMainShownChanged: Qt.callLater(giveBackTyping)
+    function holds(editor: Item): bool {
+        return editor !== null && (editor === heldInSide || editor === heldInMain);
+    }
+    function sideOf(editor: var): string {
+        for (let up = editor.popupOwner?.menuAnchor ?? editor; up; up = up.parent) {
+            if (up.objectName.endsWith(".sidebarHost"))
+                return "side";
+            if (up.objectName.endsWith(".mainContent"))
+                return "main";
+        }
+        return "";
+    }
+    function holdTyping(editor: var): void {
+        const side = editor !== null && editor.cursorPosition !== undefined ? sideOf(editor) : "";
+        if (side === "side")
+            heldInSide = editor;
+        else if (side === "main")
+            heldInMain = editor;
+        else
+            return;
+        editor.popupOwner?.contextMenu.close();
+    }
+    function giveBackTyping(): void {
+        for (const place of ["heldInSide", "heldInMain"]) {
+            const editor = appState[place];
+            const at = editor?.popupOwner?.menuAnchor ?? editor;
+            if (at === null || !at.visible || !at.enabled || !(place === "heldInSide" ? sideUsable && !assistantLeaves : mainShown))
+                continue;
+            if (editor.popupOwner)
+                editor.popupOwner.openContextMenu(editor.popupOwner, at);
+            else
+                editor.forceActiveFocus();
+            appState[place] = null;
+        }
+    }
+    // Saving or closing takes what is typed, as in a field with the focus.
+    function takeHeldTyping(): void {
+        for (const place of ["heldInSide", "heldInMain"]) {
+            const editor = appState[place];
+            appState[place] = null;
+            editor?.editingFinished();
+        }
     }
     // A replacement or a quit brought the user's set-aside project back, which ends the running tutorial.
     signal tutorialEnded
