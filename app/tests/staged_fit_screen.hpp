@@ -18,6 +18,7 @@
 #include <deque>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -68,7 +69,10 @@ inline StagedFitScreen play_staged_fit(edi::Project& live, const edi::FitSequenc
     std::condition_variable arrived;
     std::deque<edi::work::Delivery> deliveries;
     edi::work::Worker worker([&](edi::work::Delivery delivery) {
-        if (refuse > 0 && --refuse == 0) throw std::runtime_error("refused here");
+        if (refuse > 0) {
+            --refuse;
+            if (refuse == 0) throw std::runtime_error("refused here");
+        }
         const std::scoped_lock lock(mutex);
         deliveries.push_back(std::move(delivery));
         arrived.notify_one();
@@ -133,6 +137,9 @@ inline StagedFitScreen play_staged_fit(edi::Project& live, const edi::FitSequenc
             continue;
         }
         const std::string fit = "fit " + std::to_string(screen.fits + 1) + ", " + inputs->name + " " + inputs->kind;
+        const auto unexplained = [&](const std::string& path, const std::string& what) {
+            screen.unexplained.push_back((fit + ": ").append(path).append(what));
+        };
         // The fit right after it, and the first one of a second attempt: that of everything, or with ticked boxes, where the
         // first attempt was a fit of everything ticked, that of the scales.
         const bool takes = inputs->kind == "first" && (from_scales || (inputs->part == 2 && inputs->name == "everything") ||
@@ -151,7 +158,7 @@ inline StagedFitScreen play_staged_fit(edi::Project& live, const edi::FitSequenc
             for (const auto& [path, value] : values)
                 if (const auto& from = again ? opening : scales; inputs->free.contains(path) &&
                     !((takes || again) && scale(path) && from.contains(path) && from.at(path) == value))
-                    screen.unexplained.push_back(fit + ": " + path + " is set and fitted");
+                    unexplained(path, " is set and fitted");
             write(values);
             set += static_cast<int>(values.size());
             continue;
@@ -183,13 +190,13 @@ inline StagedFitScreen play_staged_fit(edi::Project& live, const edi::FitSequenc
         if (const auto [began, varied] = job.sequence_began(); !began.empty()) {
             for (const auto& [path, value] : shown)
                 if (const auto at = began.find(path); at == began.end())
-                    screen.unexplained.push_back(fit + ": " + path + " follows a relation that is not on the project");
+                    unexplained(path, " follows a relation that is not on the project");
                 else if (at->second != value)
-                    screen.unexplained.push_back(fit + ": " + path + " " + exact(value) + " -> " + exact(at->second));
+                    unexplained(path, (" " + exact(value)).append(" -> ").append(exact(at->second)));
             for (const auto& path : inputs->free)
-                if (!varied.contains(path)) screen.unexplained.push_back(fit + ": " + path + " is ticked and not fitted");
+                if (!varied.contains(path)) unexplained(path, " is ticked and not fitted");
             for (const auto& path : varied)
-                if (!inputs->free.contains(path)) screen.unexplained.push_back(fit + ": " + path + " is fitted and not ticked");
+                if (!inputs->free.contains(path)) unexplained(path, " is fitted and not ticked");
         } else ++screen.unseen;
         (void)job.show_sequence_stage(nullptr);
         from_scales = scales_shown = inputs->kind == "scales";

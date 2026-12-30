@@ -1,6 +1,6 @@
-"""G8/G10: branch existence is not unlanded paired work.
+"""The pin reader follows the committed pin across the legacy pairing scenarios.
 
-Real Git ancestry and independently planted equal trees prescribe the result.
+ADR-0083 retired paired-branch resolution and pin-currency checks.
 """
 
 import subprocess
@@ -47,15 +47,11 @@ def test_pairing_reports_unlanded_work_and_a_stale_pin_on_intermediate_rows(tmp_
         build.env.pop('GITHUB_HEAD_REF', None)
     # Charge real Git setup to this node's unchanged five-second system budget,
     # rather than giving the production subprocess a separate two-second ceiling.
-    result = build.run(
-        'crysta-source.sh', '--currency', timeout=max(0, deadline - time.monotonic())
+    result = build.run('crysta-source.sh', timeout=max(0, deadline - time.monotonic()))
+    assert result.returncode == 0 and result.stdout == pin + '\n' and not result.stderr, (
+        f'{shape}: the pin reader emits only the committed pin regardless of branch history. '
+        f'Exit {result.returncode}, stdout {result.stdout!r}, stderr {result.stderr!r}'
     )
-    assert result.returncode == 0, (
-        f' G8/G10 {shape}: intermediate pairing reports currency without failing the row: '
-        + result.stdout
-        + result.stderr
+    assert (tmp_path / 'outputs').read_text() == 'sha=' + pin + '\n', (
+        'The workflow must hand off exactly the same committed pin to the build'
     )
-    if shape == 'ahead-stale':
-        assert pin in result.stderr and candidate in result.stderr, (
-            ' G8 a stale paired pin must name both consumer pin and producer head'
-        )

@@ -11,7 +11,8 @@ PROJECT = policy.ROOT / 'docs/user/cli/pd-neut-tof_si-sepd/project'
 def save(tutorial_observer, tmp_path, kind):
     row = policy.observe(tutorial_observer, tmp_path, f'save-arrival/{kind}', source=PROJECT)
     assert row['arrived'], (
-        'The other program must write after the new copy is made and before the folder is replaced'
+        'The other program must write after staging and before the folder is replaced: '
+        + row['message']
     )
     assert row['nothingLeftBeside'], 'A save leaves no folder of its own beside the project'
     return row

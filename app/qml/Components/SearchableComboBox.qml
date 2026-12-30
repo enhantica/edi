@@ -49,7 +49,9 @@ EaElements.ComboBox {
     // a wider column keeps the space after the box. Plain text where the shown text has no markup: rich text cannot
     // elide, and a long name ran under the arrow; a name with markup (a coloured part) stays rich.
     textFormat: displayText.indexOf("<") >= 0 ? Text.RichText : Text.PlainText
-    readonly property real fittedWidth: Math.ceil(Math.max(inTable ? 0 : widthMetrics.optionTextWidth, widthMetrics.displayTextWidth) + Math.max(contentItemLabel ? contentItemLabel.leftPadding + contentItemLabel.rightPadding : 0, contentItem ? contentItem.implicitWidth - widthMetrics.displayTextWidth : 0) + font.pixelSize * (inTable ? 0.45 : 0.5)) + leftPadding + rightPadding
+    readonly property real fittedWidth: Math.ceil(Math.max(inTable ? 0 : widthMetrics.optionTextWidth, widthMetrics.displayTextWidth) + Math.max(contentItemLabel ? contentItemLabel.leftPadding + contentItemLabel.rightPadding : 0, contentItem ? contentItem.implicitWidth - widthMetrics.displayTextWidth : 0) + font.pixelSize * (atRight ? 0 : inTable ? 0.45 : 0.5)) + leftPadding + rightPadding
+    // At the right of its cell: every row's value ends at one edge, the same small gap before the arrow.
+    readonly property bool atRight: inTable && horizontalAlignment === Text.AlignRight
     readonly property real optionWidth: Math.ceil(Math.max(widthMetrics.optionTextWidth, widthMetrics.displayTextWidth)) + font.pixelSize * 3
     ComboBoxMetrics {
         id: widthMetrics
@@ -392,6 +394,7 @@ EaElements.ComboBox {
     }, () => {
         control.indicator.x = Qt.binding(() => control.width - control.indicator.width - control.padding);
         control.indicator.visible = Qt.binding(() => !control.readOnly);
+        control.contentItemLabel.rightPadding = Qt.binding(() => control.atRight && !control.readOnly ? AppSizes.listArrowRoom - control.rightPadding : 0);
     })
 
     Timer {

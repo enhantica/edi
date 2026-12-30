@@ -313,7 +313,8 @@ class ScanViewModel : public QObject {
         double scale = 1.0;
     };
     // One file's points into `read`; throws where the pattern cannot be read or has no x range.
-    static void readPattern(const std::string& directory, const std::string& file, edi::BeamModeEnum mode,
+    static void readPattern(const std::string& directory, const std::string& digest, const std::string& file,
+                            edi::BeamModeEnum mode,
                             const edi::InstrumentPreset& known, Read& read);
     // One file's scan value into `read`, or why it has none.
     static void readValue(const edi::Project& source, const std::string& directory, const std::string& file, Read& read);
@@ -396,6 +397,7 @@ class ScanViewModel : public QObject {
     bool started_ = false;
     std::shared_ptr<const edi::Project> source_;  // what the files' extract rules are read with
     std::string directory_;
+    std::string series_digest_;  // proves the file for a point of its other name (ScanDatasets::series_digest)
     std::vector<std::string> files_;
 #if EDI_UI_INSTRUMENTATION
     QJsonObject trace_source_;

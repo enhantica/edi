@@ -1,0 +1,16 @@
+{
+  "test_actual_column_geometry": [
+    "atoms-12",
+    "atoms-112",
+    "experiments-12",
+    "experiments-112",
+    "background-12",
+    "background-112",
+    "exclusions-12",
+    "exclusions-112",
+    "orientation-12",
+    "orientation-112",
+    "reflections-12",
+    "reflections-112"
+  ]
+}

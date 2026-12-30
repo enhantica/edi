@@ -81,6 +81,7 @@
     "app/tutorials/lessons/5.4.json",
     "app/tutorials/lessons/6.1.json",
     "core/src/adapter.cpp",
+    "core/src/fit_notes.cpp",
     "core/src/fit_sequence.cpp",
     "core/src/fullprof_import.cpp",
     "core/src/jana_export.cpp",
@@ -99,6 +100,7 @@
     "app/src/project_view_model.cpp",
     "app/src/session.cpp",
     "core/src/adapter.cpp",
+    "core/src/fit_notes.cpp",
     "core/src/fit_sequence.cpp",
     "core/src/fullprof_import.cpp",
     "core/src/jana_export.cpp",
@@ -160,7 +162,6 @@
     "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
     "app/qml/Components/AtomTypeDialog.qml",
-    "app/qml/Components/ParameterGrid.qml",
     "app/qml/Components/PatternChart.qml",
     "app/qml/Components/SingleCrystalChart.qml",
     "app/qml/Components/SingleCrystalTable.qml",
@@ -321,6 +322,7 @@
     "core/src/adapter.cpp",
     "core/src/assistant.cpp",
     "core/src/data_load.cpp",
+    "core/src/fit_notes.cpp",
     "core/src/fullprof_irf.cpp",
     "core/src/nexus_read.cpp"
    ],
@@ -337,6 +339,7 @@
     "core/src/adapter.cpp",
     "core/src/assistant.cpp",
     "core/src/data_load.cpp",
+    "core/src/fit_notes.cpp",
     "core/src/fullprof_irf.cpp",
     "core/src/nexus_read.cpp"
    ],
@@ -479,6 +482,7 @@
     "crysta:data/dictionary/parameters.yaml",
     "app/qml/Components/AtomTypeDialog.qml",
     "app/qml/Globals/NumberText.qml",
+    "app/qml/Style/AppSizes.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
     "app/src/experiment_view_model.cpp",
@@ -652,6 +656,7 @@
    "font": "Edi Sans",
    "sites": [
     "app/qml/Globals/NumberText.qml",
+    "app/qml/Style/AppSizes.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
     "app/src/project_view_model.cpp",
@@ -1868,6 +1873,7 @@
    "sites": [
     "app/qml/Components/AtomTypeDialog.qml",
     "app/qml/Globals/NumberText.qml",
+    "app/qml/Style/AppSizes.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp"
    ],
@@ -3604,7 +3610,6 @@
    "missing_in": [],
    "sites": [
     "app/qml/Base/Gui/Elements/DialogButtonBox.qml",
-    "app/qml/Components/TextTab.qml",
     "app/qml/Components/WebAddressDialog.qml",
     "app/qml/Pages/Experiment/ExperimentTypeDialog.qml",
     "app/src/app_info.cpp"
@@ -5652,6 +5657,7 @@
    ],
    "missing_in": [],
    "sites": [
+    "app/qml/Components/TextTab.qml",
     "app/qml/Main.qml",
     "app/qml/Pages/Experiment/ExperimentsGroup.qml"
    ]

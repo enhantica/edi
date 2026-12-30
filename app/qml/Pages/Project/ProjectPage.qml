@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
+import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Components as EaComponents
 
 import edi.app
@@ -109,5 +110,6 @@ WorkflowPage {
         }
     }
     continueText: qsTr("Continue")
-    onContinueClicked: AppState.open(AppState.Page.Structure)
+    // As the tab does: the window starts untitled work once the page is there (Main.qml).
+    onContinueClicked: EaGlobals.Vars.appBarCurrentIndex = AppState.Page.Structure
 }

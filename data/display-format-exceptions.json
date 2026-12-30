@@ -336,9 +336,24 @@
    "reason": "the agreement factors in the plain-text fit summary beside an exported project; a file writer"
   },
   {
+   "file": "app/src/generated_category.cpp",
+   "match": ": QString::number(parameter->value.get(), 'f', QLocale::FloatingPointShortest) + QStringLiteral(\"()\");",
+   "reason": "a typed value stored with its Free mark, every digit kept; not a displayed value"
+  },
+  {
+   "file": "app/tests/assistant_ui_tests.cpp",
+   "match": ".arg(prefix, it.key(), QString::number(it.value(), 'g', 17),",
+   "reason": "the message of a failed test, every digit so that two values can be told apart"
+  },
+  {
+   "file": "app/tests/assistant_ui_tests.cpp",
+   "match": "value == actual.cend() ? QStringLiteral(\"no value\") : QString::number(*value, 'g', 17));",
+   "reason": "the message of a failed test, every digit so that two values can be told apart"
+  },
+  {
    "file": "core/src/project_import.cpp",
-   "match": "text << std::setprecision(std::numeric_limits<double>::max_digits10) << value;",
-   "reason": "a number read from an imported project turned into project text at full precision, so nothing is lost; not a displayed value"
+   "match": "const auto end = std::to_chars(text, text + sizeof text, value, std::chars_format::scientific, digits - 1).ptr;",
+   "reason": "a factor of an imported constraint, shortened in the project text only where it gives the same start value; not a displayed value"
   },
   {
    "file": "app/qml/Pages/Analysis/ParametersGroup.qml",

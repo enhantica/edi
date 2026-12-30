@@ -49,6 +49,7 @@
 #include <map>
 #include <memory>
 #include <numbers>
+#include <optional>
 #include <string_view>
 #include <tuple>
 #include <utility>
@@ -542,6 +543,24 @@ QString fileText(const QString& path) {
     return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString{};
 }
 
+#if defined(Q_OS_LINUX)
+// Ends this program's local peer (offlinePeer) as a crash would.
+bool endLocalPeer() {
+    bool ended = false;
+    const QDir tasks(QStringLiteral("/proc/self/task"));
+    for (const auto& task : tasks.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        QFile children(tasks.filePath(task + "/children"));
+        if (!children.open(QIODevice::ReadOnly)) continue;
+        for (const auto& id : children.readAll().split(' ')) {
+            const auto pid = id.trimmed().toLongLong();
+            if (pid > 0 && fileText(QStringLiteral("/proc/%1/cmdline").arg(pid)).contains("--listen"))
+                ended = ::kill(static_cast<pid_t>(pid), SIGKILL) == 0 || ended;
+        }
+    }
+    return ended;
+}
+#endif
+
 bool copyEditableProject(const QDir& copy) {
     const QDir fixture(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/e04_t1/editable-project"));
     for (const auto* relative : {"project.edi", "analysis/analysis.edi", "experiments/hrpt.edi", "structures/lbco.edi"}) {
@@ -558,6 +577,64 @@ QStringList assistantErrors(edi_app::RunLog& log) {
         if (line.contains("ERROR") && line.contains("assistant:")) errors.append(line);
     return errors;
 }
+
+// The scale of every linked structure, by its parameter.
+std::map<const edi::Parameter*, double> linkedScales(edi::Project& project) {
+    std::map<const edi::Parameter*, double> values;
+    for (const auto& entry : edi::parameter_entries(project))
+        if (entry.parameter && entry.path.ends_with(".scale") && entry.path.find("linked_structures[") != std::string::npos)
+            values.emplace(entry.parameter, entry.parameter->value.get());
+    return values;
+}
+
+// The scales a shown fit holds are set together in the open field of the first of them. Each look finds the field that is
+// open and notes the look that saw them change.
+struct ScalesSetTogether {
+    struct Open {
+        const edi::Parameter* parameter = nullptr;
+        QQuickItem* editor = nullptr;
+        bool reads = false;  // the editor shows the project's value
+    };
+    QQuickItem* content;
+    std::map<const edi::Parameter*, double> last;
+    QSignalSpy presses;  // clicks on Fit
+    qsizetype pressed = 0;  // of them before the values were set
+    int together = 0;  // the values that changed in one open field
+    const edi::Parameter* first = nullptr;  // that field
+    std::map<const edi::Parameter*, double> written;  // the values then
+    bool later = false;  // another one has opened since
+
+    ScalesSetTogether(QQuickItem& root, QQuickItem& button, edi::Project& project)
+        : content(&root), last(linkedScales(project)), presses(&button, SIGNAL(clicked())) {}
+    qsizetype clicks() const { return presses.count() - pressed; }
+    Open look(edi::Project& project) {
+        const auto now = linkedScales(project);
+        const auto was = std::exchange(last, now);
+        Open open;
+        QList<QQuickItem*> items{content};
+        while (!items.isEmpty() && !open.parameter) {
+            auto* item = items.takeLast();
+            if (!item->isVisible()) continue;
+            const auto* shown = item->objectName().endsWith(".popup.value") ? qobject_cast<edi_app::ParameterItem*>(item->property("item").value<QObject*>()) : nullptr;
+            if (shown && now.contains(shown->parameter())) {
+                bool number = false;
+                const double text = item->property("text").toString().toDouble(&number), value = now.at(shown->parameter());
+                open = {shown->parameter(), item, number && std::abs(text - value) <= 1e-4 * std::abs(value)};
+            }
+            items += item->childItems();
+        }
+        if (open.parameter && together == 0) {
+            for (const auto& [parameter, value] : now) together += was.contains(parameter) && was.at(parameter) != value;
+            if (together > 0) {
+                first = open.parameter;
+                written = now;
+                pressed = presses.count();
+            }
+        }
+        later = later || (together > 0 && open.parameter && open.parameter != first);
+        return open;
+    }
+};
 
 auto offlinePeer(const QJsonArray& sequence, const QString& receipt = {}) {
     const QList<QPair<QByteArray, QByteArray>> values{
@@ -3459,18 +3536,7 @@ private slots:
         QTRY_VERIFY2_WITH_TIMEOUT(QFileInfo::exists(path + ".held-seen"), "edi reads the usage after the other resolution", 10000);
         QVERIFY2(assistant->pendingQuestion().question_id == sendingId && assistant->pendingQuestion().sending,
                  "Only this request's resolution confirms its answers");
-        QDir tasks(QStringLiteral("/proc/self/task"));
-        bool ended = false;
-        for (const auto& task : tasks.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-            QFile children(tasks.filePath(task + "/children"));
-            if (!children.open(QIODevice::ReadOnly)) continue;
-            for (const auto& id : children.readAll().split(' ')) {
-                const auto pid = id.trimmed().toLongLong();
-                if (pid > 0 && fileText(QStringLiteral("/proc/%1/cmdline").arg(pid)).contains("--listen"))
-                    ended = ::kill(static_cast<pid_t>(pid), SIGKILL) == 0 || ended;
-            }
-        }
-        QVERIFY2(ended, "The local ChatGPT peer must be found and ended");
+        QVERIFY2(endLocalPeer(), "The local ChatGPT peer must be found and ended");
         // edi then reopens the conversation once by itself; the local peer cannot confirm it, so that reopen fails too.
         // Before, during and after it, the notice still says where the card's text went.
         const auto failureSeen = [&] {
@@ -3546,24 +3612,10 @@ private slots:
             QTRY_VERIFY2_WITH_TIMEOUT(QFileInfo::exists(path + ".held-seen"), "edi reads the usage after the other resolution", 10000);
             QFile::remove(path + ".held-seen");
         };
-        const auto endPeer = [&] {
-            bool ended = false;
-            QDir tasks(QStringLiteral("/proc/self/task"));
-            for (const auto& task : tasks.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-                QFile children(tasks.filePath(task + "/children"));
-                if (!children.open(QIODevice::ReadOnly)) continue;
-                for (const auto& id : children.readAll().split(' ')) {
-                    const auto pid = id.trimmed().toLongLong();
-                    if (pid > 0 && fileText(QStringLiteral("/proc/%1/cmdline").arg(pid)).contains("--listen"))
-                        ended = ::kill(static_cast<pid_t>(pid), SIGKILL) == 0 || ended;
-                }
-            }
-            return ended;
-        };
         // 1. The transport fails with the card's text in the composer; the peer confirms the conversation, so edi's
         // automatic reopen succeeds and the notice ends with it.
         cardSending("typed before the reopen");
-        QVERIFY2(endPeer(), "The local ChatGPT peer must be found and ended");
+        QVERIFY2(endLocalPeer(), "The local ChatGPT peer must be found and ended");
         // The reopen also reads the conversation's history; the peer answers with a valid empty page, so no error
         // can follow the reopen's success.
         QTRY_VERIFY2_WITH_TIMEOUT(QFileInfo::exists(path + ".history") && assistant->pendingQuestion().question_id.isEmpty() &&
@@ -3575,17 +3627,147 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(clear, "clicked"));
         QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady() && assistant->lastError().isEmpty(),
                                   qPrintable(seen()), 10000);
-        QVERIFY2(endPeer(), "The local ChatGPT peer of the new session must be found and ended");
+        QVERIFY2(endLocalPeer(), "The local ChatGPT peer of the new session must be found and ended");
         QTRY_VERIFY2_WITH_TIMEOUT(!assistant->connected() && !assistant->lastError().isEmpty(), qPrintable(seen()), 10000);
         QVERIFY2(!assistant->lastError().contains(notice), qPrintable(seen()));
         // 3. Again a card's text goes to the composer, and the reopen fails while it starts (the agent can no longer be
         // launched): its reason and the notice both show.
         cardSending("typed before the failed reopen");
         qputenv("EDI_CODEX_DEVELOPMENT_EXECUTABLE", "/nonexistent/edi-ui-peer");
-        QVERIFY2(endPeer(), "The local ChatGPT peer must be found and ended again");
+        QVERIFY2(endLocalPeer(), "The local ChatGPT peer must be found and ended again");
         QTRY_VERIFY2_WITH_TIMEOUT(!assistant->connected() && assistant->lastError().contains("could not reconnect") &&
                                       assistant->lastError().contains(notice),
                                   qPrintable(seen()), 10000);
+    }
+
+    // After a connection that stays lost the message box still belongs to its conversation: Quit and every hand-over
+    // save the text in it there, and nowhere else. An empty box leaves the saved draft as it was.
+    void lostConversationKeepsItsUnsentText_data() {
+        QTest::addColumn<QString>("then");
+        for (const char* row : {"quit", "quit with an empty box", "account switched", "New session", "second conversation",
+                                "second program"})
+            QTest::newRow(row) << QString::fromLatin1(row);
+    }
+    void lostConversationKeepsItsUnsentText() {
+        QFETCH(QString, then);
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        const auto threadId = QStringLiteral("draft-%1").arg(QUuid::createUuid().toString(QUuid::Id128));
+        qputenv("EDI_UI_OWNED_THREADS", "1");
+        qputenv("EDI_UI_THREAD_ID", threadId.toUtf8());
+        qputenv("EDI_UI_TURN_END", R"({"status":"completed","error":null})");
+        const auto unset = qScopeGuard([] {
+            for (const char* name : {"EDI_UI_OWNED_THREADS", "EDI_UI_THREAD_ID", "EDI_UI_TURN_END"}) qunsetenv(name);
+        });
+        const auto restore = offlinePeer({}, storage.filePath("peer"));
+        // A second account of this test only, for the row that switches to it.
+        edi_app::AssistantAccounts store(edi_app::settings_file_path(), edi_app::AssistantAccounts::defaultAccountsRoot());
+        const auto previousActive = QSettings(edi_app::settings_file_path(), QSettings::IniFormat).value("Assistant/activeAccount");
+        std::optional<edi_app::AssistantAccountRecord> other;
+        const auto forget = qScopeGuard([&] {
+            if (!other) return;
+            store.remove(edi_app::AssistantProviderId::ChatGpt, other->id);
+            (void)store.removeHome(other->home);
+            QSettings settings(edi_app::settings_file_path(), QSettings::IniFormat);
+            if (previousActive.isValid()) settings.setValue("Assistant/activeAccount", previousActive);
+            else settings.remove("Assistant/activeAccount");
+        });
+        auto engine = std::make_unique<QQmlApplicationEngine>();
+        edi_app::configure_engine(*engine);
+        edi_app::test::assistant_defaults();
+        std::unique_ptr<QObject> root;
+        {
+            QQmlComponent component(engine.get());
+            component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+            root.reset(component.create());
+            QVERIFY2(root, qPrintable(component.errorString()));
+        }
+        auto* window = qobject_cast<QQuickWindow*>(root.get());
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* session = engine->singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session && (session->hasProject() || session->startUntitledProject()));
+        auto discard = std::make_optional(discardUntitledRecoveryOnExit(*session));
+        QQuickItem* projectTab = nullptr;
+        QTRY_VERIFY(take(projectTab, namedItem(window->contentItem(), "appBar.tab.project")) && projectTab->isEnabled());
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, projectTab->mapToScene(projectTab->boundingRect().center()).toPoint());
+        const QPointer<edi_app::AssistantViewModel> assistant(session->assistant());
+        const auto shown = [&](const char* name) {
+            auto* item = namedItem(window->contentItem(), name);
+            return item && item->isVisible() && item->isEnabled() ? item : nullptr;
+        };
+        const auto savedDraft = [&](const QString& conversation) {
+            const auto index = QSettings(edi_app::settings_file_path(), QSettings::IniFormat).value("Assistant/Providers/chatgpt/sessions").toByteArray();
+            return QJsonDocument::fromJson(index).object().value("threads").toObject().value(conversation).toObject().value("draft").toString("no record");
+        };
+        if (!shown("assistant.connection")) {
+            QQuickItem* toggle = nullptr;
+            QTRY_VERIFY(take(toggle, namedItem(window->contentItem(), "assistant.toggle")) && toggle->isEnabled());
+            QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
+        }
+        assistant->signIn();
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+        QQuickItem* composer = nullptr;
+        QTRY_VERIFY(take(composer, shown("assistant.composer")));
+        const auto type = [&](const char* text) { QVERIFY(composer->setProperty("text", QString::fromLatin1(text))); };
+        const auto boxIs = [&](const char* text) { return composer->property("text").toString() == QLatin1StringView(text); };
+        type("the message sent");
+        QTRY_VERIFY(shown("assistant.send"));
+        QVERIFY(QMetaObject::invokeMethod(shown("assistant.send"), "clicked"));
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->state() == "idle" && boxIs(""), qPrintable(assistant->lastError()), 10000);
+        QString current = threadId;
+        if (then == "second conversation") {
+            type("for the first");
+            assistant->clearHistory();
+            current += "-2";
+            QTRY_VERIFY2_WITH_TIMEOUT(savedDraft(current) != "no record" && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+        }
+        type("typed before the loss");
+        QVERIFY2(endLocalPeer(), "The local ChatGPT peer must be found and ended");
+        // edi reopens a conversation with messages once by itself; this peer does not confirm it, so it stays lost.
+        // The second conversation has no message yet and is not reopened.
+        const auto cause = current == threadId ? "could not read the conversation" : "could not continue (crashed";
+        QTRY_VERIFY2_WITH_TIMEOUT(!assistant->connected() && assistant->state() != "connecting" && assistant->lastError().contains(cause),
+                                  qPrintable(assistant->lastError()), 10000);
+        QVERIFY(boxIs("typed before the loss"));
+        type(then == "quit with an empty box" ? "" : "typed before the loss and after it");
+        if (then == "account switched") {
+            other = store.create(edi_app::AssistantProviderId::ChatGpt, {});
+            other->email = "other@example.invalid";
+            store.save(*other);
+            assistant->switchAccount("chatgpt", other->id);
+            const auto accounts = assistant->accounts();
+            QVERIFY2(std::any_of(accounts.cbegin(), accounts.cend(), [&](const auto& entry) { return entry.id == other->id && entry.active; }),
+                     qPrintable(assistant->lastError()));
+            type("for the other account");
+        }
+        if (then == "New session") {
+            assistant->clearHistory();
+            QTRY_VERIFY(boxIs(""));
+            type("after New session");
+        }
+        if (then == "second program") {
+            // Another edi with the same conversation saves its own draft.
+            QSettings settings(edi_app::settings_file_path(), QSettings::IniFormat);
+            const auto key = QStringLiteral("Assistant/Providers/chatgpt/sessions");
+            auto index = QJsonDocument::fromJson(settings.value(key).toByteArray()).object();
+            auto threads = index.value("threads").toObject();
+            auto record = threads.value(threadId).toObject();
+            record["draft"] = "from the second program";
+            threads[threadId] = record;
+            index["threads"] = threads;
+            settings.setValue(key, QJsonDocument(index).toJson(QJsonDocument::Compact));
+        }
+        QCoreApplication::processEvents();
+        discard.reset();
+        root.reset();
+        engine.reset();
+        QVERIFY(!assistant);
+        QCOMPARE(savedDraft(current), QString(then == "quit with an empty box" ? "the message sent"
+                                              : then == "second program" ? "from the second program\n\ntyped before the loss and after it"
+                                                                         : "typed before the loss and after it"));
+        if (current != threadId) QCOMPARE(savedDraft(threadId), QString("for the first"));
     }
 
     // A provider that refuses to start sends no failure signal: Connect and the automatic reopen both leave Connecting,
@@ -3690,18 +3872,7 @@ private slots:
         QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().sending, qPrintable(seen()), 10000);
         QTRY_VERIFY2_WITH_TIMEOUT(QFileInfo::exists(path + ".held-seen"), "edi reads the usage after the other resolution", 10000);
         QVERIFY(homeGone());
-        bool ended = false;
-        QDir tasks(QStringLiteral("/proc/self/task"));
-        for (const auto& task : tasks.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-            QFile children(tasks.filePath(task + "/children"));
-            if (!children.open(QIODevice::ReadOnly)) continue;
-            for (const auto& id : children.readAll().split(' ')) {
-                const auto pid = id.trimmed().toLongLong();
-                if (pid > 0 && fileText(QStringLiteral("/proc/%1/cmdline").arg(pid)).contains("--listen"))
-                    ended = ::kill(static_cast<pid_t>(pid), SIGKILL) == 0 || ended;
-            }
-        }
-        QVERIFY2(ended, "The local ChatGPT peer must be found and ended");
+        QVERIFY2(endLocalPeer(), "The local ChatGPT peer must be found and ended");
         QTRY_VERIFY2_WITH_TIMEOUT(assistant->state() != "connecting" && !assistant->connected() &&
                                       assistant->lastError().contains("could not reconnect") && assistant->lastError().contains(notice),
                                   qPrintable(seen()), 10000);
@@ -8746,17 +8917,23 @@ private slots:
     }
 
     // A value a shown Auto fit holds changes while the field of that parameter stands open with the pointer on it, and the
-    // field shows the new number before it closes. Then the fit is stopped, or the user edits that parameter or another one:
-    // everything goes back, the mark of a value nobody has set included, but for what the user set.
+    // field shows the new number before it closes. A change the user makes just then is refused with its reason, and the
+    // next fit begins. Stopped then, or at once, everything goes back, the mark of a value nobody has set included.
     void shownHeldValueChangesInItsOpenField_data() {
         QTest::addColumn<QString>("edit");
         QTest::newRow("stop") << "";
         QTest::newRow("the same parameter") << "same";
         QTest::newRow("another parameter") << "other";
+        QTest::newRow("another parameter, wrong") << "wrong";
+        QTest::newRow("another parameter, by a slider let go later") << "slider";
         QTest::newRow("the field goes") << "gone";
         QTest::newRow("the field is covered") << "covered";
         QTest::newRow("closed by the user's Escape") << "escape";
         QTest::newRow("closed by the user's press") << "press";
+#if defined(Q_OS_LINUX)
+        QTest::newRow("the connection is lost") << "lost";
+        QTest::newRow("the connection is lost, then a change") << "lost, changed";
+#endif
     }
     void shownHeldValueChangesInItsOpenField() {
         QFETCH(QString, edit);
@@ -8778,14 +8955,17 @@ private slots:
         QPointer<QQuickItem> open;
         QPointF pointer;
         QElapsedTimer since;
-        QString changed, field, reads, term;
+        QString changed, field, reads, refusal = "no change made";
         QMap<QString, QString> before, after;
         qint64 stood = -1;
         bool pointed = false;
         int fits = 0;  // begun after the value was set
+        bool lost = false;
+        QPointer<edi_app::ProjectViewModel> project_model;
         QObject observer;
         const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
             auto* model = session.project();
+            project_model = model;
             unfreeAll(*model);
             // The project's own term each time: a fit's result can put another one in its place.
             const auto held = [model] {
@@ -8793,10 +8973,10 @@ private slots:
                     if (entry.parameter && entry.path.ends_with("broad_lorentz_y")) return entry;
                 return edi::ParameterEntry{};
             };
-            QVERIFY2(held().parameter, "The project has Lorentzian Y");
-            held().parameter->placeholder = true;
+            const auto start = held();
+            if (!start.parameter) QFAIL("The project has Lorentzian Y");
+            start.parameter->placeholder = true;
             before = state(*model->assistantProject());
-            term = QString::fromStdString(held().path);
             connect(session.assistant(), &edi_app::AssistantViewModel::actionPointerMoved, &observer, [&](const QPointF& point) { pointer = point; });
             connect(model->fit(), &edi_app::FitViewModel::runningChanged, &observer, [&, fit = model->fit(), assistant = session.assistant()] {
                 if (changed.isEmpty() || !fit->running()) return;
@@ -8806,7 +8986,7 @@ private slots:
             auto* sample = new QTimer(&observer);
             sample->setInterval(10);
             sample->setTimerType(Qt::PreciseTimer);
-            connect(sample, &QTimer::timeout, &observer, [&, model, held, last = held().parameter->value.get(), root = &window, assistant = session.assistant()]() mutable {
+            connect(sample, &QTimer::timeout, &observer, [&, model, held, last = start.parameter->value.get(), root = &window, assistant = session.assistant()]() mutable {
                 if (!reads.isEmpty() || !model->assistantProject()) return;
                 const auto* parameter = held().parameter;
                 if (!parameter) return;
@@ -8842,6 +9022,9 @@ private slots:
                 if (const auto file = qEnvironmentVariable("EDI_HELD_VALUE_PICTURE"); !file.isEmpty()) root->grabWindow().save(file);
                 QTimer::singleShot(0, assistant, [&, model, held, assistant, root] {
                     if (edit.isEmpty()) assistant->cancel();
+#if defined(Q_OS_LINUX)
+                    else if (edit.startsWith("lost")) lost = endLocalPeer();
+#endif
                     else if (edit == "escape") QTest::keyClick(root, Qt::Key_Escape);
                     else if (edit == "press") QTest::mouseClick(root, Qt::LeftButton, {}, namedItem(root->contentItem(), "statusBar.fit.button")->mapToScene({-200, 5}).toPoint());
                     else if (edit == "gone") {
@@ -8859,10 +9042,21 @@ private slots:
                         cover->setSize(root->size());
                         cover->setZ(1e7);
                     }
-                    else if (edit == "same") {
-                        for (const auto& slot : edi::named_slots(*model->assistantProject()))
-                            if (slot.parameter == held().parameter) { model->parameterNamed(QString::fromStdString(slot.unique_name))->setValue(0.0125); break; }
-                    } else model->parameterNamed("lbco.cell.length_a")->setValue(3.8912);
+                    else {
+                        if (edit == "slider") {
+                            model->setAdjusting(true);
+                            QTimer::singleShot(1000, model, [model] { model->setAdjusting(false); });
+                        }
+                        refusal = shownFitRefusalFailure(*root, session, [&] {
+                            const bool cell = edit == "other" || edit == "slider";
+                            const auto* gauss = &*model->assistantProject()->experiments[0]->peak.broad_gauss_v;
+                            for (const auto& slot : edi::named_slots(*model->assistantProject()))
+                                if (cell ? slot.unique_name == "lbco.cell.length_a" : slot.parameter == (edit == "same" ? held().parameter : gauss)) {
+                                    model->parameterNamed(QString::fromStdString(slot.unique_name))->setValue(cell ? 3.8912 : edit == "same" ? 0.0125 : -5);
+                                    break;
+                                }
+                        });
+                    }
                 });
             });
             sample->start();
@@ -8870,12 +9064,19 @@ private slots:
         const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
             auto* model = session.project();
             QTRY_VERIFY_WITH_TIMEOUT(!model->fit()->running() && !model->calculating() && !model->fitHoldsProject(), 30000);
+            if (edit == "lost, changed") {
+                // Nothing of the fit holds the project any more: the change is an ordinary one.
+                model->parameterNamed("lbco.cell.length_a")->setValue(3.8912);
+                QCOMPARE(model->lastError(), QString());
+                QTRY_VERIFY_WITH_TIMEOUT(!model->calculating() && model->readyForEdit(), 30000);
+            }
             after = state(*model->assistantProject());
         };
         QList<QJsonObject> out;
         toolAnswers(project, storage.filePath("held"),
                     {QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", QJsonObject{{"purpose", "Fit the model with Auto fit"}}}}},
-                    true, out, watch, settled, 300000);
+                    true, out, watch, settled, 300000, {QStringLiteral("idle")},
+                    edit.startsWith("lost") ? std::function<bool()>([&] { return lost && project_model && !project_model->fitHoldsProject(); }) : nullptr);
         if (QTest::currentTestFailed()) return;
         qInfo().noquote() << "held:" << changed << "in" << field << "open for" << stood << "ms, pointer on it:" << pointed << "then reads" << reads;
         QVERIFY2(!changed.isEmpty(), "The fit holds Lorentzian Y at zero");
@@ -8886,17 +9087,161 @@ private slots:
         QStringList differ;
         for (auto row = before.begin(); row != before.end(); ++row)
             if (after.value(row.key()) != row.value()) differ << row.key() + ": " + row.value() + " -> " + after.value(row.key());
-        if (edit == "same") {
-            QCOMPARE(differ.size(), 1);
-            QVERIFY2(differ.front().startsWith(term + ": ") && after.value(term).startsWith("0.0125 "), qPrintable(differ.front()));
-        } else if (edit == "other") {
+        // A change of the user's before the next fit is refused with its reason, right or wrong, and that fit begins.
+        const bool refused = edit == "same" || edit == "other" || edit == "wrong" || edit == "slider";
+        QCOMPARE(refusal, refused ? QString() : QString("no change made"));
+        if (edit == "lost, changed") {
             QCOMPARE(differ.size(), 3);
             for (const auto& row : differ) QVERIFY2(row.contains("cell.length_") && row.contains(" -> 3.8912 "), qPrintable(differ.join('\n')));
         } else QVERIFY2(differ.isEmpty(), qPrintable(differ.join('\n')));
-        QCOMPARE(fits > 0, edit == "escape" || edit == "press");
+        QCOMPARE(fits > 0, refused || edit == "escape" || edit == "press");
         const QString said = out.isEmpty() ? QString() : out.front().value("message").toString();
         if (edit == "gone") QVERIFY2(said.contains("did not show the new value"), qPrintable(said));
         if (edit == "covered") QVERIFY2(said.contains(field + " did not answer within"), qPrintable(said));
+    }
+
+    // While the user holds a slider, no step of a shown Auto fit begins. Stopped then, everything goes back; let go without a
+    // move, the fit goes on to its end.
+    void shownFitWaitsForAHeldSlider_data() {
+        QTest::addColumn<bool>("stop");
+        QTest::newRow("stopped while held") << true;
+        QTest::newRow("let go") << false;
+    }
+    void shownFitWaitsForAHeldSlider() {
+        QFETCH(bool, stop);
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        QStringList before, held, later, after;
+        int fits = 0, fits_held = 0, fits_later = 0;
+        QObject observer;
+        const ToolRunHook watch = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            unfreeAll(*model);
+            if (QTest::currentTestFailed()) return;
+            before = stagedState(*model->assistantProject());
+            connect(model->fit(), &edi_app::FitViewModel::runningChanged, &observer, [&, model, assistant = session.assistant()] {
+                if (model->fit()->running()) { ++fits; return; }
+                if (fits != 1) return;
+                // The first fit has ended. What it still has on the way comes through, and then nothing more.
+                QTimer::singleShot(0, &observer, [model] { model->setAdjusting(true); });
+                QTimer::singleShot(3000, &observer, [&, model] { held = stagedState(*model->assistantProject()); fits_held = fits; });
+                QTimer::singleShot(7000, &observer, [&, model, assistant] {
+                    later = stagedState(*model->assistantProject());
+                    fits_later = fits;
+                    if (stop) assistant->cancel();
+                    QTimer::singleShot(stop ? 500 : 0, model, [model] { model->setAdjusting(false); });
+                });
+            });
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!later.isEmpty() && !model->fit()->running() && !model->calculating() && !model->fitHoldsProject(), 30000);
+            after = stagedState(*model->assistantProject());
+        };
+        QList<QJsonObject> out;
+        toolAnswers(untied_lbco(), storage.filePath("slider"),
+                    {QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", QJsonObject{{"purpose", "Fit the model with Auto fit"}}}}},
+                    true, out, watch, settled, 300000, {QStringLiteral("idle")});
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(!held.isEmpty() && !later.isEmpty());
+        QCOMPARE(fits_later, fits_held);
+        QVERIFY2(later == held, qPrintable(stagedDifference(held, later)));
+        if (!stop) {
+            QVERIFY(fits > fits_later);
+            QVERIFY(!out.isEmpty() && out.front().value("status").toString() != "refused");
+            QVERIFY(after != before);
+            return;
+        }
+        QVERIFY2(after == before, qPrintable(stagedDifference(before, after)));
+    }
+
+    // The values one fit starts from are set together in the first of their fields, here three scales; the pointer opens the
+    // others before Fit is clicked. One that cannot be opened ends the Auto fit: no Fit follows and all go back.
+    void shownHeldValuesAreEachShown_data() {
+        QTest::addColumn<bool>("covered");
+        QTest::newRow("shown") << false;
+        QTest::newRow("a later field covered") << true;
+    }
+    void shownHeldValuesAreEachShown() {
+        QFETCH(bool, covered);
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        std::map<const edi::Parameter*, double> before, after;
+        std::set<const edi::Parameter*> opened;
+        QPointer<QQuickItem> cover;
+        QString hidden;  // the later field under the cover
+        bool over = false, begun = false;
+        std::unique_ptr<ScalesSetTogether> set;
+        QObject observer;
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
+            auto* model = session.project();
+            before = linkedScales(*model->assistantProject());
+            auto* button = namedItem(window.contentItem(), "statusBar.fit.button");
+            QVERIFY(button);
+            set = std::make_unique<ScalesSetTogether>(*window.contentItem(), *button, *model->assistantProject());
+            connect(model->fit(), &edi_app::FitViewModel::runningChanged, &observer, [&, fit = model->fit(), assistant = session.assistant()] {
+                if (set->together == 0 || !fit->running() || std::exchange(begun, true)) return;
+                QTimer::singleShot(0, assistant, [assistant] { assistant->cancel(); });
+            });
+            const auto look = [&, model, root = &window] {
+                if (!model->assistantProject() || begun) return;
+                const auto open = set->look(*model->assistantProject());
+                if (!open.parameter || set->together == 0) return;
+                if (covered && open.parameter != set->first) {
+                    if (!cover) {
+                        QQmlComponent area(qmlEngine(root));
+                        area.setData("import QtQuick\nMouseArea { acceptedButtons: Qt.AllButtons }", QUrl());
+                        cover = qobject_cast<QQuickItem*>(area.create());
+                        QVERIFY2(cover, qPrintable(area.errorString()));
+                        cover->setParent(root->contentItem());
+                        cover->setParentItem(root->contentItem());
+                        cover->setZ(1e7);
+                        hidden = open.editor->objectName();
+                    }
+                    const QRectF box = sceneBox(*open.editor);
+                    cover->setPosition(box.topLeft());
+                    cover->setSize(box.size());
+                    const auto beside = root->contentItem()->childItems();
+                    over = cover->isVisible() && std::ranges::all_of(beside, [&](const auto* item) { return item == cover || item->z() < cover->z(); }) &&
+                           sceneBox(*cover).contains(box.center());
+                } else if (open.reads)
+                    opened.insert(open.parameter);
+            };
+            // Each frame too, before it is drawn: a field that opens is covered before it is seen.
+            connect(&window, &QQuickWindow::afterAnimating, &observer, look);
+            auto* sample = new QTimer(&observer);
+            sample->setInterval(10);
+            sample->setTimerType(Qt::PreciseTimer);
+            connect(sample, &QTimer::timeout, &observer, look);
+            sample->start();
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->fit()->running() && !model->calculating() && !model->fitHoldsProject(), 30000);
+            after = linkedScales(*model->assistantProject());
+        };
+        QList<QJsonObject> out;
+        toolAnswers(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/sc-neut-cwl_cosio-heidi/project"), storage.filePath("held"),
+                    {QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", QJsonObject{{"purpose", "Fit the model with Auto fit"}}}}},
+                    true, out, watch, settled, 300000);
+        if (QTest::currentTestFailed()) return;
+        const auto fits = set->clicks();  // Fit clicked after the values were set
+        qInfo().noquote() << "set together:" << set->together << "opened:" << opened.size() << "fits:" << fits << "covered:" << hidden << QJsonDocument(out.value(0)).toJson(QJsonDocument::Compact).left(1500);
+        QCOMPARE(set->together, 3);
+        QCOMPARE(opened.size(), std::size_t(covered ? 1 : 3));
+        QCOMPARE(fits, qsizetype(covered ? 0 : 1));
+        QCOMPARE(after, before);
+        if (!covered) return;
+        QVERIFY2(over, "The later field is under the cover");
+        const auto answer = out.front();
+        QCOMPARE(answer.value("status").toString(), QStringLiteral("refused"));
+        QVERIFY(answer.value("report").toObject().value("project_restored").toBool());
+        const auto said = answer.value("message").toString();
+        QVERIFY2(said.contains(hidden + " did not answer within"), qPrintable(said));
     }
 
     // A shown standard fit stopped, or refused, part way: the live project gets back the free flags and relations it
@@ -10445,7 +10790,7 @@ private slots:
         if (unavailableTarget) {
             QVERIFY2(targetInterrupted && hiddenAtCheck.has_value() && samePopupAtCheck,
                      "The next check must reach the interrupted choice in the same open popup");
-            QVERIFY2(optionChanges || *hiddenAtCheck,
+            QVERIFY2(optionChanges || hiddenAtCheck == true,
                      "The cued item must still be hidden when the next press is checked");
             QCOMPARE(offeredAtCheck, optionChanges ? QString("replacement") : QString("three"));
             QCOMPARE(cues.size(), targetReturns ? (search ? 3 : 2) : 1);
@@ -11579,11 +11924,17 @@ private slots:
         const bool cleared = action.endsWith("New session");
         bool left = false, inTime = false, waited = false;
         int fits = 0, ends = 0, undone = 0;
-        QElapsedTimer since;
+        QElapsedTimer since, begun;
+        begun.start();
         QObject observer;
         HeldPause held;
+        std::unique_ptr<ScalesSetTogether> set;
+        // Both scales have the values set together, the first one's field is open with its value, the second has not been shown,
+        // and Fit has not been clicked since the Undo.
+        std::function<bool()> bothSet;
         QStringList before;
-        QString edited;
+        QString edited, refusal = "no change made";
+        bool goesOn = false;  // after the refused change
         const auto count = [&](edi_app::FitViewModel* fit) {
             // The end of a stopped Auto fit runs too, but fits nothing: the sequence is closed then.
             connect(fit, &edi_app::FitViewModel::runningChanged, &observer, [&, fit] {
@@ -11597,7 +11948,7 @@ private slots:
                     values.push_back(entry.parameter->value.get());
             return values;
         };
-        std::vector<double> back, first_scales;  // after the Undo, and before the fit
+        std::vector<double> first_scales;  // before the fit
         const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
             auto* model = session.project();
             before = stagedState(*model->assistantProject());
@@ -11606,10 +11957,15 @@ private slots:
             QVERIFY(undo);
             auto* fit = model->fit();
             count(fit);
+            bothSet = [&, model] {
+                const auto open = set->look(*model->assistantProject());
+                return set->together == 2 && set->last.size() == 2 && set->last == set->written && open.parameter == set->first && open.reads &&
+                       !set->later && set->presses.isEmpty();
+            };
             const auto leave = [&, model, fit, undo] {
                 left = true;
                 QMetaObject::invokeMethod(&observer, [&, model, fit, undo] {
-                    inTime = fit->running() == running && fits == last && undone == int(between || last == 2) && model->fitHoldsProject();
+                    inTime = fit->running() == running && fits == last && undone == int(between || last == 2) && model->fitHoldsProject() && (!between || bothSet());
                     if (cleared) {
                         // The new chat comes in the held pause. The old fit goes on once that chat is ready.
                         auto* assistant = session.assistant();
@@ -11638,7 +11994,14 @@ private slots:
                     else if (action == "Edit") {
                         for (const auto& slot : edi::named_slots(*model->assistantProject()))
                             if (edited.isEmpty() && slot.unique_name.ends_with(".cell.length_a")) edited = QString::fromStdString(slot.unique_name);
-                        model->parameterNamed(edited)->setValue(model->parameterNamed(edited)->value() + 0.001);
+                        // Refused until the next fit: only the Stop after it ends the Auto fit.
+                        auto* length = model->parameterNamed(edited);
+                        const double was = length->value();
+                        refusal = shownFitRefusalFailure(window, session, [&] { length->setValue(was + 0.001); });
+                        QTimer::singleShot(50, &observer, [&, model, fit, was] {
+                            goesOn = model->parameterNamed(edited)->value() == was && model->fitHoldsProject() && fit->stagedSequenceOpen();
+                            session.assistant()->cancel();
+                        });
                     } else if (action == "Cover") {
                         QQmlComponent area(qmlEngine(&window));
                         area.setData("import QtQuick\nMouseArea { acceptedButtons: Qt.AllButtons }", QUrl());
@@ -11657,18 +12020,18 @@ private slots:
             auto* clicked = new QTimer(&observer);
             clicked->setSingleShot(true);
             connect(undo, SIGNAL(clicked()), clicked, SLOT(start()));
-            connect(clicked, &QTimer::timeout, &observer, [&, model] {
+            auto* button = namedItem(window.contentItem(), "statusBar.fit.button");
+            QVERIFY(button);
+            connect(clicked, &QTimer::timeout, &observer, [&, model, button, root = window.contentItem()] {
                 ++undone;
-                back = scalesOf(*model->assistantProject());
+                if (between && undone == 1) set = std::make_unique<ScalesSetTogether>(*root, *button, *model->assistantProject());
             });
             if (between) {
                 auto* look = new QTimer(&observer);
-                connect(look, &QTimer::timeout, &observer, [&, look, model, leave] {
+                look->setTimerType(Qt::PreciseTimer);
+                connect(look, &QTimer::timeout, &observer, [&, look, leave] {
                     if (left) return look->stop();
-                    const auto now = undone == 1 ? scalesOf(*model->assistantProject()) : back;
-                    int set = 0;
-                    for (std::size_t i = 0; i < now.size() && i < back.size(); ++i) set += now[i] != back[i];
-                    if (set == 1 && now.size() == 2) leave();
+                    if (set && undone == 1 && bothSet()) leave();
                 });
                 look->start(5);
             } else
@@ -11685,6 +12048,7 @@ private slots:
             QCOMPARE(ends, int(running && action == "Stop"));
             const auto* chat = session.assistant()->messages();
             QStringList clicks, reports;  // the fits as steps of the chat, and the report cards
+            int waits = 0;
             for (int row = 0; row < chat->rowCount(); ++row) {
                 // A step's title is its caption.
                 const auto payload = chat->get(row, "payload").toMap();
@@ -11695,9 +12059,14 @@ private slots:
                     reports << payload.value("report_tables").toString();
                 }
                 if (payload.value("type") != "fitSequenceStage") continue;
+                if (said == "The fit goes on when the open dialog is closed") {  // the refused edit's message, no fit
+                    ++waits;
+                    continue;
+                }
                 if (last == 1) QVERIFY2(!said.contains("accepted"), qPrintable("A result that was not kept: " + said));
                 clicks << said;
             }
+            QCOMPARE(waits, int(action == "Edit"));
             if (cleared) {
                 QVERIFY2(waited, "The new chat must be ready before the old fit has gone back, and after it when the fit was stopped");
                 QCOMPARE(chat->rowCount(), 0);
@@ -11731,12 +12100,10 @@ private slots:
             const auto now = stagedState(*model->assistantProject());
             auto fresh = edi::load_project(next.toStdString());
             if (action == "Edit") {
-                // All is back but the user's own value.
-                const auto differ = stagedDifference(before, now);
-                qInfo().noquote() << "edited" << edited << differ;
-                QVERIFY(now != before && !model->fit()->stagedSequenceOpen());
+                QVERIFY(!edited.isEmpty());
+                QCOMPARE(refusal, QString());
+                QVERIFY2(goesOn, "The refused change leaves its value and the Auto fit as they were");
                 QCOMPARE(scalesOf(*model->assistantProject()), first_scales);
-                return;
             }
             const auto wanted = action == "Open" ? stagedState(fresh) : before;
             QVERIFY2(now == wanted, qPrintable(stagedDifference(wanted, now)));
@@ -11746,7 +12113,7 @@ private slots:
         QList<QJsonObject> out;
         toolAnswers(first, storage.filePath("scales"),
                     {QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", QJsonObject{{"purpose", "Fit the model with Auto fit"}}}}},
-                    true, out, watch, settled, 300000, {}, [&] { return since.isValid(); });
+                    true, out, watch, settled, 700000, {}, [&] { return since.isValid() || begun.hasExpired(600000); });  // a moment that never comes is a red row
         for (const auto& answer : out) {
             const auto text = QJsonDocument(answer).toJson(QJsonDocument::Compact);
             qInfo().noquote() << "answer" << text.right(800);

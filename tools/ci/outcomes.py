@@ -61,10 +61,15 @@ LONG_SETUP = {
     'tests/integration/app/test_shared_pattern_chart.py': 6,
 }
 # On macOS alone, whose test parts have 240 minutes; the Linux parts have 30, so a limit this long
-# would never act there. Measured on 26 December 2026: 25.5 to 26.1 minutes on the three macOS parts.
+# would never act there. Measured on 26 December 2026: 25.5 to 26.1 minutes on the three macOS
+# parts.
 LONG_SETUP_MACOS = {
     'tests/integration/app/test_e04_t1_projects.py': 45,
     'tests/integration/app/test_e04_t1_runtime_escapes.py': 45,
+    # Either scan file may be the first consumer of the same session-scoped build.
+    # The Mac build has 1619 steps. The Linux link alone took 22m20s in job 161733154431.
+    'tests/system/py/test_scan_app_execution.py': 45,
+    'tests/system/py/test_scan_accident_paths.py': 45,
 }
 CHECKS = Path(__file__).with_name('browser-checks.json')
 DURATIONS = Path(__file__).with_name('app-durations.json')

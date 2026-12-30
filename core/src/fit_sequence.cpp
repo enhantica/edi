@@ -1154,8 +1154,15 @@ void leave_last_fit_out(FitSequenceStageOutcome& row) {
     last.stopping_rule.clear();
 }
 
+// The sentences on magnetic scales belong to the end the report tells of: another end takes them back.
+void drop_scale_warnings(FitSequenceReport& report) {
+    std::erase_if(report.hints, [&](const auto& hint) { return contains(report.scale_warnings, hint); });
+    report.scale_warnings.clear();
+}
+
 // Takes the fitted result out of a report whose project was put back; the stages keep their rows.
 void clear_result(FitSequenceReport& report) {
+    drop_scale_warnings(report);
     report.result.reset();
     report.parameters.clear();
     report.moments.clear();
@@ -1815,8 +1822,11 @@ bool tensor_positive(const std::map<std::string, double>& tensor, const std::set
 // every failing bank and phase named (`first_only` off), where a stage stops at the first.
 // `varied` names what the judged fit varied; without it, the candidate's own fit's list says so, and before any fit
 // what is free.
+// `stopped` ends the walk over the widths early; what it found so far is then no judgement.
 std::vector<std::string> physical_failures(Project& accepted, Project& candidate, bool every, bool widths_only, bool first_only,
-                                           const std::set<std::string>* varied = nullptr, std::map<std::string, Narrowest>* narrowest = nullptr) {
+                                           const std::set<std::string>* varied = nullptr, std::map<std::string, Narrowest>* narrowest = nullptr,
+                                           const CancelCallback& stopped = {}) {
+    const auto halted = [&stopped] { return stopped && stopped(); };
     const auto before = values_of(accepted);
     const auto experiments = fitted_experiments(candidate);
     const auto entries = parameter_entries(candidate);
@@ -1950,7 +1960,7 @@ std::vector<std::string> physical_failures(Project& accepted, Project& candidate
     std::optional<Project> plain;
     bool plain_asked = false;
     for (const auto index : fit_context(candidate)) {
-        if (first_only && !failures.empty()) break;
+        if ((first_only && !failures.empty()) || halted()) break;
         const auto& bank = *candidate.experiments[index];
         const std::string name(bank.name.value());
         if (!bank.data || bank.calculation_only || !changed_profiles.contains(name)) continue;
@@ -2067,6 +2077,7 @@ std::vector<std::string> physical_failures(Project& accepted, Project& candidate
                     d.push_back(refln.d_spacing[row]);
                 }
                 if (chosen.empty()) continue;
+                if (halted()) return;
                 std::vector<ReflectionWidth> widths;
                 try {
                     widths = reflection_widths(candidate, bank, structure_id, hkl, d);
@@ -2105,7 +2116,7 @@ std::vector<std::string> physical_failures(Project& accepted, Project& candidate
         // The staged fit judges its reflections alone.
         const auto point_widths = [&](const std::string& structure_id, std::vector<std::size_t> rows) {
             const auto& spacing = placed.data->d_spacing.values();
-            if (rows.empty() || spacing.size() != source.x->size()) return;
+            if (rows.empty() || spacing.size() != source.x->size() || halted()) return;
             const auto position = [&](std::size_t row) { return refln.position[row]; };
             std::ranges::sort(rows, {}, position);
             std::vector<std::array<int, 3>> hkl;
@@ -2133,7 +2144,7 @@ std::vector<std::string> physical_failures(Project& accepted, Project& candidate
         for (const auto& [structure_id, rows] : rows_of) {
             phase_widths(structure_id, rows);
             if (widths_only) point_widths(structure_id, rows);
-            if (first_only && !bank_failures.empty()) break;
+            if ((first_only && !bank_failures.empty()) || halted()) break;
         }
         // A bank with no reflection in its range has nothing to judge, whatever another bank found.
         if (!any && bank_failures.empty()) bank_failures.push_back(unavailable);
@@ -3128,7 +3139,8 @@ struct FitSequenceRun::State : KeptResult {
     void tie_magnetic_scales();
     // Whether the relation alone makes the scale's dataset agree less, by more than a run may end above its start.
     bool dearer(const MagneticScale& scale, const Project& without, const Project& with) const;
-    void warn_of_held_scales();
+    // Tells each magnetic-only phase whose scale is neither tied nor among `fitted`: its moments depend on that value.
+    void warn_of_held_scales(Project& project, const std::set<std::string>& fitted);
     // Tells both starts where the relations of phases whose moments are fitted make the project as opened agree less.
     void tell_of_dearer_start(const FitResultBase& fitted, double dof);
     // The starting record of a fit of `free` in `from`, without a step.
@@ -3810,12 +3822,14 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
         report.status = status;
         report.reason = reason;
         report.project_restored = true;
+        drop_scale_warnings(report);
         report.relations_added.clear();
         // Why nothing was kept, and the last trial's agreement, whenever a stage ran; a Stop reports neither.
         if (status != "cancelled" && !report.stages.empty()) {
             list_held();
             if (!any_accepted) report.trial = last_trial;
         }
+        if (status != "cancelled" && origin) warn_of_held_scales(*origin, {});
         return report;
     };
     accepted = std::make_unique<Project>(project);
@@ -4138,7 +4152,7 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
                 for (const auto& entry : parameter_entries(*accepted))
                     if (entry.path == row.path)
                         report.hints.push_back("The pattern of " + entry.block_name + " does not show the phase " + entry.row_label + ": its scale is held at 0.");
-        warn_of_held_scales();
+        warn_of_held_scales(*accepted, accepted_free);
         for (const auto& phase : unseen)
             if (!absent(*accepted, phase) && !tied(phase))
                 report.hints.push_back("The data hardly show the phase " + phase + ": of it only the scale is fitted.");
@@ -4646,7 +4660,7 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
             co_await press(*candidate, outcome.name, kind);
             continues = false;
             returns = passed = nullptr;
-            began = {};
+            began = decltype(began)();
             try {
                 if (!options.shown) {
                     if (!phases_asked) {
@@ -6043,16 +6057,6 @@ void FitSequenceRun::State::tie_magnetic_scales() {
     if (std::ranges::all_of(plan.stages, [](const auto& stage) { return stage.paths.empty(); })) plan.stages.clear();
 }
 
-void FitSequenceRun::State::warn_of_held_scales() {
-    const auto entries = parameter_entries(*accepted);
-    for (const auto& scale : magnetic) {
-        const auto& own = *std::ranges::find(entries, scale.path, &ParameterEntry::path);
-        if (accepted_free.contains(scale.path) || own.parameter->dependence != Dependence::Independent) continue;
-        const bool several = std::ranges::count(magnetic, scale.phase, &MagneticScale::phase) > 1;
-        report.hints.push_back("The scale of the magnetic phase " + scale.phase + (several ? " in " + scale.bank : "") + " is held at its value in the project: its moments depend on it.");
-    }
-}
-
 void FitSequenceRun::State::tell_of_dearer_start(const FitResultBase& fitted, double dof) {
     if (!opened_record || !(dof > 0)) return;
     const auto text = [](double value) { return display_text("fit_result.reduced_chi_square", value); };
@@ -6074,6 +6078,42 @@ Part<FitSequenceReport> FitSequenceRun::State::end_with_relations() {
         co_return restore("refused", std::string("engine_refusal: ") + error.what());
     }
     co_return co_await finish("completed", "relation_only");
+}
+
+void FitSequenceRun::State::warn_of_held_scales(Project& project, const std::set<std::string>& fitted) {
+    const auto entries = parameter_entries(project);
+    const auto experiments = fitted_experiments(project);
+    // A project given back has none of the relations the run set, and its own values.
+    const bool given_back = &project == origin.get();
+    for (const auto& phase : project.structures) {
+        const std::string name(phase->name.value());
+        if (!magnetic_only(*phase) || std::ranges::none_of(entries, [&](const auto& entry) {
+                return entry.block_name == name && (entry.path.find(".atom_site_moment[") != std::string::npos || entry.path.find(".iso_magneticmode[") != std::string::npos);
+            })) continue;
+        std::vector<std::string> held;
+        std::size_t scales = 0;
+        for (const auto& entry : entries) {
+            // A link without a name takes the only structure; X-rays do not see moments.
+            const auto bank = std::ranges::find_if(experiments, [&](const auto* experiment) { return experiment->name.value() == entry.block_name; });
+            if (!phase_scale(entry) || bank == experiments.end() || xray_bank(**bank) || !detail::takes_structure(project, **bank, name) ||
+                (entry.row_label != name && !(entry.row_label.empty() && project.structures.size() == 1))) continue;
+            ++scales;
+            // A scale the run set to 0 has its own sentence.
+            const bool gone = !given_back && entry.parameter->value.get() == 0 && starts.at(entry.path) != 0;
+            const bool own = entry.parameter->dependence == Dependence::Independent || (given_back && tie_of(entry.path));
+            if (!gone && !fitted.contains(entry.path) && own) held.push_back(entry.block_name);
+        }
+        if (held.empty()) continue;
+        std::string places;
+        for (std::size_t i = 0; scales > 1 && i < held.size(); ++i) {
+            places += i == 0 ? " in " : i + 1 == held.size() ? " and " : ", ";
+            places += held[i];
+        }
+        std::string warning = "The scale of the magnetic phase ";
+        warning.append(name).append(places).append(" is held at its value in the project: its moments depend on it.");
+        report.scale_warnings.push_back(std::move(warning));
+        report.hints.push_back(report.scale_warnings.back());
+    }
 }
 
 Part<bool> FitSequenceRun::State::run_planned(std::size_t index) {
@@ -6162,12 +6202,15 @@ Part<bool> FitSequenceRun::State::run_closing() {
             restore("handed_back", width ? "physical_check:width_gauss" : "mixing_outside");
         } else if (any_accepted || (why.empty() && fits_ran)) restore("handed_back", "undetermined");
         else if (why.empty()) {
-            warn_of_held_scales();
-            for (const auto& scale : magnetic)
-                if (scale.unresolved() == "no_parent_phase") report.hints.push_back("No single nuclear phase of " + scale.bank + " has the parent space group of " + scale.phase + ", so its scale is not told.");
-                else if (std::ranges::any_of(report.held, [&](const auto& row) { return row.path == scale.path && row.rule.ends_with("relation_dearer"); }))
-                    report.hints.push_back("The scale of " + scale.phase + " does not follow its nuclear phase: this alone makes the agreement worse.");
             restore("refused", "no_eligible_parameter");
+            const auto say = [&](std::string sentence) {
+                report.scale_warnings.push_back(std::move(sentence));
+                report.hints.push_back(report.scale_warnings.back());
+            };
+            for (const auto& scale : magnetic)
+                if (scale.unresolved() == "no_parent_phase") say("No single nuclear phase of " + scale.bank + " has the parent space group of " + scale.phase + ", so its scale is not told.");
+                else if (std::ranges::any_of(report.held, [&](const auto& row) { return row.path == scale.path && row.rule.ends_with("relation_dearer"); }))
+                    say("The scale of " + scale.phase + " does not follow its nuclear phase: this alone makes the agreement worse.");
         }
         else {
             // A check is named, without the parameters.
@@ -6495,6 +6538,43 @@ bool widths_unjudged(const Project& fitted) {
 
 std::vector<std::string> fit_width_check(Project& fitted, const std::set<std::string>& varied) {
     return physical_failures(fitted, fitted, true, true, false, &varied);
+}
+
+namespace {
+// Every experiment the check reads has its pattern.
+bool patterns_current(const Project& project) {
+    return std::ranges::all_of(project.experiments, [](const auto& experiment) {
+        return !experiment->data || experiment->calculation_only || experiment->computed_current();
+    });
+}
+}  // namespace
+
+std::shared_ptr<JudgedWidths> judge_fitted_widths(Project& fitted, const CancelCallback& stopped,
+                                                  const std::function<void()>& checking) noexcept {
+    try {
+        const auto halted = [&stopped] { return stopped && stopped(); };
+        if (halted() || !patterns_current(fitted)) return nullptr;
+        auto judged = std::make_shared<JudgedWidths>();
+        judged->varied = varied_by_fit(fitted);
+        if (halted()) return nullptr;
+        if (checking) checking();
+        judged->found = physical_failures(fitted, fitted, true, true, false, &judged->varied, nullptr, stopped);
+        return halted() ? nullptr : judged;
+    } catch (const std::exception&) {
+        return nullptr;  // whoever shows the result judges it, and meets the same refusal there
+    }
+}
+
+std::vector<std::string> fit_width_check(Project& fitted, const std::set<std::string>& varied, const JudgedWidths* known) {
+    // A name of no parameter changes nothing here.
+    const auto same_parameters = [&] {
+        return std::ranges::all_of(named_slots(fitted), [&](const NamedSlot& slot) {
+            return varied.contains(slot.unique_name) == known->varied.contains(slot.unique_name);
+        });
+    };
+    if (known != nullptr && patterns_current(fitted) && unchanged_since(fitted, known->stamps) && same_parameters())
+        return known->found;
+    return fit_width_check(fitted, varied);
 }
 
 std::vector<std::string> fit_width_check(Project& fitted) {

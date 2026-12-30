@@ -22,6 +22,7 @@ from tests.integration.py.test_scan_app_contract import (
     control_type,
     item,
     javascript,
+    number_text_context,
     property_value,
 )
 from tests.integration.py.test_table_display import run_functions
@@ -106,12 +107,23 @@ def fraction_binding(cell, derived, overlay):
             'uncertainty',
         )
     )
+    badge = block(derived, 'readonly property ValueBadge valueBadge: ValueBadge {')
+    mark = block(derived, 'ValueMark {')
+    display_bindings = ''.join(
+        f'const {name}=({property_value(derived, name)});'
+        for name in ('badgeSpace', 'fullRightPadding', 'markRoom', 'fitted', 'rightPadding')
+    )
     return (
         'weightFraction => { const row = {weightFraction};'
         + bindings
         + 'const cell={shownValue,uncertainty,uncertaintyReason,uid,'
-        'derivedName:"bank.structure.weight_fraction",derivedUnits:""};'
-        'const display=width=>{cell.fittedValue=('
+        'derivedName:"bank.structure.weight_fraction",derivedUnits:"",computed:true};'
+        'cell.valueBadge={shown:('
+        + property_value(badge, 'givenKind')
+        + ')!==""};const mark={implicitWidth:cell.valueBadge.shown ? 8 : 0};'
+        'const display=width=>{'
+        + display_bindings
+        + 'cell.fitted=fitted;cell.fittedValue=('
         + property_value(derived, 'fittedValue')
         + ');const parameter=('
         + property_value(derived, 'parameter')
@@ -121,28 +133,20 @@ def fraction_binding(cell, derived, overlay):
         + property_value(overlay, 'text')
         + '),('
         + property_value(derived, 'font.pixelSize')
-        + ')];};'
+        + '),('
+        + property_value(mark, 'visible')
+        + '),rightPadding];};'
         + 'return [shownValue,fullValue,uncertainty,('
         + property_value(derived, 'clickOpensMenu')
         + '),('
         + property_value(cell, 'ToolTip.text')
-        + '),display(100),display(26),uncertaintyReason]; }'
+        + '),display(100),display(50),display(40),uncertaintyReason]; }'
     )
 
 
 def run_fraction_bindings(variants):
     overlay = (ROOT / 'app/qml/Base/Gui/Components/ListViewParameter.qml').read_text()
     functions = ',\n'.join(fraction_binding(cell, derived, overlay) for cell, derived in variants)
-    number_text = source('app/qml/Globals/NumberText.qml')
-    names = (
-        'renderedWidth',
-        'numberOf',
-        'significantDigitsOf',
-        'plainDigits',
-        'poweredDigits',
-        'rowValue',
-    )
-    number_functions = ''.join(block(number_text, f'function {name}(') for name in names)
     prelude = """
 const uid = "linked_structure.weight_fraction";
 const format = text => (name, value, error) => {
@@ -154,13 +158,9 @@ const Session = {
     valueText: format("0.375"), suText: format("0.012"),
     tooltip: name => name, documentationUrl: name => name,
 };
-const NumberText = {
-    noDerivedUncertainty: "no s.u. reason",
-    plainFull: value => String(value), numberOf, rowValue,
-};
-const exponent = (value, digits) => value.toExponential(digits - 1);
 const EaStyle = {Sizes: {fontPixelSize: 14}};
-const leftPadding = 5, rightPadding = 5;
+const leftPadding = 5, padding = 5;
+const AppSizes = {tableCellMargin: 5};
 const cellMetrics = {
     font: {pixelSize: 14},
     advanceWidth: text => 8 * text.length,
@@ -172,7 +172,7 @@ const cases = [{value: 0.375, uncertainty: 0.012}, {extracted: true}, {}, undefi
     {value: 0.375, uncertainty: 0.012, undefined: true}];
 """
     return javascript(
-        number_functions
+        number_text_context()
         + prelude
         + f'console.log(JSON.stringify([{functions}].map(run => cases.map(run))));'
     )
@@ -183,15 +183,22 @@ def check_fraction_text(observed):
     assert known[:5] == ['0.375', '0.375', '0.012', True, 'linked_structure.weight_fraction'], (
         'A known fraction shows the formatted value and opens its separate read-only details'
     )
-    wide, narrow = known[5:7]
-    assert not known[7], 'A fraction with an uncertainty has no reason for a missing one'
+    wide, narrow, without_mark = known[5:8]
+    assert not known[8], 'A fraction with an uncertainty has no reason for a missing one'
     assert unknown[:4] == ['0.375', '0.375', '', True], (
         'A fraction without an uncertainty keeps its value and popup and shows no word'
     )
-    assert unknown[7] == 'no s.u. reason', 'The popup gets the reason for the missing uncertainty'
-    assert wide == ['0.375', 14], 'A weight fraction that fits shows its chosen token'
-    assert narrow == ['0.38', 14], (
-        'A narrow weight fraction shows fewer digits, down to two, at the same font size'
+    assert unknown[8] == 'No s.u.: the fit gave none that it could be calculated from', (
+        'The popup gets the reason for the missing uncertainty'
+    )
+    assert wide == ['0.375', 14, True, 13], (
+        'A weight fraction that fits shows its chosen token and its computed mark'
+    )
+    assert narrow == ['0.38', 14, True, 13], (
+        'A narrow weight fraction shows fewer digits beside its mark at the same font size'
+    )
+    assert without_mark == ['0.4', 14, False, 5], (
+        'When the shortest fraction cannot fit beside its mark, it uses the returned space'
     )
     assert extracted[:4] == ['—', '', '', False], (
         'An extraction fraction shows a dash without a numeric value, uncertainty or popup'
@@ -199,7 +206,18 @@ def check_fraction_text(observed):
     assert all(word in extracted[4].lower() for word in ('intensit', 'extract')), (
         'The extraction tooltip explains why the table cannot determine a weight fraction'
     )
-    unavailable = ['', '', '', False, 'linked_structure.weight_fraction', ['', 14], ['', 14], '']
+    unavailable_display = ['', 14, False, 5]
+    unavailable = [
+        '',
+        '',
+        '',
+        False,
+        'linked_structure.weight_fraction',
+        unavailable_display,
+        unavailable_display,
+        unavailable_display,
+        '',
+    ]
     assert missing == disabled == unavailable, (
         'Other unavailable fractions stay empty and offer no value popup'
     )
@@ -231,7 +249,9 @@ def test_linked_structure_table_displays_weight_fraction_without_an_editor(fract
     variants = [(variant, derived) for variant in [cell, *broken]]
     for old, new in (
         ('"value": cell.fittedValue', '"value": "0.375"'),
-        ('width - leftPadding - rightPadding', '100'),
+        ('width - leftPadding - fullRightPadding', '100'),
+        ('fullRightPadding, markRoom, cellMetrics', 'fullRightPadding, 0, cellMetrics'),
+        ('fullRightPadding - (fitted.marked ? 0 : markRoom)', 'fullRightPadding'),
     ):
         assert old in derived, 'The width escapes reach the bound token and its available room'
         variants.append((cell, derived.replace(old, new, 1)))

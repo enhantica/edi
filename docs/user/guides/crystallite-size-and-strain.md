@@ -16,7 +16,7 @@ linked phase, terms set beside the model None read as Isotropic, and the earlier
 the same two strain terms.
 
 On constant wavelength the Thompson-Cox-Hastings X tan θ and Y / cos θ have the same shape as the Lorentzian strain
-and size terms. X and Y stay in **Peak profile · Instrument** for the instrument's own Lorentzian width, usually from an
+and size terms. X and Y stay in **Peak profile** for the instrument's own Lorentzian width, usually from an
 instrument file. In an older project they were fitted to the sample, so they open as each linked phase's Lorentzian
 strain and size, with their free flags, and X and Y become 0. The pattern and the fit stay the same.
 

@@ -6,7 +6,7 @@
     "success": true,
     "exit_reason": "done"
   },
-  "edi_build_commit": "95be39afc245b27f2151547071b2fa87118b4a79",
+  "edi_build_commit": "79a61087fd5563b8ca89de01b2ee6c4e08c49bc1",
   "axis_ranges": {
     "initial": {
       "xaxis": [
@@ -49,30 +49,30 @@
   "input_sha256": {
     "analysis/analysis.edi": "9a95bbed9e75c1a9984f6b36631d74ae300c348bcaf418b9e1e5c806f68877e9",
     "analysis/results.csv": "73e3efa29204b2952e19987cabaf0778d5fb6d4dc526e1b8f43203e96023465a",
-    "analysis/results_experiments.csv": "edcfcc75a204f7155400f8e92df8df4b59c13d2749522d1c4f58c7fbd4c08984",
-    "experiments/spodi.edi": "490e3feac7f5fa9a7093d2708e02107ed1ca079a5b86fa70b3d6f81e81aebefe",
-    "project.edi": "bae8c41dea9ab5d35d7aeeeb22e6a56fb0ddfd75f618914d953a93f3cad61515",
+    "analysis/results_experiments.csv": "ad1cb25a43d437922fd61f3a908d9d05a6ca1361cdf569054a57c472c68f2028",
+    "experiments/spodi.edi": "5510571856628fa19d7a5dc976bff664c717b129a33614209abe0970765f9688",
+    "project.edi": "817a25dac83c6a636b27dd634778d292dd8f5803eb5e586fb9a5ed14da126220",
     "reports/report.edi": "ccf0a412ae4f61ed0be46e8e7b010680a5b9da02d43db3e3ae88aded07f44ffc",
-    "structures/y2o3.edi": "e821a317eb47b8d070ff750cc86d0fce0bf26fa2df34d48a319fa16389e84682"
+    "structures/y2o3.edi": "1dfe60c7691d0c1d894e7d46db3057235fe9494fd09d14ab8aaf07fee42fc3ee"
   },
   "refined_input_sha256": {
-    "analysis/analysis.edi": "a5afe08acc5bed16da52c75ffe71a3032cc2f1b75334dda05b349b16e9b16fc3",
-    "analysis/results.csv": "73e3efa29204b2952e19987cabaf0778d5fb6d4dc526e1b8f43203e96023465a",
-    "analysis/results_experiments.csv": "edcfcc75a204f7155400f8e92df8df4b59c13d2749522d1c4f58c7fbd4c08984",
-    "experiments/spodi.edi": "d65668e1ce0debf1f7bdab9c4af9d5f80f315ede71e346416573ad2ecf3efa41",
-    "project.edi": "4a2d853d1b70e649ec0d3786dffb3d7961069c0e87b9b0201da8c5115d9f6eac",
+    "analysis/analysis.edi": "3a4a936cea7fd38402f3eec2e688bd91c0890927abc8b4e4689afd498a55cfe0",
+    "analysis/results.csv": "5bd12b7c046156ed428648c06a8e8343856075c15932ae4d082fe1446c0160e0",
+    "analysis/results_experiments.csv": "c38ad97c5e051484977a6bebe8234443346aefb4107043a6401d7a8c08894b79",
+    "experiments/spodi.edi": "0545525048d1adabfd017c3e0e84954f4dd6b27b12414aa0a9012bba3465c81c",
+    "project.edi": "3d1e68a6862ccf60150004396d275532c973de265ae6d5efaaf7cd93567d7b13",
     "reports/report.edi": "ccf0a412ae4f61ed0be46e8e7b010680a5b9da02d43db3e3ae88aded07f44ffc",
-    "structures/y2o3.edi": "cf9c04b98d8c5c453ce0d3ce97fd96625225528f6ab40db78b0d2de6b05f2c4b"
+    "structures/y2o3.edi": "a43edc340e95a9af5fac5e97e114fa649b8d055bd3449f99464f6f4500ea015e"
   },
   "gui_capture": {
-    "source_revision": "95be39afc245b27f2151547071b2fa87118b4a79",
-    "binary_sha256": "e8dc12bc8bf066ccdee7e1651c8fa6df6b55072019e1a8fd8dde7626744b2c0a",
-    "manifest_sha256": "dd8453ded146712e44ed2989ff2b2ab090e829c10dce8a4fea607098674d28eb"
+    "source_revision": "04a529b7e4aaa3f628ccb68176f605729517da93",
+    "binary_sha256": "0674a72bed35005ce3c8b1af6de53b9a7a50f6220414a8f9ac56435a6de5f553",
+    "manifest_sha256": "348923b695e09275e27abc3403d7b877465bf08c3f1a5958433e2a141a86fcfa"
   },
   "assets_sha256": {
-    "dark/initial.svg": "bb018b8889f2b67826394cadea0de4f36b87619037825a692c548f05d9a36c1b",
-    "dark/refined.svg": "81aba0cf33f4254c2e85a6fa83c93ea1668a081999320c915a4109410c2c48a3",
-    "initial.svg": "11936ab69d41d982b46a4cfb67edb1dab1779011d3d9f546556ee484136aebef",
-    "refined.svg": "059f496cab049effeb54a33508f0dc4256e1577d4d7efcc470e8e6b73b1bdb70"
+    "dark/initial.svg": "9a9d9ca138b4490c7338d1c94d2166e32fe5df93d60a789db6d57107255bb1f8",
+    "dark/refined.svg": "878747e606e2de6511a50749267c6c9e9d9d52805d5ebdb858b3a8a10113a756",
+    "initial.svg": "aa2de94c3ae0bbf40d976c8b5cbfce0ee3d33ec5f5dd75f3c201e44a320b1bc8",
+    "refined.svg": "a6e2a6b56cc5f741ac725a26aa78be49f9e6add13b5ed27e044c6fdcd3dcdb12"
   }
 }

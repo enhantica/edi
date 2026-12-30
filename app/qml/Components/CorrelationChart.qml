@@ -358,6 +358,10 @@ Item {
             id: grid
 
             objectName: "correlations.grid"
+            // A tutorial step on it is about the whole view (TutorialPanel.standsForAll).
+            readonly property bool standsForView: true
+            // No fit to show, however large the window (TutorialPanel.lacksRoom).
+            readonly property bool drawsNothing: chart.count < 2
             x: Math.round(area.rowLabelWidth + (area.gridWidth - area.side) / 2)
             y: Math.round((area.height - area.side - (chart.namesShown ? area.columnLabelHeight : 0)) / 2)
             width: area.side
@@ -367,6 +371,8 @@ Item {
                 objectName: "correlations.cells"
                 model: chart.count * chart.count
                 delegate: Rectangle {
+                    // With no room for it, a tutorial step on it frames its view (TutorialPanel.framesView).
+                    readonly property bool partOfView: true
                     required property int index
                     readonly property int row: Math.floor(index / chart.count)
                     readonly property int column: index % chart.count

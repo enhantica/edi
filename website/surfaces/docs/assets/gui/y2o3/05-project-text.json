@@ -10,7 +10,7 @@
     ],
     "id": "05-project-text",
     "image": "05-project-text.webp",
-    "image_sha256": "7d7ccb86b55e74468b22056932f95139f24dbd5bd1ac4a7a8a9ba1f794a51116",
+    "image_sha256": "c70665299f70a18593035b0930da3e2fde091ca9e3fb9e86dc7652df7e69d8e7",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -337,7 +337,7 @@
             "bounds": [
                 183.4,
                 253.70000000000002,
-                629,
+                625,
                 19
             ],
             "enabled": true,
@@ -345,7 +345,7 @@
             "visible_bounds": [
                 183.4,
                 253.70000000000002,
-                629,
+                625,
                 19.00000000000003
             ]
         },
@@ -353,15 +353,15 @@
             "bounds": [
                 183.4,
                 284.6,
-                629,
+                625,
                 20
             ],
             "enabled": true,
-            "label": "Yttrium oxide · Neutron powder data · Directional atom motion fit",
+            "label": "Yttrium oxide · Anisotropic atom displacements",
             "visible_bounds": [
                 183.4,
                 284.6,
-                629,
+                625,
                 20
             ]
         },
@@ -369,7 +369,7 @@
             "bounds": [
                 183.4,
                 329.40000000000003,
-                629,
+                625,
                 19
             ],
             "enabled": true,
@@ -377,7 +377,7 @@
             "visible_bounds": [
                 183.4,
                 329.40000000000003,
-                629,
+                625,
                 19
             ]
         },
@@ -385,7 +385,7 @@
             "bounds": [
                 31.5,
                 140,
-                769,
+                765,
                 58
             ],
             "enabled": true,
@@ -393,7 +393,7 @@
             "visible_bounds": [
                 31.5,
                 140,
-                769,
+                765,
                 58
             ]
         },
@@ -401,7 +401,7 @@
             "bounds": [
                 183.4,
                 222.8,
-                629,
+                625,
                 19
             ],
             "enabled": true,
@@ -409,29 +409,29 @@
             "visible_bounds": [
                 183.4,
                 222.8,
-                629,
+                625,
                 19
             ]
         },
         "sideBar.content.text": {
             "bounds": [
-                832,
+                828,
                 119,
-                648,
+                652,
                 639
             ],
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                832,
+                828,
                 119,
-                648,
+                652,
                 639
             ]
         },
         "sideBar.tab.basic": {
             "bounds": [
-                832,
+                828,
                 77,
                 69.40625,
                 42
@@ -440,7 +440,7 @@
             "icon": "ed:main",
             "label": "Main",
             "visible_bounds": [
-                832,
+                828,
                 77,
                 69.40625,
                 42
@@ -448,7 +448,7 @@
         },
         "sideBar.tab.extras": {
             "bounds": [
-                901.40625,
+                897.40625,
                 77,
                 71.125,
                 42
@@ -457,7 +457,7 @@
             "icon": "ed:extra",
             "label": "Extra",
             "visible_bounds": [
-                901.40625,
+                897.40625,
                 77,
                 71.125,
                 42
@@ -465,7 +465,7 @@
         },
         "sideBar.tab.info": {
             "bounds": [
-                972.53125,
+                968.53125,
                 77,
                 63.515625,
                 42
@@ -474,7 +474,7 @@
             "icon": "ed:info",
             "label": "Info",
             "visible_bounds": [
-                972.53125,
+                968.53125,
                 77,
                 63.515625,
                 42
@@ -482,7 +482,7 @@
         },
         "sideBar.tab.settings": {
             "bounds": [
-                1172.15625,
+                1168.15625,
                 77,
                 88.8125,
                 42
@@ -491,7 +491,7 @@
             "icon": "ed:preferences",
             "label": "Settings",
             "visible_bounds": [
-                1172.15625,
+                1168.15625,
                 77,
                 88.8125,
                 42
@@ -499,7 +499,7 @@
         },
         "sideBar.tab.text": {
             "bounds": [
-                1036.046875,
+                1032.046875,
                 77,
                 65.171875,
                 42
@@ -508,7 +508,7 @@
             "icon": "ed:text",
             "label": "Text",
             "visible_bounds": [
-                1036.046875,
+                1032.046875,
                 77,
                 65.171875,
                 42
@@ -516,7 +516,7 @@
         },
         "sideBar.tab.tools": {
             "bounds": [
-                1101.21875,
+                1097.21875,
                 77,
                 70.9375,
                 42
@@ -525,7 +525,7 @@
             "icon": "ed:tools",
             "label": "Tools",
             "visible_bounds": [
-                1101.21875,
+                1097.21875,
                 77,
                 70.9375,
                 42
@@ -687,16 +687,16 @@
         },
         "text.apply": {
             "bounds": [
-                1431,
+                941.5,
                 133,
                 35,
                 35
             ],
             "enabled": false,
-            "icon": "ed:files-whose-fit-converged",
+            "icon": "ed:save",
             "label": "",
             "visible_bounds": [
-                1431,
+                941.5,
                 133,
                 35,
                 35
@@ -704,7 +704,7 @@
         },
         "text.show": {
             "bounds": [
-                1331.5,
+                842,
                 133,
                 96,
                 35
@@ -712,7 +712,7 @@
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                1331.5,
+                842,
                 133,
                 96,
                 35
@@ -720,18 +720,18 @@
         },
         "text.view": {
             "bounds": [
-                846,
+                842,
                 182,
-                545.390625,
-                160
+                629.296875,
+                112
             ],
             "enabled": true,
-            "label": "_metadata.name             pd-neut-cwl_y2o3-spodi\n_metadata.title            \"Y₂O₃ [Ia-3] - SPODI @ FRM II\"\n_metadata.description\n;\nYttrium oxide · Neutron powder data · Directional atom motion fit\n;\n_metadata.authors          \"EasyDiffraction documentatio",
+            "label": "_metadata.name             pd-neut-cwl_y2o3-spodi\n_metadata.title            \"Y₂O₃ [Ia-3] - SPODI @ FRM II\"\n_metadata.description      \"Yttrium oxide · Anisotropic atom displacements\"\n_metadata.authors          \"EasyDiffraction documentation\"\n\n_su_format.r",
             "visible_bounds": [
-                846,
+                842,
                 182,
-                545.390625,
-                160
+                624,
+                112
             ]
         },
         "window.projectDrop": {
@@ -752,17 +752,17 @@
         },
         "workflow.home.sidebarHost": {
             "bounds": [
-                832,
+                828,
                 77,
-                648,
+                652,
                 681
             ],
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                832,
+                828,
                 77,
-                648,
+                652,
                 681
             ]
         },
@@ -770,7 +770,7 @@
             "bounds": [
                 0,
                 77,
-                832,
+                828,
                 681
             ],
             "enabled": true,
@@ -778,39 +778,39 @@
             "visible_bounds": [
                 0,
                 77,
-                832,
+                828,
                 681
             ]
         },
         "workflow.project.manualSidebar": {
             "bounds": [
-                832,
+                828,
                 77,
-                648,
+                652,
                 681
             ],
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                832,
+                828,
                 77,
-                648,
+                652,
                 681
             ]
         },
         "workflow.project.sidebarHost": {
             "bounds": [
-                832,
+                828,
                 77,
-                648,
+                652,
                 681
             ],
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                832,
+                828,
                 77,
-                648,
+                652,
                 681
             ]
         }
@@ -826,7 +826,7 @@
     "qt_version": "6.11.2",
     "schema": 1,
     "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
-    "source_revision": "95be39afc245b27f2151547071b2fa87118b4a79",
+    "source_revision": "04a529b7e4aaa3f628ccb68176f605729517da93",
     "state": {
         "experiments": 0,
         "fit_outcome": "",

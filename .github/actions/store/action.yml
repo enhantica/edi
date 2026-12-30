@@ -60,14 +60,16 @@ runs:
         done <<<"$PATHS"
         python3 tools/ci/stored_source.py $WITHHOLD ${RECEIPT:+--receipt "$RECEIPT"} "${paths[@]}"
     - name: Check the compiler cache
+      id: entries
       if: inputs.ccache != ''
       shell: python3 tools/ci/public_log.py {0}
       env:
         DIRECTORY: ${{ inputs.path }}
         SCRIPT: ${{ github.workspace }}/tools/ci/ccache_entries.py
-        # The runner writes the event's file when the job starts.
-        SINCE: ${{ inputs.drop-unused == 'true' && github.event_path || '' }}
-      run: ${{ inputs.ccache }} "$SCRIPT" "$DIRECTORY" ${SINCE:+--used-since "$SINCE"}
+        DROP: ${{ inputs.drop-unused == 'true' && '1' || '' }}
+      # The list of crysta's source is written once, before the job restores the cache. The runner writes its
+      # event file again before every step.
+      run: ${{ inputs.ccache }} "$SCRIPT" "$DIRECTORY" ${DROP:+--used-since "${CRYSTA_SOURCE_MARK_LIST:?names no list}"}
     - if: inputs.artifact != ''
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
       with:
@@ -78,7 +80,7 @@ runs:
         include-hidden-files: ${{ inputs.include-hidden-files }}
         compression-level: ${{ inputs.compression-level }}
         overwrite: ${{ inputs.overwrite == 'true' }}
-    - if: inputs.key != ''
+    - if: inputs.key != '' && steps.entries.outputs.save != 'false'
       uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830  # v4.3.0
       with:
         path: ${{ inputs.path }}

@@ -72,8 +72,30 @@ T.ToolTip {
 
     x: parent ? (parent.width - implicitWidth) / 2 : 0
     y: parent ? parent.height + gap : 0
-    // Below, unless the window has no room for it there; worked out as it opens, where the control is now.
+    // Below, unless the window has no room for it there; worked out as it opens, where the control is now, and again
+    // when its height changes: its text wraps only after it has been placed, and can change while it is shown. One that
+    // is above stays there, its lower edge where it was. Written once the height has settled, not bound: a place given
+    // while the popup is being laid out is lost.
+    property bool above: false
+    readonly property real controlHeight: parent ? parent.height : 0
+    function place() {
+        if (!parent)
+            return;
+        const top = parent.mapToItem(null, 0, 0).y;
+        const fitsAbove = top - gap - implicitHeight >= margins;
+        const fitsBelow = top + parent.height + gap + implicitHeight <= parent.Window.height - margins;
+        above = fitsAbove && (above || !fitsBelow);
+        y = above ? -gap - implicitHeight : parent.height + gap;
+    }
+    onImplicitHeightChanged: Qt.callLater(place)
+    onControlHeightChanged: Qt.callLater(place)
+    onParentChanged: {
+        above = false;
+        Qt.callLater(place);
+    }
     onAboutToShow: {
+        above = false;
+        place();
         // Above the dialog its control is in.
         z = AppState.popupLevel(parent, T.Overlay.overlay);
         ApplicationInfo.toolTipAboutToShow();

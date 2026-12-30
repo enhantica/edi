@@ -69,6 +69,8 @@ holds a value that cannot be true at its limit. The table and the pages mark wha
   and the command line's table write "undetermined" in place of the uncertainty.
 - **No uncertainty and no icon:** the value was not fitted, or you typed or dragged it after the fit. A value you
   change by hand loses its uncertainty, and so does a value that symmetry or a constraint computes from it.
+- **In Python,** `uncertainty` is `None` both when there is none and when the fit could not determine it;
+  `uncertainty_state` tells the two apart.
 - **Outdated:** after such a change the results of the fit stay, and the outcome in the status bar reads
   **Outdated**. Its tip and the results window name the values changed since the fit. Fit again to bring the
   results up to date.

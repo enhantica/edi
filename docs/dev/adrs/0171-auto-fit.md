@@ -41,7 +41,7 @@ squares, χ²ᵣ is χ² / (N − P).
    nuclear phase of the pattern with the parent space group the magnetic one names, or the only one there if it names
    none. When the run fits no moment or mode of that phase, it follows only if this alone raises χ² of the dataset by at
    most 2 %. A scale that does not follow is held. User ties, on or off, go first; an alias alone is none. A magnetic
-   scale not fitted keeps its value and the report says that the moments depend on it. With only this tie to set, the
+   scale neither tied nor fitted keeps its value and is named: the moments depend on it. With only this tie to set, the
    pattern is calculated and the run completes without a fit.
 9. **Tried effects.** Each stays only if it passes its test, with the s.u. of Bérar and Lelann.
    - extinction, single crystal: F = (χ²_without / χ²_with − 1) × reflections / terms is at least 4, the value above

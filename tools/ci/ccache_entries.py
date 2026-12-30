@@ -8,7 +8,9 @@ directory, restored or new, is extracted and its text checked for source lines. 
 line or cannot be read is deleted, and so is every file that is neither an entry nor one of
 ccache's own small files with its own content. Exit 1 if that cannot end or there is no cache.
 --used-since first drops the results that nothing has read or written since FILE was written: a
-restored cache otherwise keeps every earlier commit's objects and grows with each save.
+restored cache otherwise keeps every earlier commit's objects and grows with each save. FILE must
+be written once, before the cache is restored. A cache left with less than a tenth of its results
+is named and marked `save=false` in the step's output, so an earlier good one stays the newest.
 """
 
 from __future__ import annotations
@@ -40,7 +42,10 @@ OWN = {
     'ccache.conf': ({1}, SETTINGS),
 }
 ENTRY = re.compile(r'[0-9a-f]/(?:[0-9a-f]/)?[0-9a-z]{20,64}[RMW]?')
+# How a compiled result begins: ccache's mark, its format version, then type 0; a manifest has 1.
+RESULT = re.compile(rb'\xcc\xac.\x00', flags=re.DOTALL)
 PASSES = 3
+LEAST = 0.1  # the share of its results a cache must keep to be saved
 
 
 def own(root: Path, path: Path, source: source_lists.Source) -> bool:
@@ -101,6 +106,30 @@ def files(root: Path) -> list[Path]:
     return sorted(found)
 
 
+def compiled(root: Path, path: Path) -> bool:
+    """Whether a file is a compiled result; its name does not tell it from a manifest."""
+    if path.is_symlink() or not ENTRY.fullmatch(path.relative_to(root).as_posix()):
+        return False
+    with path.open('rb') as stream:
+        return bool(RESULT.fullmatch(stream.read(4)))
+
+
+def results(root: Path) -> int:
+    """How many compiled results the cache holds."""
+    return sum(compiled(root, path) for path in files(root))
+
+
+def worth_saving(held: int, left: int) -> bool:
+    """Whether enough is left; if not, say so and tell the step that saves."""
+    if left and left >= held * LEAST:
+        return True
+    print(f'::warning::ccache-entries: NOT SAVED: {left} of {held} compiler results are left')
+    if output := os.environ.get('GITHUB_OUTPUT'):
+        with Path(output).open('a', encoding='utf-8') as stream:
+            stream.write('save=false\n')
+    return False
+
+
 def clean(root: Path, source: source_lists.Source) -> tuple[int, int] | None:
     """How many files stay and how many were removed; None when files keep appearing."""
     removed = 0
@@ -124,6 +153,17 @@ def drop_unused(root: Path, since: Path) -> None:
     subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
 
 
+def trim(root: Path, since: Path | None) -> tuple[int, int] | None:
+    """Drop what the job did not use, then what may not be stored."""
+    if since is not None:
+        if not since.is_file():
+            raise FileNotFoundError(0, 'no time mark', str(since))
+        drop_unused(root, since)
+    source = source_lists.Source()
+    source.blobs  # noqa: B018 - a missing list refuses whatever the cache holds
+    return clean(root, source)
+
+
 def main() -> int:
     """Delete what may not be saved and say how many."""
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
@@ -135,11 +175,9 @@ def main() -> int:
         print(f'ccache-entries: REFUSED: {root} is not a cache directory', file=sys.stderr)
         return 1
     try:
-        if args.used_since:
-            drop_unused(root, args.used_since)
-        source = source_lists.Source()
-        source.blobs  # noqa: B018 - a missing list refuses whatever the cache holds
-        counted = clean(root, source)
+        held = results(root)
+        counted = trim(root, args.used_since)
+        left = results(root)
     except source_lists.UnavailableError as missing:
         print(f'ccache-entries: REFUSED: the list {missing} is unavailable', file=sys.stderr)
         return 1
@@ -153,6 +191,7 @@ def main() -> int:
         print('ccache-entries: REFUSED: files kept appearing', file=sys.stderr)
         return 1
     print(f'ccache-entries: {counted[0]} files kept, {counted[1]} removed')
+    worth_saving(held, left)
     return 0
 
 

@@ -116,6 +116,13 @@ def function_body(text, name):
     return function[function.index('{') :]
 
 
+def qml_functions(text):
+    declarations = re.finditer(
+        r'(?m)^[ \t]*function\s+(\w+)\s*\(', lexical_mask(text, strings=True)
+    )
+    return {match[1]: block(text[match.start() :], match[0].lstrip()) for match in declarations}
+
+
 def item(text, object_name):
     match = re.search(r'objectName:\s*["\'`]' + re.escape(object_name) + r'["\'`]', text)
     assert match, 'Scan wiring: the claimed control must exist in the shipped component'
@@ -635,28 +642,36 @@ def number_label_text(cell):
     )
 
 
+def number_text_context():
+    text = source('qml/Globals/NumberText.qml')
+    functions = qml_functions(text)
+    # These wiring probes supply the native formatting inputs; NumberText still owns the display.
+    return (
+        'const NumberText=(()=>{const qsTr=text=>text;'
+        'const numberPresentationBridge={NumberExponent:"exponent",NumberPlainFull:"plainFull",'
+        'numberPresentation(kind,value,digits){'
+        'if(kind==="exponent") return value.toExponential(digits-1);'
+        'if(kind==="plainFull") return String(value);'
+        'throw Error("Unstubbed NumberText presentation: "+kind);}};\n'
+        + '\n'.join(functions.values()).replace('ApplicationInfo.', 'numberPresentationBridge.')
+        + '\nreturn {'
+        + ','.join(functions)
+        + ',noDerivedUncertainty:('
+        + property_value(text, 'noDerivedUncertainty')
+        + ')};})();'
+    )
+
+
 def number_label_display(number, full='number'):
     label = fitted_number_label()
-    functions = source('qml/Globals/NumberText.qml')
-    names = (
-        'renderedWidth',
-        'numberOf',
-        'significantDigitsOf',
-        'plainDigits',
-        'poweredDigits',
-        'rowValue',
-    )
     return (
         '(()=>{const EaStyle={Sizes:{fontPixelSize:14}};'
         'const number=(' + number + '),full=(' + full + '),truncated=false,position=false;'
         'const metrics={font:{pixelSize:14},advanceWidth:value=>8*value.length,'
         'tightBoundingRect:value=>({width:8*value.length})};'
         'const leftPadding=5,rightPadding=5,implicitWidth=10+8*number.length,basePixelSize=14;'
-        'const exponent=(value,digits)=>value.toExponential(digits-1);'
-        + ''.join(block(functions, f'function {name}(') for name in names)
-        + 'const NumberText={'
-        + ','.join(names)
-        + '};const observe=width=>{let sized=false,shownNumber=number;'
+        + number_text_context()
+        + 'const observe=width=>{let sized=false,shownNumber=number;'
         + block(label, 'function refit(')
         + ';refit();const rounded=(()=>'
         + property_value(label, 'rounded')

@@ -77,7 +77,10 @@ std::atomic<bool> reads_stopped{false};
 
 }  // namespace
 
-void stop_worker_reads() { reads_stopped = true; }
+void stop_worker_reads() {
+    reads_stopped = true;
+    edi::end_scan_waits();
+}
 bool worker_reads_stopped() { return reads_stopped; }
 
 #ifndef Q_OS_WASM

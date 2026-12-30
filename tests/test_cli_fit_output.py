@@ -161,3 +161,73 @@ def test_a_scan_fails_only_when_none_of_its_files_was_fitted(tmp_path, command, 
     reason = 'edi fit: no file of the scan was fitted: no file has an intensity above zero'
     assert result.returncode == (0 if measured else 1), result.stderr
     assert (reason in result.stderr) == (not measured)
+
+
+def _scan_from(first, project):
+    """The scan to fit in ``project``, its start dataset called ``first``."""
+    shutil.copytree(SCAN, project)
+    analysis = project / 'analysis' / 'analysis.edi'
+    settings = analysis.read_text().split('loop_')[0]
+    analysis.write_text(
+        settings.replace('_fitting_mode.type joint', '_fitting_mode.type sequential').replace(
+            'p?.xy', '*.xy'
+        )
+    )
+    (project / 'scan' / 'p0.xy').rename(project / 'scan' / first)
+    return project
+
+
+@pytest.mark.parametrize('command', ['python', 'native'])
+@pytest.mark.parametrize(
+    ('first', 'packed'),
+    [('p0.xy', False), ('mesur\u00e9 0.xy', False), ('mesur\u00e9 0.xy', True)],
+)
+def test_a_save_says_when_it_leaves_out_the_correlations(tmp_path, command, first, packed):
+    project = _scan_from(first, tmp_path / 'scan')
+    output = tmp_path / 'fitted' if packed else project
+    if packed:
+        archive = shutil.make_archive(str(project), 'zip', project)
+    start = [sys.executable, '-m', 'edi'] if command == 'python' else [str(_native_cli())]
+    result = subprocess.run(
+        [*start, 'fit', *([archive, '--output', str(output)] if packed else [str(project)])],
+        # Python raising its warnings must not keep the results from being written.
+        env={**os.environ, 'OMP_NUM_THREADS': '1', 'PYTHONWARNINGS': 'error::UserWarning'},
+        capture_output=True,
+        text=True,
+        encoding='utf-8',
+        timeout=60,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    kept = first.isascii()
+    note = f'warning: The fit was saved without the correlations of "{first}": its file name has'
+    assert result.stderr.count(note) == (0 if kept else 1)
+    assert (
+        '_fit_parameter_correlation.id' in (output / 'analysis' / 'analysis.edi').read_text()
+    ) == kept
+    assert len((output / 'analysis' / 'results.csv').read_text().splitlines()) > 5
+
+
+@pytest.mark.parametrize('command', ['python', 'native'])
+def test_a_kept_run_says_which_correlations_it_left_out(tmp_path, command):
+    project = _scan_from('mesur\u00e9 0.xy', tmp_path / 'scan')
+    output = tmp_path / 'fitted'
+    start = [sys.executable, '-m', 'edi'] if command == 'python' else [str(_native_cli())]
+    with subprocess.Popen(
+        [*start, 'fit', str(project), '--output', str(output)],
+        env={**os.environ, 'OMP_NUM_THREADS': '1'},
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding='utf-8',
+    ) as running:
+        # Another run makes the output once this one works in its private copy.
+        while running.poll() is None and set(tmp_path.iterdir()) == {project}:
+            pass
+        output.mkdir()
+        _, said = running.communicate(timeout=60)
+    assert running.returncode != 0
+    (kept,) = set(tmp_path.iterdir()) - {project, output}
+    note = 'The fit was saved without the correlations of "mesur\u00e9 0.xy"'
+    assert f'; this run is kept in {kept}. {note}' in said
+    assert said.count(note) == 1

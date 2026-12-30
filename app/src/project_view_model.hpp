@@ -525,6 +525,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         bool includedData = false;  // the staged save included linked data
         QString included;           // the linked scan folder whose files it copied in, if it did
         QStringList warnings;       // what the engine warned of on the rounded values and not before the save
+        QString unsaved;            // the correlations the save left out (edi::UnsavedCorrelations), said by each save
     };
     // A processed scan's results written into the staged project's directory, and what the project will read there read
     // into `scan`, before the save is published. Why not, or empty.
@@ -606,6 +607,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool series() const;
     int currentBank() const;
     void setCurrentBank(int bank);
+    // Chooses the structure or the experiment (a series' bank, at the point shown) whose text this is.
+    void showBlockOf(const BlockText* text);
     QStringList bankLabels() const;
     Q_INVOKABLE int bankBlock(int bank) const;
     QString seriesName() const;
@@ -648,7 +651,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // A calculated table naming parameters (the correlations) names them by it (owner record 1d005d242).
     Q_INVOKABLE edi_app::ParameterItem* parameterNamed(const QString& uniqueName) const;
     // Each name's parameter, null for none, in one pass over the project: for a list of many.
-    Q_INVOKABLE QVariantList parametersNamed(const QStringList& uniqueNames) const;
+    Q_INVOKABLE QList<edi_app::ParameterItem*> parametersNamed(const QStringList& uniqueNames) const;
     // Counts the times parameters were replaced, added or removed, also by others of the same names: what holds the
     // answers of the two functions above asks again.
     int parameterSet() const { return parameter_set_; }
@@ -732,7 +735,6 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void makeSpellingLater();
     bool view_calculation_ = false;
     std::uint64_t texts_request_ = 0;
-    std::uint64_t scan_report_revision_ = 0;
     std::uint64_t spelling_request_ = 0;
     // A fit's publication: its values change, not which categories a file holds, so the generated groups are found
     // again off the GUI thread, as the spelling is.
@@ -888,7 +890,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE void cancelPropagationSearch(qint64 id);
     Q_INVOKABLE QString propagationSearchProgress(qint64 id) const;
     // Called when a fit is kept: the inputs of every experiment it calculated.
-    void recordFitAdoption();
+    void recordFitAdoption(std::shared_ptr<const edi::Project> kept);
     // The parameter table's "free" header: free or fix every one of `parameters` (the rows the filters show) that can
     // be fitted, as one edit with one Undo step (the owner, 2026-10-11).
     Q_INVOKABLE bool setParametersFree(const QList<ParameterItem*>& parameters, bool free);
@@ -1789,6 +1791,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         const edi::Parameter* parameter = nullptr;
         std::vector<const edi::Parameter*> members; // Original exact free-header set; no QObject ownership.
         double value = 0;
+        // Every value a shown Auto fit sets in this step, this one's among them: one edit. With a fit to follow, that fit
+        // judges it.
+        std::vector<std::pair<const edi::Parameter*, double>> together;
+        bool next_fit = false;
         bool free = false, consumed = false;
         EditOutcome outcome;
     };
@@ -2011,6 +2017,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         // The fields the fit had written before, 0 the value and 1 its uncertainty: it takes them back itself, whatever
         // this write set.
         std::set<std::pair<std::string, int>> fits{};
+        // It set values for the next fit.
+        bool next_fit = false;
     };
     std::vector<StagedWrite> staged_writes_;
     // The project as the shown fit found it.
