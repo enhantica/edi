@@ -61,10 +61,10 @@ void check_capture(edi::Project& project) {
 }
 TEST_CASE("E11 bounded stamps link and preserve pre-change codec across powder and measured single crystal") {
     for(const auto* path:{
-        "docs/user/cli/pd-neut-cwl_lab6-echidna_fcj-asymmetry/project",
-        "docs/user/cli/pd-neut-tof_si-sepd_start-2/project",
-        "docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_basic/project",
-        "docs/user/cli/sc-neut-tof_taurine-unknown_basic/project"}) {
+        "tests/fixtures/projects/pd-neut-cwl_lab6-echidna_fcj-asymmetry/project",
+        "tests/fixtures/projects/pd-neut-tof_si-sepd_start-2/project",
+        "tests/fixtures/projects/sc-neut-cwl_tb2ti2o7-heidi_basic/project",
+        "tests/fixtures/projects/sc-neut-tof_taurine-unknown_basic/project"}) {
         INFO(path);auto project=edi::load_project(path);check_capture(project);
         const auto before=edi::work_stamps(project,std::size_t{16}*1024*1024);
         auto& value=project.structure().cell.length_a.value;
@@ -81,8 +81,8 @@ TEST_CASE("E11 bounded stamps link and preserve pre-change codec across powder a
     }
     for(const bool tof:{false,true}) {
         auto project=edi::load_project(tof?
-            "docs/user/cli/pd-neut-tof_si-sepd_start-2/project":
-            "docs/user/cli/pd-neut-cwl_lab6-echidna_fcj-asymmetry/project");
+            "tests/fixtures/projects/pd-neut-tof_si-sepd_start-2/project":
+            "tests/fixtures/projects/pd-neut-cwl_lab6-echidna_fcj-asymmetry/project");
         auto& absorption=project.experiment().absorption;
         absorption.type=tof?"cylinder":"cylinder-hewat";
         absorption.abscor1.reset();absorption.mu_r.reset();
@@ -95,7 +95,7 @@ TEST_CASE("E11 bounded stamps link and preserve pre-change codec across powder a
             " E11 active TOF and CW absorption writes invalidate the original source stamp");
         check_capture(project);
     }
-    auto project = edi::load_project("docs/user/cli/pd-neut-tof_si-sepd_start-2/project");
+    auto project = edi::load_project("tests/fixtures/projects/pd-neut-tof_si-sepd_start-2/project");
     auto& experiment = project.experiment();
     REQUIRE_MESSAGE((experiment.linked_structures.size() == 1 && experiment.sample_broadening.empty()),
         "The TOF control starts with one linked structure and no active microstructure");
@@ -125,7 +125,7 @@ TEST_CASE("E11 bounded stamps link and preserve pre-change codec across powder a
     }
 }
 TEST_CASE("E11 bounded stamps retain original alias relation source and collection identities") {
-    auto project=edi::load_project("docs/user/cli/pd-neut-tof_si-sepd_start-2/project");
+    auto project=edi::load_project("tests/fixtures/projects/pd-neut-tof_si-sepd_start-2/project");
     const auto name=project.structure().name.value();
     REQUIRE_MESSAGE((project.structure().cell.length_a.dependence==edi::Dependence::Independent &&
         project.structure().cell.length_b.dependence!=edi::Dependence::Independent),

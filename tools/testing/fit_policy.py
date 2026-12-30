@@ -57,7 +57,12 @@ import pytest
 import yaml
 
 from tools.checks.cli_projects import fit_template_only
-from tools.testing.project_fixtures import fixture_project, live_case, live_examples
+from tools.testing.project_fixtures import (
+    fixture_manifest,
+    fixture_project,
+    live_case,
+    live_examples,
+)
 
 try:
     import fcntl
@@ -234,7 +239,6 @@ def _catalogue_origin_matches(repo: Path, node_file: str, staged: Path) -> bool:
     matches = [row for row in sites if row.get('file') == node_file]
     if len(matches) != 1 or matches[0].get('catalogue') is not True:
         return False
-    rows = yaml.safe_load((repo / 'docs/user/cli/projects.yml').read_text())['projects']
     actual = _catalogue_tree_bytes(staged)
     if not actual or 'project.edi' not in actual:
         return False
@@ -246,6 +250,11 @@ def _catalogue_origin_matches(repo: Path, node_file: str, staged: Path) -> bool:
             actual == _catalogue_tree_bytes(live_case(case, repo) / 'project')
             for case in candidates
         )
+    rows = (
+        fixture_manifest(repo)['cli']
+        if site.get('fixed_projects') is True
+        else yaml.safe_load((repo / 'docs/user/cli/projects.yml').read_text())['projects']
+    )
     return _registered_catalogue_matches(repo, site, actual, rows, executing_projects)
 
 
@@ -285,7 +294,7 @@ def _template_bytes(source: Path) -> dict[str, bytes]:
     with tempfile.TemporaryDirectory() as folder:
         project = Path(folder) / 'project'
         shutil.copytree(source, project)
-        fit_template_only(project)
+        fit_template_only(project, source.parent)
         return _catalogue_tree_bytes(project)
 
 
@@ -332,7 +341,11 @@ def _generated_origin_matches(repo: Path, node_file: str, staged: Path) -> bool:
         name, files = staged.stem, _archive_bytes(staged)
     else:
         name, files = staged.name, _catalogue_tree_bytes(staged)
-    expected = generated_project(generator)['project_files'](name)
+    proposal = generated_project(generator)
+    if staged.suffix != '.zip' and 'staged_project_files' in proposal:
+        expected = proposal['staged_project_files'](staged)
+    else:
+        expected = proposal['project_files'](name)
     return bool(expected) and files == expected
 
 
@@ -556,11 +569,11 @@ def _check(entry: str, origin: str | None) -> None:
     root = _corpus_root()
     if root is not None and _declared_site_case(node_file, root) is not None:
         return
-    if root is not None and _declared_catalogue_origin(node_file, origin):
-        return
     if root is not None and _declared_tutorial_stage_origin(node_file, origin):
         return
     if root is not None and _declared_generated_origin(node_file, origin):
+        return
+    if root is not None and _declared_catalogue_origin(node_file, origin):
         return
     if root is not None and _declared_fullprof_origin(node_file, origin):
         return

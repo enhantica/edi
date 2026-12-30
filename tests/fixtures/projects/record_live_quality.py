@@ -49,7 +49,8 @@ def record(source):
     for row in rows:
         key = Path(row['file_path']).name if 'file_path' in row else row['point']
         points[key] = dict(recorded_parameters(row))
-    if 'file_path' in rows[0]:
+    scan = 'file_path' in rows[0]
+    if scan:
         chi = sum(float(row[CHI]) for row in rows)
         ceiling = chi + sum(half_place(row[CHI]) for row in rows)
     else:
@@ -63,6 +64,11 @@ def record(source):
         'results_sha256': hashlib.sha256(raw).hexdigest(),
         'chi_square': chi,
         'chi_square_max': ceiling,
+        **(
+            {'point_chi_square': {Path(row['file_path']).name: float(row[CHI]) for row in rows}}
+            if scan
+            else {}
+        ),
         'points': points,
     }
 

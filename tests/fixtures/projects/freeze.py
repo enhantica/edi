@@ -62,7 +62,8 @@ def freeze(revision: str) -> None:
         'source': revision,
         'projects': projects,
         'cli': [
-            {key: row[key] for key in ('id', 'executing', 'offline') if key in row} for row in rows
+            {key: row[key] for key in ('id', 'executing', 'offline', 'user-facing') if key in row}
+            for row in rows
         ],
     }
     (DESTINATION / 'manifest.json').write_text(

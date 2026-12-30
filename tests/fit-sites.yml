@@ -188,6 +188,7 @@ sites:
     why: The CLI fits a disposable copy of the YAP example with its original SPODI padding.
     assertion_feed: The FullProf archive and the retained example fit references.
   - file: tests/system/slow/test_live_example_quality.py
+    generated_projects: projects/scan_repeat.py
     catalogue: true
     live_examples: true
     why: Each app example is fitted from a disposable copy of the exact packaged input.
@@ -833,6 +834,7 @@ sites:
     assertion_feed: A plain fit of the same project gives the sign, the uncertainty and the reduced chi-square.
   - file: tests/system/slow/test_auto_fit_against_release.py
     catalogue: true
+    fixed_projects: true
     executing_projects:
       - pd-neut-cwl_ceb6-d20
       - pd-neut-cwl_cosio-d20
@@ -954,6 +956,7 @@ sites:
     assertion_feed: One and two uncertainties as limits for the fitted shape terms.
   - file: tests/system/slow/test_fit_sequence_one_fit.py
     catalogue: true
+    fixed_projects: true
     executing_projects:
       - pd-neut-tof_ncaf-wish
       - pd-neut-cwl_lbco-hrpt
@@ -969,6 +972,7 @@ sites:
     assertion_feed: The weighted sums of squares and the stage statuses of the two ways to fit one project, and the chi-square reached before fits followed the limits.
   - file: tests/system/slow/test_fit_sequence_tensor_and_moments.py
     catalogue: true
+    fixed_projects: true
     executing_projects:
       - pd-neut-cwl_y2o3-spodi
       - pd-neut-cwl_cosio-d20_2k

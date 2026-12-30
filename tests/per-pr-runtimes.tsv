@@ -352577,6 +352577,7 @@ UNMEASURED:not-completed-in-this-run	tests/system/slow/test_live_example_quality
 UNMEASURED:not-completed-in-this-run	tests/system/slow/test_live_example_quality.py::test_live_example_quality[sc-neut-cwl_tb2ti2o7-heidi]
 UNMEASURED:not-completed-in-this-run	tests/system/slow/test_live_example_quality.py::test_live_example_quality[sc-neut-cwl_tb2ti2o7-heidi_simulation]
 UNMEASURED:not-completed-in-this-run	tests/system/slow/test_live_example_quality.py::test_live_example_quality[sc-neut-tof_taurine-senju]
+0.000	tests/system/slow/test_live_example_quality.py::test_repeat_gate_refuses_a_real_early_stop
 0.270	tests/test_archive_export_checksum.py::test_export_zip_after_save_as_keeps_the_linked_checksum
 UNMEASURED:not-completed-in-this-run	tests/test_assistant_matrix_examples.py::test_a_started_fit_or_no_offer_fails
 UNMEASURED:not-completed-in-this-run	tests/test_assistant_matrix_examples.py::test_calculation_only_examples_stay_in_the_matrix

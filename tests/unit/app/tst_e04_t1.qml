@@ -60,7 +60,7 @@ TestCase {
         return Session.project;
     }
     function example(index) {
-        const project = open("docs/user/cli/" + Oracle.frozen.examples[index].id + "/project");
+        const project = open("tests/fixtures/projects/" + Oracle.frozen.examples[index].id + "/project");
         tryVerify(() => Probe.computedCurrent(project.currentExperiment), 10000, "I9: the committed example completes its initial calculation");
         return project;
     }
@@ -299,7 +299,7 @@ TestCase {
         project = example(1);
         compare(findParameter(project, "experiment.instrument.calib_d_to_tof_linear").value, 7476.91, "seam 1: TOF calibration retains stored units");
         // The starting values above have no uncertainties; these come from a fit: 8.4953(3).
-        const fitted = open("docs/user/cli/pd-xray-cwl_latp_scan-4f/project");
+        const fitted = open("tests/fixtures/projects/pd-xray-cwl_latp_scan-4f/project");
         const structures = rows(fitted.structures).map(row => row.name);
         verify(structures.includes("latp"), "seam 2: the project with fitted uncertainties holds its structure");
         fitted.currentStructureIndex = structures.indexOf("latp");
@@ -554,7 +554,7 @@ TestCase {
         compare(rows(project.structures).length, 2, "D12: a refused duplicate structure preserves the loaded ones");
     }
     function openWishImportTarget() {
-        const project = open("docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project");
+        const project = open("tests/fixtures/projects/pd-neut-tof_ferrite-austenite-beer_joint/project");
         const structure = Probe.repoUrl("docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project/structures/ncaf.edi");
         verify(project.loadStructure(structure), "The import target holds the structure linked by the WISH banks: " + Session.lastError);
         return project;
@@ -610,7 +610,7 @@ TestCase {
         verify(project.loadExperiments([complete]), "I18: the fully declared NCAF file is the positive control: " + Session.lastError);
         compare(project.experimentGroups.count, groups + 1, "I18: the valid declared file appends exactly one experiment group");
         ordered(rows(project.experiments).map(r => r.name), before.concat(["wish_2_9", "wish_4_7", "wish_5_6"]), "I18: the complete type preserves all three imported bank IDs");
-        const legacy = open("docs/user/cli/pd-neut-tof_diamond-dream_basic/project");
+        const legacy = open("tests/fixtures/projects/pd-neut-tof_diamond-dream_basic/project");
         compare(legacy.currentExperiment.beamModeToken, "time-of-flight", "I18 boundary: whole-project loading retains prior loader-derived type behavior");
     }
     function test_nonlocal_urls_preserve_project() {

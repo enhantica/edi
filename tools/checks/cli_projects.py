@@ -325,7 +325,7 @@ def fix_asymmetry_off(project: Path) -> None:
         raise ValueError('asymmetry-off: the project has no asymmetry coefficients')
 
 
-def fit_template_only(project: Path) -> None:
+def fit_template_only(project: Path, source: Path | None = None) -> None:
     """Make a scan copy fit its template file alone: a single fit, or a joint one of its banks."""
     analysis = project / 'analysis' / 'analysis.edi'
     text = analysis.read_text(encoding='utf-8')
@@ -336,7 +336,9 @@ def fit_template_only(project: Path) -> None:
     text = re.sub(r'(?m)^_fitting_mode\.type sequential$', f'_fitting_mode.type {mode}', text)
     analysis.write_text(text, encoding='utf-8')
     for path in (project / 'experiments').glob('*.edi'):
-        path.write_text(_template_file_linked(path.read_text(encoding='utf-8')), encoding='utf-8')
+        path.write_text(
+            _template_file_linked(path.read_text(encoding='utf-8'), source), encoding='utf-8'
+        )
 
 
 _SCAN_LINK = re.compile(
@@ -345,15 +347,15 @@ _SCAN_LINK = re.compile(
 )
 
 
-def _template_file_linked(experiment: str) -> str:
+def _template_file_linked(experiment: str, source: Path | None = None) -> str:
     """The experiment reading its template file from the case's `scan` folder."""
-    return _SCAN_LINK.sub(
-        lambda link: (
-            f'_data_source.file_name {link[1]}\n'
-            f'_data_source.path "{(ROOT / CLI_DIR / link[2] / "scan" / link[1]).as_posix()}"\n'
-        ),
-        experiment,
-    )
+
+    def link_source(link: re.Match[str]) -> str:
+        case = source or ROOT / CLI_DIR / link[2]
+        path = (case / 'scan' / link[1]).as_posix()
+        return f'_data_source.file_name {link[1]}\n_data_source.path "{path}"\n'
+
+    return _SCAN_LINK.sub(link_source, experiment)
 
 
 def form_factor_j0(project: Path) -> None:
@@ -696,7 +698,7 @@ def run_project(root: Path, pid: str, *, fixed: bool = False) -> list[str]:
                 project = Path(scratch) / 'project'
                 shutil.copytree(source / 'project', project, symlinks=True)
             if expected.get('template') is True:
-                fit_template_only(project)
+                fit_template_only(project, source)
             if change is not None:
                 change(project)
             declare_conditions(project, conditions)

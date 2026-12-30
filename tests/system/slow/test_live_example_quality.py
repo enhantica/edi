@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Open and fit every project shipped in the app catalogue."""
 
-import csv
 import json
 import math
 import shutil
 import warnings
+from decimal import Decimal
+from types import SimpleNamespace
 
 import edi
 import numpy as np
@@ -14,11 +15,16 @@ import pytest
 from tests.fixtures.auto_fit_rule.release_table import banks_of
 from tests.fixtures.instrument_resolution.ceria_size import volume_weighted_size
 from tests.fixtures.projects.record_live_quality import finite_uncertainty, half_place
+from tests.fixtures.projects.scan_repeat import point_name as _point
+from tests.fixtures.projects.scan_repeat import repeat_points
+from tests.fixtures.projects.scan_repeat import scan_rows as _scan_rows
+from tools.checks.cli_projects import _deviations, _reported  # noqa: PLC2701
 from tools.testing.project_fixtures import ROOT, live_case, live_examples
 
-# The 2 K CoSiO₄ fit stops successfully with a repeat asymmetry shift of 0.136 s.u.
-SHIFT_LIMIT = 0.2
-OBJECTIVE_RTOL = 1e-3
+# The immediate-repeat census puts the ordinary settled fits within 0.1 s.u.
+# Crysta fits use a relative chi-square stopping threshold of 1e-4 by default.
+SHIFT_LIMIT = 0.1
+DEFAULT_OBJECTIVE_RTOL = 1e-4
 CHI_SQUARE = 'fit_result.reduced_chi_square'
 
 
@@ -27,44 +33,71 @@ def _data(bank):
     return bank.refln if single else bank.data
 
 
+def _cw_widths(profile, data):
+    grid = np.asarray(getattr(data, 'two_theta', ()), dtype=float)
+    grid = grid[(grid >= 0) & (grid < 180)]
+    theta = np.deg2rad(grid / 2)
+    t, sec = np.tan(theta), 1 / np.cos(theta)
+    u, v, w = (getattr(profile, f'broad_gauss_{term}').value for term in 'uvw')
+    x, y = (getattr(getattr(profile, f'broad_lorentz_{term}', None), 'value', 0) for term in 'xy')
+    return (u * t + v) * t + w, x * t + y * sec, (sec**2, t**2, sec, t)
+
+
 def _tof_widths(profile, data):
-    d = np.asarray(data.d_spacing, dtype=float)
-    d = d[np.isfinite(d) & (d > 0)]
-    square = d**2
+    grid = np.asarray(data.d_spacing, dtype=float)
+    grid = grid[np.isfinite(grid) & (grid > 0)]
+    square = grid**2
     s0, s1, s2 = (getattr(profile, f'broad_gauss_sigma_{i}').value for i in range(3))
-    g0, g1, g2 = (getattr(profile, f'broad_lorentz_gamma_{i}').value for i in range(3))
-    return (s2 * square + s1) * square + s0, (g2 * d + g1) * d + g0
+    g0, g1, g2 = (
+        getattr(getattr(profile, f'broad_lorentz_gamma_{i}', None), 'value', 0) for i in range(3)
+    )
+    return (
+        (s2 * square + s1) * square + s0,
+        (g2 * grid + g1) * grid + g0,
+        (square**2, square, square, grid),
+    )
 
 
 def _width_issues(bank):
-    data = _data(bank)
-    angles = np.asarray(getattr(data, 'two_theta', ()), dtype=float)
     profile = getattr(bank, 'instrument_profile', None)
-    if angles.size and hasattr(profile, 'broad_gauss_u'):
-        # Caglioti and the Thompson-Cox-Hastings Lorentzian on the measured interval.
-        angles = angles[(angles >= 0) & (angles < 180)]
-        half = np.deg2rad(angles / 2)
-        t = np.tan(half)
-        u, v, w = (getattr(profile, f'broad_gauss_{term}').value for term in 'uvw')
-        gaussian = (u * t + v) * t + w
-        x, y = (
-            getattr(getattr(profile, f'broad_lorentz_{term}', None), 'value', 0) for term in 'xy'
-        )
-        lorentzian = x * t + y / np.cos(half)
+    if bank.experiment_type.sample_form == edi.SampleFormEnum.SINGLE_CRYSTAL:
+        return []
+    if getattr(profile, 'broad_gauss_u', None) is not None:
+        gaussian, lorentzian, bases = _cw_widths(profile, _data(bank))
     elif hasattr(profile, 'broad_gauss_sigma_0'):
-        gaussian, lorentzian = _tof_widths(profile, data)
+        gaussian, lorentzian, bases = _tof_widths(profile, _data(bank))
     else:
         return []
     if not gaussian.size:
         return [f'{bank.name}: no finite points for the width check']
-    if not np.all(
-        np.isfinite(gaussian + lorentzian)
-        & (gaussian >= -1e-12)
-        & (lorentzian >= -1e-12)
-        & ((gaussian > 0) | (lorentzian > 0))
-    ):
-        return [f'{bank.name}: nonphysical width on the measured interval']
-    return []
+
+    # ADR-0129 adds Gaussian squares and Lorentzian widths per enabled phase.
+    # The calculation's physical status also covers directional widths, tables and corrections.
+    findings = []
+    fields = ('size_gauss', 'strain_gauss', 'size_lorentz', 'strain_lorentz')
+    for phase in bank.linked_structures:
+        name = phase.structure_id
+        width = bank.microstructure[name] if name in bank.microstructure else None  # noqa: SIM401
+        if width is None:
+            total_gauss, total_lorentz = gaussian, lorentzian
+        else:
+            gs, gt, ls, lt = (
+                getattr(width, field).value * base
+                for field, base in zip(fields, bases, strict=True)
+            )
+            total_gauss, total_lorentz = gaussian + gs + gt, lorentzian + ls + lt
+        valid = (
+            np.isfinite(total_gauss + total_lorentz)
+            & (total_gauss >= 0)
+            & (total_lorentz >= 0)
+            & ((total_gauss > 0) | (total_lorentz > 0))
+        )
+        if not np.all(valid):
+            findings.append(
+                f'{bank.name}/{name}: nonphysical width, Gaussian² min {np.min(total_gauss):.8g}, '
+                f'Lorentzian min {np.min(total_lorentz):.8g}'
+            )
+    return findings
 
 
 def _quantity_issue(name, value):
@@ -75,13 +108,14 @@ def _quantity_issue(name, value):
         return f'{name}={value} is outside [0, 1]'
     if (
         term in {'adp_iso', 'adp_11', 'adp_22', 'adp_33', 'spherical_modulus'}
-        or term.startswith(('extinction', 'crystallite_size', 'size_', 'broad_lorentz_'))
+        or term.startswith(('extinction', 'crystallite_size', 'size_'))
+        or ('.extinction.' in name and term in {'coefficient', 'domain_radius', 'mosaicity'})
     ) and value < 0:
         return f'{name}={value} is negative'
     return None
 
 
-def _physics(project, fit):
+def _physics(project, fit=None):
     findings = [
         issue
         for parameter in project.parameters
@@ -96,9 +130,55 @@ def _physics(project, fit):
             # Congruence by the reciprocal metric factors preserves the sign of a tensor.
             if np.linalg.eigvalsh([[a, d, e], [d, b, f], [e, f, c]])[0] < -1e-10:
                 findings.append(f'{structure.name}: an anisotropic displacement is indefinite')
+        findings.extend(_moment_findings(structure))
     for bank in banks_of(project):
+        for term in ('coefficient', 'domain_radius', 'mosaicity'):
+            parameter = getattr(bank.extinction, term, None)
+            if parameter is not None and parameter.value < 0:
+                findings.append(f'{bank.name}.extinction.{term}={parameter.value} is negative')
+        diagonal = [getattr(bank.extinction, f'coefficient_{i}{i}', None) for i in range(1, 4)]
+        cross = [
+            getattr(bank.extinction, f'coefficient_{i}{j}', None)
+            for i, j in ((1, 2), (1, 3), (2, 3))
+        ]
+        if any(parameter is not None for parameter in diagonal):
+            a, b, c, d, e, f = [
+                parameter.value if parameter is not None else 0
+                for parameter in [*diagonal, *cross]
+            ]
+            if np.linalg.eigvalsh([[a, d, e], [d, b, f], [e, f, c]])[0] < -1e-10:
+                findings.append(f'{bank.name}: the extinction tensor is indefinite')
+        data = _data(bank)
+        if getattr(data, 'calculated_not_physical', False):
+            findings.append(f'{bank.name}: the calculated total profile is nonphysical')
         findings.extend(_width_issues(bank))
-    findings.extend(str(w) for w in fit.warnings if 'moment_limit' in str(w))
+    if fit is not None:
+        findings.extend(str(w) for w in fit.warnings if 'moment_limit' in str(w))
+    return findings
+
+
+def _moment_findings(structure):
+    findings = []
+    a, b, c = np.cos(
+        np.deg2rad([
+            structure.cell.angle_alpha.value,
+            structure.cell.angle_beta.value,
+            structure.cell.angle_gamma.value,
+        ])
+    )
+    metric = np.array([[1, c, b], [c, 1, a], [b, a, 1]])
+    axes = ('crystalaxis_x', 'crystalaxis_y', 'crystalaxis_z')
+    vectors = [
+        (row.id, [getattr(row, axis).value for axis in axes]) for row in structure.atom_site_moment
+    ]
+    expanded = structure.expanded_atom_site_moment
+    expanded_vectors = zip(*(getattr(expanded, axis) for axis in axes), strict=True)
+    vectors.extend(zip(expanded.atom_site_id, expanded_vectors, strict=True))
+    for site, components in vectors:
+        vector = np.array(components)
+        magnitude_squared = vector @ metric @ vector
+        if not (magnitude_squared >= 0 and np.all(np.abs(vector) <= 12)):
+            findings.append(f'{structure.name}/{site}: nonphysical moment components {components}')
     return findings
 
 
@@ -118,21 +198,31 @@ def _declared_quantities(expected):
     return next(iter(variants.values()), {}).get('quantities', {})
 
 
-def _fit_record(source, chi_square, record, rows, expected):
+def _fit_record(source, chi_square, record, rows, expected, *, scan=False):
     path = source / 'live-quality.json'
     quality = json.loads(path.read_text(encoding='utf-8')) if path.is_file() else {}
     quantities = _declared_quantities(expected)
-    limit = quality.get('chi_square_max')
-    if rows and 'file_path' in rows[0] and quality.get('points'):
-        chi_square = sum(float(row[CHI_SQUARE]) for row in rows)
-    if limit is None and (bound := quantities.get('reduced_chi_square')):
-        limits = [bound['value'] + bound['tol_abs']] if bound.get('tol_abs') is not None else []
-        if bound.get('tol_rel') is not None:
-            limits.append(bound['value'] * (1 + bound['tol_rel']))
-        limit = min(limits, default=bound['value'])
+    limit = quality.get('chi_square', quality.get('chi_square_max'))
+    # These are the endpoints stated in the current descriptions.
+    described = {
+        'pd-neut-cwl_ceb6-d20': 2.39,
+        'pd-neut-cwl_ho2banio5-d1b': 45.62,
+        'pd-neut-cwl_nio-d20_synthetic': 1.05,
+        'pd-xray-cwl_ceo2-round-robin': 3.62,
+    }
+    limit = described.get(source.name, limit)
+    if (
+        limit is None
+        and (bound := quantities.get('reduced_chi_square'))
+        and bound.get('kind') == 'reference'
+    ):
+        limit = bound['value']
     findings = []
-    if limit is None:
-        findings.append('The example has no declared reduced chi-square limit')
+    if scan:
+        findings.extend(_compare_point_chi_square(rows, quality.get('point_chi_square', {})))
+        findings.extend(_compare_scan_banks(rows, quality.get('point_bank_chi_square', {})))
+    elif limit is None:
+        findings.append(f'Reduced chi-square {chi_square:.8g} has no declared limit')
     elif not (math.isfinite(chi_square) and 0 <= chi_square <= limit):
         findings.append(f'Reduced chi-square {chi_square:.8g} exceeds the declared limit {limit}')
 
@@ -144,30 +234,65 @@ def _fit_record(source, chi_square, record, rows, expected):
             for field in parameters
         }
         findings.extend(_compare_parameters(parameters, fitted, 'fit'))
-    elif not quality:
-        findings.extend(_compare_own_pins(quantities, record))
+    findings.extend(_compare_declared_quantities(quantities, record))
     return quality, findings
 
 
-def _compare_own_pins(quantities, record):
+def _compare_point_chi_square(rows, limits):
+    if not limits:
+        return ['The scan has no pointwise reduced chi-square limits']
+    findings = []
+    for row in rows:
+        point = _point(row)
+        limit = limits.get(point)
+        if limit is None:
+            findings.append(f'{point}: no declared reduced chi-square')
+        elif not 0 <= float(row[CHI_SQUARE]) <= limit:
+            findings.append(f'{point}: reduced chi-square {row[CHI_SQUARE]} exceeds {limit}')
+    return findings
+
+
+def _compare_scan_banks(rows, limits):
+    measured = {
+        (_point(row), bank): value
+        for row in rows
+        for bank, value in row.get('bank_chi_square', {}).items()
+    }
+    if not measured:
+        return []
+    if not limits:
+        return ['The joint scan description gives no per-point bank chi-square limits']
+    expected = {
+        (point, bank): value for point, banks in limits.items() for bank, value in banks.items()
+    }
+    findings = [
+        f'{point}/{bank}: missing observed or described reduced chi-square'
+        for point, bank in sorted(measured.keys() ^ expected.keys())
+    ]
+    findings.extend(
+        f'{point}/{bank}: reduced chi-square {measured[point, bank]:.8g} exceeds {limit}'
+        for (point, bank), limit in expected.items()
+        if (point, bank) in measured and not 0 <= measured[point, bank] <= limit
+    )
+    return findings
+
+
+def _compare_declared_quantities(quantities, record):
     findings = []
     for name, spec in quantities.items():
-        if not (spec.get('kind') == 'regression-pin' and name.startswith('param.')):
+        reference = spec.get('kind') == 'reference'
+        if not reference:
             continue
         observed = record.get(name)
         if observed is None:
             findings.append(f'Missing fitted value in the example record: {name}')
             continue
-        limits = [spec['tol_abs']] if spec.get('tol_abs') is not None else []
-        if spec.get('tol_rel') is not None:
-            limits.append(abs(spec['value']) * spec['tol_rel'])
-        if limits and not abs(float(observed) - spec['value']) <= min(limits):
-            findings.append(f'{name}={observed} differs from the example record {spec["value"]}')
+        if reference and name.startswith('param.') and name.endswith('.value'):
+            uncertainty = record.get(name.removesuffix('.value') + '.uncertainty')
+            if finite_uncertainty(uncertainty) is None:
+                findings.append(f'Missing fitted uncertainty for the reference comparison: {name}')
+        findings.extend(_deviations(name, spec, float(observed)))
     return findings
-
-
-def _point(row):
-    return row['file_path'].rsplit('/', 1)[-1] if 'file_path' in row else row['point']
 
 
 def _compare_authored_rows(expected, rows):
@@ -189,7 +314,14 @@ def _compare_parameters(expected, actual, point):
         if not current:
             findings.append(f'{point}: missing authored result {name}')
             continue
-        combined = math.hypot(finite_uncertainty(su) or 0, finite_uncertainty(current_su) or 0)
+        reference_su = finite_uncertainty(su)
+        fitted_su = finite_uncertainty(current_su)
+        if reference_su is None or fitted_su is None:
+            findings.append(
+                f'{point}: {name} has no usable uncertainty for the authored comparison'
+            )
+            continue
+        combined = math.hypot(reference_su, fitted_su)
         rounding = half_place(value) + half_place(current)
         if not abs(float(current) - float(value)) <= 3 * combined + rounding:
             findings.append(f'{point}: {name}={current} differs from the authored {value}')
@@ -234,8 +366,8 @@ def _volume_size(project, fit):
 def _publication_findings(project, fit, record, publications):
     findings = []
     for key, reference in publications.items():
-        if not reference.get('source') or reference.get('uncertainty') is None:
-            warnings.warn(f'Publication comparison for {key} has no stated s.u.', stacklevel=2)
+        if not reference.get('source') or finite_uncertainty(reference.get('uncertainty')) is None:
+            findings.append(f'Publication comparison for {key} has no stated s.u.')
             continue
         if key == 'volume_weighted_size':
             value, su = _volume_size(project, fit)
@@ -248,7 +380,7 @@ def _publication_findings(project, fit, record, publications):
             findings.append(f'Fit reports no finite value for the published {key}')
             continue
         if su is None:
-            warnings.warn(f'Fit reports no uncertainty for the published {key}', stacklevel=2)
+            findings.append(f'Fit reports no uncertainty for the published {key}')
             continue
         limit = 3 * math.hypot(su, reference['uncertainty'])
         if not abs(value - reference['value']) <= limit:
@@ -281,21 +413,21 @@ def _declared_physics(case, project):
                 parameter = getattr(profile, term, None)
                 if parameter is None or parameter.free or parameter.value != 0:
                     findings.append(f'{bank.name}: {term} must stay fixed at zero')
-            if case.endswith('d1a-lab'):
-                lorentzian_y = getattr(profile, 'broad_lorentz_y', None)
-                if lorentzian_y is None:
-                    findings.append('lab: the current profile does not expose Lorentzian Y')
-                elif not lorentzian_y.free:
-                    findings.append('lab: Lorentzian Y must be free')
+            if bank.name == 'sample':
+                continue
+            for term in ('broad_gauss_w', 'broad_lorentz_x', 'broad_lorentz_y'):
+                parameter = getattr(profile, term, None)
+                if parameter is None or not parameter.free:
+                    findings.append(f'{bank.name}: {term} must be present and free')
         return findings
     return []
 
 
-def _settled(first, second):
+def _settled(first, second, objective_rtol):
     findings = []
     if not first.success or not second.success:
         findings.append(f'Fit status from start and on repeat: {first.status}, {second.status}')
-    if not _same_objective(first.reduced_chi_square, second.reduced_chi_square):
+    if not _same_objective(first.reduced_chi_square, second.reduced_chi_square, objective_rtol):
         findings.append(
             f'Second fit changes reduced chi-square: '
             f'{first.reduced_chi_square:.8g} to {second.reduced_chi_square:.8g}'
@@ -307,6 +439,9 @@ def _settled(first, second):
             continue
         uncertainty = finite_uncertainty(first.uncertainty.get(name))
         shift = abs(first_value - second.values[name])
+        if uncertainty is None or uncertainty <= 0:
+            findings.append(f'Second fit cannot compare {name} without a positive s.u.')
+            continue
         if not shift <= SHIFT_LIMIT * (uncertainty or 0) + 8 * math.ulp(first_value):
             detail = (
                 f'{shift / uncertainty:.3g} s.u.' if uncertainty else f'{shift:.5g} without s.u.'
@@ -315,21 +450,15 @@ def _settled(first, second):
     return findings
 
 
-def _same_objective(before, after):
-    return abs(before - after) <= OBJECTIVE_RTOL * abs(before)
-
-
-def _scan_rows(path):
-    with path.open(newline='', encoding='utf-8') as stream:
-        return list(csv.DictReader(stream))
+def _same_objective(before, after, objective_rtol):
+    return abs(before - after) <= objective_rtol * abs(before)
 
 
 def _scan_findings(project, folder, source):
-    # A resumed scan only reads its previous rows. Use two complete scans to exercise the fit.
     results = folder / 'analysis/results.csv'
     starts, completes = [], []
     fit = project.analysis.fit(on_scan_start=starts.append, on_file_complete=completes.append)
-    rows = _scan_rows(results) if results.is_file() else []
+    rows = _scan_rows(results)
     findings = []
     if (
         not fit.success
@@ -338,62 +467,54 @@ def _scan_findings(project, folder, source):
         or any(not row.converged for row in completes)
     ):
         findings.append('Every declared scan file must converge from its supplied input')
-    for index, row in enumerate(rows, start=1):
-        for name, value in row.items():
-            term = name.rsplit('.', 1)[-1]
-            if (
-                value
-                and (
-                    term
-                    in {'occupancy', 'adp_iso', 'adp_11', 'adp_22', 'adp_33', 'spherical_modulus'}
-                    or term.startswith((
-                        'extinction',
-                        'crystallite_size',
-                        'size_',
-                        'broad_lorentz_',
-                    ))
-                )
-                and (issue := _quantity_issue(name, float(value)))
-            ):
-                findings.append(f'Scan row {index}: {issue}')
-    folder.rename(folder.with_name('first-scan'))
-    shutil.copytree(source, folder)
-    restarted = edi.Project.load(folder)
-    repeat_rows = []
-    again = restarted.analysis.fit(on_file_complete=repeat_rows.append)
-    if (
-        not again.success
-        or len(repeat_rows) != len(completes)
-        or any(not row.converged for row in repeat_rows)
-        or not results.is_file()
-        or not _same_scan(rows, _scan_rows(results))
+    for name, row, banks, endpoint, first, second in repeat_points(
+        source, folder, rows, _inspect_point
     ):
-        findings.append('A fresh scan repeat must converge and reproduce the parameter table')
-    first_chi_square = completes[0].reduced_chi_square if completes else math.nan
-    return fit, findings, rows, first_chi_square
+        objective_rtol, physical = endpoint
+        reported = row[CHI_SQUARE]
+        raw_objective = {CHI_SQUARE: first.reduced_chi_square}
+        if not math.isfinite(first.reduced_chi_square) or (
+            _reported(CHI_SQUARE, raw_objective) != Decimal(reported)
+        ):
+            findings.append(
+                f'{name}: point replay {first.reduced_chi_square:.8g} differs from {reported}'
+            )
+        row[CHI_SQUARE] = str(first.reduced_chi_square)
+        if banks:
+            row['bank_chi_square'] = {
+                bank['experiment']: (
+                    float(bank['fit_result.chi_square']) / int(bank['fit_result.n_data_points'])
+                )
+                for bank in banks
+            }
+        findings.extend(f'{name}: {issue}' for issue in physical)
+        findings.extend(f'{name}: {issue}' for issue in _settled(first, second, objective_rtol))
+    return fit, findings, rows
 
 
-def _same_scan(before, after):
-    previous = {_point(row): row for row in before}
-    current = {_point(row): row for row in after}
-    if not previous or previous.keys() != current.keys():
-        return False
-    for point, row in previous.items():
-        other = current[point]
-        if not _same_objective(float(row[CHI_SQUARE]), float(other[CHI_SQUARE])):
-            return False
-        for key, value in row.items():
-            uncertainty = row.get(f'{key}.uncertainty')
-            revised = other.get(key)
-            if not value or uncertainty is None or value == revised:
-                continue
-            if not revised or not abs(float(value) - float(revised)) <= (
-                SHIFT_LIMIT * (finite_uncertainty(uncertainty) or 0)
-                + half_place(value)
-                + half_place(revised)
-            ):
-                return False
-    return True
+def _inspect_point(point, first):
+    findings = []
+    try:
+        point.analysis.calculate()
+    except (ValueError, RuntimeError) as error:
+        findings.append(f'The fitted point could not calculate: {error}')
+    return (
+        point._minimizer_chi_square_tolerance or DEFAULT_OBJECTIVE_RTOL,
+        findings + _physics(point, first),
+    )
+
+
+def _bank_chi_square(case, fit):
+    if case != 'pd-xray-cwl_ceo2-round-robin':
+        return []
+    actual = {
+        bank.name: bank.chi_square / bank.n_points for bank in fit.banks if bank.n_points > 0
+    }
+    return [
+        f'{bank}: reduced chi-square {actual.get(bank)} exceeds the described {limit}'
+        for bank, limit in {'standard': 4.65, 'sample': 2.54}.items()
+        if not 0 <= actual.get(bank, math.nan) <= limit
+    ]
 
 
 def _simulation_findings(project):
@@ -421,31 +542,53 @@ def inspect_example(case, source, tmp_path, capfd, *, simulation=False):
     findings = [str(w.message) for w in caught]
     findings.extend(line for line in (opened.out.strip(), opened.err.strip()) if line)
     if simulation:
-        return findings + _simulation_findings(project)
+        return findings + _simulation_findings(project) + _physics(project)
 
     findings.extend(_declared_physics(case, project))
-    if project.fitting_mode in {'independent', 'sequential'} and project._scan_declared:
-        fit, stability, rows, first_chi_square = _scan_findings(
-            project, folder, source / 'project'
+    if project.fitting_mode in {'independent', 'sequential', 'joint'} and project._scan_declared:
+        fit, stability, rows = _scan_findings(project, folder, source / 'project')
+        record = _print_record(project, fit)
+        _, comparison = _fit_record(
+            source, fit.reduced_chi_square, record, rows, expected, scan=True
         )
-        chi_square = first_chi_square if expected.get('template') else fit.reduced_chi_square
     else:
         fit = project.analysis.fit()
         chi_square = fit.reduced_chi_square
+        findings.extend(_physics(project, fit))
+        record = _print_record(project, fit)
+        findings.extend(_bank_chi_square(case, fit))
         result = folder / 'analysis/results.csv'
         rows = _scan_rows(result) if result.is_file() else []
+        quality, comparison = _fit_record(source, chi_square, record, rows, expected)
+        findings.extend(
+            _publication_findings(project, fit, record, quality.get('publications', {}))
+        )
         # The first fit saves into the loaded folder. Restore its original bytes for
         # admission while keeping the fitted model in memory for the second fit.
         folder.rename(folder.with_name('first-fit'))
         shutil.copytree(source / 'project', folder)
-        stability = _settled(fit, project.analysis.fit())
+        objective_rtol = project._minimizer_chi_square_tolerance or DEFAULT_OBJECTIVE_RTOL
+        stability = _settled(fit, project.analysis.fit(), objective_rtol)
     findings.extend(stability)
-    findings.extend(_physics(project, fit))
-    record = _print_record(project, fit)
-    quality, comparison = _fit_record(source, chi_square, record, rows, expected)
     findings.extend(comparison)
-    findings.extend(_publication_findings(project, fit, record, quality.get('publications', {})))
+
     return findings
+
+
+def test_repeat_gate_refuses_a_real_early_stop():
+    receipt = ROOT / 'tests/fixtures/fit_quality/pbso4-repeat.json'
+    outcomes = json.loads(receipt.read_text(encoding='utf-8'))
+    early = [SimpleNamespace(**fit) for fit in outcomes['0']]
+    control = [SimpleNamespace(**fit) for fit in outcomes['0.05']]
+    assert all(fit.success for fit in [*early, *control]), (
+        'The four recorded PbSO4 fits all report convergence'
+    )
+    assert any('moves' in line for line in _settled(*early, DEFAULT_OBJECTIVE_RTOL)), (
+        'The zero-X fit really stops early despite reporting successful convergence'
+    )
+    assert not _settled(*control, DEFAULT_OBJECTIVE_RTOL), (
+        'The nonzero-X control settles under the same gate'
+    )
 
 
 @pytest.mark.parametrize('case', live_examples())

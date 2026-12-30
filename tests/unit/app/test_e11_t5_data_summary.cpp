@@ -246,7 +246,7 @@ public:
         Checks c;
         try {
             const auto root=QDir(QFileInfo(QString::fromUtf8(__FILE__)).absolutePath()).absoluteFilePath("../../..");
-            auto project=edi::load_project((root+"/docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_basic/project").toStdString());
+            auto project=edi::load_project((root+"/tests/fixtures/projects/sc-neut-cwl_tb2ti2o7-heidi_basic/project").toStdString());
             project.calculate();
             if(project.experiments.empty())throw std::out_of_range("The original SC fixture has no experiment");
             const auto& member=*project.experiments.front();

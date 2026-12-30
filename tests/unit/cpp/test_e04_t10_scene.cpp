@@ -786,7 +786,7 @@ TEST_CASE("E04-T10 I15 hover retains engine fractional and symmetry provenance")
 }
 
 TEST_CASE("E04-T10 gate 3 latest worker publication presents only newest scene") {
-    auto project = edi::load_project("docs/user/cli/pd-neut-cwl_cosio-d20_start-1/project");
+    auto project = edi::load_project("tests/fixtures/projects/pd-neut-cwl_cosio-d20_start-1/project");
     project.structure().current_geometry();
     const auto owner = std::this_thread::get_id();
     e04_t9::OwnerQueue queue;
@@ -794,7 +794,7 @@ TEST_CASE("E04-T10 gate 3 latest worker publication presents only newest scene")
     std::atomic<int> calculations{0};
     std::vector<std::uint64_t> captures;
     const auto final = project.structure().atom_sites[1]->fract_x.value + .002;
-    auto reference = crysta::load_project("docs/user/cli/pd-neut-cwl_cosio-d20_start-1/project");
+    auto reference = crysta::load_project("tests/fixtures/projects/pd-neut-cwl_cosio-d20_start-1/project");
     reference.structure().atom_sites[1].fract[0].set_value(final);
     const auto& expected = crysta::current(reference.structure()).expanded_atom_sites;
     edi::work::Worker worker([&](auto delivery) { queue.post(std::move(delivery)); });

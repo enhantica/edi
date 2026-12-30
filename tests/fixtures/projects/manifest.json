@@ -124,15 +124,18 @@
     },
     {
       "executing": true,
-      "id": "pd-neut-cwl_lbco_simulation"
+      "id": "pd-neut-cwl_lbco_simulation",
+      "user-facing": true
     },
     {
       "executing": true,
-      "id": "sc-neut-cwl_tb2ti2o7-heidi_simulation"
+      "id": "sc-neut-cwl_tb2ti2o7-heidi_simulation",
+      "user-facing": true
     },
     {
       "executing": true,
-      "id": "pd-neut-cwl_lbco-hrpt"
+      "id": "pd-neut-cwl_lbco-hrpt",
+      "user-facing": true
     },
     {
       "executing": true,
@@ -153,47 +156,58 @@
     },
     {
       "executing": true,
-      "id": "pd-neut-cwl_hs-hrpt"
+      "id": "pd-neut-cwl_hs-hrpt",
+      "user-facing": true
     },
     {
       "executing": true,
-      "id": "pd-neut-cwl_cosio-d20"
+      "id": "pd-neut-cwl_cosio-d20",
+      "user-facing": true
     },
     {
       "executing": true,
-      "id": "pd-neut-cwl_cosio-d20_2k"
+      "id": "pd-neut-cwl_cosio-d20_2k",
+      "user-facing": true
     },
     {
       "executing": true,
-      "id": "pd-neut-cwl_nio-d20_synthetic"
+      "id": "pd-neut-cwl_nio-d20_synthetic",
+      "user-facing": true
     },
     {
       "executing": true,
-      "id": "pd-neut-cwl_ceb6-d20"
+      "id": "pd-neut-cwl_ceb6-d20",
+      "user-facing": true
     },
     {
       "executing": true,
-      "id": "pd-neut-cwl_ho2banio5-d1b"
+      "id": "pd-neut-cwl_ho2banio5-d1b",
+      "user-facing": true
     },
     {
       "executing": true,
-      "id": "pd-neut-cwl_lamn-3t2"
+      "id": "pd-neut-cwl_lamn-3t2",
+      "user-facing": true
     },
     {
       "executing": true,
-      "id": "pd-neut-cwl_lmo-echidna"
+      "id": "pd-neut-cwl_lmo-echidna",
+      "user-facing": true
     },
     {
       "executing": true,
-      "id": "pd-neut-cwl_y2o3-spodi"
+      "id": "pd-neut-cwl_y2o3-spodi",
+      "user-facing": true
     },
     {
       "executing": true,
-      "id": "pd-neut-cwl_yalo3-al2o3-spodi"
+      "id": "pd-neut-cwl_yalo3-al2o3-spodi",
+      "user-facing": true
     },
     {
       "executing": true,
-      "id": "pd-neut-tof_si-sepd"
+      "id": "pd-neut-tof_si-sepd",
+      "user-facing": true
     },
     {
       "executing": true,
@@ -201,27 +215,33 @@
     },
     {
       "executing": true,
-      "id": "pd-neut-tof_cecoal-polaris"
+      "id": "pd-neut-tof_cecoal-polaris",
+      "user-facing": true
     },
     {
       "executing": true,
-      "id": "pd-neut-tof_ceo2-pearl"
+      "id": "pd-neut-tof_ceo2-pearl",
+      "user-facing": true
     },
     {
       "executing": true,
-      "id": "pd-neut-tof_lbco-si-mcstas"
+      "id": "pd-neut-tof_lbco-si-mcstas",
+      "user-facing": true
     },
     {
       "executing": true,
-      "id": "pd-neut-tof_ncaf-wish"
+      "id": "pd-neut-tof_ncaf-wish",
+      "user-facing": true
     },
     {
       "executing": true,
-      "id": "pd-neut-tof_ho2bacuo5-wish"
+      "id": "pd-neut-tof_ho2bacuo5-wish",
+      "user-facing": true
     },
     {
       "executing": true,
-      "id": "pd-neut-tof_ferrite-austenite-beer"
+      "id": "pd-neut-tof_ferrite-austenite-beer",
+      "user-facing": true
     },
     {
       "executing": true,
@@ -237,7 +257,8 @@
     },
     {
       "executing": true,
-      "id": "pd-xray-cwl_ceo2-round-robin"
+      "id": "pd-xray-cwl_ceo2-round-robin",
+      "user-facing": true
     },
     {
       "executing": true,
@@ -245,11 +266,13 @@
     },
     {
       "executing": true,
-      "id": "pd-xray-cwl_lam7o3-p021"
+      "id": "pd-xray-cwl_lam7o3-p021",
+      "user-facing": true
     },
     {
       "executing": true,
-      "id": "pd-neut-xray-cwl_pbso4-d1a-lab"
+      "id": "pd-neut-xray-cwl_pbso4-d1a-lab",
+      "user-facing": true
     },
     {
       "executing": true,
@@ -258,7 +281,8 @@
     {
       "executing": true,
       "id": "pd-neut-cwl_cosio-d20_scan-213f",
-      "offline": true
+      "offline": true,
+      "user-facing": true
     },
     {
       "executing": false,
@@ -277,7 +301,8 @@
     {
       "executing": true,
       "id": "pd-xray-cwl_latp-bm01_scan",
-      "offline": true
+      "offline": true,
+      "user-facing": true
     },
     {
       "executing": true,
@@ -301,11 +326,13 @@
     },
     {
       "executing": true,
-      "id": "sc-neut-cwl_tb2ti2o7-heidi"
+      "id": "sc-neut-cwl_tb2ti2o7-heidi",
+      "user-facing": true
     },
     {
       "executing": true,
-      "id": "sc-neut-cwl_pr2nio4-5c2"
+      "id": "sc-neut-cwl_pr2nio4-5c2",
+      "user-facing": true
     },
     {
       "executing": true,
@@ -313,11 +340,13 @@
     },
     {
       "executing": true,
-      "id": "sc-neut-tof_taurine-senju"
+      "id": "sc-neut-tof_taurine-senju",
+      "user-facing": true
     },
     {
       "executing": true,
-      "id": "sc-neut-cwl_cosio-heidi"
+      "id": "sc-neut-cwl_cosio-heidi",
+      "user-facing": true
     }
   ],
   "projects": {
