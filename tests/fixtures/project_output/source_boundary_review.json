@@ -4,7 +4,7 @@
     "reason": "In-memory objects, model membership or serialized bytes",
     "decision": "",
     "sites": [
-      [16, 1, "if ( picture . isNull ( ) | | ! buffer . open ( QIODevice :: WriteOnly ) | | ! picture . save ( & buffer , \"PNG\" ) ) return false ;"],
+      [26, 1, "QByteArray data ; QBuffer buffer ( & data ) ; if ( picture . isNull ( ) | | ! buffer . open ( QIODevice :: WriteOnly ) | | ! picture . save ( & buffer , \"PNG\" ) ) return false ;"],
       [9, 1, "if ( const QPointer < edi_app :: ProjectViewModel > open = qobject_cast < edi_app :: ProjectViewModel * > ( project . toQObject ( ) ) ) {"],
       [4, 1, ") ) ) { open - > forgetNewExperiment ( ) ;"],
       [4, 1, ") ; if ( open ) open - > checkRunFiles ( ) ;"],

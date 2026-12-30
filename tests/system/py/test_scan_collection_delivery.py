@@ -411,8 +411,11 @@ LESSON_ADDRESSES = {f'/edi/examples/projects/{project}.zip': project for project
 
 def assert_resource_archives(records, web):
     excluded = excluded_scan_hashes() if web else set()
-    for _target, _resource, address, digest, path in records:
+    for _target, resource, address, digest, path in records:
         lesson = LESSON_ADDRESSES.get(address)
+        assert resource != 'edi_lesson_start' or lesson is not None, (
+            f'Examples: unexpected built-in lesson ZIP address {address}'
+        )
         if not (lesson or web):
             continue
         archive_file = Path(path)
@@ -819,6 +822,12 @@ def assert_web_observer_refuses_hidden_scan(tmp_path, cmake):
         AssertionError, match=r'web archive /elsewhere/wrapped[.]bin.*renamed[.]dat'
     ):
         resource_inventory(tmp_path / 'wrapped', True, cmake + wrapped_resource)
+
+    with zipfile.ZipFile(wrapped, 'w') as archive:
+        archive.writestr('note.txt', 'Harmless, but not an approved built-in lesson')
+    extra_lesson = wrapped_resource.replace('unrelated_resource', 'edi_lesson_start')
+    with pytest.raises(AssertionError, match=r'unexpected built-in lesson ZIP address'):
+        resource_inventory(tmp_path / 'extra-lesson', True, cmake + extra_lesson)
 
 
 @pytest.mark.parametrize('dimension', ['prefix', 'target', 'metadata', 'alias', 'index', 'hidden'])

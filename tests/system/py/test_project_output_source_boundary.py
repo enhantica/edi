@@ -338,6 +338,14 @@ def test_operation_catalog_retains_each_reviewed_bounded_exception():
     assert extra == ['WriteOnly'], (
         'A repeated open beyond the reviewed in-memory PNG occurrence is still reported'
     )
+    disk_png = memory_png[2].replace('QBuffer buffer ( & data )', 'QFile buffer ( path )')
+    disk_receipt = recorded_cpp_sites(cpp_tokens(disk_png), [memory_png])
+    assert disk_png != memory_png[2] and not disk_receipt, (
+        'The PNG receipt requires the memory buffer declaration before the write'
+    )
+    assert 'WriteOnly' in cpp_violations(disk_png), (
+        'Switching the PNG receiver to a filesystem file remains a reported write'
+    )
     python = review['python'][0]
     original = python['function']
     assert recorded_python_site(original, python) in python_violations(original), (
