@@ -1,9 +1,13 @@
 """Observe delivered views in offline Chromium, including the real Plotly request boundary."""
 
 import json
+import socket
 import subprocess
+import time
+from contextlib import closing
+from urllib.request import ProxyHandler, build_opener
 
-from bs4 import BeautifulSoup
+import websocket
 
 from tests.system.py.test_tutorial_pattern_toolbar import chromium
 
@@ -237,37 +241,129 @@ def observe_html(source, folder, *, reference=None):
     source = source.replace('<script type="module"', CAPTURE + '<script type="module"', 1)
     path = folder / 'view.html'
     path.write_text(source.replace('</body>', reference_script + PROBE + '</body>'))
-    run = subprocess.run(
-        [
-            chromium(),
-            '--headless',
-            '--no-sandbox',
-            '--disable-dev-shm-usage',
-            '--enable-unsafe-swiftshader',
-            '--use-angle=swiftshader',
-            '--enable-webgl',
-            '--no-first-run',
-            '--disable-background-networking',
-            '--disable-extensions',
-            '--proxy-server=direct://',
-            '--proxy-bypass-list=*',
-            '--host-resolver-rules=MAP * ~NOTFOUND',
-            '--allow-file-access-from-files',
-            '--user-data-dir=' + str(folder / 'profile'),
-            '--virtual-time-budget=3000',
-            '--dump-dom',
-            path.as_uri(),
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=25,
-    )
-    (folder / 'browser.stderr').write_text(run.stderr)
-    assert run.returncode == 0, 'Gate 9: the real offline browser must finish the delivered view'
-    witness = BeautifulSoup(run.stdout, 'html.parser').find(id='view-witness')
-    assert witness is not None, 'Gate 9: the delivered view executes the passive browser observer'
-    result = json.loads(witness.get_text())
+    result = json.loads(browser_receipt(path, folder))
     assert 'observer_error' not in result, 'Gate 9: browser observer error: ' + str(result)
     (folder / 'witness.json').write_text(json.dumps(result, indent=2))
     return result
+
+
+WAIT_FOR_RECEIPT = """new Promise(resolve => {
+  const read = () => {
+    const payload = document.getElementById('view-witness')?.textContent;
+    if (!payload) return;
+    observer.disconnect();
+    resolve(payload);
+  };
+  const observer = new MutationObserver(read);
+  observer.observe(document, {subtree: true, childList: true, characterData: true});
+  read();
+})"""
+
+
+def browser_receipt(path, folder, *, timeout=25):
+    """Read the page's receipt over the browser's local debugging connection."""
+    profile = folder / 'profile'
+    port_file = profile / 'DevToolsActivePort'
+    deadline = time.monotonic() + timeout
+
+    def remaining():
+        seconds = deadline - time.monotonic()
+        if seconds <= 0:
+            raise TimeoutError
+        return seconds
+
+    with (
+        (folder / 'browser.stderr').open('w') as log,
+        subprocess.Popen(
+            [
+                chromium(),
+                '--headless',
+                '--no-sandbox',
+                '--disable-dev-shm-usage',
+                '--enable-unsafe-swiftshader',
+                '--use-angle=swiftshader',
+                '--enable-webgl',
+                '--no-first-run',
+                '--disable-background-networking',
+                '--disable-extensions',
+                '--proxy-server=direct://',
+                '--proxy-bypass-list=*',
+                '--host-resolver-rules=MAP * ~NOTFOUND',
+                '--allow-file-access-from-files',
+                '--user-data-dir=' + str(profile),
+                '--remote-debugging-port=0',
+                'about:blank',
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=log,
+        ) as browser,
+    ):
+        try:
+            port, page = debugger_page(browser, port_file, remaining)
+            with closing(
+                websocket.create_connection(
+                    page['webSocketDebuggerUrl'],
+                    socket=socket.create_connection(('127.0.0.1', port), timeout=remaining()),
+                    timeout=remaining(),
+                    suppress_origin=True,
+                )
+            ) as channel:
+                return read_receipt(channel, path.as_uri(), remaining)
+        except (TimeoutError, websocket.WebSocketTimeoutException) as error:
+            raise AssertionError(
+                f'Gate 9: the delivered view must write its browser receipt within {timeout} s'
+            ) from error
+        finally:
+            if browser.poll() is None:
+                browser.terminate()
+                try:
+                    browser.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    browser.kill()
+
+
+def debugger_page(browser, port_file, remaining):
+    while not port_file.exists():
+        assert browser.poll() is None, (
+            'Gate 9: Chromium must start before observing the delivered view'
+        )
+        time.sleep(min(0.05, remaining()))
+    port = int(port_file.read_text().splitlines()[0])
+    # This endpoint belongs to the temporary local browser, even on a proxied runner.
+    opener = build_opener(ProxyHandler({}))
+    with opener.open(f'http://127.0.0.1:{port}/json/list', timeout=remaining()) as pages:
+        page = next(item for item in json.load(pages) if item['type'] == 'page')
+    return port, page
+
+
+def read_receipt(channel, url, remaining):
+    def send(serial, method, **params):
+        channel.settimeout(remaining())
+        channel.send(json.dumps({'id': serial, 'method': method, 'params': params}))
+
+    def receive():
+        channel.settimeout(remaining())
+        reply = json.loads(channel.recv())
+        assert 'error' not in reply and not reply.get('result', {}).get('errorText'), (
+            'Gate 9: Chromium must accept the observer and navigate to the delivered view: '
+            + str(reply)
+        )
+        return reply
+
+    send(1, 'Page.enable')
+    while receive().get('id') != 1:
+        pass
+    send(2, 'Page.navigate', url=url)
+    while True:
+        reply = receive()
+        if reply.get('method') == 'Page.frameNavigated':
+            frame = reply['params']['frame']
+            if 'parentId' not in frame and frame['url'] == url:
+                break
+
+    send(3, 'Runtime.evaluate', expression=WAIT_FOR_RECEIPT, awaitPromise=True, returnByValue=True)
+    while (reply := receive()).get('id') != 3:
+        pass
+    result = reply['result']
+    assert 'exceptionDetails' not in result, 'Gate 9: receipt observer failed: ' + str(result)
+    return result['result']['value']
