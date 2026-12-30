@@ -79,6 +79,12 @@ SideBarGroup {
             }
             // Its columns by kind (the shared column model, DataTable.columnKinds; ADR-0103 decision 4).
             columnKinds: ["index", "mark", "name", structureWidth, calculationWidth, modesWidth, "control"]
+            columnTexts: ["", "",
+                {
+                    role: "name",
+                    edited: true
+                }
+            ]
 
             header: EaComponents.ListViewHeader {
                 EaComponents.ListViewLabel {

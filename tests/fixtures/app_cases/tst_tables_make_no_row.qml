@@ -38,6 +38,44 @@ Item {
             project: Session.project
         }
     }
+    Component {
+        id: momentsComponent
+        AtomSiteMomentGroup {
+            width: 624
+            structure: Session.project?.currentStructure ?? null
+        }
+    }
+    Component {
+        id: measuredComponent
+        MeasuredRangeGroup {
+            width: 624
+            experiment: Session.project?.currentExperiment ?? null
+        }
+    }
+    Component {
+        id: othersComponent
+        Item {
+            id: others
+            property string only: ""
+            width: 624
+            height: 600
+            AtomSiteMomentGroup {
+                visible: others.only === "atomSiteMoments.list"
+                width: 624
+                structure: Session.project?.currentStructure ?? null
+            }
+            StructuresGroup {
+                visible: others.only === "structures.list"
+                width: 624
+                project: Session.project
+            }
+            MeasuredRangeGroup {
+                visible: others.only === "data.list"
+                width: 624
+                experiment: Session.project?.currentExperiment ?? null
+            }
+        }
+    }
     // A name and a status, whose text can be named or left to the rows; `reads` counts the names read for the widths.
     Component {
         id: namedComponent
@@ -151,6 +189,17 @@ Item {
                     tag: "parameters",
                     component: parametersComponent,
                     list: "parameters.list"
+                },
+                {
+                    tag: "moments",
+                    component: momentsComponent,
+                    list: "atomSiteMoments.list",
+                    project: "pd-neut-cwl_nio-d20_synthetic"
+                },
+                {
+                    tag: "measured points",
+                    component: measuredComponent,
+                    list: "data.list"
                 }
             ];
         }
@@ -307,6 +356,48 @@ Item {
             table.sourceModel.nameFilter = "";
             tryVerify(() => table.count > 1 && !table.refitting);
             compare(table.measureRun, 0);
+        }
+        // The other tables whose texts are named: a moment's ion with its list's arrow, a structure's name, and the
+        // measured points, whose status is an icon.
+        function test_other_named_tables_fit_their_drawn_cells_data() {
+            return [
+                {
+                    tag: "moments",
+                    list: "atomSiteMoments.list",
+                    columns: [1, 2, 9]
+                },
+                {
+                    tag: "structures",
+                    list: "structures.list",
+                    columns: [2]
+                },
+                {
+                    tag: "measured points",
+                    list: "data.list",
+                    columns: [8]
+                }
+            ];
+        }
+        function test_other_named_tables_fit_their_drawn_cells(data) {
+            verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project")), Session.lastError);
+            const holder = createTemporaryObject(othersComponent, root, {
+                only: data.list
+            });
+            const table = ItemLocator.findUnder(holder, data.list);
+            verify(table);
+            tryVerify(() => table.drawn && !table.refitting && table.count > 0 && table.itemAtIndex(0) !== null, 20000);
+            wait(50);
+            compare(table.measureRun, 0, "no row is made to be measured");
+            const declared = table.contentWidths, rows = [];
+            for (let row = 0; row < Math.min(table.count, 200); ++row)
+                if (table.itemAtIndex(row))
+                    rows.push(table.itemAtIndex(row));
+            const drawn = table.fitColumns(rows);
+            for (const column of data.columns) {
+                const title = table.headerItem.contentRowData[column].implicitWidth;
+                verify(Math.max(declared[column], title) >= drawn[column] - 1, `column ${column}: ${declared[column]} px, title ${title} px, hold ${drawn[column]} px`);
+                verify(declared[column] <= drawn[column] + 1, `column ${column}: ${declared[column]} px are the drawn ${drawn[column]} px`);
+            }
         }
         function test_the_columns_fit_the_drawn_cells_data() {
             return [
