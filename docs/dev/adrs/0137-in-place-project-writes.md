@@ -128,8 +128,8 @@ file is written, and follows crysta's results publication, which already writes 
       them is no step of the history, so Undo does not bring the other program's files back.
     - *Python and the commands refuse*: `edi.IoError` names the files; `project.save(overwrite=True)`, and `--overwrite` of
       `fit` and `undo`, save all the same. The in-place `calc` keeps point 4. A `fit` refused at its save keeps the
-      fitted project in a new folder beside the project, `<name>-fitted`, and names it: a finished fit is never lost.
-      Where that folder cannot be written completely either, it goes only if it is empty; else the refusal names it.
+      fitted project in a new folder beside the project, `<name>-fitted`, and names it, so a finished fit is kept as far as
+      the disk can be written. Where that save fails too, the folder goes only if it is empty; else the refusal names it.
     - The web app compares the files of a place on the disk as it writes them (ADR-0052 decision 9) and refuses.
 
 11. **What a save does not keep is said when the project opens.** The structure, experiment, analysis and report files are
