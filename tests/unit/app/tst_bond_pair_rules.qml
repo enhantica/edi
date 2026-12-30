@@ -77,9 +77,11 @@ Item {
             reopenPage();
         }
         // The table row of the pair, found by its shown elements.
-        function pairRow(first, second) {
-            click(findChild(page, "sideBar.tab.extras"));
-            const group = expand("geom");
+        function pairRow(first, second, group = null) {
+            if (group === null) {
+                click(findChild(page, "sideBar.tab.extras"));
+                group = expand("geom");
+            }
             const shownRows = () => Render.descendants(group).filter(item => item.visible && /^geom\.bondRules\.element1\.\d+$/.test(item.objectName));
             // The rows are made as the group unfolds.
             tryVerify(() => shownRows().length >= 10, 3000, "The unfolded Bond settings finish showing their rows");
@@ -93,6 +95,7 @@ Item {
             verify(cell !== undefined, "Bond settings show a row for the " + first + "-" + second + " pair");
             const index = cell.objectName.split(".").pop();
             return {
+                group: group,
                 min: get("minDistance", index),
                 max: get("maxDistance", index),
                 enabled: get("enabled", index),
@@ -188,8 +191,15 @@ Item {
         }
         function test_switching_a_pair_off_and_undo() {
             open();
+            compare(page.width, 1200, "The Ni–O switch must be reachable at the authored Structure width");
             const row = pairRow("Ni", "O");
-            click(row.enabled);
+            verify(row.enabled !== null, "The Ni–O row has its own enable switch");
+            Ui.scrollIntoView(row.enabled);
+            verify(waitForPolish(page), "The 1200 px Structure sidebar lays out the scrolled Ni–O row");
+            const toggle = pairRow("Ni", "O", row.group).enabled;
+            verify(toggle !== null, "The Ni–O switch is still present after scrolling");
+            const point = Ui.pointerAfterFrame(test, surface.Window.window, toggle);
+            mouseClick(toggle, point.x, point.y);
             tryCompare(Session.project, "calculating", false, 10000, "Switching a pair off completes its geometry update");
             verify(!pairRow("Ni", "O").enabled.on, "The switched-off pair shows off");
             overridden(pairRow("Ni", "O"), "a pair switched off");
