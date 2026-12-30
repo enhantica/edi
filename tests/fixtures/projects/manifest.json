@@ -2837,6 +2837,7 @@
     "pd-xray-cwl_pbso4-lab": {
       "directory": "pd-xray-cwl_pbso4-lab",
       "sha256": {
+        "PROVENANCE.md": "1a481574e8f5d26ac72f444de271523951ce1f3ebf3fd11db2a8eeabaf8d90d3",
         "expected.json": "e6200b7054610673c7edf7d0035d70f7d1ad366deedb83162ddc8fed5ec49439",
         "project/analysis/analysis.edi": "f7d8d9d91ce565403b3af011d1bdb2a8260ac43d87c63085e7208acc85a94be5",
         "project/experiments/lab.edi": "a29043561299f354d52f33d829b9f1887bcfb9dbaa787f438841418263f219a7",
@@ -2978,6 +2979,7 @@
     "sc-neut-tof_taurine-senju": {
       "directory": "sc-neut-tof_taurine-senju",
       "sha256": {
+        "PROVENANCE.md": "346af1b145f39d0b5090fa42cac6cd3fe0cbf4a8094952f534355682c55e8121",
         "data/taurine-senju.int": "3a4921c04418d3112c36039bff79c10bda771be49dec163258f083c94cd8162b",
         "expected.json": "93a571a8052ecd64820a7f8605b4747306e13d18247e6e5d8b4014ebe36ff239",
         "project/analysis/analysis.edi": "d3562863c59174e0bc32d38ff7da7218bf5b545524e27b1bb1ab94d16ee9d17c",

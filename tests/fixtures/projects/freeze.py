@@ -20,6 +20,8 @@ EXTERNAL_REFERENCES = (
     CLI / 'pd-neut-tof_ho2bacuo5-wish/fullprof',
     CLI / 'pd-neut-tof_cecoal-polaris_chebyshev/fullprof/ls-fit.sum',
     CLI / 'pd-xray-cwl_latp-bm01_scan/PROVENANCE.md',
+    CLI / 'pd-xray-cwl_pbso4-lab/PROVENANCE.md',
+    CLI / 'sc-neut-tof_taurine-senju/PROVENANCE.md',
 )
 
 

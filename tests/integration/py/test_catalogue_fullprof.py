@@ -368,9 +368,10 @@ def _assert_cosio_hold_y(case):
     assert b'_peak.broad_lorentz_y 0.01()\n' in before and (
         b'_peak.broad_lorentz_y 0.0114\n' in after
     ), 'The independent source transition removes exactly the one free Y driver'
-    raw = (ROOT / fixed_source_path(name)).read_bytes()
+    input_file = ROOT / fixed_source_path(name)
+    raw = input_file.read_bytes()
     task_inputs.previous_bytes(name, schema_six_inputs.previous_profile_bytes(name, raw))
-    project = edi.Project.load((ROOT / name).parent.parent)
+    project = edi.Project.load(input_file.parent.parent)
     width = project.experiment.instrument_profile.broad_lorentz_y
     assert width.value == 0.0114 and not width.free, (
         'The declared fixed scan Y stays fixed on the instrument'
