@@ -4,6 +4,7 @@ import json
 import os
 import re
 import subprocess
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -24,6 +25,15 @@ SCOPES = [
     'web-open',
     'browser-warning',
 ]
+CONTROLS = ('counterexamples', 'shared_wrap_width', 'disabled_choice_class', 'balanced_placement')
+EXPECTED_RECEIPTS = Counter([
+    'initTestCase()',
+    'cleanupTestCase()',
+    'test_open_tooltip_stays_above_when_text_grows()',
+    'test_outdated_fit_tooltip_keeps_result_clickable()',
+    *(f'test_{control}()' for control in CONTROLS),
+    *(f'test_live_tree({scope})' for scope in SCOPES),
+])
 
 
 @pytest.fixture(scope='module')
@@ -47,16 +57,7 @@ def tooltip_receipts():
     )
 
 
-@pytest.mark.parametrize(
-    'scope',
-    [
-        'counterexamples',
-        'shared_wrap_width',
-        'disabled_choice_class',
-        'balanced_placement',
-        *SCOPES,
-    ],
-)
+@pytest.mark.parametrize('scope', [*CONTROLS, *SCOPES])
 def test_every_live_tooltip_uses_the_app_delegate(scope, tooltip_receipts):
     run = tooltip_receipts
     output = run.stdout + run.stderr
@@ -67,8 +68,19 @@ def test_every_live_tooltip_uses_the_app_delegate(scope, tooltip_receipts):
         'The complete live-tooltip producer must reach exactly one Qt test summary: ' + output
     )
     passed, failed, skipped, blacklisted = map(int, totals[0])
-    assert passed + failed == len(SCOPES) + 6 and skipped == blacklisted == 0, (
-        'The shared tooltip producer must finish every context and both lifecycle receipts'
+    receipts = re.findall(
+        r'^(PASS|FAIL!|SKIP)[ \t]*:[ \t]*(?:edi_app::)?ToolTipStyle::(\w+\([^\r\n)]*\))[ \t]*\r?$',
+        output,
+        re.MULTILINE,
+    )
+    observed = Counter(name for _, name in receipts)
+    assert observed == EXPECTED_RECEIPTS, (
+        f'Missing tooltip receipts: {EXPECTED_RECEIPTS - observed}; '
+        f'unexpected or repeated receipts: {observed - EXPECTED_RECEIPTS}'
+    )
+    counts = Counter(status for status, _ in receipts)
+    assert (passed, failed, skipped, blacklisted) == (counts['PASS'], counts['FAIL!'], 0, 0), (
+        'The native tooltip summary must agree with the named receipts and contain no skips'
     )
     assert 'QFATAL' not in output and (
         run.returncode == 0 if failed == 0 else 1 <= run.returncode <= failed
@@ -76,30 +88,12 @@ def test_every_live_tooltip_uses_the_app_delegate(scope, tooltip_receipts):
         'The complete live tooltip census exits only with its declared Qt assertion result: '
         + output
     )
-    receipt = 'ToolTipStyle::' + (
-        'test_' + scope + '()'
-        if scope
-        in {'counterexamples', 'shared_wrap_width', 'disabled_choice_class', 'balanced_placement'}
-        else 'test_live_tree(' + scope + ')'
+    receipt = f'test_{scope}()' if scope in CONTROLS else f'test_live_tree({scope})'
+    assert ('PASS', receipt) in receipts, (
+        'Every tooltip context must finish exactly one actual passing Qt receipt: ' + output
     )
-    assert (
-        len(
-            re.findall(
-                r'^PASS\s*:\s*(?:edi_app::)?' + re.escape(receipt) + r'\s*$', output, re.MULTILINE
-            )
-        )
-        == 1
-    ), 'Every tooltip context must finish exactly one actual passing Qt receipt: ' + output
-    assert not re.search(
-        r'^(?:FAIL!|SKIP)\s*:\s*(?:edi_app::)?' + re.escape(receipt), output, re.MULTILINE
-    ), 'A missing or skipped popup cannot count as tooltip-style coverage'
 
-    if scope not in {
-        'counterexamples',
-        'shared_wrap_width',
-        'disabled_choice_class',
-        'balanced_placement',
-    }:
+    if scope not in CONTROLS:
         rows = [
             row
             for row in re.findall(r'TOOLTIP_STYLE_CENSUS (\{[^\n]+\})', output)
