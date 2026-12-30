@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: BSD-3-Clause
 // The start page's intro, the same as the desktop app's (app/qml/Components/HomeIntro.qml; the owner,
 // 2026-11-14): "Making diffraction data analysis easy" fades in and holds, the other words fade out,
 // "easy" and "diffraction" move to their places in the logo ("easy" turning Regular on the way), and
