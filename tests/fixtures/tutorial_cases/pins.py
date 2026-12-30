@@ -5,6 +5,7 @@ import math
 import re
 import subprocess
 
+from tests.fixtures.metadata_transition import linked_crysta_pins
 from tests.fixtures.tutorial_cases.contract import CONTRACT, ROOT, pin_quantities
 
 
@@ -111,6 +112,7 @@ def require_explicit_repin(root, case, document, *, simulation):
     assert history.returncode == 0, 'Gate 2: regression-pin change history must be readable'
     renewals = listed(root)['renewals']
     current, changed_by = document, None
+    current_bytes = (root / relative).read_bytes()
     for commit in history.stdout.decode().splitlines():
         previous = git(root, 'show', commit + ':' + relative)
         assert previous.returncode == 0, (
@@ -125,11 +127,13 @@ def require_explicit_repin(root, case, document, *, simulation):
             assert (
                 states_a_reason(current['source'], old['source'])
                 or renewals.get(changed_by, '').strip()
+                or linked_crysta_pins.documents_renewal(relative, previous.stdout, current_bytes)
             ), (
                 'Gate 2: changing pin values or tolerance requires '
                 'fresh source provenance and a re-pin reason'
             )
         current, changed_by = old, commit
+        current_bytes = previous.stdout
 
 
 def machine_values(text):

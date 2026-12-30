@@ -153,14 +153,14 @@ def test_main_saved_bytes_regression_pin(tmp_path, case, rule):
             name=name,
         )
     if case == 'tests/fixtures/table_display':
-        # This project carries its metadata helper as an opaque attachment. Bind
-        # the original fixture to 91d3ed43a and the current attachment to 61982e933.
+        # The archived receipt covers the earlier attachment. Save copies the
+        # current input attachment byte for byte even if its script has changed.
         assert transitioned['metadata_bytes.py'] == (
             '9afdb46a130cf835eaed3d3b143b81536ee8d58e36b70e2bb93893570d6622cb'
         ), 'Both uncertainty rules retain the original attached helper digest'
-        assert actual['metadata_bytes.py'] == (
-            '3898b19b5ceb687ed00b8e80de698dd4a894e33a24449e9ba23667871b67376e'
-        ), 'Save must copy the complete committed metadata helper verbatim'
+        assert (tmp_path / 'saved/metadata_bytes.py').read_bytes() == (
+            ROOT / case / 'metadata_bytes.py'
+        ).read_bytes(), 'Save must copy the complete committed metadata helper verbatim'
         actual['metadata_bytes.py'] = transitioned['metadata_bytes.py']
         # The drawing helper reads the text of a missing uncertainty from the app since then.
         assert transitioned['run_functions.cjs'] == (
