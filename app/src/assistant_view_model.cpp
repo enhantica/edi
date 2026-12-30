@@ -7066,31 +7066,26 @@ struct AssistantViewModel::State {
     }
     // The height a scrolled area leaves free: a sidebar's titles cover its top and bottom.
     static double widget_free_height(const QQuickItem* area) {
-        const double head=area->property("scrolls").toBool()?area->property("openHead").toDouble():0;
-        return area->height()-head-area->property("coveredBelow").toDouble();
+        return area->height()-area->property("openHead").toDouble()-area->property("coveredBelow").toDouble();
     }
     // How far a full turn of the wheel moves a Flickable: 24 px for each line.
     static double widget_wheel_turn() { return 24.0*QGuiApplication::styleHints()->wheelScrollLines(); }
-    // Whether the sidebar around the item leaves room for this height, the wheel's smallest move and a rounded pixel.
-    static bool widget_has_room(const QQuickItem* item, double height) {
-        for(const auto* area=item->parentItem();area;area=area->parentItem())
-            if(area->property("openHead").isValid())return height+widget_wheel_turn()/120+1<=widget_free_height(area);
-        return true;
-    }
-    static double widget_text_line(const QQuickItem* field) { return QFontMetricsF(field->property("font").value<QFont>()).height(); }
     // The part of a table row a step has to show, in the row's own coordinates: its full height, and from side to side
-    // the field alone. Where a low sidebar has no room for the row, one line of text in the field's middle is enough: the
-    // value and the place to press. A field outside a table is its own row.
+    // the field alone. Where a low sidebar has less room than the row and the wheel's smallest move, one line of text in
+    // the field's middle is enough: the value and the place to press. A field outside a table is its own row.
     static QRectF widget_row_band(const QQuickItem* field, const QQuickItem* row) {
         const auto place=field->mapRectToItem(row,QRectF(0,0,field->width(),field->height()));
-        if(widget_has_room(row,row->height()))return {place.x(),0,place.width(),row->height()};
-        QPointF middle(field->width()/2,field->height()/2);
-        if(field->inherits("QQuickTextField"))editableBoxCenter(*field,middle);
-        const double line=std::min(place.height(),widget_text_line(field));
-        return {place.x(),field->mapToItem(row,middle).y()-line/2,place.width(),line};
+        for(const auto* area=row->parentItem();area;area=area->parentItem()) {
+            const double room=widget_free_height(area)-widget_wheel_turn()/120-1;
+            if(!area->property("openHead").isValid() || row->height()<=room)continue;
+            const double line=std::max(1.0,std::min({place.height(),QFontMetricsF(field->property("font").value<QFont>()).height(),room}));
+            QPointF middle(field->width()/2,field->height()/2);
+            if(field->inherits("QQuickTextField"))editableBoxCenter(*field,middle);
+            return {place.x(),field->mapToItem(row,middle).y()-line/2,place.width(),line};
+        }
+        return {place.x(),0,place.width(),row->height()};
     }
     static bool widget_full_row_visible(QQuickItem* field) {
-        if(field && !widget_has_room(field,widget_text_line(field)))return false; // widget_reveal_parameter refuses it.
         const auto [row,table]=widget_row_scope(field);
         if(!row)return true; // Headers and non-row controls keep their original checks.
         if(!row->window() || field->width()<=0 || row->height()<=0)return false;
@@ -7490,10 +7485,6 @@ struct AssistantViewModel::State {
         if (!widget_entry_current(run, entry) || !widget_input || !field || field->window() != run->window ||
             !widget_page_selected(run) || widget_input->manualDraftPresent()) {
             widget_refuse(run, QObject::tr("Finish the current manual input before revealing its parameter")); return false;
-        }
-        if(!widget_has_room(field,widget_text_line(field))) {
-            widget_relation_reveal_refuse(run,field,field,nullptr,nullptr,nullptr,"viewport_too_low",
-                QObject::tr("The current parameter viewport cannot be revealed within this action")); return false;
         }
         const QPointer<QQuickItem> originalField(field);
         // One rule for every control: one the user can already see and press is pressed as it is. Layout settling, group
@@ -16146,7 +16137,7 @@ struct AssistantViewModel::State {
             return create_widget_load_target_current(run,load,row,targetExperiment,target_name,measured,menu);
         };
         if(!targetCurrent())throw ActionRefusal("target_unavailable","experiment");
-        if (widget_has_room(load,widget_text_line(load)) && !widget_input->usableTarget(*load)) {
+        if (!widget_input->usableTarget(*load)) {
             step_control(target_name);
             QTimer::singleShot(50, &owner, [this, run, receiver] {
                 if (!receiver || receiver->state_.get()!=this || !create_widget_owned(run)) return;
