@@ -6,6 +6,8 @@ The expected names and bytes are those of the changes the test makes in the file
 
 import os
 import shutil
+import subprocess
+import sys
 import zipfile
 from pathlib import Path
 
@@ -231,3 +233,96 @@ def test_a_file_changed_during_a_fit_command(tmp_path, monkeypatch, capsys, opti
     assert file.read_bytes() == theirs[0], "the other program's change is still there"
     fitted = edi.Project.load(kept).structures['lbco'].atom_sites['La'].adp_iso
     assert fitted.uncertainty, 'the fit is whole in a new folder beside the project'
+
+
+@pytest.fixture(scope='module')
+def fitted_folder_faults(tmp_path_factory):
+    library = tmp_path_factory.mktemp('fitted-folder-faults') / 'faults.so'
+    result = subprocess.run(
+        [
+            'cc',
+            '-shared',
+            '-fPIC',
+            '-Wall',
+            '-Wextra',
+            '-Werror',
+            ROOT / 'tests/fixtures/project_output/fitted_folder_faults.c',
+            '-ldl',
+            '-o',
+            library,
+        ],
+        capture_output=True,
+        check=False,
+        timeout=20,
+    )
+    assert result.returncode == 0, f'The save-failure test interposer compiles: {result.stderr!r}'
+    return library
+
+
+@pytest.mark.skipif(sys.platform != 'linux', reason='observes Linux directory flush and rename')
+@pytest.mark.parametrize('late', [False, True], ids=['empty', 'nonempty'])
+def test_fitted_folder_is_only_removed_if_empty(folder, tmp_path, fitted_folder_faults, late):
+    fitted = folder.with_name('lbco-fitted')
+    receipt = tmp_path / 'save-fault.log'
+    env = dict(os.environ)
+    env.update(
+        LD_PRELOAD=os.pathsep.join(
+            path for path in (str(fitted_folder_faults), env.get('LD_PRELOAD')) if path
+        ),
+        EDI_TEST_FITTED_TARGET=str(fitted.resolve()),
+        EDI_TEST_FITTED_RECEIPT=str(receipt),
+    )
+    env.pop('EDI_TEST_FITTED_LATE', None)
+    if late:
+        env['EDI_TEST_FITTED_LATE'] = '1'
+    outcome = subprocess.run(
+        [
+            sys.executable,
+            '-c',
+            (
+                'from pathlib import Path; import edi, sys; '
+                'folder = Path(sys.argv[1]); project = edi.Project.load(folder); '
+                'project.metadata.title = sys.argv[2]; path = folder / "structures/lbco.edi"; '
+                'path.write_bytes(path.read_bytes() + b"\\n# outside change\\n"); '
+                'project._save_silent(False, True)'
+            ),
+            folder,
+            MINE,
+        ],
+        env=env,
+        capture_output=True,
+        check=False,
+        timeout=30,
+    )
+    assert outcome.returncode != 0 and b'changed structures/lbco.edi' in outcome.stderr, (
+        f'The save refuses the original foreign edit and tries to keep the fit: {outcome.stderr!r}'
+    )
+    assert (folder / 'structures/lbco.edi').read_bytes().endswith(b'\n# outside change\n'), (
+        'The foreign edit in the original project survives the failed kept save'
+    )
+    assert title(folder) != MINE, 'The failed kept save never writes over the original project'
+    details = receipt.read_text().splitlines() if receipt.is_file() else []
+    if late:
+        assert details == [
+            'fitted project installed',
+            'directory flush refused after installation',
+            'rollback rename refused',
+        ], (
+            f'The finished tree was installed before both failures: {outcome.stderr!r}'
+        )
+        assert fitted.is_dir() and title(fitted) == MINE, (
+            'The nonempty fitted project survives and can be reopened'
+        )
+        expected = {path.relative_to(folder) for path in folder.rglob('*.edi')}
+        assert expected <= {path.relative_to(fitted) for path in fitted.rglob('*.edi')}, (
+            'Every model record of the fitted copy survives the late failure'
+        )
+        assert (
+            b'What could be written is in ' + os.fsencode(fitted) + b'; check it before you use it'
+            in outcome.stderr
+        ), 'The late refusal names where the user can find the preserved copy'
+    else:
+        assert details == ['refused before installing the fitted project'], (
+            f'The empty fitted folder was never filled: {outcome.stderr!r}'
+        )
+        assert not fitted.exists(), 'An empty reservation is cleared after the failed kept save'
