@@ -157,3 +157,34 @@ def test_a_constraint_of_before_keeps_its_form_value_and_curve(
     assert text == now
     assert value == pytest.approx(expected, rel=1e-13)
     assert again == pytest.approx(curve, rel=1e-3)
+
+
+def test_python_shows_every_digit_that_a_save_keeps(tmp_path: Path) -> None:
+    # The occupancy follows from the scale and is negative once the scale is rounded by its s.u.,
+    # which no file may hold: the save then writes every value with all its digits.
+    folder = with_constraint(tmp_path / 'project', 'occ = 1000*(0.0859 - scale)')
+    project = edi.Project.load(str(folder))
+    experiment = project.experiments['pattern']
+    (linked,) = experiment.linked_structures
+    linked.scale.value, linked.scale.uncertainty, linked.scale.free = 0.0858, 0.01, True
+    (s040,) = [
+        row.value
+        for row in experiment.microstructure_strain_coefficients
+        if row.basis_label == 'S040'
+    ]
+    s040.value, s040.uncertainty, s040.free = 6.518e-9, 8.37e-10, True
+    shown = repr(s040)
+    project.save_as(str(tmp_path / 'saved'))
+    text = (tmp_path / 'saved/experiments/pattern.edi').read_text('utf-8')
+    (line,) = [line for line in text.splitlines() if line.startswith('LaMnO3 S040 ')]
+    written = line.split()[2]
+    assert written.startswith('6.518e-9(')
+    assert shown == f'<value = {written} Å⁻⁴ (free=True)>'
+    assert repr(s040) == shown
+    opened = edi.Project.load(str(tmp_path / 'saved'))
+    (again,) = [
+        row.value
+        for row in opened.experiments['pattern'].microstructure_strain_coefficients
+        if row.basis_label == 'S040'
+    ]
+    assert repr(again) == shown

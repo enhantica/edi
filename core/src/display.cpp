@@ -610,11 +610,13 @@ std::string with_output_categories(const std::string& edited, const std::string&
     return out;
 }
 
-std::string display_text(const Parameter& parameter, const std::string& su_rule, std::string_view variant) {
+std::string display_text(const Parameter& parameter, const std::string& su_rule, std::string_view variant, bool exact) {
     const crysta::DictionaryItem& found = item(uid_of(spec_of(parameter)));
     // A size or strain coefficient as its file spells it: 6.52e-9(84).
     const crysta::FileNumbers numbers(found.uid == "microstructure_size_coefficient.value" ||
                                       found.uid == "microstructure_strain_coefficient.value");
+    const crysta::Uncertainty& su = parameter.uncertainty.get();
+    if (exact && su.is_known() && *su != 0.0) return crysta::exact_value_iucr_su(parameter.value, *su, rule_of(su_rule));
     return crysta::display_text(parameter.value, parameter.uncertainty.get().number(),
                                 parameter.dependence == Dependence::SymmetryFixed, found, rule_of(su_rule),
                                 variant);

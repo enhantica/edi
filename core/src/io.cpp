@@ -8386,6 +8386,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
         source.clear();
     }
     project.link()->files = as_read;
+    if (as_read) note_written_digits(project);
     return project;
 }
 
@@ -9629,6 +9630,7 @@ void adopt_settled_project(Project& project, const Project& settled) {
     for (std::size_t s = 0; s < project.structures.size() && s < geometry.size(); ++s)
         if (!geometry[s]) project.structures[s]->geometry_source = geometry_before[s];
     mark_calculation_current(project, computed, geometry);
+    project.link()->digits = settled.link()->digits;
 }
 
 namespace {
@@ -9667,6 +9669,7 @@ bool settle_save(Project& project, const std::function<Project()>& read, const s
             settle_saved_values(project, read, write);
             require_saved_parameters(project, read());
         }
+        note_written_digits(project);
         return changed;
     }
     // Calculated again with its due background estimates deferred (ADR-0040): every other bank's results describe its
@@ -9690,6 +9693,7 @@ bool settle_save(Project& project, const std::function<Project()>& read, const s
         }
         throw;
     }
+    note_written_digits(project);
     return changed;
 }
 

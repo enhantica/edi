@@ -11140,6 +11140,75 @@ SaveSpelling input_spelling(const Project& model) {
     return save_spelling(inputs);
 }
 
+struct WrittenDigits {
+    // The numbers the answer is for: a changed one asks again.
+    std::string su_rule;
+    std::vector<std::tuple<std::string, double, Uncertainty, bool>> numbers;
+    // The input encodings for an answer of input_spelling; none for what the files hold.
+    std::optional<WorkStamps> asked;
+    SaveSpelling spelling;
+};
+
+namespace {
+
+WrittenDigits numbers_now(const Project& project) {
+    WrittenDigits out;
+    out.su_rule = project.su_rule;
+    // named_slots hands out pointers; nothing is changed.
+    for (NamedSlot& slot : named_slots(const_cast<Project&>(project))) {
+        out.numbers.emplace_back(std::move(slot.unique_name), slot.parameter->value.get(),
+                                 slot.parameter->uncertainty.get(), slot.parameter->free.get());
+    }
+    return out;
+}
+
+bool digits_hold(const Project& project, const WrittenDigits& now) {
+    const std::shared_ptr<const WrittenDigits>& known = project.link()->digits;
+    return known && known->su_rule == now.su_rule && known->numbers == now.numbers &&
+           (!known->asked || unchanged_since(project, *known->asked));
+}
+
+SaveSpelling keep_answer(const Project& project, WrittenDigits now, SaveSpelling answer) {
+    now.asked = work_stamps(project);
+    now.spelling = answer;
+    project.link()->digits = std::make_shared<const WrittenDigits>(std::move(now));
+    return answer;
+}
+
+}  // namespace
+
+SaveSpelling shown_spelling(const Project& project) {
+    WrittenDigits now = numbers_now(project);
+    if (digits_hold(project, now)) return project.link()->digits->spelling;
+    return keep_answer(project, std::move(now), input_spelling(project));
+}
+
+SaveSpelling shown_spelling(const Project& project, const SaveSpelling& asked) {
+    WrittenDigits now = numbers_now(project);
+    if (digits_hold(project, now)) return project.link()->digits->spelling;
+    return keep_answer(project, std::move(now), asked);
+}
+
+void note_written_digits(const Project& project) {
+    WrittenDigits now = numbers_now(project);
+    const auto reads = [](const std::string& text, double number) {
+        double read = 0.0;
+        return detail::read_number(text, read) == detail::NumberToken::ok && read == number;
+    };
+    for (const NamedSlot& slot : named_slots(const_cast<Project&>(project))) {
+        const Uncertainty& su = slot.parameter->uncertainty.get();
+        if (slot.parameter->spec == nullptr || !su.is_known() || *su == 0.0) continue;
+        const FileText rounded = file_text(*slot.parameter, project.su_rule);
+        if (rounded.su.empty()) continue;  // a fixed value, written without it
+        if (!reads(rounded.su, *su)) {
+            project.link()->digits.reset();
+            return;
+        }
+        if (!reads(rounded.value, slot.parameter->value.get())) now.spelling.exact_values.push_back(slot.unique_name);
+    }
+    project.link()->digits = std::make_shared<const WrittenDigits>(std::move(now));
+}
+
 std::string cif_report_text(const Project& model) {
 #if __has_include("crysta/cif_report.hpp")  // drop the guard when the pin moves
     std::string text;

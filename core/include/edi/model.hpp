@@ -60,6 +60,7 @@ using Uncertainty = crysta::Uncertainty;
 
 struct SavedScanNames;
 struct ProjectFiles;
+struct WrittenDigits;
 
 // The engine's file and presentation vocabulary, exposed without an engine header.
 namespace microstructure {
@@ -1555,6 +1556,8 @@ struct ProjectLink {
     std::shared_ptr<const crysta::FitResultBase> fit_record;
     // What the project's files held when it was read from them or last saved (project_files.hpp).
     std::shared_ptr<const ProjectFiles> files;
+    // Which values the project's files hold with every digit, while its numbers stay as they are (display.hpp).
+    std::shared_ptr<const WrittenDigits> digits;
 
     // An assignment, such as an Undo's, brings an earlier state of the project: never an earlier state of the disk.
     void keep_files(std::shared_ptr<const ProjectFiles> other) noexcept {
@@ -1578,6 +1581,7 @@ class ProjectAnchor {
         link_->saved_scan_names = other.link_->saved_scan_names;
         link_->fit_record = other.link_->fit_record;
         link_->files = other.link_->files;
+        link_->digits = other.link_->digits;
     }
     // NOLINTNEXTLINE(performance-noexcept-move-constructor): a move opens a fresh record, which allocates
     ProjectAnchor(ProjectAnchor&& other) {
@@ -1585,12 +1589,14 @@ class ProjectAnchor {
         link_->saved_scan_names = std::move(other.link_->saved_scan_names);
         link_->fit_record = std::move(other.link_->fit_record);
         link_->files = std::move(other.link_->files);
+        link_->digits = std::move(other.link_->digits);
     }
     // cppcheck-suppress operatorEqVarError ; an assignment keeps this object's own record
     // NOLINTNEXTLINE(bugprone-unhandled-self-assignment,cert-oop54-cpp) — keeps its own record
     ProjectAnchor& operator=(const ProjectAnchor& other) noexcept {
         link_->saved_scan_names = other.link_->saved_scan_names;
         link_->fit_record = other.link_->fit_record;
+        link_->digits = other.link_->digits;
         link_->keep_files(other.link_->files);
         return *this;
     }

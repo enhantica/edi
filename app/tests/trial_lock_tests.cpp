@@ -28,6 +28,8 @@
 #include <atomic>
 #include <chrono>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <cmath>
 #include <limits>
 #include <functional>
@@ -561,6 +563,40 @@ private slots:
         QCOMPARE(item->fileSavedValue(), QStringLiteral("6.62e-9"));
         QCOMPARE(item->fileValue(), QStringLiteral("6.62×10⁻⁹"));
         QCOMPARE(item->fileSu(), QStringLiteral("8.4×10⁻¹⁰"));
+    }
+    // A project whose rounded values would not open is saved with every digit, and the field shows them: here the
+    // occupancy follows from the scale and is negative once the scale is rounded by its s.u.
+    void fieldShowsEveryDigitThatASaveKeeps() {
+        const QTemporaryDir directory;
+        const std::string source = directory.filePath("source").toStdString(), saved = directory.filePath("saved").toStdString();
+        std::filesystem::copy(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lamn-3t2/project", source, std::filesystem::copy_options::recursive);
+        std::ofstream(source + "/analysis/analysis.edi", std::ios::app)
+            << "\nloop_\n_alias.id\n_alias.parameter_unique_name\nscale pattern.linked_structure.LaMnO3.scale\n"
+               "occ LaMnO3.atom_site.La.occupancy\n\nloop_\n_constraint.id\n_constraint.expression\n"
+               "c1 \"occ = 1000*(0.0859 - scale)\"\n";
+        edi::Project fitted = edi::load_project(source);
+        edi::BraggPdExperiment& experiment = *fitted.experiments.front();
+        edi::Parameter& scale = experiment.linked_structures.front()->scale;
+        scale.value = 0.0858;
+        scale.uncertainty = edi::Uncertainty::known(0.01);
+        scale.free = true;
+        for (const auto& row : experiment.strain_coefficients) {
+            if (row->label.value() != "S040") continue;
+            row->value.value = 6.518e-9;
+            row->value.uncertainty = edi::Uncertainty::known(8.37e-10);
+            row->value.free = true;
+        }
+        edi::save_project(fitted, saved);
+        std::ifstream file(saved + "/experiments/pattern.edi");
+        const std::string text((std::istreambuf_iterator<char>(file)), {});
+        QVERIFY(text.find("LaMnO3 S040 6.518e-9(") != std::string::npos);
+        const QString name = QStringLiteral("pattern.microstructure_strain_coefficient.LaMnO3.S040.value");
+        ProjectViewModel held(std::move(fitted), nullptr);
+        QVERIFY(held.parameterNamed(name) != nullptr);
+        QCOMPARE(held.parameterNamed(name)->fileSavedValue(), QStringLiteral("6.518e-9"));
+        ProjectViewModel opened(edi::load_project(saved), nullptr);
+        QVERIFY(opened.parameterNamed(name) != nullptr);
+        QCOMPARE(opened.parameterNamed(name)->fileSavedValue(), QStringLiteral("6.518e-9"));
     }
     // The size coefficients of each model, all zero: the span of each is a step its unit gives a meaning.
     void sliderMovesInASizeCoefficientsScale_data() {
