@@ -197,6 +197,7 @@ struct Coded {
     double value = 0.;
     double code = 0.;
     double multiplier = 1.;
+    double unit = 1.;  // of the parameter: its shift is the multiplier times this
 };
 
 // A phase's own width written as a sample term: `term` is that width, refined under its own codeword, less `shared`.
@@ -238,6 +239,14 @@ struct Refinement {
         if (coded.code != 0.) {
             codes.emplace(&parameter, coded);
         }
+    }
+
+    // A size or strain coefficient, `coded` in FullProf's scaled units (10^-3 1/Å, 10^-12 1/Å⁴).
+    template <class Coefficient>
+    void set_scaled(Coefficient& row, const std::string& category, Coded coded) {
+        coded.value = detail::coefficient_unit_change(category, row.label.value())(coded.value);
+        coded.unit = detail::coefficient_unit(category, row.label.value());
+        set(row.value, coded);
     }
 
     void set(OptionalParameter& parameter, const Coded& coded) {
@@ -961,6 +970,9 @@ std::string number_text(double value) { return detail::relation_number(value); }
 struct CodedMember {
     ParameterEntry entry;
     double direction = 0.;
+    double unit = 1.;
+    // The shift of the parameter itself.
+    double moves() const { return direction * unit; }
 };
 using CodedGroups = std::map<int, std::vector<CodedMember>>;
 
@@ -993,13 +1005,13 @@ void relate_widths_beside(const PCR& pcr, Project& project, const Refinement& re
         const auto [shared_group, shared_direction] = codeword_shift(pcr, refinement.codes.at(width.shared));
         CodedMember leader;
         leader.entry.parameter = width.shared;
-        leader.direction = shared_direction;
+        leader.direction = shared_direction;  // a width, whose unit is 1
         if (shared_group != 0) leader = groups.at(shared_group).front();
         const std::string id = "fpw" + std::to_string(++count);
         const std::string path = "the peak width of a phase";
         detail::add_followed_shifts(project, width.term, id + "_0", path,
-                                    {{own.entry.parameter, direction / own.direction, id + "_1", path},
-                                     {leader.entry.parameter, -shared_direction / leader.direction, id + "_2", path}},
+                                    {{own.entry.parameter, direction / own.moves(), id + "_1", path},
+                                     {leader.entry.parameter, -shared_direction / leader.moves(), id + "_2", path}},
                                     refuse);
     }
 }
@@ -1019,7 +1031,7 @@ void refinement_flags(const PCR& pcr, Project& project, const Refinement& refine
         entry.parameter->free = true;
         entry.parameter->uncertainty = crysta::Uncertainty::none();
         if (group != 0) {
-            groups[group].push_back({entry, direction});
+            groups[group].push_back({entry, direction, it->second.unit});
         }
     }
     for (const auto& [a, b] : refinement.transformed_independent_pairs) {
@@ -1035,8 +1047,12 @@ void refinement_flags(const PCR& pcr, Project& project, const Refinement& refine
             continue;
         }
         detail::SharedShiftGroup group{"fp" + std::to_string(code), {}};
+        // Coefficients of one unit keep FullProf's own shifts, so that 2 stays 2 in the constraint.
+        const bool one_unit = std::ranges::all_of(
+            members, [&](const CodedMember& member) { return member.unit == members.front().unit; });
         for (const auto& member : members) {
-            group.members.push_back({member.entry.parameter, member.direction, member.entry.path});
+            group.members.push_back(
+                {member.entry.parameter, one_unit ? member.direction : member.moves(), member.entry.path});
         }
         shared.push_back(std::move(group));
     }
@@ -1762,11 +1778,11 @@ bool anisotropic_size(const PCR& pcr, Pattern& pattern, Refinement& refine, cons
         row.axis_k = admitted[1];
         row.axis_l = admitted[2];
         // FullProf's axial width is wholly Lorentzian, and SZ carries the ks scale as the harmonic coefficients do
-        // (checked against fp2k), so p is SZ.
+        // (checked against fp2k), so p is SZ in 10^-3 1/Å.
         row.size_mixing.value = 1.;
         auto coefficient = std::make_shared<SizeCoefficient>(structure.name.value(), "p");
         pattern.model->size_coefficients.push_back(coefficient);
-        refine.set(coefficient->value, lorentz_size);
+        refine.set_scaled(*coefficient, detail::size_coefficient_category(), lorentz_size);
         return true;
     }
     const auto lines = fullprof_broadening::harmonic_lines(size_model);
@@ -1818,15 +1834,15 @@ bool anisotropic_size(const PCR& pcr, Pattern& pattern, Refinement& refine, cons
         }
         auto coefficient = std::make_shared<SizeCoefficient>(structure.name.value(), name);
         pattern.model->size_coefficients.push_back(coefficient);
-        refine.set(coefficient->value, coded);
+        refine.set_scaled(*coefficient, detail::size_coefficient_category(), coded);
     }
     return true;
 }
 
 // A phase's Stephens strain (Str=1), on constant wavelength or time of flight: the S_HKL lines, named by their
 // headers, and the Lorentzian fraction. FullProf's Gaussian width is (1 - xi) sqrt(8 ln 2) 10^-4 d^2 sqrt(sum S_HKL
-// h^H k^K l^L) / 2 as a fraction of d on both, measured with fp2k; crysta's is (1 - xi) 10^-6 d^2 sqrt(sum), so each
-// S is scaled by 2 ln 2 10^4. The form is read into the phase's native basis; a term the Laue class does not keep is
+// h^H k^K l^L) / 2 as a fraction of d on both, measured with fp2k. As (1 - xi) 10^-6 d^2 sqrt(sum) that scales each S
+// by 2 ln 2 10^4, and set_scaled turns the terms into plain 1/Å⁴. The form is read into the phase's native basis; a term the Laue class does not keep is
 // refused, and the codewords' directions become the native coefficients' (native_free_set).
 void stephens_strain(const PCR& pcr, Pattern& pattern, Refinement& refine, const Structure& structure,
                      std::size_t begin, std::size_t limit) {
@@ -1938,7 +1954,7 @@ void stephens_strain(const PCR& pcr, Pattern& pattern, Refinement& refine, const
         }
         auto coefficient = std::make_shared<StrainCoefficient>(structure.name.value(), native.labels[t]);
         pattern.model->strain_coefficients.push_back(coefficient);
-        refine.set(coefficient->value, coded);
+        refine.set_scaled(*coefficient, detail::strain_coefficient_category(), coded);
     }
     const auto xi = pcr.after(xi_header, limit, 2);
     refine.set(row.strain_mixing, {xi[0], pcr.refinement_enabled ? xi[1] : 0.});
@@ -1946,7 +1962,7 @@ void stephens_strain(const PCR& pcr, Pattern& pattern, Refinement& refine, const
 
 // FullProf's quadratic size form (Str=2 or -1; LINE 37 SZ1-SZ6): H_L = ks d² (SZ1 h² + SZ2 k² + SZ3 l² + 2 SZ4 kl +
 // 2 SZ5 hl + 2 SZ6 hk) / cos θ (2θ) or d² times it (TOF), ks = 360/π² λ 10⁻³ or 2/π Dtt1 10⁻³. The manual writes the
-// cross terms without the 2; fp2k applies it. That is crysta's quadratic model, b = (2/π) 10⁻³ d² Σ (ADR-0129),
+// cross terms without the 2; fp2k applies it. That is crysta's quadratic model, b = (2/π) d² Σ (ADR-0129), its terms in Å⁻³,
 // read into the phase's native basis as Stephens' terms are. `isotropic`, a Lorentzian size in the pattern's width
 // units (Y + LorSiz), is a width over cos θ that does not depend on the cell. Folded into the quadratic form it would
 // keep the import's metric and wavelength through a later cell or wavelength fit, so it is kept as the pattern's TCH
@@ -2057,12 +2073,12 @@ void quadratic_size(const PCR& pcr, Pattern& pattern, Refinement& refine, const 
         }
         auto coefficient = std::make_shared<SizeCoefficient>(structure.name.value(), native.labels[t]);
         pattern.model->size_coefficients.push_back(coefficient);
-        refine.set(coefficient->value, out);
+        refine.set_scaled(*coefficient, detail::size_coefficient_category(), out);
     }
 }
 
 // A Lorentzian size in the pattern's width units (Y + LorSiz) beside FullProf's harmonic size: the harmonic form's
-// isotropic term (K00 or Y00, constant 1) takes it, b = (2/π) 10⁻³ Σ, as LorSiz would be read.
+// isotropic term (K00 or Y00, constant 1) takes it, b = (2/π) Σ, as LorSiz would be read.
 void isotropic_into_harmonic(const PCR& pcr, Pattern& pattern, Refinement& refine, const Structure& structure,
                              std::size_t begin, const Coded& isotropic) {
     const bool tof = pattern.tof();
