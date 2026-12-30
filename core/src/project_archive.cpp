@@ -986,9 +986,10 @@ std::string unpack_project_archive(std::string_view bytes, const std::string& ta
         throw IoError("the file is not a .zip archive");
     }
     reader.open = true;
-    // The end record's last two bytes give the length of the comment after it, which miniz does not check.
-    const std::string_view end = bytes.substr(std::min(bytes.rfind("PK\x05\x06"), bytes.size()));
-    if (end.size() < 22 || end.size() - 22 < static_cast<unsigned char>(end[20]) + 256U * static_cast<unsigned char>(end[21]))
+    // The end record's last two bytes give the length of the comment after it, which miniz does not check. The record is
+    // the one miniz took: the last with that mark and all its 22 bytes.
+    const std::string_view end = bytes.substr(bytes.rfind("PK\x05\x06", bytes.size() - 22));
+    if (end.size() - 22 < static_cast<unsigned char>(end[20]) + 256U * static_cast<unsigned char>(end[21]))
         throw IoError("the .zip archive is not complete");
     const mz_uint count = mz_zip_reader_get_num_files(&reader.zip);
     if (count == 0) {
