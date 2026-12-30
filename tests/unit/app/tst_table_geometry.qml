@@ -199,9 +199,9 @@ Item {
                 && expandedOwner.height === finalHeight
                 && expandedOwner.implicitHeight === finalHeight;
         }
-        function settleGeometry(table, expandedOwner = null, fullMeasure = 2000) {
-            tryVerify(() => geometrySettled(table, expandedOwner), fullMeasure,
-                "The actual table finishes measuring and its containing group finishes expanding");
+        function settleGeometry(table, expandedOwner = null, change = "layout") {
+            tryVerify(() => geometrySettled(table, expandedOwner), 2000,
+                `${table.objectName} at ${table.width} px: ${change} finishes measuring and expanding within two seconds`);
             verify(geometrySettled(table, expandedOwner), "Geometry capture cannot admit queued fit, unpolished layout or incomplete declared owner expansion");
         }
         function advance(text, font) {
@@ -706,22 +706,30 @@ Item {
                 group.experiment = Session.project.currentExperiment;
             const table = group.objectName === data.table ? group : Ui.find(group, data.table);
             verify(table !== null, "The production table consumer is discoverable");
+            table.width = 610;
             table.sourceModel = rows;
             // These stand-alone consumers have no sidebar to lay them out. Give each a
             // room that deliberately crosses a real row for the painted clipping check.
             table.roomHeight = table.heightFor(4.5);
             tryCompare(table, "count", data.rows, 2000, "The supplied numbering-length input reaches the delegate model");
+            tryVerify(() => table.drawn && table.itemAtIndex(0) && table.headerItem && !isPolishScheduled(table), 2000,
+                "The fixture paints its first row and header within two seconds of publishing its model");
+            if (data.rows === 112 && (kind === "atoms" || kind === "orientation")) {
+                // These stand-alone fixtures replace the real consumer model with a full synthetic model.
+                // Let that initial whole-model scan finish before exercising a resize or edit.
+                tryVerify(() => table.measuredCount === data.rows && table.measuredRevision === table.modelRevision
+                    && !table.measureRunning && geometrySettled(table), 10000,
+                    "The whole synthetic fixture has completed its first measurement of the installed model revision");
+            }
             const widths = [], records = [], seenIdentifiers = [];
-            // The long fixture's first drawn rows precede the sliced, offscreen text measurement (T5–T6).
-            const measureLimit = data.rows === 112 ? 10000 : 2000;
             const expandedOwner = data.expandedGroupBoxOwner ? group : null;
             for (const width of [610, 930]) {
                 group.width = width;
                 table.width = width;
                 table.forceLayout();
-                tryVerify(() => table.itemAtIndex(0) && table.headerItem && !isPolishScheduled(table), 2000,
+                tryVerify(() => table.drawn && table.itemAtIndex(0) && table.headerItem && !isPolishScheduled(table), 2000,
                     "The first laid-out row and header become available within the original display bound");
-                settleGeometry(table, expandedOwner, measureLimit);
+                settleGeometry(table, expandedOwner, "width change");
                 const delegate = table.itemAtIndex(0);
                 verify(delegate !== null, "The actual first delegate exists");
                 const body = geometryCells(delegate, kind), head = geometryCells(table.headerItem, kind);
@@ -824,23 +832,30 @@ Item {
                 Boundary.check(test, table, next, surface);
             }
             if (data.idColumn >= 0) {
-                for (let i = 0; i < rows.count; ++i) {
-                    rows.setProperty(i, "id", "long.identifier.".repeat(100));
-                    rows.setProperty(i, "label", "long.identifier.".repeat(100));
-                    rows.setProperty(i, "name", "long.identifier.".repeat(100));
-                    rows.setProperty(i, "structureId", "long.identifier.".repeat(100));
-                }
+                const longName = "long.identifier.".repeat(100);
+                for (let i = 0; i < rows.count; ++i)
+                    for (const role of ["id", "label", "name", "structureId"])
+                        rows.setProperty(i, role, longName);
                 table.forceLayout();
-                settleGeometry(table, expandedOwner, measureLimit);
+                settleGeometry(table, expandedOwner, "long-name edit");
                 const longCells = geometryCells(table.itemAtIndex(0), kind);
                 const longWidth = longCells[data.idColumn].width;
                 const longHead = geometryCells(table.headerItem, kind);
                 compare(policyErrors(data, policyRecord(table, longCells, longHead, fixedColumns(data, longHead), data.expectedPolicy === "equal" ? selectorBounds(group, longCells, longHead) : [])).length, 0, "Long identifiers preserve all fixed, selector and header/body boundaries");
                 if (data.idUsesSpare) {
-                    const taken = longWidth - widths[1][data.idColumn];
-                    verify(taken > 0, "A long name takes available room before it elides");
-                    fuzzyCompare(longCells[data.elasticColumn].width + taken, widths[1][data.elasticColumn], 0.6,
+                    const shortWidth = widths[1][data.idColumn];
+                    const shortSpare = widths[1][data.elasticColumn];
+                    const available = shortSpare - 1; // The empty spacer retains its one-pixel slot.
+                    const longNeed = advance(longName, identityText(data, longCells[data.idColumn]).font)
+                        + declaredChrome(data, data.idColumn, "body");
+                    verify(available >= 100 && longNeed > shortWidth + available,
+                        "The authored name outgrows the whole usable spacer by the actual font measure");
+                    const taken = longWidth - shortWidth;
+                    fuzzyCompare(taken, available, 1,
+                        `The name takes all ${available} px of usable spare before it elides`);
+                    fuzzyCompare(longCells[data.elasticColumn].width + taken, shortSpare, 0.6,
                         "All width gained by the name comes out of the spare block before the control");
+                    console.log(`TABLE_POLICY_NAME_ROOM ${data.tag}: ${taken} of ${available} px`);
                 } else {
                     compare(longWidth, widths[1][data.idColumn], "A long user identifier cannot move its allocated column");
                 }
@@ -855,7 +870,7 @@ Item {
                     for (const role of ["id", "label", "name", "structureId"])
                         rows.setProperty(i, role, "r" + i);
                 table.forceLayout();
-                settleGeometry(table, expandedOwner, measureLimit);
+                settleGeometry(table, expandedOwner, "short-name edit");
                 const shortCells = geometryCells(table.itemAtIndex(0), kind);
                 const shortHead = geometryCells(table.headerItem, kind);
                 compare(policyErrors(data, policyRecord(table, shortCells, shortHead, fixedColumns(data, shortHead), data.expectedPolicy === "equal" ? selectorBounds(group, shortCells, shortHead) : [])).length, 0, "Returning short identifiers preserve every original fixed and header/body boundary");
