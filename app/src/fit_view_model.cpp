@@ -7,7 +7,6 @@
 #include <QFile>
 #include <QDir>
 #include <QFileInfo>
-#include <QSaveFile>
 #include <QPointer>
 #include <QRegularExpression>
 #include <QScopeGuard>
@@ -2229,6 +2228,16 @@ void FitViewModel::noteTrialReport(const QString& path, const QByteArray& bytes,
     else found->second.written = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256);
 }
 
+namespace {
+
+// Whether the file at `path` still holds what the trial wrote there.
+bool holds_written(const QString& path, const QByteArray& written) {
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) && QCryptographicHash::hash(file.readAll(), QCryptographicHash::Sha256) == written;
+}
+
+}  // namespace
+
 std::vector<QString> FitViewModel::keepReports(edi::Project& back) const {
     // A report goes back, its row with its file, where both are still what the trial wrote (edi ADR-0149).
     const auto same = [](const edi::ReportFile& one, const edi::ReportFile& other) {
@@ -2246,11 +2255,8 @@ std::vector<QString> FitViewModel::keepReports(edi::Project& back) const {
     for (const auto& [path, file] : trial_files_) {
         if (path == reports.filePath(QStringLiteral("report.edi")) || file.written.isEmpty()) continue;
         const std::string name = QFileInfo(path).fileName().toStdString();
-        QFile now(path);
-        const bool there = now.open(QIODevice::ReadOnly) &&
-                           QCryptographicHash::hash(now.readAll(), QCryptographicHash::Sha256) == file.written;
         const edi::ReportFile* row = row_of(project_, name);
-        if (there && (file.row ? row != nullptr && same(*row, *file.row) : row == nullptr)) {
+        if (holds_written(path, file.written) && (file.row ? row != nullptr && same(*row, *file.row) : row == nullptr)) {
             going.push_back(path);
             gone.insert(name);
         } else {
@@ -2274,23 +2280,23 @@ std::vector<QString> FitViewModel::keepReports(edi::Project& back) const {
 
 void FitViewModel::restoreTrialFiles(const std::vector<QString>& back) {
     const auto files = std::exchange(trial_files_, {});
-    for (const QString& path : back) {
-        const std::optional<QByteArray>& before = files.at(path).before;
-        if (!before) {
-            if (QFile::exists(path) && !QFile::remove(path)) qWarning("The trial's file %s could not be removed", qPrintable(path));
-            continue;
+    if (files.empty() || project_.path.empty()) return;
+    try {
+        // ADR-0137: one write set under the project's lock. Another writer may have replaced a report while this waited.
+        const auto held = edi::lock_project(project_.path);
+        std::vector<std::pair<std::string, std::string>> earlier;
+        std::vector<std::string> removed;
+        for (const QString& path : back) {
+            const TrialFile& file = files.at(path);
+            if (!holds_written(path, file.written)) continue;
+            if (file.before) earlier.emplace_back(path.toStdString(), file.before->toStdString());
+            else removed.push_back(path.toStdString());
         }
-        QSaveFile file(path);
-        if (!file.open(QIODevice::WriteOnly) || file.write(*before) != before->size() || !file.commit())
-            qWarning("The file %s could not be put back as the accepted state left it", qPrintable(path));
-    }
-    // reports/report.edi lists the project's rows again, as a Save report writes them.
-    if (!files.empty() && !project_.path.empty()) {
-        try {
-            edi::save_report_settings(project_, project_.path);
-        } catch (const std::exception& error) {
-            qWarning("reports/report.edi could not be rewritten: %s", error.what());
-        }
+        if (!earlier.empty() || !removed.empty()) edi::change_project_files(project_.path, earlier, removed);
+        // reports/report.edi lists the project's rows again, as a Save report writes them.
+        edi::save_report_settings(project_, project_.path);
+    } catch (const std::exception& error) {
+        qWarning("The trial's reports could not be taken back: %s", error.what());
     }
 }
 

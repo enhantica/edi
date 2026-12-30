@@ -29,6 +29,7 @@
 #include <chrono>
 #include <filesystem>
 #include <cmath>
+#include <future>
 #include <limits>
 #include <functional>
 #include <optional>
@@ -4847,8 +4848,10 @@ private slots:
     // A report the trial saved goes with it, unless its file changed since; then its row and its file stay.
     void aRejectedTrialTakesItsReport_data() {
         QTest::addColumn<bool>("changed");
-        QTest::newRow("as-written") << false;
-        QTest::newRow("changed-since") << true;
+        QTest::addColumn<bool>("locked");
+        QTest::newRow("as-written") << false << false;
+        QTest::newRow("changed-since") << true << false;
+        QTest::newRow("another-writer-holds-the-lock") << false << true;
     }
     void anAssistantFitIsItsTrialsFromItsStart_data() {
         QTest::addColumn<bool>("visible");
@@ -4929,6 +4932,7 @@ private slots:
 
     void aRejectedTrialTakesItsReport() {
         QFETCH(bool, changed);
+        QFETCH(bool, locked);
         QTemporaryDir copy;
         QVERIFY(!lbcoCopy(copy).isEmpty());
         Session session(nullptr);
@@ -4968,7 +4972,22 @@ private slots:
             QVERIFY(file.open(QIODevice::Append) && file.write("\nmine\n") > 0);
         }
         QSignalSpy told(&project, &ProjectViewModel::message);
-        QVERIFY(fit.restoreAccepted(11));
+        std::thread writer;
+        std::atomic<bool> kept{true};  // the report, while another writer has the project's lock
+        if (locked) {
+            std::promise<void> holding;
+            writer = std::thread([&] {
+                const auto held = edi::lock_project(copy.path().toStdString());
+                holding.set_value();
+                std::this_thread::sleep_for(std::chrono::seconds(1));
+                kept = QFile::exists(path);
+            });
+            holding.get_future().wait();
+        }
+        const bool restored = fit.restoreAccepted(11);
+        if (writer.joinable()) writer.join();
+        QVERIFY(restored);
+        QVERIFY2(kept, "The report was removed without the project's lock");
         QCOMPARE(QFile::exists(path), changed);
         const auto held = [&](const edi::Project& in) {
             return std::ranges::any_of(in.report_files, [&](const auto& each) { return each->name.value() == name; });
