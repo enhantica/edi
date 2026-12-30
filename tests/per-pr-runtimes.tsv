@@ -2082,6 +2082,12 @@ UNMEASURED:failed-in-this-run	tests/integration/cpp/test_edit_factory_contract.c
 0.405	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories values/change_wavelength_by_pointer
 0.447	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories width_model/declare_separate_instrument_and_sample_widths
 0.395	tests/integration/cpp/test_edit_factory_contract.cpp::Edit factories wyckoff_letter/declare_second_cubic_site_letter
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_fit_sequence_peak_limit.cpp::A Gaussian hold keeps both phases' covariance-derived weight uncertainties
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_fit_sequence_peak_limit.cpp::A PbSO4 single fit records the selected bank's mixed peak at its limit
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_fit_sequence_peak_limit.cpp::A joint Gaussian hold zeros only the affected bank's width uncertainties
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_fit_sequence_peak_limit.cpp::Independent Gaussian fits retain unrelated pairs whose local numbers overlap
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_fit_sequence_peak_limit.cpp::Plain Fit respects the mixing terms held by Auto fit
+UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_fit_sequence_peak_limit.cpp::Stop at the accepted peak limit and a declared scan keep their result file behavior
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_fit_sequence_plan.cpp::A fit sequence plan fits a ticked calibration term only when something fixes the axis
 UNMEASURED:awaiting-candidate-run	tests/integration/cpp/test_fit_sequence_plan.cpp::A fit sequence plan fits a ticked wavelength only beside a fixed cell
 UNMEASURED:awaiting-ci	tests/integration/cpp/test_fit_sequence_plan.cpp::A fit sequence plan fits what the user freed of a loaded instrument file
@@ -343687,6 +343693,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_pattern_owner_styles.py::test
 2.440	tests/system/py/test_pattern_physical_axes.py::test_pattern_x_values_follow_independent_relations[sine-cw]
 2.380	tests/system/py/test_pattern_physical_axes.py::test_pattern_x_values_follow_independent_relations[sine-tof]
 0.006	tests/system/py/test_pattern_range.py::test_parameter_range_holds_during_drag_and_refits_on_commit
+UNMEASURED:failed-in-this-run	tests/system/py/test_peak_limit_project_undo.py::test_gaussian_limit_is_part_of_one_project_undo
+UNMEASURED:failed-in-this-run	tests/system/py/test_peak_limit_project_undo.py::test_pbso4_mixing_limit_is_part_of_one_project_undo
 0.120	tests/system/py/test_phase_r_factors.py::test_doublet_phase_membership_and_orbit_share_survive_fit_and_reload[analysis-all-decreasing-both-centred]
 0.120	tests/system/py/test_phase_r_factors.py::test_doublet_phase_membership_and_orbit_share_survive_fit_and_reload[analysis-all-decreasing-both-unequal]
 0.120	tests/system/py/test_phase_r_factors.py::test_doublet_phase_membership_and_orbit_share_survive_fit_and_reload[analysis-all-decreasing-first-only]

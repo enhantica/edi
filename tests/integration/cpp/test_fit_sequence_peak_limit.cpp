@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
@@ -331,7 +332,30 @@ void write_fit_before_hold(Project& reference, const edi::FitSequenceOptions& op
                   "The unchanged fit snapshot publishes the reference tables");
 }
 
-void check_csvs(const fs::path& actual, const fs::path& reference,
+// Crysta ADR-0092 §7 rounds the shortest decimal to six significant digits,
+// half away from zero. Derive the expected number from the fit, not the CSV formatter.
+double rounded_without_su(double value) {
+    REQUIRE_MESSAGE(std::isfinite(value), "The fitted value used for the oracle is finite");
+    std::array<char, 48> buffer{};
+    const auto [end, error] = std::to_chars(buffer.data(), buffer.data() + buffer.size(),
+                                            value, std::chars_format::scientific);
+    REQUIRE_MESSAGE(error == std::errc{}, "The fitted value has a shortest decimal spelling");
+    const std::string_view decimal(buffer.data(), end);
+    const auto separator = decimal.find('e');
+    REQUIRE_MESSAGE(separator != std::string_view::npos,
+                    "The scientific spelling supplies the decimal exponent");
+    std::string digits;
+    for (const char digit : decimal.substr(0, separator))
+        if (digit >= '0' && digit <= '9') digits += digit;
+    digits.resize(7, '0');
+    int units = std::stoi(digits.substr(0, 6));
+    if (digits[6] >= '5') ++units;
+    if (value < 0) units = -units;
+    const int exponent = std::stoi(std::string(decimal.substr(separator + 1))) - 5;
+    return std::stod(std::to_string(units) + "e" + std::to_string(exponent));
+}
+
+void check_csvs(const fs::path& actual, const fs::path& reference, Project& fitted,
                 const std::map<std::string, std::set<std::string>>& stripped) {
     CHECK_MESSAGE(csv_rows(actual / "analysis/results.csv") ==
                       csv_rows(reference / "analysis/results.csv"),
@@ -349,13 +373,31 @@ void check_csvs(const fs::path& actual, const fs::path& reference,
         row.erase("file_modified");
         if (const auto fields = stripped.find(bank); fields != stripped.end())
             for (const auto& key : fields->second) {
-                REQUIRE_MESSAGE((row.contains(key) && row.contains(key + ".uncertainty") &&
-                                 std::stod(row.at(key + ".uncertainty")) > 0),
-                                "The unheld fit supplies a positive uncertainty: " << key);
-                row.at(key + ".uncertainty") = "0";
+                const auto su = key + ".uncertainty";
+                REQUIRE_MESSAGE((row.contains(key) && row.contains(su)),
+                                "The original fitted CSV has both cells for the term: " << key);
+                const double original_su = std::stod(row.at(su));
+                REQUIRE_MESSAGE((std::isfinite(original_su) && original_su > 0),
+                                "The original fitted CSV supplies a positive uncertainty: " << key);
+                REQUIRE_MESSAGE((got.contains(key) && got.contains(su)),
+                                "The published fit retains both fitted columns: " << key);
+                const auto path =
+                    fitted.experiments.size() == 1 ? "experiment." + key : bank_path(bank, key);
+                const auto& cell = got.at(key);
+                double number = 0.0;
+                const auto [end, error] =
+                    std::from_chars(cell.data(), cell.data() + cell.size(), number);
+                REQUIRE_MESSAGE((error == std::errc{} && end == cell.data() + cell.size()),
+                                "The published value is a complete numeric cell: " << key);
+                CHECK_MESSAGE(number == rounded_without_su(parameter(fitted, path).value.get()),
+                              "The held cell stores the fitted value at six significant digits: "
+                                  << key);
+                row.erase(key);
+                got.erase(key);
+                row.at(su) = "0";
             }
         CHECK_MESSAGE(got == row,
-                      "Only the designated uncertainty cells change in this fitted bank");
+                      "The held uncertainties are zero and the remaining cells stay byte-identical");
     }
 }
 
@@ -395,7 +437,8 @@ TEST_CASE("A PbSO4 single fit records the selected bank's mixed peak at its limi
         PhysicalFit control;
         const auto report = edi::run_fit_sequence(project, lab_only, control.callbacks());
         check_hold(project, report, control, {bank_path("lab", eta1)});
-        check_csvs(live.path, oracle.path, {{"lab", {eta1}}});
+        auto& fitted = *control.before_hold;
+        check_csvs(live.path, oracle.path, fitted, {{"lab", {eta0, eta1}}});
         const auto rows = csv_rows(live.path / "analysis/results_experiments.csv");
         REQUIRE_MESSAGE((rows.size() == 1 && rows.front().at("experiment") == "lab"),
                         "The current Single result belongs to the selected lab bank alone");
@@ -410,9 +453,12 @@ TEST_CASE("A PbSO4 single fit records the selected bank's mixed peak at its limi
         const auto& lab = **bank;
         REQUIRE_MESSAGE(lab.data.has_value(), "The PbSO4 control has its measured angular range");
         const auto x = lab.data->axis();
-        REQUIRE_MESSAGE(x.size() > 2, "The PbSO4 boundary witness covers a measured interval");
-        const double lower = level.value.get() + slope.value.get() * x.front();
-        const double upper = level.value.get() + slope.value.get() * x.back();
+        // The published lab input excludes angles through 15° and from 160° onward.
+        const auto first = std::upper_bound(x.begin(), x.end(), 15.0);
+        const auto past_last = std::lower_bound(x.begin(), x.end(), 160.0);
+        REQUIRE_MESSAGE(first < past_last, "The PbSO4 witness contains unexcluded measurements");
+        const double lower = level.value.get() + slope.value.get() * *first;
+        const double upper = level.value.get() + slope.value.get() * *std::prev(past_last);
         CHECK_MESSAGE((slope.value.get() > 0 && lower > 0 && lower < 1 &&
                        upper == doctest::Approx(1.0).epsilon(1e-8)),
                       "The nonconstant mixing line reaches 1 only at the upper fitted angle");
@@ -424,10 +470,15 @@ TEST_CASE("A PbSO4 single fit records the selected bank's mixed peak at its limi
         const Folder saved;
         edi::save_project(project, saved.path.string());
         auto reopened = edi::load_project(saved.path.string());
-        const auto& reopened_slope = parameter(reopened, bank_path("lab", eta1));
-        CHECK_MESSAGE((!reopened_slope.free.get() && !reopened_slope.uncertainty.get().number() &&
-                       std::abs(reopened_slope.value.get() - slope.value.get()) < 5e-8),
-                      "The reopened model stores the same fixed PbSO4 slope without an uncertainty");
+        for (const auto& field : {eta0, eta1}) {
+            const auto path = bank_path("lab", field);
+            const auto& stored = parameter(reopened, path);
+            CHECK_MESSAGE((!stored.free.get() && !stored.uncertainty.get().number()),
+                          "Reopening keeps the mixing term fixed without uncertainty: " << field);
+            CHECK_MESSAGE(stored.value.get() ==
+                              rounded_without_su(parameter(fitted, path).value.get()),
+                          "Reopening keeps the fitted mixing term at saved precision: " << field);
+        }
     }
 }
 
@@ -452,7 +503,7 @@ TEST_CASE("A joint Gaussian hold zeros only the affected bank's width uncertaint
     for (const auto& width : widths)
         REQUIRE_MESSAGE(std::stod(sibling->at(width + ".uncertainty")) > 0,
                         "The other bank has its own uncertainty to preserve: " << width);
-    check_csvs(live.path, oracle.path, {{"edge", {widths.begin(), widths.end()}}});
+    check_csvs(live.path, oracle.path, *control.before_hold, {{"edge", {widths.begin(), widths.end()}}});
 }
 
 TEST_CASE("A Gaussian hold keeps both phases' covariance-derived weight uncertainties") {
@@ -481,7 +532,7 @@ TEST_CASE("A Gaussian hold keeps both phases' covariance-derived weight uncertai
     }
     CHECK_MESSAGE(total == doctest::Approx(1.0).epsilon(1e-3),
                   "The two phase fractions account for the whole measured specimen");
-    check_csvs(live.path, oracle.path, {{"mixed", {widths.begin(), widths.end()}}});
+    check_csvs(live.path, oracle.path, *control.before_hold, {{"mixed", {widths.begin(), widths.end()}}});
 }
 
 TEST_CASE("Independent Gaussian fits retain unrelated pairs whose local numbers overlap") {
