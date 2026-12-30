@@ -213,9 +213,11 @@ def test_nexus_observation_axis_survives_a_change_to_project_calibration(
     )
     check_source_axis(kind, source, observed)
     setting = getattr(exp.instrument, calibration)
-    # The project writes a calibration without an s.u. at six significant digits.
-    changed = float(f'{setting.value * 1.001:.6g}')
-    assert changed != setting.value, 'The six-digit calibration edit differs from the original'
+    assert not setting.free, 'The independently authored calibration starts fixed'
+    changed = setting.value * 1.001
+    assert changed != setting.value, (
+        'The full-precision calibration edit differs from the original'
+    )
     setting.value = changed
     assert setting.value == changed, 'The experiment applies the chosen calibration before saving'
     project.save()
@@ -229,7 +231,7 @@ def test_nexus_observation_axis_survives_a_change_to_project_calibration(
     restored = library.Project.load(root)
     reopened = restored.experiments[name]
     assert getattr(reopened.instrument, calibration).value == changed, (
-        'Reopening reads the exact six-digit calibration from the saved model'
+        'Reopening reads the full-precision fixed calibration from the saved model'
     )
     np.testing.assert_array_equal(
         getattr(reopened.data, axis),

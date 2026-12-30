@@ -91,8 +91,8 @@ def test_display_operations_never_change_saved_scientific_bytes(tmp_path):
     left = {p.relative_to(before): p.read_bytes() for p in before.rglob('*.edi')}
     right = {p.relative_to(after): p.read_bytes() for p in after.rglob('*.edi')}
     assert left == right, 'Display operations preserve every saved file byte and path'
-    assert parameter.value.hex() == float('3.89092').hex(), (
-        'Save adopts the fixed input 3.890915 rounded independently to six significant digits'
+    assert parameter.value.hex() == float('3.890915').hex(), (
+        'Save keeps the exact fixed input 3.890915 despite shorter display text'
     )
 
 

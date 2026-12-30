@@ -33,6 +33,12 @@ sites:
     generated_projects: tied_patterns.py
     why: A joint fit with tied scales or backgrounds is a linear problem with a known solution.
     assertion_feed: The least-squares solution numpy gives for the same equations.
+  - file: tests/integration/py/test_fixed_value_spelling.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_lbco-hrpt
+    why: A user fixes two parameters after fitting the published LBCO example.
+    assertion_feed: The published LBCO fit's last displayed uncertainty digit.
   - file: tests/integration/py/test_undo_after_reopen.py
     catalogue: true
     executing_projects:

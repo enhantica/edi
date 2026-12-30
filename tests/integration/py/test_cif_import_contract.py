@@ -62,7 +62,9 @@ def test_every_item_alias_variant_and_absence_has_a_saved_outcome(
                 spelling,
                 (
                     str(six_digits(float(value)))
-                    if row.get('dtype') in {'float', 'number'} and value == case.token(row)
+                    if row.get('dtype') in {'float', 'number'}
+                    and row['category'] != 'cell'
+                    and value == case.token(row)
                     else value
                 ),
                 row['edi_names'][0],
