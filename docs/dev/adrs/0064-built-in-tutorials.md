@@ -131,8 +131,12 @@ the app's emulated actions; the step scripts written now are what that player wi
 - Fitting builds its project the way a user's starts: from a structure CIF and a measured pattern. The two files are
   bundled with the app (`app/tutorials/files`: `lbco.cif` and `hrpt.xye`, from the `pd-neut-cwl_lbco-hrpt` example;
   `hrpt.xye` is byte for byte its source, sha256 `70dba3f6...`), and a step's "Save tutorial files" link writes them to
-  a folder the user picks, or downloads them in the browser. The experiment values an .xye file does not carry (zero
-  shift, U and Y, the scale) are the example's start, set in their steps. The fit goes in stages: the scale and the
+  a folder the user picks, or downloads them in the browser. A file already in that folder is never replaced: the same
+  file counts as saved. Another file, a folder or a link of that name found before the first file is written stops the
+  save with nothing written, and the step names it. After a later refusal the files already finished stay. A failed
+  write may leave an incomplete file: the app leaves that name alone, and the step names it. The
+  experiment values an .xye file does not carry (zero shift, U and Y, the scale) are the example's start, set in their
+  steps. The fit goes in stages: the scale and the
   background, then the cell and the zero shift, then the peak profile, then every B_iso; La's and Ba's large
   uncertainties and their correlation then lead to the aliases and the constraint, and a last fit.
 - One tutorial runs at a time: Tutorials' buttons are off while one runs, and the session refuses to set a second

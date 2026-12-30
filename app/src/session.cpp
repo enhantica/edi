@@ -24,7 +24,6 @@
 #include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
-#include <QSaveFile>
 #include <QTemporaryDir>
 #include <QStandardPaths>
 #include <QPair>
@@ -2480,6 +2479,18 @@ int Session::stageTutorialFiles(bool includeInputs, const QStringList& names) {
     return operation->request;
 }
 
+namespace {
+// What a tutorial file finds at the place it is to be saved. A link or a folder of its name counts as taken.
+enum class SavePlace { Free, Same, Taken };
+SavePlace save_place(const Session& session, const QString& path, const QByteArray& bytes) {
+    if (!session.locationExists(path)) return SavePlace::Free;
+    const QFileInfo there(path);
+    if (!there.isFile() || there.isSymLink() || there.size() != bytes.size()) return SavePlace::Taken;
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) && file.readAll() == bytes ? SavePlace::Same : SavePlace::Taken;
+}
+}  // namespace
+
 int Session::saveTutorialFiles(const QUrl& folder, const QStringList& names) {
     auto operation = std::make_shared<TutorialFilesOperation>();
     operation->request = ++tutorial_files_request_;
@@ -2502,6 +2513,20 @@ int Session::saveTutorialFiles(const QUrl& folder, const QStringList& names) {
                 if (!download && !QDir().mkpath(target)) {
                     emit tutorialFilesFailed(request, tr("The folder %1 could not be made").arg(target));
                     return;
+                }
+                // A file already there may hold the user's changes: every name is looked at before anything is written.
+                const auto taken = [](const QStringList& there) {
+                    return tr("Already in this folder and not replaced: %1. Choose another folder.")
+                        .arg(there.join(QStringLiteral(", ")));
+                };
+                if (!download) {
+                    QStringList there;
+                    for (const auto& [name, bytes] : files)
+                        if (save_place(*this, QDir(target).filePath(name), bytes) == SavePlace::Taken) there << name;
+                    if (!there.isEmpty()) {
+                        emit tutorialFilesFailed(request, taken(there));
+                        return;
+                    }
                 }
                 // In the browser each file is saved once its chooser has it; a declined one saves none after it and
                 // the tutorial step is not done.
@@ -2532,11 +2557,20 @@ int Session::saveTutorialFiles(const QUrl& folder, const QStringList& names) {
                         }
                         continue;
                     }
-                    // A file already there may hold the user's changes: it is replaced whole or not.
-                    QSaveFile written(QDir(target).filePath(name));
-                    if (!written.open(QIODevice::WriteOnly) ||
-                        written.write(bytes) != bytes.size() || !written.commit()) {
-                        emit tutorialFilesFailed(request, tr("%1 could not be written").arg(written.fileName()));
+                    QFile written(QDir(target).filePath(name));
+                    if (save_place(*this, written.fileName(), bytes) == SavePlace::Same) continue;
+                    // Only ever a new file, also when another one got the name since the look above.
+                    if (!written.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
+                        emit tutorialFilesFailed(request, save_place(*this, written.fileName(), bytes) == SavePlace::Free
+                                                              ? tr("%1 could not be written").arg(written.fileName())
+                                                              : taken({name}));
+                        return;
+                    }
+                    const bool whole = written.write(bytes) == bytes.size();
+                    written.close();  // a network drive may report a failed write only here
+                    if (!whole || written.error() != QFileDevice::NoError) {
+                        // Left there: by now the name may be another program's file.
+                        emit tutorialFilesFailed(request, tr("%1 could not be saved completely. Choose another folder and try again.").arg(name));
                         return;
                     }
                 }
