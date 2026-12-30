@@ -1,5 +1,16 @@
 .pragma library
 
+function createTestWindow(component, width, height) {
+    const window = component.createObject(null, {width, height, visible: true});
+    if (window) {
+        // Main restores saved geometry during creation, including geometry left by an earlier data row.
+        window.showNormal();
+        window.width = width;
+        window.height = height;
+    }
+    return window;
+}
+
 // The base keeps non-current SwipeView pages alive. Scope lookups to the selected
 // page, then test clipping geometry. A decorative z:2 TabBar background does not
 // accept input, so stacking order alone is not an exposure oracle.
@@ -537,6 +548,20 @@ function pointerAfterFrame(testCase, window, item, at = null) {
     }, 2000, "The pointer target is drawn at a settled click position: " + name);
     testCase.compare(pointerCover(window, item, drawn), "", "The click on " + name + " is covered by");
     return drawn;
+}
+
+function clickDrawn(testCase, window, item, button = Qt.LeftButton) {
+    testCase.tryVerify(() => {
+        scrollIntoView(item);
+        const point = visiblePointerPoint(window, item);
+        return point !== null && pointerCover(window, item, point) === "";
+    }, 3000, "The sidebar exposes the enabled, uncovered control: " + pointerName(item));
+    const point = pointerAfterFrame(testCase, window, item);
+    let delay = 0;
+    for (let parent = item.parent; parent; parent = parent.parent)
+        if (typeof parent.pressDelay === "number")
+            delay = Math.max(delay, parent.pressDelay + 1);
+    testCase.mouseClick(item, point.x, point.y, button, Qt.NoModifier, delay);
 }
 
 // Software-rendered CI presses at the first callback seeing the exposed target.

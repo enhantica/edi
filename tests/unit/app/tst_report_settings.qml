@@ -315,17 +315,27 @@ Item {
             }
         }
         function test_window_geometry_restores_and_relocates_an_offscreen_position() {
-            for (const entry of [["x", 60], ["y", 40], ["width", 1100], ["height", 700]])
+            const screen = SettingsProof.screen();
+            const saved = [screen.x + 60, screen.y + 40, Math.min(1100, screen.width - 80), Math.min(700, screen.height - 80)];
+            for (const entry of [["x", saved[0]], ["y", saved[1]], ["width", saved[2]], ["height", saved[3]], ["state", "windowed"]])
                 SettingsProof.seed(location, "Window", entry[0], entry[1]);
             const restored = createTemporaryObject(mainFactory, null);
             verify(restored !== null, "A fresh production Main restores its window from the actual app store");
-            compare(JSON.stringify([restored.x, restored.y, restored.width, restored.height]), JSON.stringify([60, 40, 1100, 700]), "Window restart retains nontrivial logical-pixel position and size");
-            restored.destroy();
-            SettingsProof.seed(location, "Window", "x", 5000);
+            compare([restored.x, restored.y, restored.width, restored.height], saved, "Window restart retains nontrivial logical-pixel position and size");
+            SettingsProof.seed(location, "Window", "x", screen.x + screen.width + 5000);
             const moved = createTemporaryObject(mainFactory, null);
             verify(moved !== null, "A fresh production Main handles an unreachable saved position");
-            const screen = SettingsProof.screen();
-            verify(moved.x >= screen.x && moved.x < screen.x + screen.width, "An offscreen saved position moves onto the primary screen rather than remaining at x 5000");
+            verify(moved.x >= screen.x && moved.x < screen.x + screen.width, "An offscreen saved position moves onto the primary screen");
+            compare([moved.width, moved.height], saved.slice(2), "Moving onto the primary screen keeps the saved size that fits it");
+            const explicitWidth = saved[2] + 30;
+            const explicitHeight = saved[3] + 30;
+            const testWindow = Ui.createTestWindow(mainFactory, explicitWidth, explicitHeight);
+            verify(testWindow !== null, "The shared test setup opens a real application window");
+            try {
+                compare([testWindow.width, testWindow.height], [explicitWidth, explicitHeight], "The test window uses its declared size despite a different saved size");
+            } finally {
+                testWindow.destroy();
+            }
         }
         function test_each_workflow_page_exposes_a_settings_tab_data() {
             return ["project", "structure", "experiment", "analysis", "report"].map(name => ({

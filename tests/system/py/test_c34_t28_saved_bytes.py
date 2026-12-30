@@ -804,6 +804,18 @@ def require_current_input(case, source):
             'Each reviewed input edit binds its exact prior recorded file bytes'
         )
         expected = {**expected, row['file']: row['after']}
+        if live_files := row.get('live_files'):
+            live_pins = {row['file']: row['after']} | {
+                name: entry['sha256'] for name, entry in live_files.items()
+            }
+            live_hashes = {
+                path.relative_to(source).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+                for path in source.rglob('*')
+                if path.is_file()
+            }
+            assert live_hashes == live_pins, (
+                'Reviewed inputs match the exact live file inventory and contents'
+            )
     actual = REFERENCE.hashes(source, historical_banks=True)
     # These separate fixed-point pins already bind the authored current bytes.
     # The historical pre-move assertions still use their original projections.

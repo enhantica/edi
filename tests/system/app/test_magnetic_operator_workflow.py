@@ -132,7 +132,8 @@ def test_magnetic_workflow_in_the_real_qt_application(case, tmp_path):
         'custom_label_survives_graph': 55,
         'magnetic_parent_identity': 55,
         'magcif_child_analysis': 30,
-        'third_graph': 40,
+        # The Linux software replay took 51 s directly and 63 s through the native actor.
+        'third_graph': 80,
         'start_mn3o4_has_no_note': 120,
     }.get(case.partition(':')[0], 20)
     actor = NativeActor(tmp_path, NATIVE_FILE, [selected], timeout=timeout)

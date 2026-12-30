@@ -32,11 +32,7 @@ TestCase {
     function initTestCase() {
         RunLog.dismissCrash();
         AppState.reset();
-        app = application.createObject(null, {
-            width: 1400,
-            height: 1000,
-            visible: true
-        });
+        app = Ui.createTestWindow(application, 1400, 1000);
         verify(app && waitForRendering(app.contentItem), "Magnetic type checks use the rendered production application");
     }
     function init() {
@@ -120,7 +116,7 @@ TestCase {
     }
     function openCellMenu(cell) {
         tryVerify(() => !Ui.moving(Ui.page(app)), 2000, "The Structure sidebar settles before opening the cell menu");
-        press(cell);
+        Ui.clickDrawn(test, app, cell);
         const menu = findChild(cell, cell.objectName + ".menu");
         verify(menu, "The current structure cell owns a menu: " + cell.objectName);
         tryCompare(menu, "opened", true, 2000, "The visible structure cell opens its own menu");
