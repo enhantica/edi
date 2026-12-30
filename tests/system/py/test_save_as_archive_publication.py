@@ -15,9 +15,11 @@ import pytest
 
 from tests.fixtures.online_links.project import scan_project, write_members
 from tests.fixtures.project_output import command_publication
+from tests.system.py import test_new_names_on_any_drive
 from tests.system.py.test_command_publication import magnetic_command
 
 command_fault = command_publication.command_fault
+unsupported_publication = test_new_names_on_any_drive.unsupported_publication
 
 ROOT = Path(__file__).resolve().parents[3]
 OLD = ROOT / 'tests/fixtures/loop_parameter_ids/line-segment'
@@ -222,14 +224,28 @@ Fixtures.SaveAsEligibilityActor {{
 
 
 @pytest.mark.parametrize('suffix', ['zip', 'h5'])
-def test_confirmed_save_as_cleans_up_after_failed_exchange(tmp_path, command_fault, suffix):
+def test_confirmed_save_as_cleans_up_after_failed_exchange(
+    tmp_path, command_fault, suffix, request
+):
     for lost_reply in (False, True):
         scratch = tmp_path / ('lost-reply' if lost_reply else 'refused')
         scratch.mkdir()
         check_exchange_failure(scratch, command_fault, suffix, lost_reply)
+    if suffix == 'zip' and sys.platform == 'linux':
+        scratch = tmp_path / 'partial-preservation'
+        scratch.mkdir()
+        check_exchange_failure(
+            scratch,
+            command_fault,
+            suffix,
+            False,
+            preservation_fault=request.getfixturevalue('unsupported_publication'),
+        )
 
 
-def check_exchange_failure(tmp_path, command_fault, suffix, lost_reply):
+def check_exchange_failure(
+    tmp_path, command_fault, suffix, lost_reply, *, preservation_fault=None
+):
     host = Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))
     assert host.is_file(), 'The archive exchange test needs the actual native app host'
     destination = tmp_path / 'destination'
@@ -239,15 +255,14 @@ def check_exchange_failure(tmp_path, command_fault, suffix, lost_reply):
     before = target.read_bytes()
     receipt = tmp_path / 'move'
     actor = tmp_path / 'tst_archive_exchange.qml'
-    directory = json.dumps(destination.as_uri())
-    archive_format = json.dumps(suffix)
     exchanged = json.dumps(lost_reply)
+    archive_format = json.dumps(suffix)
     actor.write_text(
         f"""import QtQuick
 import edi.app
 import {REPLACEMENT_ACTOR} as Fixtures
 Fixtures.SaveAsReplaceActor {{
-    destination: {directory}
+    destination: {json.dumps(destination.as_uri())}
     function test_failed_exchange() {{
         const name = "occupied." + {archive_format};
         const before = bytes(name);
@@ -262,6 +277,10 @@ Fixtures.SaveAsReplaceActor {{
         verify(Session.project.modified, "The edit stays available after an exchange failure");
         compare(bytes(name) !== before, {exchanged},
                 "The pathname holds the whole archive that was last published");
+        if ({json.dumps(preservation_fault is not None)}) {{
+            console.info("SAVE_AS_PARTIAL_PRESERVATION " + Session.lastError);
+            return;
+        }}
         const preserved = preservedFile(name, before, true);
         verify(Session.lastError.includes(preserved),
                "The refusal names the retained earlier archive");
@@ -279,6 +298,27 @@ Fixtures.SaveAsReplaceActor {{
 """,
         encoding='utf-8',
     )
+    if preservation_fault is not None:
+        fault = {
+            'LD_PRELOAD': os.pathsep.join(
+                item for item in (str(preservation_fault), os.environ.get('LD_PRELOAD')) if item
+            ),
+            'EDI_TEST_PUBLICATION_PARENT': str(destination.resolve()),
+            'EDI_TEST_PUBLICATION_NAME': 'occupied (replaced ',
+            'EDI_TEST_PUBLICATION_RECEIPT': str(receipt),
+            'EDI_TEST_PUBLICATION_MODE': 'preserve-copy',
+        }
+    else:
+        operation = (
+            'EDI_COMMAND_PUBLICATION_ARCHIVE_LOST_REPLY'
+            if lost_reply
+            else 'EDI_COMMAND_PUBLICATION_ARCHIVE'
+        )
+        fault = {
+            **command_fault,
+            operation: str(target.resolve()),
+            'EDI_COMMAND_PUBLICATION_RECEIPT': str(receipt),
+        }
     result = subprocess.run(
         [host, '-input', actor, '-o', '-,txt', 'SaveAsReplace::test_failed_exchange'],
         capture_output=True,
@@ -288,16 +328,13 @@ Fixtures.SaveAsReplaceActor {{
         check=False,
         env={
             **os.environ,
-            **command_fault,
+            **fault,
             'QT_QPA_PLATFORM': 'offscreen',
             'QT_QUICK_BACKEND': 'software',
-            (
-                'EDI_COMMAND_PUBLICATION_ARCHIVE_LOST_REPLY'
-                if lost_reply
-                else 'EDI_COMMAND_PUBLICATION_ARCHIVE'
-            ): str(target.resolve()),
-            'EDI_COMMAND_PUBLICATION_RECEIPT': str(receipt),
         },
+    )
+    assert result.returncode == 0, (
+        'The actual confirmed archive save must reach refusal: ' + result.stdout
     )
     siblings = sorted(path for path in destination.iterdir() if path != target)
     assert target.is_file() and len(siblings) == 1, (
@@ -306,6 +343,26 @@ Fixtures.SaveAsReplaceActor {{
     assert siblings[0].name.startswith('occupied (replaced ') and (
         siblings[0].suffix == target.suffix
     ), 'The only other entry is the explicitly named displaced archive'
+    if preservation_fault is not None:
+        assert receipt.read_text(encoding='utf-8').splitlines() == [
+            'earlier archive hard link unsupported',
+            'exclusive rename unsupported',
+            'hard link unsupported',
+            'hard link unsupported',
+            'prefix written before ENOSPC',
+        ], 'The fault cuts the fallback copy of the earlier archive after it starts writing'
+        partial = siblings[0].read_bytes()
+        assert 0 < len(partial) <= 64 < len(before) and partial == before[: len(partial)], (
+            'The named incomplete file contains the beginning of the old archive'
+        )
+        assert target.read_bytes() == before, (
+            'A failed preservation copy leaves the original destination byte for byte'
+        )
+        assert (
+            f'SAVE_AS_PARTIAL_PRESERVATION The copy at {siblings[0].resolve()} '
+            'could not be saved completely. Save under another name.'
+        ) in result.stdout, 'The refusal names the actual incomplete copy and says how to proceed'
+        return
     assert siblings[0].read_bytes() == before, 'The sibling retains all old archive bytes'
     if lost_reply:
         assert edi.Project.load(target).metadata.description == (
@@ -313,9 +370,6 @@ Fixtures.SaveAsReplaceActor {{
         ), 'The archive opens with the newly published edit after an uncertain failure'
     else:
         assert target.read_bytes() == before, 'A refused exchange leaves the destination unchanged'
-    assert result.returncode == 0, (
-        'The actual confirmed archive save must reach refusal: ' + result.stdout
-    )
     expected = 'project publication refused\n'
     if lost_reply:
         expected = 'project exchanged before the failure reply\n'

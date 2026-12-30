@@ -9,6 +9,7 @@
 #include "fault_interpose.h"
 
 DECLARE_REAL(syscall);
+DECLARE_REAL(link);
 DECLARE_REAL(linkat);
 DECLARE_REAL(renameat);
 DECLARE_REAL(close);
@@ -22,6 +23,7 @@ static int wrote_prefix;
 
 __attribute__((constructor)) static void load_fixture(void) {
     LOAD_REAL(syscall);
+    LOAD_REAL(link);
     LOAD_REAL(linkat);
     LOAD_REAL(renameat);
     LOAD_REAL(close);
@@ -36,17 +38,23 @@ static int under_parent(const char* entry) {
     return parent && !strncmp(entry, parent, strlen(parent)) && entry[strlen(parent)] == '/';
 }
 
+static int acting(const char* operation) {
+    return mode && !strcmp(mode, operation);
+}
+
+static int selected_name(const char* entry) {
+    if (acting("preserve-copy"))
+        return strchr(entry, '/') == NULL && strncmp(entry, name, strlen(name)) == 0;
+    return strcmp(entry, name) == 0;
+}
+
 static int selected(int fd, const char* entry) {
     char path[PATH_MAX];
     if (!name || !parent) return 0;
     if (entry[0] == '/')
-        return under_parent(entry) && !strcmp(entry + strlen(parent) + 1, name);
-    return !strcmp(name, entry) && fault_descriptor_path(fd, path, sizeof(path)) &&
+        return under_parent(entry) && selected_name(entry + strlen(parent) + 1);
+    return selected_name(entry) && fault_descriptor_path(fd, path, sizeof(path)) &&
            !strcmp(path, parent);
-}
-
-static int acting(const char* operation) {
-    return mode && !strcmp(mode, operation);
 }
 
 static void record(const char* line) {
@@ -129,6 +137,14 @@ int linkat(int from, const char* source, int to, const char* target, int flags) 
     return CACHED_REAL(linkat)(from, source, to, target, flags);
 }
 
+int link(const char* source, const char* target) {
+    if (acting("preserve-copy") && selected(AT_FDCWD, target)) {
+        record("earlier archive hard link unsupported\n");
+        errno = ENOTSUP;
+        return -1;
+    }
+    return CACHED_REAL(link)(source, target);
+}
 
 int renameat2(int from, const char* source, int to, const char* target, unsigned int flags) {
     return (int)publication_syscall(SYS_renameat2, from, (long)source, to, (long)target, flags, 0);
@@ -156,11 +172,14 @@ int close(int fd) {
 }
 
 ssize_t write(int fd, const void* bytes, size_t count) {
-    if (count && (acting("full-disk") || acting("rival-name")) && destination_file(fd)) {
+    if (count && (acting("full-disk") || acting("rival-name") || acting("preserve-copy")) &&
+        destination_file(fd)) {
         if (!wrote_prefix) {
-            if (CACHED_REAL(write)(fd, bytes, count < 64 ? count : 64) <= 0) abort();
+            const ssize_t sent = CACHED_REAL(write)(fd, bytes, count < 64 ? count : 64);
+            if (sent <= 0) abort();
             wrote_prefix = 1;
             record("prefix written before ENOSPC\n");
+            if (acting("preserve-copy")) return sent;
             if (acting("rival-name") && !planted) replace_public_name(-1);
         }
         errno = ENOSPC;
