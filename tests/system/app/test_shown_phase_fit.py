@@ -472,8 +472,13 @@ def answer_project_prompt(actor, replacement):
 @pytest.mark.parametrize('boundary', ['worker', 'published'])
 @pytest.mark.parametrize('interrupt', ['stop', 'close', 'open'])
 def test_phase_interruption_cannot_publish_or_move_its_result(
-    tmp_path, app_source, boundary, interrupt
+    tmp_path, app_source, boundary, interrupt, monkeypatch
 ):
+    if interrupt == 'open':
+        # Recent Projects excludes the app's temporary tree.
+        app_temporary = tmp_path / 'app-temp'
+        app_temporary.mkdir()
+        monkeypatch.setenv('TMPDIR', str(app_temporary))
     project = beer_project(tmp_path)
     with shown.shown_fit(tmp_path, project, None) as actor:
         replacement, baseline = (
