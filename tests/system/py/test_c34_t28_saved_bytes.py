@@ -795,6 +795,14 @@ def require_current_input(case, source):
         )
         expected = {**expected, row['file']: row['after']}
     actual = REFERENCE.hashes(source, historical_banks=True)
+    # These separate fixed-point pins already bind the authored current bytes.
+    # The historical pre-move assertions still use their original projections.
+    current_file = {
+        'corpus:si-sepd-ikeda-carpenter/project': 'experiments/sepd.edi',
+        'repo:docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/project': 'project.edi',
+    }.get(case)
+    if current_file is not None:
+        actual[current_file] = hashlib.sha256((source / current_file).read_bytes()).hexdigest()
     if case == f'repo:{latp_scan.CASE.as_posix()}/project':
         assert not (source / latp_scan.SCAN_DIR).exists(), (
             'The linked LATP source keeps its scan members outside the project'
