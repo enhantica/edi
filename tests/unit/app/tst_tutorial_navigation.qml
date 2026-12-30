@@ -432,13 +432,13 @@ TestCase {
         const ink = surface.mapToItem(scene, pathBounds.x - 2, pathBounds.y - 2, pathBounds.width + 4, pathBounds.height + 4);
         app.update();
         verify(waitForRendering(scene), "The single callout outline is rendered before silhouette measurement");
-        const painted = grabImage(scene), opacity = surface.opacity;
+        const painted = sceneCapture.grab(test, scene), opacity = surface.opacity;
         let baseline;
         try {
             surface.opacity = 0;
             app.update();
             verify(waitForRendering(scene), "The pointer observer captures the actual underlying scene");
-            baseline = grabImage(scene);
+            baseline = sceneCapture.grab(test, scene);
         } finally {
             surface.opacity = opacity;
         }
@@ -4586,31 +4586,17 @@ TestCase {
         const scene = Ui.windowRoot(app);
         const bounds = Geometry.rect(surface, scene);
         const pane = Geometry.rect(target("mainArea.viewPane"), app.contentItem);
-        const opacity = surface.opacity;
-        let painted, baseline, capture = scene;
+        app.update();
+        verify(waitForRendering(scene), "The chart outline is painted before capture: " + name);
+        const painted = sceneCapture.grab(test, scene), opacity = surface.opacity;
+        let baseline;
         try {
-            app.update();
-            verify(waitForRendering(scene), "The chart outline is painted before capture: " + name);
-            painted = grabImage(scene);
-            const ratio = scene.Screen.devicePixelRatio;
-            const width = Math.round(scene.width * ratio), height = Math.round(scene.height * ratio);
-            if (painted.width < width || painted.height < height) {
-                // The offscreen software grab can have physical pixels but a
-                // logical-size crop. Request the rest of the same window.
-                capture = fullSceneCapture.createObject(scene, {
-                    width: width / (painted.width / scene.width),
-                    height: height / (painted.height / scene.height)
-                });
-                painted = grabImage(capture);
-            }
             surface.opacity = 0;
             app.update();
             verify(waitForRendering(scene), "The same chart is painted without the outline for comparison: " + name);
-            baseline = grabImage(capture);
+            baseline = sceneCapture.grab(test, scene);
         } finally {
             surface.opacity = opacity;
-            if (capture !== scene)
-                capture.destroy();
         }
         compare(baseline.size, painted.size, "Both outline captures cover the same scene grid");
 
@@ -4664,8 +4650,7 @@ TestCase {
         }
         return [first, last];
     }
-    Component {
-        id: fullSceneCapture
-        Item {}
+    TutorialSceneCapture {
+        id: sceneCapture
     }
 }
