@@ -2925,6 +2925,8 @@ TestCase {
             opacity: panel.visible ? panel.opacity * panel.contentItem.opacity * panel.background.opacity : 0,
             x: at.x,
             y: at.y,
+            bottom: at.y + at.height,
+            side: panel.side,
             shownStep: panel.shownStep,
             logicalStep: panel.step,
             calloutProgress: one(panel, "tutorial.progress").text,
@@ -3014,7 +3016,9 @@ TestCase {
             compare(frame.calloutProgress, progress, "The callout shows the step it is actually painting");
             verify(frame.progress.includes(progress), "The status strip changes number in the same frame as the card");
             fuzzyCompare(frame.x, card.x, 0.5, "The displayed card stays at its own horizontal position");
-            fuzzyCompare(frame.y, card.y, 0.5, "The displayed card stays at its own vertical position");
+            const edge = card.side === "above" ? "bottom" : "y";
+            fuzzyCompare(frame[edge], card[edge], 0.5,
+                "The displayed card keeps its vertical anchor as its text changes");
             if (!old)
                 compare(frame.context, final.context, "The destination card waits for the page, tabs, groups and scrolls to settle");
             else if (frame.logicalStep === shown)
