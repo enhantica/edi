@@ -2434,16 +2434,16 @@ int Session::saveTutorialFiles(const QUrl& folder, const QStringList& names) {
                     if (save_place(*this, written.fileName(), bytes) == SavePlace::Same) continue;
                     // Only ever a new file, also when another one got the name since the look above.
                     if (!written.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
-                        const SavePlace now = save_place(*this, written.fileName(), bytes);
-                        if (now == SavePlace::Same) continue;
-                        emit tutorialFilesFailed(request, now == SavePlace::Taken
-                                                              ? taken({name})
-                                                              : tr("%1 could not be written").arg(written.fileName()));
+                        emit tutorialFilesFailed(request, save_place(*this, written.fileName(), bytes) == SavePlace::Free
+                                                              ? tr("%1 could not be written").arg(written.fileName())
+                                                              : taken({name}));
                         return;
                     }
-                    if (written.write(bytes) != bytes.size() || !written.flush()) {
-                        written.remove();  // the part of it this save made
-                        emit tutorialFilesFailed(request, tr("%1 could not be written").arg(written.fileName()));
+                    const bool whole = written.write(bytes) == bytes.size();
+                    written.close();  // a network drive may report a failed write only here
+                    if (!whole || written.error() != QFileDevice::NoError) {
+                        // Left there: by now the name may be another program's file.
+                        emit tutorialFilesFailed(request, tr("%1 is not complete. Remove it or choose another folder.").arg(name));
                         return;
                     }
                 }
