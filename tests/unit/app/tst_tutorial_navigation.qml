@@ -27,7 +27,7 @@ TestCase {
     property bool placementHomeEntered: false
     property var panel
     property var chooser
-    property var popupButton
+    property int savedEngineThreads: -1
     property var lastTutorialRowScroll: null
     property bool tourLogOpen: false
     property bool tourFitStarted: false
@@ -92,7 +92,7 @@ TestCase {
     function initTestCase() {
         Session.closeProject();
         tourFitStarted = false;
-        requiredFitStarts = 0;
+        savedEngineThreads = Preferences.engineThreads;
         Preferences.engineThreads = 1;
         app = application.createObject(null);
         verify(app !== null, "Tutorial navigation uses the real application window");
@@ -185,6 +185,7 @@ TestCase {
     }
     function cleanupTestCase() {
         resetContext();
+        if (savedEngineThreads >= 0) Preferences.engineThreads = savedEngineThreads;
         if (app)
             app.destroy();
         app = null;
@@ -281,7 +282,7 @@ TestCase {
         press(links[0], "Home Tutorials");
         OnboardingProbe.advanceClock(1000);
         tryCompare(chooser, "opened", true, 2000, "Home opens the real Tutorials chooser");
-        popupButton = chooser.standardButton(Dialog.Close);
+        const popupButton = chooser.standardButton(Dialog.Close);
         verify(popupButton !== null && popupButton.flat, "The popup supplies the independent light-button component reference");
         clickTutorialRow(tutorialRow(id), 0.5);
         OnboardingProbe.advanceClock(1000);
@@ -572,11 +573,7 @@ TestCase {
     }
     function test_navigation_uses_icon_buttons_with_tooltips() {
         start("interface");
-        const symbols = {
-            back: "ed:back",
-            next: "ed:continue",
-            stop: "ed:close"
-        };
+        const symbols = { back: "ed:back", next: "ed:continue", stop: "ed:close" };
         for (const action of ["back", "next", "stop"]) {
             const button = one(panel, "tutorial." + action);
             verify(button.visible && !Render.texts(button).some(label => /[a-z]/i.test(label.text)), "Tour actions are visible icon buttons without text labels: " + action);
@@ -591,12 +588,15 @@ TestCase {
                 verify(handler(button, "QQuickHoverHandler").hovered, "The no-background witness reaches the icon's actual hovered state");
                 plainCalloutIcon(button, "hovered");
                 mousePress(button, button.width / 2, button.height / 2, Qt.LeftButton, Qt.NoModifier, 0);
-                settleTour();
-                verify(handler(button, "QQuickTapHandler").pressed, "The no-border witness reaches the icon's actual pressed state");
-                plainCalloutIcon(button, "pressed");
-                // Release outside the control so this style witness cannot navigate.
-                mouseMove(app.contentItem, 1, 1, 0);
-                mouseRelease(app.contentItem, 1, 1, Qt.LeftButton, Qt.NoModifier, 0);
+                try {
+                    settleTour();
+                    verify(handler(button, "QQuickTapHandler").pressed, "The no-border witness reaches the icon's actual pressed state");
+                    plainCalloutIcon(button, "pressed");
+                } finally {
+                    // Release outside the control so this style witness cannot navigate.
+                    mouseMove(app.contentItem, 1, 1, 0);
+                    mouseRelease(app.contentItem, 1, 1, Qt.LeftButton, Qt.NoModifier, 0);
+                }
             }
             mouseMove(app.contentItem, 1, 1, 0);
             settleTour();
@@ -640,18 +640,15 @@ TestCase {
     }
     function test_invisible_target_has_an_explained_panel_fallback() {
         reach(0);
-        const item = target(tourSteps()[0].target);
-        const visible = item.visible;
-        item.visible = false; // Accident: the target becomes unavailable while its step is open.
+        const item = target(tourSteps()[0].target), visible = item.visible;
         try {
+            item.visible = false; // Accident: the target becomes unavailable while its step is open.
             tryVerify(() => /not (?:currently )?visible|not (?:currently )?(?:on screen|shown)|unavailable|cannot (?:be )?(?:shown|found)/i.test(Ui.text(panel.contentItem)), 2000, "An invisible target explains why this step is shown at the panel fallback");
             const rect = Geometry.rect(panel.background, app.contentItem);
             const em = one(panel, "tutorial.text").font.pixelSize;
             verify(rect.x <= 2 * em && Math.abs(app.contentItem.height - rect.y - rect.height) <= 5 * em, "An unavailable target uses the bottom-left panel fallback instead of a stale target position");
             verify(!Array.from(Probe.objectsNamed(app, "tutorial.pointer")).some(object => Ui.rendered(object)), "An unavailable target never retains a misleading pointer");
-        } finally {
-            item.visible = visible;
-        }
+        } finally { item.visible = visible; }
     }
     function test_elapsed_time_never_advances_the_tour_data() {
         return targetRows();
