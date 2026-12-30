@@ -927,16 +927,23 @@ Parameter parse_parameter(const std::string& token, const std::string& where) {
         const std::string uncertainty = match[2].str();
         const double value = to_double(mantissa, where);
         if (uncertainty.empty()) {
-            return Parameter(value, Uncertainty::none(), true);  // refinable, no prior esd
+            Parameter unfitted(value, Uncertainty::none(), true);  // refinable, no prior esd
+            unfitted.given = mantissa;
+            return unfitted;
         }
         const double esd = uncertainty.find('.') != std::string::npos
                                ? to_double(uncertainty, where)  // decimal su -> absolute
                                : scaled_uncertainty(uncertainty, fractional_digits(mantissa), token, where);
-        return Parameter(value, esd, true);
+        Parameter fitted(value, esd, true);
+        // Beside an s.u. the s.u. says how many digits count, also once the parameter is fixed.
+        if (esd == 0.0) fitted.given = mantissa;
+        return fitted;
     }
     // No (well-formed) bracket: a bare fixed value; a malformed bracket also lands here and to_double
     // rejects it as an invalid number.
-    return Parameter(to_double(token, where));
+    Parameter fixed(to_double(token, where));
+    fixed.given = token;
+    return fixed;
 }
 
 // , review-9 F13: a cell the engine's metric refuses is a physical domain it refuses at every
@@ -9150,7 +9157,7 @@ bool adopt_values(Project& project, const Project& saved) {
             }
         }
     }
-    // A time-of-flight bank angle is a setting, not a fit parameter: the project takes the six digits its file holds.
+    // A time-of-flight bank angle is a setting, not a fit parameter: the project takes the digits its file holds.
     for (const auto& experiment : project.experiments) {
         for (const auto& stored : saved.experiments) {
             Parameter& bank = experiment->instrument.setup_twotheta_bank;

@@ -593,12 +593,14 @@ static bool write_spherical_moment_parameter(edi::Parameter& parameter, double v
         } else {
             const double before = parameter.value.get();
             const crysta::Uncertainty before_uncertainty = parameter.uncertainty.get();
+            const std::string before_text = parameter.given;
             edi::put_value(parameter, value);
             try {
                 edi::check_spherical_moments(*structure);
             } catch (...) {
                 parameter.value = before;
                 parameter.uncertainty = before_uncertainty;
+                parameter.given = before_text;
                 throw;
             }
             parameter.placeholder = false;
@@ -3803,6 +3805,7 @@ NB_MODULE(_edi, m) {
                     throw std::invalid_argument(refusal);
                 const double before = p.value.get();
                 const crysta::Uncertainty before_uncertainty = p.uncertainty.get();
+                const std::string before_text = p.given;
                 edi::put_value(p, value);
                 p.placeholder = false;
                 try {
@@ -3810,6 +3813,7 @@ NB_MODULE(_edi, m) {
                 } catch (...) {
                     p.value = before;
                     p.uncertainty = before_uncertainty;
+                    p.given = before_text;
                     throw;
                 }
                 complete_tensors_of(p.category.get());

@@ -206,6 +206,7 @@ crysta::Parameter param(const Parameter& p, const crysta::ParameterType& type, c
     crysta::Parameter built(p.value, type, crysta::ParameterLabel(name), p.free, std::nullopt, std::nullopt);
     built.set_uncertainty_state(p.uncertainty.get());
     built.set_fit_start(p.start_value, p.start_uncertainty.get());
+    built.set_given_text(p.given);
     return built;
 }
 
@@ -255,6 +256,7 @@ void type_distortion_amplitudes(const Structure& s, crysta::Structure& built) {
                 if (item->id.value() == row.id.value()) {
                     // The host's state on the copy's own parameter, so its dictionary tag stays.
                     row.value.set_value(item->value.value.get());
+                    row.value.set_given_text(item->value.given);
                     row.value.set_free(item->value.free.get());
                     row.value.set_uncertainty_state(item->value.uncertainty.get());
                     row.value.set_fit_start(item->value.start_value.get(), item->value.start_uncertainty.get());
@@ -288,7 +290,7 @@ void give_members(const FitResultRecord& from, crysta::FitResultRecord& to) {
 }
 
 crysta::ParameterState state(const Parameter& p) {
-    return {p.value, p.free, p.uncertainty.get(), p.start_value, p.start_uncertainty.get()};
+    return {p.value, p.free, p.uncertainty.get(), p.start_value, p.start_uncertainty.get(), p.given};
 }
 
 // Resolve the model's space group through crysta's resolver — two-path selection: an optional
@@ -11940,6 +11942,7 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
             crysta::Parameter out(held.value, type, crysta::ParameterLabel(leaf, "", tag), held.free);
             out.set_uncertainty_state(held.uncertainty.get());
             out.set_fit_start(held.start_value, held.start_uncertainty);
+            out.set_given_text(held.given);
             return out;
         };
         using Family = detail::ResolutionFamily;
@@ -12620,6 +12623,7 @@ crysta::BraggPdExperiment to_crysta_experiment(const ExperimentBase& e, bool for
     }
     builder.background(std::move(background));
     crysta::BraggPdExperiment built = builder.build();
+    built.setup_twotheta_bank_text = e.instrument.setup_twotheta_bank.given;
     apply_post_build_fields(e, built);
     return crysta::BraggPdExperiment(built);  // a copy: an experiment never moves
 }
@@ -14079,6 +14083,12 @@ bool pawley_structure(const Structure& structure) {
 bool holds_fitted_value(const Project& project, const Parameter& parameter, const FittedParameter& row) {
     return crysta::same_fitted_value(parameter.value.get(), row.value.get(), row.uncertainty.get(),
                                      crysta::su_rule_from_name(project.su_rule).value_or(crysta::kDefaultSuRule));
+}
+
+std::string shortest_text(double value) {
+    std::array<char, 512> buffer{};  // the smallest double takes 343 characters
+    const auto end = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value, std::chars_format::fixed);
+    return {buffer.data(), end.ptr};
 }
 
 bool same_number(const Parameter& parameter, double value) {
