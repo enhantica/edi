@@ -195,7 +195,7 @@ jobs:
         run: |
           python3 tools/ci/known_reds.py
           if [ -n "$KNOWN_RED_BASE" ]; then
-            python3 tools/ci/known_red_lines.py --base "$KNOWN_RED_BASE" --check
+            python3 tools/ci/known_red_lines.py --base "$KNOWN_RED_BASE"
           fi
       - uses: ./.github/actions/setup-pixi
       - name: Read the crysta pin

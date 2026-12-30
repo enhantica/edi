@@ -873,17 +873,25 @@ def test_a_red_command_does_not_hold_back_the_next(tmp_path, first, status):
     assert (tmp_path / 'later').is_file()
 
 
-@pytest.mark.parametrize('after', ['a\nx', 'x\nx', 'y', ''])
-def test_known_red_line_change_is_reported(after, capsys):
+@pytest.mark.parametrize('field', ['error', 'setup_error'])
+@pytest.mark.parametrize(
+    ('after', 'unchanged'),
+    [('a\nx', False), ('x\nx', False), ('y', False), ('', False), ('x\na', True)],
+)
+def test_known_red_line_change_is_reported(field, after, unchanged, capsys):
     node = 'tests/demo.py::test_case'
-    error = 'AssertionError tests/demo.py:1'
-    text = f'[[test]]\nnodeid="{node}"\nerror="{error}"\n'
-    prior = {node: {'nodeid': node, 'error': error}}
-    updated, pending = known_red_lines.repair(
-        text, prior, lambda _path: (['x'], after.splitlines()), write=True
+    row = {'nodeid': node, field: 'AssertionError tests/demo.py:1'}
+    result = known_red_lines.check([row], {node: row}, lambda _path: (['x'], after.splitlines()))
+    assert result is unchanged, (
+        'An inherited pin must still identify the unique line at its base location'
     )
-    moved = after == 'a\nx'
-    assert (updated, pending) == (text.replace(':1', ':2') if moved else text, not moved), (
-        'Only the same unique source line is carried, and the other cases stay red'
-    )
-    assert node in capsys.readouterr().out, 'The checker names the affected registry entry'
+    output = capsys.readouterr().out
+    if unchanged:
+        assert not output, 'A stable pin needs no review'
+    else:
+        assert f'{node} {field}: tests/demo.py:1' in output, (
+            'The checker names the affected test and pin'
+        )
+        assert 'Run the test. Remove the entry when green' in output, (
+            'Each affected pin asks for a fresh test result'
+        )
