@@ -726,15 +726,6 @@ private slots:
             QCOMPARE(session->untitled(), untitled);
             return;
         }
-        // Where a rename cannot refuse an existing name, as on a network share, a new folder is refused and nothing is made.
-        if (!zip && qEnvironmentVariableIsSet("EDI_TEST_NO_EXCLUSIVE_RENAME")) {
-            QVERIFY(!saved);
-            QVERIFY(!QFileInfo::exists(target) && !QFileInfo(target).isSymLink());
-            QVERIFY2(session->lastError().contains(QStringLiteral("this drive cannot add a folder")), qPrintable(session->lastError()));
-            QCOMPARE(session->project()->path(), place);
-            QCOMPARE(session->untitled(), untitled);
-            return;
-        }
         QVERIFY2(saved, qPrintable(session->lastError()));
         QVERIFY(!session->untitled());
         if (copy) QCOMPARE(session->project()->path(), place);
