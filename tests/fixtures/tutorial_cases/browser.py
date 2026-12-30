@@ -350,10 +350,17 @@ def read_receipt(channel, url, remaining):
         )
         return reply
 
-    send(1, 'Page.enable')
-    while receive().get('id') != 1:
-        pass
-    send(2, 'Page.navigate', url=url)
+    # Reject remote font requests before they can delay an offline page's load event.
+    setup = (
+        ('Page.enable', {}),
+        ('Network.enable', {}),
+        ('Network.setBlockedURLs', {'urls': ['http://*', 'https://*']}),
+    )
+    for serial, (method, params) in enumerate(setup, start=1):
+        send(serial, method, **params)
+        while receive().get('id') != serial:
+            pass
+    send(4, 'Page.navigate', url=url)
     while True:
         reply = receive()
         if reply.get('method') == 'Page.frameNavigated':
@@ -361,8 +368,8 @@ def read_receipt(channel, url, remaining):
             if 'parentId' not in frame and frame['url'] == url:
                 break
 
-    send(3, 'Runtime.evaluate', expression=WAIT_FOR_RECEIPT, awaitPromise=True, returnByValue=True)
-    while (reply := receive()).get('id') != 3:
+    send(5, 'Runtime.evaluate', expression=WAIT_FOR_RECEIPT, awaitPromise=True, returnByValue=True)
+    while (reply := receive()).get('id') != 5:
         pass
     result = reply['result']
     assert 'exceptionDetails' not in result, 'Gate 9: receipt observer failed: ' + str(result)
