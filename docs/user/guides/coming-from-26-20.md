@@ -72,8 +72,8 @@ stop a script. Keep a copy of a project you still need in 26.20 before you save 
 - **FullProf, time of flight.** Extinction is read rightly for rhombohedral axes and for occupancies given as multiples.
   Import such a file again: a project saved from it before keeps the wrong value.
 - **FullProf, X-ray with a sample displacement.** An export of 26.20 had other line positions. Export the project again.
-- **FullProf, other exports of 26.20.** A time-of-flight export left out the extinction and the special reflections, and
-  the data file of a powder export had one point too many at its end. Export such projects again.
+- **FullProf, other powder exports of 26.20.** For time of flight they left out the extinction and the widths and shifts
+  of the special reflections, and every data file had one point too many at its end. Export such projects again.
 - **Now refused.** A FullProf file of a laboratory X-ray pattern with a sample displacement (`SyCos`) is not imported,
   because FullProf moves the lines by another rule. A cryspy file with a polarization correction (`_setup_K` not 0) is
   not imported either; 26.20 opened it and left the correction out.
