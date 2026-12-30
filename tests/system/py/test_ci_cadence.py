@@ -9,8 +9,10 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tomllib
 from collections import Counter
+from datetime import UTC, datetime
 from functools import cache
 from operator import itemgetter
 from pathlib import Path
@@ -33,6 +35,7 @@ from tests.fixtures.ci_cadence.linux_changes import (
     CHANGES,
     FAST_BUILD_STEPS,
     FAST_JOBS,
+    LINUX_STEP_LIMITS,
     LINUX_SYSTEM_MINUTES,
     OWN_STEPS,
     TWO_THREADS,
@@ -1114,6 +1117,25 @@ def linux_errors(workflow, event, accepted, route=None):
     return step_errors(accepted, steps_by_job(now), CHANGES)
 
 
+def assert_linux_step_limits(workflow):
+    for job in sorted(ACCEPTED_LINUX.keys() | LINUX_STEP_LIMITS.keys() | {'two-threads-linux'}):
+        steps = workflow['jobs'].get(job, {}).get('steps', [])
+        observed = Counter(
+            (
+                s.get('name') or s.get('id') or s.get('uses') or f'step {index}',
+                s['timeout-minutes'],
+            )
+            for index, s in enumerate(steps, 1)
+            if 'timeout-minutes' in s
+        )
+        expected = Counter(LINUX_STEP_LIMITS.get(job, {}).items())
+        assert observed == expected, (
+            f'{job} step timeout-minutes changed. '
+            f'Expected {list((expected - observed).elements())}, '
+            f'observed {list((observed - expected).elements())}'
+        )
+
+
 @pytest.mark.parametrize('event', ['pull_request', 'push', 'schedule', 'workflow_dispatch'])
 def test_linux_keeps_frozen_groups_and_gate_commands(event):
     # Before: hashes of a workflow from October 2026. After: the readable steps of release 26.20,
@@ -1138,6 +1160,7 @@ def test_linux_keeps_frozen_groups_and_gate_commands(event):
     assert workflow['jobs']['system']['timeout-minutes'] == LINUX_SYSTEM_MINUTES, (
         'ADR-0147 gives the Linux system job the same reviewed limit as JOB_MINUTES'
     )
+    assert_linux_step_limits(workflow)
     for file, job, title, command in OWN_STEPS:
         steps = document(ROOT / '.github/workflows' / file)['jobs'][job]['steps']
         found = [step for step in steps if step.get('name') == title]
@@ -1390,6 +1413,71 @@ def check_assistant_ui_run_each(tmp_path):
         )
 
 
+def check_native_scan_save_outcomes(tmp_path):
+    function = 'magneticScaleFollowsAHeldNuclearScale'
+    node = f'app/tests/scan_save_tests.cpp::ScanSaveTests::{function}'
+    registered = [
+        row
+        for row in tomllib.loads((ROOT / 'tools/ci/known-reds.toml').read_text())['test']
+        if row['nodeid'].startswith('app/tests/scan_save_tests.cpp::')
+    ]
+    assert [row['nodeid'] for row in registered] == [node], (
+        f'The native scan/save registry requires review: {[row["nodeid"] for row in registered]}'
+    )
+    (row,) = registered
+    assert row['platforms'] == ['Linux'], 'The native scan/save exception is Linux only'
+    location, error = row['error'].split(' ', 1)
+    failure = (
+        f'FAIL!  : ScanSaveTests::{function}() {error} {row["message_contains"]}\n'
+        f'   Loc: [/checkout/{location}]\n'
+    )
+    scan_end = (
+        'Totals: 99 passed, 1 failed, 0 skipped, 0 blacklisted, 20ms\n'
+        '********* Finished testing of ScanSaveTests *********\n'
+    )
+    companion = 'PASS   : SetAsideFolderTests::cleanupTestCase()\n'
+    companion_end = (
+        'Totals: 7 passed, 0 failed, 0 skipped, 0 blacklisted, 2ms\n'
+        '********* Finished testing of SetAsideFolderTests *********\n'
+    )
+    active_exception = sys.platform == 'linux' and datetime.now(UTC).date() < row['expires']
+    complete = failure + scan_end + companion + companion_end
+    extra_red = failure.replace(function, 'unregisteredFailure') + complete.replace(
+        '99 passed, 1 failed', '98 passed, 2 failed'
+    )
+    native = tmp_path / 'scan-save'
+    for label, report, status, expected in (
+        ('registered red only', complete, 1, 0 if active_exception else 1),
+        ('unregistered extra failure', extra_red, 2, 2),
+        (
+            'missing companion suite despite two totals',
+            failure + scan_end + companion_end.splitlines(keepends=True)[0],
+            1,
+            1,
+        ),
+        (
+            'ended before companion totals',
+            failure + scan_end + companion + companion_end.splitlines(keepends=True)[-1],
+            1,
+            1,
+        ),
+    ):
+        native.write_text(f"#!/bin/sh\ncat <<'QT_OUTPUT'\n{report}QT_OUTPUT\nexit {status}\n")
+        native.chmod(0o755)
+        run = subprocess.run(
+            [sys.executable, str(ROOT / 'tools/ci/scan_save_outcomes.py'), str(native)],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        assert run.returncode == expected, (
+            f'Native scan/save wrapper for {label} returned {run.returncode}, '
+            f'expected {expected}. '
+            f'{run.stdout}{run.stderr}'
+        )
+
+
 @pytest.mark.parametrize('event', ['pull_request', 'push', 'schedule', 'workflow_dispatch'])
 def test_linux_task_closure_cannot_reduce_the_frozen_execution(event, tmp_path):
     manifest = (ROOT / 'pixi.toml').read_text()
@@ -1402,6 +1490,7 @@ def test_linux_task_closure_cannot_reduce_the_frozen_execution(event, tmp_path):
         'closures remain executable on every declared event'
     )
     if event == 'schedule':
+        check_native_scan_save_outcomes(tmp_path)
         check_nightly_assistant_ui(tmp_path)
         check_assistant_ui_run_each(tmp_path)
         unrelated = re.sub(
