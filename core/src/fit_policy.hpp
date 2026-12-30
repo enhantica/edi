@@ -144,6 +144,8 @@ struct PresentAgreement {
     std::optional<double> rp;  // sum |yobs - ycalc| / sum |yobs| over the same points
 };
 PresentAgreement present_agreement(const Project& alone);
+// The same of each named experiment of a project.
+std::vector<BankMetric> present_banks(const Project& project, const std::vector<std::string>& names);
 
 // edi ADR-0081: the independent mode without a scan fits each experiment alone against the structures it links,
 // all from the project's current values, and writes every result back only when every fit has succeeded. `only` fits
