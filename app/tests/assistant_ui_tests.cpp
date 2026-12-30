@@ -9242,6 +9242,11 @@ private slots:
         QVERIFY(answer.value("report").toObject().value("project_restored").toBool());
         const auto said = answer.value("message").toString();
         QVERIFY2(said.contains(hidden + " did not answer within"), qPrintable(said));
+        // The assistant is told that all went back, and how far the step before the fit came.
+        QCOMPARE(answer.value("restored"), QJsonValue(true));
+        const auto step = answer.value("last_step").toObject();
+        QCOMPARE(step.value("values_set").toInt(), 3);
+        QCOMPARE(step.value("fields_opened").toArray().size(), qsizetype(1));
     }
 
     // A shown standard fit stopped, or refused, part way: the live project gets back the free flags and relations it
