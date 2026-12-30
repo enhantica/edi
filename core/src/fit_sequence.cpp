@@ -2454,7 +2454,6 @@ struct SequenceAdoption {
         if (!copy_parameter_states(image, source))
             throw std::logic_error("The accepted fit does not map onto the project");
         image.fit_result = source.fit_result;
-        image.link()->fit_record = source.link()->fit_record;
         std::map<std::string, Parameter*> live_paths;
         for (const auto& entry : parameter_entries(target)) live_paths.emplace(entry.path, entry.parameter);
         std::map<std::string, Parameter*> start_paths = live_paths;
@@ -2649,7 +2648,6 @@ struct SequenceAdoption {
                                  FitResultPhaseCategory::columns);
         }
         std::swap(live.fit_result, image.fit_result);
-        std::swap(live.link()->fit_record, image.link()->fit_record);
     }
 };
 

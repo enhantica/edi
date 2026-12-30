@@ -10779,11 +10779,6 @@ void with_saved_project(const Project& model, const std::function<void(crysta::P
 
 }  // namespace
 
-namespace {
-bool prepare_fit_record(const Project& model, crysta::Project& engine, const std::string& root);
-void keep_fit_record(crysta::Project& engine, const crysta::FitResultBase& result);
-}  // namespace
-
 std::shared_ptr<void> hold_known_warnings(const Project& project) {
     return std::make_shared<crysta::KnownWarnings>(calculation_warned(project));
 }
@@ -10862,42 +10857,6 @@ void refresh_agreement_records(Project& project) {
         result.n_data_points = fitted.n_data_points.get();
         result.degrees_of_freedom = fitted.degrees_of_freedom.get();
     });
-}
-
-std::vector<std::string> write_fit_record_again(Project& project, const std::string& directory) {
-    // The files describe the saved values, as crysta's own fit command writes them after its save, so the files, the
-    // record and a reopened project agree. The experiment rows carry each file's size, so this comes after the last write.
-    const std::shared_ptr<const crysta::FitResultBase> kept = project.link()->fit_record;
-    std::vector<std::string> written;
-    if (!kept || !project.fit_result.held()) {
-        return written;
-    }
-    // Of a model changed since the fit they would give values no fit found: they stay as the fit wrote them.
-    if (fit_lost_part(project) || !changed_since_fit(project).empty()) return written;
-    with_saved_project(project, [&project, &directory, &kept, &written](crysta::Project& engine) {
-        try {
-            crysta::calculate_project(engine, crysta::DueEstimates::Defer);
-        } catch (const std::invalid_argument&) {
-            return;  // nothing calculated: the files stay as they are
-        }
-        if (prepare_fit_record(project, engine, directory)) {
-            leave_out_unfitted(project, engine);
-            crysta::FitResultBase result = *kept;
-            // The rounded values can have changed how the fit ended.
-            if (FitResultBase ended; crysta::classify_fit_status(result) != crysta::FitStatus::NotPhysical &&
-                                     take_saved_outcome(project, ended)) {
-                result.mark_not_physical();
-                result.where = ended.where;
-            }
-            // A command that still holds the fit's own record writes this one in its place, after its save. A save
-            // elsewhere, such as into a stage that is renamed later, writes its files now.
-            const bool own_folder = directory == (project.path.empty() ? project.scan_data_root : project.path);
-            if (own_folder && detail::FitRecordLater::holds()) keep_fit_record(engine, result);
-            else crysta::write_fit_record(engine, result);
-            written = {"analysis/results.csv", "analysis/results_experiments.csv"};
-        }
-    });
-    return written;
 }
 
 void remember_saved_scan_names(Project& model) {
@@ -17657,15 +17616,10 @@ void write_engine_fit_record(const Project& model, crysta::Project& engine, cons
     const std::string& root = model.path.empty() ? model.scan_data_root : model.path;
     // A stopped fit leaves the last finished fit's files as they are, also when its values are saved: that fit's
     // counts do not describe them.
-    if (crysta::classify_fit_status(result) == crysta::FitStatus::Cancelled) {
-        model.link()->fit_record.reset();
-        return;
-    }
+    if (crysta::classify_fit_status(result) == crysta::FitStatus::Cancelled) return;
     if (!prepare_fit_record(model, engine, root)) {
         return;
     }
-    // Kept so a save writes the record again from the values it saved (refresh_agreement_records).
-    model.link()->fit_record = std::make_shared<const crysta::FitResultBase>(result);
     if (detail::FitRecordLater::active()) {
         keep_fit_record(engine, result);
         return;

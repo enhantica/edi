@@ -533,7 +533,6 @@ struct FitJob::State {
             FitOutcome ended = result;
             if (outcome.fitted->experiments.size() == 1) ended.where = outcome.fitted->fitted_dataset;
             record_outcome(outcome.fitted->fit_result, ended);
-            outcome.fitted->link()->fit_record.reset();  // a save leaves those files as they are
         }
         finish(self, outcome);
     }
