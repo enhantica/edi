@@ -5590,7 +5590,7 @@ std::vector<FitSequenceRun::State::Impossible> FitSequenceRun::State::impossible
                     row.what = tie.second ? "" : "a peak width of " + bank + " is not above zero";
                     row.said = "The smallest peak width of " + bank + " is held just above zero, " +
                                "at a d-spacing of " + display_text("refln.d_spacing", tie.two_theta) +
-                               " Å: fitted, its square would be below zero there. " + short_name(row.name, accepted->experiments.size() > 1) + " follows the other terms for that.";
+                               " Å: fitted, its square would be below zero there.";
                     row.touching = tie;
                 }
                 continue;
