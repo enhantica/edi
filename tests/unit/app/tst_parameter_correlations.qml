@@ -48,7 +48,7 @@ TestCase {
         const destination = SettingsProof.childUrl(SettingsProof.emptyDirectory(), name);
         const location = SettingsProof.localPath(destination);
         verify(Session.saveAs(destination) || Session.lastError === "", message + ": " + Session.lastError);
-        tryVerify(() => !Session.needsSaveAs && Session.projectLocation === location &&
+        tryVerify(() => !Session.needsSaveAs && SettingsProof.sameExistingPath(Session.projectLocation, location) &&
             Session.projectDirectoryExists(location), 15000, message);
         return destination;
     }
@@ -71,7 +71,7 @@ TestCase {
         compare(dialog.chosenLocation(), chosen, "Changing the name joins the normalized parent and short name once");
         dialog.accept();
         tryVerify(() => Session.hasProject, 2000, "Accepting the create dialog must create the project");
-        compare(Session.projectLocation, chosen, "The created project must be saved in the chosen location");
+        verify(SettingsProof.sameExistingPath(Session.projectLocation, chosen), "The created project must be saved in the chosen location");
         verify(Session.projectDirectoryExists(chosen), "The chosen location must contain the saved project directory");
     }
 
@@ -302,7 +302,7 @@ TestCase {
         compare(String(loaded.color), String(Style.Colors.themeForeground), "The filename uses the normal text color");
         const saved = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "saved-project");
         verify(Session.saveAs(saved) || Session.lastError === "", "The measured experiment must save for reload");
-        tryVerify(() => !Session.needsSaveAs && Session.projectLocation === SettingsProof.localPath(saved) &&
+        tryVerify(() => !Session.needsSaveAs && SettingsProof.sameExistingPath(Session.projectLocation, SettingsProof.localPath(saved)) &&
                   Session.projectDirectoryExists(Session.projectLocation), 10000, "Save As publishes the measured project at the requested destination");
         verify(Session.openProject(saved), "The saved measured experiment must reopen");
         click("appBar.tab.experiment");

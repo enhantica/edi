@@ -125,7 +125,7 @@ Item {
             verify(Session.project.createExperiment(), Session.project.lastError);
             ready();
             verify(Session.saveAs(folder) || Session.lastError === "", Session.lastError);
-            tryVerify(() => !Session.needsSaveAs && Session.projectLocation === SettingsProof.localPath(folder) &&
+            tryVerify(() => !Session.needsSaveAs && SettingsProof.sameExistingPath(Session.projectLocation, SettingsProof.localPath(folder)) &&
                 Session.projectDirectoryExists(Session.projectLocation), 15000,
                 "Save As publishes the empty scan project at the chosen location");
             return folder;

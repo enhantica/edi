@@ -399,6 +399,6 @@ TestCase {
         compare(present.toolTip, "Found", "The saved Unicode folder is available under its original name");
         Ui.click(test, Probe, app, "recentProjects.path.1");
         tryVerify(() => Session.hasProject, 15000, "The Found Unicode row reopens the real project");
-        compare(Session.projectLocation, target, "Recent Projects opens the exact file-system path");
+        verify(SettingsProof.sameExistingPath(Session.projectLocation, target), "Recent Projects opens the exact file-system path");
     }
 }

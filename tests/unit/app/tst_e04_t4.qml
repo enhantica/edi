@@ -116,7 +116,7 @@ TestCase {
         });
         pane("project", "basic");
         const location = named(Ui.page(appWindow), "project.location");
-        compare(location.text, decodeURIComponent(String(Qt.resolvedUrl("../../fixtures/e04_t4/uniform")).replace(/^file:\/\//, "")), "idea 21: project Location always displays the opened directory");
+        verify(SettingsProof.sameExistingPath(location.text, SettingsProof.localPath(Qt.resolvedUrl("../../fixtures/e04_t4/uniform"))), "idea 21: project Location always displays the opened directory");
         ["structures", "experiments"].forEach(kind => {
             const name = "project." + kind;
             const list = Ui.find(Ui.page(appWindow), name, true);
