@@ -4452,7 +4452,7 @@ private slots:
             QVERIFY2(note.find(s004) != std::string::npos, note.c_str());
         }
         const edi::ReportModel report = edi::build_report(project, {});
-        QVERIFY(std::ranges::any_of(report.parameters, [&](const auto& row) { return row.entry == phase && row.label == "S400"; }));
+        QVERIFY(std::ranges::any_of(report.parameters, [&](const auto& row) { return row.entry == phase && row.label == "S400" && row.units == "Å⁻⁴"; }));
         // A report saved before its rows had the basis, and before it had the notes.
         edi::ReportModel earlier = report;
         earlier.rank_notes.clear();

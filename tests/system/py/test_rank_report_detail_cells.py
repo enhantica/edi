@@ -66,17 +66,21 @@ def test_detail_cell_labels_a_dropped_fitted_direction(tmp_path, category, path,
     )
     model = json.loads(project.report.model(excluded=['data', 'reflections']).to_json())
     coefficient_types = {
-        'microstructure_size_coefficient': 'size',
-        'microstructure_strain_coefficient': 'strain',
+        'microstructure_size_coefficient': ('size', 'Å⁻¹'),
+        'microstructure_strain_coefficient': ('strain', 'Å⁻⁴'),
     }
+    detail_key = row_key
     if category in coefficient_types:
+        family, unit = coefficient_types[category]
         [parameter] = [
             row
             for row in model['parameters']
             if row['category'] == category and row['unique_name'].endswith(f'.{row_key}.value')
         ]
         assert parameter['label'] == row_key, 'The saved report row uses the coefficient basis'
-        expected = f'phase structure {coefficient_types[category]} {row_key}.'
+        assert parameter['units'] == unit, 'The structured coefficient has its plain basis unit'
+        detail_key = f'{row_key} ({unit})'
+        expected = f'phase structure {family} {row_key}.'
         assert any(note.startswith(expected) for note in model['rank_notes']), (
             'The rank note identifies the phase, coefficient family and basis'
         )
@@ -85,10 +89,10 @@ def test_detail_cell_labels_a_dropped_fitted_direction(tmp_path, category, path,
     )
     group = next(group for group in model[section][0]['categories'] if group['id'] == category)
     if column is None:
-        [shown] = [row['text'] for row in group['rows'] if row['label'] == row_key]
+        [shown] = [row['text'] for row in group['rows'] if row['label'] == detail_key]
     else:
         key_column = 1 if category.startswith('microstructure') else 0
-        [shown] = [row[column] for row in group['table']['rows'] if row[key_column] == row_key]
+        [shown] = [row[column] for row in group['table']['rows'] if row[key_column] == detail_key]
     assert 'undetermined' in shown.casefold(), (
         f'The {category} detail cell must name its fitted undetermined uncertainty (saw {shown!r})'
     )

@@ -16,6 +16,7 @@ from tests.fixtures.c06_t8.capture_later_schema9 import (
     START_CAPTURE_RECORDS,
     remove_appended_cases,
 )
+from tests.fixtures.e05_t1.project_stephens_units import project as project_stephens_units
 from tests.fixtures.metadata_transition import example_starts
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -123,7 +124,7 @@ def _before_refit(name, later):
     """The capture as the format changes knew it: a later engine's refit replaced all of them."""
     return _restore_regeneration(
         name,
-        (ROOT / name).read_bytes(),
+        project_stephens_units(name, (ROOT / name).read_bytes(), inverse=True),
         later['refit']['after_sha256'],
         later['refit']['before_sha256'].get(name),
     )
