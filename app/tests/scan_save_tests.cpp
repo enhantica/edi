@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <clocale>
 #include <cmath>
 #include <map>
 #include <numbers>
@@ -1663,6 +1664,26 @@ Window {
                 }
             }
         }
+    }
+    // The same digits where the computer writes a decimal comma.
+    void numbersReadTheSameWithADecimalComma() {
+        const std::string before = std::setlocale(LC_NUMERIC, nullptr);
+        const auto back = qScopeGuard([&] { std::setlocale(LC_NUMERIC, before.c_str()); });
+        const char* const names[] = {"de_DE.UTF-8", "de_DE.utf8", "de_DE", "de-DE", "fr_FR.UTF-8", "da_DK.UTF-8"};
+        const bool comma = std::any_of(std::begin(names), std::end(names), [](const char* name) {
+            return std::setlocale(LC_NUMERIC, name) != nullptr && std::string(std::localeconv()->decimal_point) == ",";
+        });
+        if (!comma) QSKIP("no locale with a decimal comma on this computer");
+        QCOMPARE(edi::typed_number_text("1.5"), std::string("1.5"));
+        const auto typed = [](const char* text) {
+            const std::string plain = edi::typed_number_text(text);
+            return QByteArray(plain.c_str()).toDouble();
+        };
+        QCOMPARE(typed("1.5"), 1.5);
+        QCOMPARE(typed("1×10⁻⁶"), 1e-6);
+        QCOMPARE(typed("6.52(84)×10⁻⁹"), 6.52e-9);
+        QCOMPARE(edi::table_text(1.865e-10, "0.0000000001865(15)", true), std::string("1.865(15)×10⁻¹⁰"));
+        QCOMPARE(edi::table_text(99999.96, "99999.96(12)", true), std::string("99999.96(12)"));
     }
     void aNumberFromAReportIsTyped_data() {
         QTest::addColumn<QString>("pasted");
