@@ -2017,7 +2017,13 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         // The fields the fit had written before, 0 the value and 1 its uncertainty: it takes them back itself, whatever
         // this write set.
         std::set<std::pair<std::string, int>> fits{};
+        bool next_fit = false;  // values for the next fit, which alone judges them
     };
+    // The step that set them, while no fit has started from them and it is the newest; 0 else.
+    edi::History::Id nextFitStep() const {
+        return !staged_writes_.empty() && staged_writes_.back().next_fit && staged_writes_.back().step == newestStep() ? newestStep() : 0;
+    }
+    void takeNextFitValuesBack();
     std::vector<StagedWrite> staged_writes_;
     // The project as the shown fit found it.
     std::shared_ptr<const edi::Project> staged_start_;

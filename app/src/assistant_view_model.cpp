@@ -12554,7 +12554,7 @@ struct AssistantViewModel::State {
                 if (run->fit) run->fit->abandonStagedSequence();
                 visible_sequence.reset();
                 // Once the project takes edits again, as every other ending's cleanup.
-                try { visible_sequence_restore_then(run, [this, run](bool) { Object told; visible_sequence_report_left(run, told); }); } catch (...) { (void)visible_sequence_rollback(run); }
+                try { visible_sequence_restore_then(run, [this, run](bool restored) { Object told{{"restored", restored}}; visible_sequence_report_left(run, told); }); } catch (...) { (void)visible_sequence_rollback(run); }
                 return;
             }
             try {

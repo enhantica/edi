@@ -8866,6 +8866,7 @@ private slots:
         QTest::newRow("stop") << "";
         QTest::newRow("the same parameter") << "same";
         QTest::newRow("another parameter") << "other";
+        QTest::newRow("another parameter, wrong") << "wrong";
         QTest::newRow("the field goes") << "gone";
         QTest::newRow("the field is covered") << "covered";
         QTest::newRow("closed by the user's Escape") << "escape";
@@ -8985,6 +8986,10 @@ private slots:
                     else if (edit == "same") {
                         for (const auto& slot : edi::named_slots(*model->assistantProject()))
                             if (slot.parameter == held().parameter) { model->parameterNamed(QString::fromStdString(slot.unique_name))->setValue(0.0125); break; }
+                    } else if (edit == "wrong") {
+                        const auto* term = &*model->assistantProject()->experiments[0]->peak.broad_gauss_v;
+                        for (const auto& slot : edi::named_slots(*model->assistantProject()))
+                            if (slot.parameter == term) { model->parameterNamed(QString::fromStdString(slot.unique_name))->setValue(-5); break; }
                     } else model->parameterNamed("lbco.cell.length_a")->setValue(3.8912);
                 });
             });
@@ -9045,6 +9050,7 @@ private slots:
         };
         std::map<const edi::Parameter*, double> before, after;
         std::set<const edi::Parameter*> opened;
+        int covers = 0;
         int together = 0, fits = 0;  // the values that changed in one open field, and the fits begun after that
         QObject observer;
         const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
@@ -9083,14 +9089,17 @@ private slots:
                     if (together == 0) return;
                 }
                 if (!reads || !opened.insert(field).second || !covered || opened.size() > 1) return;
-                QQmlComponent area(qmlEngine(root));
-                area.setData("import QtQuick\nMouseArea { acceptedButtons: Qt.AllButtons }", QUrl());
-                auto* cover = qobject_cast<QQuickItem*>(area.create());
-                QVERIFY2(cover, qPrintable(area.errorString()));
-                cover->setParent(root->contentItem());
-                cover->setParentItem(root->contentItem());
-                cover->setSize(root->size());
-                cover->setZ(1e7);
+                // The other value fields only: the Fit button can still be clicked.
+                static const QRegularExpression cell("^parameters\\.value\\.\\d+$");
+                for (auto* item : root->contentItem()->findChildren<QQuickItem*>(cell)) {
+                    QQmlComponent area(qmlEngine(root));
+                    area.setData("import QtQuick\nMouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; z: 1000 }", QUrl());
+                    auto* cover = qobject_cast<QQuickItem*>(area.create());
+                    QVERIFY2(cover, qPrintable(area.errorString()));
+                    cover->setParent(item);
+                    cover->setParentItem(item);
+                    ++covers;
+                }
             });
             sample->start();
         };
@@ -9110,6 +9119,7 @@ private slots:
         QCOMPARE(fits, covered ? 0 : 1);
         QCOMPARE(after, before);
         if (!covered) return;
+        QVERIFY(covers > 0);
         const auto answer = out.front();
         QCOMPARE(answer.value("status").toString(), QStringLiteral("refused"));
         QVERIFY(answer.value("restored").toBool());
