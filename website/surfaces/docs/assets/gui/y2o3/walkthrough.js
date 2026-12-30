@@ -55,7 +55,7 @@
     shot("guide-experiment-calculation-range", "experiment", "Set the calculation range before any data are loaded",
         ["choose:Create", "reveal:group.data_range", "expand:group.data_range"], ["group.data_range"]);
     shot("09-experiment-data", "experiment", "Load the measured angle, intensity and uncertainty columns: the popup asks the wavelength and offers the automatic starting steps",
-        ["reveal:group.experiments", "expand:group.experiments", "import-data:" + capture.dataFile],
+        ["reveal:group.experiments", "expand:group.experiments", "import-data:" + capture.dataFile.replace("inputs/spodi.xye", "inputs/measured/spodi.xye")],
         ["dataLoad.essential.instrument.setup_wavelength", "dataLoad.excludedRegions", "dataLoad.background", "dataLoad.scale"]);
     shot("09-experiment-data-loaded", "experiment", "Enter the wavelength and accept the automatic excluded regions, background and scale",
         ["fill:dataLoad.essential.instrument.setup_wavelength=" + capture.wavelength, "choose:OK"], ["experiments.load", "workflow.experiment.mainContent"]);

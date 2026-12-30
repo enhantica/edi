@@ -9,7 +9,7 @@
     ],
     "id": "01-home",
     "image": "01-home.webp",
-    "image_sha256": "aaa91c69a0c7968af3ca21194869f3d67a796ba6dd4d7cab5944eea9b71cefb2",
+    "image_sha256": "7bf13b4f2f82ba6b5f9e818177c1095432bab2cdff3c02f366a71d28d6e55e07",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -302,7 +302,7 @@
                 35,
                 35
             ],
-            "enabled": false,
+            "enabled": true,
             "icon": "ed:assistant",
             "label": "",
             "visible_bounds": [
@@ -448,18 +448,18 @@
         },
         "home.start": {
             "bounds": [
-                588,
+                587,
                 408,
-                303,
+                305,
                 39
             ],
             "enabled": true,
             "icon": "ed:start",
             "label": "Start",
             "visible_bounds": [
-                588,
+                587,
                 408,
-                303,
+                305,
                 39
             ]
         },
@@ -566,17 +566,17 @@
         },
         "workflow.home.sidebarHost": {
             "bounds": [
-                832,
+                828,
                 77,
-                648,
+                652,
                 681
             ],
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                832,
+                828,
                 77,
-                648,
+                652,
                 681
             ]
         }
@@ -591,8 +591,8 @@
     ],
     "qt_version": "6.11.2",
     "schema": 1,
-    "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
-    "source_revision": "95be39afc245b27f2151547071b2fa87118b4a79",
+    "script_sha256": "f6b65ab4293fac551e067d2768cb535536c20220506a66b658916d980ebc3512",
+    "source_revision": "48c492de9586171dcbe101dc076581879e9bceb8",
     "state": {
         "experiments": 0,
         "fit_outcome": "",
