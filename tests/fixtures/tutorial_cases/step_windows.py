@@ -145,6 +145,7 @@ TIME = {
             'navigation_chevron_ink_is_centred:callout',
             'navigation_chevron_ink_is_centred:status',
             'rightmost_strip_does_not_move_when_fit_status_appears',
+            'invisible_target_has_an_explained_panel_fallback',
             *(f'back_never_replays_an_already_satisfied_action:{part}' for part in WAYS_BACK),
             *(f'tour_visits_every_workflow_page:part-{part}' for part in range(1, 5)),
             *(
@@ -172,6 +173,19 @@ TIME = {
             'disabled_tabs_have_exact_text_and_enabled_tabs_are_specific',
             'tour_groups_and_tabs_follow_live_layout_order',
             'tour_table_lifecycle_emits_no_qml_runtime_errors',
+            'next_advances_after_each_stated_state:interface',
+        )
+    }
+    # Follow the real modal and fit actions across both sidebar arrangements.
+    | {'TutorialNavigation::test_pointer_directions_have_one_size_and_never_enter_the_target': 480}
+    | {
+        f'TutorialNavigation::test_named_parameter_rows_survive_view_changes:{lesson}-{mode}': 180
+        for lesson in ('lesson-3.3', 'lesson-3.5')
+        for mode in (
+            'all-ascending',
+            'all-descending',
+            'filtered-ascending',
+            'filtered-descending',
         )
     }
     # Measured at 170, 159 and 211 s: the way to their first step is long.
