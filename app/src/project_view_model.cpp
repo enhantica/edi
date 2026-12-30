@@ -11528,8 +11528,8 @@ QString ProjectViewModel::prepareScan(bool fresh, bool refit) {
         }
         return refusal;
     }
-    if (taken.files.empty()) return {};
-    cleared_for_run_ = std::move(taken);
+    if (taken.files.empty() && taken.lost.empty()) return {};
+    cleared_for_run_ = std::move(taken);  // with none left, the record of those lost comes back if the run writes nothing
     // The run's own first change is counted from the cleared folder.
     if (const QString refusal = scan_session_->noteFiles(*project_, run_note_.emplace()); !refusal.isEmpty()) {
         run_note_.reset();
