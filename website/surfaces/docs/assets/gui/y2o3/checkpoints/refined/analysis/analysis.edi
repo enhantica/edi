@@ -7,43 +7,48 @@ _fit_parameter.id
 _fit_parameter.start_value
 _fit_parameter.start_uncertainty
 _fit_parameter.start_tied
-structure.cell.length_a 10.604448301142064 0.00010384114958201706 .
-structure.Y1.fract_x -0.03 0 .
-structure.O1.fract_x 0.39 0 .
-structure.O1.fract_y 0.15 0 .
-structure.O1.fract_z 0.38 0 .
-spodi.broad_gauss_u 0.03688032732466303 0.0027025149621676845 .
-spodi.broad_gauss_v -0.0783309004487754 0.006124322981727601 .
-spodi.broad_gauss_w 0.1397107851756036 0.0028557550862008947 .
-spodi.calib_twotheta_offset -0.04430406066240474 0.0010596173910044663 .
+structure.cell.length_a 10.604448301142064 0.00010384114958201702 .
+structure.cell.length_b 10.604448301142064 0.00010384114958201702 .
+structure.cell.length_c 10.604448301142064 0.00010384114958201702 .
+structure.Y1.fract_x -0.03 . .
+structure.Y1.adp_iso 0.499297197545881 . .
+structure.Y2.adp_iso 0.499297197545881 . .
+structure.O1.fract_x 0.39 . .
+structure.O1.fract_y 0.15 . .
+structure.O1.fract_z 0.38 . .
+structure.O1.adp_iso 0.499297197545881 . .
+spodi.broad_gauss_u 0.03688032732466303 0.002702514962167643 .
+spodi.broad_gauss_v -0.0783309004487754 0.006124322981727506 .
+spodi.broad_gauss_w 0.1397107851756036 0.0028557550862008557 .
+spodi.calib_twotheta_offset -0.044304060662404755 0.0010596173910044657 .
 spodi.y2o3.scale 0.10093403818523718 0.0003427364166923763 .
-spodi.background.1 9972.25 0 .
-spodi.background.2 9657.14 0 .
-spodi.background.3 8620.74 0 .
-spodi.background.4 8528.71 0 .
-spodi.background.5 7746.33 0 .
-spodi.background.6 7750.85 0 .
-spodi.background.7 7380.29 0 .
-spodi.background.8 7217 0 .
-spodi.background.9 7379.46 0 .
-spodi.background.10 7065.57 0 .
-spodi.background.11 7239.13 0 .
-spodi.background.12 7115.76 0 .
-spodi.background.13 6792 0 .
-spodi.background.14 6861.52 0 .
-spodi.background.15 6610.57 0 .
-spodi.background.16 6416.16 0 .
-spodi.background.17 6341.43 0 .
-spodi.background.18 6565.16 0 .
-spodi.background.19 6235.14 0 .
-spodi.background.20 6362 0 .
-spodi.background.21 6511.25 0 .
+spodi.background.1 9972.25 . .
+spodi.background.2 9657.14 . .
+spodi.background.3 8620.74 . .
+spodi.background.4 8528.71 . .
+spodi.background.5 7746.33 . .
+spodi.background.6 7750.85 . .
+spodi.background.7 7380.29 . .
+spodi.background.8 7217 . .
+spodi.background.9 7379.46 . .
+spodi.background.10 7065.57 . .
+spodi.background.11 7239.13 . .
+spodi.background.12 7115.76 . .
+spodi.background.13 6792 . .
+spodi.background.14 6861.52 . .
+spodi.background.15 6610.57 . .
+spodi.background.16 6416.16 . .
+spodi.background.17 6341.43 . .
+spodi.background.18 6565.16 . .
+spodi.background.19 6235.14 . .
+spodi.background.20 6362 . .
+spodi.background.21 6511.25 . .
 
 _fit_result.result_kind deterministic
 _fit_result.success true
 _fit_result.message done
 _fit_result.iterations 3
-_fit_result.fitting_time 0.0799105
+_fit_result.fitting_time 0.0417038
 _fit_result.reduced_chi_square 1.33761
 _fit_result.objective_name chi_square
 _fit_result.objective_value 3314.6
@@ -64,6 +69,7 @@ _fit_result.descent fast_descent
 _fit_result.stopping_rule chi_square_change
 _fit_result.stopping_value 0.0000000880503
 _fit_result.last_shift_su 0.0108072
+_fit_result.scope single
 
 loop_
 _fit_result_bank.experiment_id
@@ -82,6 +88,74 @@ _fit_result_phase.structure_id
 _fit_result_phase.bragg_r_factor
 _fit_result_phase.f_r_factor
 spodi y2o3 0.0587377 0.0448786
+
+loop_
+_fit_result_parameter.id
+_fit_result_parameter.value
+_fit_result_parameter.uncertainty
+y2o3.cell.length_a 10.604449 0.000076
+y2o3.atom_site.Y1.fract_x -0.03232 0.00012
+y2o3.atom_site.O1.fract_x 0.39102 0.00017
+y2o3.atom_site.O1.fract_y 0.15153 0.00017
+y2o3.atom_site.O1.fract_z 0.38031 0.00016
+spodi.linked_structure.y2o3.scale 0.10351 0.00032
+spodi.instrument.calib_twotheta_offset -0.04426 0.00079
+spodi.instrument_profile.broad_gauss_u 0.0347 0.0021
+spodi.instrument_profile.broad_gauss_v -0.0757 0.0046
+spodi.instrument_profile.broad_gauss_w 0.1384 0.0022
+spodi.background.1.intensity 9990 110
+spodi.background.2.intensity 9758 29
+spodi.background.3.intensity 8698 19
+spodi.background.4.intensity 8543 13
+spodi.background.5.intensity 7771.4 9.9
+spodi.background.6.intensity 7674 12
+spodi.background.7.intensity 7363 13
+spodi.background.8.intensity 7295 15
+spodi.background.9.intensity 7294 17
+spodi.background.10.intensity 7119 16
+spodi.background.11.intensity 7199 14
+spodi.background.12.intensity 7032 13
+spodi.background.13.intensity 6867 13
+spodi.background.14.intensity 6799 14
+spodi.background.15.intensity 6664 12
+spodi.background.16.intensity 6477 11
+spodi.background.17.intensity 6423 16
+spodi.background.18.intensity 6600 14
+spodi.background.19.intensity 6286.7 9.5
+spodi.background.20.intensity 6455 12
+spodi.background.21.intensity 6580 26
+
+loop_
+_fit_start_state.id
+_fit_start_state.uncertainty
+structure.Y1.fract_x none
+structure.Y1.adp_iso none
+structure.Y2.adp_iso none
+structure.O1.fract_x none
+structure.O1.fract_y none
+structure.O1.fract_z none
+structure.O1.adp_iso none
+spodi.background.1 none
+spodi.background.2 none
+spodi.background.3 none
+spodi.background.4 none
+spodi.background.5 none
+spodi.background.6 none
+spodi.background.7 none
+spodi.background.8 none
+spodi.background.9 none
+spodi.background.10 none
+spodi.background.11 none
+spodi.background.12 none
+spodi.background.13 none
+spodi.background.14 none
+spodi.background.15 none
+spodi.background.16 none
+spodi.background.17 none
+spodi.background.18 none
+spodi.background.19 none
+spodi.background.20 none
+spodi.background.21 none
 
 loop_
 _fit_parameter_correlation.id

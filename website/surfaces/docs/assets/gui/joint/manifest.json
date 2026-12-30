@@ -565,7 +565,7 @@
             "scene": "joint-correlations"
         }
     ],
-    "binary_sha256": "e8dc12bc8bf066ccdee7e1651c8fa6df6b55072019e1a8fd8dde7626744b2c0a",
+    "binary_sha256": "8e1e82d0e80ac099d77b68fd343d0774b8fc7186bc3929aa3dc961db885f9738",
     "dependencies": [
         {
             "file": "inputs/analysis/analysis.edi",
@@ -579,7 +579,7 @@
     "error": "",
     "example": "pd-neut-xray-cwl_pbso4-d1a-lab",
     "fixture": {
-        "detail": "Lead sulfate · Neutron and X-ray data · Joint structure fit",
+        "detail": "Lead sulfate · Neutrons and X-rays fitted together",
         "id": "pd-neut-xray-cwl_pbso4-d1a-lab",
         "origin": "D1A @ ILL and laboratory X-ray",
         "samples": [
@@ -588,7 +588,7 @@
         "searchAliases": [
             "pd-neut-xray-cwl_pbso4-d1a-lab",
             "PbSO₄ [Pnma] · D1A @ ILL and laboratory X-ray",
-            "Lead sulfate · Neutron and X-ray data · Joint structure fit"
+            "Lead sulfate · Neutrons and X-rays fitted together"
         ],
         "sources": [
             "docs/user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/project/project.edi",
@@ -600,6 +600,9 @@
         "values": {
             "beamMode": [
                 "constant wavelength"
+            ],
+            "calculation": [
+                "rietveld"
             ],
             "dimensionality": [
                 "1d"
@@ -641,7 +644,7 @@
     "inputs": {
         "experiment": {
             "file": "inputs/experiments/d1a.edi",
-            "sha256": "791a96a6e3ba1264dc2c5db42b902055fc7648975695b0d8f9c312cde308d251"
+            "sha256": "82987611e7f6248d7c702036268c0611bb202c8ec58d0a926b9ea0f0016c8719"
         },
         "structure": {
             "file": "inputs/structures/pbso4.edi",
@@ -1025,7 +1028,7 @@
     ],
     "schema": 1,
     "script_sha256": "421fa758d05d55b5026a9b4a6bc0faf95a341ed0a3b03e0d879da9be240759c6",
-    "source_revision": "95be39afc245b27f2151547071b2fa87118b4a79",
+    "source_revision": "48c492de9586171dcbe101dc076581879e9bceb8",
     "status": "complete",
     "workflow": "reference"
 }
