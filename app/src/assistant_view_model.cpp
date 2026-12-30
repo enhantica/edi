@@ -9306,6 +9306,8 @@ struct AssistantViewModel::State {
     }
     void widget_sequence_retain(const std::shared_ptr<NativeWidget>& run) {
         if (const auto parent = run->create_parent.lock()) { create_widget_retain(parent); return; }
+        // A step of a shown fit settles into that fit: the call it plays keeps the answer prepared for it.
+        if (visible_sequence && visible_sequence->record == run->call.record && visible_sequence->phase != VisibleSequence::Phase::Final) return;
         // This original frame owns factual completion even when Stop arrived during publication.
         if (run->call.record->discarded || run->call.record->answered) return;
         auto result = widget_sequence_progress(run, QObject::tr("Visible edits are separate Undo steps; the sequence may be incomplete"));
