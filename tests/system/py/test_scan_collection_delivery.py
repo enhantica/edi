@@ -115,13 +115,18 @@ def test_bundled_project_load_and_save_as_use_the_writable_copy_routes():
     )
     choice = item(qml, 'saveAs.choice')
     assert re.fullmatch(
-        r'\{\s*Session.setNextSaveData\(linkedData \? dataChoice : \"\"\);\s*'
-        r'ApplicationInfo.acceptProjectSaveChoice\(\);\s*\}',
+        r'\{\s*Session\.setNextSaveData\(linkedData \? dataChoice : \"\"\);\s*'
+        r'const request = WebFiles\.available \? tutorialPanel\.browserSaveRequest\(\) : null;\s*'
+        r'ApplicationInfo\.acceptProjectSaveChoice\(request\?\.ownsSave, '
+        r'request\?\.downloadName \?\? \"\"\);\s*\}',
         property_value(choice, 'onAccepted'),
     ), 'Save As wiring: the actual choice acceptance enters its native destination router'
     accepted = block(native, 'void ApplicationInfo::acceptProjectSaveChoice(')
     for route in (
-        r'projectInvoke\(frame, "Session", "downloadWebProject"\)',
+        (
+            r'projectInvoke\(frame, "Session", "downloadWebProject",\s*'
+            r'\{tutorialOwnsSave, QJSValue\(tutorialDownloadName\),'
+        ),
         r'projectInvoke\(frame, "Session", "saveWebProjectAs",',
         r'zip \? "saveZip" : "saveFolder"',
         r'projectInvoke\(frame, "Session", "suggestedSaveTarget",',
@@ -132,18 +137,51 @@ def test_bundled_project_load_and_save_as_use_the_writable_copy_routes():
             route,
             'Save As wiring: acceptance must reach each declared platform destination',
         )
+    assert_copy_routes(session)
+
+
+def assert_copy_routes(session):
     saver = block(session, 'bool Session::saveAs(')
     require(
         saver,
-        r'beginSave\(true,',
+        r'return saveProjectAs\(directory, false, false\);',
+        'Save As wiring: the public folder route keeps the destination and requests a move',
+    )
+    require(
+        block(session, 'bool Session::saveProjectAs('),
+        r'return saveProjectAsFresh\(target, zip, copy\);',
+        'Save As wiring: the requested destination and format reach the fresh save',
+    )
+    require(
+        block(session, 'bool Session::saveProjectAsFresh('),
+        r'return follow\(\[&\] \{ return saveProjectAsNow\('
+        r'destination, zip, copy, notify, replace\);',
+        'Save As wiring: the fresh route retains its destination through the save wrapper',
+    )
+    planner = block(session, 'bool Session::saveProjectAsNow(')
+    require(
+        planner,
+        r'beginSave\(true,\s*zip,',
         'Save As wiring: the public route obtains its own save operation',
     )
     require(
-        saver,
-        r'saveAsWith\(\*operation,\s*directory\)',
+        planner,
+        r'saveProjectAsFreshWith\(\*operation,\s*destination,\s*zip,\s*copy,\s*notify,',
         'Save As wiring: the selected destination follows its planned operation',
     )
-    moving = block(session, 'bool Session::saveAsWith(')
+    fresh = block(session, 'bool Session::saveProjectAsFreshWith(')
+    require(
+        fresh,
+        r'!readyToWrite\(operation,staged\)\s*\|\|\s*'
+        r'!publishStaged\(staged\.folder,where,replacing,accessSource\(false\),',
+        'Save As wiring: a fresh folder publishes the checked stage at the chosen destination',
+    )
+    require(
+        fresh,
+        r'adoptFresh\(target\.data\(\),staged,where,zip,current\)',
+        'Save As wiring: the open project adopts the fresh publication',
+    )
+    moving = block(session, 'bool Session::saveOwnFolder(')
     require(
         moving,
         r'stageCopy\(operation,\s*"saved",\s*\{\},\s*staged,',
@@ -151,7 +189,8 @@ def test_bundled_project_load_and_save_as_use_the_writable_copy_routes():
     )
     require(
         moving,
-        r'readyToWrite\(operation,\s*staged\)\s*\|\|\s*!publishStaged\(staged\.folder,\s*folder,\s*true,\s*\{\}\)',
+        r'readyToWrite\(operation,\s*staged\)\s*\|\|\s*!publishStaged\('
+        r'staged\.folder,\s*folder,\s*true,\s*\{\},\s*nullptr,\s*operation\.inputs\)',
         'Save As wiring: validation precedes publication of that same checked stage',
     )
     require(
@@ -172,7 +211,8 @@ def test_bundled_project_load_and_save_as_use_the_writable_copy_routes():
     )
     require(
         staged,
-        r'if\s*\(operation\.include\)\s*\{.*?includeDataInto\(\*copy,\s*staged\.folder,',
+        r'if\s*\(operation\.include\)\s*\{.*?includeDataInto\('
+        r'\*copy,\s*staged\.folder,\s*&included,\s*&includedAny,\s*&operation\.frames\)',
         'Save As wiring: inclusion belongs to the same operation and staged snapshot',
     )
 
@@ -197,12 +237,14 @@ set(CMAKE_CURRENT_SOURCE_DIR "{APP.as_posix()}")
 set(EMSCRIPTEN {'TRUE' if web else 'FALSE'})
 file(WRITE "{receipt.as_posix()}" "")
 # This observer configures resources without a compiler or Qt installation.
-# Resolve only the two current compilation-package declarations; resource
+# Resolve only the known compilation-package declarations; resource
 # producers, target edges, source reachability and payload bytes stay observed.
 function(find_package package)
  if(package STREQUAL "crysta" AND "${{ARGN}}" STREQUAL "CONFIG;QUIET")
   return()
  elseif(package STREQUAL "Qt6QmlPrivate" AND "${{ARGN}}" STREQUAL "REQUIRED")
+  return()
+ elseif(package STREQUAL "Qt6QuickTemplates2Private" AND "${{ARGN}}" STREQUAL "REQUIRED")
   return()
  endif()
  message(FATAL_ERROR "Examples: unexpected unobserved package ${{package}} ${{ARGN}}")
@@ -211,6 +253,26 @@ function(edi_bundle_assistant_runtime)
  if(NOT ARGC EQUAL 0)
   message(FATAL_ERROR "Examples: unexpected native runtime publication arguments")
  endif()
+endfunction()
+function(edi_bundle_runtime runtime)
+ if(NOT ARGC EQUAL 1 OR NOT runtime MATCHES "^(claude|copilot)$")
+  message(FATAL_ERROR "Examples: unexpected runtime publication arguments")
+ endif()
+endfunction()
+function(add_custom_command)
+ # Materialize the real lesson assets before the resource observer hashes them.
+ # No compilation or installation commands are part of this fixture.
+ cmake_parse_arguments(ASSET "VERBATIM" "OUTPUT;WORKING_DIRECTORY" "COMMAND;DEPENDS" ${{ARGN}})
+ list(SUBLIST ASSET_COMMAND 0 7 archive_command)
+ if(ASSET_UNPARSED_ARGUMENTS OR NOT archive_command STREQUAL
+    "${{CMAKE_COMMAND}};-E;tar;cf;${{ASSET_OUTPUT}};--format=zip;--"
+    OR NOT ASSET_OUTPUT MATCHES "^${{CMAKE_CURRENT_BINARY_DIR}}/examples/[^/]+[.]zip$")
+  message(FATAL_ERROR "Examples: unexpected generated resource command ${{ARGN}}")
+ endif()
+ get_filename_component(folder "${{ASSET_OUTPUT}}" DIRECTORY)
+ file(MAKE_DIRECTORY "${{folder}}")
+ execute_process(COMMAND ${{ASSET_COMMAND}} WORKING_DIRECTORY "${{ASSET_WORKING_DIRECTORY}}"
+                 COMMAND_ERROR_IS_FATAL ANY)
 endfunction()
 foreach(command include configure_file qt_add_library
  target_include_directories set_target_properties
@@ -384,7 +446,7 @@ def expected_bundle(count):
         for line in (base / 'analysis/analysis.edi').read_text().splitlines()
         if line.startswith('_sequential_fit.') and len(shlex.split(line)) == 2
     )
-    if count in {155, 73}:
+    if count == 155:
         inventory = {
             path.name: hashlib.sha256(path.read_bytes()).hexdigest()
             for path in (base / declaration['_sequential_fit.data_dir']).glob(
@@ -393,11 +455,13 @@ def expected_bundle(count):
             if path.is_file()
         }
         assert len(inventory) == count, 'The selected scan retains every owner-declared dataset'
-        if count == 155:
-            legacy = example_inventory(162)
-            assert inventory == dict(sorted(legacy.items())[:155]), (
-                'The selected cooling scan retains the first 155 frozen nonmagnetic inputs'
-            )
+        legacy = example_inventory(162)
+        assert inventory == dict(sorted(legacy.items())[:155]), (
+            'The selected cooling scan retains the first 155 frozen nonmagnetic inputs'
+        )
+    elif count == 73:
+        # LATP keeps its project metadata in the ZIP and its 73 patterns in a linked entry.
+        inventory = {}
     else:
         inventory = example_inventory(count)
         assert_source_inventory(inventory, count)
@@ -481,9 +545,57 @@ def downloaded_inputs(collection, project_id):
 def assert_downloaded_scan(collection, count):
     project_id = {155: 'pd-neut-cwl_cosio-d20_scan', 73: 'pd-xray-cwl_latp-bm01_scan'}[count]
     assert downloaded_inputs(collection, project_id) == expected_bundle(count), (
-        'Downloaded examples: the archive retains every selected dataset, filename, '
-        'checksum and opening metadata block'
+        'Downloaded examples: the archive retains its exact embedded datasets and opening metadata'
     )
+    if count == 73:
+        assert_linked_latp_scan(collection, project_id, count)
+
+
+def assert_linked_latp_scan(collection, project_id, count):
+    source = ROOT / 'docs/user/cli' / project_id
+    expected_names = [f'latp_{index}.dat' for index in range(240, 240 + count)]
+    expected = [(source / 'scan' / name).read_bytes() for name in expected_names]
+    experiment = (source / 'project/experiments/bm01.edi').read_text()
+    link = dict(
+        line.split(maxsplit=1)
+        for line in experiment.splitlines()
+        if line.startswith('_data_source.')
+    )
+    entries = json.loads((collection / 'index.json').read_text())['entries']
+    identity = project_id + '-scan-files'
+    assert link['_data_source.collection_id'] == identity, (
+        'The archived experiment names the independently expected LATP scan entry'
+    )
+    scans = [entry for entry in entries if entry['id'] == identity and entry['kind'] == 'data']
+    assert len(scans) == 1, 'The collection publishes exactly one data entry for the archived link'
+    expected_files = [
+        {
+            'path': f'data/{identity}/{name}',
+            'format': 'dat',
+            'sha256': hashlib.sha256(payload).hexdigest(),
+            'bytes': len(payload),
+        }
+        for name, payload in zip(expected_names, expected, strict=True)
+    ]
+    assert scans[0]['files'] == expected_files, (
+        'The linked scan lists all 73 original names and byte receipts in order'
+    )
+    assert int(link['_data_source.file_count']) == count and int(
+        link['_data_source.bytes']
+    ) == sum(len(payload) for payload in expected), (
+        'The archived link records the independently measured file count and byte total'
+    )
+    listing = ''.join(
+        f'{name}\t{member["sha256"]}\n'
+        for name, member in zip(expected_names, expected_files, strict=True)
+    )
+    assert link['_data_source.digest'] == hashlib.sha256(listing.encode()).hexdigest(), (
+        'The archived link accepts the exact published LATP file list'
+    )
+    assert all(
+        (collection / member['path']).read_bytes() == payload
+        for member, payload in zip(expected_files, expected, strict=True)
+    ), 'Every linked LATP pattern matches the original measured bytes'
 
 
 def rewrite_download(collection, project_id, transform):
@@ -687,33 +799,59 @@ def test_resource_observer_refuses_non_compilation_target_sources(
 def test_working_copy_observer_rejects_copy_to_an_unrelated_destination(monkeypatch):
     original = source
     current = original('src/session.cpp')
+    test_bundled_project_load_and_save_as_use_the_writable_copy_routes()
     mutations = [
-        current.replace(
-            'const QString destination = target + file.mid(source.size());',
-            'const QString destination = source + file.mid(source.size());',
+        (
+            current.replace(
+                'const QString destination = target + file.mid(source.size());',
+                'const QString destination = source + file.mid(source.size());',
+            ),
+            'each copied destination preserves its path',
         ),
-        re.sub(
-            r'openProjectAt\(archive,\s*exampleId\)', 'openProjectAt(archive)', current, count=1
+        (
+            re.sub(
+                r'openProjectAt\(archive,\s*exampleId\)',
+                'openProjectAt(archive)',
+                current,
+                count=1,
+            ),
+            'the downloaded archive reaches the ordinary opener',
         ),
-        re.sub(r'open\(source,\s*example,', 'open(source, {},', current, count=1),
-        current.replace(
-            'std::make_shared<edi::Project>(*operation.snapshot)',
-            'std::make_shared<edi::Project>(project_->savedModel())',
+        (
+            re.sub(r'open\(source,\s*example,', 'open(source, {},', current, count=1),
+            'the archive enters the common model opener',
         ),
-        current.replace(
-            'readyToWrite(operation, staged) || !publishStaged',
-            'false || !publishStaged',
+        (
+            current.replace(
+                'std::make_shared<edi::Project>(*operation.snapshot)',
+                'std::make_shared<edi::Project>(project_->savedModel())',
+            ),
+            'copies its own planned snapshot',
         ),
-        current.replace(
-            'publishStaged(staged.folder, folder, true, {})',
-            'publishStaged(staged.folder, project_->path(), true, {})',
+        (
+            current.replace(
+                'readyToWrite(operation, staged) || !publishStaged',
+                'false || !publishStaged',
+            ),
+            'validation precedes publication',
         ),
-        current.replace(
-            'project_->includeDataInto(*copy, staged.folder,',
-            'project_->includeDataInto(*copy, project_->path(),',
+        (
+            current.replace(
+                'publishStaged(staged.folder, folder, true, {}, nullptr, operation.inputs)',
+                'publishStaged(staged.folder, project_->path(), true, {}, '
+                'nullptr, operation.inputs)',
+            ),
+            'validation precedes publication',
+        ),
+        (
+            current.replace(
+                'project_->includeDataInto(*copy, staged.folder,',
+                'project_->includeDataInto(*copy, project_->path(),',
+            ),
+            'inclusion belongs to the same operation',
         ),
     ]
-    for changed in mutations:
+    for changed, requirement in mutations:
         assert current != changed, (
             'Working-copy wiring: each escape alters the actual copy destination '
             'example forwarding, snapshot, inclusion or checked publication'
@@ -723,7 +861,7 @@ def test_working_copy_observer_rejects_copy_to_an_unrelated_destination(monkeypa
             'source',
             lambda path, changed=changed: changed if path == 'src/session.cpp' else original(path),
         )
-        with pytest.raises(AssertionError):
+        with pytest.raises(AssertionError, match=requirement):
             test_bundled_project_load_and_save_as_use_the_writable_copy_routes()
 
 
