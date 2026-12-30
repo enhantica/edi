@@ -8859,17 +8859,23 @@ private slots:
     }
 
     // A value a shown Auto fit holds changes while the field of that parameter stands open with the pointer on it, and the
-    // field shows the new number before it closes. Then the fit is stopped, or the user edits that parameter or another one:
-    // everything goes back, the mark of a value nobody has set included, but for what the user set.
+    // field shows the new number before it closes. A change the user makes just then is refused with its reason, and the
+    // next fit begins. Stopped then, or at once, everything goes back, the mark of a value nobody has set included.
     void shownHeldValueChangesInItsOpenField_data() {
         QTest::addColumn<QString>("edit");
         QTest::newRow("stop") << "";
         QTest::newRow("the same parameter") << "same";
         QTest::newRow("another parameter") << "other";
+        QTest::newRow("another parameter, wrong") << "wrong";
+        QTest::newRow("another parameter, by a slider let go later") << "slider";
         QTest::newRow("the field goes") << "gone";
         QTest::newRow("the field is covered") << "covered";
         QTest::newRow("closed by the user's Escape") << "escape";
         QTest::newRow("closed by the user's press") << "press";
+#if defined(Q_OS_LINUX)
+        QTest::newRow("the connection is lost") << "lost";
+        QTest::newRow("the connection is lost, then a change") << "lost, changed";
+#endif
     }
     void shownHeldValueChangesInItsOpenField() {
         QFETCH(QString, edit);
@@ -8891,14 +8897,17 @@ private slots:
         QPointer<QQuickItem> open;
         QPointF pointer;
         QElapsedTimer since;
-        QString changed, field, reads, term;
+        QString changed, field, reads, refusal = "no change made";
         QMap<QString, QString> before, after;
         qint64 stood = -1;
         bool pointed = false;
         int fits = 0;  // begun after the value was set
+        bool lost = false;
+        QPointer<edi_app::ProjectViewModel> project_model;
         QObject observer;
         const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
             auto* model = session.project();
+            project_model = model;
             unfreeAll(*model);
             // The project's own term each time: a fit's result can put another one in its place.
             const auto held = [model] {
@@ -8910,7 +8919,6 @@ private slots:
             if (!start.parameter) QFAIL("The project has Lorentzian Y");
             start.parameter->placeholder = true;
             before = state(*model->assistantProject());
-            term = QString::fromStdString(start.path);
             connect(session.assistant(), &edi_app::AssistantViewModel::actionPointerMoved, &observer, [&](const QPointF& point) { pointer = point; });
             connect(model->fit(), &edi_app::FitViewModel::runningChanged, &observer, [&, fit = model->fit(), assistant = session.assistant()] {
                 if (changed.isEmpty() || !fit->running()) return;
@@ -8956,6 +8964,9 @@ private slots:
                 if (const auto file = qEnvironmentVariable("EDI_HELD_VALUE_PICTURE"); !file.isEmpty()) root->grabWindow().save(file);
                 QTimer::singleShot(0, assistant, [&, model, held, assistant, root] {
                     if (edit.isEmpty()) assistant->cancel();
+#if defined(Q_OS_LINUX)
+                    else if (edit.startsWith("lost")) lost = endLocalPeer();
+#endif
                     else if (edit == "escape") QTest::keyClick(root, Qt::Key_Escape);
                     else if (edit == "press") QTest::mouseClick(root, Qt::LeftButton, {}, namedItem(root->contentItem(), "statusBar.fit.button")->mapToScene({-200, 5}).toPoint());
                     else if (edit == "gone") {
@@ -8973,10 +8984,21 @@ private slots:
                         cover->setSize(root->size());
                         cover->setZ(1e7);
                     }
-                    else if (edit == "same") {
-                        for (const auto& slot : edi::named_slots(*model->assistantProject()))
-                            if (slot.parameter == held().parameter) { model->parameterNamed(QString::fromStdString(slot.unique_name))->setValue(0.0125); break; }
-                    } else model->parameterNamed("lbco.cell.length_a")->setValue(3.8912);
+                    else {
+                        if (edit == "slider") {
+                            model->setAdjusting(true);
+                            QTimer::singleShot(1000, model, [model] { model->setAdjusting(false); });
+                        }
+                        refusal = shownFitRefusalFailure(*root, session, [&] {
+                            const bool cell = edit == "other" || edit == "slider";
+                            const auto* gauss = &*model->assistantProject()->experiments[0]->peak.broad_gauss_v;
+                            for (const auto& slot : edi::named_slots(*model->assistantProject()))
+                                if (cell ? slot.unique_name == "lbco.cell.length_a" : slot.parameter == (edit == "same" ? held().parameter : gauss)) {
+                                    model->parameterNamed(QString::fromStdString(slot.unique_name))->setValue(cell ? 3.8912 : edit == "same" ? 0.0125 : -5);
+                                    break;
+                                }
+                        });
+                    }
                 });
             });
             sample->start();
@@ -8984,12 +9006,19 @@ private slots:
         const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
             auto* model = session.project();
             QTRY_VERIFY_WITH_TIMEOUT(!model->fit()->running() && !model->calculating() && !model->fitHoldsProject(), 30000);
+            if (edit == "lost, changed") {
+                // Nothing of the fit holds the project any more: the change is an ordinary one.
+                model->parameterNamed("lbco.cell.length_a")->setValue(3.8912);
+                QCOMPARE(model->lastError(), QString());
+                QTRY_VERIFY_WITH_TIMEOUT(!model->calculating() && model->readyForEdit(), 30000);
+            }
             after = state(*model->assistantProject());
         };
         QList<QJsonObject> out;
         toolAnswers(project, storage.filePath("held"),
                     {QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", QJsonObject{{"purpose", "Fit the model with Auto fit"}}}}},
-                    true, out, watch, settled, 300000);
+                    true, out, watch, settled, 300000, {QStringLiteral("idle")},
+                    edit.startsWith("lost") ? std::function<bool()>([&] { return lost && project_model && !project_model->fitHoldsProject(); }) : nullptr);
         if (QTest::currentTestFailed()) return;
         qInfo().noquote() << "held:" << changed << "in" << field << "open for" << stood << "ms, pointer on it:" << pointed << "then reads" << reads;
         QVERIFY2(!changed.isEmpty(), "The fit holds Lorentzian Y at zero");
@@ -9000,17 +9029,174 @@ private slots:
         QStringList differ;
         for (auto row = before.begin(); row != before.end(); ++row)
             if (after.value(row.key()) != row.value()) differ << row.key() + ": " + row.value() + " -> " + after.value(row.key());
-        if (edit == "same") {
-            QCOMPARE(differ.size(), 1);
-            QVERIFY2(differ.front().startsWith(term + ": ") && after.value(term).startsWith("0.0125 "), qPrintable(differ.front()));
-        } else if (edit == "other") {
+        // A change of the user's before the next fit is refused with its reason, right or wrong, and that fit begins.
+        const bool refused = edit == "same" || edit == "other" || edit == "wrong" || edit == "slider";
+        QCOMPARE(refusal, refused ? QString() : QString("no change made"));
+        if (edit == "lost, changed") {
             QCOMPARE(differ.size(), 3);
             for (const auto& row : differ) QVERIFY2(row.contains("cell.length_") && row.contains(" -> 3.8912 "), qPrintable(differ.join('\n')));
         } else QVERIFY2(differ.isEmpty(), qPrintable(differ.join('\n')));
-        QCOMPARE(fits > 0, edit == "escape" || edit == "press");
+        QCOMPARE(fits > 0, refused || edit == "escape" || edit == "press");
         const QString said = out.isEmpty() ? QString() : out.front().value("message").toString();
         if (edit == "gone") QVERIFY2(said.contains("did not show the new value"), qPrintable(said));
         if (edit == "covered") QVERIFY2(said.contains(field + " did not answer within"), qPrintable(said));
+    }
+
+    // While the user holds a slider, no step of a shown Auto fit begins. Stopped then, everything goes back; let go without a
+    // move, the fit goes on to its end.
+    void shownFitWaitsForAHeldSlider_data() {
+        QTest::addColumn<bool>("stop");
+        QTest::newRow("stopped while held") << true;
+        QTest::newRow("let go") << false;
+    }
+    void shownFitWaitsForAHeldSlider() {
+        QFETCH(bool, stop);
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        QStringList before, held, later, after;
+        int fits = 0, fits_held = 0, fits_later = 0;
+        QObject observer;
+        const ToolRunHook watch = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            unfreeAll(*model);
+            if (QTest::currentTestFailed()) return;
+            before = stagedState(*model->assistantProject());
+            connect(model->fit(), &edi_app::FitViewModel::runningChanged, &observer, [&, model, assistant = session.assistant()] {
+                if (model->fit()->running()) { ++fits; return; }
+                if (fits != 1) return;
+                // The first fit has ended. What it still has on the way comes through, and then nothing more.
+                QTimer::singleShot(0, &observer, [model] { model->setAdjusting(true); });
+                QTimer::singleShot(3000, &observer, [&, model] { held = stagedState(*model->assistantProject()); fits_held = fits; });
+                QTimer::singleShot(7000, &observer, [&, model, assistant] {
+                    later = stagedState(*model->assistantProject());
+                    fits_later = fits;
+                    if (stop) assistant->cancel();
+                    QTimer::singleShot(stop ? 500 : 0, model, [model] { model->setAdjusting(false); });
+                });
+            });
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!later.isEmpty() && !model->fit()->running() && !model->calculating() && !model->fitHoldsProject(), 30000);
+            after = stagedState(*model->assistantProject());
+        };
+        QList<QJsonObject> out;
+        toolAnswers(untied_lbco(), storage.filePath("slider"),
+                    {QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", QJsonObject{{"purpose", "Fit the model with Auto fit"}}}}},
+                    true, out, watch, settled, 300000, {QStringLiteral("idle")});
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(!held.isEmpty() && !later.isEmpty());
+        QCOMPARE(fits_later, fits_held);
+        QVERIFY2(later == held, qPrintable(stagedDifference(held, later)));
+        if (!stop) {
+            QVERIFY(fits > fits_later);
+            QVERIFY(!out.isEmpty() && out.front().value("status").toString() != "refused");
+            QVERIFY(after != before);
+            return;
+        }
+        QVERIFY2(after == before, qPrintable(stagedDifference(before, after)));
+    }
+
+    // The values one fit starts from are set together in the first of their fields, here three scales; the pointer opens the
+    // others before Fit is clicked. One that cannot be opened ends the Auto fit: no Fit follows and all go back.
+    void shownHeldValuesAreEachShown_data() {
+        QTest::addColumn<bool>("covered");
+        QTest::newRow("shown") << false;
+        QTest::newRow("a later field covered") << true;
+    }
+    void shownHeldValuesAreEachShown() {
+        QFETCH(bool, covered);
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        const auto scales = [](edi::Project& live) {
+            std::map<const edi::Parameter*, double> values;
+            for (const auto& entry : edi::parameter_entries(live))
+                if (entry.parameter && entry.path.ends_with(".scale") && entry.path.find("linked_structures[") != std::string::npos)
+                    values.emplace(entry.parameter, entry.parameter->value.get());
+            return values;
+        };
+        std::map<const edi::Parameter*, double> before, after;
+        std::set<const edi::Parameter*> opened;
+        int covers = 0;
+        int together = 0, fits = 0;  // the values that changed in one open field, and the fits begun after that
+        QObject observer;
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
+            auto* model = session.project();
+            before = scales(*model->assistantProject());
+            connect(model->fit(), &edi_app::FitViewModel::runningChanged, &observer, [&, fit = model->fit(), assistant = session.assistant()] {
+                if (together == 0 || !fit->running()) return;
+                ++fits;
+                QTimer::singleShot(0, assistant, [assistant] { assistant->cancel(); });
+            });
+            auto* sample = new QTimer(&observer);
+            sample->setInterval(10);
+            sample->setTimerType(Qt::PreciseTimer);
+            connect(sample, &QTimer::timeout, &observer, [&, model, scales, last = before, root = &window]() mutable {
+                if (!model->assistantProject() || fits > 0) return;
+                const auto now = scales(*model->assistantProject());
+                const auto was = std::exchange(last, now);
+                const edi::Parameter* field = nullptr;
+                bool reads = false;
+                QList<QQuickItem*> items{root->contentItem()};
+                while (!items.isEmpty() && !field) {
+                    auto* item = items.takeLast();
+                    if (!item->isVisible()) continue;
+                    const auto* shown = item->objectName().endsWith(".popup.value") ? qobject_cast<edi_app::ParameterItem*>(item->property("item").value<QObject*>()) : nullptr;
+                    if (shown && now.contains(shown->parameter())) {
+                        field = shown->parameter();
+                        bool number = false;
+                        const double text = item->property("text").toString().toDouble(&number);
+                        reads = number && std::abs(text - now.at(field)) <= 1e-4 * std::abs(now.at(field));
+                    }
+                    items += item->childItems();
+                }
+                if (!field) return;
+                if (together == 0) {
+                    for (const auto& [parameter, value] : now) together += was.contains(parameter) && was.at(parameter) != value;
+                    if (together == 0) return;
+                }
+                if (!reads || !opened.insert(field).second || !covered || opened.size() > 1) return;
+                // The other value fields only: the Fit button can still be clicked.
+                static const QRegularExpression cell("^parameters\\.value\\.\\d+$");
+                for (auto* item : root->contentItem()->findChildren<QQuickItem*>(cell)) {
+                    QQmlComponent area(qmlEngine(root));
+                    area.setData("import QtQuick\nMouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; z: 1000 }", QUrl());
+                    auto* cover = qobject_cast<QQuickItem*>(area.create());
+                    QVERIFY2(cover, qPrintable(area.errorString()));
+                    cover->setParent(item);
+                    cover->setParentItem(item);
+                    ++covers;
+                }
+            });
+            sample->start();
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!model->fit()->running() && !model->calculating() && !model->fitHoldsProject(), 30000);
+            after = scales(*model->assistantProject());
+        };
+        QList<QJsonObject> out;
+        toolAnswers(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/sc-neut-cwl_cosio-heidi/project"), storage.filePath("held"),
+                    {QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", QJsonObject{{"purpose", "Fit the model with Auto fit"}}}}},
+                    true, out, watch, settled, 300000);
+        if (QTest::currentTestFailed()) return;
+        qInfo().noquote() << "set together:" << together << "opened:" << opened.size() << "fits:" << fits << QJsonDocument(out.value(0)).toJson(QJsonDocument::Compact).left(1500);
+        QCOMPARE(together, 3);
+        QCOMPARE(opened.size(), std::size_t(covered ? 1 : 3));
+        QCOMPARE(fits, covered ? 0 : 1);
+        QCOMPARE(after, before);
+        if (!covered) return;
+        QVERIFY(covers > 0);
+        const auto answer = out.front();
+        QCOMPARE(answer.value("status").toString(), QStringLiteral("refused"));
+        QVERIFY(answer.value("restored").toBool());
+        const auto step = answer.value("last_step").toObject();
+        QCOMPARE(step.value("values_set").toInt(), 3);
+        QCOMPARE(step.value("fields_opened").toArray().size(), 1);
     }
 
     // A shown standard fit stopped, or refused, part way: the live project gets back the free flags and relations it

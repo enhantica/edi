@@ -12243,6 +12243,7 @@ void ProjectViewModel::setAdjusting(bool adjusting) {
     if (!adjusting && std::exchange(adjusted_, false) && !retired_) {
         const PublicationScope publication(*this);
         const QPointer<ProjectViewModel> self(this);
+        const bool moved = modified_held_;  // else a calculation came while the slider was held, and the user changed nothing
         closeDragUndo();
         try {
             syncUndo();
@@ -12270,7 +12271,7 @@ void ProjectViewModel::setAdjusting(bool adjusting) {
                 if (std::exchange(released_texts_due_, false)) refreshTextsAndReport();
                 if (retired_) return;
             }
-            notifyProjectEdited();
+            if (moved) notifyProjectEdited();
             if (retired_) return;
         } catch (...) {
             // The drag's values and its Undo step stand; what follows them could not be shown.
@@ -12747,10 +12748,23 @@ QString ProjectViewModel::assign_parameter_value(edi::Parameter& parameter, doub
         input->outcome = EditOutcome{false, false, refusal};
         return refusal;
     }
+    // Each value set together is checked as the one of the field, before any is written.
+    std::vector<std::pair<edi::Parameter*, double>> fields;
+    for (const auto& [member, to] : input->together) {
+        const auto entries = edi::parameter_entries(*project_);
+        const auto found = std::ranges::find(entries, member, &edi::ParameterEntry::parameter);
+        QString refusal = found == entries.end() ? tr("A parameter Auto fit sets is no longer in the project") : value_refusal(*member);
+        if (refusal.isEmpty()) refusal = wavelengthRefusal(*member, to);
+        if (!refusal.isEmpty()) {
+            input->outcome = EditOutcome{false, false, refusal};
+            return refusal;
+        }
+        for (edi::Parameter* copy : edi::shared_group(*project_, *found->parameter)) fields.emplace_back(copy, to);
+    }
     widget_input_executing_ = true;
     const QPointer<ProjectViewModel> self(this);
     const auto release = qScopeGuard([self] { if (self) self->widget_input_executing_ = false; });
-    input->outcome = applyRecordedEdit(valueEdit(parameter, value), false);
+    input->outcome = applyRecordedEdit(fields.empty() ? valueEdit(parameter, value) : edi::Edit::values(std::move(fields), project_.get()), false);
     return input->outcome.applied ? QString{} : input->outcome.message;
 }
 
@@ -13094,7 +13108,10 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
         // A change the user made to a project that calculates, data loaded into it included: its calculation decides
         // whether it stays. Opening a project adds no undo step, so a project that cannot be calculated keeps it.
         // A listener of the edit can have closed the project, whose preview is gone then: nothing waits for it.
-        if (result.applied && self && !retired_ && !restoring && !applying_view_ && !scan_projection &&
+        // What a shown Auto fit sets for its next fit is judged by that fit: widths held at zero, one of them or the last
+        // of several, may leave a project that cannot be calculated.
+        const bool for_next_fit = parameter_input && parameter_input->next_fit;
+        if (result.applied && self && !retired_ && !restoring && !applying_view_ && !scan_projection && !for_next_fit &&
             (!calculation_refused_ || edit_calculation_)) {
             // An edit no calculation reads, with none due, has nothing to wait for.
             if ((preview_->newest_request() != asked && calculation_reads(*project_, change.footprint())) || edit_calculation_ ||
@@ -13130,7 +13147,8 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
         if (!self || retired_) { result.message = applied_warning; return result; }
         // A drag step keeps its revision current without announcing it (`edited` starts the browser's recovery
         // timer); the release announces the change once.
-        if (adjusting_ && !structural) {
+        const bool dragged = adjusting_ && !structural && !widget_input_executing_;
+        if (dragged) {
             ++revision_;
             modified_held_ = true;
         } else {
@@ -13140,7 +13158,7 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
         publishCalculating();
         if (!self || retired_) { result.message = applied_warning; return result; }
         edit_publication_failed_ = false;
-        if (!adjusting_ || structural) notifyProjectEdited();  // a drag tells them once, on release
+        if (!dragged) notifyProjectEdited();  // a drag tells them once, on release
         if (!self || retired_) { result.message = applied_warning; return result; }
         result.published = true;
         result.message.clear();
@@ -13749,6 +13767,7 @@ void ProjectViewModel::noteShownEdit(ShownEdit edit) {
                 if (same(*then, *now, field) && (prior == write.before.parameters.end() || same(*prior, *now, field)))
                     held[field] = found->second[field];
         }
+    write.next_fit = widget_input_ && widget_input_->next_fit;
     staged_writes_.push_back(std::move(write));
 }
 
@@ -13808,7 +13827,14 @@ bool ProjectViewModel::takesShownAct() const {
 }
 
 QString ProjectViewModel::holdForShownFit(const edi::Edit& change) {
-    return !change.is_in_place() && heldForShownFit() ? shownFitEditRefusal() : QString();
+    if (!change.is_in_place()) return heldForShownFit() ? shownFitEditRefusal() : QString();
+    // Between a value set for the next fit and that fit, the project may be one no pattern can be calculated for, and a
+    // change of the user's could not be judged.
+    const auto last = std::find_if(staged_writes_.rbegin(), staged_writes_.rend(),
+                                   [](const StagedWrite& write) { return write.stage || write.next_fit; });
+    if (last == staged_writes_.rend() || !last->next_fit || !userEditsShownFit()) return {};
+    announceRefusal(shownStageRefusal());
+    return shownStageRefusal();
 }
 
 QString ProjectViewModel::shownStageRefusal() {
@@ -14268,7 +14294,7 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& chang
     const QString warning = tr("The edit was applied and Undo retained, but its presentation could not be completed");
     // One drag is one Undo step (edi ADR-0070): its first step records the project as the drag found it, the rest add
     // nothing, and the release trims that record to what the whole drag changed.
-    const bool dragging = adjusting_ && !structural;
+    const bool dragging = adjusting_ && !structural && !widget_input_executing_;
     if (dragging && drag_undo_ && drag_undo_->step() != 0 && drag_undo_->step() == newestStep()) {
         // A later move adds no step of its own: its change is the drag's, counted from before the drag's step, so a
         // refused calculation at the release undoes the whole drag.
