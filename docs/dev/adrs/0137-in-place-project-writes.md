@@ -89,8 +89,9 @@ file is written, and follows crysta's results publication, which already writes 
    the name's lock and published with the rename that refuses an existing name; any existing entry, an empty folder or
    the project's own earlier place included, is refused with words that point to `save()`, which keeps writing the open
    project to its own place. There is no flag to replace.
-   A project opened through a link has the real folder as its place from then on; a save never follows a link at its
-   destination, and refuses one that leads to a folder with anything in it.
+   A project whose folder is opened through a link has the real folder as its place from then on, while a link above
+   it stays as given; a save never follows a link at its destination, and refuses one that leads to a folder with
+   anything in it.
 9. **Archives.** An archive save writes its draft in a folder of its own beside the archive and renames it into
    place; only the last rename differs between replacing an archive and making a new one. The draft is flushed to the
    disk before the rename, since a disk may keep the new name before the bytes and a power cut then leaves an empty
