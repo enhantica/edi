@@ -261,11 +261,11 @@ Item {
             return kind === "text" || kind === "held-text" || kind === "number"
                 ? 2 * cellMargin() - (kind === "number" ? 1 : 0) : 0;
         }
-        function declaredHeading(uid, withUnits = false) {
+        function declaredHeading(uid, withUnits = false, longest = false) {
             const forms = Session.labelForms(uid);
             const title = Session.parameterTitle(uid);
             // T6 reserves the whole registry short form when the header has one.
-            const label = forms.shortText || forms.longText || title;
+            const label = longest ? title || forms.longText : forms.shortText || forms.longText || title;
             const unit = withUnits ? Session.units(uid) : "";
             return Probe.plainText(unit ? label + " (" + unit + ")" : label);
         }
@@ -1160,6 +1160,7 @@ Item {
                     verify(roomy, "The spare-width comparison starts only above the declared reserves");
                 }
                 console.log("TABLE_POLICY_NATURAL " + JSON.stringify({tag: data.tag, width, minimumRoomy, rowSpacing, roomy, needs, fixed, selectors}));
+                const record = policyRecord(table, body, head, fixed, selectors);
                 if (roomy) {
                     for (let column = 1; column < body.length; ++column)
                         if (!data.fullNumbers?.[column]
@@ -1167,8 +1168,20 @@ Item {
                                 && !selectors.some(item => item.column === column))
                             verify(body[column].width + 0.6 >= needs[column] - margin,
                                 "The roomy column fits its authored text and heading");
-                    for (const [column, [full, uid]] of Object.entries(data.fullNumbers ?? {})) {
-                        const cell = body[column];
+                    for (const [column, [full, uid, withUnits]] of Object.entries(data.fullNumbers ?? {})) {
+                        const cell = body[column], heading = head[column];
+                        const shown = Probe.plainText(heading.text);
+                        const authored = [declaredHeading(uid, withUnits), declaredHeading(uid, withUnits, true)];
+                        compare(heading.uid, uid, "The complete number has its own declared heading");
+                        verify(shown.length > 0 && authored.includes(shown),
+                            `The roomy ${uid} heading shows a whole declared form (saw ${shown})`);
+                        const headerRoom = heading.width - heading.leftPadding - heading.rightPadding;
+                        verify(heading.visible && heading.opacity > 0 && !heading.truncated
+                                && advance(shown, heading.font) <= headerRoom + 0.6,
+                            `The full ${uid} heading fits its own visible viewport (${headerRoom} px)`);
+                        const reserve = authoredColumnNeed(data, column, cell, heading, seenIdentifiers);
+                        verify(numberReserve(data, record, "body", Number(column)) + 0.6 >= reserve,
+                            `The roomy ${uid} column holds the larger of its heading and its typical number (${reserve} px)`);
                         compare(Probe.plainText(cell.text), full, `The roomy ${uid} cell shows the full authored token`);
                         compare(cell.font.pixelSize, EaStyle.Sizes.fontPixelSize, "The complete number uses the table font");
                         const room = cell.width - cell.leftPadding - cell.rightPadding;
@@ -1176,7 +1189,6 @@ Item {
                             `The complete ${uid} token fits the visible numeric viewport after padding and spare`);
                     }
                 }
-                const record = policyRecord(table, body, head, fixed, selectors);
                 record.roomy = roomy;
                 record.needs = needs;
                 console.log("TABLE_POLICY " + JSON.stringify({tag: data.tag, consumer: data.table, record}));
