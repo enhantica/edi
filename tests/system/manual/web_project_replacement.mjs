@@ -177,9 +177,16 @@ export async function checkProjectReplacement({ send, evaluate, frame, output, m
   let retiring;
   try {
     await pointer(await waitControlGeometry(evaluate, frame, 'project.create'));
-    await waitControlGeometry(evaluate, frame, createField);
+    // The popup gives Name focus when its enter transition ends. Use its keyboard focus chain
+    // to author the draft, so a press on a merely visible field cannot race that focus change.
     for (const [field, text] of Object.entries(createDraft)) {
-      await pointer(await waitControlGeometry(evaluate, frame, field));
+      if (field !== createField) {
+        for (const type of ['keyDown', 'keyUp']) {
+          await send('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+        }
+      }
+      await until(() => control(field), item => item?.enabled && item.activeFocus,
+        `The old project's Create dialog must give ${field} keyboard focus before typing`);
       for (const type of ['keyDown', 'keyUp']) {
         await send('Input.dispatchKeyEvent', {
           type, key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers: 2,
@@ -187,8 +194,19 @@ export async function checkProjectReplacement({ send, evaluate, frame, output, m
       }
       await send('Input.insertText', { text });
       await until(() => control(field), item => item?.text === text,
-        'The old project must hold the entered Create draft before file reading resumes');
+        `The old project must hold the entered ${field} value before file reading resumes`);
     }
+    const held = await evaluate(`(() => {
+      const read = ${read};
+      const fields = ${JSON.stringify(Object.keys(createDraft))};
+      return {
+        project: read('project.name')?.text,
+        pending: typeof window.releaseReplacementRead === 'function',
+        draft: Object.fromEntries(fields.map(field => [field, read(field)?.text])),
+      };
+    })()`);
+    assert.deepEqual(held, { project: 'routing_a', pending: true, draft: createDraft },
+      'The same old project must hold all four entered values together while the file read is held');
     retiring = await observe({ project: 'routing_empty', effect: createField, description: emptyDescription, empty: true });
     assert.equal(retiring.baseline, true, 'The dialog must be visible in the project that owns it');
   } finally {
