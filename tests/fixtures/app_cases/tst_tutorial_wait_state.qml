@@ -2,6 +2,8 @@
 import QtQuick
 import QtTest
 
+import EasyApplication.Gui.Globals as EaGlobals
+
 import edi.app
 
 TestCase {
@@ -407,7 +409,7 @@ TestCase {
 
     function test_blocked_next_places_the_grown_card_and_keeps_it_opaque() {
         beginLesson("opened-local:lbco_ai");
-        tryVerify(() => !panel.settling && panel.shownStep === 1);
+        tryVerify(() => !panel.settling && panel.shownStep === 1 && panel.opacity === 1);
         const height = panel.height;
         compare(panel.waitText, "");
         panel.forward();
@@ -418,6 +420,86 @@ TestCase {
         compare(panel.step, 1);
         verify(rect.x >= 0 && rect.x + rect.width <= window.width);
         verify(rect.y >= 0 && rect.y + rect.height <= window.height);
+    }
+
+    // Frame by frame: the card gets fainter over its own page, is gone before the next step's page shows, and comes back
+    // little by little once that has settled.
+    function test_the_card_fades_out_before_the_page_changes() {
+        const steps = [["project", ""], ["home", "home.start"], ["project", ""], ["home", ""]].map(([page, target]) => ({
+                    page: page,
+                    target: target,
+                    files: false,
+                    text: "Read this note."
+                }));
+        verify(Session.startUntitledProject());
+        panel.begin({
+            id: "fixture-fade",
+            title: "Test the fade",
+            steps: steps
+        }, false);
+        tryVerify(() => panel.opened && !panel.settling && panel.opacity === 1, 10000);
+        const frames = [];
+        const note = () => frames.push([panel.opacity, EaGlobals.Vars.appBarCurrentIndex]);
+        for (const forward of [true, true, true, false]) {
+            const from = EaGlobals.Vars.appBarCurrentIndex;
+            frames.length = 0;
+            window.frameSwapped.connect(note);
+            if (forward)
+                panel.forward();
+            else
+                panel.back();
+            tryVerify(() => !panel.settling && panel.opacity === 1 && EaGlobals.Vars.appBarCurrentIndex !== from, 10000);
+            window.frameSwapped.disconnect(note);
+            const before = frames.filter(([, page]) => page === from).map(([opacity]) => opacity);
+            const told = JSON.stringify(frames);
+            verify(before.some(opacity => opacity > 0 && opacity < 1), told);
+            compare(before[before.length - 1], 0, told);
+            verify(before.every((opacity, i) => i === 0 || opacity <= before[i - 1]), told);
+            const first = frames.findIndex(([, page]) => page !== from);
+            compare(frames[first][0], 0, told);
+            const after = frames.slice(first).map(([opacity]) => opacity);
+            verify(after.some(opacity => opacity > 0 && opacity < 1), told);
+            verify(after.every((opacity, i) => i === 0 || opacity >= after[i - 1]), told);
+        }
+    }
+
+    // The first card too shows only where it stands, and fades in once.
+    function test_the_first_card_fades_in_once() {
+        // The card of the test before may still be going.
+        tryVerify(() => !panel.visible);
+        const seen = [];
+        const note = () => seen.push(panel.opacity);
+        window.frameSwapped.connect(note);
+        panel.begin({
+            id: "fixture-first",
+            title: "Test the first card",
+            steps: [
+                {
+                    page: "home",
+                    target: "home.start",
+                    files: false,
+                    text: "Read this note."
+                }
+            ]
+        }, false);
+        tryVerify(() => panel.opened && !panel.settling && !panel.fadingIn && panel.opacity === 1, 10000);
+        window.frameSwapped.disconnect(note);
+        const told = JSON.stringify(seen);
+        verify(seen.every((opacity, i) => i === 0 || opacity >= seen[i - 1]), told);
+        verify(seen.some(opacity => opacity > 0 && opacity < 1), told);
+    }
+
+    // Next does not wait for the card to stand: at its first frames the button is on and the Right key goes on.
+    function test_a_card_fading_in_goes_on() {
+        window.requestActivate();
+        tryVerify(() => window.active);
+        beginLesson("");
+        tryVerify(() => !panel.settling && panel.shownStep === 1 && panel.fadingIn);
+        const button = ItemLocator.findAnywhere(window, "tutorial.next");
+        verify(button.enabled && button.clickable);
+        verify(panel.opacity < 1);
+        keyClick(Qt.Key_Right);
+        compare(panel.step, 2);
     }
 
     // Fit is wider once a fit has ended: the card stays, and goes with its wait line, until the next step has its place.

@@ -60,9 +60,10 @@ the app's emulated actions; the step scripts written now are what that player wi
   gap on the first side with room: right, left, below, above, sliding along that side to stay in the window, never
   covering the control or the status bar's strip. The pointer is always the same size and reaches across the gap, aiming
   at the field or box itself rather than its labelled row, and the control is outlined. On every Next or Back the
-  outline goes at once, the step's page, tab, groups and list change, and the callout keeps the old step until nothing
-  moves any more (its control twice in the same place). Then it takes the new step at its final place, without a fade,
-  so it never moves with its control; the status bar's Step n of N changes with it. It follows the control when the
+  outline goes at once and the callout fades out (about 150 ms) with the old step, in its old place. Only when nothing
+  of it is left do the step's page, tab, groups and list change. Once nothing moves any more (its control twice in the
+  same place) it fades in (about 150 ms) with the new step at its final place, so it never moves with its control, and
+  takes clicks from its first frame on; the status bar's Step n of N changes with it. It follows the control when the
   window is resized or the control appears. A control that cannot be shown is pointed at through the nearest group
   holding it (its header), else the step's `via` control; a step whose control is not found shows no callout.
 - The callout is fully opaque, with a 1 px border; its amber colours are in ADR-0120, point 3. Step n of N in the strip
