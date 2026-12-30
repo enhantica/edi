@@ -472,8 +472,13 @@ def answer_project_prompt(actor, replacement):
 @pytest.mark.parametrize('boundary', ['worker', 'published'])
 @pytest.mark.parametrize('interrupt', ['stop', 'close', 'open'])
 def test_phase_interruption_cannot_publish_or_move_its_result(
-    tmp_path, app_source, boundary, interrupt
+    tmp_path, app_source, boundary, interrupt, monkeypatch
 ):
+    if interrupt == 'open':
+        # Recent Projects excludes the app's temporary tree.
+        app_temporary = tmp_path / 'app-temp'
+        app_temporary.mkdir()
+        monkeypatch.setenv('TMPDIR', str(app_temporary))
     project = beer_project(tmp_path)
     with shown.shown_fit(tmp_path, project, None) as actor:
         replacement, baseline = (
@@ -620,11 +625,12 @@ def test_finished_scale_fit_keeps_its_rows_when_stop_interrupts_scale_edits(tmp_
             if (!written.includes(first.path) || !Number.isFinite(first.number) ||
                 Math.abs(first.number - now[first.path]) >
                     1e-10 * Math.max(1, Math.abs(first.number))) return null;
-            const seen = [...afterUndo.flatMap(e => e.fields ?? []), first];
-            if (seen.some(field => field.path !== first.path || field.editor !== first.editor))
-                return null;
-            const shown = Array.from(new Set(seen.map(field => field.path)));
-            return {{written, shown, projectHeld: !!Session.project.undoBlocked}};
+            for (const entry of afterUndo) {{
+                for (const field of entry.fields ?? []) {{
+                    if (field.path !== first.path || field.editor !== first.editor) return null;
+                }}
+            }}
+            return {{written, shown: [first.path], projectHeld: !!Session.project.undoBlocked}};
         }})())"""
         name = 'assistant.stopVisibleAction'
         try:
