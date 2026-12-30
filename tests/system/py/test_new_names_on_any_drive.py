@@ -16,7 +16,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project'
-NAMES = {'folder': 'saved', 'zip': 'saved.zip', 'h5': 'saved.h5', 'export': 'fullprof'}
+NAMES = {'folder': 'saved', 'zip': 'saved.zip', 'h5': 'saved.h5'}
 FOREIGN = b"another writer's file\n"
 
 
@@ -121,29 +121,10 @@ def snapshot(path):
     }
 
 
-def save(source, route, target):
-    project = edi.Project.load(source)
-    if route == 'export':
-        return project.export('FullProf', target, fixed=True)
-    project.save_as(target)
-    return None
+DRIVE_ADVICE = 'save as a .zip or .h5 file there'
 
 
-def assert_saved(target, route, exported, export_control=None):
-    if route == 'export':
-        entry = Path(exported)
-        assert entry.resolve() == target.resolve() / 'project.pcr', (
-            'The program export must report its control file inside the chosen folder'
-        )
-        expected = snapshot(export_control)
-        assert set(expected) == {'project.pcr', 'pattern_1.dat', 'export_notes.txt'}, (
-            'The FullProf control supplies every required output file'
-        )
-        assert snapshot(target) == expected, (
-            'The drive export keeps the whole file list and each file byte for byte'
-        )
-        return
-
+def assert_saved(target):
     reopened = edi.Project.load(target)
     authored = edi.Project.load(SOURCE)
     assert reopened.name == authored.name, (
@@ -174,17 +155,19 @@ def test_macos_saves_a_new_name_and_preserves_it_on_refusal(disk_image, tmp_path
     destination = disk_image / route
     destination.mkdir()
     target = destination / NAMES[route]
+    if route == 'folder':
+        with pytest.raises(edi.IoError, match=re.escape(DRIVE_ADVICE)):
+            edi.Project.load(source).save_as(target)
+        assert not list(destination.iterdir()), 'Refusing a folder leaves nothing beside the name'
+        return
     try:
-        exported = save(source, route, target)
+        edi.Project.load(source).save_as(target)
     except edi.IoError as error:
         pytest.fail(f'{route} must save at a fresh name on the mounted drive: {error}')
-    export_control = tmp_path / 'normal-export' if route == 'export' else None
-    if export_control is not None:
-        save(source, route, export_control)
-    assert_saved(target, route, exported, export_control)
+    assert_saved(target)
     before = snapshot(destination)
     with pytest.raises(edi.IoError, match='already exists') as refusal:
-        save(source, route, target)
+        edi.Project.load(source).save_as(target)
     assert target.name in str(refusal.value), 'The refusal names the destination already there'
     assert snapshot(destination) == before, (
         'The second save preserves every byte and name beside and inside the first output'
@@ -236,7 +219,7 @@ def worker(library, source, target, receipt, mode, *, cli=False):
 
 
 @pytest.mark.skipif(sys.platform != 'linux', reason='uses Linux native publication calls')
-@pytest.mark.parametrize('route', ['folder', 'zip'])
+@pytest.mark.parametrize('route', ['zip', 'h5'])
 @pytest.mark.parametrize('when', ['fresh', 'taken-before', 'taken-during'])
 def test_linux_save_with_no_exclusive_rename_or_links(
     tmp_path, unsupported_publication, route, when
@@ -247,10 +230,7 @@ def test_linux_save_with_no_exclusive_rename_or_links(
     target = destination / NAMES[route]
     receipt = tmp_path / 'publication.log'
     if when == 'taken-before':
-        if route == 'folder':
-            target.mkdir()
-        else:
-            target.write_bytes(FOREIGN)
+        target.write_bytes(FOREIGN)
     before = snapshot(destination)
     existing_inode = target.stat().st_ino if when == 'taken-before' else None
     outcome = worker(
@@ -258,7 +238,7 @@ def test_linux_save_with_no_exclusive_rename_or_links(
         source,
         target,
         receipt,
-        f'take-{route}' if when == 'taken-during' else when,
+        'take-file' if when == 'taken-during' else when,
     )
     if when == 'taken-before':
         assert not receipt.exists(), 'Save refuses a taken name before attempting publication'
@@ -275,7 +255,7 @@ def test_linux_save_with_no_exclusive_rename_or_links(
             f'A free name must be saved: {outcome.stderr!r}; publication calls: {events!r}'
         )
         assert 'hard link unsupported' in events, 'The fresh save reaches the second refusal'
-        assert_saved(target, route, None)
+        assert_saved(target)
         assert [path.name for path in destination.iterdir()] == [target.name], (
             'The completed save leaves no extra stage beside the new project'
         )
@@ -285,8 +265,7 @@ def test_linux_save_with_no_exclusive_rename_or_links(
         assert planted is not None, (
             'Another writer obtains the name after the last pre-publication check'
         )
-        expected = None if route == 'folder' else FOREIGN
-        assert snapshot(destination) == {target.name: expected} and target.stat().st_ino == int(
+        assert snapshot(destination) == {target.name: FOREIGN} and target.stat().st_ino == int(
             planted.group(1)
         ), "Refusal leaves only the other writer's original file or empty folder"
     taken = (b'already exists', b'without replacing an existing entry')
@@ -297,19 +276,23 @@ def test_linux_save_with_no_exclusive_rename_or_links(
 
 
 @pytest.mark.skipif(sys.platform != 'linux', reason='uses Linux native publication calls')
-def test_linux_cli_fills_a_fresh_folder_without_exclusive_rename(
-    tmp_path, unsupported_publication
+@pytest.mark.parametrize('cli', [False, True], ids=['python', 'cli'])
+def test_linux_refuses_a_fresh_folder_without_exclusive_rename(
+    tmp_path, unsupported_publication, cli
 ):
     source = shutil.copytree(SOURCE, tmp_path / 'project')
-    target = tmp_path / 'cli-output'
+    destination = tmp_path / 'destination'
+    destination.mkdir()
+    target = destination / 'saved'
     receipt = tmp_path / 'publication.log'
-    outcome = worker(unsupported_publication, source, target, receipt, 'fresh', cli=True)
+    outcome = worker(unsupported_publication, source, target, receipt, 'fresh', cli=cli)
     assert receipt.is_file() and 'exclusive rename unsupported' in receipt.read_text(), (
-        f'The public CLI reaches the unsupported folder rename: {outcome.stderr!r}'
+        f'The requested folder reaches the unsupported rename: {outcome.stderr!r}'
     )
-    assert outcome.returncode == 0, f'The CLI writes a fresh folder: {outcome.stderr!r}'
-    assert 'hard link unsupported' in receipt.read_text(), 'The CLI reaches the second refusal'
-    assert_saved(target, 'folder', None)
+    assert outcome.returncode != 0 and b'.zip' in outcome.stderr and b'.h5' in outcome.stderr, (
+        f'The folder refusal advises saving an archive on the drive: {outcome.stderr!r}'
+    )
+    assert not list(destination.iterdir()), 'Folder refusal leaves neither a copy nor a draft'
 
 
 @pytest.mark.skipif(sys.platform != 'linux', reason='uses Linux native publication calls')
@@ -317,10 +300,9 @@ def test_linux_cli_fills_a_fresh_folder_without_exclusive_rename(
     ('route', 'mode'),
     [
         ('zip', 'rival-name'),
-        ('zip', 'rival-name-complete'),
-        ('folder', 'rival-member'),
+        ('zip', 'rival-after-close'),
         ('zip', 'full-disk'),
-        ('folder', 'full-disk'),
+        ('h5', 'full-disk'),
     ],
 )
 def test_linux_fallback_refuses_incomplete_publication(
@@ -341,20 +323,20 @@ def test_linux_fallback_refuses_incomplete_publication(
         assert 'rival written after reservation' in events, (
             f'The rival writes after publication takes the name: {outcome.stderr!r}'
         )
-        rival = target if route == 'zip' else target / 'project.edi'
-        assert rival.is_file() and rival.read_bytes() == FOREIGN, (
+        assert target.is_file() and target.read_bytes() == FOREIGN, (
             'Neither publication nor failure cleanup can overwrite or delete the rival bytes'
         )
     else:
         assert 'prefix written before ENOSPC' in events, (
             f'The disk fills after actual bytes reach the public output: {outcome.stderr!r}'
         )
-        partial = target if route == 'zip' else target / 'experiments/hrpt.edi'
-        assert 0 < partial.stat().st_size <= 64, (
+        assert 0 < target.stat().st_size <= 64, (
             'The bytes written before the disk fills remain at the incomplete output'
         )
     destination = os.fsencode(target)
-    safe_note = b'The copy at ' + destination + b' is not complete. Save under another name.'
+    safe_note = (
+        b'The copy at ' + destination + b' could not be saved completely. Save under another name.'
+    )
     assert outcome.returncode != 0 and outcome.stderr.strip().endswith(safe_note), (
         f'The refusal names the destination and points only to a new name: {outcome.stderr!r}'
     )

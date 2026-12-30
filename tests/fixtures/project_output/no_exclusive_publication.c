@@ -11,8 +11,7 @@
 DECLARE_REAL(syscall);
 DECLARE_REAL(linkat);
 DECLARE_REAL(renameat);
-DECLARE_REAL(mkdirat);
-DECLARE_REAL(mkdir);
+DECLARE_REAL(close);
 DECLARE_REAL(write);
 static const char* parent;
 static const char* name;
@@ -25,8 +24,7 @@ __attribute__((constructor)) static void load_fixture(void) {
     LOAD_REAL(syscall);
     LOAD_REAL(linkat);
     LOAD_REAL(renameat);
-    LOAD_REAL(mkdirat);
-    LOAD_REAL(mkdir);
+    LOAD_REAL(close);
     LOAD_REAL(write);
     parent = fault_setting("EDI_TEST_PUBLICATION_PARENT");
     name = fault_setting("EDI_TEST_PUBLICATION_NAME");
@@ -54,23 +52,19 @@ static int acting(const char* operation) {
 static void record(const char* line) {
     int fd = open(receipt, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0600);
     if (fd < 0 || CACHED_REAL(write)(fd, line, strlen(line)) != (ssize_t)strlen(line) ||
-        close(fd)) abort();
+        CACHED_REAL(close)(fd)) abort();
 }
 
 static void foreign_file(int fd, const char* entry) {
     static const char bytes[] = "another writer's file\n";
     int file = openat(fd, entry, O_WRONLY | O_EXCL | O_CREAT | O_CLOEXEC, 0600);
     if (file < 0 || CACHED_REAL(write)(file, bytes, sizeof(bytes) - 1) != sizeof(bytes) - 1 ||
-        close(file)) abort();
+        CACHED_REAL(close)(file)) abort();
 }
 
 static void other_writer(int fd, const char* entry) {
-    if (planted || (!acting("take-folder") && !acting("take-zip"))) return;
-    if (acting("take-folder")) {
-        if (CACHED_REAL(mkdirat)(fd, entry, 0700)) abort();
-    } else {
-        foreign_file(fd, entry);
-    }
+    if (planted || !acting("take-file")) return;
+    foreign_file(fd, entry);
     struct stat created;
     if (fstatat(fd, entry, &created, AT_SYMLINK_NOFOLLOW)) abort();
     char line[64] = "late inode ";
@@ -103,9 +97,7 @@ long publication_syscall(long number, long a, long b, long c, long d, long e, lo
 }
 
 int linkat(int from, const char* source, int to, const char* target, int flags) {
-    const char* leaf = strrchr(target, '/');
-    if (selected(to, target) ||
-        (under_parent(target) && leaf && !strcmp(leaf, "/.edi-link-check"))) {
+    if (selected(to, target)) {
         record("hard link unsupported\n");
         errno = ENOTSUP;
         return -1;
@@ -118,66 +110,35 @@ int renameat2(int from, const char* source, int to, const char* target, unsigned
     return (int)publication_syscall(SYS_renameat2, from, (long)source, to, (long)target, flags, 0);
 }
 
-static void rival_member(int fd, const char* entry, int result) {
-    if (!result && !planted && acting("rival-member") && selected(fd, entry)) {
-        const int folder = openat(fd, entry, O_DIRECTORY | O_RDONLY | O_CLOEXEC);
-        if (folder < 0) abort();
-        foreign_file(folder, "project.edi");
-        if (close(folder)) abort();
-        planted = 1;
-        record("rival written after reservation\n");
-    }
+static int destination_file(int fd) {
+    char path[PATH_MAX];
+    return fault_descriptor_path(fd, path, sizeof(path)) && selected(AT_FDCWD, path);
 }
 
-int mkdirat(int fd, const char* entry, mode_t permissions) {
-    const int result = CACHED_REAL(mkdirat)(fd, entry, permissions);
-    rival_member(fd, entry, result);
+static void replace_public_name(void) {
+    const int dir = open(parent, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (dir < 0) abort();
+    replace_reserved_name(dir, name);
+    if (CACHED_REAL(close)(dir)) abort();
+}
+
+int close(int fd) {
+    const int replace = !planted && acting("rival-after-close") && destination_file(fd);
+    const int result = CACHED_REAL(close)(fd);
+    if (replace && result == 0) replace_public_name();
     return result;
-}
-
-int mkdir(const char* entry, mode_t permissions) {
-    const int result = CACHED_REAL(mkdir)(entry, permissions);
-    rival_member(AT_FDCWD, entry, result);
-    return result;
-}
-
-int renameat(int from, const char* source, int to, const char* target) {
-    // Exercise the older reservation-then-rename route at the last possible moment.
-    if (!planted && (acting("rival-name") || acting("rival-name-complete")) &&
-        selected(to, target))
-        replace_reserved_name(to, target);
-    return CACHED_REAL(renameat)(from, source, to, target);
 }
 
 ssize_t write(int fd, const void* bytes, size_t count) {
-    const int complete = acting("rival-name-complete");
-    if (count && (acting("full-disk") || acting("rival-name") || complete)) {
-        char path[PATH_MAX], output[PATH_MAX];
-        const int length = snprintf(output, sizeof(output), "%s/%s%s", parent, name,
-                                    !strchr(name, '.') ? "/experiments/hrpt.edi" : "");
-        if (length < 0 || (size_t)length >= sizeof(output)) abort();
-        if (fault_descriptor_path(fd, path, sizeof(path)) && !strcmp(path, output)) {
-            if (complete) {
-                const int dir = open(parent, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-                if (dir < 0) abort();
-                replace_reserved_name(dir, name);
-                if (close(dir)) abort();
-                return CACHED_REAL(write)(fd, bytes, count);
-            }
-            if (!wrote_prefix) {
-                if (CACHED_REAL(write)(fd, bytes, count < 64 ? count : 64) <= 0) abort();
-                wrote_prefix = 1;
-                record("prefix written before ENOSPC\n");
-                if (acting("rival-name") && !planted) {
-                    const int dir = open(parent, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-                    if (dir < 0) abort();
-                    replace_reserved_name(dir, name);
-                    if (close(dir)) abort();
-                }
-            }
-            errno = ENOSPC;
-            return -1;
+    if (count && (acting("full-disk") || acting("rival-name")) && destination_file(fd)) {
+        if (!wrote_prefix) {
+            if (CACHED_REAL(write)(fd, bytes, count < 64 ? count : 64) <= 0) abort();
+            wrote_prefix = 1;
+            record("prefix written before ENOSPC\n");
+            if (acting("rival-name") && !planted) replace_public_name();
         }
+        errno = ENOSPC;
+        return -1;
     }
     return CACHED_REAL(write)(fd, bytes, count);
 }
