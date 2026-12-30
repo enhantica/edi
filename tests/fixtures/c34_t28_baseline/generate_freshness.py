@@ -16,7 +16,14 @@ from pathlib import Path
 
 from tests.fixtures.cwl_family.historical import original_tokens
 
-from .generate_bytes import BASE, PACKAGE, corpus_root, hashes, require_baseline_closure
+from .generate_bytes import (
+    BASE,
+    PACKAGE,
+    corpus_root,
+    hashes,
+    require_baseline_closure,
+    save_as_preserving_source,
+)
 
 HERE = Path(__file__).resolve().parent
 ROUTES = (
@@ -132,7 +139,7 @@ def mutate(project, route):  # noqa: PLR0912 — explicit public write-route cen
 
 def state(project, window, destination):
     current = bool(window.is_current())
-    project.save_as(destination)
+    save_as_preserving_source(project, Path(project.metadata.path), destination)
     structure = next((destination / 'structures').glob('*.edi')).read_text()
     experiment = next((destination / 'experiments').glob('*.edi')).read_text()
     return {

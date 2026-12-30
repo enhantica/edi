@@ -485,9 +485,8 @@ The unmodified Linux replay on `148403f9c` measures setup, call and teardown.
 
 These five Linux system rows start the native desktop, connect the offline Assistant,
 play the visible edit and verify the resulting field. A serial pytest replay on
-`bb3c16229` measured each row above the 5 s system bound. The timings are in
-`~/runs/e04-t119-tests-238/repair-final.log`. Remove each entry when the same
-end-to-end witness is measured below 5 s.
+`bb3c16229` measured each row above the 5 s system bound. Remove each entry when
+the same end-to-end witness is measured below 5 s.
 
 - 35.530 s — `tests/system/app/test_shown_steps_low_window.py::test_shown_sidebar_edit_is_reached_without_wheel_reversal[1400x1000]`
 - 34.010 s — `tests/system/app/test_shown_steps_low_window.py::test_shown_sidebar_edit_is_reached_without_wheel_reversal[800x765]`

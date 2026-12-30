@@ -362,7 +362,12 @@ def step_errors(accepted, actual, changes):
                 for part in ('command', 'shell', 'if')
                 if now[part] != wanted[part]
             )
-            env = {**before['env'], **changes['changed settings'], **change.get('settings', {})}
+            env = {
+                **before['env'],
+                **changes['changed settings'],
+                **changes.get('job settings', {}).get(job, {}),
+                **change.get('settings', {}),
+            }
             env = {k: v for k, v in env.items() if k not in change.get('without', ())}
             for key in sorted(env.keys() | now['env'].keys()):
                 value = now['env'].get(key)

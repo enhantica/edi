@@ -7,7 +7,7 @@ import sys
 import pytest
 import yaml
 
-from tests.fixtures.tutorial_cases.contract import CASES, records
+from tests.fixtures.tutorial_cases.contract import CASES, ROOT, records
 from tests.fixtures.tutorial_cases.controls import (
     complete_metadata_tree,
     overlay,
@@ -75,8 +75,16 @@ def test_record_checker_names_every_missing_field_and_artefact(
         assert_lesson_successor_is_required(root, case, missing)
         return
     elif missing == 'tags':
+        assert_purpose_is_required(tmp_path, case)
         relative = 'app/examples/metadata.json'
         doc = json.loads((root / relative).read_text())
+        entry = doc['examples'][case]
+        entry['values'].clear()
+        write_json(root, relative, doc)
+        no_values = records(root, json_output=False)
+        assert no_values.returncode != 0 and case in no_values.stdout + no_values.stderr, (
+            'Gate 1 must identify a case with no tag values'
+        )
         del doc['examples'][case]
         write_json(root, relative, doc)
     else:
@@ -138,4 +146,33 @@ def assert_lesson_successor_is_required(root, case, artefact):
     result = check()
     assert result.returncode != 0 and expected_message in result.stdout + result.stderr, (
         'The relevant publisher refuses the missing numbered app entry or website route: ' + case
+    )
+
+
+def assert_purpose_is_required(tmp_path, case):
+    root = overlay(ROOT, tmp_path / 'metadata')
+    checker = writable(root, 'tools/dev/example_metadata.py')
+
+    def check():
+        return subprocess.run(
+            [sys.executable, str(checker), '--check'],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=20,
+        )
+
+    baseline = check()
+    assert baseline.returncode == 0, (
+        'The authored app metadata must match its source before a tag is removed: '
+        + baseline.stderr
+    )
+    relative = 'app/examples/metadata.json'
+    doc = json.loads((root / relative).read_text())
+    doc['examples'][case]['values'].pop('purpose')
+    write_json(root, relative, doc)
+    damaged = check()
+    assert damaged.returncode == 1 and 'Example metadata differs' in damaged.stderr, (
+        'Deleting the required purpose tag must fail the derived metadata check'
     )

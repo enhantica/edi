@@ -49,8 +49,27 @@ TestCase {
         if (app)
             app.destroy();
     }
+    function copyInput(name) {
+        const reference = Probe.referenceUrl(name);
+        const defaultRoot = Probe.repoUrl("tests/fixtures/e04_t1/reference").toString() + "/";
+        if (!reference.toString().startsWith(defaultRoot))
+            return SettingsProof.copyProject(reference);
+        if (name === "wish")
+            return SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project"));
+
+        // The raw Qt tier has no Python fixture setup. Use the same authored
+        // inputs as its Python actor, preserving the normal folder-open route.
+        const fixture = Qt.resolvedUrl("../../fixtures/magnetic_type");
+        const snapshot = JSON.parse(SettingsProof.text(fixture, "native-inputs.json"));
+        const files = snapshot.projects[name];
+        verify(files && "project.edi" in files, "The native fixture has its project record: " + name);
+        const work = SettingsProof.emptyDirectory();
+        for (const [file, index] of Object.entries(files))
+            verify(SettingsProof.write(work, file, snapshot.contents[index]), "Copy authored fixture file " + file);
+        return work;
+    }
     function openInput(name) {
-        openProject(SettingsProof.copyProject(Probe.referenceUrl(name)));
+        openProject(copyInput(name));
     }
     function openProject(location) {
         verify(Session.openProject(location), "The application opens the captured or saved mode project");
@@ -518,6 +537,10 @@ TestCase {
         tryCompare(parameters, "selected", item, 3000, "The Analysis slider selects the same mode as the table");
         const slider = Ui.control(Probe, app, "parameters.slider");
         verify(slider && slider.enabled, "The selected amplitude has a live Analysis slider");
+        compare(valueCell.text, "0.0123456789", "Keyboard focus exposes the exact editable amplitude");
+        slider.forceActiveFocus(Qt.TabFocusReason);
+        tryCompare(valueCell, "activeFocus", false, 2000, "The table is back in its display state");
+        compare(parameters.selected, item, "Leaving the value editor preserves the selected amplitude");
         tryCompare(analysisCell(table, row.path, "value"), "text", "0.01235", 3000,
                    "The mode's table keeps its independent five-decimal rule");
         Ui.scrollIntoView(slider);
@@ -805,6 +828,14 @@ TestCase {
         site().fractZ.value = .427;
         tryCompare(site().fractZ, "value", .427, 2000, "The appended site accepts the authored z coordinate");
         const phase = created.name;
+        const links = Session.project.currentExperiment.linkedStructures;
+        const link = links.count;
+        links.append();
+        tryCompare(links, "count", link + 1, 2000, "The experiment gains a link for the created structure");
+        if (Probe.rows(links)[link].structureId !== phase)
+            verify(links.setStructureId(link, phase), "The new link takes the created structure");
+        tryVerify(() => Probe.rows(links).some(row => row.structureId === phase && row.enabled),
+                  3000, "The created site belongs to an enabled phase before Analysis lists its amplitudes");
         const tokens = ["displ", "occ", "strain"];
         applyFamilies(tokens);
         applyFamilies([]);
@@ -888,7 +919,7 @@ TestCase {
     }
 
     function test_w_text_admits_fixed_cell_uncertainty_companions() {
-        const project = SettingsProof.copyProject(Probe.referenceUrl("text-parent-record"));
+        const project = copyInput("text-parent-record");
         verify(Session.openProject(project), "The rendered application opens the authored structure-only reference");
         tryVerify(() => Session.project.currentStructure !== null, 3000, "Text Apply has a selected structure");
         setFamilyList(["strain"]);

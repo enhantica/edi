@@ -3,6 +3,7 @@
 import errno
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -11,11 +12,19 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.integration.py.test_example_catalogue import SELECTED, app_cases, page_cases, selected
+from tests.fixtures.example_catalogue.current_selection import (
+    HO_NI,
+    LAMN_3T2,
+    current_app_ids,
+    public_case_ids,
+    tutorial_case_ids,
+)
+from tests.integration.py.test_example_catalogue import page_cases, selected
 
 ROOT = Path(__file__).resolve().parents[3]
 CHECKER = 'tools/checks/example_catalogue.py'
 SPECIMEN = 'pd-neut-cwl_lbco-hrpt'
+PROJECT_LOADER = 'project = edi.Project.load(project_path)'
 
 
 def replace(path, text):
@@ -34,15 +43,19 @@ def copy_fixture(source, destination):
     except OSError as error:
         if error.errno != errno.EXDEV:
             raise
-        shutil.copyfile(source, destination)
+        if os.name == 'nt':
+            shutil.copyfile(source, destination)
+        else:
+            Path(destination).symlink_to(source)
 
 
 def clone(tmp_path):
     assert (ROOT / CHECKER).is_file(), 'The catalogue needs its executable consistency check'
     # The check also reads the lesson records, for the cases Python lessons prepare.
     folders = ['docs/user/cli', 'docs/user/tutorials', 'docs/user/lessons/records', 'app/examples']
-    for name in [*folders, 'tools']:
+    for name in folders:
         shutil.copytree(ROOT / name, tmp_path / name, copy_function=copy_fixture)
+    shutil.copytree(ROOT / 'tools', tmp_path / 'tools')
     for name in ['app/CMakeLists.txt', 'mkdocs.yml', 'pixi.toml']:
         target = tmp_path / name
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -61,15 +74,20 @@ def check(root):
     )
 
 
-def change_downloaded_load(root, *, notebook):
-    # The LaMnO3 tutorial really downloads and opens its project in both forms.
-    vehicle = root / 'docs/user/tutorials/pd-neut-cwl_lamn-3t2.py'
-    if notebook:
-        vehicle = vehicle.with_suffix('.ipynb')
-    text = vehicle.read_text()
-    damaged = text.replace('edi.Project.load(project_path)', f"edi.Project.load('{SELECTED[0]}')")
-    assert damaged != text, 'The control changes the actual executable project load'
-    replace(vehicle, damaged)
+def change_source_load(tutorial, line, replacement):
+    source = tutorial.read_text()
+    assert source.splitlines().count(line) == 1, 'The witness must contain one executable load'
+    replace(tutorial, source.replace(line, replacement))
+
+
+def damage_downloaded_load(root, *, notebook):
+    replacement = f"project = edi.Project.load('{SPECIMEN}')"
+    for case in (HO_NI, LAMN_3T2):
+        tutorial = root / f'docs/user/tutorials/{case}.py'
+        if notebook:
+            change_notebook_load(tutorial.with_suffix('.ipynb'), PROJECT_LOADER, replacement)
+        else:
+            change_source_load(tutorial, PROJECT_LOADER, replacement)
 
 
 @pytest.mark.parametrize(
@@ -95,7 +113,7 @@ def test_check_refuses_each_broken_catalogue_form(tmp_path, damage):  # noqa: PL
     root = clone(tmp_path)
     baseline = check(root)
     assert baseline.returncode == 0, 'The intact catalogue must pass before each damage control'
-    case = SPECIMEN
+    case = HO_NI if damage in {'wrong-load', 'notebook-disagrees', 'double-load'} else SPECIMEN
     tutorial = root / f'docs/user/tutorials/{case}.py'
     notebook = tutorial.with_suffix('.ipynb')
     case_dir = root / 'docs/user/cli' / case
@@ -106,12 +124,9 @@ def test_check_refuses_each_broken_catalogue_form(tmp_path, damage):  # noqa: PL
     elif damage == 'missing-notebook':
         notebook.unlink()
     elif damage in {'wrong-load', 'notebook-disagrees'}:
-        change_downloaded_load(root, notebook=damage == 'notebook-disagrees')
+        damage_downloaded_load(root, notebook=damage == 'notebook-disagrees')
     elif damage == 'double-load':
-        replace(
-            tutorial,
-            tutorial.read_text() + f"\nedi.Project.load('../cli/{SELECTED[0]}/project')\n",
-        )
+        change_source_load(tutorial, PROJECT_LOADER, f'{PROJECT_LOADER}\n{PROJECT_LOADER}')
     elif damage == 'wrong-project-name':
         path = case_dir / 'project/project.edi'
         replace(path, path.read_text().replace(case, 'pd-neut-tof_unknown'))
@@ -150,6 +165,14 @@ def test_check_refuses_each_broken_catalogue_form(tmp_path, damage):  # noqa: PL
     result = check(root)
     assert result.returncode != 0, 'Every damaged form must be refused by the executable check'
     assert 'Traceback' not in result.stderr, 'Invalid catalogue input must produce a diagnostic'
+    if damage in {'wrong-load', 'notebook-disagrees'}:
+        assert_downloaded_diagnostic(result, damage)
+
+
+def assert_downloaded_diagnostic(result, damage):
+    form = 'tutorial' if damage == 'wrong-load' else 'notebook'
+    for affected in (HO_NI, LAMN_3T2):
+        assert f'{affected}: its {form} may load only' in result.stderr, result.stderr
 
 
 def read_selection(root):
@@ -163,49 +186,110 @@ def read_selection(root):
     }
 
 
+def changed_order(cases, change, original, replacement):
+    cases = list(cases)
+    if change == 'deletion':
+        cases.remove(original)
+    elif change == 'substitution':
+        cases[cases.index(original)] = replacement
+    else:
+        first, second = cases.index(original), cases.index(replacement)
+        cases[first], cases[second] = cases[second], cases[first]
+    return cases
+
+
+def change_registry(registry, change, original, replacement):
+    preamble, *blocks = re.split(r'(?m)(?=^  - id: )', registry.read_text())
+    ids = [block.splitlines()[0].removeprefix('  - id: ') for block in blocks]
+    before = ids.index(original)
+    after = ids.index(replacement)
+    if change == 'permutation':
+        blocks[before], blocks[after] = blocks[after], blocks[before]
+    else:
+        assert blocks[before].count('    user-facing: true\n') == 1
+        blocks[before] = blocks[before].replace(
+            '    user-facing: true\n', '    user-facing: false\n'
+        )
+        if change == 'substitution':
+            block = blocks.pop(after)
+            name, rest = block.split('\n', 1)
+            assert '    user-facing:' not in rest
+            blocks.insert(
+                ids.index(original) - (after < before), name + '\n    user-facing: true\n' + rest
+            )
+    replace(registry, preamble + ''.join(blocks))
+
+
+def change_tutorial_files(root, change, original, replacement):
+    tutorials = root / 'docs/user/tutorials'
+    source_page = root / f'docs/user/cli/{original}/index.md'
+    if change == 'substitution':
+        project = root / f'docs/user/cli/{replacement}/project/project.edi'
+        text, count = re.subn(
+            r'(?m)^_metadata\.description .+$',
+            '_metadata.description "LaB6 powder on Echidna"',
+            project.read_text(),
+        )
+        assert count == 1, 'The substitute needs a description that fits the app index'
+        replace(project, text)
+        for suffix in ['.py', '.ipynb']:
+            source = tutorials / f'{original}{suffix}'
+            target = tutorials / f'{replacement}{suffix}'
+            replace(target, source.read_text().replace(original, replacement))
+        target = root / f'docs/user/cli/{replacement}/index.md'
+        replace(target, source_page.read_text().replace(original, replacement))
+    source_page.rename(source_page.with_name('README.md'))
+    for suffix in ['.py', '.ipynb']:
+        (tutorials / f'{original}{suffix}').unlink()
+    exclusions = tutorials / 'execution-exclusions.yml'
+    excluded = yaml.safe_load(exclusions.read_text())
+    rows = excluded['excluded']
+    removed = next(row for row in rows if row['notebook'] == f'{original}.ipynb')
+    if change == 'deletion':
+        rows.remove(removed)
+    else:
+        removed['notebook'] = f'{replacement}.ipynb'
+    replace(exclusions, yaml.safe_dump(excluded, sort_keys=False))
+
+
 @pytest.mark.parametrize('change', ['deletion', 'substitution', 'permutation'])
 def test_owner_selection_rejects_coordinated_consumer_changes(tmp_path, change):
     root = clone(tmp_path)
     assert check(root).returncode == 0, 'Coordinated controls require an intact catalogue'
     original = SPECIMEN
-    replacement = 'pd-neut-cwl_lab6-11b-echidna_basic'
-    other = 'pd-neut-cwl_cosio-d20'
-    baseline = read_selection(root)
-
-    def changed(cases):
-        expected = list(cases)
-        position = expected.index(original)
-        if change == 'deletion':
-            expected.pop(position)
-        elif change == 'substitution':
-            expected[position] = replacement
-        else:
-            index = expected.index(other)
-            expected[position], expected[index] = expected[index], expected[position]
-        return expected
-
-    expected = {name: changed(cases) for name, cases in baseline.items()}
+    replacement = (
+        'pd-neut-cwl_cosio-d20_2k'
+        if change == 'permutation'
+        else 'pd-neut-cwl_lab6-11b-echidna_basic'
+    )
+    owner = {
+        'registry': public_case_ids(),
+        'metadata': current_app_ids(),
+        'cli': current_app_ids(),
+        'tutorials': tutorial_case_ids(),
+    }
+    assert read_selection(root) == owner, (
+        'The intact catalogue must match the independent selection'
+    )
+    expected = {
+        surface: changed_order(cases, change, original, replacement)
+        for surface, cases in owner.items()
+    }
     registry = root / 'docs/user/cli/projects.yml'
-    record = yaml.safe_load(registry.read_text())
-    by_id = {row['id']: row for row in record['projects']}
-    if change != 'permutation':
-        by_id[original].pop('user-facing')
-    if change == 'substitution':
-        by_id[replacement]['user-facing'] = True
-    app = expected['metadata']
-    record['projects'] = [row for key, row in by_id.items() if key not in app] + [
-        by_id[key] for key in app
-    ]
-    replace(registry, yaml.safe_dump(record, sort_keys=False, indent=2))
-    for key, folder in [('cli', 'cli'), ('tutorials', 'tutorials')]:
-        path = root / f'docs/user/{folder}/index.md'
+    change_registry(registry, change, original, replacement)
+    for surface, page in [
+        ('cli', 'docs/user/cli/index.md'),
+        ('tutorials', 'docs/user/tutorials/index.md'),
+    ]:
+        path = root / page
         replace(
             path,
             '# Examples\n\n'
-            + '\n'.join(f'- [{case}]({case}/index.md)' for case in expected[key])
+            + '\n'.join(f'- [{case}]({case}/index.md)' for case in expected[surface])
             + '\n',
         )
-
+    if change != 'permutation':
+        change_tutorial_files(root, change, original, replacement)
     generated = subprocess.run(
         [
             sys.executable,
@@ -228,7 +312,7 @@ def test_owner_selection_rejects_coordinated_consumer_changes(tmp_path, change):
     write_json(root / 'app/examples/metadata.json', json.loads(generated.stdout))
     views = read_selection(root)
     assert views == expected, 'The same mutation reaches each independently observed consumer'
-    assert all(views[name] != original_order for name, original_order in baseline.items()), (
+    assert all(views[name] != original_order for name, original_order in owner.items()), (
         'Agreement between consumers cannot hide deletion, substitution or permutation'
     )
 
@@ -258,7 +342,9 @@ def test_actual_cmake_configuration_emits_the_owner_selected_index(tmp_path):
         timeout=20,
     )
     assert result.returncode == 0, 'The actual example bundle configuration must succeed'
-    assert (tmp_path / 'build/app/examples/index.txt').read_text().splitlines() == app_cases(), (
+    assert (
+        tmp_path / 'build/app/examples/index.txt'
+    ).read_text().splitlines() == current_app_ids(), (
         'The built app index must preserve the owner selection and order'
     )
 
@@ -312,7 +398,21 @@ def prepared_load_control(root):
 def test_check_requires_an_executable_load_in_both_tutorial_forms(tmp_path, damage):
     root = clone(tmp_path)
     assert check(root).returncode == 0, 'The actual catalogue must pass before inert-load damage'
-    case, tutorial, notebook, line = prepared_load_control(root)
+    prepared = prepared_load_control(root)
+    assert_damaged_load(root, damage, *prepared, 'must open the prepared project')
+    if damage in {
+        'extra-nonliteral',
+        'slice-call',
+        'slice-literal',
+        'comprehension-call',
+        'assignment-target',
+    }:
+        tutorial = root / f'docs/user/tutorials/{HO_NI}.py'
+        downloaded = (HO_NI, tutorial, tutorial.with_suffix('.ipynb'), PROJECT_LOADER)
+        assert_damaged_load(root, damage, *downloaded, 'may load only')
+
+
+def assert_damaged_load(root, damage, case, tutorial, notebook, line, diagnostic):
     variants = {
         'comment': '# ' + line,
         'string': repr(line),
@@ -322,7 +422,7 @@ def test_check_requires_an_executable_load_in_both_tutorial_forms(tmp_path, dama
         'extra-nonliteral': line + '\nother = edi.Project.load(project_path)',
     }
     load = line.split(' = ', 1)[1]
-    wrong = f"edi.Project.load('../cli/{SELECTED[0]}/project')"
+    wrong = f"edi.Project.load('../cli/{SPECIMEN}/project')"
     variants.update({
         'comparison': 'project = 1 > 2 > ' + load,
         'slice-call': line + '\nextra = [0][(edi.Project.load(other_path), 0)[1]:]',
@@ -336,24 +436,26 @@ def test_check_requires_an_executable_load_in_both_tutorial_forms(tmp_path, dama
         'bare-project': line.replace('edi.Project.load', 'Project.load'),
     })
     replacement = variants[damage]
-    replace(tutorial, tutorial.read_text().replace(line, replacement))
-    document = json.loads(notebook.read_text())
-    changed = False
-    for cell in document['cells']:
-        if cell['cell_type'] != 'code':
-            continue
-        code = ''.join(cell['source'])
-        if line in code:
-            cell['source'] = code.replace(line, replacement).splitlines(keepends=True)
-            changed = True
-    assert changed, 'The escape must remove the same executable load in both representations'
-    write_json(notebook, document)
+    change_source_load(tutorial, line, replacement)
+    change_notebook_load(notebook, line, replacement)
     result = check(root)
     assert result.returncode != 0, (
         'Tutorials require the fixed project assignment and refuse every other Project.load call'
     )
     for form in ('tutorial', 'notebook'):
-        assert f'{case}: its {form} must open the prepared project' in result.stderr, (
-            'Both mutated tutorial forms are refused for their own prepared-project load'
-        )
+        assert f'{case}: its {form} {diagnostic}' in result.stderr, result.stderr
     assert 'Traceback' not in result.stderr, 'Inert tutorial forms require a normal diagnostic'
+
+
+def change_notebook_load(notebook, line, replacement):
+    document = json.loads(notebook.read_text())
+    changed = 0
+    for cell in document['cells']:
+        if cell['cell_type'] != 'code':
+            continue
+        code = ''.join(cell['source'])
+        if line in code.splitlines():
+            cell['source'] = code.replace(line, replacement).splitlines(keepends=True)
+            changed += code.splitlines().count(line)
+    assert changed == 1, 'The notebook witness must change exactly one executable load'
+    write_json(notebook, document)
