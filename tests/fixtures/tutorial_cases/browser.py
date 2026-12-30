@@ -227,7 +227,7 @@ window.addEventListener('load', () => setTimeout(async () => {
 </script>"""
 
 
-def observe_html(source, folder, *, reference=None):
+def observe_html(source, folder, *, reference=None, wall_timeout=25):
     folder.mkdir()
     reference_script = (
         '<script>window.__hoverReference = ' + json.dumps(reference) + ';</script>'
@@ -261,7 +261,7 @@ def observe_html(source, folder, *, reference=None):
         capture_output=True,
         text=True,
         check=False,
-        timeout=25,
+        timeout=wall_timeout,
     )
     (folder / 'browser.stderr').write_text(run.stderr)
     assert run.returncode == 0, 'Gate 9: the real offline browser must finish the delivered view'

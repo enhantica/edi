@@ -22,10 +22,29 @@ const sandbox = {
     querySelectorAll: selector => selector === '.pattern-figure' ? [figure] : [],
   },
   getComputedStyle: () => ({fontSize: String(fixture.em) + 'px', getPropertyValue: () => '#888'}),
-  window: {Plotly: {newPlot: (_figure, traces, layout) => captured.push({traces, layout})}},
+  window: {Plotly: {
+    newPlot: (target, traces, layout) => captured.push({target, traces, layout}),
+    restyle(target, attributes) {
+      const plot = captured.find(entry => entry.target === target);
+      if (!plot) throw new Error('restyle requires the delivered plot');
+      for (const [key, values] of Object.entries(attributes))
+        plot.traces.forEach((trace, index) => { trace[key] = values[index]; });
+    },
+    relayout(target, attributes) {
+      const plot = captured.find(entry => entry.target === target);
+      if (!plot) throw new Error('relayout requires the delivered plot');
+      for (const [key, value] of Object.entries(attributes)) {
+        const path = key.split('.');
+        const last = path.pop();
+        let parent = plot.layout;
+        for (const part of path) parent = parent[part] ??= {};
+        parent[last] = value;
+      }
+    },
+  }},
   console,
 };
 const program = fs.readFileSync(source, 'utf8')
   .replace(/^\s*import\s+[\s\S]*?\sfrom\s*['"][^'"]+['"];?\s*$/gm, '');
 vm.runInNewContext(program, sandbox, {timeout: 1000});
-process.stdout.write(JSON.stringify(captured));
+process.stdout.write(JSON.stringify(captured.map(({traces, layout}) => ({traces, layout}))));
