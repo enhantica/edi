@@ -1150,6 +1150,15 @@ private slots:
         QCOMPARE(QString::fromStdString(text), shown);
         QCOMPARE(QString::fromStdString(suText), shownSu);
     }
+    // A statistic keeps the zeros of its precision, with and without a power of ten.
+    void smallStatisticsKeepTheirZeros() {
+        const auto shown = [](const char* uid, double value) { return QString::fromStdString(edi::shown_text(uid, value)); };
+        QCOMPARE(shown("fit_result.reduced_chi_square", 0.00012), QStringLiteral("0.000120"));
+        QCOMPARE(shown("fit_result.reduced_chi_square", 0.000012), QStringLiteral("1.20×10⁻⁵"));
+        QCOMPARE(QString::fromStdString(edi::statistic_text("fit_result.reduced_chi_square", 0.00012)), QStringLiteral("0.000120"));
+        QCOMPARE(QString::fromStdString(edi::table_number(0.00012, "0.00", true, true)), QStringLiteral("0.000120"));
+        QCOMPARE(QString::fromStdString(edi::table_number(0.00012, "0.00012", true)), QStringLiteral("0.00012"));
+    }
     // An input keeps up to six digits where a table has three; a round number reads alike in both.
     void anInputKeepsSixDigits() {
         const auto input = [](double value) { return QString::fromStdString(edi::input_number(value)); };
@@ -5073,6 +5082,7 @@ private slots:
         struct DisplayForms {
             QStringList byPrecision;
             QString fallback;
+            QString full = byPrecision.first();
         };
         std::map<int, DisplayForms> forms{{0, {{"-18000(5100)", "-18000", "-1.8×10⁴", "-2×10⁴"}, "-18000"}},
                                           {1, {{"9300(1600)", "9300", "9.3×10³", "9×10³"}, "9300"}},
@@ -5090,7 +5100,7 @@ private slots:
                 const QString& due = fits != written.end() ? *fits : display.fallback;
                 const bool shorter = due != written.first();
                 if (one->property("text").toString() != due || one->property("font").value<QFont>().pixelSize() != size ||
-                    one->property("fullText").toString() != written.first() ||
+                    one->property("fullText").toString() != display.full ||
                     (shorter && !one->property("shortened").toBool()) || one->property("fullTextOnHover").toBool())
                     all.append(QStringLiteral("%1 for %2 in %3").arg(one->property("text").toString(), due).arg(room));
             }
@@ -5115,17 +5125,17 @@ private slots:
         QCOMPARE(narrow->property("font").value<QFont>().pixelSize(), size);
         narrow->setFocus(false);
         QTRY_VERIFY2(wrong().isEmpty(), qPrintable(wrong().join("; ")));
-        // A small number, whose power of ten is narrower than its digits.
+        // A small number, which has its power of ten; its full text is the file's.
         text = block->inputText();
         text.replace(QStringLiteral("-3700(1500)"), QStringLiteral("0.00000012367(67)"));
         QVERIFY(text.contains("0.00000012367(67)"));
         QCOMPARE(session->project()->applyText(block->file(), block->withOutputs(text)), QString());
         QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 30000);
         QTRY_COMPARE_WITH_TIMEOUT(cell("calib_d_to_tof_offset", 0)->property("fullText").toString(), QStringLiteral("0.00000012367(67)"), 20000);
-        forms[2] = {{"0.00000012367(67)", "0.00000012367", "0.0000001237", "0.000000124", "0.00000012", "1.2×10⁻⁷", "1×10⁻⁷"}, "1.2×10⁻⁷"};
+        forms[2] = {{"1.2367(67)×10⁻⁷", "1.2367×10⁻⁷", "1.237×10⁻⁷", "1.24×10⁻⁷", "1.2×10⁻⁷", "1×10⁻⁷"}, "1.2×10⁻⁷", "0.00000012367(67)"};
         narrowed({350, 430, 520});
         if (QTest::currentTestFailed()) return;
-        QVERIFY2(met.contains("1.2×10⁻⁷"), qPrintable(QStringList(met.values()).join(", ")));
+        QVERIFY2(met.contains("1.2367×10⁻⁷") && met.contains("1×10⁻⁷"), qPrintable(QStringList(met.values()).join(", ")));
     }
     // Every edit Undo cannot take back shows its question on screen, from the controls that start it: each line of the
     // Replace measured data menu, an experiment's minus button, and any other asker of the project.

@@ -4757,6 +4757,14 @@ QString shownNumberText(const QString& text, bool fixedDecimals = false) {
     if (!ok || !std::isfinite(number)) return text;
     return QString::fromStdString(edi::table_number(number, text.trimmed().toStdString(), true, fixedDecimals));
 }
+
+// A parameter as the file writes it ("0.00000012367(67)"), which a table shows with its power of ten below 0.0001 as any
+// other number; from there up it stays as it is.
+QString writtenParameterText(const QString& text) {
+    static const QRegularExpression number(QStringLiteral(R"(^\s*([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)(?:\(\d+\))?\s*$)"));
+    const double value = number.match(text).captured(1).toDouble();
+    return value != 0.0 && std::abs(value) < 1e-4 ? QString::fromStdString(edi::table_text(value, text.trimmed().toStdString(), true)) : text;
+}
 }  // namespace
 
 QJSValue ApplicationInfo::parameterBound(const QJSValue& value) const {
@@ -4905,6 +4913,8 @@ void parameterTextRefit(const PanelUsageFrame& f, bool textCell, bool digits) {
     const bool numeric = textCell && panelUsageTruth(panelUsageContextRead(f, "numeric"));
     const auto numberText = panelUsageContextRead(f, "NumberText");
     if (numeric && !focused) shown = panelUsageMemberCall(f, numberText, "compact", {shown, panelUsageContextRead(f, "fixedDecimals")});
+    if (textCell && !numeric && !focused && shown.isString() && panelUsageTruth(panelUsageContextRead(f, "parameterValue")))
+        shown = QJSValue(writtenParameterText(shown.toString()));
     if (digits && !focused) {
         QJSValue number = textCell ? (numeric ? panelUsageContextRead(f, "displayNumber") : panelUsageMemberCall(f, numberText, "numberOf", {shown}))
                                    : panelUsageContextRead(f, "item");

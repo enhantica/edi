@@ -152,7 +152,7 @@ QtObject {
         } else {
             // A number written with a power of ten keeps the form and loses digits, never its exponent.
             for (let digits = most - 1; digits > 2; --digits) {
-                const shorter = shortened(poweredDigits(value, digits));
+                const shorter = shortened(roundedPower(value, digits));
                 if (fits(shorter))
                     return shorter;
             }
@@ -163,11 +163,11 @@ QtObject {
             return renderedWidth(last, metrics) < renderedWidth(popup, metrics) ? last : popup;
         }
         // Then two significant digits times a power of ten, the one scientific form a cell shows.
-        const powered = shortened(poweredDigits(value, 2));
+        const powered = shortened(roundedPower(value, 2));
         if ((written || most > 2) && fits(powered))
             return powered;
         // One digit where two would be cut (4 for 3.8909): a number without its last characters is another number.
-        const single = poweredDigits(value, 1);
+        const single = roundedPower(value, 1);
         const rounded = Math.abs(value) < 10 ? plainDigits(value, 1) : single;
         if (written && fits(rounded))
             return rounded;
@@ -226,7 +226,7 @@ QtObject {
                     continue;
                 let least = Math.min(widthOf(short), widthOf(bare));
                 if (value !== 0 && isFinite(value) && isNumber(bare) && !/[%°]$/.test(bare) && !(plain && staysPlain(bare)))
-                    least = Math.min(least, widthOf(poweredDigits(value, 1)));
+                    least = Math.min(least, widthOf(roundedPower(value, 1)));
                 widest = Math.max(widest, least);
             }
         }
@@ -262,6 +262,12 @@ QtObject {
         const text = ApplicationInfo.numberPresentation(ApplicationInfo.NumberInput, value, undefined, undefined, undefined);
         const whole = plainFull(value);
         return text !== "" && numberOf(text) === value && whole.length < text.length ? whole : text;
+    }
+
+    // `value` with `digits` significant digits times a power of ten, unless it rounds to 0.0001 or more: the limit is that of
+    // the number shown, 0.0001 and never 1×10⁻⁴.
+    function roundedPower(value, digits) {
+        return staysPlain(value.toPrecision(digits)) ? plainDigits(value, digits) : poweredDigits(value, digits);
     }
 
     // `value` with `digits` significant digits times a power of ten, as the app writes one (5.1×10⁻⁶).
