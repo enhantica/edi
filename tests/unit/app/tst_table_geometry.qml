@@ -247,14 +247,6 @@ Item {
             ink.text = String(text);
             return Math.ceil(ink.advanceWidth);
         }
-        function naturalInk(cell) {
-            let needed = 0;
-            if (cell.font && typeof cell.number === "string")
-                needed = advance(cell.number, cell.font);
-            for (const item of Render.texts(cell))
-                needed = Math.max(needed, advance(Probe.plainText(item.text), item.font));
-            return needed;
-        }
         function paddingObservation(cell) {
             if (!("leftPadding" in cell) || !("rightPadding" in cell))
                 return null;
@@ -269,9 +261,34 @@ Item {
             return kind === "text" || kind === "held-text" || kind === "number"
                 ? 2 * cellMargin() - (kind === "number" ? 1 : 0) : 0;
         }
-        function naturalCellNeed(data, column, body, head) {
-            return Math.max(naturalInk(body) + declaredChrome(data, column, "body"),
-                naturalInk(head) + declaredChrome(data, column, "head"));
+        function declaredHeading(uid, withUnits = false) {
+            const forms = Session.labelForms(uid);
+            const title = Session.parameterTitle(uid);
+            // T6 reserves the whole registry short form when the header has one.
+            const label = forms.shortText || forms.longText || title;
+            const unit = withUnits ? Session.units(uid) : "";
+            return Probe.plainText(unit ? label + " (" + unit + ")" : label);
+        }
+        function authoredColumnNeed(data, column, body, head, seen) {
+            const number = data.fullNumbers?.[column];
+            if (number) {
+                const [full, uid, withUnits] = number;
+                const kind = Object.keys(data.numericGroups).find(kind => data.numericGroups[kind].includes(column));
+                // T5 holds a signed typical number and the mark for a parameter.
+                const typical = kind === "value" ? "-0.0000000" : kind === "number" ? "-00000.00" : "";
+                const bold = Qt.font({family: EaStyle.Fonts.fontFamily, pixelSize: EaStyle.Sizes.fontPixelSize, bold: true});
+                const mark = kind === "value" ? AppSizes.valueBadgeSpace : 0;
+                const digits = Math.max(advance(full, body.font), advance(typical, kind === "value" ? bold : body.font));
+                return Math.max(digits + mark + declaredChrome(data, column, "body"),
+                    advance(declaredHeading(uid, withUnits), head.font) + declaredChrome(data, column, "head"));
+            }
+            if (column === data.idColumn)
+                return Math.max(suppliedIdentifierNeed(identifierInputs(data, seen), identityText(data, body).font)
+                    + declaredChrome(data, column, "body"),
+                    advance(identityTitle(data), head.font) + declaredChrome(data, column, "head"));
+            const [text, title] = data.fixedTexts?.[column] ?? ["", ""];
+            const font = Qt.font({family: EaStyle.Fonts.fontFamily, pixelSize: EaStyle.Sizes.fontPixelSize});
+            return Math.max(advance(text, font), advance(title, font));
         }
         function identityTitle(data) {
             if (data.tag.startsWith("experiments"))
@@ -359,7 +376,7 @@ Item {
             const arrowStart = arrowLabel.mapToItem(type.parent, 0, 0).x;
             verify(arrowStart >= labelStart + advance(label.text, label.font) - 0.6,
                    "The atom type symbol stays clear of the selector arrow");
-            const typeWidth = Math.max(naturalInk(head[2]), arrowStart + advance(arrowLabel.text, arrowLabel.font));
+            const typeWidth = Math.max(advance(declaredHeading("atom_site.type_symbol"), head[2].font), arrowStart + advance(arrowLabel.text, arrowLabel.font));
             const typeCeiling = Math.max(typeWidth, EaStyle.Sizes.fontPixelSize * 4.5) + EaStyle.Sizes.tableColumnSpacing * 6;
 
             verify(wyckoff.indicator !== null && wyckoff.indicator.visible, "The Wyckoff selector retains its declared arrow");
@@ -380,7 +397,7 @@ Item {
             verify(Math.abs(wyckoff.rightPadding - arrow) < 1, "The Wyckoff selector reserves its caret width");
             return [
                 {column: 2, minimum: typeWidth, maximum: typeCeiling},
-                {column: 6, minimum: Math.max(naturalInk(head[6]), widestPosition + arrow),
+                {column: 6, minimum: Math.max(advance(declaredHeading("atom_site.wyckoff_letter"), head[6].font), widestPosition + arrow),
                     maximum: Math.max(widestPosition, advance("WP", positionFont)) + EaStyle.Sizes.fontPixelSize * 2.5}
             ];
         }
@@ -790,10 +807,17 @@ Item {
             compare(kindErrors.join(", "), "", "The narrow table preserves the fixture's declared equal number groups");
         }
         function test_actual_column_geometry_data() {
+            // The authored intensity in fixtures/table_display/experiments/experiment.edi.
+            // The separate s.u. remains in the parameter popup.
+            const intensity = "22900000";
             const kinds = [
                 {
                     tag: "atoms",
                     numericGroups: {value: [3, 4, 5, 7]},
+                    fullNumbers: {
+                        3: [intensity, "atom_site.fract_x"], 4: [intensity, "atom_site.fract_y"],
+                        5: [intensity, "atom_site.fract_z"], 7: [intensity, "atom_site.occupancy"]
+                    },
                     // Li1 in the authored table_display structure.
                     scrollNumbers: {
                         3: ["atom_site.fract_x", 0, false], 4: ["atom_site.fract_y", 0, false],
@@ -814,6 +838,7 @@ Item {
                 {
                     tag: "experiments",
                     numericGroups: {},
+                    fixedTexts: {4: ["", "Type"], 5: ["×1", "Datasets"], 6: ["Load", "Instrument file"]},
                     expandedGroupBoxOwner: true,
                     kinds: ["numbering", "icon", "icon", "experiment-name", "selector", "selector", "selector", "icon"],
                     expectedPolicy: "content",
@@ -828,6 +853,7 @@ Item {
                 {
                     tag: "background",
                     numericGroups: {number: [2], value: [3]},
+                    fullNumbers: {2: ["12", "data.two_theta", true], 3: [intensity, "background.intensity"]},
                     kinds: ["numbering", "text", "number", "number", "spacer", "icon"],
                     expectedPolicy: "content",
                     actions: [5],
@@ -843,6 +869,7 @@ Item {
                 {
                     tag: "exclusions",
                     numericGroups: {number: [2, 3]},
+                    fullNumbers: {2: ["10", "excluded_region.start"], 3: ["20", "excluded_region.end"]},
                     kinds: ["numbering", "text", "number", "number", "spacer", "icon"],
                     expectedPolicy: "content",
                     actions: [5],
@@ -858,6 +885,11 @@ Item {
                 {
                     tag: "orientation",
                     numericGroups: {short: [3, 4, 5], value: [6, 7]},
+                    fullNumbers: {
+                        3: ["1", "preferred_orientation.index_h"], 4: ["0", "preferred_orientation.index_k"],
+                        5: ["0", "preferred_orientation.index_l"], 6: [intensity, "preferred_orientation.march_r"],
+                        7: [intensity, "preferred_orientation.march_random_fract"]
+                    },
                     kinds: ["numbering", "icon", "selector", "text", "text", "text", "number", "number", "icon"],
                     expectedPolicy: "content",
                     actions: [8],
@@ -872,6 +904,12 @@ Item {
                 {
                     tag: "reflections",
                     numericGroups: {number: [2, 3, 4]},
+                    fixedTexts: {1: ["1 0 0", "h k l"]},
+                    // The dictionary shows d to four places and takes fixed three for 2θ and F².
+                    fullNumbers: {
+                        2: ["3.4000", "refln.d_spacing", true], 3: ["12.000", "refln.two_theta", true],
+                        4: ["123.400", "refln.f_squared_calc"]
+                    },
                     // The authored reflection's d, 2θ and F² from createGeometryFixture.
                     scrollNumbers: {
                         2: ["refln.d_spacing", 3.4, true], 3: ["refln.two_theta", 12, true],
@@ -1087,7 +1125,7 @@ Item {
                 const fixed = fixedColumns(data, head);
                 const selectors = data.expectedPolicy === "equal" ? selectorBounds(group, body, head) : [];
                 const margin = 3 * EaStyle.Sizes.tableColumnSpacing;
-                const needs = [], naturalInkNeeds = [];
+                const needs = [];
                 const rowSpacing = body[0].parent.spacing;
                 verify(typeof rowSpacing === "number" && rowSpacing >= 0, "The actual row supplies its declared nonnegative layout spacing");
                 for (let column = 0; column < body.length; ++column) {
@@ -1100,12 +1138,7 @@ Item {
                     } else if (column === 0) {
                         needs[column] = needed + 2 * AppSizes.fieldSpacing;
                     } else {
-                        let natural = naturalCellNeed(data, column, body[column], head[column]);
-                        if (column === data.idColumn)
-                            natural = Math.max(natural, suppliedIdentifierNeed(identifierInputs(data, seenIdentifiers), identityText(data, body[column]).font)
-                                + declaredChrome(data, column, "body"));
-                        needs[column] = natural + margin;
-                        naturalInkNeeds[column] = natural;
+                        needs[column] = authoredColumnNeed(data, column, body[column], head[column], seenIdentifiers) + margin;
                     }
                 }
                 // T5 reserves the largest independently measured need for every column of its kind.
@@ -1127,9 +1160,20 @@ Item {
                     verify(roomy, "The spare-width comparison starts only above the declared reserves");
                 }
                 console.log("TABLE_POLICY_NATURAL " + JSON.stringify({tag: data.tag, width, minimumRoomy, rowSpacing, roomy, needs, fixed, selectors}));
-                for (let column = 0; column < body.length; ++column) {
-                    if (roomy && naturalInkNeeds[column] !== undefined) {
-                        verify(body[column].width + 0.6 >= naturalInkNeeds[column], "Roomy columns retain independent complete header/content ink and source-owned chrome");
+                if (roomy) {
+                    for (let column = 1; column < body.length; ++column)
+                        if (!data.fullNumbers?.[column]
+                                && !fixed.some(item => item.column === column)
+                                && !selectors.some(item => item.column === column))
+                            verify(body[column].width + 0.6 >= needs[column] - margin,
+                                "The roomy column fits its authored text and heading");
+                    for (const [column, [full, uid]] of Object.entries(data.fullNumbers ?? {})) {
+                        const cell = body[column];
+                        compare(Probe.plainText(cell.text), full, `The roomy ${uid} cell shows the full authored token`);
+                        compare(cell.font.pixelSize, EaStyle.Sizes.fontPixelSize, "The complete number uses the table font");
+                        const room = cell.width - cell.leftPadding - cell.rightPadding;
+                        verify(cell.visible && cell.opacity > 0 && advance(full, cell.font) <= room + 0.6,
+                            `The complete ${uid} token fits the visible numeric viewport after padding and spare`);
                     }
                 }
                 const record = policyRecord(table, body, head, fixed, selectors);
