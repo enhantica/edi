@@ -60,6 +60,7 @@
 #include "claude_session.hpp"
 #include "assistant_step_folds.hpp"
 #include "assistant_native_tools.hpp"
+#include "assistant_outgoing.hpp"
 #include "assistant_accounts.hpp"
 #include "assistant_providers.hpp"
 #include "copilot_session.hpp"
@@ -9155,6 +9156,49 @@ private slots:
             return;
         }
         QVERIFY2(after == before, qPrintable(stagedDifference(before, after)));
+    }
+
+    // The assistant learns what became of an alias whose step the user stopped before its parameter was chosen.
+    void stoppedAliasIsReported() {
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        QObject observer;
+        bool stopped = false;
+        std::size_t aliases = 1;
+        const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session&) {
+            auto* sample = new QTimer(&observer);
+            connect(sample, &QTimer::timeout, &observer, [&, root = &window] {
+                const auto* field = root->activeFocusItem();
+                if (stopped || !field || field->objectName() != QLatin1String("comboBox.search")) return;
+                stopped = true;
+                QTest::keyClick(root, Qt::Key_Escape);
+            });
+            sample->start(1);
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            aliases = session.project()->assistantProject()->aliases.size();
+        };
+        const QJsonObject arguments{{"purpose", "Alias the La displacement"}, {"constraints", QJsonArray{}},
+            {"aliases", QJsonArray{QJsonObject{{"id", "la_adp"}, {"path", "structure.atom_sites[La].adp_iso"}}}}};
+        QList<QJsonObject> out;
+        toolAnswers(untied_lbco(), storage.filePath("alias"), {QJsonObject{{"tool", "add_relations"}, {"arguments", arguments}}},
+                    true, out, watch, settled);
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(stopped);
+        QCOMPARE(aliases, std::size_t(0));
+        const auto answer = out.front();
+        qInfo().noquote() << QJsonDocument(answer).toJson(QJsonDocument::Compact);
+        QVERIFY(!answer.value("complete").toBool());
+        QCOMPARE(answer.value("incomplete_alias_removed"), QJsonValue(true));
+        // The other two outcomes: the row stays with its reason, or goes once the project is free.
+        const auto sent = [](const QJsonObject& result) {
+            return edi_app::outgoing::project(result, edi_app::outgoing::Role::Result, edi_app::outgoing::size(result, edi_app::outgoing::Role::Result));
+        };
+        const QJsonObject left{{"id", "la_adp"}, {"parameter", "lbco.cell.length_a"}, {"reason", "A save is running"}};
+        QCOMPARE(sent({{"status", "partial"}, {"incomplete_alias_left", left}}).value("incomplete_alias_left").toObject(), left);
+        QCOMPARE(sent({{"status", "partial"}, {"incomplete_alias_removal", "pending"}}).value("incomplete_alias_removal"), QJsonValue("pending"));
     }
 
     // The values one fit starts from are set together in the first of their fields, here three scales; the pointer opens the
