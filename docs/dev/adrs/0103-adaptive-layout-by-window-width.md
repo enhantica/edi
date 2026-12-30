@@ -78,12 +78,13 @@ built from it was accepted on 2026-11-21.
      choice is remembered, one for windows with room for both (first the sidebar) and one for small ones (first the
      main view). Four ask for a side, in this order (`AppState.sideShown`): the assistant while it works with the
      controls, a tutorial's step or a link that leads to something on one side, the open assistant, and the user's
-     choice. The first three show the side for as long as they need it and leave the choice alone; a step about the main
-     view puts the open assistant out of sight, and it comes back with the next step or a click on the robot. A link
+     choice. The first three show the side for as long as they need it and leave the choice alone. The assistant lies
+     over the sidebar, so a step or a link to either side puts the open assistant out of sight
+     (`AppState.assistantAway`); it comes back after it or with a click on the robot. A link
      (*Show evolution*, a text the Text tab refused at a save) shows its side until the user switches. The side not
      shown keeps its size, its tabs, its scroll position and what is being typed there, neither taken nor given up: the
-     field, or the menu it is in, is back with its text and the focus. F6 switches as the button does, so a half-typed
-     number can be left by the keyboard; a save takes it. Charts, the block list and the report's preview rest while
+     field, or the menu it is in, is back with its text and the focus; a save takes it. The switch has no key of its
+     own: Tab reaches the button. Charts, the block list and the report's preview rest while
      the main view is not shown and catch up when it is.
    - **W8** A chart's second control row (the Evolution chart's) starts and ends with the selector row above it, its
      picker taking the rest of the row without an ellipsis while its name fits, and neither edge moves as the selection

@@ -37,13 +37,17 @@ TestCase {
         AppState.open(AppState.Page.Analysis);
         tryVerify(() => (AppSizes.mainTabsWidths["analysis"] ?? 0) > 0, 30000);
         wide = AppSizes.switchWidth;
+        openStructure();
+        button = findChild(window, "appBar.button.sideBar");
+        panel = findChild(window, "tutorialPanel");
+        verify(main && side && button && panel);
+    }
+    // Another project makes the pages anew.
+    function openStructure() {
         AppState.open(AppState.Page.Structure);
         tryVerify(() => findChild(window.contentItem, "workflow.structure.sidebarHost") !== null, 20000);
         main = findChild(window.contentItem, "workflow.structure.mainContent");
         side = findChild(window.contentItem, "workflow.structure.sidebarHost");
-        button = findChild(window, "appBar.button.sideBar");
-        panel = findChild(window, "tutorialPanel");
-        verify(main && side && button && panel);
     }
     function cleanupTestCase() {
         Session.closeProject();
@@ -114,19 +118,21 @@ TestCase {
         for (const letter of text)
             keyClick(letter);
     }
-    // The editor in the menu of a parameter's field, opened as a click on the field does.
-    function openEditor() {
-        const field = sideField("group.cell", "cell.length_a");
-        // The groups and the sidebar slide to their places first.
+    // The groups and the sidebar slide to their places first.
+    function rests(item) {
         let last = "";
-        const rests = () => {
-            const now = String(field.mapToItem(null, 0, 0));
+        tryVerify(() => {
+            const now = String(item.mapToItem(null, 0, 0));
             const same = now === last;
             last = now;
             wait(150);
             return same;
-        };
-        tryVerify(rests);
+        });
+    }
+    // The editor in the menu of a parameter's field, opened as a click on the field does.
+    function openEditor() {
+        const field = sideField("group.cell", "cell.length_a");
+        rests(field);
         mouseClick(field);
         const editor = popupEditor();
         tryVerify(() => editor.activeFocus);
@@ -145,19 +151,14 @@ TestCase {
                 away: () => mouseClick(button)
             },
             {
-                tag: "exponent by keyboard",
+                tag: "exponent by mouse",
                 typed: "7e-",
-                away: () => keyClick(Qt.Key_F6)
+                away: () => mouseClick(button)
             },
             {
                 tag: "whole number by mouse",
                 typed: "3.9",
                 away: () => mouseClick(button)
-            },
-            {
-                tag: "whole number by keyboard",
-                typed: "3.9",
-                away: () => keyClick(Qt.Key_F6)
             },
             {
                 tag: "minus over a resize",
@@ -367,7 +368,140 @@ TestCase {
         mouseClick(button);
         lit(robot, false);
         alone(side, main);
-    }    // A step about the main view is seen with the assistant open; the assistant comes back after it.
+    }
+    function openAssistant() {
+        const robot = findChild(window, "assistant.toggle");
+        mouseClick(robot);
+        lit(robot, true);
+        tryVerify(() => window.assistantPanelVisible);
+        return robot;
+    }
+    // The sidebar can be used: nothing lies over it, and its button says so.
+    function sideFree() {
+        tryVerify(() => side.visible && !window.assistantPanelVisible);
+        lit(button, true);
+        verify(window.assistantPanelShown);
+    }
+    function test_a_step_in_the_sidebar_moves_the_assistant_data() {
+        return [
+            {
+                tag: "small",
+                width: 800
+            },
+            {
+                tag: "wide",
+                width: 1400
+            }
+        ];
+    }
+    function test_a_step_in_the_sidebar_moves_the_assistant(data) {
+        if (!ApplicationInfo.assistantBuilt || !ApplicationInfo.assistantAvailable)
+            skip("the assistant is not available here");
+        const step = (target, more) => Object.assign({
+                page: "structure",
+                target: target,
+                files: false,
+                text: "Look at this."
+            }, more ?? {});
+        panel.begin({
+            id: "fixture-small-windows",
+            title: "Both sides",
+            steps: [step("mainArea.tab.structure"), step("cell.length_a", {
+                    tab: "basic"
+                }), step("group.cell"), step("mainArea.tab.structure")]
+        }, false);
+        tryVerify(() => panel.opened && !panel.settling, 10000);
+        resize(data.width);
+        window.requestActivate();
+        tryVerify(() => window.active);
+        const robot = findChild(window, "assistant.toggle");
+        // A small window keeps the step's main view; the second click is for the assistant.
+        mouseClick(robot);
+        if (AppState.assistantAway)
+            mouseClick(robot);
+        tryVerify(() => window.assistantPanelVisible);
+        panel.next();
+        sideFree();
+        tryVerify(() => !panel.settling, 10000);
+        openEditor();
+        keyClick(Qt.Key_Escape);
+        // The user may still open it over the step, for that step.
+        mouseClick(robot);
+        tryVerify(() => window.assistantPanelVisible);
+        lit(robot, true);
+        panel.next();
+        sideFree();
+        tryVerify(() => !panel.settling, 10000);
+        panel.stop();
+        tryVerify(() => !panel.opened && window.assistantPanelVisible);
+        lit(robot, true);
+        mouseClick(robot);
+        lit(robot, false);
+    }
+    // A text the Text tab refused is shown though the assistant is open, which is back once the text is settled.
+    function test_a_refused_text_moves_the_assistant() {
+        if (!ApplicationInfo.assistantBuilt || !ApplicationInfo.assistantAvailable)
+            skip("the assistant is not available here");
+        resize(800);
+        mouseClick(button);
+        alone(side, main);
+        rests(findChild(side, "sideBar.tab.text"));
+        mouseClick(findChild(side, "sideBar.tab.text"));
+        tryVerify(() => findChild(side, "text.view")?.visible ?? false, 10000);
+        const view = findChild(side, "text.view");
+        const before = view.text;
+        view.insert(0, "x");
+        tryVerify(() => AppState.textEdit !== null);
+        const robot = openAssistant();
+        AppState.textEdit.stayRequested();
+        sideFree();
+        view.text = before;
+        tryVerify(() => AppState.textEdit === null);
+        tryVerify(() => window.assistantPanelVisible);
+        lit(robot, true);
+        // A click on the robot brings it back too.
+        AppState.reveal("side");
+        sideFree();
+        mouseClick(robot);
+        tryVerify(() => window.assistantPanelVisible);
+        mouseClick(robot);
+        lit(robot, false);
+        mouseClick(findChild(side, "sideBar.tab.basic"));
+    }
+    // While the assistant works with the controls the button changes nothing, also with the chat open.
+    function test_the_actions_lock_the_button() {
+        if (!ApplicationInfo.assistantBuilt || !ApplicationInfo.assistantAvailable)
+            skip("the assistant is not available here");
+        const robot = openAssistant();
+        const acts = AppState.assistantActs;
+        AppState.assistantActs = true;
+        verify(button.lent);
+        mouseClick(button);
+        verify(window.assistantPanelShown);
+        AppState.assistantActs = acts;
+        verify(!button.lent);
+        mouseClick(robot);
+        lit(robot, false);
+    }
+    // Contents is in the sidebar: it has its boxes though the report's main view was never shown.
+    function test_report_opens_in_the_sidebar() {
+        resize(800);
+        Preferences.sideBarInstead = true;
+        AppState.open(AppState.Page.Report);
+        const boxes = () => ItemLocator.findAnywhere(window, "report.contents.charts");
+        const preview = () => findChild(window, "report.preview");
+        for (const again of [false, true]) {
+            if (again)
+                verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+            AppState.open(AppState.Page.Report);
+            tryVerify(() => preview() !== null, 20000);
+            tryVerify(() => boxes()?.visible ?? false, 20000, "Contents lists the report's parts");
+            verify(!AppState.mainShown && !preview().drawn && preview().liveModel === null, "the preview rests");
+        }
+        openStructure();
+        alone(side, main);
+    }
+    // A step about the main view is seen with the assistant open; the assistant comes back after it.
     function test_a_step_goes_before_the_open_assistant() {
         const robot = findChild(window, "assistant.toggle");
         if (!ApplicationInfo.assistantBuilt || !ApplicationInfo.assistantAvailable)
@@ -469,11 +603,7 @@ TestCase {
             figure.visible = false;
             figure.source = "";
         }
-        if (!drawn[0].equals(drawn[1])) {
-            drawn[0].save("report-main.png");
-            drawn[1].save("report-sidebar.png");
-            fail("the saved chart is not the same with the sidebar shown");
-        }
+        verify(drawn[0].equals(drawn[1]), "the saved chart is the same with the sidebar shown");
         AppState.open(AppState.Page.Structure);
     }
 }

@@ -2063,6 +2063,7 @@ Popup {
     // A small window shows the main view or the sidebar: the one with the step's control. A step about neither (the app
     // bar, the status bar) leaves what is shown.
     function showSide(window) {
+        AppState.assistantOverStep = false;
         const target = panel.current.target;
         const part = name => ItemLocator.findAnywhere(window, `workflow.${panel.current.page}.${name}`);
         if (panel.current.tab || target.startsWith("sideBar."))

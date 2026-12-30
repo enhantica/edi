@@ -196,14 +196,6 @@ EaElements.TextInput {
                     }
                 }
 
-                Shortcut {
-                    sequences: ["F6"]
-                    // As soon as it takes the keys, before it has fully opened.
-                    enabled: parameterMenu.visible
-                    onActivated: AppState.sideSwitchRequested()
-                    onActivatedAmbiguously: AppState.sideSwitchRequested()
-                }
-
                 // Layout
                 // The plain menu, of a cell that does not edit.
                 Grid {

@@ -185,6 +185,15 @@ QtObject {
     readonly property bool stepOnMain: AppSizes.oneSide && stepSide === "main" && !assistantActs
     readonly property bool sideShown: assistantActs || stepSide === "side" || !stepOnMain && (assistantOpen || sideChosen)
     readonly property bool mainShown: !AppSizes.oneSide || !sideShown
+    // The open assistant lies over the sidebar: it is out of sight while a step or a link leads to the main view of a
+    // small window or to the sidebar, and back after it. Opened by the user during a step, it stays for that step.
+    readonly property bool assistantAway: !assistantActs && (stepOnMain || stepSide === "side" && !assistantOverStep)
+    property bool assistantOverStep: false
+    onAssistantOpenChanged: if (!assistantOpen)
+        assistantOverStep = false
+    // The refused text a link led to is settled.
+    onTextEditChanged: if (textEdit === null && stepSide === "side" && assistantOpen && !tutorialRunning)
+        stepSide = ""
     // The user's own choice, which also ends what a step or a link had shown.
     function showSideBar(shown: bool): void {
         stepSide = "";
@@ -195,14 +204,14 @@ QtObject {
     }
     // A link to something on one side shows it, until the user switches or the window gets room for both.
     function reveal(side: string): void {
-        if (side === "side" ? !sideShown : !mainShown)
-            stepSide = side;
+        if (side === "side" ? sideUsable : mainShown)
+            return;
+        assistantOverStep = false;
+        stepSide = side;
     }
     readonly property bool oneSide: AppSizes.oneSide
     onOneSideChanged: if (!tutorialRunning)
         stepSide = ""
-    // F6, where a menu that edits keeps the window's own shortcut from it.
-    signal sideSwitchRequested
 
     // Text being typed on a side that goes out of sight stays as it is, neither taken nor given up, and has the focus
     // again when its side is back. One editor for each side; `popupOwner` is the cell whose menu an editor is in.
@@ -211,7 +220,7 @@ QtObject {
     // The assistant is on its way out: Qt moves the focus once more when it is gone, so typing comes back after that.
     property bool assistantLeaves: false
     onAssistantLeavesChanged: Qt.callLater(giveBackTyping)
-    readonly property bool sideUsable: sideShown && !assistantOpen && !assistantActs
+    readonly property bool sideUsable: sideShown && (!assistantOpen || assistantAway) && !assistantActs
     onSideUsableChanged: Qt.callLater(giveBackTyping)
     onMainShownChanged: Qt.callLater(giveBackTyping)
     function holds(editor: Item): bool {

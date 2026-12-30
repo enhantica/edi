@@ -76,12 +76,13 @@ WorkflowPage {
     }
     continueVisible: false
 
-    // The report rebuilds at once only while this page's main view is shown, or while a save is under way: a save that waited
+    // The report rebuilds at once only while this page is shown, on either side (Contents lists what the report can
+    // hold; the preview rests on its own), or while a save is under way: a save that waited
     // for a calculation takes the report from its outcome, which a hidden page has only marked stale.
     Binding {
         target: page.report
         property: "active"
-        value: page.current && AppState.mainShown || page.saving
+        value: page.current || page.saving
         when: page.report !== null
     }
 }

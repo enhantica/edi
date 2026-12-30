@@ -301,16 +301,16 @@ EaComponents.ApplicationWindow {
         EaElements.ToolButton {
             id: sideBarToggle
             objectName: "appBar.button.sideBar"
-            readonly property bool shows: enabled && AppState.sideShown && !assistantToggle.assistantSelected
+            readonly property bool shows: enabled && AppState.sideShown && !assistantToggle.checked
             fontIcon: "ed:sidebar-right"
             checked: shows
             enabled: EaGlobals.Vars.appBarCurrentIndex !== AppState.Page.Home
             // The assistant keeps the sidebar while it works with the controls there.
-            readonly property bool lent: shows && AppState.assistantActs
+            readonly property bool lent: enabled && AppState.assistantActs
             readonly property string nextStep: !shows ? qsTr("Show the sidebar") : AppSizes.oneSide ? qsTr("Show the main view") : qsTr("Hide the sidebar")
             // The keyboard reaches it by Tab; a click leaves the focus in the field being typed into.
             focusPolicy: Qt.TabFocus
-            ToolTip.text: !enabled ? qsTr("The sidebar is on the project's pages") : lent ? qsTr("The assistant is using the sidebar") : qsTr("%1 (F6)").arg(nextStep)
+            ToolTip.text: !enabled ? qsTr("The sidebar is on the project's pages") : lent ? qsTr("The assistant is using the sidebar") : nextStep
             Accessible.name: nextStep
             onClicked: {
                 if (lent)
@@ -326,8 +326,8 @@ EaComponents.ApplicationWindow {
             KeyNavigation.tab: window.assistantPanelVisible && window.assistantPanelShown ? window.assistantPanel.firstFocusItem : null
             objectName: "assistant.toggle"
             readonly property bool assistantSelected: ApplicationInfo.assistantAvailable && window.assistantPanelShown
-            // Open, but a small window shows the main view for a tutorial's step.
-            readonly property bool waits: assistantSelected && !AppState.sideShown
+            // Open, but out of sight for a tutorial's step or a link.
+            readonly property bool waits: assistantSelected && AppState.assistantAway
             fontIcon: "ed:assistant"
             checked: assistantSelected && !waits
             focusPolicy: Qt.TabFocus
@@ -337,9 +337,11 @@ EaComponents.ApplicationWindow {
             Accessible.name: !ApplicationInfo.assistantAvailable ? qsTr("AI assistant unavailable") : assistantToggle.waits ? qsTr("Show assistant") : assistantToggle.assistantSelected ? qsTr("Close assistant") : qsTr("Open assistant")
             Accessible.description: ApplicationInfo.assistantBuilt ? ApplicationInfo.assistantUnavailableReason : qsTr("The AI assistant is available in the desktop app")
             onClicked: {
-                // A link's side gives way to the assistant, a tutorial's step only to a second click.
+                // A link's side gives way to the assistant, a tutorial's main view only to a second click.
                 const show = waits;
-                if (show || !AppState.tutorialRunning)
+                if (AppState.tutorialRunning && AppState.stepSide === "side")
+                    AppState.assistantOverStep = true;
+                else if (show || !AppState.tutorialRunning)
                     AppState.stepSide = "";
                 if (show)
                     return;
@@ -915,17 +917,17 @@ EaComponents.ApplicationWindow {
     Binding {
         target: AppState
         property: "assistantActs"
-        value: ApplicationInfo.assistantBuilt && window.assistantWorkflowPage !== null && Session.assistant.showingActions
+        value: ApplicationInfo.assistantAvailable && window.assistantWorkflowPage !== null && Session.assistant.showingActions
     }
     Binding {
         target: AppState
         property: "assistantOpen"
-        value: ApplicationInfo.assistantBuilt && window.assistantWorkflowPage !== null && window.assistantPanelShown
+        value: ApplicationInfo.assistantAvailable && window.assistantWorkflowPage !== null && window.assistantPanelShown
     }
     Binding {
         target: AppState
         property: "assistantLeaves"
-        value: window.assistantPanelVisible && !window.assistantPanelShown
+        value: window.assistantPanelVisible && (!window.assistantPanelShown || AppState.assistantAway)
     }
     // A side that goes out of sight keeps what is typed there (AppState.holdTyping) and gives up the focus, which
     // would otherwise stay with a control nobody sees; Tab goes on from the button that shows the side again.
@@ -948,18 +950,8 @@ EaComponents.ApplicationWindow {
         function onMainShownChanged() {
             window.leaveHiddenSide();
         }
-        function onSideSwitchRequested() {
-            sideBarToggle.click();
-        }
     }
     onAssistantCurrentPageChanged: Qt.callLater(AppState.giveBackTyping)
-    Shortcut {
-        sequences: ["F6"]
-        enabled: sideBarToggle.enabled
-        onActivated: sideBarToggle.click()
-        // An open menu that edits has the key too (ListViewParameter); Qt gives it to one of the two.
-        onActivatedAmbiguously: sideBarToggle.click()
-    }
     // A press on one of the two buttons, before it closes the menu a value is typed into (ApplicationInfo): the text is
     // kept, and given back if the press hides nothing.
     function pressedAt(x: real, y: real): void {
