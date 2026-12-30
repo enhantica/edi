@@ -55,7 +55,9 @@ prevent.
     flush and close checked, and published by one rename only when all of them succeeded. The staging folder and
     every folder in it are created owner-only; just before the rename the tree's folders get the owner's full access
     plus the group and other bits of the destination folder, each change checked, so the owner can always traverse and
-    remove the tree; any failure removes the staging folder and reports it;
+    remove the tree; any failure removes the staging folder and reports it. What the download replaces stays until
+    the new tree is complete: a folder is exchanged by the swap every save uses (ADR-0137), so a failure or a stop
+    leaves the old folder, and what replaces an entry of it keeps that entry's permissions. Its marker stays with it;
   - a cached project counts only when complete: its marker, a hidden `.<folder>.complete` file beside it holding the
     archive's SHA-256, is written last after the rename, and a later download reuses the folder only when that marker
     is a plain file naming the index's digest and the folder and its `project.edi` are plain entries. Anything else is

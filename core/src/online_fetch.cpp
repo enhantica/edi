@@ -150,16 +150,44 @@ void finish_permissions(const fs::path& staging, const fs::path& destination) {
     }
 }
 
-// Unpack into a folder this call creates and owns beside `target`, then publish the complete tree by one rename and
-// write its marker. Every filesystem step is checked; on any failure the staging folder goes and nothing is left at
-// `target` or its marker for a later download to take.
+// Put the complete tree `staging` at `target`, whose project lock the caller holds. What is there goes only once the
+// new tree has the name, and comes back when it cannot get it.
+void put_in_place(const fs::path& staging, const fs::path& target) {
+    std::error_code ec;
+    const auto refuse = [&](const std::string& why) {
+        throw IoError("Cannot put " + target.string() + " in place: " + why);
+    };
+    const fs::file_type there = fs::symlink_status(target, ec).type();
+    if (there == fs::file_type::directory) {
+        try {
+            edi::publish_folder(staging.string(), target.string());
+        } catch (const std::exception& refusal) {
+            refuse(refusal.what());
+        }
+        return;
+    }
+    // The exchange takes folders only. A link or a file there is replaced itself, never followed.
+    fs::path aside;
+    if (there != fs::file_type::not_found) {
+        aside = private_name(target, ".replaced");
+        fs::rename(target, aside, ec);
+        if (ec) refuse(ec.message());
+    }
+    fs::rename(staging, target, ec);
+    if (ec) {
+        const std::string why = ec.message();
+        if (!aside.empty()) fs::rename(aside, target, ec);
+        refuse(why);
+    }
+    if (!aside.empty()) fs::remove(aside, ec);
+}
+
+// Unpack into a folder this call creates and owns beside `target`, then put the complete tree in place and write its
+// marker. Every filesystem step is checked; on any failure the staging folder goes, and what was at `target` stays with
+// its marker. That marker also fits the new tree: a folder's name holds the start of its archive's digest.
 std::string unpack_staged(std::string_view bytes, const fs::path& target, const std::string& digest) {
     std::error_code ec;
-    fs::remove(marker_of(target), ec);
-    if (fs::symlink_status(target, ec).type() != fs::file_type::not_found) {
-        fs::remove_all(target, ec);  // an old tree, a link or a file: replaced, never written into or followed
-        if (ec) throw IoError("Cannot replace " + target.string() + ": " + ec.message());
-    }
+    if (fs::symlink_status(target, ec).type() == fs::file_type::not_found) fs::remove(marker_of(target), ec);
     fs::path staging;
     for (int attempt = 0; attempt < 100 && staging.empty(); ++attempt) {
         const fs::path name = private_name(target, ".unpacking");
@@ -173,8 +201,7 @@ std::string unpack_staged(std::string_view bytes, const fs::path& target, const 
                      .lexically_relative(staging)
                      .string();
         finish_permissions(staging, target.parent_path());
-        fs::rename(staging, target, ec);
-        if (ec) throw IoError("Cannot put " + target.string() + " in place: " + ec.message());
+        put_in_place(staging, target);
     } catch (...) {
         fs::remove_all(staging, ec);
         throw;
@@ -371,6 +398,12 @@ std::string stored(const Placement& where, const File& file) {
 
 std::string store(const Placement& where, const File& file, std::string_view bytes, bool overwrite) {
     if (const auto problem = content_problem(bytes, file, where.file); !problem.empty()) throw std::runtime_error(problem);
+    // An exchange of the folder that was stopped part way is settled before anything looks at it.
+    std::shared_ptr<void> lock;
+    if (std::error_code error; !where.folder.empty() && !fs::is_symlink(where.folder, error)) {
+        lock = edi::lock_project(where.folder);
+        edi::recover_project_writes(where.folder);
+    }
     if (!overwrite) {
         if (const auto kept = stored(where, file); !kept.empty()) return kept;
     }
