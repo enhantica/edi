@@ -21258,7 +21258,7 @@ struct AssistantViewModel::State {
         }
 #ifndef __EMSCRIPTEN__
         keep_waiting_text_on_exit();
-        remember_current_session();remember_session_draft();
+        remember_session_draft();
 #endif
         work_cancel_failure();work_reports.closeOwner();
         publishing = false;
