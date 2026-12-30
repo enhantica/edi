@@ -18993,7 +18993,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Scan view cases fail their ownership, layout, redraw or status checks."
 expires = 2027-01-15
-error = "tests/unit/app/tst_scan_view_content.qml(1571) (evolution-dark) 'One rendered frame composites the indicator core and both borders over the independent underlay' returned FALSE. ()"
+error = "tests/unit/app/tst_scan_view_content.qml(1523) (evolution-dark) 'One rendered frame composites the indicator core and both borders over the independent underlay' returned FALSE. ()"
 issue = "506"
 
 [[test]]
