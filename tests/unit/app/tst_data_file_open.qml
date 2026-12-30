@@ -47,7 +47,7 @@ TestCase {
     }
 
     function openWindow() {
-        app = application.createObject(null, { width: 1280, height: 900, visible: true });
+        app = Ui.createTestWindow(application, 1280, 900);
         verify(app && waitForRendering(app.contentItem), "The file tests use the rendered application window");
     }
 
@@ -83,7 +83,11 @@ TestCase {
         Ui.click(test, Probe, app, "appBar.tab.experiment");
         Ui.click(test, Probe, app, "sideBar.tab.basic");
         Ui.expandGroup(test, Probe, app, "group.experiments");
-        Ui.click(test, Probe, app, "experiments.loadData." + project.currentExperimentGroup);
+        const loadName = "experiments.loadData." + project.currentExperimentGroup;
+        let load;
+        tryVerify(() => (load = Ui.find(Ui.page(app), loadName, true)) !== null, 3000,
+                  "The selected experiment has its own Load button");
+        Ui.clickDrawn(test, app, load);
         // Before: the Text columns format action. After: the common local-files source.
         let menu;
         tryVerify(() => {
@@ -91,8 +95,7 @@ TestCase {
                 .find(item => item.objectName === "experiments.load.dataFiles" && Ui.exposed(item));
             return !!menu;
         }, 2000, "The existing experiment's menu shows the local-files action");
-        const point = Ui.clickPoint(menu);
-        mouseClick(menu, point.x, point.y);
+        Ui.clickDrawn(test, app, menu);
         let dialogs;
         tryVerify(() => {
             dialogs = Array.from(SettingsProof.projectFileDialogs(app, false));

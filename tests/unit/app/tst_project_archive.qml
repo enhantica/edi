@@ -18,11 +18,8 @@ TestCase {
         Main {}
     }
     function application() {
-        app = appFactory.createObject(null, {
-            width: Math.min(1280, SettingsProof.screen().width),
-            height: Math.min(720, SettingsProof.screen().height - 60),
-            visible: true
-        });
+        const screen = SettingsProof.screen();
+        app = Ui.createTestWindow(appFactory, Math.min(1280, screen.width), Math.min(720, screen.height - 60));
         verify(app !== null, "Project file actions use the actual application window");
         app.requestActivate();
         tryCompare(app, "active", true, 2000, "The project action window receives real input");
@@ -395,24 +392,32 @@ TestCase {
             }, 2000, "The Project Open project button exposes one real native file chooser");
             verify(SettingsProof.chooseProjectLocation(dialogs[0], input, false), "The native chooser accepts the actual browser-produced ZIP");
         } else {
-            RecentProjects.remember(SettingsProof.localPath(input));
+            const path = SettingsProof.localPath(input);
+            RecentProjects.remember(path);
             RecentProjects.refresh();
             clickControl("appBar.tab.project");
             Ui.waitForWorkflowPage(test, app);
             Ui.expandGroup(test, Probe, app, "group.recentProjects");
             let index = -1;
             for (let i = 0; i < RecentProjects.rows.count; ++i)
-                if (RecentProjects.rows.get(i).path === SettingsProof.localPath(input))
+                if (RecentProjects.rows.get(i).path === path)
                     index = i;
             verify(index >= 0, "The exact downloaded ZIP appears in Recent projects");
             const name = "recentProjects.path." + index;
             tryVerify(() => {
-                const row = Ui.find(Ui.page(app), name, true);
-                if (!row)
+                const table = Ui.find(Ui.page(app), "recentProjects.list", true);
+                if (!table || index >= table.count)
                     return false;
-                Ui.scrollIntoView(row);
-                return Ui.clickPoint(row) !== null;
-            }, 4000, "The downloaded Recent project row clears the sidebar viewport before input");
+                table.positionViewAtIndex(index, ListView.Contain);
+                table.forceLayout();
+                const row = table.itemAtIndex(index);
+                const label = row && findChild(row, name);
+                if (!label || row.path !== path)
+                    return false;
+                Ui.scrollIntoView(label);
+                const point = Ui.visiblePointerPoint(app, label);
+                return point !== null && Ui.pointerCover(app, label, point, true) === "";
+            }, 4000, "The Recent projects list exposes the path label for the exact downloaded ZIP");
             clickControl(name);
         }
         tryVerify(() => Session.hasProject && Session.project.name === expected.name, 4000, "The real control finishes loading the name recorded in the downloaded ZIP");

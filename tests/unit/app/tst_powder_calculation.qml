@@ -29,11 +29,7 @@ TestCase {
 
     function init() {
         AppState.reset();
-        app = application.createObject(null, {
-            width: 1400,
-            height: 1000,
-            visible: true
-        });
+        app = Ui.createTestWindow(application, 1400, 1000);
         verify(app && waitForRendering(app.contentItem), "The Calculation tests use the rendered production application");
     }
 
@@ -795,7 +791,8 @@ TestCase {
         verify(scale && scale.visible && scale.enabled, "The Le Bail phase still displays its held scale value");
         verify(!scale.item.fittable, "The Le Bail scale is ineligible for fitting");
         verify(/Le Bail|profile match|intensit/i.test(String(scale.item.fitReason)), "The disabled Free control names intensity extraction in its reason");
-        const popup = Ui.parameterPopup(test, scale, Qt.LeftButton);
+        Ui.clickDrawn(test, app, scale);
+        const popup = Ui.openedParameterPopup(test, scale);
         const toggle = Ui.parameterPopupItem(test, scale, popup, "free");
         verify(toggle && !toggle.enabled, "The real Le Bail scale Free checkbox is disabled");
         keyClick(Qt.Key_Escape);
@@ -887,8 +884,11 @@ TestCase {
                "The category selector has no grouped intensity entry");
         table.sourceModel.nameFilter = "extracted_intensities[";
         tryCompare(table, "count", 0, 2000, "The actual rendered table cannot find a Pawley intensity row by its former identity");
-        const status = Ui.control(Probe, app, "statusBar.parameters");
-        verify(status, "The actual status bar displays the independent fit totals");
+        let status;
+        tryVerify(() => {
+            status = Ui.control(Probe, app, "statusBar.parameters");
+            return status && waitForRendering(status, 100);
+        }, 2000, "The actual status bar draws the independent fit totals at the declared window width");
         const ordinaryFree = rows.filter(row => row.fittable && row.free).length;
         const ordinaryFixed = rows.filter(row => row.fittable && !row.free).length;
         const intensities = 4;
