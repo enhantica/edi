@@ -165,6 +165,15 @@ TIME = {
         + lesson: 240
         for lesson in ('interface', 'lesson-2.1', 'lesson-3.2')
     }
+    # These three complete tour walks took 109 to 126 s on the retained host.
+    | {
+        'TutorialNavigation::test_' + name: 240
+        for name in (
+            'disabled_tabs_have_exact_text_and_enabled_tabs_are_specific',
+            'tour_groups_and_tabs_follow_live_layout_order',
+            'tour_table_lifecycle_emits_no_qml_runtime_errors',
+        )
+    }
     # Measured at 170, 159 and 211 s: the way to their first step is long.
     | {
         'TutorialNavigation::test_back_never_replays_an_already_satisfied_action:' + part: 400

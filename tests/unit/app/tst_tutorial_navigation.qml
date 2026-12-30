@@ -2848,6 +2848,8 @@ TestCase {
         start("interface");
         OnboardingProbe.startClock();
         const steps = tourSteps();
+        const fit = steps.findIndex(step => step.target === "statusBar.fit.button" && requiredFitStep(step));
+        verify(fit >= 0, "Getting around contains its own real Fit action");
         let measured = 0;
         for (let index = 0; index < steps.length; ++index) {
             if (index)
@@ -2864,7 +2866,8 @@ TestCase {
                 verify(waitForPolish(table), "A real table remeasurement and delegate lifecycle finish under the tour");
                 ++measured;
             }
-            verify(!tourFitStarted, "Walking the tour's Fit instruction never starts a worker");
+            compare(requiredFitStarts, Number(index > fit),
+                "Only the authored Fit action begins a worker during the table lifecycle walk");
         }
         const text = OnboardingProbe.finishHostLog();
         tourLogOpen = false;
@@ -2977,7 +2980,12 @@ TestCase {
             if (index)
                 next(index + 1, steps.length);
             finishPages();
-            const step = steps[index], current = liveTarget(step.target);
+            const step = steps[index];
+            if (!step.target)
+                continue;
+            const visible = requiredStepItems(step.target);
+            compare(visible.length, 1, "The active page or popup exposes the tour's named control: " + step.target);
+            const current = visible[0];
             if (step.target.startsWith("group.")) {
                 const context = step.page + ":" + selectedContext().filter(name => name.startsWith("sideBar.tab.")).join(",");
                 const groups = Render.descendants(Ui.page(app)).filter(item => item.objectName.startsWith("group.") && Ui.inPane(Ui.target(item))).sort((a, b) => Geometry.rect(Ui.target(a), app.contentItem).y - Geometry.rect(Ui.target(b), app.contentItem).y).map(item => item.objectName);
@@ -2991,7 +2999,11 @@ TestCase {
             }
             if (step.target.includes(".tab.")) {
                 const family = step.target.startsWith("appBar.") ? "appBar" : step.page + ":" + (step.target.startsWith("sideBar.") ? "sideBar" : "mainArea");
-                if (previousTabs[family] && previousTabs[family] !== current)
+                const returnsHome = step.target === "appBar.tab.home" && index === steps.length - 1;
+                if (returnsHome)
+                    verify(current.enabled && /Home.*Tutorials/.test(step.text),
+                        "The final sidebar card names the available Home route to the next tour");
+                else if (previousTabs[family] && previousTabs[family] !== current)
                     verify(Geometry.rect(current, app.contentItem).x > Geometry.rect(previousTabs[family], app.contentItem).x, "Consecutive tab instructions follow their actual left-to-right layout order");
                 previousTabs[family] = current;
                 if (step.target.startsWith("sideBar.")) {
@@ -3313,14 +3325,19 @@ TestCase {
         const results = Probe.visibleDialogs(app).filter(item => item.objectName === "fit.results");
         compare(results.length, 1, "The next callout explains the actual fit results window");
         aboveDialog(results[0]);
-        for (let index = fit + 2; index <= correlations; ++index) {
+        compare(steps[pattern + 1]?.target, "chart.view.main", "The Pattern action leads to its actual chart explanation");
+        compare(steps[correlations + 1]?.target, "correlations.grid", "The Correlations action leads to its actual matrix explanation");
+        for (let index = fit + 2; index <= correlations + 1; ++index) {
             next(index + 1, steps.length);
-            if (index === pattern) {
-                compare(results[0].visible, false, "Next accepts the results before showing the fitted Pattern");
-                verify(liveTarget("mainArea.tab.pattern").checked, "The Pattern step selects the actual fitted-pattern view");
+            if (index === pattern || index === correlations)
+                verify(!liveTarget(steps[index].target).checked, "The named tab is still a learner action when its instruction first appears");
+            if (index === pattern + 1) {
+                tryCompare(results[0], "visible", false, 2000, "Next closes the results before the Pattern view is inspected");
+                verify(liveTarget("mainArea.tab.pattern").checked, "Next on the Pattern action selects the actual fitted-pattern view");
+                liveTarget("chart.view.main");
             }
         }
-        verify(liveTarget("mainArea.tab.correlations").checked, "The Correlations step selects its real matrix view");
+        verify(liveTarget("mainArea.tab.correlations").checked, "Next on the Correlations action selects its real matrix view");
         verify(Session.project.correlations.labels.length > 1, "A completed tour fit supplies a nonempty correlations matrix");
         const chart = liveTarget("correlations"), cells = findChild(chart, "correlations.cells");
         verify(cells !== null && cells.count > 0, "The Correlations step creates actual matrix cell delegates");
@@ -3667,11 +3684,17 @@ TestCase {
             } else if (!tab.enabled) {
                 compare(text, tab.text + ": not used on this page yet.", "A disabled tab's callout contains only its exact availability explanation");
             } else {
-                verify(!enabled.some(previous => previous.page !== step.page && previous.text === text), "An enabled tab never repeats the same generic explanation on another page");
-                enabled.push({
-                    page: step.page,
-                    text: text
-                });
+                const duplicate = enabled.find(previous => previous.step.page !== step.page && previous.text === text);
+                const following = steps[index + 1];
+                if (duplicate) {
+                    const action = step.text.replace(/\*\*/g, "").trim();
+                    verify(step.target === duplicate.step.target && action === "Click " + tab.text + " in the main view.",
+                        "An enabled tab may repeat only the action naming the same main-view tab");
+                    verify(following?.page === step.page && following.target && duplicate.following?.target === following.target
+                        && following.text !== duplicate.following.text,
+                        "Each repeated tab action immediately leads to its own page-specific view explanation");
+                }
+                enabled.push({step, following, text});
             }
         }
         verify(tabs > 0 && enabled.length > 0, "The wording census reaches actual tabs in the tour's loaded project");
