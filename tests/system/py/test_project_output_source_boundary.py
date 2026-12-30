@@ -162,6 +162,23 @@ def test_user_selected_result_exception_cannot_hide_an_additional_writer():
         'The result exception covers only its exact user-output open '
         'and cannot exempt another writer in that function'
     )
+    shorten = 'values.erase(std::remove(values.begin(), values.end(), value), values.end());'
+    assert not cpp_violations(shorten), 'The three-argument standard algorithm mutates a list'
+    assert cpp_violations(shorten + ' std::remove(path);') == ['remove'], (
+        'The one-argument file removal stays forbidden next to a legitimate list mutation'
+    )
+    assert cpp_violations('std::remove(path<int, char, short>());') == ['remove'], (
+        'Commas inside a template do not turn one filesystem path into three arguments'
+    )
+    assert cpp_violations('fs::remove(path, error);') == ['remove'], (
+        'A filesystem removal with an error output remains a file operation'
+    )
+    assert not cpp_violations('Q_INVOKABLE QString remove(int row);'), (
+        'The Qt model declares its row edit independently of file removal'
+    )
+    assert cpp_violations(
+        'QString AliasListModel::remove(int row) { QFile::remove(path); return {}; }'
+    ) == ['remove'], 'A row edit may be declared, and its body still rejects raw file removal'
 
 
 def test_output_contract_keeps_its_exact_scope_and_helper_allow_list():

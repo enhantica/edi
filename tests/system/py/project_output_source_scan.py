@@ -182,6 +182,39 @@ def unsafe_open(atoms, index):
     return not re.fullmatch(r'(?:L)?"r(?:b)?"', mode)
 
 
+def qualified_remove_algorithm(atoms, index):
+    """Distinguish the three-argument std::remove algorithm from std::remove(path)."""
+    if atoms[index - 2 : index + 2] != ['std', '::', 'remove', '(']:
+        return False
+    depth = 0
+    separators = 0
+    for atom in atoms[index + 2 :]:
+        if depth == 0:
+            if atom == ')':
+                return separators == 2
+            if atom == '<':
+                return False  # A template here may contain commas inside one argument.
+            separators += atom == ','
+        if atom in {'(', '[', '{'}:
+            depth += 1
+        elif atom in {')', ']', '}'}:
+            depth -= 1
+    return False
+
+
+def row_removal_declaration(atoms, index):
+    """A QString result from the model's remove(int row) is an edit receipt."""
+    if atoms[index + 1 : index + 5] != ['(', 'int', 'row', ')']:
+        return False
+    before = atoms[max(0, index - 3) : index]
+    return before[-2:] == ['Q_INVOKABLE', 'QString'] or (
+        len(before) == 3
+        and before[0] == 'QString'
+        and before[1].endswith('ListModel')
+        and before[2] == '::'
+    )
+
+
 def cpp_violations(source, excluded=(), *, sites=False):
     atoms = without_functions(cpp_tokens(source), excluded)
     aliases = dict(re.findall(r'namespace\s+(\w+)\s*=\s*([\w:]+)\s*;', source))
@@ -210,6 +243,10 @@ def cpp_violations(source, excluded=(), *, sites=False):
                 or any(prefix.endswith(alias + '::') for alias in safe_aliases)
             )
         ):
+            if atom == 'remove' and (
+                qualified_remove_algorithm(atoms, index) or row_removal_declaration(atoms, index)
+            ):
+                continue
             if (
                 call
                 and atom in {'fprintf', 'fputs', 'fputc', 'fflush', 'fwrite', 'write'}
