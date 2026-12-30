@@ -94,14 +94,22 @@ TestCase {
             item.objectName === name && typeof item.clicked === "function" && Ui.exposed(item));
     }
 
-    function openIntroduction(id) {
-        const row = control("tutorials.row." + id);
+    function tutorialRow(id) {
         const table = control("tutorials.list");
-        for (let attempt = 0; attempt < table.count * 4 && !Ui.exposed(row); ++attempt) {
-            const direction = row.mapToItem(table, 0, 0).y < 0 ? 360 : -360;
-            mouseWheel(table, table.width / 2, table.height / 2, 0, direction);
-            verify(waitForPolish(table), "The wheel input lays out the current tutorial rows");
-        }
+        const index = Probe.rows(chooser.catalogue).findIndex(row => row.exampleId === id);
+        verify(index >= 0, "The requested lesson belongs to the actual Tutorials catalogue: " + id);
+        table.positionViewAtIndex(index, ListView.Contain);
+        let row;
+        tryVerify(() => {
+            OnboardingProbe.incubate(app);
+            row = table.itemAtIndex(index);
+            return row && row.objectName === "tutorials.row." + id && Ui.exposed(row);
+        }, 4000, "The current list creates and shows the delegate of the chosen lesson: " + id);
+        return row;
+    }
+
+    function openIntroduction(id) {
+        const row = tutorialRow(id);
         activate(row, "Tutorial row " + id);
         tryCompare(control("tutorials"), "visible", false, 2000, "The Tutorials chooser closes before the written-step controls receive input");
         tryCompare(control("tutorial"), "opened", true, 2000, "The written tutorial panel finishes opening before its steps are used");
@@ -111,15 +119,28 @@ TestCase {
 
     function startTutorial(id) {
         openIntroduction(id);
+        const original = Session.project;
         activate(introButton("Start"), "Start the tutorial from its introduction");
-        if (id !== "interface") {
+        const steps = tutorialEntries().find(entry => entry.id === id).steps;
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(20);
+            OnboardingProbe.incubate(app);
+            return panel.shownStep === panel.firstStep && panel.shown?.target === steps[0].target && !panel.settling;
+        }, 10000, "Start shows the actual first card after tutorial entry settles: " + id);
+        if (id === "interface") {
+            tryVerify(() => Session.project !== null && Session.project !== original && panel.temporary,
+                      5000, "The Interface example has published its own temporary project");
+        } else {
             compare(Session.project, null, "Scientific tutorials wait for the learner to create a project");
-            const steps = tutorialEntries().find(entry => entry.id === id).steps;
             const createStep = steps.findIndex(step => step.target === "project.create");
             verify(createStep >= 0, "A scientific tutorial begins with the user's Create project action");
             compare(app.appBarCentralTabs.currentIndex, AppState.Page.Home, "The scientific lesson begins at Home Start");
             Ui.click(test, Probe, app, "home.start");
-            tryCompare(panel, "step", createStep + 1, 2000, "The learner's Start action advances to Project creation");
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(20);
+                OnboardingProbe.incubate(app);
+                return panel.shownStep === panel.firstStep + createStep && panel.shown?.target === "project.create" && !panel.settling;
+            }, 10000, "The learner's Start action advances to the rendered Project creation card");
             Ui.expandGroup(test, Probe, app, "group.getStarted");
             Ui.click(test, Probe, app, "project.create");
             const dialog = SettingsProof.creationDialog(app);
@@ -264,7 +285,7 @@ TestCase {
         verify(temporary !== null && temporary !== original, "Completion choices refer to the tutorial's temporary project");
         // Scientific progression has its own actor; this case exercises the real
         // completion actions after the learner has created the owned project.
-        panel.step = entry.steps.length;
+        panel.step = panel.firstStep + entry.steps.length - 1;
         panel.show();
         tryCompare(control("tutorial"), "atEnd", true, 2000, "The completion choices replace Next only at the final written step");
         const keep = control("tutorial.keep"), discard = control("tutorial.discard");
@@ -282,6 +303,8 @@ TestCase {
         activate(item, name, true);
         if (name.includes(".tab."))
             tryCompare(item, "checked", true, 2000, "The actual tutorial accident input selects its requested tab: " + name);
+        if (name.startsWith("appBar.tab."))
+            Ui.waitForWorkflowPage(test, app, () => OnboardingProbe.incubate(app));
     }
     function retainedProject() {
         verify(Session.openProject(SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/loop_parameter_ids/line-segment"))), "Tutorial accidents start with a real user's saved project");
@@ -332,7 +355,7 @@ TestCase {
         startTutorial(data.first);
         clickApp("appBar.tab.home");
         tutorials();
-        const second = control("tutorials.row." + data.second);
+        const second = tutorialRow(data.second);
         if (second.enabled)
             activate(second, "tutorials.row." + data.second);
         else
