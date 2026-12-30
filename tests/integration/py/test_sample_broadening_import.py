@@ -251,6 +251,18 @@ def test_fullprof_sample_broadening_matches_source_pattern(tmp_path, case, famil
 
 
 def _fullprof_stephens_boundary(project, output):
+    exported = Path(project.export('FullProf', output, fixed=True))
+    lines = exported.read_text(encoding='utf-8').splitlines()
+    names = ['S400', 'S040', 'S004', 'S220', 'S202', 'S022']
+    headings = [
+        i
+        for i, line in enumerate(lines)
+        if line.startswith('!') and line[1:].replace('_', '').split() == names
+    ]
+    assert len(headings) == 1, 'FullProf export retains the single ordered orthorhombic strain row'
+    assert [float(token) for token in lines[headings[0] + 1].split()] == pytest.approx(
+        [0.115, 0.219, 0.161, 0.042, 0.067, 0.089], rel=1e-9, abs=0
+    ), 'Export writes the six original FullProf coefficients in the external convention'
     s400 = next(
         row.value
         for row in project.experiments[0].microstructure_strain_coefficients
@@ -259,15 +271,6 @@ def _fullprof_stephens_boundary(project, output):
     assert s400.value == pytest.approx(0.115 * (8 * math.log(2) * 1e-8), rel=1e-10, abs=0), (
         'The FullProf control S400 uses its own width convention at import'
     )
-    exported = Path(project.export('FullProf', output, fixed=True))
-    lines = exported.read_text(encoding='utf-8').splitlines()
-    names = ['S400', 'S040', 'S004', 'S220', 'S202', 'S022']
-    heading = next(
-        i for i, line in enumerate(lines) if line.startswith('!') and line[1:].split()[:6] == names
-    )
-    assert [float(token) for token in lines[heading + 1].split()] == pytest.approx(
-        [0.115, 0.219, 0.161, 0.042, 0.067, 0.089], rel=1e-9, abs=0
-    ), 'Export writes the six original FullProf coefficients in the external convention'
 
 
 def compare_fullprof_pattern(pattern, reference_bytes, case):
