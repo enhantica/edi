@@ -53,7 +53,7 @@ ToolbarComboBox {
         textFormat: Text.PlainText
         elide: Text.ElideMiddle
         text: box.textAt(index)
-        enabled: box.disabledEntries.indexOf(index) < 0
+        allowed: box.disabledEntries.indexOf(index) < 0
         highlighted: box.highlightedIndex === index
         hoverEnabled: box.hoverEnabled
 

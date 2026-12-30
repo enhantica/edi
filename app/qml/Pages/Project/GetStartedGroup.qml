@@ -135,7 +135,7 @@ SideBarGroup {
                     labelWidth: loadMenu.labelWidth
                     hintRight: true
                     rightPadding: leftPadding
-                    enabled: false
+                    allowed: false
                     fontIcon: "ed:link-or-open-a-url"
                     text: qsTr("Open project from URL…")
                     toolTip: qsTr("Open an EasyDiffraction project from a web address")
@@ -231,7 +231,7 @@ SideBarGroup {
                     labelWidth: saveMenu.labelWidth
                     hintRight: true
                     rightPadding: leftPadding
-                    enabled: saveMenu.diskWritable
+                    allowed: saveMenu.diskWritable
                     fontIcon: "ed:open-folder"
                     text: qsTr("As project folder…")
                     hint: qsTr("with project.edi")
@@ -303,7 +303,7 @@ SideBarGroup {
                         objectName: exporter !== null ? "project.export." + exporter.key : ""
                         hintRight: true
                         rightPadding: leftPadding
-                        enabled: !WebFiles.available
+                        allowed: !WebFiles.available
                         fontIcon: "ed:save-project-as"
                         text: exporter !== null ? qsTr("As %1…").arg(exporter.program) : ""
                         hint: exporter !== null ? exporter.hint : ""

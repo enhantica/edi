@@ -63,7 +63,7 @@ TypeTagsCell {
                 indicator: null
                 readonly property tagChipData tag: Session.tag(cell.family, value)
                 objectName: cell.objectName !== "" ? `${cell.objectName}.option.${value}` : ""
-                enabled: cell.entries ? cell.entries[index].enabled !== false : cell.options !== null && cell.options.isEnabled(value)
+                allowed: cell.entries ? cell.entries[index].enabled !== false : cell.options !== null && cell.options.isEnabled(value)
                 // A combo box list's row, evenly spaced (the owner, 2026-12-08).
                 height: EaStyle.Sizes.comboBoxHeight
                 topPadding: 0
@@ -82,7 +82,7 @@ TypeTagsCell {
                     id: chip
                     x: cell.multiple ? check.x + check.width + EaStyle.Sizes.fontPixelSize * 0.5 : EaStyle.Sizes.fontPixelSize
                     anchors.verticalCenter: parent.verticalCenter
-                    ink: !item.enabled ? EaStyle.Colors.themeForegroundDisabled : (EaStyle.Colors.isDarkPalette ? item.tag.dark : item.tag.light) || EaStyle.Colors.themeForeground
+                    ink: !item.allowed ? EaStyle.Colors.themeForegroundDisabled : (EaStyle.Colors.isDarkPalette ? item.tag.dark : item.tag.light) || EaStyle.Colors.themeForeground
                     outlined: item.tag.outlined
                     icon: item.tag.glyph
                     label: item.tag.label

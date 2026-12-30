@@ -109,6 +109,7 @@ EaElements.Menu {
         rightPadding: AppSizes.listItemPadding
         autoExclusive: false
         checkable: choosable
+        allowed: active
         enabled: active
         checked: selected
         onClicked: chosen()

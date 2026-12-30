@@ -84,6 +84,7 @@ EaElements.Menu {
         padding: 0
         autoExclusive: false
         checkable: choosable
+        allowed: active
         enabled: active
         checked: selected
         onClicked: chosen()

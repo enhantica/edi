@@ -113,7 +113,7 @@ Row {
                 labelWidth: csvMenu.labelWidth
                 fontIcon: "ed:stacked"
                 text: qsTr("All datasets…")
-                enabled: save.allUnavailable === ""
+                allowed: save.allUnavailable === ""
                 toolTip: save.allUnavailable
                 onTriggered: save.saveAll()
             }

@@ -56,7 +56,7 @@ SearchableComboBox {
         textFormat: Text.RichText
         elide: structureBox.elide
         text: refusal === "" ? String(entry.modelData) : `<font color="${EaStyle.Colors.themeForegroundDisabled}">${entry.modelData}</font>`
-        enabled: refusal === ""
+        allowed: refusal === ""
         highlighted: structureBox.highlightedIndex === entry.index
         hoverEnabled: structureBox.hoverEnabled
         warned: entry.refusal !== ""

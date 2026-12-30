@@ -22,6 +22,9 @@ T.MenuItem {
     property int elide: Text.ElideMiddle
     property string elidedToolTipText: ""
     property bool warned: false
+    // Whether the option can be chosen. Its look follows this: `enabled` is false in a closing menu too.
+    property bool allowed: true
+    enabled: allowed
     property bool toolTipSelfExplanatory: false
 
     HoverHandler {

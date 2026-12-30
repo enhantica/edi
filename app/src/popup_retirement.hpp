@@ -19,9 +19,6 @@ class PopupRetirement : public QObject {
     // Ends `popup`'s running exit now, as the animation's end would, and drops the focus target the overlay still
     // keeps for it. A popup that is open or closed is left as it is.
     Q_INVOKABLE void retire(QObject* popup) const;
-    // For a menu or a combo box's list as its closing starts: while it fades out nothing in it takes a click or a key,
-    // nor does the box choose by a key. It takes input again when it opens.
-    Q_INVOKABLE void blockInput(QObject* popup) const;
 };
 
 }  // namespace edi_app

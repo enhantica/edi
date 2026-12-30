@@ -186,8 +186,6 @@ T.ComboBox {
     }
 
     popup: T.Popup {
-        id: list
-
         y: control.editable ? control.height - 5 : 0
         width: control.width
         height: Math.min(contentItem.implicitHeight, control._windowHeight() - topMargin - bottomMargin)
@@ -198,6 +196,7 @@ T.ComboBox {
         // A list too long to open downwards moves up until it fits inside the window; one longer than the window
         // is as tall as the window allows and scrolls (the owner, 2026-11-29).
         onAboutToShow: {
+            enabled = true;
             const wanted = control.editable ? control.height - 5 : 0;
             const top = control.mapToItem(null, 0, 0).y;
             const lowest = control._windowHeight() - bottomMargin - height - top;
@@ -205,9 +204,9 @@ T.ComboBox {
             // Above the dialog the box is in: Qt sees to it only while the box's tooltip is not open.
             z = AppState.popupLevel(control, T.Overlay.overlay);
         }
-
-        // An option seen fading out is not chosen any more.
-        onAboutToHide: PopupRetirement.blockInput(list)
+        // An option seen fading out takes no input.
+        onAboutToHide: enabled = false
+        onClosed: enabled = true
 
         enter: Transition {
             // grow_fade_in
@@ -277,6 +276,14 @@ T.ComboBox {
     }
 
     // Logic
+
+    // The box itself chooses the marked option by these keys, as long as its list is visible.
+    Keys.onPressed: event => skipWhileClosing(event)
+    Keys.onReleased: event => skipWhileClosing(event)
+    function skipWhileClosing(event: var): void {
+        if (popup.visible && !popup.enabled && [Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space, Qt.Key_Select].includes(event.key))
+            event.accepted = true;
+    }
 
     function _windowHeight() {
         return control.Window.height;

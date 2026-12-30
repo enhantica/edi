@@ -11,6 +11,8 @@ T.RadioButton {
     property color color: EaStyle.Colors.themeForeground
     // One line, cut where it is too long; Text.Wrap shows it whole over several.
     property int wrapMode: Text.NoWrap
+    // What its look follows; a menu's row sets it, as `enabled` is false in a closing menu too.
+    property bool allowed: enabled
 
     implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset, implicitContentWidth + leftPadding + rightPadding)
     implicitHeight: Math.max(implicitBackgroundHeight + topInset + bottomInset, implicitContentHeight + topPadding + bottomPadding, implicitIndicatorHeight + topPadding + bottomPadding)
@@ -30,7 +32,7 @@ T.RadioButton {
         radius: width / 2
         border.width: 0.1 * EaStyle.Sizes.fontPixelSize
         color: "transparent"
-        border.color: !control.enabled ? EaStyle.Colors.themeForegroundDisabled : control.checked || hover.hovered ? EaStyle.Colors.themeForegroundHovered : control.color
+        border.color: !control.allowed ? EaStyle.Colors.themeForegroundDisabled : control.checked || hover.hovered ? EaStyle.Colors.themeForegroundHovered : control.color
         Behavior on border.color {
             EaAnimations.ThemeChange {}
         }
@@ -41,7 +43,7 @@ T.RadioButton {
             implicitWidth: EaStyle.Sizes.touchSize
             implicitHeight: EaStyle.Sizes.touchSize
             radius: height * 0.5
-            visible: control.enabled
+            visible: control.allowed
             color: hover.hovered ? (control.down ? EaStyle.Colors.appBarButtonBackgroundPressed : EaStyle.Colors.appBarButtonBackgroundHovered) : EaStyle.Colors.appBarButtonBackground
         }
         // The chosen dot: half the ring, with the same whole number of pixels on each side.
@@ -65,7 +67,7 @@ T.RadioButton {
         wrapMode: control.wrapMode
         elide: control.wrapMode === Text.NoWrap ? Text.ElideRight : Text.ElideNone
         verticalAlignment: Text.AlignVCenter
-        color: control.enabled ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundDisabled
+        color: control.allowed ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundDisabled
         Behavior on color {
             EaAnimations.ThemeChange {}
         }
