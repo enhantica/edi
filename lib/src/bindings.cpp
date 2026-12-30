@@ -1447,9 +1447,9 @@ static void save_to_new_folder(edi::Project& self, const std::filesystem::path& 
 
 static void warn_python(const std::string& message);
 
-// Before anything is written at a new name: a save there goes through with the measured files that are left.
+// Before anything is written at a new name: a save there goes through with the files that are left.
 static void warn_missing_files(const edi::Project& self) {
-    if (const std::string missing = edi::missing_measured_text(self, self); !missing.empty())
+    if (const std::string missing = edi::missing_files_text(self, self); !missing.empty())
         warn_python("The new project is incomplete: " + missing + " can no longer be found.");
 }
 
@@ -1497,7 +1497,7 @@ static void save_archive_then_adopt(edi::Project& self, const std::string& stage
     // The archive now holds the candidate's final bytes: the project takes the candidate's settled state without a
     // further read or write, so nothing after publication can fail half done.
     self.metadata.last_modified = modified;
-    edi::adopt_save_location(self, stage);
+    edi::adopt_save_location(self, edi::keep_working_folder(*settled, stage));
     edi::adopt_settled_project(self, *settled);
     self.archive = archive;
     edi::remember_project_files(self, archive);
@@ -1523,7 +1523,7 @@ static void resave_archive(edi::Project& self, bool overwrite, const std::string
                                    ". " + beside_advice);
             }
         }
-        edi::require_measured_files(self, self);
+        edi::require_project_files(self, self);
         edi::recover_project_writes(self.path);
         edi::recover_scan_publication(self.path);
         std::filesystem::copy(std::filesystem::path(self.path), std::filesystem::path(stage),
