@@ -48,7 +48,16 @@ std::string data_line(std::istream& file, const std::string& where);
 Row packed_columns(std::istream& file, const std::string& where, std::size_t count, std::size_t width);
 // Ins=1 (d20 false) and Ins=3 (D1B, D20): pairs of detector count and intensity.
 Data weighted_counts(const std::filesystem::path& path, const std::string& where, bool d20);
-// Ins=0: a start, step and end, then the intensities in free format.
+// An Ins=0 file: a start, step and end in one of its first eight lines, then the intensities in free format. Comments after
+// `!` or `#` are passed over.
+struct Stepped {
+    std::string header;
+    Words first_line;                 // the header's fields
+    Row values;                       // up to the first line that holds more than numbers
+    std::vector<std::size_t> widths;  // how many each line holds
+    bool only_numbers = true;
+};
+std::optional<Stepped> read_stepped(std::istream& file);
 Data stepped_data(const std::filesystem::path& path, const std::string& where);
 // Ins=5: free format with two monitors.
 Data two_axis_data(const std::filesystem::path& path, const std::string& where);

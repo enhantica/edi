@@ -215,32 +215,55 @@ Data weighted_counts(const fs::path& path, const std::string& where, bool d20) {
     return result;
 }
 
+std::optional<Stepped> read_stepped(std::istream& file) {
+    std::string line;
+    Words fields;
+    const auto next = [&] {
+        while (std::getline(file, line)) {
+            fields = words(std::string_view(line).substr(0, line.find_first_of("!#")));
+            if (!fields.empty()) return true;
+        }
+        return false;
+    };
+    Stepped read;
+    for (int i = 0; i <= 7 && next(); ++i) {
+        if (fields.size() < 3 || fields[0].find_first_of("0123456789+-.") != 0) continue;
+        read.header = trim(line);
+        read.first_line = fields;
+        break;
+    }
+    if (read.header.empty()) return std::nullopt;
+    while (next()) {
+        Row row;
+        for (const std::string& field : fields)
+            if (const auto value = detail::fullprof_number(field)) row.push_back(*value);
+        if (row.size() != fields.size()) {
+            read.only_numbers = false;
+            continue;
+        }
+        read.widths.push_back(row.size());
+        if (read.only_numbers) read.values.insert(read.values.end(), row.begin(), row.end());
+    }
+    return read;
+}
+
 Data stepped_data(const fs::path& path, const std::string& where) {
     auto file = input(path);
-    std::string line;
-    std::optional<Grid> grid;
-    for (int i = 0; i <= 7 && std::getline(file, line); ++i) {
-        const auto fields = words(line);
-        if (fields.size() >= 3 && fields[0].find_first_of("0123456789+-.") == 0) {
-            grid = grid_from_line(line, where);
-            break;
-        }
-    }
-    if (!grid) {
+    const std::optional<Stepped> read = read_stepped(file);
+    if (!read) {
         throw IoError(where + ": expected the FullProf start, step and end header");
     }
+    const Grid grid = grid_from_line(read->header, where);
+    if (read->values.size() < grid.count) {
+        throw IoError(where + ": the line '" + read->header + "' is a start, step and end of " + std::to_string(grid.count) +
+                      " points, and the file holds " + std::to_string(read->values.size()) + " intensities");
+    }
     Data result;
-    for (std::string field; result.x.size() < grid->count && file >> field;) {
-        const double y = number(field, where);
-        result.push(grid->first + static_cast<double>(result.x.size()) * grid->step, y, std::sqrt(std::max(1., y)));
+    for (std::size_t i = 0; i < grid.count; ++i) {
+        const double y = read->values[i];
+        result.push(grid.first + static_cast<double>(i) * grid.step, y, std::sqrt(std::max(1., y)));
     }
-    if (result.x.size() != grid->count) {
-        throw IoError(where + ": its first line '" + trim(line) + "' is a start, step and end of " + std::to_string(grid->count) +
-                      " points, and the file holds " + std::to_string(result.x.size()) + " intensities");
-    }
-    for (std::string field; file >> field;) {
-        ++result.unread;
-    }
+    result.unread = read->values.size() - grid.count;
     return result;
 }
 
@@ -301,24 +324,21 @@ std::vector<std::string> head_lines(std::istream& file, std::size_t count) {
     return lines;
 }
 
-// Whether a file is FullProf's Ins=0: a first line of only a start, step and end, then rows of intensities. Rows of two or
-// three numbers stay x, intensity and uncertainty.
+// Whether a file is FullProf's Ins=0: a line of only a start, step and end, then rows of intensities. Rows of two or three
+// numbers are x, intensity and uncertainty, and stay so. Only the last row of enough intensities can be as short.
 bool is_stepped(std::istream& file) {
-    const auto next = [&file] {
-        std::string line;
-        Words fields;
-        while (fields.empty() && std::getline(file, line)) fields = words(std::string_view(line).substr(0, line.find_first_of("!#")));
-        return fields;
-    };
-    const Words header = next();
-    if (header.size() != 3 || !all_numbers(header)) return false;
-    const double first = *fullprof_number(header[0]);
-    const double step = *fullprof_number(header[1]);
-    const double last = *fullprof_number(header[2]);
-    constexpr double fewest = 10.;
-    if (!(step > 0.) || !((last - first) / step >= fewest - 1.)) return false;
-    const Words row = next();
-    return all_numbers(row) && row.size() != 2 && row.size() != 3;
+    const std::optional<Stepped> read = read_stepped(file);
+    if (!read || read->first_line.size() != 3 || !all_numbers(read->first_line) || read->widths.empty()) return false;
+    std::size_t count = 0;
+    try {
+        count = grid_from_line(read->header, {}).count;
+    } catch (const IoError&) {
+        return false;
+    }
+    const auto a_point = [](std::size_t width) { return width == 2 || width == 3; };
+    const bool enough = read->values.size() >= count;
+    const auto last = read->widths.end() - (enough && read->widths.size() > 1 ? 1 : 0);
+    return count > 1 && (enough || read->only_numbers) && std::none_of(read->widths.begin(), last, a_point);
 }
 
 // Detector count and intensity pairs, `width` characters each.
@@ -398,7 +418,7 @@ InstrumentData read_fullprof(const std::string& path, const std::string& file_na
     scan.supplied = data.supplied;
     scan.temperature = data.temperature;
     if (data.unread > 0)
-        scan.note = "the first line gives " + std::to_string(data.x.size()) + " points, and the file's last " +
+        scan.note = "the header gives " + std::to_string(data.x.size()) + " points, and the file's last " +
                     std::to_string(data.unread) + " values after them were not read";
     file.scans.push_back(std::move(scan));
     return file;

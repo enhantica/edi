@@ -143,24 +143,31 @@ already read these layouts and now shares its reader (`core/src/fullprof_data.cp
 Source: the powder dictionary (`cif_pow.dic`), `_pd_proc.ls_weight`: "Weight applied to each profile point", which is 1/u² for
 a standard uncertainty u, and "A weight value of zero is used to indicate a data point not used for refinement".
 
-20. **Layout.** A file that starts with a data block and holds a list of three columns, one of them `_pd_proc_ls_weight` or
-    `_pd_proc.ls_weight`. The other two are x and the intensity in the order they stand, as in a file of columns. x is the
-    experiment's, 2θ or time of flight. Without this reader the weight stood where a file of columns has its uncertainty.
-21. **Uncertainties.** `σ = 1/√w`. A weight of 0 leaves its point out of the fit, as an uncertainty of 0 does. A weight that is
-    negative or no finite number is refused, naming its line and column. The load says that the column was read as weights.
-22. **Several lists.** The first is read, and the load says so: NIST's files hold the measured pattern first and the
-    calculated one after it.
+20. **Layout.** A file that starts with a data block and names powder items (`_pd_`), in either spelling (`_pd_proc.ls_weight`,
+    `_pd_proc_ls_weight`), read by edi's CIF lexer. A list is a measured pattern when it names a position (2θ or time of
+    flight) and a measured or processed intensity, `_pd_meas_*` or `_pd_proc_*`; a calculated intensity or a background never
+    is one. A file without such a list is refused. The reader of plain columns keeps a file whose only list of numbers is
+    x, intensity and its s.u. in this order, which it reads the same. A reflection load does not ask for this layout.
+21. **Uncertainties.** The intensity's own s.u. first: its `_su` or `_esd` column, or the brackets of `19.00(31)`. Then a weight,
+    `σ = 1/√w`; when both stand there, the load says that the weights are not used. A list of position, intensity and other
+    columns only is refused by their names. `σ` from a weight is exact: it is not judged as a supplied column is
+    (crysta ADR-0081), and the copy of a scan's file says so in a line that crysta's readers know. A weight of 0 leaves its
+    point out of the fit, and a file with no other weight is refused. A weight that is negative or no number is refused,
+    naming its line and column. A row with an unknown value (`?`, `.`) is skipped, and the load says how many.
+22. **Several lists.** The first measured pattern is read, and the load says so: NIST's files hold the measured pattern first
+    and the calculated one after it.
 
 ### FullProf start, step and end
 
 Source: FullProf's manual, `Ins=0`, whose reader the FullProf importer already had and now shares.
 
-23. **Layout.** The first line that is no comment holds only a start, a step and an end that give ten points or more, and the
-    next line is not two or three numbers. The intensities follow in rows of any length: x is the start and the steps from
-    it, 2θ or time of flight as the experiment is, and `σ = √y`. A file of fewer intensities than the first line gives is
-    refused with both numbers. Rows of two or three numbers stay x, intensity and uncertainty.
-24. **A long file with one or two points** is refused as columns, naming how many of its lines give a point: such a file has
-    another layout, and a line of it only looks like a point.
+23. **Layout.** One of the first eight lines, comments and blank ones not counted, holds only a start, a step and an end, and no
+    line after it holds two or three numbers, which would be a point; only the last line of a full pattern may. The
+    intensities follow in rows of any length: x is the start and the steps from it, 2θ or time of flight as the experiment
+    is, and `σ = √max(1, y)`. Numbers after the last point are passed over, and the load says how many. A file of fewer
+    intensities than the header gives is refused with both numbers. A reflection load does not ask for this layout.
+24. **A long file with one or two points** is read, and the load says how many lines gave how many points: such a file may have
+    another layout, of which a line only looks like a point.
 
 ## Consequences
 

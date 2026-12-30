@@ -6059,7 +6059,7 @@ std::string converted_kind(const std::string& path) {
 }
 
 std::string a_data_file_of(const std::string& maker) {
-    if (maker == "CIF") return "a CIF file with weights in place of uncertainties";
+    if (maker == "CIF") return "a powder CIF, whose columns are told by their names";
     if (maker == "FullProf") return "a FullProf data file (its first line is a start, step and end)";
     return (maker == "ILL" ? "an " : "a ") + maker + " data file";
 }
@@ -6275,7 +6275,9 @@ std::string moving_axis_refusal(const BraggPdExperiment& experiment, const std::
 std::string linked_data_refusal(const BraggPdExperiment& experiment, const std::string& path) {
     std::string refusal = moving_axis_refusal(experiment, path);
     if (!refusal.empty()) return refusal;
-    return converted_refusal(converted_kind(path), path);
+    const std::string kind = converted_kind(path);
+    if (experiment.reflections.has_value() && !only_two_theta(kind)) return {};  // the reflection reader's, as in read_data_file
+    return converted_refusal(kind, path);
 }
 
 void read_linked_file(BraggPdExperiment& experiment, const std::string& path,
@@ -6881,29 +6883,15 @@ std::string reader_refusal(const std::string& path) {
     }
 }
 
-// Why a file of `rows` points among `others` lines that give none is no pattern, or empty: one or two points of a long
-// file come from lines of another layout that look like a point.
-std::string few_rows_refusal(const std::string& path, std::size_t rows, std::size_t others) {
-    constexpr std::size_t few = 2;
-    constexpr std::size_t many = 20;
-    if (rows == 0 || rows > few || others < many) return {};
-    return std::filesystem::path(path).filename().string() + " is not read: only " + std::to_string(rows) + " of its " +
-           std::to_string(rows + others) + (rows == 1 ? " lines gives" : " lines give") +
-           " a point, and a pattern has one on each line: x, y and, if known, the s.u.";
-}
-
 // Why a scan cannot read the text file at `path`, open as `input`, or empty: it has no line of x, y and perhaps an s.u.,
-// with y not negative, as crysta's scan reader takes them, or hardly any. Reading ends at the third such line.
+// with y not negative, as crysta's scan reader takes them. Reading ends at the first such line.
 std::string scan_rows_refusal(const std::string& path, std::ifstream& input) {
     const std::string name = std::filesystem::path(path).filename().string();
     if (!input.is_open()) return name + " could not be read";
     input.clear();
     input.seekg(0);
     std::string line;
-    std::size_t points = 0;
-    std::size_t others = 0;
-    while (points < 3 && std::getline(input, line)) {
-        if (line.find_first_not_of(" \t\r") == std::string::npos) continue;
+    while (std::getline(input, line)) {
         std::istringstream cells(line);
         cells.imbue(std::locale::classic());
         std::vector<double> numbers;
@@ -6913,11 +6901,9 @@ std::string scan_rows_refusal(const std::string& path, std::ifstream& input) {
             row = numbers.size() < 3 && parse_scan_number(cell, number) && std::isfinite(number);
             numbers.push_back(number);
         }
-        ++(row && numbers.size() >= 2 && numbers[1] >= 0.0 ? points : others);
+        if (row && numbers.size() >= 2 && numbers[1] >= 0.0) return {};
     }
-    std::string why = few_rows_refusal(path, points, others);
-    if (why.empty() && points > 0) return {};
-    if (why.empty()) why = reader_refusal(path);
+    std::string why = reader_refusal(path);
     if (why.empty())
         why = name + " has no measured points that a scan can read: lines with x, y and, if known, the s.u., separated by "
                      "spaces";
@@ -7068,9 +7054,6 @@ PlainDataRows read_plain_data(const std::string& path) {
     } catch (const std::exception& refusal) {
         throw IoError(refusal.what());
     }
-    if (const std::string refusal = few_rows_refusal(
-            path, read.x.size(), read.counts.skipped + read.counts.nonpositive + read.counts.duplicates); !refusal.empty())
-        throw IoError(refusal);
     // The reader leaves a zero only beside points that were measured, and drops those of them without counts.
     if (std::ranges::all_of(read.sigma, [](double sigma) { return sigma == 0.0; }))
         throw IoError("data file '" + path + "' holds no data rows");
@@ -7166,10 +7149,10 @@ namespace {
 // there is one), then sorted by x. crysta's rule says whether the column counts as missing, which sigma is usable, and which
 // row was not measured: that one is kept, with a sigma of zero, and so is a point at a detector's mask value. `leave_out`
 // leaves out a row whose sigma counts as missing. A positive sigma that the reader `derived` from the counts is usable as
-// it is, but for that value. `x_text`, when given,
-// is each x as the file writes it.
+// it is, but for that value. An `exact` column comes from weights and is not judged: a zero was not measured, any other
+// value counts. `x_text`, when given, is each x as the file writes it.
 PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bool leave_out = false, bool derived = false,
-                            const std::vector<std::string>& x_text = {}) {
+                            const std::vector<std::string>& x_text = {}, bool exact = false) {
     using crysta::SuppliedUncertainty;
     struct Row {
         double x = 0.0, y = 0.0, sigma = 0.0;
@@ -7181,7 +7164,7 @@ PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bo
     std::unordered_map<double, std::size_t> seen;  // the kept row at each x
     const bool supplied = !rows.sigma.empty();
     const std::vector<SuppliedUncertainty> judged =
-        supplied && !derived ? crysta::judge_uncertainties(rows.sigma, rows.y) : std::vector<SuppliedUncertainty>{};
+        supplied && !derived && !exact ? crysta::judge_uncertainties(rows.sigma, rows.y) : std::vector<SuppliedUncertainty>{};
     const std::vector<double> counting = crysta::counting_uncertainties(rows.y);
     crysta::PlainDataCounts counts;
     counts.same_uncertainty = !judged.empty() && crysta::same_uncertainty(rows.sigma, rows.y);
@@ -7195,6 +7178,7 @@ PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path, bo
         }
         const SuppliedUncertainty use = !judged.empty() ? judged[i]
                                         : given > 0.0   ? SuppliedUncertainty::Usable
+                                        : exact         ? SuppliedUncertainty::Unmeasured
                                                         : SuppliedUncertainty::Missing;
         const bool unmeasured = use == SuppliedUncertainty::Unmeasured || crysta::detector_mask(y);
         const bool missing = !unmeasured && use == SuppliedUncertainty::Missing;
@@ -7337,7 +7321,7 @@ PlainDataRows read_instrument_pattern(InstrumentData file, const std::string& wh
     const auto rows_of = [&](InstrumentScan& scan) {
         const std::string label = "scan" + std::to_string(++number);
         PlainDataRows read = plain_rows_of({std::move(scan.x), std::move(scan.y), std::move(scan.sigma)},
-                                           several ? where + ": " + label : where, false, !scan.supplied, scan.x_text);
+                                           several ? where + ": " + label : where, false, !scan.supplied, scan.x_text, scan.exact);
         if (!scan.note.empty()) read.uncertainties = scan.note + (read.uncertainties.empty() ? "" : "; " + read.uncertainties);
         const bool own = scan.wavelength.has_value();
         read.preset.wavelength = own ? scan.wavelength : file.header.wavelength;
@@ -7392,6 +7376,7 @@ std::string copy_scan_file(const std::string& from, const std::string& directory
         header.title = file.header.sample.empty() ? name : file.header.sample;
         header.temperature = file.scans.front().temperature;
         header.banks.emplace_back();
+        if (file.scans.front().exact) comments.emplace_back(crysta::kExactUncertainties);
         if (!file.scans.front().note.empty()) comments.push_back("# " + file.scans.front().note);
         rows = read_instrument_pattern(std::move(file), name);
     }
@@ -7415,7 +7400,7 @@ DataFileRead read_data_file(const DataKind& kind, const std::string& reader_path
         read.pattern = read_gsas_pattern(read_gsas_data(reader_path, kind.beam_mode, name), name);
         return read;
     }
-    if (const std::string maker = instrument_data_maker(reader_path); !maker.empty()) {
+    if (const std::string maker = instrument_data_maker(reader_path); !maker.empty() && (!kind.reflections || only_two_theta(maker))) {
         const std::string name = std::filesystem::path(source_path).filename().string();
         if (kind.reflections) throw IoError(name + " is " + a_data_file_of(maker) + ": it holds powder patterns, not reflections");
         if (kind.beam_mode != BeamModeEnum::CONSTANT_WAVELENGTH && only_two_theta(maker))
