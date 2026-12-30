@@ -936,7 +936,7 @@ EaComponents.ListView {
         snapIntoBounds();
         numbersStale = true;
         Qt.callLater(readNumbers);
-        if (!measureRunning || count !== measuredCount || modelRevision !== measuredRevision)
+        if (count !== measuredCount || modelRevision !== measuredRevision || !(measureRunning || measureHolds()))
             ApplicationInfo.tableColumnsChanged(false);
         Qt.callLater(repairRows);
         Qt.callLater(readRowHeights);

@@ -7918,6 +7918,7 @@ QJSValue ApplicationInfo::tableFitColumns(const QJSValue& rows, const QJSValue& 
 // measure of the rows.
 namespace {
 QString tableTypeSample(const QString& type);
+bool tableColumnsNamed(const QJSValue& kinds, const QJSValue& texts);
 }  // namespace
 void ApplicationInfo::tableCombineWidths() const {
     const auto f = panelUsageEngine(this); const auto life = panelUsageContextRead(f, "columnFitLife"); if (!tableAlive(f, life)) return;
@@ -8030,7 +8031,9 @@ void ApplicationInfo::tableColumnLayoutChanged() const {
     // content: Parameters sets its columns from the measured widths, and measured every row twice for each change.
     if (panelUsageContextRead(f, "flexLayout").strictlyEquals(QJSValue(layout))) return;
     panelUsageContextWrite(f, "flexLayout", QJSValue(layout));
-    if (editorLife(f, life)) panelUsageGlobalCall(f, "refit", {});
+    if (!editorLife(f, life)) return;
+    // Declared columns are read from the model, shown or not: their widths hold.
+    panelUsageGlobalCall(f, tableColumnsNamed(kinds, panelUsageContextRead(f, "columnTexts")) ? "refitTitles" : "refit", {});
 }
 void ApplicationInfo::tableStyleCells() const {
     const auto f = panelUsageEngine(this); const auto life = panelUsageContextRead(f, "columnFitLife"); if (!tableAlive(f, life)) return;
@@ -8271,6 +8274,12 @@ void ApplicationInfo::tableFitWholeModel() const {
             for (std::size_t index = 0; index < declared->size(); ++index) widths.setProperty(static_cast<quint32>(index), QJSValue((*declared)[index]));
             panelUsageContextWrite(f, "liveRefit", QJSValue(false)); if (!editorLife(f, life)) return;
             panelUsageContextWrite(f, "measureRunning", QJSValue(false)); if (!editorLife(f, life)) return;
+            // The rows these widths are of: the view's own count follows later and asks for nothing new (onCountChanged).
+            const auto model = panelUsageContextRead(f, "sourceModel");
+            const auto* items = qobject_cast<QAbstractItemModel*>(model.toQObject());
+            panelUsageContextWrite(f, "measuredCount", QJSValue(items != nullptr ? items->rowCount() : model.property(QStringLiteral("length")).toInt()));
+            if (!editorLife(f, life)) return;
+            panelUsageContextWrite(f, "measuredRevision", panelUsageContextRead(f, "modelRevision")); if (!editorLife(f, life)) return;
             panelUsageContextWrite(f, "unfitted", QJSValue(false)); if (!editorLife(f, life)) return;
             panelUsageContextWrite(f, "refitting", QJSValue(false)); if (!editorLife(f, life)) return;
             // The titles take their margins first, as before a measure: they count in the widths of the first frame.
