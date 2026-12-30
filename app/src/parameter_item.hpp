@@ -137,6 +137,8 @@ class ParameterItem : public QObject {
     void setValue(double value) { assign(value, {}); }
     // The value as typed into a field: a save writes these digits.
     Q_INVOKABLE void setTypedValue(const QString& text, double value);
+    // The value a slider between `lower` and `upper` is moved to.
+    Q_INVOKABLE void setSliderValue(double value, double lower, double upper);
     double uncertainty() const { return uncertainty_.value_or(0.0); }
     bool hasUncertainty() const { return uncertainty_.has_value(); }
     bool isFree() const { return free_; }
