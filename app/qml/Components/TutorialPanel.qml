@@ -108,12 +108,16 @@ Popup {
     property int fitsStoppedAtStep: 0
     // The side of the control occupied by the callout, or an empty string for a callout without an arrow.
     property string side: ""
+    // The same for the last step's control, until the next one is placed: the card keeps the edge it pointed with.
+    property string leavingSide: ""
     // Why Next stayed on this step, shown on the card until the step changes (the owner, 2026-12-01: Next that does
     // nothing says why).
     property string waitText: ""
     // The step the reason belongs to: it shows until the step changes, through every placing of the card.
     property int waitStep: -1
     readonly property bool waiting: waitText !== "" && waitStep === step
+    // The reason on a card still fading out: without it the card would get lower on its way.
+    property string leavingWait: ""
     // Next asked for a fit that has neither started nor been refused yet.
     property bool fitAsked: false
     // Why that fit was refused, the card's reason until a fit can run.
@@ -1949,6 +1953,8 @@ Popup {
         const following = panel.steps[panel.step + 1];
         panel.followingHeld = following ? panel.holds(following.check) : true;
         panel.arrivedForward = false;
+        if (!panel.settling)
+            panel.leavingSide = panel.side;
         panel.settling = true;
         settled.stop();
         // The last step's control is not this one's: nothing to point at until the reveal has found it.
@@ -3982,7 +3988,11 @@ Popup {
         const was = panel.standing;
         const overlay = Overlay.overlay;
         const same = (a, b) => a.width === b.width && a.height === b.height;
-        if (!was || was.step !== panel.step || panel.side === "" || was.rect.x !== rect.x || was.rect.y !== rect.y || !same(was.rect, rect) || !same(was.window, overlay))
+        if (!was || was.step !== panel.step || panel.side === "" || !same(was.window, overlay))
+            return null;
+        // A control of the status bar is as wide as its text, which a fit changes: the card stays while its arrow meets it.
+        const retitled = panel.current.target.startsWith("statusBar.") && ["above", "below"].includes(panel.side) && was.rect.width !== rect.width && was.rect.y === rect.y && was.rect.height === rect.height && panel.arrowAnchor.x > rect.x + panel.arrowReach && panel.arrowAnchor.x < rect.x + rect.width - panel.arrowReach;
+        if (!retitled && (was.rect.x !== rect.x || was.rect.y !== rect.y || !same(was.rect, rect)))
             return null;
         const width = panel.placedWidth, height = panel.heightAtWidth(width);
         const vertical = panel.side === "above" || panel.side === "below";
@@ -4025,9 +4035,10 @@ Popup {
     // Width changes can reflow the instructions after placement. Keep the drawn edge fixed during that reflow.
     readonly property point cardOrigin: {
         const placed = panel.placedOrigin;
-        if (panel.side !== "") {
-            const along = panel.side === "above" || panel.side === "below" ? panel.arrowAnchor.x - panel.width / 2 - panel.arrowOffset : panel.arrowAnchor.y - panel.height / 2 - panel.arrowOffset;
-            return panel.originAtEdge(panel.side, panel.arrowAnchor, along, panel.width, panel.height);
+        const side = panel.settling ? panel.leavingSide : panel.side;
+        if (side !== "") {
+            const along = side === "above" || side === "below" ? panel.arrowAnchor.x - panel.width / 2 - panel.arrowOffset : panel.arrowAnchor.y - panel.height / 2 - panel.arrowOffset;
+            return panel.originAtEdge(side, panel.arrowAnchor, along, panel.width, panel.height);
         }
         if (!panel.cardMoved || !Overlay.overlay)
             return placed;
@@ -4111,6 +4122,8 @@ Popup {
         ++panel.projectChooserVisit;
         panel.closeRevealedToolbar();
         panel.afterStaging = null;
+        if (panel.opened && !panel.settling)
+            panel.leavingWait = panel.waitText;
         panel.clearWait();
         // A retry belongs to the step that asked for it. Completion can advance while a retry is still queued.
         readyAgain.stop();
@@ -4131,6 +4144,7 @@ Popup {
         }
     }
     onClosed: {
+        panel.leavingWait = "";
         panel.anchored = false;
         panel.closeRevealedToolbar();
         readyAgain.stop();
@@ -4519,6 +4533,7 @@ Popup {
             if (panel.shownStep !== panel.step && panel.tutorial !== null)
                 RunLog.note(`tutorial ${panel.tutorial.id}: step ${panel.step + 1 - panel.firstStep} of ${panel.stepCount}`);
             panel.shownStep = panel.step;
+            panel.leavingWait = "";
             panel.rowPlace = last;
             panel.noteRow();
             panel.settling = false;
@@ -4829,7 +4844,7 @@ Popup {
         Row {
             id: waitRow
             objectName: "tutorial.waiting"
-            visible: panel.waiting
+            visible: panel.waiting || panel.leavingWait !== ""
             width: parent.width
             spacing: EaStyle.Sizes.fontPixelSize * 0.5
             EaElements.Label {
@@ -4841,7 +4856,7 @@ Popup {
                 id: waitLabel
                 width: parent.width - x
                 wrapMode: Text.WordWrap
-                text: panel.waitText
+                text: panel.leavingWait !== "" ? panel.leavingWait : panel.waitText
             }
         }
         // The tutorial's own files, for a step that works with them.

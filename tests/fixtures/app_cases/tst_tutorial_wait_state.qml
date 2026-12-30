@@ -421,6 +421,53 @@ TestCase {
         verify(rect.y >= 0 && rect.y + rect.height <= window.height);
     }
 
+    // Fit is wider once a fit has ended: the card stays, and goes with its wait line, until the next step has its place.
+    function test_the_card_stays_while_its_button_changes_its_text() {
+        const marker = chooserMarker.createObject(window.contentItem);
+        const button = chooserMarker.createObject(window.contentItem, {
+            objectName: "statusBar.testFit",
+            x: 700,
+            y: window.height - 40,
+            width: 61
+        });
+        beginLesson("menu-closed:test.tutorialChooser", "statusBar.testFit");
+        tryVerify(() => !panel.settling && panel.shownStep === 1);
+        tryCompare(panel, "side", "above");
+        const bottom = () => Math.round(100 * (panel.y + panel.height)) / 100;
+        const from = panel.x;
+        // Moved, it is followed.
+        button.x = 720;
+        tryCompare(panel, "x", from + 20);
+        const at = panel.x, foot = bottom(), high = panel.height;
+        panel.forward();
+        tryVerify(() => panel.waitText !== "" && panel.height > high);
+        compare(bottom(), foot);
+        const seen = [];
+        const note = () => {
+            if (panel.step === 1 || panel.settling)
+                seen.push(panel.x);
+        };
+        panel.xChanged.connect(note);
+        button.width = 73;
+        button.x = 708;
+        tryVerify(() => panel.placedTargetRect.width > 73);
+        compare(panel.x, at);
+        const tall = panel.height;
+        marker.visible = false;
+        tryCompare(panel, "step", 2);
+        verify(panel.settling);
+        // The reason why Next waited fades out with its card.
+        waitForRendering(panel.contentItem);
+        compare(panel.height, tall);
+        compare(panel.x, at);
+        compare(bottom(), foot);
+        tryVerify(() => !panel.settling);
+        panel.xChanged.disconnect(note);
+        verify(seen.every(x => x === at), `${at}: ${seen}`);
+        marker.destroy();
+        button.destroy();
+    }
+
     function test_result_close_does_not_repeat_the_card() {
         beginLesson("results-closed", "fit.results.ok", "Close the fit results with **OK**.");
         verify(panel.repeatsInstruction("results-closed", panel.waitReason("results-closed")));
