@@ -77,46 +77,6 @@
     ]
   },
   {
-    "source": "app/src/demo_driver.cpp",
-    "reason": "Demo summary, trace or capture output",
-    "decision": "ADR-0039: demo capture output",
-    "sites": [
-      [9, 2, "if ( ! summary . open ( QIODevice :: Append ) ) return ;"],
-      [9, 1, "if ( ! summary . open ( QIODevice :: Append ) | | drawn . isNull ( ) | | figure - > width ( ) < 1 ) return ;"],
-      [8, 5, "if ( summary . open ( QIODevice :: Append ) ) { QTextStream"],
-      [17, 4, "if ( QFile summary ( qEnvironmentVariable ( \"EDI_SWEEP_SUMMARY\" ) ) ; summary . open ( QIODevice :: Append ) ) { QTextStream"],
-      [8, 1, "if ( summary . open ( QIODevice :: Append ) & & groups [ index ] ) {"],
-      [8, 5, "if ( summary . open ( QIODevice :: Append ) ) QTextStream ("],
-      [22, 1, "if ( QFile list ( folder . filePath ( QStringLiteral ( \"steps.txt\" ) ) ) ; list . open ( QIODevice :: Append ) ) list ."],
-      [4, 1, ") ) list . write ( QStringLiteral ( \"%1\\t%2\\t%3\\n\" ) . arg ( now + 1 - first , 3 , 1 0 , QLatin1Char ( '0' ) ) . arg ( shown . title , shown . text ) . toUtf8 ( ) ) ;"],
-      [14, 1, "if ( QFile out ( file ) ; out . open ( QIODevice :: Append ) ) out . write ( ( id + u '\\t' + check + u '\\n' ) . toUtf8 ( ) ) ;"],
-      [19, 1, "if ( QFile out ( file ) ; out . open ( QIODevice :: Append ) ) out . write ( ( id + u '\\t' + check + u '\\n' ) . toUtf8 ( ) ) ;"],
-      [8, 1, "if ( file . open ( QIODevice :: Append ) ) { QTextStream"],
-      [13, 1, "if ( savedEvolution < evolution & & summary . open ( QIODevice :: Append ) ) QTextStream ("],
-      [9, 1, "if ( ! file . open ( QIODevice :: WriteOnly ) ) { fail"],
-      [4, 1, "; } file . write ( QJsonDocument ( records ) . toJson ( ) ) ;"],
-      [8, 1, "if ( file . open ( QIODevice :: Append ) ) QTextStream ("],
-      [9, 1, "if ( ! summary . open ( QIODevice :: Append ) | | sizes = = nullptr ) return true ;"],
-      [17, 2, "if ( QFile summary ( qEnvironmentVariable ( \"EDI_SWEEP_SUMMARY\" ) ) ; summary . open ( QIODevice :: Append ) ) QTextStream ("],
-      [8, 2, "if ( file . open ( QIODevice :: Append ) ) { file"],
-      [4, 1, ") { file . write ( QStringLiteral ( \"%1\\t%2\\t%3\\n\" ) . arg ( steps_ [ current_ ] . image , label ) . arg ( ms ) . toUtf8 ( ) ) ;"],
-      [8, 1, "if ( all . open ( QIODevice :: Append ) ) { for"],
-      [4, 1, ") { all . write ( QStringLiteral ( \"%1\\t%2\\t%3\\n\" ) . arg ( steps_ [ current_ ] . image , label ) . arg ( ms , 0 , 'f' , 3 ) . toUtf8 ( ) ) ;"],
-      [4, 1, ") { file . write ( QStringLiteral ( \"%1\\t%2 median\\t%3\\n%1\\t%2 p95\\t%4\\n%1\\t%2 max\\t%5\\n%1\\t%2 missing\\t%6\\n\" )"],
-      [9, 1, "if ( ! file . open ( QIODevice :: Append ) ) { fail"]
-    ]
-  },
-  {
-    "source": "app/src/engine_setup.cpp",
-    "reason": "Move or copy app settings under the organisation’s settings and app-data roots",
-    "decision": "ADR-0039: app settings and configuration",
-    "sites": [
-      [4, 1, ") ; QFile :: remove ( store ) ;"],
-      [5, 1, "if ( ! QFile :: copy ( legacy , store ) ) {"],
-      [7, 1, "if ( ! QDir ( ) . rename ( old [ i ] , current [ i ] ) ) {"]
-    ]
-  },
-  {
     "source": "app/src/experiment_models.cpp",
     "reason": "In-memory objects, model membership or serialized bytes",
     "decision": "",
@@ -171,33 +131,6 @@
     ]
   },
   {
-    "source": "app/src/session.cpp",
-    "reason": "Remove a copied empty staging folder or relocate a private archive working copy",
-    "decision": "ADR-0039: save scratch and temporary project copies; ADR-0052: archive working copy",
-    "sites": [
-      [23, 1, "if ( ! copiedScratch . isEmpty ( ) & & QFileInfo :: exists ( copiedScratch ) & & ! QDir ( ) . rmdir ( copiedScratch ) )"],
-      [4, 1, "std :: filesystem :: copy ( std :: filesystem :: path ( from ) , std :: filesystem :: path ( to ) ,"]
-    ]
-  },
-  {
-    "source": "app/src/session.cpp",
-    "reason": "Browser project-store delegation",
-    "decision": "ADR-0052 decision 9: browser saves",
-    "sites": [
-      [7, 2, "WebStorage :: instance ( ) - > write ( place . key"],
-      [4, 1, "web_writing_ = true ; write ( place ) ;"],
-      [7, 1, "if ( answer . ok ) return write ( { answer . key , QStringLiteral ( \"zip\" ) , answer . name } ) ;"]
-    ]
-  },
-  {
-    "source": "app/src/session.cpp",
-    "reason": "Schedule a current model snapshot in application recovery storage",
-    "decision": "ADR-0052: The recovery copy",
-    "sites": [
-      [4, 1, "{ recovery_ - > write ( project_ - > recoveryModel ( ) ) ;"]
-    ]
-  },
-  {
     "source": "app/src/structure_view_model.cpp",
     "reason": "In-memory objects, model membership or serialized bytes",
     "decision": "",
@@ -221,14 +154,6 @@
     "sites": [
       [4, 1, ") ; input . remove ( ) ; const"],
       [5, 1, "owner - > m_folders . remove ( request ) ;"]
-    ]
-  },
-  {
-    "source": "app/src/web_files.cpp",
-    "reason": "Discard files in the browser upload’s private virtual folder",
-    "decision": "ADR-0039: browser virtual files",
-    "sites": [
-      [14, 1, "if ( clean_path ( file ) ! = all . reported ) QFile :: remove ( file ) ;"]
     ]
   },
   {
@@ -375,25 +300,6 @@
     ]
   },
   {
-    "source": "core/src/io.cpp",
-    "reason": "Prepare, populate or clean only the private text-save scratch tree",
-    "decision": "ADR-0039: scratch folder that prepares the save texts",
-    "sites": [
-      [4, 1, "try { fs :: create_directories ( source ) ;"],
-      [7, 1, "std :: error_code ignored ; fs :: remove_all ( root_ , ignored ) ; throw ; }"],
-      [4, 1, "relative ; fs :: create_directories ( path . parent_path ( ) ) ;"],
-      [6, 1, "if ( other_disk ) fs :: copy_file ( file , source / name ) ;"]
-    ]
-  },
-  {
-    "source": "core/src/io.cpp",
-    "reason": "Reserve a new sibling folder for a fit refused at its original path",
-    "decision": "ADR-0137 decision 10: keep the fitted project beside its original",
-    "sites": [
-      [5, 1, "if ( ! fs :: create_directory ( beside , error ) ) {"]
-    ]
-  },
-  {
     "source": "core/src/json.cpp",
     "reason": "JSON serialization into an in-memory string",
     "decision": "",
@@ -443,16 +349,6 @@
     "decision": "",
     "sites": [
       [15, 1, "state_ - > post ( [ state = state_ , keep = state_ - > open , ticket ] {"]
-    ]
-  },
-  {
-    "source": "core/src/pattern_export.cpp",
-    "reason": "Copy existing result bytes into a fresh private snapshot",
-    "decision": "ADR-0145 decision 7: snapshot results under the project lock",
-    "sites": [
-      [4, 1, "\"analysis\" ; fs :: create_directory ( into ) ;"],
-      [4, 1, ") ; std :: ofstream out ( into / name , std :: ios :: binary ) ;"],
-      [4, 1, ") ; out . write ( bytes . data ( ) , static_cast < std :: streamsize > ( bytes . size ( ) ) ) ;"]
     ]
   },
   {

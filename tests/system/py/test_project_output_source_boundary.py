@@ -327,15 +327,16 @@ def test_operation_catalog_retains_each_reviewed_bounded_exception():
         for item in extensions
     ), 'Row-membership additions admit one reviewed occurrence each in the existing model header'
     review = json.loads((folder / 'source_boundary_review.json').read_text())
-    settings = next(
-        group for group in review['native'] if group['source'] == 'app/src/engine_setup.cpp'
+    assert all(not group['decision'] for group in review['native']), (
+        'The added receipts admit only non-file operations until an approved writer owns its path'
     )
-    copy = next(entry for entry in settings['sites'] if 'QFile :: copy' in entry[2])
-    repeated = ';\n'.join([copy[2]] * (copy[1] + 1))
-    allowed = recorded_cpp_sites(cpp_tokens(repeated), [copy])
+    info = next(group for group in review['native'] if group['source'] == 'app/src/app_info.cpp')
+    memory_png = next(entry for entry in info['sites'] if 'buffer . open' in entry[2])
+    repeated = ';\n'.join([memory_png[2]] * (memory_png[1] + 1))
+    allowed = recorded_cpp_sites(cpp_tokens(repeated), [memory_png])
     extra = [word for index, word in cpp_violations(repeated, sites=True) if index not in allowed]
-    assert extra == ['copy'], (
-        'A second settings copy outside the approved occurrence count is still rejected'
+    assert extra == ['WriteOnly'], (
+        'A repeated open beyond the reviewed in-memory PNG occurrence is still reported'
     )
     python = review['python'][0]
     original = python['function']
