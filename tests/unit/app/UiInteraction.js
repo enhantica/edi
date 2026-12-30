@@ -209,15 +209,20 @@ function groupNames(root) {
     return names;
 }
 
-function selectSidebarTab(testCase, page, suffix, sidebar = null) {
+function selectSidebarTab(testCase, page, suffix, sidebar = null, window = null) {
     const name = "sideBar.tab." + suffix;
+    const timeLeft = window ? readinessDeadline(testCase, 5000, name + " before input") : ms => ms;
+    if (window)
+        waitForWorkflowPage(testCase, window, null, timeLeft);
     let tab;
     testCase.tryVerify(() => {
         tab = find(page, name);
         return tab && tab.visible && tab.enabled;
-    }, 5000, "The real sidebar exposes " + name + " after its page arrives");
-    if (!tab.checked)
-        testCase.mouseClick(tab, tab.width / 2, tab.height / 2);
+    }, timeLeft(5000), "The real sidebar exposes " + name + " after its page arrives");
+    if (!tab.checked) {
+        const point = window ? pointerAfterFrame(testCase, window, tab, null, timeLeft) : {x: tab.width / 2, y: tab.height / 2};
+        testCase.mouseClick(tab, point.x, point.y);
+    }
     testCase.tryCompare(tab, "checked", true, 2000, "Pointer input selects " + name);
     testCase.tryVerify(() => !moving(page), 2000, "The selected sidebar pane finishes sliding");
     let owner = sidebar;
