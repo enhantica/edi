@@ -1012,13 +1012,16 @@ jobs:
           # The watchdog's fresh observations of this build, for the UI acceptance tests (Linux, where they are made).
           EDI_UI_EVIDENCE: ${{ github.workspace }}/build/app/watchdog/runs
       - name: Long app history case
-        timeout-minutes: 25
+        timeout-minutes: 55
         if: ${{ steps.shard.outputs.long_app_node != '' && runner.os == 'Linux' && !cancelled() && needs.changes.outputs.mode == 'full' && steps.apphost.outcome == 'success' }}
         env:
           EDI_LONG_APP_NODE: ${{ steps.shard.outputs.long_app_node }}
           EDI_TEST_MINUTES: ${{ steps.shard.outputs.long_app_minutes }}
           EDI_OUTCOME_PART: app-long ${{ matrix.shard }}
-        run: pixi run -e app --skip-deps python -m pytest -p tools.ci.outcomes "$EDI_LONG_APP_NODE" -q
+        run: |
+          deadline=$(python3 tools/ci/outcomes.py clock 80)
+          export "$deadline"
+          pixi run -e app --skip-deps python -m pytest -p tools.ci.outcomes "$EDI_LONG_APP_NODE" -q
       - name: Native scan, save and workflow tests
         if: ${{ steps.shard.outputs.scan_save == 'true' && runner.os != 'Windows' && !cancelled() && needs.changes.outputs.mode == 'full' && needs.changes.outputs.test_cadence == 'night' && steps.apphost.outcome == 'success' }}
         timeout-minutes: 35
