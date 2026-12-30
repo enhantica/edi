@@ -1270,6 +1270,11 @@ bool holds_project(const std::string& path) {
         }
     } catch (const IoError&) {
         throw;
+    } catch (const nexus::UnreadableHdf5&) {
+        std::ifstream in(path, std::ios::binary);
+        std::string start(4, '\0');
+        // A damaged HDF5 file may be a project.
+        if (!in.is_open() || (in.read(start.data(), 4) && start == "\x89HDF")) throw IoError("cannot read the list of " + path);
     } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): a file that cannot be read has no names
     }
     std::erase_if(names, [](const std::string& name) { return system_member(name); });

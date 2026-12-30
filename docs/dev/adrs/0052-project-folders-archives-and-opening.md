@@ -92,8 +92,8 @@ not the project being read (measured with the app's software renderer, as on the
 
    A look at the content is a help against a slip, not a promise about what is in the file: a `.zip` or `.h5` is taken when
    its list of members has `project.edi` at the top, or in its one top folder with no file beside that. Any other file,
-   raw measured data for example, is refused: "This file is not an edi project. Choose a new name." The project's own
-   place is looked at the same way. A project that the open one links its data from is refused too, also when *Create*
+   raw measured data for example, is refused: "This file is not an edi project. Choose a new name." A damaged `.h5` may
+   have been one, so it is refused as a file that could not be checked. The project's own place is looked at the same way. A project that the open one links its data from is refused too, also when *Create*
    would replace its folder.
 
    The system's dialog asks. When edi adds the ending to the name typed there and that names a file, edi asks itself, with

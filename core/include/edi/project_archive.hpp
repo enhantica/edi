@@ -72,7 +72,7 @@ std::string unpack_project_archive(std::string_view bytes, const std::string& ta
 bool is_project_archive(const std::string& path);
 /// Whether the file at `path` is itself a project, as an open finds one, and nothing else: its list of members has
 /// `project.edi` at the top, or in its one top folder with no file beside that. False for a file of another kind.
-/// IoError when the list of a `.zip` cannot be read or takes more than 64 MiB.
+/// IoError when the list of a `.zip` cannot be read or takes more than 64 MiB, and for a damaged HDF5 file.
 bool holds_project(const std::string& path);
 
 // Unpack the project archive at `path` into `target` as unpack_project_archive does, under the project grammar: a
