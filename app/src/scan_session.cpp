@@ -320,12 +320,13 @@ QString ScanSession::changedFile(const edi::Project& project) const {
     if (indexed_stamp_.empty()) return {};
     const crysta::PublicationReadLock reading(analysis_dir(project));
     const auto now = stampOf(project);
+    QString gone;  // told only when no other file changed
     for (std::size_t at = 0; at < now.size(); ++at) {
-        if (at >= indexed_stamp_.size() || now[at] != indexed_stamp_[at]) {
-            return QString::fromLatin1(kStampedFiles[at]);
-        }
+        if (at < indexed_stamp_.size() && now[at] == indexed_stamp_[at]) continue;
+        if (now[at]) return QString::fromLatin1(kStampedFiles[at]);
+        if (gone.isEmpty()) gone = QString::fromLatin1(kStampedFiles[at]);
     }
-    return {};
+    return gone;
 }
 
 void ScanSession::adoptWrittenSet(const edi::Project& project) {
@@ -790,7 +791,7 @@ QString ScanSession::clearFiles(const edi::Project& project, Cleared& taken, boo
         }
         return why;
     }
-    edi::note_scan_results(working_root(project).string());
+    if (!keep) edi::note_scan_results(working_root(project).string());  // a Reset: nothing is lost any more
     taken.run = std::exchange(run_, {});
     return {};
 }
