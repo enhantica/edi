@@ -185,11 +185,14 @@ TEST_CASE("a constant-wavelength experiment file fills every section") {
     CHECK_MESSAGE((read.size_coefficients[0]->label.value() == "b11" &&
                    read.size_coefficients[1]->label.value() == "b22"),
                   "the size coefficients keep their order");
-    CHECK_MESSAGE(read.size_coefficients[1]->value.value == 0.4, "a size coefficient is read");
+    CHECK_MESSAGE(read.size_coefficients[1]->value.value == 0.4 * 1e-3,
+                  "the legacy ellipsoid coefficient is read in inverse cubic angstroms");
     REQUIRE_MESSAGE(read.strain_coefficients.size() == 1, "the strain coefficient is read");
     // Labels are checked against the structure when it is calculated, not here.
     CHECK_MESSAGE(read.strain_coefficients[0]->label.value() == "label", "its label is kept");
-    CHECK_MESSAGE(read.strain_coefficients[0]->value.value == 0.3, "its value is read");
+    CHECK_MESSAGE(read.strain_coefficients[0]->value.value ==
+                      doctest::Approx(0.3 * 4e-12).scale(0).epsilon(1e-12),
+                  "the legacy Stephens coefficient is read in inverse fourth-power angstroms");
 
     REQUIRE_MESSAGE(read.extracted_intensities.size() == 1, "one held intensity is read");
     const edi::ExtractedIntensity& held = *read.extracted_intensities[0];
