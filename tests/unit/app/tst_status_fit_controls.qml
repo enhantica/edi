@@ -619,6 +619,20 @@ TestCase {
             return file.base64;
         });
     }
+    function waitForJointFitRecord(directory) {
+        const records = [["results.csv", 1], ["results_experiments.csv", 2]];
+        let baseline = [];
+        tryVerify(() => {
+            const files = records.map(([name]) => SettingsProof.fileObservation(directory, "analysis/" + name));
+            const complete = files.every((file, index) =>
+                !file.error && file.exists && file.base64.length > 0 &&
+                file.text.endsWith("\n") && file.text.trim().split("\n").length === records[index][1] + 1);
+            if (complete)
+                baseline = files.map(file => file.base64);
+            return complete;
+        }, 12000, "The fit writes a complete summary and both bank rows before the byte baseline is taken");
+        return baseline;
+    }
     function changeFitRecordScale(scale, value) {
         const field = createTemporaryObject(fitRecordField, appWindow.contentItem, {item: scale});
         verify(field !== null && waitForPolish(field), "The live fit parameter has an editable field");
@@ -654,8 +668,12 @@ TestCase {
         const first = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "original");
         SaveOutcome.verifySave(this, Session, () => Session.saveAs(first), "Save the two-bank fit input");
         tryVerify(() => !Session.project.calculating, 10000, "The saved joint fit input settles");
+        for (const name of ["results.csv", "results_experiments.csv"])
+            verify(!SettingsProof.fileObservation(first, "analysis/" + name).exists,
+                   "The new two-bank input has no older result file: " + name);
         click(shortcut());
         finish();
+        const fittedBytes = waitForJointFitRecord(first);
 
         const actualProject = Session.project;
         const bank = data.tag === "other-bank-held" ? 1 : 0;
@@ -663,7 +681,6 @@ TestCase {
         compare(scale.free, bank === 0, "The edited scale has the intended free or held state");
         const preEdit = scale.value, typed = Math.ceil(preEdit) + 2;
         verify(isFinite(preEdit) && typed !== preEdit, "A distinct physical scale can be typed");
-        const fittedBytes = fitRecordFiles(first);
         if (data.tag === "term-unticked")
             changeFitRecordScale(scale);
         else
