@@ -467,6 +467,27 @@ def shown_editor_write(trace, write, stop, path, before):
     return False
 
 
+def shown_step_writes(trace, write, stop, paths, before):
+    shown = {path for path in paths if shown_editor_write(trace, write, stop, path, before)}
+    if not shown or shown == paths:
+        return shown
+
+    # The first editor admits the grouped write. The later editors must show
+    # those same values before the next Fit, without writing them again.
+    values = trace[write]['values']
+    pending = paths - shown
+    for row in trace[write:stop]:
+        pending = {path for path in pending if row['values'].get(path) == values.get(path)}
+        for field in row.get('fields', []):
+            path = field['path']
+            if path in pending and field['number'] is not None and field['number'] == values.get(path):
+                shown.add(path)
+                pending.remove(path)
+        if not pending:
+            break
+    return shown
+
+
 def editor_writes(trace, writes):
     allowed = set()
     presses = [i for i, row in enumerate(trace) if row.get('control') == FIT]
@@ -478,10 +499,9 @@ def editor_writes(trace, writes):
             if row.get('control') == UNDO:
                 before = []
                 continue
-            for path in pending & writes[index]:
-                if shown_editor_write(trace, index, end, path, before):
-                    allowed.add((index, path))
-                    pending.remove(path)
+            shown = shown_step_writes(trace, index, end, pending & writes[index], before)
+            allowed.update((index, path) for path in shown)
+            pending -= shown
             before = row.get('fields', before)
     return allowed
 
@@ -648,9 +668,8 @@ def repeated_retry_steps(trace, presses):
             if row.get('control') == UNDO:
                 before = []
                 continue
-            for path in held & writes.get(i, set()):
-                if shown_editor_write(trace, i, stop, path, before):
-                    edits[path].append((i, trace[i - 1]['values'].get(path), row['values'][path]))
+            for path in shown_step_writes(trace, i, stop, held & writes.get(i, set()), before):
+                edits[path].append((i, trace[i - 1]['values'].get(path), row['values'][path]))
             if 'fields' in row:
                 previous = {(field['path'], field['editor']) for field in before}
                 for field in row['fields']:
