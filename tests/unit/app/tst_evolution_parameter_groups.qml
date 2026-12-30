@@ -18,6 +18,60 @@ Item {
 
         function cleanup() { Session.closeProject(); }
 
+        function test_legacy_stephens_table_and_evolution() {
+            const root = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/report_evolution/project"));
+            const bank = "experiments/bank.edi";
+            const strain = [
+                "", "loop_", "_microstructure.structure_id", "_microstructure.size_model",
+                "_microstructure.strain_model", "phase none stephens", "",
+                "loop_", "_microstructure_strain_coefficient.structure_id",
+                "_microstructure_strain_coefficient.basis_label",
+                "_microstructure_strain_coefficient.value", "phase S400 1630()", ""
+            ].join("\n");
+            verify(SettingsProof.write(root, bank, SettingsProof.text(root, bank) + strain),
+                   "The old experiment carries a nonzero Stephens coefficient");
+            const file = "analysis/results.csv";
+            const rows = SettingsProof.text(root, file).trim().split(/\r?\n/);
+            const column = "bank.microstructure_strain_coefficient.phase.S400.value";
+            rows[0] += "," + column + "," + column + ".uncertainty";
+            for (let row = 1; row < rows.length; ++row)
+                rows[row] += "," + (1630 + 300 * (row - 2)) + ",0";
+            verify(SettingsProof.write(root, file, rows.join("\n") + "\n"),
+                   "The old scan includes three points in its historical scale");
+            verify(Session.openProject(root), "The old experiment and unmarked results load together");
+
+            const expected = 1630 * 4e-12;
+            const project = Session.project;
+            let tableRow = -1;
+            tryVerify(() => {
+                tableRow = project.parameterNumber(column) - 1;
+                return tableRow >= 0;
+            }, 5000, "The Analysis table contains the Stephens coefficient for this bank");
+            const table = project.parameters;
+            compare(table.text(tableRow, "units"), "Å⁻⁴", "The Analysis table names the plain unit");
+            verify(Math.abs(Number(table.text(tableRow, "value")) - expected) < expected * 1e-8,
+                   "The Analysis table shows the converted template coefficient");
+
+            const chart = createTemporaryObject(chartFactory, host,
+                                                {project, width: host.width, height: host.height});
+            verify(chart !== null, "The production Evolution chart must be loaded");
+            const evolution = project.evolution;
+            let index = -1;
+            tryVerify(() => {
+                const names = Array.from({length: evolution.parameters.count},
+                                         (_, row) => evolution.parameters.text(row, "name"));
+                index = names.indexOf(column);
+                return index >= 0;
+            }, 5000, "Evolution offers the stored Stephens result column");
+            evolution.currentParameter = index;
+            tryVerify(() => evolution.count === 3 && evolution.yTitle === column, 5000,
+                      "Evolution draws all three saved Stephens points");
+            tryVerify(() => evolution.yLabel.includes("(Å⁻⁴)"), 5000,
+                      "Evolution identifies the same plain unit as the Analysis table");
+            verify(Math.abs((evolution.yMin + evolution.yMax) / 2 - expected) < expected * 1e-8,
+                   "The three symmetric chart points centre on the converted result");
+        }
+
         function test_group_headings_and_selection() {
             const root = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/report_evolution/project"));
             const file = "analysis/results.csv";

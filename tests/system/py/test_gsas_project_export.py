@@ -483,6 +483,41 @@ def test_gsas_names_anisotropic_sample_widths(tmp_path, sample):
         experiment=powder.experiment_text('neutron', sections=sections),
     )
     assert_refused(source, tmp_path / 'output', r'(?i)uniaxial|stephens|anisotrop')
+    if sample == 'strain':
+        from edi import Project  # noqa: PLC0415
+
+        experiment_file = 'experiments/bank.edi'
+        legacy = source / experiment_file
+        legacy.write_text(legacy.read_text().replace('salt S004 100', 'salt S004 1630(210)'))
+        original = legacy.read_bytes()
+        expected = 1630 * 4e-12
+        expected_su = 210 * 4e-12
+        project = Project.load(source)
+        saved = tmp_path / 'saved'
+        project.save_as(saved)
+        reopened = Project.load(saved)
+        for state in (project, reopened):
+            term = next(
+                row.value
+                for row in state.experiments[0].microstructure_strain_coefficients
+                if row.basis_label == 'S004'
+            )
+            assert term.value == pytest.approx(expected, rel=1e-10, abs=0), (
+                'The legacy S004 becomes 6.52e-9 at the first open and keeps it at the next'
+            )
+            assert term.uncertainty == pytest.approx(expected_su, rel=1e-10, abs=0), (
+                'The same single conversion applies to the saved uncertainty'
+            )
+            assert term.units == 'Å⁻⁴', 'Both Python projects describe the value in plain units'
+        document = (saved / experiment_file).read_text()
+        assert '_edi.schema_version 8' in document.splitlines(), (
+            'The saved experiment marks its plain coefficient units'
+        )
+        assert re.search(r'^salt\s+S004\s+6\.52e-9\(84\)$', document, re.MULTILINE), (
+            'The marked experiment writes the scaled value and uncertainty together'
+        )
+        assert legacy.read_bytes() == original, 'Saving a copy preserves the original old input'
+        assert_refused(saved, tmp_path / 'saved-output', r'(?i)stephens|anisotrop')
 
 
 @pytest.mark.parametrize('width', ['0.01', '0.01()'])

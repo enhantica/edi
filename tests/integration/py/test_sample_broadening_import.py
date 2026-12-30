@@ -5,6 +5,7 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import math
 from io import BytesIO
 from pathlib import Path
 
@@ -44,6 +45,18 @@ def test_gsas_sample_broadening_matches_source_pattern(tmp_path, mode, size, str
     assert sample.strain_model == STRAIN_MODELS[strain], (
         'Imported GSAS-II microstrain resides in the phase sample model.'
     )
+    if strain == 'generalized':
+        s400 = next(
+            row.value
+            for row in experiment.microstructure_strain_coefficients
+            if row.basis_label == 'S400'
+        )
+        # The source recipe puts 14400 in the first GSAS-II monoclinic strain slot.
+        scale = 1e-12 if mode == 'cw' else 4e-12
+        assert s400.value == pytest.approx(14400 * scale, rel=1e-10, abs=0), (
+            'GSAS-II S400 reaches the plain fourth-power unit with the factor for its beam'
+        )
+        assert s400.units == 'Å⁻⁴', 'Python names the plain Stephens strain unit'
 
     project.calculate()
     _compare_gsas_pattern(experiment.data, reference, case)
@@ -233,6 +246,28 @@ def test_fullprof_sample_broadening_matches_source_pattern(tmp_path, case, famil
     assert getattr(sample, f'{family}_model') == model, (
         f'FullProf {case} imports as the declared model {model}.'
     )
+    if case == 'stephens':
+        _fullprof_stephens_boundary(project, tmp_path / 'exported')
+
+
+def _fullprof_stephens_boundary(project, output):
+    s400 = next(
+        row.value
+        for row in project.experiments[0].microstructure_strain_coefficients
+        if row.basis_label == 'S400'
+    )
+    assert s400.value == pytest.approx(0.115 * (8 * math.log(2) * 1e-8), rel=1e-10, abs=0), (
+        'The FullProf control S400 uses its own width convention at import'
+    )
+    exported = Path(project.export('FullProf', output, fixed=True))
+    lines = exported.read_text(encoding='utf-8').splitlines()
+    names = ['S400', 'S040', 'S004', 'S220', 'S202', 'S022']
+    heading = next(
+        i for i, line in enumerate(lines) if line.startswith('!') and line[1:].split()[:6] == names
+    )
+    assert [float(token) for token in lines[heading + 1].split()] == pytest.approx(
+        [0.115, 0.219, 0.161, 0.042, 0.067, 0.089], rel=1e-9, abs=0
+    ), 'Export writes the six original FullProf coefficients in the external convention'
 
 
 def compare_fullprof_pattern(pattern, reference_bytes, case):
