@@ -206,13 +206,15 @@ Item {
         }
         function paintedGeometry(table, data, width, change, apply, ready, sample, finishFixture) {
             const window = surface.Window.window;
-            let started, elapsed = -1;
+            let started, elapsed = -1, seen = false;
             function frame() {
                 const row = table.itemAtIndex(0);
                 const visible = table.width === width && table.sourceModel === rows
                     && table.visible && table.opacity > 0 && table.height > 0;
-                if (sample && visible)
-                    sample(row);
+                if (sample && (seen || visible)) {
+                    seen = true;
+                    sample(row, visible);
+                }
                 if (visible && table.count === data.rows && table.drawn && table.headerItem
                         && row && row.visible && row.width > 0 && row.height > 0
                         && (sample || !isPolishScheduled(table)) && ready() && elapsed < 0)
@@ -414,6 +416,7 @@ Item {
         function policyRecord(table, body, head, fixed, selectors) {
             const capture = cell => ({width: cell.width, x: cell.mapToItem(table, 0, 0).x,
                 alignment: cell.horizontalAlignment, ink: inkBounds(cell, table),
+                shown: cell.visible && cell.opacity > 0,
                 padding: paddingObservation(cell),
                 nestedPadding: Render.texts(cell).map(paddingObservation).filter(pad => pad !== null)});
             return {width: table.width, sideways: table.scrollsSideways,
@@ -967,11 +970,14 @@ Item {
             // These stand-alone fixtures need a viewport that crosses a real row.
             table.roomHeight = table.heightFor(4.5);
         }
-        function initialGeometry(table, row, kind) {
+        function initialGeometry(table, row, kind, visible) {
+            if (!visible)
+                return {visible: false};
             const body = row && row.visible && row.width > 0 && row.height > 0 ? geometryCells(row, kind) : [];
             const head = geometryCells(table.headerItem, kind);
             const next = table.itemAtIndex(4);
             return {
+                visible: true,
                 record: policyRecord(table, body, head, [], []),
                 height: table.height,
                 halfRow: next ? (table.height - next.mapToItem(table, 0, 0).y) / next.height : -1
@@ -987,6 +993,7 @@ Item {
             let nameWidth = first.record.body[data.idColumn].width;
             let widened = false;
             for (const [index, frame] of frames.entries()) {
+                verify(frame.visible, `Frame ${index + 1} keeps the published table visible with its height`);
                 const record = frame.record;
                 compare(numericErrors(data, record).join(", "), "",
                     `Frame ${index + 1} has the independently declared same-kind number widths`);
@@ -1021,8 +1028,8 @@ Item {
                                 `T6 keeps non-name column ${col} at its first drawn width`);
                             continue;
                         }
-                        verify(numberRoom(cell) > 0 && cell.ink && cell.ink.right <= cell.x + cell.width + 0.6,
-                            `Frame ${index + 1} fits the number or header in column ${col}`);
+                        verify(cell.shown && numberRoom(cell) > 0 && cell.ink && cell.ink.right <= cell.x + cell.width + 0.6,
+                            `Frame ${index + 1} shows the whole number or header in column ${col}`);
                         fuzzyCompare(numberReserve(data, record, side, col),
                             numberReserve(data, first.record, side, col), 0.6,
                             `T6 leaves scientific column ${col} at its first drawn width`);
@@ -1043,7 +1050,7 @@ Item {
             const initialFrames = [];
             paintedGeometry(table, data, 610, "model publication", () => publishGeometryRows(table),
                 () => offscreenFixture || geometrySettled(table, expandedOwner),
-                offscreenFixture ? row => initialFrames.push(initialGeometry(table, row, kind)) : null,
+                offscreenFixture ? (row, visible) => initialFrames.push(initialGeometry(table, row, kind, visible)) : null,
                 offscreenFixture ? () => table.measuredCount === data.rows
                     && table.measuredRevision === table.modelRevision && !table.measureRunning
                     && geometrySettled(table, expandedOwner) : null);
