@@ -11244,12 +11244,7 @@ private slots:
                 int count = 0;
                 for (int row = chat->rowCount() - 1; row >= 0; --row) {
                     if (chat->text(row, "kind") == "user") break;
-                    const auto payload = chat->get(row, "payload").toJsonObject();
-                    const auto line = (chat->text(row, "text") + " " + payload.value("caption").toString()).toLower();
-                    if (line.contains("fit") && line.contains("dialog") &&
-                        (line.contains("clos") || line.contains("dismiss")) &&
-                        (line.contains("go on") || line.contains("goes on") ||
-                         line.contains("continu") || line.contains("resum"))) ++count;
+                    if (chat->get(row, "payload").toJsonObject().value("caption") == "The fit goes on when the open dialog is closed") ++count;
                 }
                 return count;
             };
@@ -11858,7 +11853,7 @@ private slots:
             QVERIFY2((!refused && !draft) || stayedPaused,
                      "The unanswered dialog or unfinished draft must keep the fit live without another press or reply");
             if (pauseMs && !draft)
-                QVERIFY2(saidHowToContinue, "While the dialog is still open, the chat tells the user closing it resumes the fit");
+                QVERIFY2(saidHowToContinue, "While the dialog is still open, the chat says exactly once that the fit goes on when it is closed");
             QVERIFY2(answers.front().value("status").toString() == "done" && answers.front().value("adopted").toBool(),
                      QJsonDocument(answers.front()).toJson(QJsonDocument::Compact).constData());
             QVERIFY2((cancelLeave && duringFit ? fitPresses->size() >= fitPressesAtEdit :
