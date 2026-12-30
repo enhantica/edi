@@ -182,9 +182,12 @@ QtObject {
     property bool assistantOpen: false
     // The step shown, as TutorialPanel presents it: its `side` ("main", "side" or "" for neither) and its `number`.
     property var stepAsk: null
-    // The Text tab that asked to come back to its edit; it asks for as long as that edit is unapplied (`textEdit`).
+    // The Text tab that asked to come back to its edit; it asks for as long as that edit is unapplied (`textEdit`), and
+    // never for the next one: the edit now began at `editNumber`.
     property var refusedEdit: null
     property int refusedNumber: 0
+    property int editNumber: 0
+    onTextEditChanged: editNumber = ++asked
     // Asks are numbered as they come. The user's switch and a link answer those before them; the chat brought back over
     // a step or a text (`chatOver`) lies over those before it until it is closed.
     property int asked: 0
@@ -196,7 +199,7 @@ QtObject {
     readonly property bool sideChosen: AppSizes.oneSide ? Preferences.sideBarInstead : Preferences.sideBarBeside
     // A step about the main view asks for nothing where that is in sight anyway.
     readonly property bool stepAsks: tutorialRunning && stepAsk !== null && stepAsk.number > answered && (stepAsk.side === "side" || stepAsk.side === "main" && AppSizes.oneSide)
-    readonly property bool textAsks: refusedEdit !== null && refusedEdit === textEdit && refusedNumber > answered
+    readonly property bool textAsks: refusedEdit !== null && refusedEdit === textEdit && refusedNumber > editNumber && refusedNumber > answered
     readonly property bool stepFirst: stepAsks && !(textAsks && refusedNumber > stepAsk.number)
     readonly property string askedSide: stepFirst ? stepAsk.side : textAsks ? "side" : ""
     readonly property int askedNumber: stepFirst ? stepAsk.number : textAsks ? refusedNumber : 0

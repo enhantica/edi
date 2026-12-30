@@ -79,14 +79,14 @@ built from it was accepted on 2026-11-21.
      main view). Before that choice go, in this order (`AppState.sideShown`): the assistant while it works with the
      controls, the step a tutorial shows or a text the Text tab refused at a save (the later of the two), and the open
      assistant. Each is read from its owner's state now, never kept, so it ends with its owner: the step with its
-     tutorial or with a step about neither side, the text once it is settled or its project is gone, the assistant when
-     it is closed or not available. The assistant lies over the sidebar, so a step or a refused text puts it out of
-     sight (`AppState.assistantAway`); it comes back after it or with a click on the robot. A link (*Show evolution*)
-     is a switch of a small window's view, as if the user had made it, and nothing where both are shown. The side not
-     shown keeps its size, its tabs, its scroll position and what is being typed there, neither taken nor given up: the
-     field, or the menu it is in, is back with its text and the focus; a save takes it. The switch has no key of its
-     own: Tab reaches the button. Charts, the block list and the report's preview rest while
-     the main view is not shown and catch up when it is.
+     tutorial or with a step about neither side, the text once it is settled (the next edit asks for nothing) or its
+     project is gone, the assistant when it is closed or not available. The assistant lies over the sidebar, so a step
+     or a refused text puts it out of sight (`AppState.assistantAway`); it comes back after it or with a click on the
+     robot. A link (*Show evolution*) is a switch of a small window's view, as if the user had made it, and nothing
+     where both are shown. The side not shown keeps its size, its tabs, its scroll position and what is being typed
+     there, neither taken nor given up: the field, or the menu it is in, is back with its text and the focus; a save
+     takes it. The switch has no key of its own: Tab reaches the button. Charts, the block list and the report's preview
+     rest while the main view is not shown and catch up when it is.
    - **W8** A chart's second control row (the Evolution chart's) starts and ends with the selector row above it, its
      picker taking the rest of the row without an ellipsis while its name fits, and neither edge moves as the selection
      changes (the owner, 2026-11-24).

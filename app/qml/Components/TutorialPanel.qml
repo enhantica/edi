@@ -2077,17 +2077,20 @@ Popup {
             number: ++AppState.asked
         };
     }
+    // Where the control stands, whatever tab the step opens. The tab tells only where one not made yet will be, until it
+    // is found (revealControl), or where the menu that holds it is opened.
     function sideOfStep(window) {
         const target = panel.current.target;
-        const part = name => ItemLocator.findAnywhere(window, `workflow.${panel.current.page}.${name}`);
-        if (panel.current.tab || target.startsWith("sideBar."))
+        if (target.startsWith("sideBar."))
             return "side";
-        if (panel.current.mainTab || target.startsWith("mainArea."))
+        if (target.startsWith("mainArea."))
             return "main";
         const item = panel.locate(target, false);
-        if (item && panel.isWithin(item, part("sidebarHost")))
-            return "side";
-        return item && panel.isWithin(item, part("mainContent")) ? "main" : "";
+        return item && !panel.popupOf(item) ? panel.sideOf(window, item) : panel.current.tab ? "side" : panel.current.mainTab ? "main" : "";
+    }
+    function sideOf(window, item) {
+        const part = name => ItemLocator.findAnywhere(window, `workflow.${panel.current.page}.${name}`);
+        return panel.isWithin(item, part("sidebarHost")) ? "side" : panel.isWithin(item, part("mainContent")) ? "main" : "";
     }
 
     // The step's sidebar and main-view tabs made current, however the step was reached. A step about a tab leaves that
@@ -2100,12 +2103,15 @@ Popup {
         const keepsEdit = AppState.textEdit !== null && item && panel.sidebarTabOf(item) < 0;
         const sidebarTab = host && host.parent && panel.current.tab && !keepsEdit ? ItemLocator.findUnder(host.parent, `sideBar.tab.${panel.current.tab}`) : null;
         const view = AppState.mainView as MainView;
+        // A tab of the side out of sight opens too: it is there, with its width.
+        const there = (button, side) => button.visible || side && !side.visible && button.width > 0;
         const viewShown = view && view.shown && view.pageKey === page && !panel.current.target.startsWith("mainArea.tab.");
         const mainTab = !viewShown ? null : panel.current.mainTab ? view.tabs.find(tab => tab.objectName === panel.current.mainTab) : view.bar?.itemAt(view.ownTab);
         for (const tab of [sidebarTab, mainTab]) {
             const button = tab as T.AbstractButton;
             const bar = button?.TabBar.tabBar ?? null;
-            if (bar && button.enabled && button.visible && bar.currentIndex !== button.TabBar.index)
+            const side = ItemLocator.findAnywhere(window, `workflow.${page}.${tab === sidebarTab ? "sidebarHost" : "mainContent"}`);
+            if (bar && button.enabled && there(button, side) && bar.currentIndex !== button.TabBar.index)
                 button.click();
         }
     }
@@ -2220,6 +2226,9 @@ Popup {
         panel.scrollToControl(target);
         panel.revealed = target;
         panel.revealedInPopup = panel.popupOf(target) !== null;
+        const side = panel.revealedInPopup || /^(sideBar|mainArea)\./.test(name) ? panel.presented.side : panel.sideOf(window, target);
+        if (panel.presented.side !== side)
+            panel.present(side);
     }
 
     function scrollToControl(item) {

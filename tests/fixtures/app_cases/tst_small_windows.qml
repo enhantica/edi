@@ -641,6 +641,90 @@ TestCase {
         both();
         mouseClick(findChild(side, "sideBar.tab.basic"));
     }
+    // The refusal goes with the text it was about: the next edit in the same tab asks for nothing.
+    function test_a_new_text_asks_for_nothing_data() {
+        return [
+            {
+                tag: "small",
+                width: 800
+            },
+            {
+                tag: "wide",
+                width: 1400
+            }
+        ];
+    }
+    function test_a_new_text_asks_for_nothing(data) {
+        const settle = refuseText();
+        resize(data.width);
+        AppState.textEdit.stayRequested();
+        tryCompare(AppState, "askedSide", "side");
+        settle();
+        tryVerify(() => AppState.textEdit === null);
+        compare(AppState.askedSide, "");
+        if (data.width === 1400)
+            mouseClick(button);
+        alone(main, side);
+        const seen = [];
+        const note = () => seen.push(AppState.askedSide);
+        AppState.askedSideChanged.connect(note);
+        findChild(side, "text.view").insert(0, "y");
+        tryVerify(() => AppState.textEdit !== null);
+        wait(300);
+        AppState.askedSideChanged.disconnect(note);
+        compare(seen.length, 0);
+        alone(main, side);
+        settle();
+        tryVerify(() => AppState.textEdit === null);
+        resize(1400);
+        Preferences.sideBarBeside = true;
+        both();
+        mouseClick(findChild(side, "sideBar.tab.basic"));
+    }
+    // A step asks for the side its control stands on, not for that of a tab it opens on the way.
+    function test_a_step_with_a_tab_and_a_control_in_the_app_bar_data() {
+        return [
+            {
+                tag: "small",
+                width: 800
+            },
+            {
+                tag: "wide",
+                width: 1400
+            }
+        ];
+    }
+    function test_a_step_with_a_tab_and_a_control_in_the_app_bar(data) {
+        resize(data.width);
+        if (data.width === 1400)
+            mouseClick(button);
+        alone(main, side);
+        const tab = findChild(side, "sideBar.tab.extras");
+        verify(!tab.checked);
+        panel.begin({
+            id: "fixture-small-windows",
+            title: "A control in the app bar",
+            steps: [
+                {
+                    page: "structure",
+                    tab: "extras",
+                    target: "appBar.tab.experiment",
+                    files: false,
+                    text: "Look at this."
+                }
+            ]
+        }, false);
+        tryVerify(() => panel.opened && !panel.settling, 10000);
+        compare(AppState.askedSide, "");
+        alone(main, side);
+        verify(tab.checked);
+        panel.stop();
+        tryVerify(() => !panel.opened);
+        resize(1400);
+        Preferences.sideBarBeside = true;
+        both();
+        mouseClick(findChild(side, "sideBar.tab.basic"));
+    }
     // A text the Text tab refused is shown though the assistant is open, which is back once the text is settled.
     function test_a_refused_text_moves_the_assistant() {
         if (!ApplicationInfo.assistantBuilt || !ApplicationInfo.assistantAvailable)
@@ -809,13 +893,7 @@ TestCase {
             figure.visible = false;
             figure.source = "";
         }
-        // A colour may be one step off between two drawings of the same.
-        let other = 0;
-        for (let y = 0; y < figure.height; ++y)
-            for (let x = 0; x < figure.width; ++x)
-                if (["red", "green", "blue"].some(part => Math.abs(drawn[0][part](x, y) - drawn[1][part](x, y)) > 3))
-                    ++other;
-        compare(other, 0, "the saved chart is the same with the sidebar shown");
+        verify(drawn[0].equals(drawn[1]), "the saved chart is the same with the sidebar shown");
         AppState.open(AppState.Page.Structure);
     }
 }
