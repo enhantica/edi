@@ -2355,9 +2355,9 @@ int Session::stageTutorialFiles(bool includeInputs, const QStringList& names) {
 namespace {
 // What a tutorial file finds at the place it is to be saved. A link or a folder of its name counts as taken.
 enum class SavePlace { Free, Same, Taken };
-SavePlace save_place(const QString& path, const QByteArray& bytes) {
+SavePlace save_place(const Session& session, const QString& path, const QByteArray& bytes) {
+    if (!session.locationExists(path)) return SavePlace::Free;
     const QFileInfo there(path);
-    if (!there.exists() && !there.isSymLink()) return SavePlace::Free;
     if (!there.isFile() || there.isSymLink() || there.size() != bytes.size()) return SavePlace::Taken;
     QFile file(path);
     return file.open(QIODevice::ReadOnly) && file.readAll() == bytes ? SavePlace::Same : SavePlace::Taken;
@@ -2395,7 +2395,7 @@ int Session::saveTutorialFiles(const QUrl& folder, const QStringList& names) {
                 if (!download) {
                     QStringList there;
                     for (const auto& [name, bytes] : files)
-                        if (save_place(QDir(target).filePath(name), bytes) == SavePlace::Taken) there << name;
+                        if (save_place(*this, QDir(target).filePath(name), bytes) == SavePlace::Taken) there << name;
                     if (!there.isEmpty()) {
                         emit tutorialFilesFailed(request, taken(there));
                         return;
@@ -2431,10 +2431,10 @@ int Session::saveTutorialFiles(const QUrl& folder, const QStringList& names) {
                         continue;
                     }
                     QFile written(QDir(target).filePath(name));
-                    if (save_place(written.fileName(), bytes) == SavePlace::Same) continue;
+                    if (save_place(*this, written.fileName(), bytes) == SavePlace::Same) continue;
                     // Only ever a new file, also when another one got the name since the look above.
                     if (!written.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
-                        const SavePlace now = save_place(written.fileName(), bytes);
+                        const SavePlace now = save_place(*this, written.fileName(), bytes);
                         if (now == SavePlace::Same) continue;
                         emit tutorialFilesFailed(request, now == SavePlace::Taken
                                                               ? taken({name})
