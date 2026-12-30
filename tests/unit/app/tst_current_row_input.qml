@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtQuick.Window
 import QtTest
@@ -229,7 +230,7 @@ Item {
                 return;
             }
             if (data.type === "SingleCrystalTable") {
-                const root = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/projects/sc-neut-cwl_tb2ti2o7-heidi_basic/project"));
+                const root = SettingsProof.copyProject(ExampleRoots.fixedUrl("sc-neut-cwl_tb2ti2o7-heidi_basic/project"));
                 verify(Session.openProject(root), "Single-crystal row input uses the actual loaded reflection model");
             } else {
                 const example = "pd-neut-cwl_cosio-d20";

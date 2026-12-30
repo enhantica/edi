@@ -2,6 +2,8 @@
 // Peak widths that would not calculate once rounded keep all their digits in a copy kept in the background
 // and in an experiment that stands beside one whose text is applied. A fit of the CeO2 standard gave the widths: at
 // its last reflection the squared width is a small difference of large terms.
+#include "../../fixtures/projects/example_roots.hpp"
+
 #include <doctest/doctest.h>
 
 #include <cstdlib>
@@ -62,7 +64,7 @@ class RoundRobin {
         std::random_device random;
         root = fs::temp_directory_path() / ("edi-exact-widths-" + std::to_string(random()) + std::to_string(random()));
         fs::create_directories(root);
-        fs::copy(fs::path(__FILE__).parent_path() / "../../../tests/fixtures/projects/pd-xray-cwl_ceo2-round-robin/project",
+        fs::copy(fs::path(__FILE__).parent_path() / "../../../" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-xray-cwl_ceo2-round-robin/project",
                  root / "project", fs::copy_options::recursive);
         std::string text = thinned(read(root / "project/experiments/standard.edi"), standard_alone ? 40 : 10);
         for (const auto& [name, value] : kWidths) text = with_item(text, "_instrument_profile." + name, value);

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 
@@ -37,7 +38,7 @@ Item {
             ];
         }
         function test_the_first_row(row) {
-            const folder = TestFiles.copyFolder(ApplicationInfo.localPath(Qt.resolvedUrl(`../../../tests/fixtures/projects/${row.project}/project`)));
+            const folder = TestFiles.copyFolder(ApplicationInfo.localPath(ExampleRoots.fixedUrl(`${row.project}/project`)));
             verify(Session.openProject(TestFiles.url(folder)), Session.lastError);
             tryVerify(() => Session.project.currentExperiment !== null && !Session.project.calculating, 60000);
             const fit = Session.project.fit;

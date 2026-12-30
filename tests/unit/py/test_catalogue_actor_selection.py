@@ -19,6 +19,7 @@ VERIFICATION = (
 )
 
 
+@pytest.mark.live_examples('The published collection must pack the actual shipped project bytes.')
 def test_live_population_inventory_matches_the_complete_declared_roster(tmp_path):
     assert actor.LIVE['ids'] == list(actor.APP_IDS), (
         'The QML and Python actors use the same independently declared live roster in order'
@@ -37,7 +38,7 @@ def test_live_population_inventory_matches_the_complete_declared_roster(tmp_path
         'The scoped collection supplies the sucrose row and omits the retained directory cases'
     )
     relative = 'experiments/bm11.edi'
-    source = actor.ROOT / actor.BY_ID[SUCROSE_PAWLEY]['path'] / relative
+    source = actor.ROOT / 'docs/user/cli' / SUCROSE_PAWLEY / 'project' / relative
     with ZipFile(archives[0]) as archive:
         assert archive.read(f'{SUCROSE_PAWLEY}/{relative}') == source.read_bytes(), (
             'The downloaded sucrose archive retains the committed measured experiment'

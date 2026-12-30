@@ -12,6 +12,12 @@ import pytest
 from tests.fixtures import experiment_blocks
 from tools import assistant_matrix as matrix
 
+
+@pytest.fixture(autouse=True)
+def fixed_examples(monkeypatch):
+    monkeypatch.setattr(matrix, 'CASES', matrix.ROOT / 'tests/fixtures/projects')
+
+
 CASE = 'pd-xray-cwl_pbso4-lab'
 CELL = 'structures[pbso4].cell.length_a'
 OFFSET = 'experiment.instrument.calib_twotheta_offset'

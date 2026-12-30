@@ -2,6 +2,8 @@
 // A magnetic structure keeps the symmetry-mode rows of its file, and they name its sites: a
 // renamed site is renamed there too. Each expected text is the file's own with the site's name
 // replaced by hand.
+#include "../../fixtures/projects/example_roots.hpp"
+
 #include <doctest/doctest.h>
 
 #include <filesystem>
@@ -19,7 +21,7 @@ namespace {
 
 using Texts = std::vector<std::string>;
 const std::filesystem::path kExamples =
-    std::filesystem::path(__FILE__).parent_path() / "../../../tests/fixtures/projects";
+    std::filesystem::path(__FILE__).parent_path() / "../../../" EDI_TEST_FIXED_EXAMPLES_DIR;
 
 edi::Structure example_structure(const std::string& path) {
     std::ifstream in(kExamples / path);

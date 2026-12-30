@@ -1,6 +1,8 @@
 //  gate 3: crysta's public symmetry API is an independent oracle for edi's app.
 // This test-only translation unit is globbed into edi_app_tests, never the product host.
 // Parse the Qt-free reference headers before Qt defines its slots keyword macro.
+#include "../../fixtures/projects/example_roots.hpp"
+
 #include <crysta/cell_symmetry.hpp>
 #include <crysta/model.hpp>
 #include <QCoreApplication>
@@ -28,7 +30,7 @@ public:
     }
     Q_INVOKABLE QVariantList projects() const {
         QVariantList result;
-        const QDir cli(QDir(root()).filePath("tests/fixtures/projects"));
+        const QDir cli(QDir(root()).filePath(EDI_TEST_FIXED_EXAMPLES_DIR));
         for (const auto &id : cli.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
             const auto path = cli.filePath(id + "/project");
             if (QFileInfo::exists(path + "/project.edi")) {

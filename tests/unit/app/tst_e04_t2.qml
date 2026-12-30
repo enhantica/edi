@@ -1,3 +1,5 @@
+// live_examples: The visible example filters must agree with the release vocabulary.
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtQuick.Controls
 import QtTest
@@ -201,7 +203,7 @@ TestCase {
         compare(Number(field.text), 1e-6, "note 10: absent override uses independent crysta default 1e-6");
     }
     function test_explicit_tolerance_override() {
-        open("tests/fixtures/projects/pd-neut-tof_si-sepd_start-2/project");
+        open(ExampleRoots.fixed("pd-neut-tof_si-sepd_start-2/project"));
         pane("analysis", "extras");
         const field = Review.find(group("minimizer"), "minimizer.chiSquareTolerance");
         verify(field !== null, "note 10: explicit project tolerance has a rendered field");
@@ -718,14 +720,14 @@ TestCase {
         measured: ["#618ec8", "#6e92cb"]
     })
     readonly property var tagTones: ({
-        // The families in app/examples/tags.json. Keyed by the displayed
+        // The families in the published tag vocabulary. Keyed by the displayed
         // tag identity below, independently of TagChip.ink.
         type: ["#0168a6", "#64b5f6"],
         structure: ["#ad1457", "#f48fb1"],
         workflow: ["#276b2b", "#81c784"],
         neutral: ["#424242", "#dedede"]
     })
-    readonly property var tags: JSON.parse(Probe.readFile("app/examples/tags.json")).tags
+    readonly property var tags: JSON.parse(Probe.readFile(ExampleRoots.liveApp("tags.json"))).tags
 
     function kind(item) {
         return item ? String(item).split("_QML")[0].split("(")[0] : "";

@@ -1,5 +1,6 @@
 .pragma library
 .import ReportAcceptance 1.0 as Acceptance
+.import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 
 function bundled(test, session, id) {
     const model = session.examples;
@@ -24,15 +25,14 @@ function fixtureSource(id) {
     if (!/^[a-z0-9]+(?:[-_][a-z0-9]+)+$/.test(id))
         throw new Error("Invalid example project ID: " + id);
     const root = Qt.resolvedUrl("../../../");
-    const fixtures = "tests/fixtures/projects/";
-    const manifest = JSON.parse(Acceptance.SettingsProof.text(root, fixtures + "manifest.json"));
+    const manifest = JSON.parse(Acceptance.SettingsProof.text(root, ExampleRoots.fixed("manifest.json")));
     if (!Object.prototype.hasOwnProperty.call(manifest.projects, id))
         throw new Error("Unknown fixed example or CLI fixture: " + id);
-    const directory = fixtures + manifest.projects[id].directory;
-    const relative = directory + "/project";
+    const directory = manifest.projects[id].directory + "/project";
+    const relative = ExampleRoots.fixed(directory);
     if (!Acceptance.SettingsProof.fileObservation(root, relative + "/project.edi").exists)
         throw new Error("Missing example project: " + id);
-    return Qt.resolvedUrl("../../../" + relative);
+    return ExampleRoots.fixedUrl(directory);
 }
 
 function fixture(session, id) {

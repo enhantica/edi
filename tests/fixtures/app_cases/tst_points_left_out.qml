@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import "../../unit/app/ExampleProjects.js" as FixedExamples
 import QtTest
@@ -38,7 +39,7 @@ Item {
         }
         // The first points of the file: 2.00 and on have no uncertainty.
         function test_why_a_point_is_left_out() {
-            verify(Session.openProject(TestFiles.url(TestFiles.copyFolder(Qt.resolvedUrl("../../../tests/fixtures/projects/pd-neut-cwl_yap-spodi_3k/project")))), Session.lastError);
+            verify(Session.openProject(TestFiles.url(TestFiles.copyFolder(ExampleRoots.fixedUrl("pd-neut-cwl_yap-spodi_3k/project")))), Session.lastError);
             settled();
             const rows = root.experiment.excludedRegions;
             compare(rows.count, 1);

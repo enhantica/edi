@@ -16,7 +16,11 @@ DESTINATION = Path(__file__).parent
 CLI = Path('docs/user/cli')
 APP = Path('app/examples')
 LEGACY_APP_PROJECT = APP / 'pd-xray-cwl_lif/project'
-FULLPROF_IMPORT = CLI / 'pd-neut-tof_ho2bacuo5-wish/fullprof'
+EXTERNAL_REFERENCES = (
+    CLI / 'pd-neut-tof_ho2bacuo5-wish/fullprof',
+    CLI / 'pd-neut-tof_cecoal-polaris_chebyshev/fullprof/ls-fit.sum',
+    CLI / 'pd-xray-cwl_latp-bm01_scan/PROVENANCE.md',
+)
 
 
 def payload_paths(revision: str, cases: set[str]) -> list[str]:
@@ -52,7 +56,7 @@ def freeze(revision: str) -> None:
             '--',
             *payload_paths(revision, cases),
             str(LEGACY_APP_PROJECT),
-            str(FULLPROF_IMPORT),
+            *(str(path) for path in EXTERNAL_REFERENCES),
         ],
         cwd=ROOT,
     )

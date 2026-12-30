@@ -8,6 +8,10 @@ import pytest
 
 from tools.data import build_collection as writer
 
+pytestmark = pytest.mark.live_examples(
+    'The released collection must deliver the observations of the current published example.'
+)
+
 ROOT = Path(__file__).resolve().parents[3]
 CASES = (
     'pd-neut-cwl_lbco-hrpt',

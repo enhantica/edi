@@ -10,6 +10,24 @@ FIXTURES = Path('tests/fixtures/projects')
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def fixed_source_path(relative: str | Path) -> Path:
+    """Resolve an archived repository path when a test needs the current snapshot bytes."""
+    path = Path(relative)
+    for published in (CLI_DIR, APP_DIR):
+        if path.is_relative_to(published):
+            return FIXTURES / path.relative_to(published)
+    return path
+
+
+def recorded_source_path(relative: Path) -> str:
+    """Keep the original repository spelling used as a key in the byte receipts."""
+    if relative != FIXTURES and relative.is_relative_to(FIXTURES):
+        directory = relative.relative_to(FIXTURES)
+        origin = APP_DIR if directory.parts[0] == 'pd-xray-cwl_lif' else CLI_DIR
+        return (origin / directory).as_posix()
+    return relative.as_posix()
+
+
 def fixture_manifest(root: Path = ROOT) -> dict:
     file = root / FIXTURES / 'manifest.json'
     return json.loads(file.read_text(encoding='utf-8'))

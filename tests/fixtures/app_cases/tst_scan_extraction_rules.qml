@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../projects/ExampleRoots.js" as ExampleRoots
 import QtCore
 import "../../unit/app/ExampleProjects.js" as FixedExamples
 import QtQuick
@@ -15,8 +16,8 @@ Item {
     width: 600
     height: 500
 
-    readonly property url cosio: Qt.resolvedUrl("../../../tests/fixtures/projects/pd-neut-cwl_cosio-d20_scan-3f/project")
-    readonly property url latp: Qt.resolvedUrl("../../../tests/fixtures/projects/pd-xray-cwl_latp_scan-4f/project")
+    readonly property url cosio: ExampleRoots.fixedUrl("pd-neut-cwl_cosio-d20_scan-3f/project")
+    readonly property url latp: ExampleRoots.fixedUrl("pd-xray-cwl_latp_scan-4f/project")
     readonly property url magnetic: FixedExamples.fixtureSource("pd-neut-cwl_cosio-d20_scan-213f")
 
     SequentialExtractGroup {

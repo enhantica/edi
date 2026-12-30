@@ -144,6 +144,7 @@ def test_load_warnings_reach_the_app_message_model():
     )
 
 
+@pytest.mark.live_examples('The release bundle and catalogue must exclude preview projects.')
 def test_preview_projects_cannot_be_bundled_as_application_resources():
     for path in (ROOT / 'app').rglob('*'):
         if path.is_file() and path.suffix in {'.qml', '.qrc', '.cmake'}:

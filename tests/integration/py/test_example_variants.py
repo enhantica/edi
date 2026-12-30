@@ -24,6 +24,10 @@ from tests.fixtures.example_catalogue.fit_regression import (
 from tests.fixtures.example_catalogue.fullprof_hold_references import retained_expected_bytes
 from tools.dev.example_metadata import generate
 
+pytestmark = pytest.mark.live_examples(
+    'The published app catalogue must expose its declared variants.'
+)
+
 CLI = ROOT / REGISTRY.parent
 APP = ROOT / 'app/examples'
 REGRESSION_PINS = json.loads(PINS.read_text(encoding='utf-8'))['projects']

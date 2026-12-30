@@ -1,5 +1,7 @@
 // A refused change of the structures or of their links leaves the project as it was: its
 // relations, its recorded fit starts, what a save writes and what Undo would record.
+#include "../../fixtures/projects/example_roots.hpp"
+
 #include <doctest/doctest.h>
 
 #include <algorithm>
@@ -26,7 +28,7 @@ edi::Project two_banks_two_phases() {
     // Read once, its measured points left out: no test here needs them.
     static const edi::Project loaded = [] {
         edi::Project read =
-            edi::load_project("tests/fixtures/projects/pd-neut-tof_ferrite-austenite-beer_joint/project",
+            edi::load_project(EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_ferrite-austenite-beer_joint/project",
                               [](const std::string&) {});
         for (const auto& experiment : read.experiments) experiment->data.reset();
         return read;

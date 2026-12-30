@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtQuick.Controls
 import QtTest
@@ -37,7 +38,7 @@ TestCase {
     }
 
     function openMeasured(tof) {
-        const template = tof ? "tests/fixtures/projects/pd-neut-tof_cecoal-polaris/project" :
+        const template = tof ? ExampleRoots.fixed("pd-neut-tof_cecoal-polaris/project") :
                                "tests/fixtures/table_display";
         const location = SettingsProof.copyProject(Probe.repoUrl(template));
         verify(Session.openProject(location), "The private project opens with its own experiment calibration");

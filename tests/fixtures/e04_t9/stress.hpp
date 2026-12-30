@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../projects/example_roots.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -11,11 +13,11 @@
 // This generator supplies input, never a calculated correctness expectation.
 namespace e04_t9_fixture {
 inline constexpr const char* echidna =
-    "tests/fixtures/projects/pd-neut-cwl_lab6-echidna_fcj-asymmetry/project";
+    EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lab6-echidna_fcj-asymmetry/project";
 inline constexpr const char* silicon =
-    "tests/fixtures/projects/pd-neut-tof_si-sepd_start-2/project";
+    EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_si-sepd_start-2/project";
 inline constexpr const char* wish =
-    "tests/fixtures/projects/pd-neut-tof_ncaf-wish-5bank_start-5/project";
+    EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_ncaf-wish-5bank_start-5/project";
 
 inline std::vector<double> interpolate(const std::vector<double>& x,
                                        const std::vector<double>& y,

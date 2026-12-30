@@ -13,6 +13,10 @@ from tests.integration.py import test_c11_t62_vendored_scan as scan
 from tests.integration.py import test_e04_t2_build_contract as loops
 from tests.system.py import test_e04_t11_wasm_delivery as native
 
+pytestmark = pytest.mark.live_examples(
+    'The release custody checker is exercised against modified publication trees.'
+)
+
 ROOT = Path(__file__).resolve().parents[3]
 
 

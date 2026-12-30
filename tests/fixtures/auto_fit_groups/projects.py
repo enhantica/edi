@@ -365,7 +365,7 @@ _data.intensity_meas_su
 
 def _structure(case):
     begin = case.begin
-    source = ROOT / 'docs/user/cli/pd-neut-tof_fe_pseudo-voigt/project/structures/fe.edi'
+    source = ROOT / 'tests/fixtures/projects/pd-neut-tof_fe_pseudo-voigt/project/structures/fe.edi'
     text = source.read_text(encoding='utf-8')
     for name, term in (('a', 'a'), ('b', 'a'), ('c', 'c')):
         text = text.replace(
@@ -387,7 +387,7 @@ def _without_atoms(text):
 
 def _other(length):
     """Return the structure file of the second phase."""
-    source = ROOT / 'docs/user/cli/pd-neut-tof_fe_pseudo-voigt/project/structures/fe.edi'
+    source = ROOT / 'tests/fixtures/projects/pd-neut-tof_fe_pseudo-voigt/project/structures/fe.edi'
     text = source.read_text(encoding='utf-8').replace(' 2.886', f' {length:.10g}')
     text = text.replace('data_fe', 'data_other').replace('1.71513', str(OTHER_B))
     text = text.replace('"I m -3 m"', '"P m -3 m"').replace('it_number 229', 'it_number 221')

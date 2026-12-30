@@ -1764,6 +1764,7 @@
       "directory": "pd-neut-tof_cecoal-polaris_chebyshev",
       "sha256": {
         "expected.json": "befa6569112a5ff15be2882729e4553e70807abba958d60ba7bd4cb120a8c99f",
+        "fullprof/ls-fit.sum": "225ca9d3562af13dcbdec805a9b9b2b0074cfed8502a013a3b432abe372260c5",
         "project/analysis/analysis.edi": "06def35cf49a1ba99521bb1ec97302ee77027d306bdae3085f03090bb359f2cc",
         "project/experiments/polaris.edi": "948a649b4fdb127d3ecf43a8101d0ed91ec90c646be4fc16882ee1e05ebc9557",
         "project/project.edi": "df3660bc6c78a22dc5908c68164efb8230af9071c14db9f7a51b0f97c75c45c5",
@@ -2714,6 +2715,7 @@
     "pd-xray-cwl_latp-bm01_scan": {
       "directory": "pd-xray-cwl_latp-bm01_scan",
       "sha256": {
+        "PROVENANCE.md": "732057532ae50b704317dcaba046cf16caf8050dd9a671c2b9f5b0d3768c3379",
         "data/bm01.xye": "c38da76cc5e20e988d6a6122992b5cbad05330f961d6a85ccf8c4ffc53ede875",
         "expected.json": "aca9bd21e2d45635015e337e99e0ed66c5c83df7db409282709253b6787a079b",
         "project/analysis/analysis.edi": "54e3863bd8ff2eda1080f5784b54d828a2bb6050903a9c9d86b2421f1f8deba3",

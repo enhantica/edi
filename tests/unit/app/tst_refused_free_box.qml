@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 pragma ComponentBehavior: Bound
 
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 
@@ -15,7 +16,7 @@ Item {
     width: 1400
     height: 900
 
-    readonly property url scan: Qt.resolvedUrl("../../../tests/fixtures/projects/pd-neut-cwl_cosio-d20_scan-3f/project")
+    readonly property url scan: ExampleRoots.fixedUrl("pd-neut-cwl_cosio-d20_scan-3f/project")
 
     ParametersGroup {
         id: parameters

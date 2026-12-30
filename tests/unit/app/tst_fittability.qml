@@ -1,3 +1,4 @@
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtQuick.Controls
 import QtTest
@@ -88,7 +89,7 @@ TestCase {
     function itemDescriptor() {
         if (group)
             group.destroy();
-        const table = open("tests/fixtures/projects/pd-neut-tof_diamond-dream_basic/project");
+        const table = open(ExampleRoots.fixed("pd-neut-tof_diamond-dream_basic/project"));
         const errors = [];
         const angle = rows().find(row => row.blockName === "dream" && row.category === "instrument" && row.name === "setup_twotheta_bank");
         verify(angle !== undefined, "Analysis retains the bank angle carried by the committed TOF input");
@@ -109,7 +110,7 @@ TestCase {
     function unusedTofInputs() {
         const errors = [];
         for (const profile of ["tof_jorgensen", "tof_pseudo_voigt"]) {
-            const source = Probe.repoUrl("tests/fixtures/projects/pd-neut-tof_diamond-dream_basic/project");
+            const source = ExampleRoots.fixedUrl("pd-neut-tof_diamond-dream_basic/project");
             const copy = SettingsProof.copyProject(source);
             const file = "experiments/dream.edi";
             const sourceText = SettingsProof.text(copy, file);
@@ -278,7 +279,7 @@ TestCase {
             group.destroy();
             group = null;
         }
-        const table = open(data.project.startsWith("tests/") ? data.project : "tests/fixtures/projects/" + data.project + "/project");
+        const table = open(data.project.startsWith("tests/") ? data.project : ExampleRoots.fixed("") + data.project + "/project");
         const selected = selectRow(table, data.block, data.category, data.field, data.label);
         compare(selected.row.fittable, false, "A blocked input remains listed with fitting disabled");
         verify(String(selected.row.fitReason).startsWith(data.reason), "Every actual Analysis row carries the shared reason text");

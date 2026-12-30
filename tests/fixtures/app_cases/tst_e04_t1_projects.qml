@@ -1,3 +1,5 @@
+// live_examples: The catalogue-opening case opens the actual published app entries.
+import "../projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import "../../unit/app/UiInteraction.js" as Ui
 import "../../unit/app/RenderedTable.js" as Render
@@ -416,7 +418,7 @@ TestCase {
         return [
             {
                 tag: "committed-scan",
-                url: Probe.repoUrl("docs/user/cli/pd-neut-cwl_cosio-d20_scan-3f/project"),
+                url: ExampleRoots.fixedUrl("pd-neut-cwl_cosio-d20_scan-3f/project"),
                 token: "crysta (lm)"
             },
             {

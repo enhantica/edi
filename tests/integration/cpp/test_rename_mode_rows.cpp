@@ -2,6 +2,8 @@
 // A magnetic structure keeps the symmetry-mode rows of its file, and they name its sites. A
 // renamed site is renamed there too, so the structure calculates the same pattern and opens with
 // its modes after a save.
+#include "../../fixtures/projects/example_roots.hpp"
+
 #include <doctest/doctest.h>
 
 #include <algorithm>
@@ -22,7 +24,7 @@ namespace {
 
 using Texts = std::vector<std::string>;
 const std::filesystem::path kExamples =
-    std::filesystem::path(__FILE__).parent_path() / "../../../tests/fixtures/projects";
+    std::filesystem::path(__FILE__).parent_path() / "../../../" EDI_TEST_FIXED_EXAMPLES_DIR;
 
 const char* const kHo2BaNiO5 = "pd-neut-cwl_ho2banio5-d1b/project/structures/Ho2BaNiO5_14_80.edi";
 

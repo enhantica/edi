@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtCore
 import QtTest
@@ -12,7 +13,7 @@ TestCase {
 
     name: "TypedWavelength"
 
-    readonly property string examples: "../../../tests/fixtures/projects/"
+    readonly property string examples: "../../../" + ExampleRoots.fixed("")
     readonly property string refusal: "The calculation cannot hold this wavelength: "
 
     function open(example) {

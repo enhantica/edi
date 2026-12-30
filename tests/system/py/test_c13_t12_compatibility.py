@@ -280,7 +280,9 @@ def test_frozen_project_bytes_or_named_identity_only_difference(tmp_path, row, r
             ' frozen baseline bytes must retain their authoring hash'
         )
     if row['path'] == 'docs/user/cli/pd-neut-cwl_pbso4_beba-asymmetry/project':
-        require_profile_replacement_roundtrip(ROOT / row['path'], tmp_path)
+        require_profile_replacement_roundtrip(
+            ROOT / 'tests/fixtures/projects/pd-neut-cwl_pbso4_beba-asymmetry/project', tmp_path
+        )
         return
     prepare_recorded_current_format(row, tmp_path, record_property)
     try:

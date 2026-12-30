@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import "ExampleProjects.js" as FixedExamples
 import QtTest
@@ -549,7 +550,7 @@ B O i 0.16 0.34 0.32 1 0.4 Biso
         }
 
         function test_crystal_preserves_zero_moment_structure(data) {
-            const example = Qt.resolvedUrl("../../../tests/fixtures/projects/" + data.folder + "/project");
+            const example = ExampleRoots.fixedUrl(data.folder + "/project");
             const copy = SettingsProof.copyProject(example);
             const file = "structures/" + data.structure + ".edi";
             const originalText = SettingsProof.text(copy, file);

@@ -1,6 +1,8 @@
 // Files whose name starts with a dot (.DS_Store, the ._name files macOS writes on some drives) are
 // no scan files, unless the scan's own pattern starts with a dot, as in a shell. The expected
 // names are the ones the test puts there.
+#include "../../fixtures/projects/example_roots.hpp"
+
 #include <doctest/doctest.h>
 
 #include <edi/io.hpp>
@@ -20,7 +22,7 @@ struct Copy {
     Copy(const std::string& example, const std::string& name)
         : root(fs::temp_directory_path() / ("edi-dot-files-" + name)) {
         fs::remove_all(root);
-        fs::copy(fs::path("tests/fixtures/projects") / example / "project", root,
+        fs::copy(fs::path(EDI_TEST_FIXED_EXAMPLES_DIR) / example / "project", root,
                  fs::copy_options::recursive);
     }
     ~Copy() { fs::remove_all(root); }

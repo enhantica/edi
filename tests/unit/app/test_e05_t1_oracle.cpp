@@ -1,4 +1,6 @@
 //  test-only introspection and CLI fixture loading. Never linked into the app host.
+#include "../../fixtures/projects/example_roots.hpp"
+
 #include <crysta/analysis.hpp>
 #include <crysta/calc_method.hpp>
 #include <crysta/cell_symmetry.hpp>
@@ -58,8 +60,8 @@ class FitOracle final : public QObject {
         return QJsonDocument::fromJson(file.readAll()).object();
     }
     static QString fixedProject(QString path) {
-        const QString published = "docs/user/cli/";
-        if (path.startsWith(published)) path.replace(0, published.size(), "tests/fixtures/projects/");
+        const auto published = QString::fromUtf8(test_example_roots::archived_cli_prefix);
+        if (path.startsWith(published)) path.replace(0, published.size(), QString::fromUtf8(test_example_roots::fixed));
         return path;
     }
     static QJsonObject entry(const QString& path) {

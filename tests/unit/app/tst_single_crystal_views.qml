@@ -1,3 +1,4 @@
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtQuick.Controls
 import QtTest
@@ -838,7 +839,7 @@ TestCase {
         Style.Colors.theme = Style.Colors.LightTheme;
         Ui.click(test, Probe, appWindow, "appBar.tab.home");
         Ui.click(test, Probe, appWindow, "home.start");
-        verify(Session.openProject(SettingsProof.copyProject(Qt.resolvedUrl("../../fixtures/projects/sc-neut-tof_taurine-senju/project"))),
+        verify(Session.openProject(SettingsProof.copyProject(ExampleRoots.fixedUrl("sc-neut-tof_taurine-senju/project"))),
                "The fixed taurine project must open");
         const project = Session.project;
         tryVerify(() => !project.calculating && project.currentExperiment.singleCrystalReflections.calculatedShown, 20000, "The taurine example must calculate after it opens");

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 
@@ -39,7 +40,7 @@ Item {
             Session.closeProject();
         }
         function open(name, chart) {
-            verify(Session.openProject(Qt.resolvedUrl(`../../../tests/fixtures/projects/${name}/project`)), Session.lastError);
+            verify(Session.openProject(ExampleRoots.fixedUrl(`${name}/project`)), Session.lastError);
             tryVerify(() => Session.project.currentExperiment !== null && !Session.project.calculating, 60000);
             chart.visible = true;
             wait(800);

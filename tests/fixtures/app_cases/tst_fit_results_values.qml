@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 
@@ -36,7 +37,7 @@ Item {
             return found;
         }
         function test_every_value_shows_whole() {
-            verify(Session.openProject(Qt.resolvedUrl("../../../tests/fixtures/projects/sc-neut-cwl_tb2ti2o7-heidi_basic/project")), Session.lastError);
+            verify(Session.openProject(ExampleRoots.fixedUrl("sc-neut-cwl_tb2ti2o7-heidi_basic/project")), Session.lastError);
             const fit = Session.project.fit;
             tryVerify(() => fit.available, 30000);
             fit.start();

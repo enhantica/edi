@@ -34,7 +34,7 @@ def test_cosio_scan_projects_restore_the_constraint_and_execute(case):
     assert '.atom_site.Co1.adp_iso' in analysis and '.atom_site.Co2.adp_iso' in analysis, (
         'the tie must target both actual CoSiO sites'
     )
-    registry = (ROOT / 'docs/user/cli/projects.yml').read_text()
+    registry = (ROOT / 'tests/fixtures/projects/projects.yml').read_text()
     payload = yaml.safe_load(registry)
     rows = payload.get('projects', payload) if isinstance(payload, dict) else payload
     assert any(row.get('id') == case and row.get('executing') is True for row in rows), (

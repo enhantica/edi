@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 
@@ -12,7 +13,7 @@ Item {
     width: 1200
     height: 900
 
-    readonly property string structure: ApplicationInfo.localPath(Qt.resolvedUrl("../../../tests/fixtures/projects/pd-neut-cwl_cosio-d20/project/structures/cosio.edi"))
+    readonly property string structure: ApplicationInfo.localPath(ExampleRoots.fixedUrl("pd-neut-cwl_cosio-d20/project/structures/cosio.edi"))
 
     FeedbackDialog {
         id: form

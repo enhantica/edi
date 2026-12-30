@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 import edi.app.test 1.0
@@ -13,7 +14,7 @@ Item {
     height: 700
 
     readonly property url fixtures: Qt.resolvedUrl("../magnetic_k_set/")
-    readonly property url wish: Qt.resolvedUrl("../../../tests/fixtures/projects/pd-neut-tof_ncaf-wish-5bank_start-5/project")
+    readonly property url wish: ExampleRoots.fixedUrl("pd-neut-tof_ncaf-wish-5bank_start-5/project")
     // What each row gave whenever the list changed: a structure's mode families, a dataset's file.
     property var seen: []
 

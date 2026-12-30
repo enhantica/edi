@@ -1,3 +1,4 @@
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import "ExampleProjects.js" as FixedExamples
 import QtQuick.Controls
@@ -1385,7 +1386,7 @@ TestCase {
     }
     function test_magnetic_extraction_draws_one_complete_tick_row(data) {
         const example = "pd-neut-cwl_cosio-d20_2k";
-        const project = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/projects/" + example + "/project"));
+        const project = SettingsProof.copyProject(ExampleRoots.fixedUrl(example + "/project"));
         const reference = Probe.readFile("tests/fixtures/magnetic_pnma/cosio-2k-reference.edi");
         verify(reference.length > 0 && SettingsProof.write(project, "structures/cosio.edi", reference + "\n_structure.calc_method " + data.token + "\n"),
                "The extraction test preserves the fixed geometry of the independently enumerated reflections");
@@ -1531,7 +1532,7 @@ TestCase {
         chart.destroy();
     }
     function openCobaltProject(example, fixedMoments = false) {
-        const project = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/projects/" + example + "/project"));
+        const project = SettingsProof.copyProject(ExampleRoots.fixedUrl(example + "/project"));
         if (fixedMoments) {
             const frozen = Probe.readFile("tests/fixtures/magnetic_pnma/cosio-2k-reference.edi");
             verify(frozen.length > 0 && SettingsProof.write(project, "structures/cosio.edi", frozen),
@@ -1905,7 +1906,7 @@ TestCase {
         const result = Probe.rows(fit.results.agreement).find(row => row.place >= 0);
         verify(result, "The fit publishes the observed bank's agreement");
         const rwp = Number(result.values[1]);
-        const path = Probe.repoUrl("tests/fixtures/projects/pd-neut-cwl_cosio-d20_2k");
+        const path = ExampleRoots.fixedUrl("pd-neut-cwl_cosio-d20_2k");
         const reference = JSON.parse(SettingsProof.text(path, "expected.json")).variants["form-factor-j0"].quantities.rwp;
         verify(Number.isFinite(rwp) && Math.abs(rwp / 100 - reference.value) <= reference.value * reference.tol_rel,
                "The continuous FCJ fit reaches the independent FullProf Rwp interval: Rwp=" + rwp);

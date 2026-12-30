@@ -39,7 +39,9 @@ LIVE = json.loads(
 )
 PROJECTS = ORACLE['projects']
 BY_ID = {project['id']: project for project in PROJECTS}
-REGISTRY = yaml.safe_load((ROOT / 'docs/user/cli/projects.yml').read_text(encoding='utf-8'))
+REGISTRY = yaml.safe_load(
+    (ROOT / 'tests/fixtures/projects/projects.yml').read_text(encoding='utf-8')
+)
 VERIFICATION_IDS = {row['id'] for row in REGISTRY['projects'] if row.get('verification') is True}
 
 
@@ -137,7 +139,7 @@ def project_collection(destination, cases):
     if 'test_bundled_xray_example_opens_by_real_input' in cases:
         requested.add(XRAY_EXAMPLE)
     for identity in (case for case in APP_IDS if case in requested):
-        path = ROOT / BY_ID[identity]['path']
+        path = ROOT / 'docs/user/cli' / identity / 'project'
         archive = projects / f'{identity}.zip'
         with ZipFile(archive, 'w', ZIP_DEFLATED) as zipped:
             for file in sorted(path.rglob('*')):

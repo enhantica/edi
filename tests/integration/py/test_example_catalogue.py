@@ -28,6 +28,10 @@ from tests.fixtures.example_catalogue.retained_bytes import retained_bytes
 from tests.fixtures.example_catalogue.tutorial_identity import assert_case_downloads
 from tests.fixtures.excluded_display.historical_bytes import historical_excluded_bytes
 
+pytestmark = pytest.mark.live_examples(
+    'The published catalogues must match the independent case, source and tag declarations.'
+)
+
 ROOT = Path(__file__).resolve().parents[3]
 CLI = ROOT / 'docs/user/cli'
 TUTORIALS = ROOT / 'docs/user/tutorials'

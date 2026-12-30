@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 
@@ -40,7 +41,7 @@ TestCase {
         failOnWarning(/SideBar\w*\.qml.*(TypeError|ReferenceError|Binding loop)|DataTable\.qml.*(TypeError|ReferenceError|Binding loop)/);
     }
     function openProject(name) {
-        verify(Session.openProject(TestFiles.url(TestFiles.copyFolder(Qt.resolvedUrl(`../../../tests/fixtures/projects/${name}/project`)))), Session.lastError);
+        verify(Session.openProject(TestFiles.url(TestFiles.copyFolder(ExampleRoots.fixedUrl(`${name}/project`)))), Session.lastError);
     }
     // On the current item of every SwipeView around it.
     function onScreen(item): bool {
@@ -235,7 +236,7 @@ TestCase {
         const before = {}, after = {};
         AppState.open(AppState.Page.Experiment);
         // A copy: a fit writes its results beside the project.
-        const copy = TestFiles.copyFolder(Qt.resolvedUrl("../../../tests/fixtures/projects/pd-xray-cwl_ceo2-round-robin_sample/project"));
+        const copy = TestFiles.copyFolder(ExampleRoots.fixedUrl("pd-xray-cwl_ceo2-round-robin_sample/project"));
         verify(Session.openProject(TestFiles.url(copy)), Session.lastError);
         visit("Experiment", before, "before the fit");
         const fit = Session.project.fit;

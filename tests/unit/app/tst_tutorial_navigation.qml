@@ -1,4 +1,6 @@
+// live_examples: The visible example filters must agree with the release vocabulary.
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Shapes
@@ -996,7 +998,7 @@ TestCase {
     function seedFittedScan(location, caseId, resultKey, inputs) {
         if (inputs) {
             // These lessons link whole collections. Placement needs only the committed files for one real point.
-            const source = Probe.repoUrl("tests/fixtures/projects/" + caseId + "/scan");
+            const source = ExampleRoots.fixedUrl(caseId + "/scan");
             for (const member of inputs.members) {
                 const text = SettingsProof.text(source, member);
                 verify(text.length > 0 && SettingsProof.write(location, inputs.directory + "/" + member, text),
@@ -1044,7 +1046,7 @@ TestCase {
         if (id === "lesson-3.16")
             verify(caseId, "The independent roster declares the 3T2 placement project for lesson 3.16");
         if (caseId) {
-            const location = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/projects/" + caseId + "/project"));
+            const location = SettingsProof.copyProject(ExampleRoots.fixedUrl(caseId + "/project"));
             if (scanned)
                 seedFittedScan(location, caseId, fixture.fittedDatasets[id], fixture.fittedScanInputs[id]);
             verify(Session.openProject(location), "Semantic field placement uses the independently declared lesson project and its actual parameter identities");
@@ -1861,7 +1863,7 @@ TestCase {
     }
     // The labels a row shows for its tags, from the tags' register.
     function shownTags(entry) {
-        const register = JSON.parse(OnboardingProbe.sourceText("app/examples/tags.json")).tags;
+        const register = JSON.parse(OnboardingProbe.sourceText(ExampleRoots.liveApp("tags.json"))).tags;
         return entry.tags.map(tag => {
             const family = register[tag.slice(0, tag.indexOf(":"))] || {}, value = tag.slice(tag.indexOf(":") + 1);
             return (family[value] || family[value.replace(/[-_]/g, " ")])?.label ?? value;

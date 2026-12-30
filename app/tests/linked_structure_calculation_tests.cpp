@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include "../../tests/fixtures/projects/example_roots.hpp"
+
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -29,7 +31,7 @@ extern "C" Q_NEVER_INLINE void edi_link_probe_phase(const char* text) { qInfo("%
 // The LBCO example with three magnetic structures added as the symmetry analysis adds them.
 static edi::Project lbcoWithThreeMagneticStructures(
     edi::MagneticParameters parameters = edi::MagneticParameters::SymmetryModes) {
-    auto project = edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project");
+    auto project = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project");
     const auto graph = edi::magnetic_candidate_graph(*project.structures.front(), std::vector<std::string>{"0,0,0"},
                                                      std::vector<std::string>{"Co"}, false, false);
     std::vector<std::size_t> nodes;

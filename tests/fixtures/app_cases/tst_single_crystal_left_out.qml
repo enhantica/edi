@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 import edi.app.test 1.0
@@ -40,7 +41,7 @@ Item {
         function test_the_reason() {
             const shown = Preferences.patternHoverShown;
             Preferences.patternHoverShown = true;
-            verify(Session.openProject(TestFiles.url(TestFiles.copyFolder(Qt.resolvedUrl("../../../tests/fixtures/projects/sc-neut-cwl_tb2ti2o7-heidi_exclusions/project")))), Session.lastError);
+            verify(Session.openProject(TestFiles.url(TestFiles.copyFolder(ExampleRoots.fixedUrl("sc-neut-cwl_tb2ti2o7-heidi_exclusions/project")))), Session.lastError);
             tryVerify(() => Session.project.currentExperiment !== null && !Session.project.calculating, 60000);
             wait(800);
             const used = strongest();

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 pragma ComponentBehavior: Bound
 
+import "../projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import "../../unit/app/ExampleProjects.js" as FixedExamples
 import QtTest
@@ -76,7 +77,7 @@ Item {
             ];
         }
         function test_the_drag(row) {
-            verify(Session.openProject(Qt.resolvedUrl(`../../../tests/fixtures/projects/${row.example}/project`)), Session.lastError);
+            verify(Session.openProject(ExampleRoots.fixedUrl(`${row.example}/project`)), Session.lastError);
             settled();
             const project = Session.project;
             const item = project.parameterNamed(row.name);

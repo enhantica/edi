@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import "UiInteraction.js" as Ui
 import "ApprovedPalette.js" as Approved
@@ -50,7 +51,7 @@ Rectangle {
             page = null;
         }
         function prepare(text, input) {
-            const requested = input || "tests/fixtures/projects/pd-neut-cwl_lbco-hrpt_start-2/project";
+            const requested = input || ExampleRoots.fixed("pd-neut-cwl_lbco-hrpt_start-2/project");
             location = SettingsProof.copyProject(String(requested).startsWith("file:") ? requested : Probe.repoUrl(requested));
             if (text !== undefined)
                 verify(SettingsProof.write(location, "reports/report.edi", text), "The export witness independently declares the new report file before loading");
@@ -830,7 +831,7 @@ Rectangle {
             ], "The actual legend renderer uses each supplied colour, icon and label");
         }
         function test_saved_html_carries_executable_split_spheres_and_series_coloured_legend() {
-            const input = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/projects/pd-neut-cwl_lbco-hrpt_start-2/project"));
+            const input = SettingsProof.copyProject(ExampleRoots.fixedUrl("pd-neut-cwl_lbco-hrpt_start-2/project"));
             const path = "structures/lbco.edi", text = SettingsProof.text(input, path);
             const la = "La La 0. 0. 0. a 1 0.5 0.5() Biso", ba = "Ba Ba 0. 0. 0. a 1 0.5 0.5 Biso";
             verify(text.includes(la) && text.includes(ba), "The authored common site is found at the origin");
@@ -908,7 +909,7 @@ Rectangle {
             }
         }
         function test_report_after_project_save_adopts_rounded_values_and_stays_current() {
-            const input = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/projects/pd-neut-cwl_lbco-hrpt_start-2/project"));
+            const input = SettingsProof.copyProject(ExampleRoots.fixedUrl("pd-neut-cwl_lbco-hrpt_start-2/project"));
             const structureFile = "structures/lbco.edi";
             const original = SettingsProof.text(input, structureFile);
             verify(original.includes("_cell.length_a 3.88()"), "The save-adoption witness reaches the real authored cell token before changing it");

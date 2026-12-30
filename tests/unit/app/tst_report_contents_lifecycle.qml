@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 import edi.app
@@ -62,7 +63,7 @@ Rectangle {
             ];
         }
         function test_report_project_lifecycle_has_no_console_warning(data) {
-            open("tests/fixtures/projects/pd-neut-tof_ferrite-austenite-beer_joint/project");
+            open(ExampleRoots.fixed("pd-neut-tof_ferrite-austenite-beer_joint/project"));
             const structures = Probe.rows(Session.project.structures).length;
             const experiments = Probe.rows(Session.project.experiments).length;
             verify(structures > 1 && experiments > 1, "The rich lifecycle witness starts with multiple structures and experiments");

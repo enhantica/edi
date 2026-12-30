@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 
@@ -13,7 +14,7 @@ TestCase {
     name: "SharedCalibrationWrite"
     when: windowShown
 
-    readonly property url lab: Qt.resolvedUrl("../../../tests/fixtures/projects/pd-xray-cwl_pbso4-lab/project")
+    readonly property url lab: ExampleRoots.fixedUrl("pd-xray-cwl_pbso4-lab/project")
 
     function cleanup() {
         Session.closeProject();

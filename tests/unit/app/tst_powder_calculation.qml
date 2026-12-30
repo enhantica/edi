@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtQuick.Controls
 import QtTest
@@ -897,7 +898,7 @@ TestCase {
     }
 
     function test_magnetic_drift_has_the_best_state_status() {
-        const copy = openProject("tests/fixtures/projects/pd-neut-cwl_cosio-d20_2k/project", {cosio: "le_bail"});
+        const copy = openProject(ExampleRoots.fixed("pd-neut-cwl_cosio-d20_2k/project"), {cosio: "le_bail"});
         const file = "experiments/d20.edi";
         const source = SettingsProof.text(copy, file);
         verify(source.includes("_instrument_profile.asym_fcj_sl 0()"), "The owner drift witness starts with the published FCJ input");

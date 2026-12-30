@@ -161,7 +161,7 @@ _data.intensity_meas
 _data.intensity_meas_su
 {rows}
 """
-    source = ROOT / 'docs/user/cli/pd-neut-tof_fe_pseudo-voigt/project/structures/fe.edi'
+    source = ROOT / 'tests/fixtures/projects/pd-neut-tof_fe_pseudo-voigt/project/structures/fe.edi'
     structure = source.read_text(encoding='utf-8').replace('1.71513', str(v['adp_iso']))
     texts = {
         'project.edi': '_edi.schema_version 3\n\n_metadata.name pulsed\n',

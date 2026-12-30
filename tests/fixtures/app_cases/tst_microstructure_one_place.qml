@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 import edi.app.test 1.0
@@ -13,7 +14,7 @@ Item {
     height: 900
 
     function example(name: string): url {
-        return Qt.resolvedUrl(`../../../tests/fixtures/projects/${name}/project`);
+        return ExampleRoots.fixedUrl(`${name}/project`);
     }
 
     PeakGroup {

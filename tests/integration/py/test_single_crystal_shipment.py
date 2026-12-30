@@ -9,6 +9,10 @@ from pathlib import Path
 import pytest
 import yaml
 
+pytestmark = pytest.mark.live_examples(
+    'The shipped single-crystal projects must be present in the release registry.'
+)
+
 ROOT = Path(__file__).resolve().parents[3]
 FITTING = ROOT / 'tests/fixtures/single_crystal/fitting'
 REFERENCES = json.loads((FITTING / 'fullprof.json').read_text())['cases']

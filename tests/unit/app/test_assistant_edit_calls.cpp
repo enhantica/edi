@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // One edit call of the assistant on the LBCO example, as plain text for its Qt Quick cases.
+#include "../../fixtures/projects/example_roots.hpp"
+
 #include <QtQml/qqml.h>
 
 #include <QCoreApplication>
@@ -27,7 +29,7 @@ class AssistantEditCaller : public QObject {
     // there was one, `before` lists the flags it reports, and `value` and `free` are those of length_a afterwards.
     Q_INVOKABLE QVariantMap call(const QString& tool, const QString& arguments) const {
         edi::Project project = edi::load_project(QUICK_TEST_SOURCE_DIR
-                                                 "/../../../tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project");
+                                                 "/../../../" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project");
         std::vector<std::pair<std::string, bool>> flags;
         QVariantMap result{{"refusal", QString()}, {"made", false}};
         try {

@@ -242,11 +242,7 @@ def _catalogue_origin_matches(repo: Path, node_file: str, staged: Path) -> bool:
         return False
     site = matches[0]
     executing_projects = site.get('executing_projects')
-    rows = (
-        fixture_manifest(repo)['cli']
-        if site.get('fixed_projects') is True
-        else yaml.safe_load((repo / 'docs/user/cli/projects.yml').read_text())['projects']
-    )
+    rows = fixture_manifest(repo)['cli']
     return _registered_catalogue_matches(repo, site, actual, rows, executing_projects)
 
 
@@ -260,11 +256,7 @@ def _registered_catalogue_matches(repo, site, actual, rows, executing_projects):
             and row['id'] in executing_projects
         )
         if admitted:
-            source = (
-                fixture_project(row['id'], repo)
-                if site.get('fixed_projects') is True
-                else repo / 'docs/user/cli' / row['id'] / 'project'
-            )
+            source = fixture_project(row['id'], repo)
             canonical = _catalogue_tree_bytes(source)
             if actual == canonical:
                 return True

@@ -2,6 +2,8 @@
 // A scan's files are listed by the numbers in their names, scan_2 before scan_10, whether they lie in a folder or are
 // named by the file list of a linked scan that is still to be fetched. A scan with rows written by name keeps the order
 // of its rows.
+#include "../../fixtures/projects/example_roots.hpp"
+
 #include <doctest/doctest.h>
 
 #include <algorithm>
@@ -30,7 +32,7 @@ class Scan {
     Scan() {
         std::random_device random;
         root = fs::temp_directory_path() / ("edi-numbered-scan-" + std::to_string(random()) + std::to_string(random()));
-        fs::copy(fs::path(__FILE__).parent_path() / "../../../tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project", root,
+        fs::copy(fs::path(__FILE__).parent_path() / "../../../" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project", root,
                  fs::copy_options::recursive);
         fs::create_directories(root / "scan");
         for (const std::string& name : kByNumber) std::ofstream(root / "scan" / name)

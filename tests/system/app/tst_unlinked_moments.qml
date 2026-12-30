@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 import edi.app
@@ -56,7 +57,7 @@ TestCase {
                       .filter((_, index) => index % 20 === 0).map(row => row.intensityCalc));
     }
     function test_unlink_and_delete() {
-        const input = Probe.repoUrl("tests/fixtures/projects/pd-neut-cwl_cosio-d20_start-1/project");
+        const input = ExampleRoots.fixedUrl("pd-neut-cwl_cosio-d20_start-1/project");
         const location = SettingsProof.copyProject(input);
         verify(Session.openProject(location), "The measured CoSiO example opens: " + Session.lastError);
         Preferences.showFitResults = false;

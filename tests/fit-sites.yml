@@ -21,7 +21,6 @@ sites:
     assertion_feed: The exit code, the message and the unchanged files.
   - file: tests/integration/py/test_combined_descent_project.py
     catalogue: true
-    fixed_projects: true
     executing_projects:
       - pd-xray-cwl_pbso4-lab
     why: A fit under the renamed descent repeats the fit the example held before the rename.
@@ -32,14 +31,12 @@ sites:
     assertion_feed: The least-squares solution numpy gives for the same equations.
   - file: tests/integration/py/test_undo_after_reopen.py
     catalogue: true
-    fixed_projects: true
     executing_projects:
       - pd-neut-cwl_lbco-hrpt
     why: Undo of a fit is asked for after the fitted copy was closed and opened again.
     assertion_feed: The values of the shipped project before the fit.
   - file: tests/integration/py/test_save_over_foreign_changes.py
     catalogue: true
-    fixed_projects: true
     executing_projects:
       - pd-neut-cwl_lbco-hrpt
     why: A fit result is saved over files another program changed meanwhile.
@@ -50,7 +47,6 @@ sites:
     assertion_feed: The bytes that the test wrote as the other program.
   - file: tests/integration/py/test_output_permissions.py
     catalogue: true
-    fixed_projects: true
     executing_projects:
       - pd-neut-cwl_lbco-hrpt
     why: The command line writes a fit result beside a private project.
@@ -73,7 +69,6 @@ sites:
     assertion_feed: The closed form of the covariance of a linear least-squares fit.
   - file: tests/integration/py/test_project_takes_no_foreign_results.py
     catalogue: true
-    fixed_projects: true
     executing_projects:
       - pd-neut-cwl_lbco-hrpt
     why: A fitted structure and experiment are set into another project of the same example.
@@ -176,7 +171,6 @@ sites:
   # exact gate file and a whole canonical example tree; never arbitrary scratch models.
   - file: tests/integration/py/test_instrument_resolution.py
     catalogue: true
-    fixed_projects: true
     executing_projects: [pd-xray-cwl_ceo2-round-robin_sample]
     why: The CLI fits a disposable byte-identical copy of the measured Le Mans example.
     assertion_feed: The locked calibration and the published volume-weighted sample size.
@@ -190,13 +184,11 @@ sites:
     assertion_feed: The input uncertainties determine the population and the weighted constant background.
   - file: tests/system/py/test_unmeasured_powder_cli.py
     catalogue: true
-    fixed_projects: true
     executing_projects: [pd-neut-cwl_yap-spodi_3k]
     why: The CLI fits a disposable copy of the YAP example with its original SPODI padding.
     assertion_feed: The FullProf archive and the retained example fit references.
   - file: tests/system/py/test_ceo2_roughness_example.py
     catalogue: true
-    fixed_projects: true
     executing_projects: [pd-xray-cwl_ceo2-round-robin_sample]
     analysis_variants:
       pd-xray-cwl_ceo2-round-robin_sample: surface_roughness/ceo2-fast-analysis.edi
@@ -216,12 +208,10 @@ sites:
     why: Exact independently generated specimens check overlapping peaks, dormant fit flags, and terminal and reopened warnings.
   - file: tests/system/py/test_case_regression_pins.py
     catalogue: true
-    fixed_projects: true
     scan_templates:
       - pd-xray-cwl_latp-bm01_scan
   - file: tests/system/py/test_powder_calculation_cli.py
     catalogue: true
-    fixed_projects: true
     executing_projects:
       - pd-neut-cwl_lbco-hrpt_le-bail
       - pd-xray-cwl_pbso4-lab_pawley
@@ -233,7 +223,6 @@ sites:
     audit: Only the retained lead sulfate check uses a shorter analysis.
   - file: tests/system/py/test_cosio_heidi_case.py
     catalogue: true
-    fixed_projects: true
     why: Unit 9 fits a disposable byte-identical canonical three-temperature example.
     assertion_feed: External BP5024 Table 4 moment values and published standard uncertainties.
   - file: tests/system/py/test_tutorial_auto_background_cli.py
@@ -243,7 +232,6 @@ sites:
     audit: 2026-11-09; both real CLI entries must settle the changed settings before fitting and saving.
   - file: tests/system/py/test_tutorial_cli_stream_parity.py
     catalogue: true
-    fixed_projects: true
   - file: tests/system/py/test_tutorial_command_line_stages.py
     tutorial_stages: true
     why: Positive and damaged-input controls retain the actual tutorial-origin admission boundary after the full workflows move to nightly.
@@ -374,7 +362,6 @@ sites:
     case: beer-ferrite-austenite
   - file: tests/system/py/test_yap_agreement.py
     catalogue: true
-    fixed_projects: true
     executing_projects: [pd-neut-cwl_yap-spodi_3k]
     why: The YAP agreement fit uses a private copy of the delivered model with its original padding.
     assertion_feed: The pinned corpus authenticates the projected recipe, and the archived FullProf refinements supply residual and parameter references.
@@ -714,7 +701,6 @@ sites:
     assertion_feed: The known aperture inputs and the archived CeB6 magnetic-cell multiplier.
   - file: tests/system/py/test_auto_fit_groups.py
     catalogue: true
-    fixed_projects: true
     executing_projects:
       - pd-xray-cwl_ceo2-round-robin_sample
       - sc-neut-cwl_pr2nio4-5c2
@@ -724,7 +710,6 @@ sites:
     assertion_feed: The truth and the best fit of any set of terms, computed by least squares on the formulas alone, and for the crystals what the published fits say of extinction.
   - file: tests/system/py/test_auto_fit_physical_end.py
     catalogue: true
-    fixed_projects: true
     executing_projects:
       - pd-neut-cwl_ho2banio5-d1b
       - pd-neut-cwl_y2o3-spodi
@@ -761,7 +746,6 @@ sites:
     assertion_feed: The authored cells, offsets and widths, their independent least-squares solutions, and the fitted cell lengths shared with the shipped ordinary fits.
   - file: tests/system/py/test_auto_fit_first_fit.py
     catalogue: true
-    fixed_projects: true
     executing_projects:
       - pd-neut-cwl_lbco-hrpt
       - pd-neut-cwl_lbco-hrpt_le-bail
@@ -771,7 +755,6 @@ sites:
     assertion_feed: Linear least squares of the backgrounds, and the plain fit of the same parameters of the examples.
   - file: tests/system/py/test_fit_sequence_determined_parameters.py
     catalogue: true
-    fixed_projects: true
     executing_projects:
       - pd-neut-cwl_lbco-hrpt
     generated_projects: assistant_sequence/determined_terms.py
@@ -821,7 +804,6 @@ sites:
     assertion_feed: Native fit iteration events, the reported accepted checkpoint and independently constructed zero-variance or unidentifiable directions.
   - file: tests/system/slow/test_auto_fit_after_a_fit.py
     catalogue: true
-    fixed_projects: true
     executing_projects:
       - pd-neut-cwl_lbco-hrpt
       - pd-neut-cwl_cosio-d20
@@ -833,7 +815,6 @@ sites:
     assertion_feed: The sum of squares of the first fit and the F ratio at 4.
   - file: tests/system/slow/test_auto_fit_negative_b_examples.py
     catalogue: true
-    fixed_projects: true
     executing_projects:
       - pd-neut-cwl_yalo3-al2o3-spodi
       - pd-xray-cwl_ceo2-round-robin_sample
@@ -841,7 +822,6 @@ sites:
     assertion_feed: A plain fit of the same project gives the sign, the uncertainty and the reduced chi-square.
   - file: tests/system/slow/test_auto_fit_against_release.py
     catalogue: true
-    fixed_projects: true
     executing_projects:
       - pd-neut-cwl_ceb6-d20
       - pd-neut-cwl_cosio-d20
@@ -902,7 +882,6 @@ sites:
     assertion_feed: The sums of squares where Auto fit of the published 26.20 ended, and the F ratio at 4.
   - file: tests/system/slow/test_auto_fit_cell_examples.py
     catalogue: true
-    fixed_projects: true
     executing_projects:
       - pd-neut-cwl_ceb6-d20
       - pd-neut-cwl_cosio-d20
@@ -963,7 +942,6 @@ sites:
     assertion_feed: One and two uncertainties as limits for the fitted shape terms.
   - file: tests/system/slow/test_fit_sequence_one_fit.py
     catalogue: true
-    fixed_projects: true
     executing_projects:
       - pd-neut-tof_ncaf-wish
       - pd-neut-cwl_lbco-hrpt
@@ -979,7 +957,6 @@ sites:
     assertion_feed: The weighted sums of squares and the stage statuses of the two ways to fit one project, and the chi-square reached before fits followed the limits.
   - file: tests/system/slow/test_fit_sequence_tensor_and_moments.py
     catalogue: true
-    fixed_projects: true
     executing_projects:
       - pd-neut-cwl_y2o3-spodi
       - pd-neut-cwl_cosio-d20_2k

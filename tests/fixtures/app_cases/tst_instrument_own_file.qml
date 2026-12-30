@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 
@@ -13,7 +14,7 @@ TestCase {
     name: "InstrumentOwnFile"
     when: windowShown
 
-    readonly property string examples: "../../../tests/fixtures/projects/"
+    readonly property string examples: "../../../" + ExampleRoots.fixed("")
 
     SignalSpy {
         id: told

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 import edi.app
@@ -202,7 +203,7 @@ Item {
         }
 
         function test_calculated_bars() {
-            open("tests/fixtures/projects/sc-neut-cwl_tb2ti2o7-heidi_basic/project", false);
+            open(ExampleRoots.fixed("sc-neut-cwl_tb2ti2o7-heidi_basic/project"), false);
             Preferences.singleCrystalMeasuredStyle = "bars";
             show(singleCrystal);
             const fill = findChild(chart, "chart.series.calc.bars.fill");

@@ -56,7 +56,9 @@ def states_a_reason(after, before):
     )
 
 
-def pinned_start(case, root=ROOT, *, fixed=False):
+def pinned_start(case, root=ROOT, *, fixed=None):
+    if fixed is None:
+        fixed = root == ROOT
     directory = root / ('tests/fixtures/projects' if fixed else 'docs/user/cli') / case
     path = directory / 'expected.json'
     assert path.is_file(), 'Gate 2: every case has a committed regression-pin document: ' + case

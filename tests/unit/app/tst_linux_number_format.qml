@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtQuick.Controls
 import QtTest
@@ -12,7 +13,7 @@ TestCase {
     id: test
     name: "LinuxNumberFormat"
     when: windowShown
-    readonly property string source: "tests/fixtures/projects/pd-neut-cwl_nio-d20_synthetic/project"
+    readonly property string source: ExampleRoots.fixed("pd-neut-cwl_nio-d20_synthetic/project")
     property var window
 
     Component {

@@ -1,4 +1,6 @@
+// live_examples: The live release example must open as a disposable working copy.
 // SPDX-License-Identifier: BSD-3-Clause
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
@@ -31,9 +33,9 @@ TestCase {
 
     function test_a_copy_goes_with_its_project_data() {
         return [
-            {tag: "one-dataset", folder: "tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project"},
-            {tag: "scan", folder: "tests/fixtures/projects/pd-neut-cwl_cosio-d20_scan-3f/project"},
-            {tag: "published-example", folder: "docs/user/cli/pd-neut-cwl_lbco-hrpt/project", live: true}
+            {tag: "one-dataset", folder: ExampleRoots.fixed("pd-neut-cwl_lbco-hrpt/project")},
+            {tag: "scan", folder: ExampleRoots.fixed("pd-neut-cwl_cosio-d20_scan-3f/project")},
+            {tag: "published-example", folder: ExampleRoots.liveCli("pd-neut-cwl_lbco-hrpt/project"), live: true}
         ];
     }
     function test_a_copy_goes_with_its_project(data) {

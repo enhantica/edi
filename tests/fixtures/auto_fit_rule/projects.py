@@ -352,7 +352,7 @@ def experiment_text(kind, value, observations):
 
 def iron_text(adp_iso):
     """Return the structure file of iron with the given B."""
-    source = ROOT / 'docs/user/cli/pd-neut-tof_fe_pseudo-voigt/project/structures/fe.edi'
+    source = ROOT / 'tests/fixtures/projects/pd-neut-tof_fe_pseudo-voigt/project/structures/fe.edi'
     return source.read_text(encoding='utf-8').replace('1.71513', str(adp_iso))
 
 

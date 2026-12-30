@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import "../projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtQuick.Controls
 import QtTest
@@ -44,7 +45,7 @@ Item {
             EaGlobals.Vars.appBarCurrentIndex = 0;
         }
         function open() {
-            const folder = TestFiles.copyFolder(ApplicationInfo.localPath(Qt.resolvedUrl("../../../tests/fixtures/projects/pd-neut-cwl_cosio-d20_scan-3f/project")));
+            const folder = TestFiles.copyFolder(ApplicationInfo.localPath(ExampleRoots.fixedUrl("pd-neut-cwl_cosio-d20_scan-3f/project")));
             verify(Session.openProject(TestFiles.url(folder)), Session.lastError);
             tryVerify(() => Session.project.currentExperiment !== null && !Session.project.calculating, 60000);
             EaGlobals.Vars.appBarCurrentIndex = 4;

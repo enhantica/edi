@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include "../../tests/fixtures/projects/example_roots.hpp"
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QDirIterator>
@@ -319,7 +321,7 @@ private slots:
     // A copy of an example project under tests/fixtures/projects in `dir`, every file and folder, so a fit, which writes its
     // results next to the project, leaves docs/ as it is.
     static QString exampleCopy(const QTemporaryDir& dir, const QString& example) {
-        const QDir source(QString::fromUtf8(EDI_SOURCE_DIR) + "/tests/fixtures/projects/" + example + "/project");
+        const QDir source(QString::fromUtf8(EDI_SOURCE_DIR) + "/" EDI_TEST_FIXED_EXAMPLES_DIR "/" + example + "/project");
         QDirIterator files(source.path(), QDir::Files, QDirIterator::Subdirectories);
         while (files.hasNext()) {
             const QString from = files.next();
@@ -332,7 +334,7 @@ private slots:
     static edi::Project lbcoProject(std::optional<double> wavelength) {
         const QString root = QString::fromUtf8(EDI_SOURCE_DIR);
         edi::Project value =
-            edi::load_project((root + "/tests/fixtures/projects/pd-neut-cwl_lbco_simulation/project/project.edi").toStdString());
+            edi::load_project((root + "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco_simulation/project/project.edi").toStdString());
         edi::ExperimentBase& experiment = *value.experiments[0];
         experiment.background.clear();
         experiment.linked_structures[0]->scale.value = 1.0;
@@ -468,7 +470,7 @@ private slots:
 
     void textKeepsEachWishBanksMeasuredFiles() {
         const auto path = std::string(EDI_SOURCE_DIR) +
-            "/tests/fixtures/projects/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/project.edi";
+            "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/project.edi";
         ProjectViewModel project(edi::load_project(path), nullptr);
         const std::string analysis = "analysis/analysis.edi";
         const std::string original = project.savedFile(analysis);
@@ -525,7 +527,7 @@ private slots:
     void textEditSettlesTheOpensWarning() {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
-        const QDir source(QString::fromUtf8(EDI_SOURCE_DIR) + "/tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project");
+        const QDir source(QString::fromUtf8(EDI_SOURCE_DIR) + "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project");
         for (const QString& folder : {QStringLiteral("."), QStringLiteral("analysis"), QStringLiteral("structures"),
                                      QStringLiteral("experiments")}) {
             QVERIFY(QDir(dir.path()).mkpath(folder));
@@ -1510,7 +1512,7 @@ private slots:
     }
     void stagedResultsWaitForADialog() {
         QFETCH(const QString, ending);
-        auto project = edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project");
+        auto project = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project");
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         project.path = directory.path().toStdString();
@@ -1579,7 +1581,7 @@ private slots:
     }
     void stoppedStageLeavesTheFittedMarks() {
         QFETCH(const bool, final);
-        auto project = edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project");
+        auto project = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project");
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         project.path = directory.path().toStdString();
@@ -1964,7 +1966,7 @@ private slots:
     // The LBCO simulation calculating up to 50 degrees, where V tan + W stays positive; the loaded pattern reaches 165, and
     // above about 77 degrees the width is negative, so the first calculation with the data refuses.
     static QString refusingSimulationCopy(const QString& dir, bool refusing = true) {
-        const QString root = QString::fromUtf8(EDI_SOURCE_DIR) + "/tests/fixtures/projects/pd-neut-cwl_lbco_simulation/project";
+        const QString root = QString::fromUtf8(EDI_SOURCE_DIR) + "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco_simulation/project";
         for (const QString& folder : {QStringLiteral("."), QStringLiteral("analysis"), QStringLiteral("structures"),
                                      QStringLiteral("experiments")}) {
             if (!QDir(dir).mkpath(folder)) return QStringLiteral("cannot make ") + folder;
@@ -2578,7 +2580,7 @@ private slots:
         const QByteArray oldData = qgetenv("EDI_APP_DATA_DIR");
         const auto restoreData = qScopeGuard([&] { qputenv("EDI_APP_DATA_DIR", oldData); });
         qputenv("EDI_APP_DATA_DIR", data.path().toUtf8());
-        const std::filesystem::path example(EDI_SOURCE_DIR "/tests/fixtures/projects/pd-neut-cwl_cosio-d20_scan-3f/project");
+        const std::filesystem::path example(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_cosio-d20_scan-3f/project");
         const std::filesystem::path place = places.path().toStdString();
         std::filesystem::copy(example, place / "project", std::filesystem::copy_options::recursive);
         std::filesystem::rename(place / "project/experiments/d20_scan", place / "data");
@@ -3643,7 +3645,7 @@ private slots:
         // A project whose measured data stay linked in a file beside it: a save asks what to do with them.
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
-        const QString from = QString::fromUtf8(EDI_SOURCE_DIR) + "/tests/fixtures/projects/pd-neut-cwl_lbco-hrpt_nexus/project";
+        const QString from = QString::fromUtf8(EDI_SOURCE_DIR) + "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt_nexus/project";
         const QString data = dir.filePath(QStringLiteral("hrpt.nxs")), project = dir.filePath(QStringLiteral("project"));
         std::filesystem::copy(from.toStdString(), project.toStdString(), std::filesystem::copy_options::recursive);
         QVERIFY(QFile::rename(project + "/data/hrpt.nxs", data));
@@ -3927,7 +3929,7 @@ private slots:
     void structureShownDuringAFitKeepsItsLastFrame() {
         Session session(nullptr);
         // Two structures, one edited: the Ho2BaNiO5 example kept only its magnetic structure (95928da87).
-        QVERIFY2(session.openProject(QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/tests/fixtures/projects/pd-neut-cwl_ceb6-d20/project")),
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_ceb6-d20/project")),
                  qPrintable(session.lastError()));
         ProjectViewModel& project = *session.project();
         QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 60000);
@@ -3962,7 +3964,7 @@ private slots:
     void projectOpenedUnableToCalculateKeepsTheChartText() {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
-        const QDir source(QString::fromUtf8(EDI_SOURCE_DIR) + "/tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project");
+        const QDir source(QString::fromUtf8(EDI_SOURCE_DIR) + "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project");
         for (const QString& folder : {QStringLiteral("."), QStringLiteral("analysis"), QStringLiteral("structures"),
                                      QStringLiteral("experiments")}) {
             QVERIFY(QDir(dir.path()).mkpath(folder));
@@ -4267,7 +4269,7 @@ private slots:
     }
     // Undetermined parameters that share a short name are told apart, so a list has as many names as its count is about.
     void repeatedUndeterminedNamesAreToldApart() {
-        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/projects/pd-neut-xray-cwl_pbso4-d1a-lab/project");
+        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-xray-cwl_pbso4-d1a-lab/project");
         project.fit_result.rank_undetermined.clear();
         for (const auto& slot : edi::named_slots(project)) {
             if (slot.parameter->spec == nullptr) continue;
@@ -4297,7 +4299,7 @@ private slots:
     // A background point near which the fit used no data is named by its position, with what to do. The fit says so, not the
     // regions excluded since.
     void aBackgroundPointWithoutDataIsNamed() {
-        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/projects/pd-neut-cwl_hs-hrpt/project");
+        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_hs-hrpt/project");
         edi::ExperimentBase& experiment = *project.experiments[0];
         auto& last = *experiment.background[experiment.background.size() - 1];
         auto region = std::make_shared<edi::ExcludedRegion>(160.0, 180.0);
@@ -4345,7 +4347,7 @@ private slots:
     }
     // A size or strain coefficient is named with its basis label, with the project and without it.
     void aBroadeningCoefficientIsNamedByItsBasis() {
-        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/tests/fixtures/projects/pd-neut-cwl_lamn-3t2/project");
+        edi::Project project = edi::load_project(EDI_SOURCE_DIR "/" EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lamn-3t2/project");
         edi::FitResultBase outcome;
         outcome.rank_deficiency = 1;
         project.fit_result.rank_undetermined.clear();

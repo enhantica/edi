@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // A copy of a fitted experiment or structure starts without the fit's results. The results are set
 // by hand, as a fit leaves them, so every expected value stands in this file.
+#include "../../fixtures/projects/example_roots.hpp"
+
 #include <doctest/doctest.h>
 
 #include <algorithm>
@@ -21,7 +23,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-const std::string kExample = "tests/fixtures/projects/pd-neut-cwl_lbco-hrpt/project";
+const std::string kExample = EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_lbco-hrpt/project";
 
 struct Folder {
     fs::path path =

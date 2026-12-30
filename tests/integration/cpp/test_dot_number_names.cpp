@@ -1,5 +1,7 @@
 // `.5K.dat` is data taken at half a kelvin, not a hidden file: a dot and then a digit begins a
 // number. Every other name with a dot in front stays hidden, in a project archive and in a scan.
+#include "../../fixtures/projects/example_roots.hpp"
+
 #include <doctest/doctest.h>
 
 #include <edi/io.hpp>
@@ -50,7 +52,7 @@ TEST_CASE("a project archive keeps the files whose name is a number with a dot i
 TEST_CASE("a scan lists the files whose name is a number with a dot in front") {
     const Folder folder;
     const fs::path root = folder.root / "project";
-    fs::copy("tests/fixtures/projects/pd-neut-cwl_cosio-d20_scan-3f/project", root,
+    fs::copy(EDI_TEST_FIXED_EXAMPLES_DIR "/pd-neut-cwl_cosio-d20_scan-3f/project", root,
              fs::copy_options::recursive);
     const fs::path scan = root / "experiments/d20_scan";
     fs::copy_file(scan / "all594687.dat", scan / ".5K.dat");

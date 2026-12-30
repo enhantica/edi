@@ -16,7 +16,7 @@ import pytest
 from tools.testing.source_guard import new_source_files, source_files
 
 # Invariant I20: actual-entry-point sentinels in BOTH repos; this is edi's half.
-pytest_plugins = ('tools.testing.fit_policy',)
+pytest_plugins = ('tools.testing.fit_policy', 'tools.testing.live_example_guard')
 
 
 _checkout = Path(__file__).resolve().parent

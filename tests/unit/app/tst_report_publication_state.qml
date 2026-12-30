@@ -1,3 +1,4 @@
+import "../../fixtures/projects/ExampleRoots.js" as ExampleRoots
 import QtQuick
 import QtTest
 import edi.app
@@ -48,7 +49,7 @@ Rectangle {
             return cases;
         }
         function test_published_rows_survive_every_later_save_and_refresh_text(data) {
-            const input = data.scan ? "tests/fixtures/report_context/long-scan" : "tests/fixtures/projects/pd-neut-cwl_lbco-hrpt_start-2/project";
+            const input = data.scan ? "tests/fixtures/report_context/long-scan" : ExampleRoots.fixed("pd-neut-cwl_lbco-hrpt_start-2/project");
             const location = SettingsProof.copyProject(Probe.repoUrl(input));
             verify(SettingsProof.write(location, "reports/report.edi", "_edi.schema_version 3\n_report.html true\n_report.pdf false\n_report.html_offline false\n"), "The state witness starts with explicit report settings");
             verify(Session.openProject(location), "The state witness opens through the real app Session: " + Session.lastError);
@@ -121,7 +122,7 @@ Rectangle {
             return cases;
         }
         function test_late_failure_preserves_completed_rows_and_refreshes_text(data) {
-            const input = data.scan ? "tests/fixtures/report_context/long-scan" : "tests/fixtures/projects/pd-neut-cwl_lbco-hrpt_start-2/project";
+            const input = data.scan ? "tests/fixtures/report_context/long-scan" : ExampleRoots.fixed("pd-neut-cwl_lbco-hrpt_start-2/project");
             const location = SettingsProof.copyProject(Probe.repoUrl(input));
             verify(SettingsProof.write(location, "reports/report.edi", "_edi.schema_version 3\n_report.html true\n_report.pdf false\n_report.html_offline false\n"), "The late-failure witness has explicit HTML-only settings");
             verify(Session.openProject(location), "The late-failure witness opens the real project");
