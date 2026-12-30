@@ -29,7 +29,7 @@ TestCase {
     property bool placementHomeEntered: false
     property var panel
     property var chooser
-    property var popupButton
+    property int savedEngineThreads: -1
     property var lastTutorialRowScroll: null
     property bool tourLogOpen: false
     property bool tourFitStarted: false
@@ -94,12 +94,10 @@ TestCase {
     function initTestCase() {
         Session.closeProject();
         tourFitStarted = false;
-        requiredFitStarts = 0;
+        savedEngineThreads = Preferences.engineThreads;
         Preferences.engineThreads = 1;
-        app = application.createObject(null);
+        app = Ui.createTestWindow(application, 1200, 800);
         verify(app !== null, "Tutorial navigation uses the real application window");
-        app.width = 1200;
-        app.height = 800;
         app.requestActivate();
         tryVerify(() => app.active, 2000, "The original tutorial window is active before user input");
         AppState.open(AppState.Page.Home);
@@ -187,6 +185,7 @@ TestCase {
     }
     function cleanupTestCase() {
         resetContext();
+        if (savedEngineThreads >= 0) Preferences.engineThreads = savedEngineThreads;
         if (app)
             app.destroy();
         app = null;
@@ -283,7 +282,7 @@ TestCase {
         press(links[0], "Home Tutorials");
         OnboardingProbe.advanceClock(1000);
         tryCompare(chooser, "opened", true, 2000, "Home opens the real Tutorials chooser");
-        popupButton = chooser.standardButton(Dialog.Close);
+        const popupButton = chooser.standardButton(Dialog.Close);
         verify(popupButton !== null && popupButton.flat, "The popup supplies the independent light-button component reference");
         clickTutorialRow(tutorialRow(id), 0.5);
         OnboardingProbe.advanceClock(1000);
@@ -576,11 +575,7 @@ TestCase {
     }
     function test_navigation_uses_icon_buttons_with_tooltips() {
         start("interface");
-        const symbols = {
-            back: "ed:back",
-            next: "ed:continue",
-            stop: "ed:close"
-        };
+        const symbols = { back: "ed:back", next: "ed:continue", stop: "ed:close" };
         for (const action of ["back", "next", "stop"]) {
             const button = one(panel, "tutorial." + action);
             verify(button.visible && !Render.texts(button).some(label => /[a-z]/i.test(label.text)), "Tour actions are visible icon buttons without text labels: " + action);
@@ -595,12 +590,15 @@ TestCase {
                 verify(handler(button, "QQuickHoverHandler").hovered, "The no-background witness reaches the icon's actual hovered state");
                 plainCalloutIcon(button, "hovered");
                 mousePress(button, button.width / 2, button.height / 2, Qt.LeftButton, Qt.NoModifier, 0);
-                settleTour();
-                verify(handler(button, "QQuickTapHandler").pressed, "The no-border witness reaches the icon's actual pressed state");
-                plainCalloutIcon(button, "pressed");
-                // Release outside the control so this style witness cannot navigate.
-                mouseMove(app.contentItem, 1, 1, 0);
-                mouseRelease(app.contentItem, 1, 1, Qt.LeftButton, Qt.NoModifier, 0);
+                try {
+                    settleTour();
+                    verify(handler(button, "QQuickTapHandler").pressed, "The no-border witness reaches the icon's actual pressed state");
+                    plainCalloutIcon(button, "pressed");
+                } finally {
+                    // Release outside the control so this style witness cannot navigate.
+                    mouseMove(app.contentItem, 1, 1, 0);
+                    mouseRelease(app.contentItem, 1, 1, Qt.LeftButton, Qt.NoModifier, 0);
+                }
             }
             mouseMove(app.contentItem, 1, 1, 0);
             settleTour();
@@ -654,7 +652,8 @@ TestCase {
             // ADR-0064 suppresses a card when there is no target, group or via control.
             tryVerify(() => {
                 OnboardingProbe.advanceClock(100);
-                return !panel.settling && panel.opacity === 0 && !panel.outlineBox?.visible;
+                return !panel.settling && panel.opacity === 0 && !panel.outlineBox?.visible &&
+                       !Array.from(Probe.objectsNamed(app, "tutorial.pointer")).some(item => Ui.rendered(item));
             }, 2000, "A missing app-bar target leaves no visible card or stale outline");
         } finally {
             item.objectName = name;
