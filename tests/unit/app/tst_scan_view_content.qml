@@ -482,7 +482,10 @@ Rectangle {
                     moreOpened: morePopup ? morePopup.opened : null,
                     moreVisible: morePopup ? morePopup.visible : null,
                     moreMoving: morePopup ? Ui.moving(morePopup.contentItem) : null,
-                    selectorVisible: popup.visible
+                    selectorVisible: popup.visible,
+                    selectorOpened: popup.opened,
+                    selectorOpacity: popup.opacity,
+                    selectorScale: popup.scale
                 };
             }
             const pressed = [], watches = [];
@@ -516,9 +519,12 @@ Rectangle {
                     name: item?.objectName, type: String(item), selector: item === control
                 }))
             };
-            tryCompare(popup, "opened", true, 2000,
-                       "Real input opens the requested scan selector: " + control.objectName +
-                       "; press receipt " + JSON.stringify(receipt));
+            verify(!before.selectorVisible, "The selector is closed before the pointer press");
+            // A Qt enter transition can finish drawing before Popup.opened is delivered.
+            tryVerify(() => popup.visible && popup.opacity >= 0.99 &&
+                            Math.abs(popup.scale - 1) <= 0.001 && !Ui.moving(popup.contentItem), 2000,
+                      "Real input exposes the settled scan selector: " + control.objectName +
+                      "; press receipt " + JSON.stringify(receipt));
         }
         function choose(control, index) {
             if (control === preferencesSelector)
@@ -548,13 +554,36 @@ Rectangle {
             clickScanSelector(control, point, morePopup, original.parent);
             const list = popup.contentItem;
             list.positionViewAtIndex(index, ListView.Contain);
+            const window = control.Window.window;
+            const deadline = Date.now() + 2000;
             let option;
             tryVerify(() => {
+                const candidate = list.itemAtIndex(index);
+                const first = Ui.visiblePointerPoint(window, candidate);
+                const remaining = deadline - Date.now();
+                if (first === null || !popup.visible || list.moving || remaining <= 0 ||
+                    isPolishScheduled(list))
+                    return false;
+                const start = candidate.mapToItem(window.contentItem, first.x, first.y);
+                window.update();
+                if (!waitForRendering(candidate, Math.min(100, remaining)))
+                    return false;
                 option = list.itemAtIndex(index);
-                point = scanHit(option);
-                return point !== null && !list.moving;
-            }, 2000, "The live scan selector exposes the settled requested option: " + control.textAt(index));
-            mouseClick(option, point.x, point.y);
+                point = Ui.visiblePointerPoint(window, option);
+                if (option !== candidate || point === null || !popup.visible || list.moving)
+                    return false;
+                const drawn = option.mapToItem(window.contentItem, point.x, point.y);
+                return Math.hypot(drawn.x - start.x, drawn.y - start.y) <= 0.5;
+            }, 2000, "The live scan selector draws the settled requested option: " + control.textAt(index));
+            const chosen = [];
+            const noteChoice = index => chosen.push(index);
+            control.activated.connect(noteChoice);
+            try {
+                mouseClick(option, point.x, point.y);
+            } finally {
+                control.activated.disconnect(noteChoice);
+            }
+            compare(chosen, [index], "One real pointer press activates the requested selector entry");
             tryCompare(popup, "visible", false, 2000, "The real selection popup closes before another scan input");
             tryCompare(original, "currentIndex", index, 2000, "Pointer input commits the requested scan axis or palette to the toolbar");
             if (morePopup)
