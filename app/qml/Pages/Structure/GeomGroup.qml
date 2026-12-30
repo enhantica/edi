@@ -23,7 +23,7 @@ Column {
         // An unchanged distance asks for nothing, so an earlier refusal is not this one's.
         Session.project?.forgetLastError();
         if (group.structure)
-            group.structure[distance] = field.text.trim() === "" ? NaN : Number(field.text);
+            group.structure[distance] = field.text.trim() === "" ? NaN : Number(NumberText.typed(field.text));
         field.text = Qt.binding(() => field.value);
         Session.reportRefusal(Session.project?.lastError ?? "");
     }

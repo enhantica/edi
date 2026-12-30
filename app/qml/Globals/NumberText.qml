@@ -82,6 +82,12 @@ QtObject {
         return ApplicationInfo.numberPresentation(ApplicationInfo.NumberResting, value, error, undefined, undefined);
     }
 
+    // A typed or pasted number in the form Number() reads, one copied from a report or a paper too ("6.52(84)×10⁻⁹" is
+    // 6.52e-9); another text as it is.
+    function typed(text) {
+        return ApplicationInfo.numberPresentation(ApplicationInfo.NumberTyped, text, undefined, undefined, undefined);
+    }
+
     // A parameter's value as a field shows it while it is not edited: as a table cell does, but up to six significant digits
     // at every size, where a table has three outside 0.001 to 1000. A calibration of 2401 reads 2401 (the owner,
     // 2026-12-10).

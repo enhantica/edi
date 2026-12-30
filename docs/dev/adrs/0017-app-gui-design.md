@@ -1542,8 +1542,9 @@ limit is that of the number as shown: 0.00009994 shortened to one digit is 0.000
 length decided, -0.0000900 stood beside `-9.0×10⁻⁵` in one table. While it is not
 edited, a number is written from its value and its s.u., never from the text it was read from: a file's `1e-4` reads
 0.0001, `0.000120` 0.00012 and `0.000003700(0.00000000809)` `3.7000(81)×10⁻⁶`. `edi::resting_number` does this for the
-fields and for a cell that holds its number as text (`NumberText.resting`); the text as written is what one edits,
-copies, reads on hover and finds in the file. Only the positions of the Measured data table keep it (below). A value without an s.u. has no zeros at its end, also
+fields and for a cell that holds its number as text (`NumberText.resting`). Editing, copying and hovering give the
+whole number: a parameter as its file writes it, any other number with every digit it has, never its six-digit form. An
+input also reads a number as a report prints it: `6.52(84)×10⁻⁹` pasted is 6.52e-9 (`edi::typed_number_text`). Only the positions of the Measured data table keep it (below). A value without an s.u. has no zeros at its end, also
 before a power of ten (0.0005, `5×10⁻⁷`; the owner, 2026-12-29); one with an s.u. keeps those its s.u. gives it (0.0500
 with 0.0012). The form is chosen before the zeros go, so 100000 stays plain. Statistics, agreement factors and
 percentages keep their fixed decimals (6.70 % beside 6.72 %), and a small one its three digits (0.000120), and so do axis labels theirs. A value without an

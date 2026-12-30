@@ -138,6 +138,9 @@ struct RestingNumber {
     std::string value, su, bracketed;
 };
 RestingNumber resting_number(double value, double su, const std::string& su_rule = kDefaultSuRule);
+// A number typed or pasted as a report or a paper prints it, "1×10⁻⁶", "6.52(84)×10⁻⁹" or "−2.5(1)", as an input reads it:
+// "1e-6", "6.52e-9", "-2.5". The s.u. is left out, as no input takes one. Any other text is returned as it is.
+std::string typed_number_text(const std::string& text);
 // A plain-text number's exponents ("7.45e9", "1.23e3") in the shorter form ("7.45×10⁹", "1230").
 std::string display_exponents(const std::string& text);
 
