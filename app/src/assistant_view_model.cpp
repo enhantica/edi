@@ -5460,11 +5460,11 @@ struct AssistantViewModel::State {
         return false; // In particular the assistant composer is outside this tree.
     }
     bool shown_fit_plays() const noexcept { return visible_sequence && project && project->staged_fit_hold_; }
-    // Whether the user has a dialog or an unfinished text open during a shown fit. The clock stands still meanwhile, and
+    // Whether the user has a dialog or an unfinished text open, or holds a slider, during a shown fit. The clock stands still meanwhile, and
     // while the user is in another application. After such a break every limit of the step begins anew.
     bool shown_fit_hold() {
         const bool plays = shown_fit_plays() && widget_input;
-        const bool held = plays && (widget_input->dialogToClose() || widget_input->manualDraftPresent());
+        const bool held = plays && (widget_input->dialogToClose() || widget_input->manualDraftPresent() || project->adjusting());
         if (shown_clock.stand(held || (plays && shown_fit_away()))) shown_tries_anew();
         return held;
     }

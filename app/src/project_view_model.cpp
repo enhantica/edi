@@ -14292,7 +14292,7 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& chang
     const QString warning = tr("The edit was applied and Undo retained, but its presentation could not be completed");
     // One drag is one Undo step (edi ADR-0070): its first step records the project as the drag found it, the rest add
     // nothing, and the release trims that record to what the whole drag changed.
-    const bool dragging = adjusting_ && !structural;
+    const bool dragging = adjusting_ && !structural && !widget_input_executing_;
     if (dragging && drag_undo_ && drag_undo_->step() != 0 && drag_undo_->step() == newestStep()) {
         // A later move adds no step of its own: its change is the drag's, counted from before the drag's step, so a
         // refused calculation at the release undoes the whole drag.

@@ -9024,6 +9024,50 @@ private slots:
         if (edit == "covered") QVERIFY2(said.contains(field + " did not answer within"), qPrintable(said));
     }
 
+    // While the user holds a slider, no step of a shown Auto fit begins. Stopped then, everything goes back.
+    void shownFitWaitsForAHeldSlider() {
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        qputenv("EDI_UI_RECORD_RESULTS", "1");
+        const auto unset = qScopeGuard([] { qunsetenv("EDI_UI_RECORD_RESULTS"); });
+        QStringList before, held, later, after;
+        int fits = 0, fits_held = 0, fits_later = 0;
+        QObject observer;
+        const ToolRunHook watch = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            unfreeAll(*model);
+            if (QTest::currentTestFailed()) return;
+            before = stagedState(*model->assistantProject());
+            connect(model->fit(), &edi_app::FitViewModel::runningChanged, &observer, [&, model, assistant = session.assistant()] {
+                if (model->fit()->running()) { ++fits; return; }
+                if (fits != 1) return;
+                // The first fit has ended. What it still has on the way comes through, and then nothing more.
+                QTimer::singleShot(0, &observer, [model] { model->setAdjusting(true); });
+                QTimer::singleShot(3000, &observer, [&, model] { held = stagedState(*model->assistantProject()); fits_held = fits; });
+                QTimer::singleShot(7000, &observer, [&, model, assistant] {
+                    later = stagedState(*model->assistantProject());
+                    fits_later = fits;
+                    model->setAdjusting(false);
+                    assistant->cancel();
+                });
+            });
+        };
+        const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
+            auto* model = session.project();
+            QTRY_VERIFY_WITH_TIMEOUT(!later.isEmpty() && !model->fit()->running() && !model->calculating() && !model->fitHoldsProject(), 30000);
+            after = stagedState(*model->assistantProject());
+        };
+        QList<QJsonObject> out;
+        toolAnswers(untied_lbco(), storage.filePath("slider"),
+                    {QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", QJsonObject{{"purpose", "Fit the model with Auto fit"}}}}},
+                    true, out, watch, settled, 300000, {QStringLiteral("idle")});
+        if (QTest::currentTestFailed()) return;
+        QVERIFY(!held.isEmpty() && !later.isEmpty());
+        QCOMPARE(fits_later, fits_held);
+        QVERIFY2(later == held, qPrintable(stagedDifference(held, later)));
+        QVERIFY2(after == before, qPrintable(stagedDifference(before, after)));
+    }
+
     // The values one fit starts from are set together in the first of their fields, here three scales; the pointer opens the
     // others before Fit is clicked. One that cannot be opened ends the Auto fit: no Fit follows and all go back.
     void shownHeldValuesAreEachShown_data() {

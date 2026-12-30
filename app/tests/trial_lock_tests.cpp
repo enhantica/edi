@@ -5489,7 +5489,8 @@ private slots:
     void valuesOfAShownFitWaitForItsNextStep_data() {
         QTest::addColumn<QString>("then");
         for (const char* then : {"the next step", "the end", "the user's change", "the user's change at once",
-                                 "the user's wrong change", "the user's wrong change at once", "the user's change after the fit"})
+                                 "the user's wrong change", "the user's wrong change at once", "the user's change after the fit",
+                                 "the user's slider, held before"})
             QTest::newRow(then) << then;
     }
     void valuesOfAShownFitWaitForItsNextStep() {
@@ -5527,6 +5528,7 @@ private slots:
         setForNextFit(project, {{'v', 0}, {'w', 0}});
         if (QTest::currentTestFailed()) return;
         workerDone(project);
+        if (then.contains("slider")) project.setAdjusting(true);
         setForNextFit(project, {{'u', 0}});
         if (QTest::currentTestFailed()) return;
         if (!then.contains("at once")) workerDone(project);
@@ -5536,7 +5538,8 @@ private slots:
             setForNextFit(project, {{'w', 0.2}});
             if (QTest::currentTestFailed()) return;
             workerDone(project);
-            project.staged_writes_.back().stage = true;
+            project.staged_writes_.push_back({project.newestStep(), edi::capture_relations(*project.assistantProject()),
+                                              edi::capture_relations(*project.assistantProject()), {}, true});
             project.parameterNamed("lbco.cell.length_a")->setValue(3.9);
             QCOMPARE(cell(), 3.9);
             QTRY_VERIFY_WITH_TIMEOUT(ended && decided(), 30000);
@@ -5552,6 +5555,7 @@ private slots:
             QCOMPARE(reasons, QStringList{ProjectViewModel::shownStageRefusal()});
             QCOMPARE(widths(project), (std::array<double, 3>{0, 0, 0}));
             QCOMPARE(cell(), side);
+            project.setAdjusting(false);
             workerDone(project);
             QVERIFY(!ended && project.fitHoldsProject());
         }
