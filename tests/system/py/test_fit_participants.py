@@ -89,9 +89,9 @@ alpha S220 0
         r' starts at ([0-9.eE+-]+) instead of 0',
         log,
     )
-    assert [float(seed) for seed in seeds] == pytest.approx([_cubic_s400_seed(2.2)], rel=5e-6), (
-        'The fit must report the declared Stephens seed once for the participating phase'
-    )
+    assert [float(seed) for seed in seeds] == pytest.approx(
+        [_cubic_s400_seed(2.2)], rel=5e-6, abs=0
+    ), 'The fit must report the declared Stephens seed once for the participating phase'
     advisory = "crysta.fit.size_without_high_angle: experiment 'p', phase 'alpha'"
     assert log.count(advisory) == 1 and 'above 2theta 90 deg' in log, (
         'The fit must warn once that the free size has no high-angle reflection to constrain it'
