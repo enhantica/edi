@@ -657,8 +657,6 @@ Item {
             const selectorBox = selector.mapToItem(chart, 0, 0, selector.width, selector.height);
             verify(selectorBox.y + selectorBox.height <= handles[0].y + 1,
                    "The block selector has its own row above the chart controls at every width");
-            const availableLeft = selectorBox.x;
-            const availableRight = selector.mapToItem(chart, selector.rowRoom, 0).x;
             if (data.width === 1200)
                 verify(overflow.every(item => item.toolbarInMore === true), "The wide view has room for every control configured for the row");
             if (overflow.length > 0) {
@@ -675,8 +673,8 @@ Item {
                 popup.close();
                 tryCompare(popup, "visible", false, 2000, "The toolbar popup releases the chart before the next case");
             }
-            verify(Math.abs((left + right) / 2 - (availableLeft + availableRight) / 2) <= 1,
-                   "The toolbar is centred in its part of the full selector span: " + JSON.stringify({left, right, availableLeft, availableRight}));
+            verify(Math.abs((left + right) / 2 - chart.width / 2) <= 1,
+                   "The independent toolbar row is centred in the actual chart: " + JSON.stringify({left, right, width: chart.width}));
         }
         Component {
             id: delayedViewportWidth
