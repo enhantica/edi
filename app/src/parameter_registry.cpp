@@ -247,6 +247,8 @@ void ParameterRegistry::refreshElements(const edi::Project& project) {
         item->setElementSymbol(site != element.end() ? QString::fromStdString(site->second) : QString());
         const auto owner = phase.find(item->parameter());
         item->setPhaseIndex(owner != phase.end() ? owner->second : -1);
+        // A coefficient has the name and the units of its basis label from the start.
+        if (item->isCoefficient()) continue;
         if (const auto variant = variants.find(item->parameter()); variant != variants.end()) {
             const std::string uid = item->uid().toStdString();
             item->setLabel(QString::fromStdString(edi::shown_label(uid, variant->second)),

@@ -88,7 +88,7 @@ ParameterItem::ParameterItem(const edi::ParameterEntry& entry, ProjectEditor& ed
                            : category_ + QLatin1Char('.') + name_;
     // Every name the parameter shows comes from crysta's dictionary through the core's bridge.
     display_name_ = spec != nullptr ? QString::fromStdString(edi::shown_label(uid_.toStdString())) : name_;
-    display_units_ = spec != nullptr ? QString::fromStdString(edi::units_label(uid_.toStdString())) : QString();
+    display_units_ = spec != nullptr ? QString::fromStdString(edi::units_label(uid_.toStdString(), entry.coefficient_label)) : QString();
     // The field's title follows the label rule; the display name stays as the dictionary writes it.
     applyNames(!coefficient_label_.isEmpty() ? coefficient_label_
                : spec != nullptr             ? label_case(QString::fromStdString(edi::shown_label(uid_.toStdString())))

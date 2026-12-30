@@ -19,6 +19,7 @@
 #include "edi/fittability.hpp"
 #include "edi/background_estimate.hpp"
 #include "edi/categories.hpp"
+#include "edi/display.hpp"
 #include "edi/fit_job.hpp"
 #include "edi/io.hpp"
 #include "edi/online_link.hpp"
@@ -82,7 +83,9 @@ J parameters(Project& project, const std::set<const Parameter*>& omitted = {}) {
                             {"free", p.free.get()}, {"dependence", dependence(p.dependence)},
                             {"refinable",entry.refinable},{"fittable",independently_fittable(entry)},
                             {"fit_reason",p.fit_reason},
-                            {"unit", p.spec ? p.spec->units : "dimensionless"}};
+                            {"unit", !p.spec ? std::string("dimensionless")
+                                     : entry.coefficient_label.empty() ? std::string(p.spec->units)
+                                     : units_label(uid_of(*p.spec), entry.coefficient_label)}};
         rows.push_back(std::move(row));
     }
     return rows;

@@ -53,7 +53,8 @@ std::string label(std::string_view uid, std::string_view variant = {});
 /// edi differs from its entry (an experiment's χ²), and with the order of a Bessel integral below the line (j₀).
 std::string shown_label(std::string_view uid, std::string_view variant = {});
 std::string shown_description(std::string_view uid);
-/// The item's units as shown ("Å", "deg"), empty when it has none.
+/// The item's units as shown ("Å", "deg"), empty when it has none. A size or strain coefficient's depend on which it is,
+/// so its `variant` is its basis label (`S400`, `D_perp`).
 std::string units_label(std::string_view uid, std::string_view variant = {});
 /// The item's one-line description.
 std::string description(std::string_view uid);
@@ -175,7 +176,7 @@ FileText fitted_text(std::string_view uid, double value, double su, const std::s
 
 /// The variant each parameter of `project` reads by: an atom site's ADP type for its isotropic ADP and for its
 /// tensor's components, and `doublet` for the first wavelength while an X-ray doublet's second line has a positive
-/// intensity ratio. A parameter without one is absent. The app, the report, the CLI and Python all take labels,
+/// intensity ratio, and a size or strain coefficient's basis label. A parameter without one is absent. The app, the report, the CLI and Python all take labels,
 /// units and rounding by it.
 std::unordered_map<const Parameter*, std::string> parameter_variants(const Project& project);
 /// The same for one structure, in a project or not.

@@ -20,6 +20,7 @@
 #include "cif_lexer.hpp"
 #include "crysta/dictionary_items.hpp"
 #include "crysta/identity.hpp"
+#include "crysta/microstructure_units.hpp"
 #include "crysta/su_format.hpp"
 #include "edi/categories.hpp"
 #include "edi/io.hpp"
@@ -114,6 +115,12 @@ std::string shown_description(std::string_view uid) {
 }
 
 std::string units_label(std::string_view uid, std::string_view variant) {
+    if (!variant.empty() && uid == "microstructure_size_coefficient.value") {
+        return std::string(crysta::microstructure::size_coefficient_units(variant));
+    }
+    if (!variant.empty() && uid == "microstructure_strain_coefficient.value") {
+        return std::string(crysta::microstructure::strain_coefficient_units(variant));
+    }
     return item(uid).display_units_for(variant);
 }
 
@@ -736,6 +743,8 @@ std::unordered_map<const Parameter*, std::string> parameter_variants(const Exper
             variants.emplace(term, beam);
         }
     }
+    for (const auto& row : experiment.size_coefficients) variants.emplace(&row->value, row->label.value());
+    for (const auto& row : experiment.strain_coefficients) variants.emplace(&row->value, row->label.value());
     return variants;
 }
 
