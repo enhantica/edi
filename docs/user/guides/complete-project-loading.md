@@ -83,10 +83,11 @@ project declares, and only those.
 A scan (`sequential` or `independent`) records the settings each file was fitted with in
 `analysis/results-provenance.csv`. It has one row per `analysis/results.csv` row, in the same
 order, with the columns `file_path`, `descent`, `chi_square_tolerance` and `max_iterations`.
-`results.csv` has the same columns as diffraction-lib's. You can change a setting and go on with a scan:
+You can change a setting and go on with a scan:
 the new rows record the new settings and the earlier rows keep theirs.
 
-The scan summary counts the failed files. Look up which files failed in `analysis/results.csv`.
+The scan summary counts the failed files. Look up which files failed in `analysis/results.csv`. The command can
+end with status 0 although files were skipped or nothing new was fitted, so a script reads the summary.
 
 ## The embedded `_data` loop
 

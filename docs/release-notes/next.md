@@ -14,7 +14,6 @@
 
 ## 🔄 Changed
 
-- What changed since 26.20 in results, files and scripts: https://github.com/enhantica/edi/blob/main/docs/user/guides/coming-from-26-20.md `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->
 - With no Free box ticked, Auto fit adjusts the profile and, with a structure, then the structure and both; a single crystal has no profile step. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - Auto fit tries to hold fitted values that cannot be true, such as a negative B, at their limit; Not physical marks the rest. `desktop` `web` `py` <!-- interfaces: desktop,web,python -->
 - Combined replaces Auto and Fast descent and ladder; scans that used Fast descent and ladder can end at other values. `desktop` `web` `py` `cli-py` `cli` <!-- interfaces: desktop,web,python,cli-python,cli-standalone -->

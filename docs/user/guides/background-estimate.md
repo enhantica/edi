@@ -65,3 +65,6 @@ experiment.background_estimate.max_terms = 8         # for a polynomial or Cheby
 
 With `mode auto`, every calculation and fit first estimates again when the data or the settings changed, also from
 the command line.
+
+To set a background by hand in a script, set its type first, then its points or terms: another type removes those set
+before it, with a warning.
