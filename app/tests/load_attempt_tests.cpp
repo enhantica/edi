@@ -782,12 +782,12 @@ private slots:
     static qreal shortestForm(const QString& written, double value, const QFontMetricsF& metrics) {
         if (value == 0) return metrics.horizontalAdvance(u'0');
         int power = int(std::floor(std::log10(std::abs(value))));
-        const int decimals = std::max(0, -power);
-        const QString plain = QString::number(value, 'f', decimals);
         int first = int(std::round(std::abs(value) / std::pow(10.0, power)));
         if (first == 10) first = 1, ++power;
         const QString superscriptDigits = QString::fromUtf8("⁰¹²³⁴⁵⁶⁷⁸⁹");
-        QString powered = (value < 0 ? QStringLiteral("-") : QString()) + QChar(u'0' + first) + QString::fromUtf8(power < 0 ? "×10⁻" : "×10");
+        const QString sign = value < 0 ? QStringLiteral("-") : QString();
+        const QString plain = power < 0 ? sign + QStringLiteral("0.") + QString(-power - 1, u'0') + QChar(u'0' + first) : QString::number(qRound64(value));
+        QString powered = sign + QChar(u'0' + first) + QString::fromUtf8(power < 0 ? "×10⁻" : "×10");
         for (const QChar digit : QString::number(std::abs(power))) powered += superscriptDigits.at(digit.digitValue());
         const QString bare = QString(written).remove(QRegularExpression(QStringLiteral("\\([0-9]+\\)")));
         const qreal width = std::min(metrics.horizontalAdvance(powered), metrics.horizontalAdvance(bare));
