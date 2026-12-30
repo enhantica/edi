@@ -119,10 +119,9 @@ run them. `Report` compares that list with what the parts recorded.
   that runs past 10 minutes (`EDI_TEST_MINUTES`) fails with the line it was on, and its part goes on with the next
   test. The rule is 30 minutes for a job. The Linux test parts keep to it; the macOS test parts have
   240 until a run passes. At 30 every part was cut inside the shared set-up of the project tests (2026-12-26), and at 90
-  before the Qt Quick files ended (2026-12-28). In a macOS full run the assistant's interface tests, about 160 minutes,
-  have a fifth part of their own, about 175 with its set-up; by the times of the steps that ended, each of the other
-  four needs about 150.
-  More parts were rejected: each repeats about 20 minutes of set-up and builds the shared set-up of the project tests again.
+  before the Qt Quick files ended (2026-12-28). The macOS full run has seven parts: four general test parts
+  and one part each for the ordinary Assistant interface cases, the shown and sequence cases together, and
+  the three project-load steps.
 - The macOS report requires every planned test part, and a green step of the assistant's interface tests on the part
   planned for them.
 - On macOS the assistant's interface tests stop after 205 minutes. Their results stay in the step's log, which is filtered
