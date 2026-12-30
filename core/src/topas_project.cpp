@@ -538,7 +538,9 @@ InstrumentFile instrument(const Inp& inp, const Pattern& pattern) {
     // K = 1/2 the two differ by the constant 4, taken into the phase scale.
     bank.item("_instrument.setup_polarization_coefficient", 0.5);
     bank.item("_instrument.setup_monochromator_twotheta", pattern.monochromator->number);
-    return instrument_file(inp.file.path, "topas", {bank});
+    InstrumentFile file = instrument_file(inp.file.path, "topas", {bank});
+    if (auto& ratio = file.banks.front().experiment.instrument.setup_wavelength_2_to_1_ratio) ratio->given.clear();  // computed
+    return file;
 }
 
 // edi's isotropic size and strain terms: CS_L and CS_G in nm with FWHM 0.1 λ / (c cos θ) radians; Strain_L and
