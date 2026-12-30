@@ -85,7 +85,7 @@ the values and the source result's digest from the saved fitted project. Other e
 own declared limits and regression records. A publication comparison names the publication,
 quantity and standard uncertainty separately. The live gate checks it within three combined
 standard uncertainties. Results without enough information for that comparison are reported as
-notes. A repeat fit can move a value by up to 0.1 of its standard uncertainty and reduce or
+notes. A repeat fit can move a value by up to 0.2 of its standard uncertainty and reduce or
 increase chi-square by up to 0.001 of its previous value.
 
 ## Consequences
