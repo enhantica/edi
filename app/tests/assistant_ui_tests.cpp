@@ -4730,6 +4730,7 @@ private slots:
         QTest::newRow("key") << int(Qt::Key_Backspace);
         QTest::newRow("click") << 0;
         QTest::newRow("input aid") << -1;
+        QTest::newRow("input aid before the assistant wrote") << -2;
     }
     void userTypesInAShownFitsAlias() {
         QFETCH(int, key);
@@ -4751,7 +4752,11 @@ private slots:
         const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
             auto* sample = new QTimer(&observer);
             connect(sample, &QTimer::timeout, &observer, [&, sample, root = &window, project = session.project(), assistant = session.assistant()] {
+                auto* field = root->activeFocusItem();
+                const bool searches = field && field->objectName() == QLatin1String("comboBox.search");
                 if (left) {
+                    if (const auto query = searches ? field->property("text").toString() : QString(); key == -2 && !query.isEmpty() && query != text) name = query;
+                    if (name.isEmpty()) return;
                     then = aliases(*project->assistantProject());
                     if (!then.endsWith(" " + name)) return;
                     plays = project->fitHoldsProject();
@@ -4764,12 +4769,12 @@ private slots:
                     left = true;
                     if (kept != text) { sample->stop(); assistant->cancel(); return; }
                     QTest::keyClick(root, Qt::Key_Escape);
-                } else if (auto* field = root->activeFocusItem(); field && field->objectName() == QLatin1String("comboBox.search") &&
-                           !field->property("text").toString().isEmpty()) {
+                } else if (searches && field->property("text").toString().isEmpty() == (key == -2) &&
+                           (key != -2 || !project->assistantProject()->aliases.empty())) {
                     search = field;
                     name = field->property("text").toString();
                     found = aliases(*project->assistantProject());
-                    text = key == 0 ? name : name.chopped(1);
+                    text = key == -2 ? QString("x") : key == 0 ? name : name.chopped(1);
                     since.start();
                     if (key > 0) QTest::keyClick(root, Qt::Key(key));
                     else if (key == 0) QTest::mouseClick(root, Qt::LeftButton, Qt::NoModifier, sceneBox(*field).center().toPoint());

@@ -707,14 +707,18 @@ void AssistantWidgetInput::noteUserInput(const QQuickItem* item) noexcept {
 }
 bool AssistantWidgetInput::choiceTakenByUser() const {
     if (!request_ || request_->kind != Kind::SearchChoice || !choice_popup_ || !choice_popup_->property("visible").toBool()) return false;
-    const bool written = step_ == Step::ChoiceReveal || step_ == Step::ChoicePress || step_ == Step::ChoiceRelease;
-    return step_ != Step::ChoiceSettle && (choice_taken_ || (written && search_editor_ &&
-        (search_editor_->property("text").toString() != request_->value || search_editor_->property("inputMethodComposing").toBool())));
+    if (step_ == Step::ChoiceSettle) return false;
+    if (choice_taken_) return true;
+    // The list opens with an empty search, so any other text than the assistant's own is the user's.
+    const auto* list = choice_popup_->property("contentItem").value<QQuickItem*>();
+    const auto* header = list ? list->property("headerItem").value<QQuickItem*>() : nullptr;
+    const auto* editor = header ? uniqueSearchEditor(*header) : nullptr;
+    return editor && (editor->property("text").toString() != search_written_ || editor->property("inputMethodComposing").toBool());
 }
 void AssistantWidgetInput::unwatchChoicePopup() noexcept {
     for(const auto& connection:{choice_hiding_,choice_closed_connection_,choice_reopening_,choice_destroyed_})QObject::disconnect(connection);
     choice_hiding_={};choice_closed_connection_={};choice_reopening_={};choice_destroyed_={};
-    choice_observation_=0;choice_closing_=false;choice_closed_=false;choice_taken_=false;
+    choice_observation_=0;choice_closing_=false;choice_closed_=false;choice_taken_=false;search_written_.clear();
 }
 bool AssistantWidgetInput::watchChoicePopup() {
     unwatchChoicePopup();
@@ -1265,11 +1269,6 @@ void AssistantWidgetInput::advanceSelect(const std::shared_ptr<Request>& request
         !choiceKeyboardOwned() || (request->kind==Kind::SearchChoice && window_->activeFocusItem()!=editor) || editor->property("inputMethodComposing").toBool()) { if(self)self->fail(request,id,ControlCause::Delivery, QT_TR_NOOP("The original draft lost keyboard ownership"), true); return; }
     // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
     if (!self || serial_ != id || request_ != request || !editor) return;
-    // The list opens with an empty search, so any text in it is the user's: it stays, and the step ends.
-    if (request->kind == Kind::SearchChoice && !editor->property("text").toString().isEmpty()) {
-        self->fail(request, id, ControlCause::ManualInput, QT_TR_NOOP("Finish the current manual input first"), false);
-        return;
-    }
     const auto old = injecting_; injecting_ = true;
     {
         const auto release = qScopeGuard([self,old] { if (self) self->injecting_ = old; });
@@ -1287,6 +1286,7 @@ void AssistantWidgetInput::advanceSelect(const std::shared_ptr<Request>& request
                 return;
             }
         }
+        if (request->kind == Kind::SearchChoice) search_written_ = request->value;
         if (editor->property("text").toString() != request->value && !editor->setProperty("text", request->value)) {
             if (self && serial_ == id && request_ == request) self->fail(request,id,ControlCause::Commit, QT_TR_NOOP("The original draft refused its text"), true);
             return;

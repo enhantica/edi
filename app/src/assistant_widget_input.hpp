@@ -182,7 +182,7 @@ class AssistantWidgetInput final : public QObject {
     QString original_text_;
     QPointer<QObject> choice_popup_;
     QPointer<QQuickItem> choice_content_, choice_row_, search_header_, search_editor_;
-    QString choice_text_;
+    QString choice_text_, search_written_;  // the search text the assistant wrote into the open list, empty until then
     QMetaObject::Connection choice_hiding_,choice_closed_connection_,choice_reopening_,choice_destroyed_;
     std::uint64_t choice_observation_=0;
     bool choice_closing_=false,choice_closed_=false,choice_taken_=false;
