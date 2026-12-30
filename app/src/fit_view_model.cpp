@@ -31,8 +31,10 @@
 #include "edi/fit_reading.hpp"
 #include "edi/fit_sequence.hpp"
 #include "edi/fittability.hpp"
+#include "edi/history.hpp"
 #include "edi/io.hpp"
 #include "edi/pattern_export.hpp"
+#include "edi/project_archive.hpp"
 #include "edi/report.hpp"
 #include "edi/report_model.hpp"
 #include "edi/selectors.hpp"
@@ -2924,7 +2926,8 @@ void FitViewModel::syncScanState() {
     setContinuable(scan && scan_.processed() > 0 && scan_.processed() < scan_.files);
     const ScanSession* session = owner_.scanSession();
     const bool unreadable = session != nullptr && (!session->index().error.empty() || session->run().invalid);
-    const bool can_reset = scan && !running_ && (scan_.processed() > 0 || unreadable);
+    const bool can_reset = scan && !running_ && (scan_.processed() > 0 || unreadable ||
+                                                 !edi::lost_scan_results(edi::link_folder(project_)).empty());
     if (can_reset != can_reset_) {
         can_reset_ = can_reset;
         emit canResetChanged();

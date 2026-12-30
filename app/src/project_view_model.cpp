@@ -11744,7 +11744,7 @@ QString ProjectViewModel::resetScan() {
         setLastError(refusal);
         return refusal;
     }
-    cleared = !taken.files.empty();
+    cleared = !taken.files.empty() || !taken.lost.empty();  // a loss let go of is a change to save
     unwritten_outcome_.reset();
     try {
         project_->fit_result = {};
