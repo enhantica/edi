@@ -3990,8 +3990,11 @@ Popup {
         const same = (a, b) => a.width === b.width && a.height === b.height;
         if (!was || was.step !== panel.step || panel.side === "" || !same(was.window, overlay))
             return null;
-        // A control of the status bar is as wide as its text, which a fit changes: the card stays while its arrow meets it.
-        const retitled = panel.current.target.startsWith("statusBar.") && ["above", "below"].includes(panel.side) && was.rect.width !== rect.width && was.rect.y === rect.y && was.rect.height === rect.height && panel.arrowAnchor.x > rect.x + panel.arrowReach && panel.arrowAnchor.x < rect.x + rect.width - panel.arrowReach;
+        // The fit's controls are as wide as their text, which a fit changes, and stand at the bar's right end: while that
+        // edge stands still the card stays, as long as its arrow meets the control.
+        const relabelled = was.rect.width !== rect.width && was.rect.y === rect.y && was.rect.height === rect.height && Math.abs(was.rect.x + was.rect.width - rect.x - rect.width) < 0.5;
+        const met = panel.arrowAnchor.x > rect.x + panel.arrowReach && panel.arrowAnchor.x < rect.x + rect.width - panel.arrowReach;
+        const retitled = panel.current.target.startsWith("statusBar.fit.") && ["above", "below"].includes(panel.side) && relabelled && met;
         if (!retitled && (was.rect.x !== rect.x || was.rect.y !== rect.y || !same(was.rect, rect)))
             return null;
         const width = panel.placedWidth, height = panel.heightAtWidth(width);
