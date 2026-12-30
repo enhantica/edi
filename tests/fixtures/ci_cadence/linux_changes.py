@@ -108,7 +108,11 @@ CHANGES = {
         # That build job has its own configured tree.
         ('moc-linux', "Configure the app's build tree"): {'dropped': True},
         # ROUTES: the CIF matrices have a job of their own, without the series.
+        # edi 0e45d7b45: the system part that runs the seeded series gets its full budget.
+        ('system', 'Build the native code'): {'settings': {'JOB_MINUTES': '115'}},
+        ('system', 'Verify the restored app executable set'): {'settings': {'JOB_MINUTES': '115'}},
         ('system', 'Seeded series (slow cadence)'): {
+            'settings': {'JOB_MINUTES': '115'},
             'command': [
                 (
                     'pixi run slow-seeded-series',
@@ -211,10 +215,20 @@ CHANGES = {
 }
 
 # Reviewed additions that are required on the accepted Linux routes.
-REQUIRED_TASK_CHANGES = {'app-test-assistant-lifetime'}
+REQUIRED_TASK_CHANGES = {'app-test-assistant-lifetime', 'app-test-scan-save'}
 
 # Tasks the accepted steps call. Each change names the reviewed command it replaces.
 TASKS = {
+    # edi 81044912a: run the same binary through the exact-outcome registry adapter.
+    'app-test-scan-save': [
+        (
+            'QT_QUICK_BACKEND=software build/app/app/edi_scan_save_tests',
+            (
+                'QT_QUICK_BACKEND=software python tools/ci/scan_save_outcomes.py '
+                'build/app/app/edi_scan_save_tests'
+            ),
+        ),
+    ],
     'app-test-assistant-lifetime': [
         (
             'tests/fixtures/assistant_fixes/check_process_lifetime.py --noconftest',
