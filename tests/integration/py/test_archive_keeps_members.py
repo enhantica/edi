@@ -424,8 +424,10 @@ def test_save_handles_new_fit_results_missing_from_both_locations(
 
 
 @pytest.mark.parametrize('extension', ['zip', 'h5'])
-def test_repeated_save_cannot_discard_the_archived_fit_results(tmp_path, cleaner, extension):
-    original, project, working, _ = opened_corpus_archive(tmp_path, cleaner, extension)
+def test_repeated_save_cannot_discard_the_archived_fit_results(
+    tmp_path, cleaner, capfd, recwarn, extension
+):
+    original, project, working, expected = opened_corpus_archive(tmp_path, cleaner, extension)
     authored = fit_witness(project, working)
     project.save()
     earlier = original.read_bytes()
@@ -436,15 +438,27 @@ def test_repeated_save_cannot_discard_the_archived_fit_results(tmp_path, cleaner
         'The original archive actually holds the finished result rows'
     )
     results.unlink()
-    project.metadata.title = 'Edits made after the results disappeared'
+    title = 'Edits made after the results disappeared'
+    project.metadata.title = title
 
-    for _ in range(2):
+    for attempt in range(1, 4):
         with pytest.raises(edi.IoError) as refusal:
             project.save()
         assert member in save_note(refusal.value), (
-            'Each Save refusal names the missing fitted results'
+            f'Save {attempt} names the same missing fitted results'
         )
         unchanged_archive(original, earlier)
+
+    saved = tmp_path / f'rescued.{extension}'
+    capfd.readouterr()
+    recwarn.clear()
+    project.save_as(saved)
+    assert member in emitted_messages(capfd, recwarn), (
+        'Save As succeeds and names the fitted results it could not carry'
+    )
+    rescued = require_output(saved, expected, title, cleaner)
+    assert not (rescued / member).exists(), 'The new archive does not invent replacement results'
+    unchanged_archive(original, earlier)
 
 
 @pytest.mark.parametrize('extension', ['zip', 'h5'])
