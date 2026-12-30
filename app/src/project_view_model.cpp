@@ -1488,14 +1488,10 @@ void ProjectViewModel::noteLoaded(const QString& name, const edi::DataLoadOutcom
                                  : tr("The points of %1 from %2 to %3 were not measured: no fit takes them").arg(name, from, to));
     }
     if (outcome.background_replaced) {
-        const QString text = outcome.background_note.empty()
-                                 ? tr("Loading new data replaced the background for %1. Undo restores it.").arg(name)
-                                 : tr("Loading new data replaced the background for %1 (%2). Undo restores it.")
-                                       .arg(name, QString::fromStdString(outcome.background_note));
-        // Said once the load stays: its first calculation can still take it back.
-        const auto tell = [this, text](const QString& refusal) { if (refusal.isEmpty()) emit information(text); };
-        if (edit_calculation_ && edit_calculation_->load) edit_calculation_->told.push_back(tell);
-        else if (!refused_edit_) tell({});
+        emit information(outcome.background_note.empty()
+                             ? tr("Loading new data replaced the background for %1.").arg(name)
+                             : tr("Loading new data replaced the background for %1 (%2).")
+                                   .arg(name, QString::fromStdString(outcome.background_note)));
     } else if (outcome.background_estimated)
         emit information(outcome.background_note.empty()
                              ? tr("Background of %1 estimated automatically").arg(name)
