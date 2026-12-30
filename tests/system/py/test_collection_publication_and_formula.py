@@ -17,7 +17,6 @@ FIXTURE = ROOT / 'tests/fixtures/online_popup_contract'
 FORMULA = 'Ba0.5 Co La0.5 O3'
 DECLARED_FORMULA = 'Ba0.25 Co La0.75 O3'
 ELEMENTS = ['Ba', 'Co', 'La', 'O']
-ELEMENT_ONLY_FORMULA = 'Ba Co La O'
 REFERENCE = {
     'authors': 'Smith; Jones',
     'journal': 'Phys. Rev. B',
@@ -164,13 +163,11 @@ def test_every_generated_kind_carries_its_sample_formula_and_elements(generated,
             f'The authored tutorial witness {tutorial_id} occurs exactly once in {kind}'
         )
     for entry in rows:
-        if entry['id'] == tutorial_id:
-            expected = DECLARED_FORMULA if declared else ELEMENT_ONLY_FORMULA
-        else:
-            expected = FORMULA
+        expected = DECLARED_FORMULA if declared and entry['id'] == tutorial_id else FORMULA
         assert entry.get('formula') == expected and entry.get('elements') == ELEMENTS, (
-            'Entries use the declared Hill formula or sample symbols without guessing counts: '
-            f'{entry["id"]} has {entry.get("formula")!r}, expected {expected!r}'
+            'Entries publish the full Hill formula from the sample or its declared formula: '
+            f'{entry["id"]} has {entry.get("formula")!r} and {entry.get("elements")!r}; '
+            f'expected {expected!r} and {ELEMENTS!r}'
         )
 
 
@@ -199,23 +196,23 @@ def test_check_refuses_missing_composition_when_files_define_a_structure(tmp_pat
         'The independently complete composition is a valid check control'
     )
     damaged = copy.deepcopy(value)
-    for field in ('formula', 'elements') if missing == 'both' else (missing,):
+    fields = ('formula', 'elements') if missing == 'both' else (missing,)
+    for field in fields:
         damaged['entries'][0].pop(field)
     index.write_text(json.dumps(damaged))
     result = check(tmp_path)
+    assert result.returncode != 0 and 'Traceback' not in result.stderr, (
+        'Publication cleanly refuses absent composition fields when the source defines them'
+    )
+    reported_field = 'elements' if missing == 'elements' else 'formula'
+    assert f'no {reported_field}' in result.stderr, (
+        f'The publication refusal identifies the missing {reported_field} field: {result.stderr}'
+    )
     if missing == 'elements':
-        assert result.returncode == 0, (
-            'The collection accepts omitted elements when its formula already defines them'
-        )
         entry = edi.load_collection(tmp_path).find('witness')
         assert (entry['formula'], entry['elements']) == (FORMULA, ELEMENTS), (
-            'The shared reader recovers the exact Hill-ordered symbols from the retained formula'
+            'The reader derives Hill-ordered symbols from a legacy index with a retained formula'
         )
-    else:
-        assert result.returncode != 0 and 'no formula' in result.stderr, (
-            'Check refuses an absent formula when the entry files define one'
-        )
-        assert 'Traceback' not in result.stderr, 'The checker gives a refusal without a crash'
 
 
 @pytest.mark.parametrize('present', [False, True])
