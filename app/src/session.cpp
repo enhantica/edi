@@ -2443,7 +2443,7 @@ int Session::saveTutorialFiles(const QUrl& folder, const QStringList& names) {
                     written.close();  // a network drive may report a failed write only here
                     if (!whole || written.error() != QFileDevice::NoError) {
                         // Left there: by now the name may be another program's file.
-                        emit tutorialFilesFailed(request, tr("%1 is not complete. Remove it or choose another folder.").arg(name));
+                        emit tutorialFilesFailed(request, tr("%1 could not be saved completely. Choose another folder and try again.").arg(name));
                         return;
                     }
                 }
