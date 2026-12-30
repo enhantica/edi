@@ -845,8 +845,9 @@ private slots:
             };
             for (const char* name : {"target.zip", "target.h5", "TARGET.ZIP"}) row("project", name, {});
             row("in its folder", "target.zip", {});
-            for (const char* there : {"bytes", "damaged"})
-                for (const char* name : {"target.zip", "target.h5"}) row(there, name, other);
+            for (const char* name : {"target.zip", "target.h5"}) row("bytes", name, other);
+            row("damaged", "target.zip", other);
+            row("damaged", "target.h5", QStringLiteral("This file could not be checked. Choose a new name."));
             for (const char* there : {"archive", "beside"}) row(there, "target.zip", other);
             row("counts", "target.h5", other);
             row("bytes", "notes.txt", file);
