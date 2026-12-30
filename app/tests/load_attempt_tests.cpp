@@ -6387,13 +6387,13 @@ private slots:
             QVERIFY(view);
             QVERIFY(on_screen(tab_name));
             const QRectF main = rect_of(view), tabs = rect_of(on_screen(tab_name));
-            const bool small = window->width() < 400;
+            const bool in_small_window = window->width() < 400;
             // The card says so where the plot cannot be read, as in every step of the lessons here, and nowhere else.
             QTRY_COMPARE(asks(), !readable());
-            if (!small) QVERIFY2(!asks(), where);
-            if (small && !lesson.isEmpty()) QVERIFY2(asks(), where);
+            if (!in_small_window) QVERIFY2(!asks(), where);
+            if (in_small_window && !lesson.isEmpty()) QVERIFY2(asks(), where);
             // The difference has no room in the smallest window: its view has the frame.
-            if (whole || (small && (target == "chart.view.residual" || cell))) {
+            if (whole || (in_small_window && (target == "chart.view.residual" || cell))) {
                 QCOMPARE(frame.left(), main.left());
                 QCOMPARE(frame.right(), main.right());
                 QCOMPARE(frame.bottom(), main.bottom());
@@ -6412,6 +6412,19 @@ private slots:
             QVariant problem;
             QVERIFY(QMetaObject::invokeMethod(step, "coverageProblem", Q_RETURN_ARG(QVariant, problem)));
             QVERIFY2(problem.toString().isEmpty(), qPrintable(where + ": " + problem.toString()));
+        }
+        if (target == "chart.view.residual") {
+            // Between the two sizes: a low window keeps the difference about 40 px high, drawn but too low to read.
+            const auto height = [&plot] { return plot->property("plotArea").toRectF().height(); };
+            const auto between = [&] { return window->width() < 400 && height() >= 30 && height() <= 50; };
+            for (int tall = 640; tall <= 1000 && !between(); tall += 20) {
+                window->resize(QSize(360, tall).expandedTo(window->minimumSize()));
+                QTest::qWait(400);
+            }
+            QVERIFY2(between(), qPrintable(QString::number(height())));
+            QTRY_VERIFY(asks());
+            QVERIFY(!readable());
+            QTRY_VERIFY(outline() && outline()->isVisible() && rect_of(outline()).height() > height() * 3);
         }
         if (cell) {
             // The cell out of sight while the rest of the matrix is there.

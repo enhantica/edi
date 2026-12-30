@@ -1012,8 +1012,8 @@ Item {
         objectName: "chart.view.residual"
         // With no room for it, a tutorial step on it frames its view (TutorialPanel.framesView).
         readonly property bool partOfView: controller.hasResidual
-        // The same where its plot is lower than a line of text, however much of that is in sight.
-        readonly property bool standsForView: controller.hasResidual && chart.residualHeight < chart.em
+        // The same where its plot is too low to read, however much of that is in sight.
+        readonly property bool standsForView: controller.hasResidual && chart.residualHeight < AppSizes.readablePlot
         y: mainView.y + chart.mainHeight + chart.between
         width: parent.width
         height: chart.residualHeight + chart.xLabelsHeight

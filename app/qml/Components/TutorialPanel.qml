@@ -3047,14 +3047,14 @@ Popup {
         return seen.width * seen.height < item.width * item.height / 2 || !ItemLocator.shown(item);
     }
     // Whether a step on `item` has the frame on its view though what it names cannot be read there: less than half of that
-    // is in sight, or its plot is lower or narrower than four lines of text. An empty plot is not a matter of room.
+    // is in sight, or its plot is lower or narrower than a readable one. An empty plot is not a matter of room.
     function lacksRoom(item) {
         if (!panel.framesView(item) || item.drawsNothing === true)
             return false;
         if (!panel.standsForAll(item))
             return true;
         const seen = ItemLocator.visibleRect(item), plot = item.plotArea ?? seen;
-        if (Math.min(seen.width, seen.height, plot.width, plot.height) < EaStyle.Sizes.fontPixelSize * 4)
+        if (Math.min(seen.width, seen.height, plot.width, plot.height) < AppSizes.readablePlot)
             return true;
         // A text is as long as it is: only its pane has to be in sight.
         const pane = panel.mainViewOf(item)?.pane ?? panel.visualTarget(item);
