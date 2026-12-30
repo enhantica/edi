@@ -901,8 +901,14 @@ TestCase {
                 break;
         }
         compare(observed, afterDrops, "Shrinking the real selector removes auxiliary pieces in the approved order and keeps number and name");
-        const label = Render.texts(line).find(item => item.text === name);
-        verify(label && label.elide === Text.ElideMiddle, "A narrowed selector elides the name in the middle");
+        const label = Render.texts(line).find(item => item.text === name && item.visible);
+        const textLine = Render.descendants(line).find(item => item.objectName === selector.objectName + ".line");
+        verify(label && textLine, "The narrow selector draws its original name after its row number");
+        // Once the auxiliary pieces are gone, the name has the room after the row number.
+        // In very little room the distinguishing end stays visible (owner, 2026-12-08).
+        const nameRoom = textLine.width - label.mapToItem(textLine, 0, 0).x;
+        const elision = nameRoom < 4 * Style.Sizes.fontPixelSize ? Text.ElideLeft : Text.ElideMiddle;
+        compare(label.elide, elision, "Keep the distinguishing end below four em, with middle elision when both ends have room");
     }
 
     function test_selector_lines_drop_auxiliary_pieces_in_order() {
