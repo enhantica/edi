@@ -19398,7 +19398,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
 expires = 2027-01-15
-error = "tests/unit/app/tst_report_settings.qml(430) () 'The run count is a read-only line with a Preferences link' returned FALSE. ()"
+error = "tests/unit/app/tst_report_settings.qml(457) () 'The run count is a read-only line with a Preferences link' returned FALSE. ()"
 issue = "507"
 
 [[test]]
@@ -19407,7 +19407,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
 expires = 2027-01-15
-error = "tests/unit/app/tst_report_settings.qml(588) (experiment) 'Each chart keeps its actionable y-axis selector after Settings duplication is removed' returned FALSE. ()"
+error = "tests/unit/app/tst_report_settings.qml(615) (experiment) 'Each chart keeps its actionable y-axis selector after Settings duplication is removed' returned FALSE. ()"
 issue = "507"
 
 [[test]]
@@ -19425,7 +19425,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
 expires = 2027-01-15
-error = "tests/unit/app/tst_report_settings.qml(361) (structure) Structure Settings contains both moved view groups in order"
+error = "tests/unit/app/tst_report_settings.qml(388) (structure) Structure Settings contains both moved view groups in order"
 issue = "507"
 
 [[test]]
@@ -19461,7 +19461,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
 expires = 2027-01-15
-error = "tests/unit/app/tst_report_settings.qml(741) () 'After Session.openProject returns for C, QSettings Projects/recent contains C B A in <path>"
+error = "tests/unit/app/tst_report_settings.qml(768) () 'After Session.openProject returns for C, QSettings Projects/recent contains C B A in <path>"
 issue = "507"
 
 [[test]]
@@ -19470,7 +19470,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
 expires = 2027-01-15
-error = "tests/unit/app/tst_report_settings.qml(616) () 'The open Project group materializes its real Create button' returned FALSE. ()"
+error = "tests/unit/app/tst_report_settings.qml(643) () 'The open Project group materializes its real Create button' returned FALSE. ()"
 issue = "507"
 
 [[test]]
@@ -19479,7 +19479,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Report export, rendering and settings checks disagree with the actual publication or plot events."
 expires = 2027-01-15
-error = "tests/unit/app/tst_report_settings.qml(544) (experiment) 'The chart retains its visible y-axis type selector on each pattern page' returned FALSE. ()"
+error = "tests/unit/app/tst_report_settings.qml(571) (experiment) 'The chart retains its visible y-axis type selector on each pattern page' returned FALSE. ()"
 issue = "507"
 
 [[test]]
@@ -25270,7 +25270,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_experiment_datasets.qml(147) (mixed) Experiment headers are separate and follow the approved column order"
+error = "tests/unit/app/tst_experiment_datasets.qml(149) (mixed) Experiment headers are separate and follow the approved column order"
 
 [[test]]
 nodeid = "tests/unit/app/tst_experiment_datasets.qml::ExperimentDatasets::test_create_experiment_sections"
@@ -25279,7 +25279,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_experiment_datasets.qml(508) () Create experiment separates Type, Data and Instrument resolution"
+error = "tests/unit/app/tst_experiment_datasets.qml(510) () Create experiment separates Type, Data and Instrument resolution"
 
 [[test]]
 nodeid = "tests/unit/app/tst_experiment_datasets.qml::ExperimentDatasets::test_structure_conversion_asks_and_one_undo_restores_it"
@@ -25288,7 +25288,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_experiment_datasets.qml(613) () 'The confirmation explains the magnetic moments removed by the selected conversion' returned FALSE. ()"
+error = "tests/unit/app/tst_experiment_datasets.qml(615) () 'The confirmation explains the magnetic moments removed by the selected conversion' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_experiment_datasets.qml::ExperimentDatasets::test_narrow_experiment_table_folds_type_chips_only"
@@ -25297,7 +25297,7 @@ owner = "slot D"
 reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
 issue = "508"
 expires = 2027-01-15
-error = "tests/unit/app/tst_experiment_datasets.qml(69) () 'The production workflow exposes experiments.resolution.#' returned FALSE. ()"
+error = "tests/unit/app/tst_experiment_datasets.qml(71) () 'The production workflow exposes experiments.resolution.#' returned FALSE. ()"
 
 [[test]]
 nodeid = "tests/unit/app/tst_report_owner_looks.qml::ReportOwnerLooks::test_example_titles_use_a_regular_face"

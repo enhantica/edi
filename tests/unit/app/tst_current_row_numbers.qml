@@ -51,9 +51,8 @@ Item {
         }
         function test_current_number(data) {
             Style.Colors.theme = data.dark ? Style.Colors.DarkTheme : Style.Colors.LightTheme;
-            const example = "pd-neut-cwl_cosio-d20";
-            verify(Examples.bundled(this, Session, example), "The row-number check requests a real project");
-            Examples.waitForOpen(this, Session, example);
+            verify(Examples.fixture(Session, "pd-neut-cwl_cosio-d20"),
+                   "The row-number check opens the committed powder project: " + Session.lastError);
             verify(Session.project.duplicateStructure(), "The selected-row check needs distinct structure rows");
             verify(Session.project.duplicateExperiment(), "The selected-row check needs distinct experiment rows");
             const factory = data.kind === "experiments" ? experiments : data.kind === "structures" ? structures : data.kind === "adps" ? adps : parameters;
