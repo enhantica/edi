@@ -46,14 +46,15 @@ squares, χ²ᵣ is χ² / (N − P).
    all moments that are not 0 are to be fitted, that no constraint of the user, on or off, names one, and that all
    stay within their limits. Of modes the amplitudes start so, of a moment in spherical form its modulus. Any other
    tie, and one with extinction, is checked before the first fit, with the moments as the tie leaves them: the scale
-   follows if the fit gets no more than 2 % worse in any dataset, else it stays as it is. Compared is χ² of each
+   follows if χ² after setting the tie is no more than 2 % higher in any dataset, else it stays. Compared is χ² of each
    dataset, calculated with all ties so far, with that of the project as opened, beside 10⁻⁹ per point for rounding.
-   One calculation of each pattern serves all ties, as a phase's curve goes with its scale. If the tie of a phase in
-   several datasets fails, each dataset is asked by itself with the moments as they are, and the result names each that
-   stays and why. The list of a shown run calculates no pattern: it says this before the click, and the box is clear
-   either way. The scale on an X-ray pattern is not tied. User ties, on or off, go first: a scale or a moment such a
-   constraint names, by any name of the parameter, is left to it. A magnetic scale neither tied nor fitted is named: the
-   moments depend on it. With nothing else to fit, nothing is tied and nothing runs.
+   One calculation of each pattern serves all ties, as a phase's curve goes with its scale; a phase with an extinction
+   whose moments start at 1/√k needs one more, with those moments. If the tie of a phase in several datasets fails,
+   each dataset is asked by itself with the moments as they are, and the result names each that stays and why. The list
+   of a shown run calculates no pattern: it says this before the click, and the box is clear either way. The scale on
+   an X-ray pattern is not tied. User ties, on or off, go first: a scale or a moment such a constraint names, by any
+   name of the parameter, is left to it. A magnetic scale neither tied nor fitted is named: the moments depend on it.
+   With nothing else to fit, nothing is tied and nothing runs.
 9. **Tried effects.** Each stays only if it passes its test, with the s.u. of Bérar and Lelann.
    - extinction, single crystal: F = (χ²_without / χ²_with − 1) × reflections / terms is at least 4, the value above
      3 s.u. Reported as "extinction or another loss at the strongest reflections";

@@ -6200,7 +6200,7 @@ void FitSequenceRun::State::tie(const std::vector<MagneticScale*>& scales, const
         for (const auto* scale : scales) {
             plan.held.push_back({scale->path, "structure.scale:magnetic_scale_relation_unchecked", starts.at(scale->path)});
             to_check.push_back("The scale of " + scale->phase + " in " + scale->bank + " follows the scale of " + scale->leader +
-                               " if the fit gets no more than 2 % worse in any dataset, else it stays as it is.");
+                               " if chi-square after setting the tie is no more than 2 % higher in any dataset, else it stays as it is.");
         }
         return;
     }
