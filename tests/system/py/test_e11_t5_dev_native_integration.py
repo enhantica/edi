@@ -18836,9 +18836,11 @@ def test_original_alias_search_focus_after_prior_filter_to_collapsed_extras_pres
                     actor,
                     '(function(){const o='
                     + witness
+                    + ';if(!o)return null;const search='
+                    + ('o.ready("alias.parameter.0")' if interference == 'user_search' else 'null')
                     + (
-                        ';if(!o)return null;o.finished=true;return '
-                        '{focus:o.facts,groups:o.groupFacts,gaps:o.groupGaps};})()'
+                        ';o.finished=true;return '
+                        '{focus:o.facts,groups:o.groupFacts,gaps:o.groupGaps,search:search};})()'
                     ),
                 )
                 if observation is not None:
@@ -18886,6 +18888,7 @@ def test_original_alias_search_focus_after_prior_filter_to_collapsed_extras_pres
                 'actual_interference_boundary': input_receipt,
                 'original_project': before,
                 'after_project': after,
+                'search_after_settlement': observation.get('search') if observation else None,
                 'scope': (
                     'Existing real search-header focus/choice owners only. Prior filter was '
                     'visited/closed; changed filter or overflow is '
@@ -18999,6 +19002,32 @@ def test_original_alias_search_focus_after_prior_filter_to_collapsed_extras_pres
             'Original user input or Stop retires the active search after the two actual '
             'append/rename steps and before making the scientific choice'
         )
+        if interference == 'user_search':
+            search = observation.get('search') or {}
+            assert (
+                search.get('boxId') == boundary['boxId']
+                and search.get('popupId') == boundary['popupId']
+                and search.get('searchText') == 'x'
+            ), 'The original alias picker retains the typed query after the Assistant settles'
+            assert (
+                after['aliases'] == before['aliases'] + [provisional]
+                and after['constraints'] == before['constraints']
+                and after['parameters'] == before['parameters']
+                and len(actor.responses()) == 1
+                and not any(fact['kind'] == 'choice_activated' for fact in facts)
+            ), 'Manual takeover keeps the first target and makes no later choice or relation'
+            unfinished = value.get('incomplete_alias_left') or {}
+            assert (
+                value.get('status') == 'partial'
+                and unfinished.get('id') == provisional['id']
+                and unfinished.get('parameter') == provisional['parameter']
+                and re.search(
+                    r'\b(working|edit\w*|typ\w*|takeover|took over|manual input)\b',
+                    unfinished.get('reason') or '',
+                    re.IGNORECASE,
+                )
+            ), 'The partial answer identifies the retained alias and explains the manual takeover'
+            return
         assert (
             after['aliases'] == before['aliases']
             and after['constraints'] == before['constraints']
