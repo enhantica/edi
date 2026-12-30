@@ -267,21 +267,18 @@ ExperimentWorkflowSession {
         const step = panel.step;
         const folder = SettingsProof.childUrl(mailbox, "tutorial-partial");
         chooseTutorialFilesFolder(panel, folder);
-        const refusal = /(could not be written|is not complete)/;
-        tryVerify(() => panel.waiting && refusal.test(panel.waitText), 5000,
-                  "The lesson explains the refused write");
+        const refusal = "lbco.cif could not be saved completely. Choose another folder and try again.";
+        tryCompare(panel, "waitText", refusal, 5000,
+                   "The refusal names the file and offers another folder without asking the user to remove it");
         const note = findChild(panel.contentItem, "tutorial.waiting");
-        verify(note !== null && note.visible && note.children.some(item => item.visible && refusal.test(item.text)),
-               "The write refusal is visible in the lesson");
+        verify(note !== null && note.visible && note.children.some(item => item.visible && item.text === refusal),
+               "The complete write refusal is visible in the lesson");
         compare(panel.step, step, "A failed write keeps the lesson at its files step");
         verify(!panel.filesSaved, "A partial write is never reported as a save");
         const receipt = SettingsProof.fileObservation(mailbox, "write-receipt");
         verify(receipt.exists && /^write-after-open .*\/lbco\.cif$/m.test(receipt.text),
                "The observer wrote real bytes before returning ENOSPC for the tutorial input");
         const output = SettingsProof.fileObservation(folder, "lbco.cif");
-        if (output.exists)
-            verify(/lbco\.cif.*not complete.*choose another folder/i.test(panel.waitText),
-                   "If the failed name remains, the visible note identifies it and offers another folder");
         if (data.tag === "rival") {
             verify(/rival-file-created .*\/lbco\.cif$/m.test(receipt.text),
                    "A different writer takes the public name before the failed write returns");
