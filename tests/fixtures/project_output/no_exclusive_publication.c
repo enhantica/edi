@@ -76,9 +76,28 @@ static void other_writer(int fd, const char* entry) {
     planted = 1;
 }
 
-static void replace_reserved_name(int fd, const char* entry) {
+static void replace_reserved_name(int fd, const char* entry, off_t size) {
     if (CACHED_REAL(renameat)(fd, entry, fd, "earlier-owner-held")) abort();
-    foreign_file(fd, entry);
+    if (size < 0) {
+        foreign_file(fd, entry);
+    } else {
+        const int file = openat(fd, entry, O_WRONLY | O_EXCL | O_CREAT | O_CLOEXEC, 0600);
+        char bytes[4096], line[64] = "rival size ";
+        memset(bytes, 'R', sizeof(bytes));
+        if (file < 0 || size == 0) abort();
+        for (off_t left = size; left > 0;) {
+            const size_t count = left < (off_t)sizeof(bytes) ? (size_t)left : sizeof(bytes);
+            const ssize_t sent = CACHED_REAL(write)(file, bytes, count);
+            if (sent <= 0) abort();
+            left -= sent;
+        }
+        if (CACHED_REAL(close)(file)) abort();
+        size_t end = strlen(line);
+        end += fault_unsigned(line + end, (unsigned long long)size);
+        line[end++] = '\n';
+        line[end] = 0;
+        record(line);
+    }
     planted = 1;
     record("rival written after reservation\n");
 }
@@ -98,6 +117,11 @@ long publication_syscall(long number, long a, long b, long c, long d, long e, lo
 
 int linkat(int from, const char* source, int to, const char* target, int flags) {
     if (selected(to, target)) {
+        if (acting("link-denied")) {
+            record("hard link denied\n");
+            errno = EACCES;
+            return -1;
+        }
         record("hard link unsupported\n");
         errno = ENOTSUP;
         return -1;
@@ -115,17 +139,19 @@ static int destination_file(int fd) {
     return fault_descriptor_path(fd, path, sizeof(path)) && selected(AT_FDCWD, path);
 }
 
-static void replace_public_name(void) {
+static void replace_public_name(off_t size) {
     const int dir = open(parent, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
     if (dir < 0) abort();
-    replace_reserved_name(dir, name);
+    replace_reserved_name(dir, name, size);
     if (CACHED_REAL(close)(dir)) abort();
 }
 
 int close(int fd) {
     const int replace = !planted && acting("rival-after-close") && destination_file(fd);
+    struct stat completed;
+    if (replace && fstat(fd, &completed)) abort();
     const int result = CACHED_REAL(close)(fd);
-    if (replace && result == 0) replace_public_name();
+    if (replace && result == 0) replace_public_name(completed.st_size);
     return result;
 }
 
@@ -135,7 +161,7 @@ ssize_t write(int fd, const void* bytes, size_t count) {
             if (CACHED_REAL(write)(fd, bytes, count < 64 ? count : 64) <= 0) abort();
             wrote_prefix = 1;
             record("prefix written before ENOSPC\n");
-            if (acting("rival-name") && !planted) replace_public_name();
+            if (acting("rival-name") && !planted) replace_public_name(-1);
         }
         errno = ENOSPC;
         return -1;

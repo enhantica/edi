@@ -343033,6 +343033,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_new_names_on_any_drive.py::te
 UNMEASURED:failed-in-this-run	tests/system/py/test_new_names_on_any_drive.py::test_linux_fallback_refuses_incomplete_publication[zip-full-disk]
 UNMEASURED:failed-in-this-run	tests/system/py/test_new_names_on_any_drive.py::test_linux_fallback_refuses_incomplete_publication[zip-rival-after-close]
 UNMEASURED:failed-in-this-run	tests/system/py/test_new_names_on_any_drive.py::test_linux_fallback_refuses_incomplete_publication[zip-rival-name]
+0.749	tests/system/py/test_new_names_on_any_drive.py::test_linux_hard_link_permission_denial_does_not_copy
 0.850	tests/system/py/test_new_names_on_any_drive.py::test_linux_refuses_a_fresh_folder_without_exclusive_rename[cli]
 0.240	tests/system/py/test_new_names_on_any_drive.py::test_linux_refuses_a_fresh_folder_without_exclusive_rename[python]
 UNMEASURED:failed-in-this-run	tests/system/py/test_new_names_on_any_drive.py::test_linux_save_with_no_exclusive_rename_or_links[fresh-h5]

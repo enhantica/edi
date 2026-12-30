@@ -8,11 +8,14 @@ import re
 import shutil
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 import edi
 import numpy as np
 import pytest
+
+from tests.fixtures.online_links.hdf5 import archived_project_bytes
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project'
@@ -124,6 +127,38 @@ def snapshot(path):
 DRIVE_ADVICE = 'save as a .zip or .h5 file there'
 
 
+def archive_contents(path):
+    if path.suffix == '.h5':
+        return archived_project_bytes(path)
+    with zipfile.ZipFile(path) as archive:
+        members = [name for name in archive.namelist() if not name.endswith('/')]
+        assert len(set(members)) == len(members), 'The ZIP contains no duplicate project member'
+        return {name: archive.read(name) for name in members}
+
+
+def assert_complete_archive(target, source, control):
+    control.mkdir()
+    reference = control / target.name
+    edi.Project.load(source).save_as(reference)
+    expected = archive_contents(reference)
+    authored = {
+        path.relative_to(source).as_posix() for path in source.rglob('*') if path.is_file()
+    }
+    assert authored <= expected.keys(), 'The comparison includes every authored project member'
+    actual = archive_contents(target)
+    assert actual.keys() == expected.keys(), 'The fallback archive retains the exact member list'
+    for name in expected:
+        # The two saves occur at different times. Compare every other byte of the record.
+        stamp = rb'(?m)^(_metadata[.](?:created|last_modified)[ 	]+)[^\r\n]+'
+        expected_bytes, actual_bytes = expected[name], actual[name]
+        if name == 'project.edi':
+            expected_bytes = re.sub(stamp, rb'\1<CLOCK>', expected_bytes)
+            actual_bytes = re.sub(stamp, rb'\1<CLOCK>', actual_bytes)
+        assert actual_bytes == expected_bytes, (
+            f'The fallback archive preserves all bytes of {name}'
+        )
+
+
 def assert_saved(target):
     reopened = edi.Project.load(target)
     authored = edi.Project.load(SOURCE)
@@ -165,6 +200,7 @@ def test_macos_saves_a_new_name_and_preserves_it_on_refusal(disk_image, tmp_path
     except edi.IoError as error:
         pytest.fail(f'{route} must save at a fresh name on the mounted drive: {error}')
     assert_saved(target)
+    assert_complete_archive(target, source, tmp_path / 'normal')
     before = snapshot(destination)
     with pytest.raises(edi.IoError, match='already exists') as refusal:
         edi.Project.load(source).save_as(target)
@@ -204,6 +240,7 @@ def worker(library, source, target, receipt, mode, *, cli=False):
         EDI_TEST_PUBLICATION_NAME=target.name,
         EDI_TEST_PUBLICATION_RECEIPT=str(receipt),
         EDI_TEST_PUBLICATION_MODE=mode,
+        LC_ALL='C',
     )
     arguments = (
         ['-m', 'edi', 'calc', source, '--output', target, '--verbosity', 'off']
@@ -256,6 +293,7 @@ def test_linux_save_with_no_exclusive_rename_or_links(
         )
         assert 'hard link unsupported' in events, 'The fresh save reaches the second refusal'
         assert_saved(target)
+        assert_complete_archive(target, source, tmp_path / 'normal')
         assert [path.name for path in destination.iterdir()] == [target.name], (
             'The completed save leaves no extra stage beside the new project'
         )
@@ -323,7 +361,16 @@ def test_linux_fallback_refuses_incomplete_publication(
         assert 'rival written after reservation' in events, (
             f'The rival writes after publication takes the name: {outcome.stderr!r}'
         )
-        assert target.is_file() and target.read_bytes() == FOREIGN, (
+        expected = FOREIGN
+        if mode == 'rival-after-close':
+            equal_size = re.search(r'^rival size (\d+)$', events, re.MULTILINE)
+            assert equal_size is not None, 'The replacement has the completed archive size'
+            size = int(equal_size.group(1))
+            assert size > 0 and (destination / 'earlier-owner-held').stat().st_size == size, (
+                'The original completed archive and the rival have the same size'
+            )
+            expected = b'R' * size
+        assert target.is_file() and target.read_bytes() == expected, (
             'Neither publication nor failure cleanup can overwrite or delete the rival bytes'
         )
     else:
@@ -342,3 +389,23 @@ def test_linux_fallback_refuses_incomplete_publication(
     )
     with pytest.raises((edi.IoError, ValueError, RuntimeError), match=r'.+'):
         edi.Project.load(target)
+
+
+@pytest.mark.skipif(sys.platform != 'linux', reason='uses Linux native publication calls')
+def test_linux_hard_link_permission_denial_does_not_copy(tmp_path, unsupported_publication):
+    source = shutil.copytree(SOURCE, tmp_path / 'source')
+    destination = tmp_path / 'destination'
+    destination.mkdir()
+    target = destination / NAMES['zip']
+    receipt = tmp_path / 'publication.log'
+    outcome = worker(unsupported_publication, source, target, receipt, 'link-denied')
+    assert receipt.is_file() and receipt.read_text().splitlines() == [
+        'exclusive rename unsupported',
+        'hard link denied',
+    ], 'The exclusive rename is unsupported but the real link attempt is denied'
+    assert (
+        outcome.returncode != 0
+        and b'Permission denied' in outcome.stderr
+        and os.fsencode(target) in outcome.stderr
+    ), f'The archive reports the permission refusal: {outcome.stderr!r}'
+    assert not list(destination.iterdir()), 'Permission refusal leaves no archive or draft'
