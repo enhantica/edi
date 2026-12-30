@@ -190,6 +190,7 @@ ExperimentWorkflowSession {
         compare(String(picker.selectedFolder), String(folder), "The chooser returns the folder selected for this attempt");
         picker.accept();
         verify(panel.savingRequest > 0, "The accepted chooser starts a fresh file request");
+        return panel.savingRequest;
     }
     function saveTutorialFilesResult(folder) {
         const replies = [];
@@ -224,12 +225,30 @@ ExperimentWorkflowSession {
         return panel;
     }
     function check_tutorial_saves_where_chosen_after_a_source_change() {
+        const answers = [];
+        const refused = [];
+        const saved = id => answers.push({id, kind: "saved"});
+        const failed = id => answers.push({id, kind: "failed"});
+        Session.tutorialFilesSaved.connect(saved);
+        Session.tutorialFilesFailed.connect(failed);
+        try {
+            exerciseTutorialFileChoices(refused);
+            for (const choice of refused)
+                compare(answers.filter(reply => reply.id === choice.id).map(reply => reply.kind),
+                        ["failed"], "The " + choice.kind + " chooser request gets exactly one final answer, a refusal");
+        } finally {
+            Session.tutorialFilesSaved.disconnect(saved);
+            Session.tutorialFilesFailed.disconnect(failed);
+        }
+    }
+    function exerciseTutorialFileChoices(refused) {
         const panel = openTutorialFilesStep();
         const step = panel.step;
         const folder = name => SettingsProof.childUrl(mailbox, "tutorial-" + name);
         const refusal = /hrpt\.xye.*Choose another folder/;
         for (const kind of ["conflict", "link", "directory"]) {
-            chooseTutorialFilesFolder(panel, folder(kind));
+            const id = chooseTutorialFilesFolder(panel, folder(kind));
+            refused.push({id, kind});
             tryVerify(() => !panel.savingRequest && panel.waiting && refusal.test(panel.saveFailure), 5000,
                       "The chosen " + kind + " receives its own named refusal with folder advice");
             const note = findChild(panel.contentItem, "tutorial.waiting");
