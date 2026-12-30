@@ -6741,6 +6741,7 @@ private slots:
         QObject stop_observer;
         bool stopped = false;
         QString fit_chi, fit_status_bar;
+        QStringList accepted_state;
         int fit_rows = 0;
         const ToolRunHook prepare = [&](QQuickWindow& window, edi_app::Session& session) {
             QVERIFY(!session.assistant()->showActions());
@@ -6774,10 +6775,31 @@ private slots:
             QSignalSpy saved(&session, &edi_app::Session::localProjectSaved);
             QVERIFY2(session.save(), qPrintable(session.lastError()));
             QTRY_VERIFY_WITH_TIMEOUT(saved.count() == 1 && ready() && !model->saving() && !model->modified(), 60000);
-            const auto recalculated = edi::recorded_fit(model->project());
-            QVERIFY(recalculated.held() && recalculated.reduced_chi_square);
-            QVERIFY2(format_chi(*recalculated.reduced_chi_square) != fit_chi,
-                     "Save's recalculation must differ from the earlier fit at the displayed precision");
+            accepted_state = stagedState(*model->assistantProject());
+            edi::Project edited = model->project();
+            edited.calculate(edi::DueEstimates::Defer);
+            QVERIFY(edited.experiment().data);
+            const auto& pattern = *edited.experiment().data;
+            QCOMPARE(pattern.intensity_calc.size(), pattern.intensity_meas.size());
+            QCOMPARE(pattern.intensity_meas_su.size(), pattern.intensity_meas.size());
+            QCOMPARE(pattern.calc_status.size(), pattern.intensity_meas.size());
+            double chi_squared = 0.0;
+            int points = 0;
+            for (std::size_t i = 0; i < pattern.intensity_meas.size(); ++i) {
+                if (pattern.calc_status[i] != "incl") continue;
+                const double sigma = pattern.intensity_meas_su[i];
+                QVERIFY(std::isfinite(sigma) && sigma > 0.0);
+                const double residual = (pattern.intensity_meas[i] - pattern.intensity_calc[i]) / sigma;
+                chi_squared += residual * residual;
+                ++points;
+            }
+            QVERIFY(record.n_data_points && record.n_free_parameters);
+            QCOMPARE(points, *record.n_data_points);
+            const int degrees_of_freedom = points - *record.n_free_parameters;
+            QVERIFY(degrees_of_freedom > 0 && std::isfinite(chi_squared));
+            const double edited_chi = chi_squared / degrees_of_freedom;
+            QVERIFY2(format_chi(edited_chi) != fit_chi,
+                     "The edited model's calculated chi-square differs from the earlier fit at the displayed precision");
             check_result(window, fit_status_bar, fit_chi, fit_rows);
             if (QTest::currentTestFailed()) return;
 
@@ -6790,6 +6812,7 @@ private slots:
         const ToolRunHook settled = [&](QQuickWindow& window, edi_app::Session& session) {
             QVERIFY2(stopped, "The assistant's Auto fit was admitted and stopped");
             QTRY_VERIFY_WITH_TIMEOUT(!session.project()->fitHoldsProject() && !session.project()->calculating(), 60000);
+            QCOMPARE(stagedState(*session.project()->assistantProject()), accepted_state);
             check_result(window, fit_status_bar, fit_chi, fit_rows);
         };
         qputenv("EDI_UI_RECORD_RESULTS", "1");
