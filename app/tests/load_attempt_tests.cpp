@@ -777,6 +777,75 @@ private slots:
         const QString place = QFileInfo(expected).canonicalFilePath();
         return !place.isEmpty() && QFileInfo(held).canonicalFilePath().startsWith(place + u'/');
     }
+
+    static QString markScientificNumber(const QString& mantissa, int power) {
+        const QString superscriptDigits = QString::fromUtf8("⁰¹²³⁴⁵⁶⁷⁸⁹");
+        QString text = mantissa + (power < 0 ? QStringLiteral("×10⁻") : QStringLiteral("×10"));
+        for (const QChar digit : QString::number(std::abs(power))) text += superscriptDigits.at(digit.digitValue());
+        return text;
+    }
+    // Enumerate the legal decimal and scientific precisions from the width-independent
+    // text. The actual layout only supplies the font and the space left for the digits.
+    static QStringList markNumberForms(double value, const QString& unabridged) {
+        static const QRegularExpression uncertainty(QStringLiteral(R"(\([0-9]+(?:\.[0-9]+)?\))"));
+        static const QRegularExpression number(
+            QStringLiteral(R"(^([-+−]?)([0-9]*\.?[0-9]+)(×10⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|[eE][-+]?[0-9]+)?$)"));
+        static const QRegularExpression firstDigit(QStringLiteral("[1-9]"));
+        const QString bare = QString(unabridged).remove(uncertainty);
+        QStringList forms{unabridged, bare};
+        const auto parts = number.match(bare);
+        if (!parts.hasMatch()) return forms;
+        const bool plain = parts.captured(3).isEmpty();
+        const QString mantissa = parts.captured(2);
+        const QString digits = QString(mantissa).remove(QLatin1Char('.'));
+        const qsizetype start = digits.indexOf(firstDigit);
+        if (start < 0) {
+            if (value == 0 && plain) {
+                for (QString decimal = bare; decimal.contains(QLatin1Char('.'));) {
+                    decimal.chop(1);
+                    if (!decimal.endsWith(QLatin1Char('.'))) forms.append(decimal);
+                    else break;
+                }
+                forms.append(QStringLiteral("0"));
+            }
+            return forms;
+        }
+        if (!std::isfinite(value) || value == 0) return forms;
+        const int precision = static_cast<int>(digits.size() - start);
+        const int minimumPlain = std::max(2, static_cast<int>(std::floor(std::log10(std::abs(value)))) + 1);
+        const QString sign = parts.captured(1);
+        for (int places = 1; places <= std::max(2, precision); ++places) {
+            const QString exponential = QString::number(std::abs(value), 'e', places - 1);
+            const qsizetype exponent = exponential.indexOf(QLatin1Char('e'));
+            const int power = exponential.mid(exponent + 1).toInt();
+            if (places == 1 || (places == 2 && plain) || (!plain && places < precision))
+                forms.append(markScientificNumber(sign + exponential.left(exponent), power));
+            if (plain && ((places == 1 && std::abs(value) < 10) || (places >= minimumPlain && places < precision)))
+                forms.append(sign + QString::number(exponential.toDouble(), 'f', std::clamp(places - 1 - power, 0, 100)));
+        }
+        return forms;
+    }
+private:
+    struct MarkFit {
+        qreal numberWidth;
+        qreal room;
+
+        qreal spare() const { return room - numberWidth; }
+        // The same one-pixel advance-versus-ink tolerance as cellFault.
+        bool matches(bool hidden) const { return std::abs(spare()) <= 1 || hidden == (spare() < 0); }
+        bool confirms(bool hidden) const { return hidden ? spare() < -1 : spare() > 1; }
+    };
+    static MarkFit measuredMarkFit(const QQuickItem* cell, double value) {
+        const QFontMetricsF metrics(cell->property("font").value<QFont>());
+        const auto forms = markNumberForms(value, cell->property("valueText").toString());
+        qreal numberWidth = metrics.horizontalAdvance(forms.front());
+        for (const QString& candidate : forms)
+            numberWidth = std::min(numberWidth, metrics.horizontalAdvance(candidate));
+        // Reserve the mark's space even when it is hidden.
+        return {numberWidth, cell->width() - cell->property("leftPadding").toReal() - cell->property("fullRightPadding").toReal()};
+    }
+
+private slots:
     // What is wrong with one parameter cell, or nothing. `marked` counts the marks drawn, `gave` those that gave way.
     static QString cellFault(QQuickItem* cell, int& marked, int& gave) {
         const auto* item = cell->property("item").value<ParameterItem*>();
@@ -802,7 +871,11 @@ private slots:
         if (!tied) return {};
         if (!cell->property("helpText").toString().contains(cell->property("valueBadge").value<QObject*>()->property("title").toString()))
             return where + QStringLiteral("hover");
-        if (mark->isVisible()) {
+        const bool hidden = !mark->isVisible();
+        const MarkFit fit = measuredMarkFit(cell, item->value());
+        if (!fit.matches(hidden))
+            return where + QStringLiteral("mark hidden %1, shortest number %2 px in %3 px").arg(hidden).arg(fit.numberWidth).arg(fit.room);
+        if (!hidden) {
             ++marked;
             const qreal start = cell->property("effectiveHorizontalAlignment").toInt() == Qt::AlignRight ? room - content
                                 : cell->property("effectiveHorizontalAlignment").toInt() == Qt::AlignLeft ? 0 : (room - content) / 2;
@@ -811,17 +884,6 @@ private slots:
             return {};
         }
         ++gave;
-        // Given way only where the shortest form and the mark together have no room.
-        const bool zero = item->value() == 0;
-        int power = zero ? 0 : int(std::floor(std::log10(std::abs(item->value()))));
-        int first = int(std::round(std::abs(item->value()) / std::pow(10.0, power)));
-        if (first == 10) first = 1, ++power;
-        const QString superscriptDigits = QString::fromUtf8("⁰¹²³⁴⁵⁶⁷⁸⁹");
-        QString shortest = (item->value() < 0 ? QStringLiteral("-") : QString()) + QChar(u'0' + first) + QString::fromUtf8(power < 0 ? "×10⁻" : "×10");
-        for (const QChar digit : QString::number(std::abs(power))) shortest += superscriptDigits.at(digit.digitValue());
-        if (zero) shortest = QStringLiteral("0");
-        if (left + QFontMetricsF(font).horizontalAdvance(shortest) + cell->property("markWidth").toReal() <= end - 1)
-            return where + QStringLiteral("mark gone with room for it");
         return {};
     }
     // The bundled Y2O3 project with small, tied displacements: on Y2's threefold axis 22 and 33 follow 11, and 13 and 23
@@ -1082,7 +1144,7 @@ Item {
         QList<qreal> widths{whole};
         for (int step = 0; whole - 1 - 3 * step >= 320; ++step) widths.append(whole - 1 - 3 * step);
         widths.append(whole);
-        int mostGave = 0;
+        bool sawRoomForMark = false;
         QSet<QString> zeros;
         for (qsizetype at = 0; at < widths.size(); ++at) {
             table->setWidth(widths.at(at));
@@ -1090,12 +1152,15 @@ Item {
             int marked = 0, gave = 0;
             for (int row = 0; row < 3; ++row)
                 for (const QString& name : names) {
-                    if (cell(name, row)->property("item").value<ParameterItem*>() == nullptr) continue;
-                    const QString fault = cellFault(cell(name, row), marked, gave);
+                    auto* current = cell(name, row);
+                    const auto* parameter = current->property("item").value<ParameterItem*>();
+                    if (!parameter) continue;
+                    const QString fault = cellFault(current, marked, gave);
                     QVERIFY2(fault.isEmpty(), qPrintable(QStringLiteral("at %1: %2").arg(widths.at(at)).arg(fault)));
+                    if (!sawRoomForMark && current->property("markWidth").toReal() > 0)
+                        sawRoomForMark = measuredMarkFit(current, parameter->value()).confirms(false);
                 }
             QVERIFY(marked + gave >= 6);
-            mostGave = std::max(mostGave, gave);
             // The mark gone, its colour stays.
             if (gave > 0) QTRY_COMPARE(cell("ani23", 1)->property("color").value<QColor>(), window->property("grey").value<QColor>());
             zeros.insert(cell("ani23", 0)->property("text").toString());
@@ -1106,8 +1171,44 @@ Item {
             for (const auto& [name, value] : {std::pair{"ani12", "0.00026"}, std::pair{"ani13", "0.00017"}})
                 QVERIFY2(cell(name, 2)->property("text").toString().contains(QLatin1String(value)), qPrintable(cell(name, 2)->property("text").toString()));
         }
-        // Only a negative one is ever too wide for its mark: the columns are as wide as the widest of the table's shortest forms.
-        QCOMPARE(mostGave > 0, tied.startsWith(QLatin1Char('-')));
+        QVERIFY2(sawRoomForMark, "The width sweep never found a cell with measured room for both the number and its mark");
+        if (!dark && !free && tied == QStringLiteral("0.000070(12)")) {
+            // The table can scroll before any column gets this narrow. Give its tied number to a real cell
+            // outside the table so the test controls the width on both sides of the fit boundary.
+            const auto* source = cell("ani23", 1);
+            QVERIFY(source);
+            const QVariant item = source->property("item");
+            const auto* parameter = item.value<ParameterItem*>();
+            QVERIFY(parameter);
+            QQmlComponent singleCell(&engine);
+            singleCell.setData("import edi.app\nParameterCell { objectName: \"controlledMarkCell\"; significantDigits: 5 }", QUrl());
+            QScopedPointer<QObject> ownedCell(singleCell.createWithInitialProperties({
+                {QStringLiteral("item"), item},
+                {QStringLiteral("fullRightPadding"), source->property("fullRightPadding")},
+                {QStringLiteral("leftPadding"), source->property("leftPadding")},
+            }));
+            QVERIFY2(ownedCell, qPrintable(singleCell.errorString()));
+            auto* controlled = qobject_cast<QQuickItem*>(ownedCell.data());
+            QVERIFY(controlled);
+            controlled->setParentItem(window->contentItem());
+            controlled->setY(window->height() - controlled->height());
+            const qreal offset = 2;  // Beyond the one-pixel measurement tolerance on each side.
+            QVERIFY2(controlled->property("markRoom").toReal() > offset,
+                     "The tied cell must have enough mark space to keep its number whole");
+            const MarkFit initial = measuredMarkFit(controlled, parameter->value());
+            const qreal boundary = controlled->width() - initial.spare();
+            for (const bool mustHide : {false, true, false}) {
+                controlled->setWidth(boundary + (mustHide ? -offset : offset));
+                const MarkFit fit = measuredMarkFit(controlled, parameter->value());
+                QVERIFY2(fit.confirms(mustHide), qPrintable(QStringLiteral("Controlled mark sample must have %1 room: shortest number %2 px in %3 px")
+                                                             .arg(mustHide ? "too little" : "enough").arg(fit.numberWidth).arg(fit.room)));
+                int marked = 0, gave = 0;
+                const QString fault = cellFault(controlled, marked, gave);
+                QVERIFY2(fault.isEmpty(), qPrintable(fault));
+                QCOMPARE(marked, mustHide ? 0 : 1);
+                QCOMPARE(gave, mustHide ? 1 : 0);
+            }
+        }
         // The zero, which keeps its uncertainty while it is free, showed every decimal where it fitted and fewer where not.
         if (!free) return;
         const QString seen = QStringList(zeros.cbegin(), zeros.cend()).join(QStringLiteral(", "));
