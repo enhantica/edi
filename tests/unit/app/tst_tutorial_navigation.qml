@@ -2646,14 +2646,29 @@ TestCase {
             fuzzyCompare(dims[1], size[1], 1, "Every step keeps the same pointer length instead of stretching a wedge: " + JSON.stringify({step: step.target, box: pointer.box, card: body, target: target}));
             const frame = targetFrame();
             verify(Geometry.pointDistance(pointer.tip, frame) <= 2, "The painted tip touches the frame's edge: " + JSON.stringify({step: step.target, tip: pointer.tip, frame: frame}));
-            let clickSurface = target;
+            const surfaces = [];
             if (current instanceof Templates.CheckBox || current instanceof Templates.Switch) {
                 verify(Ui.rendered(current.indicator), "An anchored check or switch exposes its visible indicator");
-                clickSurface = Geometry.rect(current.indicator, app.contentItem);
-                compare(Geometry.overlap(frame, clickSurface), clickSurface.width * clickSurface.height,
-                    "The frame encloses the indicator of the actual named choice");
+                surfaces.push(Geometry.rect(current.indicator, app.contentItem));
+                if (current.text) {
+                    const label = current.contentItem;
+                    verify(Ui.rendered(label) && label.text === current.text && label.contentWidth > 0,
+                        "The named choice exposes the painted text belonging to its indicator");
+                    const left = current.mirrored ? label.width - label.rightPadding - label.contentWidth : label.leftPadding;
+                    surfaces.push(label.mapToItem(app.contentItem, left, (label.height - label.contentHeight) / 2,
+                        label.contentWidth, label.contentHeight));
+                }
+            } else if (current instanceof Templates.ComboBox && current.shortPrettyName) {
+                const labels = Render.texts(current).filter(label => label.text === current.shortPrettyName);
+                compare(labels.length, 1, "The named selector displays its own title");
+                verify(Ui.rendered(current.background), "The named selector displays the box holding its current value");
+                surfaces.push(Geometry.rect(current.background, app.contentItem), Geometry.rect(labels[0], app.contentItem));
             }
-            verify(!pointer.intersects(clickSurface), "The pointer never enters the visible target surface: " + step.target);
+            for (const surface of surfaces)
+                verify(Geometry.overlap(frame, surface) >= surface.width * surface.height - 1,
+                    "The frame encloses the control together with its own visible text: " + step.target);
+            verify(!(surfaces.length ? surfaces : [target]).some(surface => pointer.intersects(surface)),
+                "The pointer never enters a painted part of the target: " + step.target);
             compare(Geometry.overlap(body, target), 0, "A callout never overlaps the target it describes: " + JSON.stringify({step: step.target, card: body, target: target}));
             verify(body.x >= 0 && body.y >= 0 && body.x + body.width <= app.contentItem.width && body.y + body.height <= app.contentItem.height, "The complete callout stays inside the application window");
             const distance = Geometry.distance(body, frame);
