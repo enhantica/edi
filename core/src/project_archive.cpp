@@ -21,6 +21,8 @@
 #include <random>
 #include <sstream>
 #include <system_error>
+#include <utility>
+#include <vector>
 
 #include "crysta/analysis.hpp"
 #include "crysta/model.hpp"
@@ -1247,6 +1249,100 @@ std::string detail::fresh_archive_directory_at(const std::string& kind,const std
 
 namespace detail {
 namespace {
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
+struct Descriptor {
+    int fd;
+    explicit Descriptor(int opened) : fd(opened) {}
+    Descriptor(const Descriptor&) = delete;
+    Descriptor& operator=(const Descriptor&) = delete;
+    ~Descriptor() {
+        if (fd >= 0) ::close(fd);
+    }
+};
+// The mode of the finished `from`; its group may not be given there, so that gets no more than every user has.
+mode_t copied_mode(const fs::path& from) {
+    struct stat own{};
+    if (::stat(from.c_str(), &own) != 0) return S_IRUSR | S_IWUSR;
+    return own.st_mode & (S_IRWXU | S_IRWXO | ((own.st_mode & S_IRWXO) << 3));
+}
+int make_new_file(const fs::path& from, const fs::path& to) {
+    return ::open(to.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, copied_mode(from));
+}
+// Writes `from` through the descriptor that made its new file. Whether all of it reached the disk.
+bool fill_new_file(const fs::path& from, Descriptor& to) {
+    const Descriptor in(::open(from.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC));
+    if (in.fd < 0 || to.fd < 0) return false;
+    std::vector<char> bytes(std::size_t{1} << 20);
+    for (;;) {
+        const ssize_t got = ::read(in.fd, bytes.data(), bytes.size());
+        if (got < 0) return false;
+        if (got == 0) break;
+        for (ssize_t done = 0; done < got;) {
+            const ssize_t put = ::write(to.fd, bytes.data() + done, static_cast<std::size_t>(got - done));
+            if (put <= 0) return false;
+            done += put;
+        }
+    }
+    return ::fsync(to.fd) == 0 && ::close(std::exchange(to.fd, -1)) == 0;
+}
+// Whether the drive says that it has no hard links, asked inside the finished folder, which is still the save's own.
+bool has_no_links(const fs::path& folder) {
+    for (const auto& entry : fs::recursive_directory_iterator(folder)) {
+        if (!entry.is_regular_file() || entry.is_symlink()) continue;
+        const fs::path second = folder / ".edi-link-check";
+        if (::linkat(AT_FDCWD, entry.path().c_str(), AT_FDCWD, second.c_str(), 0) != 0)
+            return errno == ENOTSUP || errno == ENOSYS;
+        ::unlink(second.c_str());
+        return false;
+    }
+    return false;
+}
+// The save at a new name on a drive with neither a rename that refuses an existing one nor hard links (ADR-0052). Every
+// file and folder is made new, and nothing is replaced or removed there, so a copy that stops part way stays.
+void copy_to_new_name(const fs::path& from, const fs::path& to) {
+    const bool folder = fs::is_directory(from);
+    std::vector<fs::path> entries;
+    if (folder)
+        for (const auto& entry : fs::recursive_directory_iterator(from)) {
+            if (entry.is_symlink() || (!entry.is_directory() && !entry.is_regular_file()))
+                throw IoError("cannot copy " + entry.path().string() + " to this drive");
+            entries.push_back(entry.path().lexically_relative(from));
+        }
+    Descriptor made(folder ? -1 : make_new_file(from, to));
+    if (folder ? ::mkdir(to.c_str(), copied_mode(from)) != 0 : made.fd < 0) {
+        const int code = errno;
+        if (code == EEXIST) throw NameTakenError("cannot publish " + to.string() + " without replacing an existing entry");
+        throw IoError("cannot publish " + to.string() + ": " + std::generic_category().message(code));
+    }
+    bool whole = true;
+    if (folder) {
+        // A folder without a project.edi opens as an old project, and one with an empty project.edi does not open: it is
+        // made first and written last.
+        const fs::path record = "project.edi";
+        const bool project = std::find(entries.begin(), entries.end(), record) != entries.end();
+        Descriptor main(project ? make_new_file(from / record, to / record) : -1);
+        whole = !project || main.fd >= 0;
+        for (const fs::path& entry : entries) {
+            if (!whole) break;
+            if (project && entry == record) continue;
+            std::error_code error;
+            if (fs::is_directory(from / entry, error)) {
+                whole = ::mkdir((to / entry).c_str(), copied_mode(from / entry)) == 0;
+            } else {
+                Descriptor file(make_new_file(from / entry, to / entry));
+                whole = fill_new_file(from / entry, file);
+            }
+        }
+        whole = whole && (!project || fill_new_file(from / record, main));
+    } else {
+        whole = fill_new_file(from, made);
+    }
+    if (!whole)
+        throw IncompleteCopyError("The copy at " + to.string() + " is not complete. Remove it, or save under another name.");
+    std::error_code ignored;
+    fs::remove_all(from, ignored);  // as after a move
+}
+#endif
 // The one move of a stage to its final name, refusing a name that exists.
 void move_to_new_name([[maybe_unused]] const fs::path& from,[[maybe_unused]] const fs::path& to) {
 #if defined(_WIN32)
@@ -1265,6 +1361,12 @@ void move_to_new_name([[maybe_unused]] const fs::path& from,[[maybe_unused]] con
         // The reason, so a folder made read-only is not reported as another writer.
         if(open && (code==EEXIST || code==ENOTEMPTY || code==ENOTDIR))
             throw NameTakenError("cannot publish "+to.string()+" without replacing an existing entry");
+        // Said only when both ways are not supported; for a folder the links are asked here.
+        if(open && (code==ENOTSUP || code==ENOSYS) && (!fs::is_directory(from) || has_no_links(from)))
+            return copy_to_new_name(from,to);
+        if(open && code==ENOTSUP)
+            throw IoError("this drive cannot add a folder without the risk of replacing one; save as a .zip or .h5 file "
+                          "there, or to a folder on this computer");
         throw IoError("cannot publish "+to.string()+": "+std::generic_category().message(code));
     }
 #else
