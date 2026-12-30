@@ -643,12 +643,15 @@ TestCase {
         const item = target(tourSteps()[0].target);
         const visible = item.visible;
         item.visible = false; // Accident: the target becomes unavailable while its step is open.
-        tryVerify(() => /not (?:currently )?visible|not (?:currently )?(?:on screen|shown)|unavailable|cannot (?:be )?(?:shown|found)/i.test(Ui.text(panel.contentItem)), 2000, "An invisible target explains why this step is shown at the panel fallback");
-        const rect = Geometry.rect(panel.background, app.contentItem);
-        const em = one(panel, "tutorial.text").font.pixelSize;
-        verify(rect.x <= 2 * em && Math.abs(app.contentItem.height - rect.y - rect.height) <= 5 * em, "An unavailable target uses the bottom-left panel fallback instead of a stale target position");
-        verify(!Array.from(Probe.objectsNamed(app, "tutorial.pointer")).some(object => Ui.rendered(object)), "An unavailable target never retains a misleading pointer");
-        item.visible = visible;
+        try {
+            tryVerify(() => /not (?:currently )?visible|not (?:currently )?(?:on screen|shown)|unavailable|cannot (?:be )?(?:shown|found)/i.test(Ui.text(panel.contentItem)), 2000, "An invisible target explains why this step is shown at the panel fallback");
+            const rect = Geometry.rect(panel.background, app.contentItem);
+            const em = one(panel, "tutorial.text").font.pixelSize;
+            verify(rect.x <= 2 * em && Math.abs(app.contentItem.height - rect.y - rect.height) <= 5 * em, "An unavailable target uses the bottom-left panel fallback instead of a stale target position");
+            verify(!Array.from(Probe.objectsNamed(app, "tutorial.pointer")).some(object => Ui.rendered(object)), "An unavailable target never retains a misleading pointer");
+        } finally {
+            item.visible = visible;
+        }
     }
     function test_elapsed_time_never_advances_the_tour_data() {
         return targetRows();
