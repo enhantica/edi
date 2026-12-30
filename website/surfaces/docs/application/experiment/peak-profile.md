@@ -39,18 +39,18 @@ Compare peak widths and shapes across the pattern before choosing parameters to 
 </div>
 <!-- /gui-guide -->
 
-## Set the calculation window
+## Peak cutoff
 
 On **Experiment → Extra**, expand **Peak cutoff** and find **Cutoff widths**. Set how far each peak is calculated, in multiples of its full width at half maximum. Check the pattern after changing the window, especially for broad tails.
 
 This controls the calculation window; fit profile parameters on [Analysis](../analysis/index.md#choose-free-parameters).
 
-<!-- gui-guide:set-the-calculation-window -->
+<!-- gui-guide:peak-cutoff -->
 <div class="gui-viewer" markdown="1">
 
 <figure class="gui-figure" data-gui-figure>
 <p class="gui-view-description">Set the peak calculation window in multiples of the full width at half maximum.</p>
-<a class="gui-image-link" href="../../assets/gui/y2o3/guide-experiment-cutoff.webp?v=c115ba2eeeed" data-gui-dark="e118563b3707" data-gui-open aria-haspopup="dialog" aria-label="Enlarge screenshot: Cutoff widths"><svg class="gui-capture" data-gui-view="overview" viewBox="0 0 1480 800" width="1480" height="800" role="img" aria-label="Cutoff widths"><title>Cutoff widths</title><defs><clipPath id="gui-clip-guide-experiment-cutoff-overview-peak-profile-set-the-calculation-window-0-peak_profile-cutoff_widths"><rect width="1480" height="800" rx="17.76" /></clipPath></defs><image href="../../assets/gui/y2o3/guide-experiment-cutoff.webp?v=c115ba2eeeed" data-gui-dark="e118563b3707" width="1480" height="800" clip-path="url(#gui-clip-guide-experiment-cutoff-overview-peak-profile-set-the-calculation-window-0-peak_profile-cutoff_widths)" /><rect class="gui-image-frame" width="1480" height="800" rx="17.76" /><path class="is-active" data-gui-region="guide-experiment-cutoff-overview-peak-profile-set-the-calculation-window-0-peak_profile-cutoff_widths-1" data-gui-area="sidebar" data-gui-parts="[[842,168,310.25,56]]" d="M843.000 173.000 Q843.000 169.000 847.000 169.000 L1147.250 169.000 Q1151.250 169.000 1151.250 173.000 L1151.250 219.000 Q1151.250 223.000 1147.250 223.000 L847.000 223.000 Q843.000 223.000 843.000 219.000 Z" /><path data-gui-navigation data-gui-area="navigation" data-gui-parts="[[727.453125,0,84.90625,77]]" d="M728.453 5.000 Q728.453 1.000 732.453 1.000 L807.359 1.000 Q811.359 1.000 811.359 5.000 L811.359 72.000 Q811.359 76.000 807.359 76.000 L732.453 76.000 Q728.453 76.000 728.453 72.000 Z" /></svg></a>
+<a class="gui-image-link" href="../../assets/gui/y2o3/guide-experiment-cutoff.webp?v=c115ba2eeeed" data-gui-dark="e118563b3707" data-gui-open aria-haspopup="dialog" aria-label="Enlarge screenshot: Cutoff widths"><svg class="gui-capture" data-gui-view="overview" viewBox="0 0 1480 800" width="1480" height="800" role="img" aria-label="Cutoff widths"><title>Cutoff widths</title><defs><clipPath id="gui-clip-guide-experiment-cutoff-overview-peak-profile-peak-cutoff-0-peak_profile-cutoff_widths"><rect width="1480" height="800" rx="17.76" /></clipPath></defs><image href="../../assets/gui/y2o3/guide-experiment-cutoff.webp?v=c115ba2eeeed" data-gui-dark="e118563b3707" width="1480" height="800" clip-path="url(#gui-clip-guide-experiment-cutoff-overview-peak-profile-peak-cutoff-0-peak_profile-cutoff_widths)" /><rect class="gui-image-frame" width="1480" height="800" rx="17.76" /><path class="is-active" data-gui-region="guide-experiment-cutoff-overview-peak-profile-peak-cutoff-0-peak_profile-cutoff_widths-1" data-gui-area="sidebar" data-gui-parts="[[842,168,310.25,56]]" d="M843.000 173.000 Q843.000 169.000 847.000 169.000 L1147.250 169.000 Q1151.250 169.000 1151.250 173.000 L1151.250 219.000 Q1151.250 223.000 1147.250 223.000 L847.000 223.000 Q843.000 223.000 843.000 219.000 Z" /><path data-gui-navigation data-gui-area="navigation" data-gui-parts="[[727.453125,0,84.90625,77]]" d="M728.453 5.000 Q728.453 1.000 732.453 1.000 L807.359 1.000 Q811.359 1.000 811.359 5.000 L811.359 72.000 Q811.359 76.000 807.359 76.000 L732.453 76.000 Q728.453 76.000 728.453 72.000 Z" /></svg></a>
 
 </figure>
 

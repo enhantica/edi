@@ -85,7 +85,7 @@ ask no value with **Preferences → Projects → Loading measured data: Apply th
 
 Check the import message for skipped or adjusted rows and for what the automatic steps did. After loading, the measured
 points define the range and the experiment type is fixed. Instrument, profile, background and exclusions are retained
-unless a checked step replaced them. To replace the data of an experiment with one dataset, click **×1** in its **Datasets** cell and choose from **Replace measured data**.
+unless a checked step replaced them. To replace the data of an experiment that has one dataset and is not a scan, click **×1** in its **Datasets** cell and choose from **Replace measured data**.
 Replaced data cannot be brought back with **Undo**, so the application [asks first](../../user-guide/undo-and-redo.md#what-undo-cannot-bring-back).
 
 <!-- gui-guide:load-a-powder-pattern -->

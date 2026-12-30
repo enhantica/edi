@@ -485,13 +485,21 @@
         "icon": "ed:peak-profile",
         "category": "peak_profile",
         "components": [
-          "PeakGroup"
+          "PeakGroup",
+          "PeakExtrasGroup"
         ],
         "tags": {
           "sampleForm": [
             "powder"
           ]
-        }
+        },
+        "parts": [
+          {
+            "title": "Peak cutoff",
+            "tab": "Extra",
+            "section": "peak-cutoff"
+          }
+        ]
       },
       {
         "page": "application/experiment/excluded-regions.md",
@@ -538,21 +546,6 @@
           "LinkedStructureGroup",
           "PhaseRatiosGroup"
         ]
-      },
-      {
-        "page": "application/experiment/peak-profile.md",
-        "title": "Peak cutoff",
-        "tab": "Extra",
-        "icon": "ed:peak-profile",
-        "category": "peak_profile",
-        "components": [
-          "PeakExtrasGroup"
-        ],
-        "tags": {
-          "sampleForm": [
-            "powder"
-          ]
-        }
       },
       {
         "page": "application/experiment/background-estimation.md",

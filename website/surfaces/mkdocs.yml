@@ -167,7 +167,6 @@ nav:
       - Excluded regions: application/experiment/excluded-regions.md
       - Extinction: application/experiment/extinction.md
       - Linked structures: application/experiment/linked-structures.md
-      - Peak cutoff: application/experiment/peak-profile.md
       - Background estimation: application/experiment/background-estimation.md
       - Absorption: application/experiment/absorption.md
       - Surface roughness: application/experiment/surface-roughness.md
