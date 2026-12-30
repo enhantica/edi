@@ -189,6 +189,21 @@ QtObject {
             }) : piece);
     }
 
+    // The same pieces for a column's width alone (DataTable.columnTexts), handed out again from `lines`, the table's own
+    // map, by all that a width hangs on: an edit, a filter or a new width of the sidebar makes none of 1000 again. Names
+    // that differ in their row's label alone take one line's other pieces.
+    function widthLine(item, lines) {
+        const kind = [EaStyle.Sizes.fontPixelSize, item.blockKind, item.category, item.phaseIndex, item.name, item.tableName, item.rowLabel === ""].join("|");
+        const key = `${kind}|${item.rowLabel}`;
+        if (!lines.has(kind))
+            lines.set(kind, names.segments(item));
+        if (!lines.has(key))
+            lines.set(key, lines.get(kind).map(piece => piece.elides ? Object.assign({}, piece, {
+                    "text": item.rowLabel
+                }) : piece));
+        return lines.get(key);
+    }
+
     // A picker's line: the name's pieces, a dot and the full name in the greyed text, which alone may be cut. The pieces
     // keep their width: a row label that gave way instead left the full name to run past the line's end.
     function withFullName(pieces, full: string): list<var> {

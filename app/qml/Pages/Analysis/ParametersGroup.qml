@@ -417,6 +417,8 @@ SideBarGroup {
             // Its columns by kind, measured from their content (DataTable.columnKinds); the widths are this table's
             // own rule below, which drops columns in a narrow sidebar.
             columnKinds: ["index", "name", "value", "value", "unit", "uncertainty", "change", "number", "number"].concat(group.measured ? ["control", "control", "control"] : [])
+            columnTexts: ["", row => ParameterNames.widthLine(parameterFilter.parameterAt(row), nameLines)]
+            property var nameLines: new Map()
             onRowActivated: row => group.selected = parameterFilter.parameterAt(row)
 
             // A layout of its own (the owner, 2026-10-27): every column as wide as its type (ADR-0103 decision 4), the
@@ -546,7 +548,10 @@ SideBarGroup {
             Timer {
                 id: applyLater
                 interval: 0
-                onTriggered: table.applyColumns()
+                onTriggered: {
+                    table.applyColumns();
+                    table.settledWidth = table.width;
+                }
             }
             Timer {
                 id: refitLater
@@ -554,8 +559,6 @@ SideBarGroup {
                 onTriggered: table.refit()
             }
             onFittedWidthsChanged: reportLater.restart()
-            // Start, Value, s.u. and Change: the columns that narrow when the row is too wide.
-            readonly property var numberColumns: [2, 3, 5, 6]
             function shows(column: int): bool {
                 return !droppedColumns.includes(column);
             }
@@ -601,7 +604,6 @@ SideBarGroup {
             readonly property var stepInputs: [needFor([6, 8, 7, 2, 4]), needFor([]), group.pickerRowNeed, count > 0]
             onStepInputsChanged: noteLater.restart()
             readonly property var shownColumns: fittedColumns.filter(column => shows(column))
-            readonly property real shownSum: shownColumns.reduce((sum, column) => sum + columnWidth(column), 0)
             function fittedColumn(column: int): real {
                 return shownColumns.includes(column) ? Math.ceil(columnWidth(column)) : 0;
             }
@@ -623,8 +625,6 @@ SideBarGroup {
                 const used = taking.reduce((sum, column) => sum + column, 0) + EaStyle.Sizes.tableColumnSpacing * Math.max(0, taking.length - 1);
                 return Math.floor(width - rowPadding * 2 - EaStyle.Sizes.borderThickness * 2 - used);
             }
-            // Nothing shared out before the columns are measured: a leftover of columns of nothing overran the row.
-            readonly property bool measuredColumns: (contentWidths[3] ?? 0) > 0
             // The name takes what is left up to the name budget (the widest bundled example's name), so at the Auto stop
             // the space before Free is at most one column gap for every example (W5); more is spare before Free (T4). A
             // name wider than the budget takes the room up to its own width first: no name is cut while space is spare
@@ -639,8 +639,6 @@ SideBarGroup {
             // A row's cells take these widths by position, hidden cells included, so a hidden Shared keeps its place
             // before Free at width 0. Without it Free got no width and showed no box (owner report of 2026-11-30).
             readonly property var wantedColumns: [shows(0) ? numberColumnWidth : 0, nameWidth].concat(fittedColumns.map(column => fittedColumn(column))).concat(group.measured ? [spareWidth, group.sharedColumnWidth, freeWidth] : [])
-            // Applied a moment later: new widths remake rows and measure them again, which would otherwise feed back
-            // into the widths while they are being worked out.
             function applyColumns() {
                 if (ApplicationInfo.sameColumnWidths(columns, wantedColumns))
                     return;
@@ -650,7 +648,17 @@ SideBarGroup {
                 if (recount)
                     refitLater.restart();
             }
-            onWantedColumnsChanged: applyLater.restart()
+            // For a new width of the table at once: a frame painted with it and the old columns cut the numbers. Any other
+            // change (the rows, a first fit, another number of columns) waits a moment, as it would feed back into the
+            // widths while they are being worked out.
+            property real settledWidth: -1  // the width whose columns have been applied so
+            onWidthChanged: applyLater.restart()
+            onWantedColumnsChanged: {
+                if (width !== settledWidth && columns.length === wantedColumns.length && fittedWidths.length === columns.length)
+                    applyColumns();
+                else
+                    applyLater.restart();
+            }
             Component.onCompleted: {
                 columns = wantedColumns;
                 refitLater.restart();

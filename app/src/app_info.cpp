@@ -80,6 +80,7 @@
 #include <QSGRendererInterface>
 #include <QStringList>
 #include <QSysInfo>
+#include <QTextDocument>
 #include <QThread>
 #include <QUrl>
 #include <QtGlobal>
@@ -7910,6 +7911,9 @@ QJSValue ApplicationInfo::tableFitColumns(const QJSValue& rows, const QJSValue& 
     if (!complete || !panelUsageReady(f)) return {};
     for (std::size_t index = 0; fresh && index < freshWidths.size(); ++index) widths.setProperty(static_cast<quint32>(index), freshWidths[index]);
     if (fresh && kinds.isArray()) QJSValue(life).setProperty(QStringLiteral("measuredKinds"), kinds);
+    // Before the view has a row the titles take the declared kinds' margins, so the first frame has its widths.
+    if (!fresh && kinds.isNull() && panelUsageTruth(headerCells) && panelUsageTruth(panelUsageContextRead(f, "kindModel")))
+        kinds = panelUsageMemberCall(f, headerCells, "map", {tableCallback(f, 135, {}, 2)});
     if (!tableAlignHeaderCells(f, headerCells, kinds)) return {};
     // The resolved-width notification only queues this header; write after it returns.
     // Keep sizing a newly created header even when the numeric widths did not change.
@@ -7923,6 +7927,7 @@ QJSValue ApplicationInfo::tableFitColumns(const QJSValue& rows, const QJSValue& 
 // measure of the rows.
 namespace {
 QString tableTypeSample(const QString& type);
+bool tableColumnsNamed(const QJSValue& kinds, const QJSValue& texts);
 }  // namespace
 void ApplicationInfo::tableCombineWidths() const {
     const auto f = panelUsageEngine(this); const auto life = panelUsageContextRead(f, "columnFitLife"); if (!tableAlive(f, life)) return;
@@ -8035,7 +8040,9 @@ void ApplicationInfo::tableColumnLayoutChanged() const {
     // content: Parameters sets its columns from the measured widths, and measured every row twice for each change.
     if (panelUsageContextRead(f, "flexLayout").strictlyEquals(QJSValue(layout))) return;
     panelUsageContextWrite(f, "flexLayout", QJSValue(layout));
-    if (editorLife(f, life)) panelUsageGlobalCall(f, "refit", {});
+    if (!editorLife(f, life)) return;
+    // Declared columns are read from the model, shown or not: their widths hold.
+    panelUsageGlobalCall(f, tableColumnsNamed(kinds, panelUsageContextRead(f, "columnTexts")) ? "refitTitles" : "refit", {});
 }
 void ApplicationInfo::tableStyleCells() const {
     const auto f = panelUsageEngine(this); const auto life = panelUsageContextRead(f, "columnFitLife"); if (!tableAlive(f, life)) return;
@@ -8079,13 +8086,74 @@ bool tableKindReserved(const QJSValue& kind) {
                                          QStringLiteral("displacement"), QStringLiteral("bracketed"), QStringLiteral("unit")};
     return kind.isNumber() || (kind.isString() && kReserved.contains(kind.toString()));
 }
+// A line piece's set width (IconLine): a chip or a room that lines pieces up, a slot, or a mark; none for a text or an icon.
+std::optional<double> linePieceFixed(const QJSValue& piece, double pixelSize) {
+    const auto fixed = piece.property(QStringLiteral("fixed"));
+    if (fixed.isNumber()) return fixed.toNumber();
+    if (piece.property(QStringLiteral("slot")).toBool()) return pixelSize * 1.15;
+    const auto mark = piece.property(QStringLiteral("mark"));
+    if (!mark.isString() || mark.toString().isEmpty()) return std::nullopt;
+    return pixelSize * (mark.toString() == QLatin1String("dash") ? 1.2 : 0.6);
+}
+// The width of a line of icons and texts as IconLine draws it, without making one. `known` holds the pieces measured,
+// and a line measured keeps its width, for a table that hands out the same line again.
+double linePiecesWidth(const PanelUsageFrame& f, QJSValue pieces, QObject* metrics, QObject* bold, QHash<QString, double>& known) {
+    const double pixelSize = assistantContextField(f, "EaStyle", "Sizes").property(QStringLiteral("fontPixelSize")).toNumber();
+    if (const auto measured = pieces.property(QStringLiteral("measured")); measured.isNumber()) return measured.toNumber();
+    const int count = pieces.property(QStringLiteral("length")).toInt();
+    double width = std::max(0, count - 1) * pixelSize * 0.5;
+    for (int index = 0; index < count; ++index) {
+        const auto piece = pieces.property(static_cast<quint32>(index));
+        if (const auto fixed = linePieceFixed(piece, pixelSize)) { width += *fixed; continue; }
+        const auto icon = piece.property(QStringLiteral("icon"));
+        const bool isIcon = !icon.isUndefined(), factors = piece.property(QStringLiteral("factors")).toBool(), strong = piece.property(QStringLiteral("bold")).toBool();
+        const QString text = isIcon ? icon.toString() : piece.property(QStringLiteral("text")).toString();
+        const QString key = QString::number(isIcon * 4 + factors * 2 + strong) + text;
+        if (!known.contains(key)) {
+            qreal wide = 0;
+            if (isIcon) {
+                const auto drawn = panelUsageMemberCall(f, assistantContextField(f, "EaStyle", "Fonts"), "icon", {icon});
+                QFont font(drawn.property(QStringLiteral("family")).toString());
+                font.setStyleName(drawn.property(QStringLiteral("style")).toString());
+                font.setPixelSize(assistantContextField(f, "EaStyle", "Sizes").property(QStringLiteral("mediumIconPixelSize")).toInt());
+                wide = QFontMetricsF(font).horizontalAdvance(drawn.property(QStringLiteral("text")).toString());
+            } else if (auto* font = strong ? bold : metrics; font != nullptr && factors) {
+                QTextDocument drawn;  // an index below the line
+                drawn.setDocumentMargin(0);
+                drawn.setDefaultFont(font->property("font").value<QFont>());
+                drawn.setHtml(panelUsageMemberCall(f, panelUsageContextRead(f, "FactorText"), "rich", {QJSValue(text)}).toString());
+                wide = drawn.idealWidth();
+            } else if (font != nullptr) {
+                QMetaObject::invokeMethod(font, "advanceWidth", Q_RETURN_ARG(qreal, wide), Q_ARG(QString, text));
+            }
+            known.insert(key, wide);
+        }
+        width += known.value(key);
+    }
+    pieces.setProperty(QStringLiteral("measured"), width);
+    return width;
+}
 // The widest text of one role of the table's model, in the plain font, or as an input draws it while edited: bold, with
 // a character's room for the caret. Read from the model itself, so no row is made. A model over 1000 rows is read
 // for its first `atOnce` rows and its last one, as tableMeasureRows measures it.
-double tableRoleWidth(const QJSValue& model, const QString& role, bool edited, bool boldText, int atOnce,
+double tableRoleWidth(const PanelUsageFrame& f, const QJSValue& model, const QJSValue& text, bool edited, bool boldText, int atOnce,
                       QObject* metrics, QObject* bold) {
     QStringList texts;
-    if (auto* items = qobject_cast<QAbstractItemModel*>(model.toQObject())) {
+    double lines = 0;
+    const QString role = text.isCallable() ? QString() : text.toString();
+    auto* items = qobject_cast<QAbstractItemModel*>(model.toQObject());
+    if (text.isCallable()) {
+        const int count = items != nullptr ? items->rowCount() : model.property(QStringLiteral("length")).toInt();
+        const int limit = count > 1000 ? std::min(count, atOnce) : count;
+        QHash<QString, double> known;
+        const auto append = [&](int row) {
+            const auto written = text.call({QJSValue(row)});
+            if (written.isArray()) lines = std::max(lines, linePiecesWidth(f, written, metrics, bold, known));
+            else texts.append(written.toString());
+        };
+        for (int row = 0; row < limit; ++row) append(row);
+        if (limit < count) append(count - 1);
+    } else if (items != nullptr) {
         const int roleId = items->roleNames().key(role.toUtf8(), -1);
         const int count = items->rowCount();
         const int limit = count > 1000 ? std::min(count, atOnce) : count;
@@ -8103,38 +8171,39 @@ double tableRoleWidth(const QJSValue& model, const QString& role, bool edited, b
     }
     QObject* font = (edited || boldText) && bold != nullptr ? bold : metrics;
     double widest = 0;
-    for (const auto& text : texts) {
+    for (const auto& written : texts) {
         qreal width = 0;
-        if (font != nullptr) QMetaObject::invokeMethod(font, "advanceWidth", Q_RETURN_ARG(qreal, width), Q_ARG(QString, text));
+        if (font != nullptr) QMetaObject::invokeMethod(font, "advanceWidth", Q_RETURN_ARG(qreal, width), Q_ARG(QString, written));
         widest = std::max(widest, double(width));
     }
     if (edited && bold != nullptr && !texts.isEmpty()) widest += bold->property("averageCharacterWidth").toReal();
-    return widest;
+    return std::max(lines, std::ceil(widest));
 }
-// A column's declared text: a role's name, or {role, edited} for a column of inputs; an empty role when none.
-QString tableTextRole(const QJSValue& text) {
-    const auto role = text.isObject() ? text.property(QStringLiteral("role")) : text;
-    return role.isString() ? role.toString() : QString();
+// A column's declared text: a role's name or a function of the row, or {role, edited} for a column of inputs; undefined
+// when none.
+QJSValue tableTextRole(const QJSValue& text) {
+    const auto role = text.isObject() && !text.isCallable() ? text.property(QStringLiteral("role")) : text;
+    return role.isCallable() || (role.isString() && !role.toString().isEmpty()) ? role : QJSValue();
 }
 // Whether every column of a kind table takes its width from its kind or a declared role, so none is measured from
-// its rows.
-// Read through the `table` id from an object inside it (a Connections).
-bool tableDeclared(const PanelUsageFrame& f) {
-    if (!panelUsageTruth(assistantContextField(f, "table", "kindFloors"))) return false;
-    const auto kinds = assistantContextField(f, "table", "columnKinds");
-    const auto texts = assistantContextField(f, "table", "columnTexts");
-    if (!panelUsageReady(f)) return false;
+// its rows. Told from the declarations alone: no row is read.
+bool tableColumnsNamed(const QJSValue& kinds, const QJSValue& texts) {
     const int count = kinds.property(QStringLiteral("length")).toInt();
     for (int index = 0; index < count; ++index)
-        if (!tableKindReserved(kinds.property(static_cast<quint32>(index))) && tableTextRole(texts.property(static_cast<quint32>(index))).isEmpty())
+        if (!tableKindReserved(kinds.property(static_cast<quint32>(index))) && tableTextRole(texts.property(static_cast<quint32>(index))).isUndefined())
             return false;
     return count > 0;
+}
+// Read through the `table` id from an object inside it (a Connections).
+bool tableDeclared(const PanelUsageFrame& f) {
+    const auto kinds = assistantContextField(f, "table", "columnKinds");
+    const auto texts = assistantContextField(f, "table", "columnTexts");
+    return panelUsageReady(f) && tableColumnsNamed(kinds, texts);
 }
 // Every column's content width in a kind table, before any row is made: 0 for a column its kind sizes
 // (tableCombineWidths gives it its kind's width and its title's), and for a text column its role's widest value with a
 // cell's margins (DataTable.columnTexts). Empty when a text column names no role: that table is measured from its rows.
 std::optional<std::vector<double>> tableDeclaredContent(const PanelUsageFrame& f) {
-    if (!panelUsageTruth(panelUsageContextRead(f, "kindFloors"))) return std::nullopt;
     const auto kinds = panelUsageContextRead(f, "columnKinds");
     const auto texts = panelUsageContextRead(f, "columnTexts");
     const auto model = panelUsageContextRead(f, "sourceModel");
@@ -8142,21 +8211,31 @@ std::optional<std::vector<double>> tableDeclaredContent(const PanelUsageFrame& f
     const double margin = assistantContextField(f, "AppSizes", "tableCellMargin").toNumber();
     QObject* metrics = panelUsageContextRead(f, "metrics").toQObject();
     QObject* bold = panelUsageContextRead(f, "boldMetrics").toQObject();
-    if (!panelUsageReady(f)) return std::nullopt;
+    // Before any text is read: a table measured from its rows has no use for one.
+    if (!panelUsageReady(f) || !tableColumnsNamed(kinds, texts)) return std::nullopt;
     const int count = kinds.property(QStringLiteral("length")).toInt();
-    if (count <= 0) return std::nullopt;
     std::vector<double> widths(static_cast<std::size_t>(count), 0.0);
     for (int index = 0; index < count; ++index) {
         const auto kind = kinds.property(static_cast<quint32>(index));
         if (tableKindReserved(kind)) continue;
         const auto text = texts.property(static_cast<quint32>(index));
-        const QString role = tableTextRole(text);
-        if (role.isEmpty()) return std::nullopt;
+        const auto role = tableTextRole(text);
         const bool edited = text.isObject() && text.property(QStringLiteral("edited")).toBool();
         const bool boldText = text.isObject() && text.property(QStringLiteral("bold")).toBool();
-        const double widest = tableRoleWidth(model, role, edited, boldText, atOnce, metrics, bold);
-        widths[static_cast<std::size_t>(index)] = widest <= 0 ? 0.0
-            : std::ceil(widest) + margin + (kind.toString() == QLatin1String("code") ? panelUsageContextRead(f, "codeInset").toNumber() + panelUsageContextRead(f, "codeArrowRoom").toNumber() : margin);
+        const double widest = tableRoleWidth(f, model, role, edited, boldText, atOnce, metrics, bold);
+        if (widest <= 0) continue;
+        const bool code = kind.toString() == QLatin1String("code");
+        double beside = margin;
+        if (code) {
+            const double arrow = panelUsageContextRead(f, "codeArrowRoom").toNumber();
+            // A list's box rounds its text up with the arrow's room, then stands on a whole pixel: up to two more.
+            beside = panelUsageContextRead(f, "codeInset").toNumber() + (arrow > 0 ? std::ceil(arrow) + 1 : 0);
+        }
+        const bool line = widest > std::floor(widest);  // the texts alone are rounded already
+        const bool bare = text.isObject() && text.property(QStringLiteral("bare")).toBool();
+        const double width = widest + (bare ? 0 : margin + beside);
+        // An input, a list and a line of icons take whole pixels.
+        widths[static_cast<std::size_t>(index)] = code || edited || line ? std::ceil(width) : width;
     }
     return widths;
 }
@@ -8205,8 +8284,16 @@ void ApplicationInfo::tableFitWholeModel() const {
             for (std::size_t index = 0; index < declared->size(); ++index) widths.setProperty(static_cast<quint32>(index), QJSValue((*declared)[index]));
             panelUsageContextWrite(f, "liveRefit", QJSValue(false)); if (!editorLife(f, life)) return;
             panelUsageContextWrite(f, "measureRunning", QJSValue(false)); if (!editorLife(f, life)) return;
+            // The rows these widths are of: the view's own count follows later and asks for nothing new (onCountChanged).
+            const auto model = panelUsageContextRead(f, "sourceModel");
+            const auto* items = qobject_cast<QAbstractItemModel*>(model.toQObject());
+            panelUsageContextWrite(f, "measuredCount", QJSValue(items != nullptr ? items->rowCount() : model.property(QStringLiteral("length")).toInt()));
+            if (!editorLife(f, life)) return;
+            panelUsageContextWrite(f, "measuredRevision", panelUsageContextRead(f, "modelRevision")); if (!editorLife(f, life)) return;
             panelUsageContextWrite(f, "unfitted", QJSValue(false)); if (!editorLife(f, life)) return;
             panelUsageContextWrite(f, "refitting", QJSValue(false)); if (!editorLife(f, life)) return;
+            // The titles take their margins first, as before a measure: they count in the widths of the first frame.
+            panelUsageGlobalCall(f, "styleCells", {}); if (!editorLife(f, life)) return;
             panelUsageContextWrite(f, "contentWidths", widths); if (!editorLife(f, life)) return;
             panelUsageGlobalCall(f, "combineWidths", {}); if (!editorLife(f, life)) return;
             panelUsageGlobalCall(f, "styleCells", {});
@@ -8374,7 +8461,7 @@ void ApplicationInfo::tableMeasureRows(int run, int from) const {
     }
     panelUsageContextWrite(f, "measuredEnough", QJSValue(false)); if (!editorLife(f, life)) return;
     panelUsageGlobalCall(f, "styleCells", {}); if (!editorLife(f, life)) return;
-    if (held) return;
+    if (held && !panelUsageTruth(panelUsageContextRead(f, "measureAgain"))) return;
     // The content changed while it was measured: once more, now in slices with these widths held.
     if (panelUsageTruth(panelUsageContextRead(f, "measureAgain"))) panelUsageGlobalCall(f, "refit", {});
 }
@@ -8409,6 +8496,19 @@ void ApplicationInfo::tableRefit() const {
     panelUsageContextWrite(f, "unmadeRetries", QJSValue(0)); if (!editorLife(f, life)) return;
     panelUsageContextWrite(f, "refitting", QJSValue(true)); if (editorLife(f, life)) panelUsageGlobalCall(f, "scheduleFitColumns", {});
 }
+// What the filler column takes for its content, the rest being spare: its fitted width, or, where the numbers narrowed
+// to fit the table, the width the other columns of its kind have (T5).
+static double tableOwnWidth(const PanelUsageFrame& f, const QJSValue& columnWidths, const QJSValue& fittedWidths, int filler) {
+    const auto widths = tableNumbers(columnWidths), fitted = tableNumbers(fittedWidths);
+    const auto at = static_cast<std::size_t>(filler);
+    if (at >= fitted.size()) return 0;
+    double own = fitted[at];
+    const auto kinds = panelUsageContextRead(f, "columnKinds");
+    const auto kind = kinds.property(static_cast<quint32>(filler));
+    for (std::size_t index = 0; index < widths.size() && index < fitted.size(); ++index)
+        if (index != at && fitted[index] == fitted[at] && kinds.property(static_cast<quint32>(index)).strictlyEquals(kind)) own = std::min(own, widths[index]);
+    return own;
+}
 void ApplicationInfo::tableColumnsChanged(bool widthsChanged) const {
     const auto f = panelUsageEngine(this);
     if (!widthsChanged) {
@@ -8422,11 +8522,12 @@ void ApplicationInfo::tableColumnsChanged(bool widthsChanged) const {
         if (consentFieldEquals(f, panelUsageContextRead(f, "columns"), "length", fitted)) {
             const auto math = panelUsageContextRead(f, "Math"), columns = panelUsageContextRead(f, "columnWidths"), index = panelUsageContextRead(f, "fillerIndex");
             const auto first = textIndex(f, columns, index), previous = panelUsageContextRead(f, "fittedWidths"), actualIndex = panelUsageContextRead(f, "fillerIndex");
-            auto room = viewArithmetic(f, first, tableNullish(textIndex(f, previous, actualIndex), QJSValue(0)), 0);
+            auto room = viewArithmetic(f, first, QJSValue(tableOwnWidth(f, columns, previous, actualIndex.toInt())), 0);
             room = viewArithmetic(f, room, panelUsageContextRead(f, "autoColumnPadding"), 0); spare = panelUsageMemberCall(f, math, "max", {QJSValue(0), room});
         }
     }
-    if (!assistantSameName(f, spare, "fillerWidth")) { panelUsageContextWrite(f, "fillerWidth", spare); if (editorLife(f, life)) panelUsageGlobalCall(f, "scheduleFitColumns", {}); }
+    // The cells take the spare room with the columns' widths: put off, a frame showed one number narrower than its like.
+    if (!assistantSameName(f, spare, "fillerWidth")) { panelUsageContextWrite(f, "fillerWidth", spare); if (editorLife(f, life)) panelUsageGlobalCall(f, "styleCells", {}); }
 }
 void ApplicationInfo::tableDestroyed() const {
     const auto f = panelUsageEngine(this); const auto life = panelUsageContextRead(f, "columnFitLife"); assistantMemberWrite(f, life, "alive", QJSValue(false));
@@ -8555,7 +8656,11 @@ void ApplicationInfo::tableDataChanged(const QJSValue& topLeft, const QJSValue& 
     // A table of declared columns reads only its model's texts, no row: its widths stay known while it is folded or
     // hidden.
     if (kindModel && tableDeclared(f)) {
-        projectInvoke(f, "table", "refit");
+        // Where a wider name narrows the other columns, a changed text's width comes a second after the last change, so
+        // an edit moves no column (T6).
+        if (panelUsageTruth(assistantContextField(f, "table", "narrowsFirst")) && panelUsageRead(f, assistantContextField(f, "table", "contentWidths"), "length").toInt() > 0 && panelUsageTruth(assistantContextField(f, "table", "drawn")))
+            panelUsageMemberCall(f, panelUsageContextRead(f, "quietRefit"), "restart", {});
+        else projectInvoke(f, "table", "refit");
         return;
     }
     // Changed rows fit the columns again, number columns included (their widths come from the measured rows), but a
@@ -8599,8 +8704,12 @@ void ApplicationInfo::tableOwnerCallback(int kind) const {
     }
     if (!editorLife(f, panelUsageContextRead(f, "ownerLife"))) return;
     if (panelUsageTruth(first) && panelUsageTruth(panelUsageRead(f, first, "parent"))) projectInvoke(f, "table", "applyWidths", {panelUsageRead(f, first, "parent")});
-    // A header that changes after it was made measures the rows again: their cells may have changed with it.
-    if (editorLife(f, panelUsageContextRead(f, "ownerLife"))) projectInvoke(f, "table", "refit");
+    if (!editorLife(f, panelUsageContextRead(f, "ownerLife"))) return;
+    // In a table by kinds a title that takes another form as the table gets wider or narrower changes no row: the widths
+    // are put together again from the rows as measured, while that measure still holds (DataTable.fitHeader).
+    if (panelUsageTruth(assistantContextField(f, "table", "kindModel"))) { projectInvoke(f, "table", "refitTitles"); return; }
+    // Another header measures the rows again: their cells may have changed with it.
+    projectInvoke(f, "table", "refit");
 }
 bool ApplicationInfo::tableRevealRow(int index) const {
     const auto f = panelUsageEngine(this);
@@ -8837,12 +8946,7 @@ QJSValue ApplicationInfo::iconNaturalWidth(const QJSValue& segment, const QJSVal
 }
 QJSValue ApplicationInfo::iconFixedWidth(const QJSValue& segment) const {
     const auto f = panelUsageEngine(this);
-    const auto mark = panelUsageTruth(segment) ? tableNullish(panelUsageRead(f, segment, "mark"), QJSValue(QStringLiteral(""))) : QJSValue(QStringLiteral(""));
-    // A piece of a set width: a chip, or the room that lines a list's chips up in one column.
-    if (panelUsageTruth(segment) && panelUsageRead(f, segment, "fixed").isNumber()) return panelUsageRead(f, segment, "fixed");
-    if (panelUsageTruth(segment) && panelUsageTruth(panelUsageRead(f, segment, "slot"))) return viewArithmetic(f, panelUsageContextRead(f, "pixelSize"), QJSValue(1.15), 1);
-    if (mark.strictlyEquals(QJSValue(QStringLiteral("dash")))) return viewArithmetic(f, panelUsageContextRead(f, "pixelSize"), QJSValue(1.2), 1);
-    if (!mark.strictlyEquals(QJSValue(QStringLiteral("")))) return viewArithmetic(f, panelUsageContextRead(f, "pixelSize"), QJSValue(0.6), 1);
+    if (const auto fixed = linePieceFixed(segment, panelUsageContextRead(f, "pixelSize").toNumber())) return QJSValue(*fixed);
     return {};
 }
 QJSValue ApplicationInfo::iconOtherWidth() const {
