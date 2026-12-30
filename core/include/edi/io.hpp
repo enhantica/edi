@@ -646,6 +646,10 @@ std::string cif_structure_text(const Project& project, std::size_t index);
 // Save report's write (ADR-0036 §7): `reports/report.edi` of `directory` alone, from the project's report settings and
 // saved-report rows, when its text changes, through crysta's writer; whether it wrote.
 bool save_report_settings(const Project& project, const std::string& directory);
+/// ADR-0137: replaces every (file, text) of `files` and takes away `removed`, reports of the project folder `directory`,
+/// in one write set with `reports/report.edi` as `project` states it now. Throws.
+void change_report_files(const Project& project, const std::string& directory,
+                         std::vector<std::pair<std::string, std::string>> files, std::vector<std::string> removed);
 
 // The report settings as `reports/report.edi` states them, each one the project leaves at its default written out with
 // that value, and the saved-report rows: what the Report page's Text tab shows, never empty. crysta writes the text.

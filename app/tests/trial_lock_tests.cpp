@@ -4849,9 +4849,16 @@ private slots:
     void aRejectedTrialTakesItsReport_data() {
         QTest::addColumn<bool>("changed");
         QTest::addColumn<bool>("locked");
-        QTest::newRow("as-written") << false << false;
-        QTest::newRow("changed-since") << true << false;
-        QTest::newRow("another-writer-holds-the-lock") << false << true;
+        QTest::addColumn<QString>("told_of");  // what the message names when a report is kept
+        const QString kept = QStringLiteral("changed since the assistant saved it");
+        QTest::newRow("as-written") << false << false << QString();
+        QTest::newRow("changed-since") << true << false << kept;
+        QTest::newRow("another-writer-holds-the-lock") << false << true << QString();
+        QTest::newRow("another-writer-replaces-it-meanwhile") << true << true << kept;
+        QTest::newRow("report.edi-changed") << false << false << QStringLiteral("report.edi changed since the assistant saved it");
+#ifndef Q_OS_WIN
+        QTest::newRow("reports-cannot-be-written") << false << false << QStringLiteral("could not be written");
+#endif
     }
     void anAssistantFitIsItsTrialsFromItsStart_data() {
         QTest::addColumn<bool>("visible");
@@ -4933,6 +4940,9 @@ private slots:
     void aRejectedTrialTakesItsReport() {
         QFETCH(bool, changed);
         QFETCH(bool, locked);
+        QFETCH(QString, told_of);
+        const QByteArray row_name(QTest::currentDataTag());
+        const bool stays = !told_of.isEmpty();
         QTemporaryDir copy;
         QVERIFY(!lbcoCopy(copy).isEmpty());
         Session session(nullptr);
@@ -4967,10 +4977,17 @@ private slots:
         const QString path = copy.filePath(QStringLiteral("reports/") + QString::fromStdString(row->name.value()));
         const std::string name = row->name.value();
         QVERIFY(QFile::exists(path));
-        if (changed) {
-            QFile file(path);
-            QVERIFY(file.open(QIODevice::Append) && file.write("\nmine\n") > 0);
-        }
+        const auto append = [](const QString& to) {
+            QFile file(to);
+            return file.open(QIODevice::Append) && file.write("\n# mine\n") > 0;
+        };
+        if (changed && !locked) QVERIFY(append(path));
+        if (row_name == "report.edi-changed") QVERIFY(append(copy.filePath(QStringLiteral("reports/report.edi"))));
+        const QString folder = copy.filePath(QStringLiteral("reports"));
+        const auto permissions = QFile::permissions(folder);
+        const auto writable = qScopeGuard([&] { QFile::setPermissions(folder, permissions); });
+        if (row_name == "reports-cannot-be-written")
+            QVERIFY(QFile::setPermissions(folder, QFileDevice::ReadOwner | QFileDevice::ExeOwner));
         QSignalSpy told(&project, &ProjectViewModel::message);
         std::thread writer;
         std::atomic<bool> kept{true};  // the report, while another writer has the project's lock
@@ -4980,7 +4997,7 @@ private slots:
                 const auto held = edi::lock_project(copy.path().toStdString());
                 holding.set_value();
                 std::this_thread::sleep_for(std::chrono::seconds(1));
-                kept = QFile::exists(path);
+                kept = QFile::exists(path) && (!changed || append(path));
             });
             holding.get_future().wait();
         }
@@ -4988,13 +5005,21 @@ private slots:
         if (writer.joinable()) writer.join();
         QVERIFY(restored);
         QVERIFY2(kept, "The report was removed without the project's lock");
-        QCOMPARE(QFile::exists(path), changed);
+        QCOMPARE(QFile::exists(path), stays);
         const auto held = [&](const edi::Project& in) {
             return std::ranges::any_of(in.report_files, [&](const auto& each) { return each->name.value() == name; });
         };
-        QCOMPARE(held(project.project()), changed);
-        QCOMPARE(held(edi::load_project(copy.path().toStdString())), changed);
-        QCOMPARE(told.count(), changed ? 1 : 0);
+        QCOMPARE(held(project.project()), stays);
+        QCOMPARE(held(edi::load_project(copy.path().toStdString())), stays);
+        // The user reads what was not put back and why, and the assistant's answer is given the same words once.
+        QCOMPARE(told.count(), stays ? 1 : 0);
+        const QStringList notes = fit.takeReportNotes();
+        QCOMPARE(notes.size(), told.count());
+        if (stays) {
+            QCOMPARE(told.front().front().toString(), notes.front());
+            QVERIFY2(notes.front().contains(told_of) && notes.front().contains(QString::fromStdString(name)), qPrintable(notes.front()));
+        }
+        QVERIFY(fit.takeReportNotes().isEmpty());
         fit.setAssistantBusy(false);
     }
     void assistantFollowupCanFreeAndSave() {

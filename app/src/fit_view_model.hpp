@@ -556,6 +556,8 @@ class FitViewModel : public QObject {
     // a report that is still both.
     void noteTrialReport(const QString& path, const QByteArray& bytes, const edi::ReportFile* row = nullptr);
     bool restoreAccepted(quint64 owner);
+    // The reports the last restoreAccepted could not put back, for the assistant's answer to say once.
+    QStringList takeReportNotes() { return std::exchange(report_notes_, {}); }
     // The same as a step of the project's own Undo, so the Undo button does it. False with nothing to go back to, or
     // while the fit is still being published. withdrawTrialUndo takes an offered step away again.
     bool trialToUndo(quint64 owner) const noexcept;
@@ -577,7 +579,9 @@ class FitViewModel : public QObject {
     // and a manual edit ends the trial for good (dropCandidate), a Save makes the saved state the baseline (saved).
     void setAssistantBusy(bool busy) noexcept {
         const bool was = userFitLocked();
+        const bool was_busy = assistant_busy_;
         assistant_busy_ = busy;
+        if (busy && !was_busy) report_notes_.clear();
         if (!busy) assistant_fit_allowed_ = false;
         if (was != userFitLocked()) try { emit userFitLockedChanged(); } catch (...) {}
         // A turn that ended without changing the project leaves no trial: what it wrote stays as written.
@@ -790,11 +794,10 @@ class FitViewModel : public QObject {
         std::optional<QByteArray> before;
         QByteArray written;  // the digest of what the trial wrote last
         std::optional<edi::ReportFile> row;
+        bool stands(const QString& path) const;  // the file still holds what the trial left there
     };
     std::map<QString, TrialFile> trial_files_;
-    // Puts into `back` each report row that stays, and names the files that go back with theirs.
-    std::vector<QString> keepReports(edi::Project& back) const;
-    void restoreTrialFiles(const std::vector<QString>& back);
+    QStringList restoreTrialReports(const edi::Project& accepted);
     // The trial as it stands, for a user's edit that is refused after it had taken the trial over.
     struct TrialState {
         bool candidate = false, stop_rollback = false, manual = false;
@@ -990,6 +993,7 @@ class FitViewModel : public QObject {
     std::optional<ShownResult> before_run_;  // what the status bar and the results window said before a run
     QString record_note_;
     QString shown_note_;  // record_note_ while `status` ends with it
+    QStringList report_notes_;  // what the last restoreTrialReports kept, and why
 };
 
 }  // namespace edi_app

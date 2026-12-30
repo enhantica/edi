@@ -8664,11 +8664,14 @@ private slots:
     // undo_fit, then restores the accepted fit by clicking Undo.
     void failedFitGoesBackByAClickOnUndo_data() {
         QTest::addColumn<bool>("covered");
-        QTest::newRow("Undo clicked") << false;
-        QTest::newRow("Undo covered, then undo_fit") << true;
+        QTest::addColumn<bool>("reported");
+        QTest::newRow("Undo clicked") << false << false;
+        QTest::newRow("Undo clicked, its report changed since") << false << true;
+        QTest::newRow("Undo covered, then undo_fit") << true << false;
     }
     void failedFitGoesBackByAClickOnUndo() {
         QFETCH(bool, covered);
+        QFETCH(bool, reported);
         QTemporaryDir storage;
         QVERIFY(storage.isValid());
         qputenv("EDI_UI_RECORD_RESULTS", "1");
@@ -8690,6 +8693,7 @@ private slots:
             return rows;
         };
         QPointF pointer;
+        const QString report = storage.filePath("trial-report.html");
         QStringList accepted, after;
         QStringList whileCovered;
         int undone = 0, fits = 0, changes = 0, covers = 0, offered = 0;
@@ -8702,6 +8706,13 @@ private slots:
             connect(model->fit(), &edi_app::FitViewModel::runningChanged, &observer, [&, fit = model->fit()] { fits += int(fit->running()); });
             auto* undo = namedItem(window.contentItem(), "appBar.button.undo");
             QVERIFY(undo);
+            // A report of the trial that no longer holds what the trial wrote.
+            if (reported)
+                connect(model, &edi_app::ProjectViewModel::projectEdited, &observer, [&, model] {
+                    if (fits != 1) return;
+                    model->fit()->noteTrialFile(report);
+                    model->fit()->noteTrialReport(report, "as the trial wrote it");
+                });
             // Until its own press the button is off, as for the user: the trial is open.
             connect(assistant, &edi_app::AssistantViewModel::actionPointerMoved, &observer, [&, undo](const QPointF& point) {
                 pointer = point;
@@ -8765,6 +8776,8 @@ private slots:
         QCOMPARE(after, accepted);
         QVERIFY(out.at(2).value("status").toString() != "done");
         QCOMPARE(out.at(2).value("accepted_restored"), QJsonValue(!covered));
+        const QString said = out.at(2).value("message").toString();
+        QVERIFY2(said.count(report + " changed since the assistant saved it, so it is kept") == int(reported), qPrintable(said));
         if (!covered) return;
         QCOMPARE(covers, 1);
         QVERIFY2(whileCovered != accepted, "The trial stays until its Undo is clicked");

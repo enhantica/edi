@@ -10960,11 +10960,12 @@ struct AssistantViewModel::State {
         native_call->record->refusals.append(refusal);
         return true;
     }
-    // The refusals the call was given, first in its message, unless it says them already.
+    // The refusals the call was given and the reports its restore kept, first in its message, unless it says them already.
     void native_tell_refusals(Object& settled) {
         if(!native_call || !native_call->record || native_call->finishing)return;
         auto said=settled.value("message").toString();
-        const auto refusals=std::exchange(native_call->record->refusals,{});
+        auto refusals=std::exchange(native_call->record->refusals,{});
+        if(project && project->fit())for(const auto& note:project->fit()->takeReportNotes())refusals.append(note.endsWith(u'.')?note:note+u'.');
         for(auto each=refusals.crbegin();each!=refusals.crend();++each) {
             const auto refusal=bounded_error(*each);
             if(!said.contains(refusal))said=said.isEmpty()?refusal:refusal+QLatin1Char(' ')+said;
