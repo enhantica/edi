@@ -58,6 +58,16 @@ CASES = (
             'test_display_and_full_precision',
         ),
         (
+            'parameter_field_precision',
+            'ParameterFieldPrecision',
+            'test_idle_notation_follows_value',
+        ),
+        (
+            'parameter_field_precision',
+            'ParameterFieldPrecision',
+            'test_generated_parameter_cells_follow_value',
+        ),
+        (
             'visible_group_counts',
             'VisibleGroupCounts',
             'test_titles_follow_rows_hidden_by_the_structure_link',

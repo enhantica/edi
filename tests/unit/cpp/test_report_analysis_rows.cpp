@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -14,8 +16,8 @@
 // The analysis rows of a report, written out by hand: a label is the dictionary's with its first
 // letter made a capital, and each number has its dictionary format (two decimals for the reduced
 // χ², a percentage with two decimals for an R factor, three significant digits for a tolerance).
-// A tolerance drops the zeros at its end (0.1), but a number below 0.001 keeps all three digits,
-// written as a plain decimal unless a power of ten is shorter (0.000100, not 1.00×10⁻⁴).
+// A tolerance drops the zeros at its end (0.1 and 0.0001). A fit statistic preserves its
+// declared precision (0.000120), including at the boundary between the two notations.
 
 namespace {
 const std::filesystem::path kRoot =
@@ -70,7 +72,7 @@ TEST_CASE("A report's minimizer rows name the default stop rules and tolerances"
         "Type | crysta | ",
         "Max iterations | 50 | ",
         "Stop rules | χ² change or Shift/s.u. | ",
-        "χ² change tolerance | 0.000100 | ",
+        "χ² change tolerance | 0.0001 | ",
         "Shift/s.u. tolerance | 0.1 | ",
     };
     CHECK(analysis_rows(project, "minimizer") == expected);
@@ -120,6 +122,60 @@ TEST_CASE("A report's fit rows of a powder keep their order and name each experi
         "Rwp, bank | 25.00 | %",
     };
     CHECK(analysis_rows(project, "fit_result") == expected);
+}
+
+TEST_CASE("A report distinguishes small settings from the precision of fit statistics") {
+    edi::Project project = edi::load_project(kPowder.string());
+    add_fit(project);
+    project.minimizer_chi_square_tolerance = 0.000120;
+    project.fit_result.reduced_chi_square = 0.000120;
+    const auto tolerance = analysis_rows(project, "minimizer");
+    const auto fit = analysis_rows(project, "fit_result");
+    CHECK_MESSAGE(std::ranges::find(tolerance, "χ² change tolerance | 0.00012 | ") != tolerance.end(),
+                  "A setting drops its trailing fractional zero above the plain-decimal boundary");
+    CHECK_MESSAGE(std::ranges::find(fit, "Reduced χ² | 0.000120 | ") != fit.end(),
+                  "The same magnitude in a report statistic preserves its declared precision");
+    project.fit_result.reduced_chi_square = 0.000012;
+    const auto smaller_fit = analysis_rows(project, "fit_result");
+    CHECK_MESSAGE(std::ranges::find(smaller_fit, "Reduced χ² | 1.20×10⁻⁵ | ") != smaller_fit.end(),
+                  "The report statistic preserves its precision when the value needs scientific notation");
+}
+
+TEST_CASE("An instrument in the report uses the value of its saved parameter") {
+    const auto source = kRoot / "tests/fixtures/table_display";
+    struct Example {
+        std::string_view token;
+        std::string_view shown;
+    };
+    for (const auto& [token, shown] : std::vector<Example>{
+             {"1e-4", "0.0001"},
+             {"0.0001", "0.0001"},
+             {"0.000120", "0.00012"},
+             {"0.0000037(0.00000000809)", "3.700(9)×10⁻⁶"},
+         }) {
+        CAPTURE(token);
+        const test_support::ProjectCopy copy(source);
+        const auto instrument = copy.path() / "experiments/experiment.edi";
+        std::ifstream input(instrument);
+        std::string block((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+        input.close();
+        constexpr std::string_view old = "_instrument.calib_twotheta_offset 0\n";
+        const auto offset = block.find(old);
+        REQUIRE_MESSAGE(offset != std::string::npos, "The authored input has a distinct instrument offset");
+        block.replace(offset, old.size(), "_instrument.calib_twotheta_offset " + std::string(token) + "\n");
+        std::ofstream(instrument) << block;
+        std::ofstream(copy.path() / "project.edi", std::ios::app) << "\n_su_format.rule iucr_19\n";
+        const auto project = edi::load_project(copy.path().string());
+        edi::ReportOptions options;
+        options.hidden = {"charts", "correlations", "reflections", "data", "evolution"};
+        const auto report = edi::build_report(project, options);
+        REQUIRE_MESSAGE(report.experiments.size() == 1, "The copied witness reports its one instrument-bearing experiment");
+        const auto& categories = report.experiments.front().categories;
+        const auto category = std::ranges::find_if(categories, [](const auto& part) { return part.id == "instrument"; });
+        REQUIRE_MESSAGE(category != categories.end(), "The report exposes the actual instrument section");
+        CHECK_MESSAGE(std::ranges::count_if(category->rows, [shown](const auto& row) { return row.text == shown; }) == 1,
+                      "The report has exactly one instrument value with the hand-expected notation and uncertainty");
+    }
 }
 
 TEST_CASE("A report's fit rows leave out the values a fit did not record") {
