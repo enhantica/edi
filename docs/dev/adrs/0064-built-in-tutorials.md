@@ -1,7 +1,7 @@
 # 0064. Built-in tutorials as written steps
 
 - **Status:** Accepted
-- **Date:** 2026-11-02
+- **Date:** 2026-11-02, amended 2026-12-30 (a step opens a closed group itself)
 - **Implementation:** 🟡 Partially implemented — the written steps, their callouts and the temporary project are in;
   playing the steps in the app comes later
 - **Priority:** Medium
@@ -41,15 +41,16 @@ the app's emulated actions; the step scripts written now are what that player wi
   The tutorial's name opens its first step's text and is the tooltip of the status bar's Step n of N. Each step names
   its page, which opens as the step shows; every change of page is a step of its own, pointing at the page's app bar tab
   ("Open the Analysis page"), before the steps on that page.
-- A step that needs a closed group or another tab first has a step of its own asking to open it ("Open the Cell group"),
-  done once it is open. Every step also sets up its whole context itself, the same on Next, Back or a jump, never
-  relying on an earlier step: its page; the copy of its control on that page that has content (pages and tabs share
-  names: a category has a group on Main and one on Extra) on the step's sidebar tab, which is the step's `tab` or else
-  the tab the last step on its page left open, Main at first; that sidebar tab and the main view's tab (the one the last
-  main-tab step since the page opened chose, else the page's own) made current; every folded
-  group around it unfolded, and the group itself when the step is on a group; and its list scrolled only as far as
-  needed, from the nearest edge. Only lists that scroll up and down are scrolled: setting a tab view's sideways list
-  while it slid stopped it half way, leaving an emptied tab on screen under the new tab's name.
+- A step that needs another tab first has a step of its own asking to open it, done once it is open. A field in a
+  closed group needs none (the owner, 2026-12-30): its step opens the group, shows the field and frames it. A lesson
+  that has a step for the group ("Open the Cell group") keeps it. Every step sets up its whole context itself, the
+  same on Next, Back or a jump, never relying on an earlier step: its page; the copy of its control on that page that
+  has content (pages and tabs share names: a category has a group on Main and one on Extra) on the step's sidebar tab,
+  which is the step's `tab` or else the tab the last step on its page left open, Main at first; that sidebar tab and
+  the main view's tab (the one the last main-tab step since the page opened chose, else the page's own) made current;
+  every folded group around it unfolded, and the group itself when the step is on a group; and its list scrolled only
+  as far as needed, from the nearest edge. Only lists that scroll up and down are scrolled: setting a tab view's
+  sideways list while it slid stopped it half way, leaving an emptied tab on screen under the new tab's name.
 - No step lands on a disabled control in the loaded project unless the control is disabled by design there, and then its
   text says when it becomes enabled (Stacked and Map: when the experiment is a scan). A step on a sidebar tab with no
   controls yet says only "<Tab>: not used on this page yet."; a step on a tab with controls names them. Every group the
