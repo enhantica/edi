@@ -12323,12 +12323,12 @@ struct AssistantViewModel::State {
     // A parameter's three written fields: 0 the value (with whether it is still to be supplied), 1 its uncertainty,
     // 2 its Free flag.
     static bool visible_same_field(const edi::RelationsUndo::ParameterState& a, const edi::RelationsUndo::ParameterState& b, int field) {
-        if (field == 0) return a.value == b.value && a.placeholder == b.placeholder;
+        if (field == 0) return a.value == b.value && a.placeholder == b.placeholder && a.given == b.given;
         if (field == 1) return a.uncertainty == b.uncertainty;
         return a.free == b.free;
     }
     static void visible_copy_field(edi::RelationsUndo::ParameterState& to, const edi::RelationsUndo::ParameterState& from, int field) {
-        if (field == 0) { to.value = from.value; to.placeholder = from.placeholder; }
+        if (field == 0) { to.value = from.value; to.placeholder = from.placeholder; to.given = from.given; }
         else if (field == 1) to.uncertainty = from.uncertainty;
         else to.free = from.free;
     }
