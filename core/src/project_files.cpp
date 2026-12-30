@@ -186,7 +186,8 @@ void require_project_files(const Project& project, const Project& noted) {
     if (missing.empty()) return;
     const bool one = missing.starts_with("the measured file ") && missing.find(" and the scan results ") == std::string::npos;
     throw IoError("Not saved: " + missing + " can no longer be found, and the save would remove " + (one ? "it" : "them") +
-                  " from the project's file. Save the project under a new name to keep your changes.");
+                  " from the project's file. That file was kept as it is. Save the project under a new name to keep your "
+                  "changes.");
 }
 
 void require_unchanged_files(const Project& project, const std::string& place, const std::string& advice) {

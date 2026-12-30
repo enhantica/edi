@@ -11,6 +11,7 @@
 
 #include "edi/ascii_text.hpp"
 #include "edi/instrument_file.hpp"
+#include "edi/history.hpp"
 #include "edi/project_archive.hpp"
 #include "edi/correlation_matrix.hpp"
 #include "option_list_model.hpp"
@@ -15725,12 +15726,19 @@ QString ProjectViewModel::saveRefusal(bool admitted) const {
 QString ProjectViewModel::prepareSave(bool admitted) {
     // The scan's results files changed since the app read them: what it shows of them is another generation's, so they
     // are read again, and this save is refused with that said (one results generation for the project and its summary).
-    if (saveRefusal(admitted).isEmpty())
-        if (const QString changed = refuseChangedResults(
-                tr("analysis/%1 changed on disk since edi read it, so the project was not saved.\nIts results were "
-                   "read again: check them, then save again."));
-            !changed.isEmpty())
+    // Results lost from an opened archive's folder are no other generation: a save into the archive refuses them by name,
+    // and a save under a new name goes on without them (edi::require_project_files).
+    if (saveRefusal(admitted).isEmpty() && scan_session_ != nullptr) {
+        const std::string file = "analysis/" + scan_session_->changedFile(*project_).toStdString();
+        const std::vector<std::string> lost = edi::lost_scan_results(edi::link_folder(*project_));
+        if (std::ranges::find(lost, file) != lost.end())
+            reloadScanResults();
+        else if (const QString changed = refuseChangedResults(
+                     tr("analysis/%1 changed on disk since edi read it, so the project was not saved.\nIts results were "
+                        "read again: check them, then save again."));
+                 !changed.isEmpty())
             return changed;
+    }
     return saveRefusal(admitted);
 }
 

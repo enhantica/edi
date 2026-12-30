@@ -811,6 +811,8 @@ class Session : public QObject {
     quint64 save_open_untitled_ = 0;  // the untitled operation that ends it, for a Save as that names the project
     bool replanning_ = false;
     bool saveNow();
+    // Why a save of `saved` into the project's own archive would lose files the archive holds; empty when it would not.
+    QString lossRefusal(const edi::Project& saved) const;
     bool rowAsksFirst();
     bool saveProjectAsNow(const QUrl& destination, bool zip, bool copy, bool notify, bool replace,
                           const std::shared_ptr<const SaveAsRequest>& asked);
