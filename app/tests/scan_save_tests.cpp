@@ -161,29 +161,34 @@ bool refuse_exclusive_rename() {
 }
 #endif
 
-// Workflow page tabs move with their page. Use the same drawn-bounds wait as the Fit button.
+// A workflow page's controls move with the page. Wait for the slide and for stable drawn bounds.
 template <typename Find>
-static bool click_workflow_tab(QQuickWindow& window, const QString& name, Find find) {
-    const bool pageTab = !name.startsWith(QLatin1String("appBar."));
+static bool click_workflow_control(QQuickWindow& window, const QString& name, Find find, bool check_selection = false) {
+    const bool on_page = !name.startsWith(QLatin1String("appBar."));
     const QDeadlineTimer deadline{20000, Qt::PreciseTimer};
-    QPointer<QQuickItem> tab;
+    QPointer<QQuickItem> control;
     const auto ready = [&] {
-        if (!tab || !tab->isEnabled() || !tab->isVisible() || tab->boundingRect().isEmpty() ||
-            (pageTab && window.property("pagesSlide").toBool())) return false;
-        const QRectF bounds = tab->mapRectToScene(tab->boundingRect());
+        if (!control || !control->isEnabled() || !control->isVisible() || control->boundingRect().isEmpty() ||
+            (on_page && window.property("pagesSlide").toBool())) return false;
+        const QRectF bounds = control->mapRectToScene(control->boundingRect());
         if (!QRectF(QPointF(), QSizeF(window.size())).contains(bounds)) return false;
-        for (auto* parent = tab->parentItem(); parent; parent = parent->parentItem()) {
+        for (auto* parent = control->parentItem(); parent; parent = parent->parentItem()) {
             if (parent->clip() && !parent->contains(parent->mapFromScene(bounds.center()))) return false;
         }
         return true;
     };
     if (!QTest::qWaitFor([&] {
-            tab = find(name);
+            control = find(name);
             return ready();
         }, deadline)) return false;
-    QSignalSpy clicked(tab.data(), SIGNAL(clicked()));
-    return edi_app::test::click_drawn_control(window, tab.data(), deadline, ready) &&
-           clicked.size() == 1 && tab && tab->property("checked").toBool();
+    QSignalSpy clicked(control.data(), SIGNAL(clicked()));
+    return edi_app::test::click_drawn_control(window, control.data(), deadline, ready) && clicked.size() == 1 &&
+           (!check_selection || (control && control->property("checked").toBool()));
+}
+
+template <typename Find>
+static bool click_workflow_tab(QQuickWindow& window, const QString& name, Find find) {
+    return click_workflow_control(window, name, find, true);
 }
 
 // The Aliases group of a copy of a delivered example in the running app, and what its tests ask of it.
@@ -5149,9 +5154,7 @@ private slots:
         QVERIFY2(session->openProject(QUrl::fromLocalFile(hrpt)), qPrintable(session->lastError()));
         edi_app::ProjectViewModel* project = session->project();
         QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 30000);
-        QQuickItem* tab = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT(take(tab, shown("appBar.tab.experiment")) && tab->isEnabled(), 20000);
-        click(tab);
+        QVERIFY(click_workflow_tab(*window, "appBar.tab.experiment", shown));
         QQuickItem* group = nullptr;
         QTRY_VERIFY_WITH_TIMEOUT(take(group, shown("group.experiments")), 20000);
         QVERIFY(group->setProperty("collapsed", false));
@@ -5162,9 +5165,7 @@ private slots:
 
         // The menu's lines, as the experiment's data cell opens it to replace its one dataset.
         const auto openMenu = [&]() -> QObject* {
-            QQuickItem* cell = nullptr;
-            if (!QTest::qWaitFor([&] { return take(cell, shown("experiments.datasets.0")); }, 20000)) return nullptr;
-            click(cell);
+            if (!click_workflow_control(*window, "experiments.datasets.0", shown)) return nullptr;
             QObject* menu = group->findChild<QObject*>("experiments.load.dataMenu");
             if (!QTest::qWaitFor([&] { return menu && menu->property("visible").toBool(); }, 5000)) return nullptr;
             return menu->property("replacing").toBool() ? menu : nullptr;
@@ -5337,9 +5338,9 @@ private slots:
         QVERIFY(session);
         QVERIFY2(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project"))), qPrintable(session->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 30000);
-        QQuickItem* tab = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT(take(tab, window->findChild<QQuickItem*>(QStringLiteral("appBar.tab.analysis"))) && tab->isEnabled(), 20000);
-        QTest::mouseClick(window, Qt::LeftButton, {}, tab->mapToScene(QPointF(tab->width() / 2, tab->height() / 2)).toPoint());
+        QVERIFY(click_workflow_tab(*window, "appBar.tab.analysis", [window](const QString& name) {
+            return window->findChild<QQuickItem*>(name);
+        }));
         QQuickItem* table = nullptr;
         QTRY_VERIFY_WITH_TIMEOUT(take(table, window->findChild<QQuickItem*>(QStringLiteral("parameters.list"))) && table->isVisible() && table->property("count").toInt() > table->property("maxRowCountShow").toInt(), 20000);
         // Scrolled to the end of the whole list, then filtered down to a few rows.
@@ -5573,9 +5574,9 @@ private slots:
         QVERIFY2(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project"))), qPrintable(session->lastError()));
         edi_app::ProjectViewModel* project = session->project();
         QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 60000);
-        QQuickItem* tab = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT(take(tab, window->findChild<QQuickItem*>(QStringLiteral("appBar.tab.analysis"))) && tab->isEnabled(), 20000);
-        QTest::mouseClick(window, Qt::LeftButton, {}, tab->mapToScene(QPointF(tab->width() / 2, tab->height() / 2)).toPoint());
+        QVERIFY(click_workflow_tab(*window, "appBar.tab.analysis", [window](const QString& name) {
+            return window->findChild<QQuickItem*>(name);
+        }));
         edi_app::ExperimentViewModel* experiment = project->currentExperiment();
         QVERIFY(experiment);
         QTRY_VERIFY_WITH_TIMEOUT(experiment->patternShown(), 20000);
@@ -6049,10 +6050,9 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(window));
         auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
         QVERIFY(session && !session->hasProject());
-        const auto named = [window](const char* name) {
-            const QString wanted = QString::fromLatin1(name);
+        const auto named = [window](const QString& name) {
             const auto visit = [&](auto&& self, QQuickItem* item) -> QQuickItem* {
-                if (item->objectName() == wanted) return item;
+                if (item->objectName() == name) return item;
                 for (auto* child : item->childItems()) {
                     if (auto* found = self(self, child)) return found;
                 }
@@ -6100,7 +6100,7 @@ private slots:
         click("appBar.tab.project");
         QTRY_VERIFY_WITH_TIMEOUT(named("mainArea.project.tab.description") &&
                                  named("mainArea.project.tab.description")->property("checked").toBool(), 20000);
-        click("project.create");
+        QVERIFY(click_workflow_control(*window, "project.create", named));
         QTRY_VERIFY_WITH_TIMEOUT(named("createProject.name") && named("createProject.name")->isVisible(), 20000);
         const auto placeholder = [&](const char* name) {
             const auto* field = named(name);
@@ -6140,7 +6140,7 @@ private slots:
         QVERIFY(session->project()->project().structures.empty());
         QVERIFY(session->project()->project().experiments.empty());
         // Save on untitled work asks for its name first, and writes it with its structure.
-        click("structures.create");
+        QVERIFY(click_workflow_control(*window, "structures.create", named));
         click("structures.createDialog.create");
         QTRY_COMPARE_WITH_TIMEOUT(session->project()->project().structures.size(), std::size_t{1}, 20000);
         // The closing dialog still takes the clicks.
