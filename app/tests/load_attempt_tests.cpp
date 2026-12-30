@@ -767,15 +767,59 @@ private slots:
         const double read = digits.toDouble() * std::pow(10.0, power);
         return (value == 0) == (read == 0) && std::abs(read - value) <= step * 0.5000001;
     }
+    static QString markScientificNumber(const QString& mantissa, int power) {
+        const QString superscriptDigits = QString::fromUtf8("⁰¹²³⁴⁵⁶⁷⁸⁹");
+        QString text = mantissa + (power < 0 ? QStringLiteral("×10⁻") : QStringLiteral("×10"));
+        for (const QChar digit : QString::number(std::abs(power))) text += superscriptDigits.at(digit.digitValue());
+        return text;
+    }
     static QString shortestMarkNumber(double value) {
         if (value == 0) return QStringLiteral("0");
         int power = int(std::floor(std::log10(std::abs(value))));
         int first = int(std::round(std::abs(value) / std::pow(10.0, power)));
         if (first == 10) first = 1, ++power;
-        const QString superscriptDigits = QString::fromUtf8("⁰¹²³⁴⁵⁶⁷⁸⁹");
-        QString shortest = (value < 0 ? QStringLiteral("-") : QString()) + QChar(u'0' + first) + QString::fromUtf8(power < 0 ? "×10⁻" : "×10");
-        for (const QChar digit : QString::number(std::abs(power))) shortest += superscriptDigits.at(digit.digitValue());
-        return shortest;
+        return markScientificNumber((value < 0 ? QStringLiteral("-") : QString()) + QChar(u'0' + first), power);
+    }
+    // Enumerate the legal decimal and scientific precisions from the width-independent
+    // text. The actual layout only supplies the font and the space left for the digits.
+    static QStringList markNumberForms(double value, const QString& unabridged) {
+        static const QRegularExpression uncertainty(QStringLiteral(R"(\([0-9]+(?:\.[0-9]+)?\))"));
+        static const QRegularExpression number(
+            QStringLiteral(R"(^([-+−]?)([0-9]*\.?[0-9]+)(×10⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+|[eE][-+]?[0-9]+)?$)"));
+        static const QRegularExpression firstDigit(QStringLiteral("[1-9]"));
+        const QString bare = QString(unabridged).remove(uncertainty);
+        QStringList forms{unabridged, bare};
+        const auto parts = number.match(bare);
+        if (!parts.hasMatch()) return forms;
+        const bool plain = parts.captured(3).isEmpty();
+        const QString mantissa = parts.captured(2);
+        const QString digits = QString(mantissa).remove(QLatin1Char('.'));
+        const qsizetype start = digits.indexOf(firstDigit);
+        if (start < 0) {
+            if (value == 0 && plain) {
+                for (QString decimal = bare; decimal.contains(QLatin1Char('.'));) {
+                    decimal.chop(1);
+                    if (!decimal.endsWith(QLatin1Char('.'))) forms.append(decimal);
+                    else break;
+                }
+                forms.append(QStringLiteral("0"));
+            }
+            return forms;
+        }
+        if (!std::isfinite(value) || value == 0) return forms;
+        const int precision = static_cast<int>(digits.size() - start);
+        const int minimumPlain = std::max(2, static_cast<int>(std::floor(std::log10(std::abs(value)))) + 1);
+        const QString sign = parts.captured(1);
+        for (int places = 1; places <= std::max(2, precision); ++places) {
+            const QString exponential = QString::number(std::abs(value), 'e', places - 1);
+            const qsizetype exponent = exponential.indexOf(QLatin1Char('e'));
+            const int power = exponential.mid(exponent + 1).toInt();
+            if (places == 1 || (places == 2 && plain) || (!plain && places < precision))
+                forms.append(markScientificNumber(sign + exponential.left(exponent), power));
+            if (plain && ((places == 1 && std::abs(value) < 10) || (places >= minimumPlain && places < precision)))
+                forms.append(sign + QString::number(exponential.toDouble(), 'f', std::clamp(places - 1 - power, 0, 100)));
+        }
+        return forms;
     }
     // What is wrong with one parameter cell, or nothing. `marked` counts the marks drawn, `gave` those that gave way.
     static QString cellFault(QQuickItem* cell, int& marked, int& gave) {
@@ -1074,6 +1118,7 @@ Item {
         QList<qreal> widths{whole};
         for (int step = 0; whole - 1 - 3 * step >= 320; ++step) widths.append(whole - 1 - 3 * step);
         widths.append(whole);
+        bool sawRoomForMark = false, sawNoRoomForMark = false;
         QSet<QString> zeros;
         for (qsizetype at = 0; at < widths.size(); ++at) {
             table->setWidth(widths.at(at));
@@ -1089,8 +1134,9 @@ Item {
                     QVERIFY2(fault.isEmpty(), qPrintable(QStringLiteral("at %1: %2").arg(widths.at(at)).arg(fault)));
                     if (current->property("markWidth").toReal() <= 0) continue;
                     const QFontMetricsF metrics(current->property("font").value<QFont>());
-                    const qreal numberWidth = std::min(metrics.horizontalAdvance(shortestMarkNumber(parameter->value())),
-                                                       metrics.horizontalAdvance(current->property("text").toString()));
+                    qreal numberWidth = metrics.horizontalAdvance(current->property("text").toString());
+                    for (const QString& candidate : markNumberForms(parameter->value(), current->property("valueText").toString()))
+                        numberWidth = std::min(numberWidth, metrics.horizontalAdvance(candidate));
                     // This is the room with the mark reserved, even when it is hidden.
                     const qreal room = current->width() - current->property("leftPadding").toReal() -
                                        current->property("fullRightPadding").toReal();
@@ -1099,6 +1145,8 @@ Item {
                     QVERIFY2(std::abs(room - numberWidth) <= 1 || hidden == (room < numberWidth),
                              qPrintable(QStringLiteral("%1 at table width %2: mark hidden %3, shortest number %4 px in %5 px")
                                             .arg(current->objectName()).arg(widths.at(at)).arg(hidden).arg(numberWidth).arg(room)));
+                    sawRoomForMark |= room > numberWidth + 1;
+                    sawNoRoomForMark |= room < numberWidth - 1;
                 }
             QVERIFY(marked + gave >= 6);
             // The mark gone, its colour stays.
@@ -1111,6 +1159,8 @@ Item {
             for (const auto& [name, value] : {std::pair{"ani12", "0.00026"}, std::pair{"ani13", "0.00017"}})
                 QVERIFY2(cell(name, 2)->property("text").toString().contains(QLatin1String(value)), qPrintable(cell(name, 2)->property("text").toString()));
         }
+        QVERIFY2(sawRoomForMark, "The width sweep never found a cell with measured room for both the number and its mark");
+        QVERIFY2(sawNoRoomForMark, "The width sweep never found a cell too narrow for both the shortest number and its mark");
         // The zero, which keeps its uncertainty while it is free, showed every decimal where it fitted and fewer where not.
         if (!free) return;
         const QString seen = QStringList(zeros.cbegin(), zeros.cend()).join(QStringLiteral(", "));
