@@ -36,6 +36,7 @@
 #include "edi/project_files.hpp"
 #include "edi/safe_names.hpp"
 #include "environment.hpp"
+#include "file_lock.hpp"
 #include "miniz.h"
 #include "whole_file.hpp"
 
@@ -48,7 +49,6 @@
 #include <fcntl.h>
 
 #include <cerrno>
-#include <csignal>
 #endif
 
 namespace fs = std::filesystem;
@@ -1183,30 +1183,11 @@ std::string computer_name() {
     return plain;
 }
 
-// The state folder could not be written (a quota, a read-only home folder): this process uses the temporary one.
-std::atomic<bool> only_temporary{false};
-
 long this_process() {
 #if defined(_WIN32)
     return static_cast<long>(_getpid());
 #else
     return static_cast<long>(getpid());
-#endif
-}
-
-bool running(long pid) {
-#if defined(_WIN32)
-    HANDLE process =
-        OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(pid));
-    if (process == nullptr) {
-        return false;
-    }
-    DWORD code = 0;
-    const bool alive = GetExitCodeProcess(process, &code) && code == STILL_ACTIVE;
-    CloseHandle(process);
-    return alive;
-#else
-    return kill(static_cast<pid_t>(pid), 0) == 0 || errno == EPERM;
 #endif
 }
 
@@ -1216,16 +1197,26 @@ struct Made {
     std::vector<fs::path> paths;
     // The files an archive unpacked into one of them held beside its project's folder.
     std::map<fs::path, std::vector<std::string>> beside;
+    std::map<fs::path, std::vector<std::string>> results;  // the scan results edi read or wrote in them last
+    std::map<fs::path, detail::LockHandle> locks;
+
+    // One that could not be removed whole keeps its lock file, so a later start removes the rest.
+    void remove(const fs::path& path) {
+        std::error_code ignored;
+        fs::remove_all(path, ignored);
+        const auto held = locks.find(path);
+        if (held == locks.end()) return;
+        detail::drop_lock(held->second);
+        locks.erase(held);
+        if (!fs::exists(path, ignored)) fs::remove(path.string() + ".lock", ignored);
+    }
     Made() = default;
     Made(const Made&) = delete;
     Made& operator=(const Made&) = delete;
     Made(Made&&) = delete;
     Made& operator=(Made&&) = delete;
     ~Made() {
-        for (const fs::path& path : paths) {
-            std::error_code ignored;
-            fs::remove_all(path, ignored);
-        }
+        for (const fs::path& path : paths) remove(path);
     }
 };
 
@@ -1384,46 +1375,118 @@ void drop_files_beside_project(const std::string& folder) {
     if (root != made().paths.end()) made().beside.erase(*root);
 }
 
-std::string unpack_project_to_open(const std::string& path, const WarningSink& on_warning) {
-    const std::string made = fresh_archive_directory("open");
+namespace {
+
+// A directory in `base`, with a lock beside it that this process holds as long as it uses the directory.
+std::string locked_directory(const std::string& kind, const fs::path& base) {
+    static std::once_flag cleaned;
+    std::call_once(cleaned, remove_stale_archive_directories);
+    std::string path = detail::fresh_archive_directory_at(kind, base.string());
+    const detail::LockHandle held = detail::take_lock(path + ".lock");
+    const std::lock_guard lock(made().mutex);
+    if (held != detail::kNoLock) made().locks[path] = held;
+    return path;
+}
+
+// Where an opened archive's project is worked on: the user's own folder, or the temporary one.
+std::string fresh_working_directory(const std::string& kind) {
     try {
-        return unpack_project_file(path, made, on_warning);
-    } catch (const IoError&) {
-        remove_archive_directory(made);
-        std::error_code error;
-        if (own_base().empty() || only_temporary.exchange(true)) throw;
+        if (const fs::path own = own_base(); !own.empty()) return locked_directory(kind, own / computer_name());
+    } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the temporary folder is left
     }
-    // The user's folder may be full: once more in the temporary one, which stays in use only if that works.
-    const std::string temporary = fresh_archive_directory("open");
-    try {
-        return unpack_project_file(path, temporary, on_warning);
-    } catch (...) {
-        remove_archive_directory(temporary);
-        only_temporary = false;
-        throw;
+    return fresh_archive_directory(kind);
+}
+
+std::vector<std::string> scan_results_in(const std::string& folder) {
+    std::vector<std::string> names;
+    for (const char* file : crysta::kScanRowFiles) {
+        std::error_code error;
+        std::string name = std::string("analysis/") + file;
+        if (fs::exists(fs::path(folder) / name, error)) names.push_back(std::move(name));
+    }
+    return names;
+}
+
+}  // namespace
+
+std::string unpack_project_to_open(const std::string& path, const WarningSink& on_warning) {
+    std::string made = fresh_working_directory("open");
+    for (bool again = true;; again = false) {
+        try {
+            std::string folder = unpack_project_file(path, made, on_warning);
+            note_scan_results(folder);
+            return folder;
+        } catch (const IoError&) {
+            remove_archive_directory(made);
+            if (!again) throw;
+        }
+        made = fresh_archive_directory("open");  // the user's own folder may be full
     }
 }
 
+std::string keep_working_folder(Project& project, const std::string& folder) {
+    const fs::path from = fs::path(folder).lexically_normal();
+    const auto stays = [&](const std::string& declared) {
+        if (declared.empty() || fs::path(declared).is_absolute()) return false;
+        const fs::path file = fs::path(linked_data_file(folder, declared)).lexically_normal();
+        return std::mismatch(from.begin(), from.end(), file.begin(), file.end()).first != from.end();
+    };
+    bool linked = stays(project.sequential_fit.data_dir);
+    for (const auto& experiment : project.experiments) linked = linked || stays(experiment->data_path);
+    std::string kept = folder;
+    std::string root;
+    try {
+        if (!linked) {
+            root = fresh_working_directory("saved");
+            const fs::path to = fs::path(root) / from.filename();
+            std::error_code error;
+            fs::rename(from, to, error);
+            if (error) fs::copy(from, to, fs::copy_options::recursive);  // another drive
+            kept = to.string();
+        }
+    } catch (const std::exception&) {
+        if (!root.empty()) remove_archive_directory(root);
+    }
+    if (kept != folder) {
+        for (std::string* path : {&project.path, &project.metadata.path, &project.scan_data_root})
+            if (*path == folder) *path = kept;
+        remove_archive_directory(folder);
+    }
+    note_scan_results(kept);
+    return kept;
+}
+
+void note_scan_results(const std::string& folder, const std::vector<std::string>& lost) {
+    std::vector<std::string> names = scan_results_in(folder);
+    names.insert(names.end(), lost.begin(), lost.end());
+    const std::lock_guard lock(made().mutex);
+    const auto root = recorded_root(made().paths, fs::path(folder).lexically_normal());
+    if (root != made().paths.end()) made().results[*root] = std::move(names);
+}
+
+std::vector<std::string> lost_scan_results(const std::string& folder) {
+    std::vector<std::string> names;
+    {
+        const std::lock_guard lock(made().mutex);
+        const auto root = recorded_root(made().paths, fs::path(folder).lexically_normal());
+        if (root == made().paths.end()) return {};
+        if (const auto found = made().results.find(*root); found != made().results.end()) names = found->second;
+    }
+    for (const std::string& name : scan_results_in(folder)) std::erase(names, name);
+    return names;
+}
+
 bool in_archive_directories(const std::string& path) {
-    const fs::path given = fs::weakly_canonical(fs::path(path));
-    return std::ranges::any_of(std::array{own_base(), temporary_base()}, [&given](const fs::path& base) {
-        if (base.empty()) return false;
-        const fs::path real = fs::weakly_canonical(base);
-        return std::mismatch(real.begin(), real.end(), given.begin(), given.end()).first == real.end();
+    std::error_code error;
+    const fs::path given = fs::weakly_canonical(fs::path(path), error);
+    return std::ranges::any_of(std::array{own_base(), temporary_base()}, [&](const fs::path& base) {
+        const fs::path real = fs::weakly_canonical(base, error);
+        return !real.empty() && std::mismatch(real.begin(), real.end(), given.begin(), given.end()).first == real.end();
     });
 }
 
 std::string fresh_archive_directory(const std::string& kind) {
-    static std::once_flag cleaned;
-    std::call_once(cleaned, remove_stale_archive_directories);
-    if (!only_temporary) {
-        try {
-            if (const fs::path own = own_base(); !own.empty())
-                return detail::fresh_archive_directory_at(kind, (own / computer_name()).string());
-        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the temporary folder is left
-        }
-    }
-    return detail::fresh_archive_directory_at(kind,temporary_base().string());
+    return locked_directory(kind, temporary_base());
 }
 std::string detail::fresh_archive_directory_at(const std::string& kind,const std::string& parent) {
     static std::atomic<unsigned> counter{0};
@@ -1582,59 +1645,46 @@ void remove_archive_directory(const std::string& path) {
     auto& paths=made().paths;
     const auto found=recorded_root(paths,given);
     if(found!=paths.end()) {
-        std::error_code ignored;fs::remove_all(*found,ignored);made().beside.erase(*found);paths.erase(found);
+        made().remove(*found);made().beside.erase(*found);made().results.erase(*found);paths.erase(found);
     }
+}
+
+// Whether `path`, a file or a folder with all in it, was written in the last 30 days, or cannot be told. Links are not
+// followed.
+static bool written_lately(const fs::path& path) {
+    const auto since = fs::file_time_type::clock::now() - std::chrono::hours(24 * 30);
+    std::error_code error;
+    if (fs::last_write_time(path, error) > since || error) return true;
+    if (!fs::is_directory(path, error)) return static_cast<bool>(error);
+    for (fs::recursive_directory_iterator it(path, error), end; !error && it != end; it.increment(error))
+        if (!it->is_symlink(error) && (fs::last_write_time(it->path(), error) > since || error)) return true;
+    return static_cast<bool>(error);
 }
 
 static void remove_stale_in(const fs::path& base) {
     std::error_code error;
-    for (const fs::directory_entry& entry : fs::directory_iterator(base, error)) {
-        // <kind>-<pid>-<random>-<count>
-        const std::string name = entry.path().filename().string();
-        const std::size_t first = name.find('-');
-        const std::size_t second =
-            first == std::string::npos ? std::string::npos : name.find('-', first + 1);
-        if (second == std::string::npos) {
-            continue;
-        }
-        long pid = 0;
-        try {
-            pid = std::stol(name.substr(first + 1, second - first - 1));
-        } catch (const std::exception&) {
-            continue;
-        }
-        if (pid > 0 && pid != this_process() && !running(pid)) {
-            std::error_code ignored;
-            fs::remove_all(entry.path(), ignored);
-        }
+    if (!fs::is_directory(fs::symlink_status(base, error))) return;
+    std::vector<fs::path> locks;
+    for (fs::directory_iterator it(base, error), end; !error && it != end; it.increment(error))
+        if (it->path().extension() == ".lock" && fs::is_regular_file(fs::symlink_status(it->path(), error)))
+            locks.push_back(it->path());
+    for (const fs::path& lock : locks) {
+        const fs::path folder = fs::path(lock).replace_extension();
+        const detail::LockHandle held = detail::take_lock(lock);
+        if (held == detail::kNoLock) continue;  // in use
+        const fs::file_type there = fs::symlink_status(folder, error).type();
+        const bool old = !written_lately(lock) &&
+                         (there == fs::file_type::not_found || (there == fs::file_type::directory && !written_lately(folder)));
+        if (old) fs::remove_all(folder, error);
+        detail::drop_lock(held);
+        if (old && !fs::exists(fs::symlink_status(folder, error))) fs::remove(lock, error);
     }
 }
 
-// Whether anything in `folder` was written in the last 30 days, or cannot be told.
-static bool written_lately(const fs::path& folder) {
-    const auto since = fs::file_time_type::clock::now() - std::chrono::hours(24 * 30);
-    std::error_code error;
-    if (fs::last_write_time(folder, error) > since || error) return true;
-    for (fs::recursive_directory_iterator it(folder, error), end; !error && it != end; it.increment(error))
-        if (fs::last_write_time(it->path(), error) > since || error) return true;
-    return static_cast<bool>(error);
-}
-
 void remove_stale_archive_directories() {
-    remove_stale_in(temporary_base());
     try {
-        const fs::path own = own_base();
-        if (own.empty()) return;
-        const std::string here = computer_name();
-        remove_stale_in(own / here);
-        std::error_code error;
-        for (const fs::directory_entry& computer : fs::directory_iterator(own, error)) {
-            const std::string name = computer.path().filename().string();
-            if (!name.starts_with("on-") || name == here || !computer.is_directory(error)) continue;
-            std::error_code ignored;
-            for (const fs::directory_entry& left : fs::directory_iterator(computer.path(), ignored))
-                if (!written_lately(left.path())) fs::remove_all(left.path(), ignored);
-        }
+        remove_stale_in(temporary_base());
+        if (const fs::path own = own_base(); !own.empty()) remove_stale_in(own / computer_name());
     } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): what stays is asked about at the next start
     }
 }

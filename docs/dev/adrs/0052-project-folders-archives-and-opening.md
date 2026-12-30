@@ -71,19 +71,24 @@ not the project being read (measured with the app's software renderer, as on the
    chat names it (ADR-0057). Each
    temporary folder (an unpacked archive, a zip-saved project's working folder, a copy on its way into an archive)
    carries its process's id. The app releases a project's folder when the project is replaced, saved elsewhere or
-   closed; a process removes the rest of its own when it ends; and each start of the app removes those a crashed
-   process left (`remove_stale_archive_directories`), as does the first use in Python or on the command line.
+   closed, and a process removes the rest of its own when it ends.
 
-   These folders are in the user's own state folder, `EasyDiffraction/EasyDiffraction/projects` under
-   `XDG_STATE_HOME` (`~/.local/state`), `~/Library/Application Support` or `%LOCALAPPDATA%`; `EDI_WORK_DIR` names
-   another place. The system's temporary folder is cleaned after some days, even of files an open project needs, and a
-   cache at any time. It is still used where the state folder cannot be written or has no room for the archive, and in
-   the browser, whose files are in memory. Each computer has a folder of its own there, as a home folder can be shared
-   and a process id tells of one computer alone; what another one left goes once nothing in it was written for 30 days.
+   The folder an open archive's project is worked on in is in the user's own state folder,
+   `EasyDiffraction/EasyDiffraction/projects` under `XDG_STATE_HOME` (`~/.local/state`), `~/Library/Application Support`
+   or `%LOCALAPPDATA%`; `EDI_WORK_DIR` names another place, which should be private to the user. The system's temporary
+   folder is cleaned after some days, even of files an open project needs, and a cache at any time. A save is staged in
+   the temporary folder and moved there once the archive is written, so a full or read-only home stops no save: the
+   project then works on in the temporary folder, as it does in the browser, whose files are in memory.
+
+   Each computer has a folder of its own there, as a home folder can be shared, and no other computer cleans it. A
+   process holds a lock beside each folder it uses, there and in the temporary folder. What a crash left is removed once no
+   process holds its lock and nothing in it was written for 30 days, since it can hold the only copy of a scan's results
+   (`remove_stale_archive_directories`, at the first use in each process).
 
    A measured file can still go missing from the folder. *Save* and `save()` then refuse, naming it, since they would
    remove it from the archive. A save under a new name goes through with what is there and names the missing files
-   before it writes. A scan is not fitted until they are back. A file the project does not read stops no save.
+   before it writes. The same holds for a scan's results that are gone, unless a Reset or a new run took them away. A
+   scan is not fitted until its measured files are back. A file the project does not read stops no save.
 
 1. **Save as, and export.** The desktop app has one *Save project as…* (owner, 2026-10-25). A small dialog first asks
    for the format, a folder or a zip archive, and whether to save a copy, keeping the project where it is (the check box

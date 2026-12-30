@@ -52,8 +52,10 @@ void accept_project_files(const Project& project, std::shared_ptr<const ProjectF
 std::vector<std::string> missing_measured_files(const Project& project, const Project& noted);
 /// The same as text, such as "the measured file data/a.dat" or "the measured files a.dat, b.dat"; empty for none.
 std::string missing_measured_text(const Project& project, const Project& noted);
-/// Before the archive of `project` is written again: IoError when that would remove measured files from it.
-void require_measured_files(const Project& project, const Project& noted);
+/// The same with the scan results that were lost (lost_scan_results), for a save.
+std::string missing_files_text(const Project& project, const Project& noted);
+/// Before the archive of `project` is written again: IoError when that would remove any of these files from it.
+void require_project_files(const Project& project, const Project& noted);
 
 /// The first three names and how many more there are, for a message.
 std::string named_files(const std::vector<std::string>& names);

@@ -907,7 +907,7 @@ class Session : public QObject {
     // After a zip is written the project works on from its stage: moved to where an opened zip's folder is, so nothing of
     // it is left beside the zip in the user's folder (a crash would leave it there for good). A stage whose linked data
     // is declared relative to it stays where it is, since those declarations would name other files elsewhere.
-    void moveZipStageToTemporary(Staged& staged);
+    void keepWorkFolder(Staged& staged);
     // Whether linked data the stage declares would name another file once the stage is at `where`.
     static bool linkedDataMoves(const Staged& staged, const QString& where);
     // After a fresh save to `where`: the project takes what was written and works there, or for a .zip in its stage.
@@ -942,7 +942,7 @@ class Session : public QObject {
     bool stageCopy(const SaveOperation& operation, const char* purpose, const QString& name, Staged& staged,
                    const QString& parent = {}, bool admitted = false, bool archive = false);
     // Writes the staged snapshot into the .zip `archive`, then the project takes it and works in its folder.
-    bool publishArchive(const Staged& staged, const QString& archive);
+    bool publishArchive(Staged& staged, const QString& archive);
     // What a save to the project's own place would destroy: files another program changed there since the project was
     // opened or last saved, and files its archive holds beside the project (edi ADR-0137). Empty when there is nothing.
     // `seen` receives the place's files as they are now. Throws when they cannot be read.
