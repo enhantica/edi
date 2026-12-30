@@ -123,6 +123,51 @@ def test_native_scan_save_known_red_needs_both_suites_and_the_exact_failure():
     assert not scan_save_outcomes.listed_failures(complete, -6, {node: entry}, 'Linux')
 
 
+@pytest.mark.parametrize('fault', ['', 'did not finish', 'was skipped'])
+def test_a_scan_save_run_is_compared_with_its_own_list(tmp_path, capsys, fault):
+    runner = tmp_path / 'edi_scan_save_tests'
+    runner.write_text(
+        f"""#!/usr/bin/env python3
+import sys
+for suite in ('ScanSaveTests', 'SetAsideFolderTests'):
+    if '-datatags' in sys.argv:
+        print(suite, 'saves', 'a folder (b)')
+    elif suite == 'ScanSaveTests' or {fault!r} != 'did not finish':
+        kind = 'SKIP' if suite != 'ScanSaveTests' and {fault!r} == 'was skipped' else 'PASS'
+        print(f'{{kind}}   : {{suite}}::saves(a folder (b))')
+        print(f'********* Finished testing of {{suite}} *********')
+""",
+        encoding='utf-8',
+    )
+    runner.chmod(0o755)
+    assert scan_save_outcomes.main(str(runner)) == bool(fault), 'Exit zero alone is no proof'
+    named = [line for line in capsys.readouterr().out.splitlines() if 'not proven' in line]
+    assert (fault in named[0] and 'SetAsideFolderTests' in named[0]) if fault else not named
+
+
+@pytest.mark.parametrize(
+    ('second', 'expected'),
+    [
+        (['S::b'], []),
+        (['S::b', 'S::c'], ['S::c is 0 times in its list']),
+        (['S::c'], ['S::b is in no starts', 'S::c is 0 times in its list']),
+    ],
+    ids=['agree', 'only one start finds a case', 'the starts find different cases'],
+)
+def test_the_whole_list_and_the_starts_agree(monkeypatch, second, expected):
+    monkeypatch.delenv('EDI_NATIVE_MACOS', raising=False)
+    monkeypatch.setenv('EDI_NATIVE_LINUX', 'night')
+    groups = {'body': {'part': 'assistant', 'starts': {'program': 2}}}
+    monkeypatch.setattr(run_report.ci_shard, 'table', lambda: {'qt_programs': groups})
+    monkeypatch.setattr(run_report.ci_shard, 'plan', lambda *_a, **_kw: [{'units': ['body']}])
+    lists = {'qt_list': ['S::a'], 'qt_inventory': ['S::a', 'S::b']}, {'qt_list': second}
+    parts = [
+        {'platform': 'Linux', 'part': f'assistant 1/1 program start {number}', 'qt': qt}
+        for number, qt in enumerate(lists, 1)
+    ]
+    assert run_report.qt_plan_problems(parts) == [f'Linux program: {text}' for text in expected]
+
+
 def test_a_report_without_its_last_line_is_not_complete():
     cut = QT[: QT.index('PASS   : edi_app::Tabs::test_rows(three)')]
     assert qt_tier.parse(cut)[1] is False

@@ -361,10 +361,13 @@ def qt_plan_problems(parts: list[dict]) -> list[str]:
         if len(inventories) != 1:
             problems.append(f'{platform} {program}: expected one whole-program inventory')
             continue
-        assigned = Counter(case for qt in starts for case in set(qt.get('qt_list', ())))
-        for case in sorted(set(inventories[0])):
+        whole = Counter(inventories[0])
+        assigned = Counter(case for qt in starts for case in qt.get('qt_list', ()))
+        for case in sorted(whole.keys() | assigned.keys()):
+            if whole[case] != 1:
+                problems.append(f'{platform} {program}: {case} is {whole[case]} times in its list')
             if assigned[case] != 1:
-                count = 'no' if not assigned[case] else assigned[case]
+                count = assigned[case] or 'no'
                 problems.append(f'{platform} {program}: {case} is in {count} starts')
     return problems
 
