@@ -712,6 +712,8 @@ Item {
             return true;
         }
         function test_selected_main_pane_survives_resize(data) {
+            Preferences.sideBarBeside = true;
+            Preferences.sideBarInstead = false;
             open("stacked");
             chart.destroy();
             chart = null;
@@ -844,8 +846,10 @@ Item {
             tryVerify(() => !Ui.moving(win.contentItem), 2000, "Page movement finishes before minimum-size geometry is inspected");
             verify(waitForPolish(win.contentItem) && waitForRendering(win.contentItem), "Every page at exactly the minimum has a completed frame");
             if (data.index > 0) {
-                Ui.click(test, Probe, win, "appBar.button.sideBar");
+                Ui.waitForWorkflowPage(test, win);
                 const sidebar = findChild(pageBody(data.page), "workflow." + data.page + ".sidebarHost");
+                if (!Ui.exposed(sidebar))
+                    Ui.click(test, Probe, win, "appBar.button.sideBar");
                 tryVerify(() => Ui.exposed(sidebar) && Math.abs(sidebar.width - win.width) <= 1, 2000,
                           "The selected sidebar is usable across the whole minimum-width page");
             }
@@ -934,6 +938,7 @@ Item {
         }
 
         function test_placeholder_boundary_and_state() {
+            Preferences.sideBarInstead = false;
             open("stacked");
             chart.destroy();
             chart = null;

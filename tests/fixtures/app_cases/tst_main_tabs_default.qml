@@ -106,7 +106,7 @@ TestCase {
             window.width = width;
             wait(400);
             const sidebar = findChild(window, "workflow.experiment.sidebarHost");
-            tryCompare(sidebar, "visible", width >= AppSizes.sideBarBelowWidth, 2000,
+            tryCompare(sidebar, "visible", width >= AppSizes.switchWidth, 2000,
                        "The selected main pane fills narrow windows and keeps the separate wide sidebar");
             verify(offsets.length > 0, "frames were drawn at " + width);
             verify(offsets.every(offset => Math.abs(offset) <= 1), "off the page at " + width + ": " + offsets.map(Math.round));

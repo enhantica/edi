@@ -671,7 +671,8 @@ OnlineLoadSession {
             tryCompare(app, "width", data.width, 5000, "The pointer check uses the requested window width");
             Ui.waitForWorkflowPage(this, app, () => settle());
             const narrow = data.width === 360;
-            if (narrow)
+            const sidebar = findChild(Ui.page(app), "workflow.experiment.sidebarHost");
+            if (narrow && !Ui.exposed(sidebar))
                 Ui.click(this, Probe, app, "appBar.button.sideBar");
             tryVerify(() => {
                 settle();

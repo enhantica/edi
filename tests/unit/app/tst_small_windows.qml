@@ -12,14 +12,19 @@ SmallWindowSession {
 
     function init() {
         Preferences.resetToDefaults();
+        Preferences.sideBarBeside = true;
+        Preferences.sideBarInstead = false;
+        Preferences.assistantShown = false;
     }
 
     function test_both_sides_at_the_switch_and_only_one_below() {
-        start(1280);
-        const boundary = Math.ceil(AppSizes.sideBarBelowWidth);
+        start(1280, 800, "analysis");
+        const boundary = Math.ceil(AppSizes.switchWidth);
         verify(boundary > 800 && boundary < 1200, "The captured desktop switch is between the approved narrow scene and the ordinary desktop");
         panes(true, true);
         buttons("sidebar");
+        // The live Analysis tab strip supplies the width at the current font size.
+        console.info("Rendered Analysis switch width:", boundary);
         resize(boundary);
         panes(true, true);
         buttons("sidebar");
@@ -58,14 +63,17 @@ SmallWindowSession {
             press(sidebarButton);
         panes(!row.fromSide, row.fromSide);
         const assistant = button(assistantButton);
+        verify(ApplicationInfo.assistantAvailable, "The desktop runner supplies an installed assistant runtime");
         tryCompare(assistant, "enabled", true, 4000, "The production desktop assistant can be opened on this project");
         press(assistantButton);
-        tryVerify(() => app.assistantPanel && app.assistantPanel.opened && app.assistantPanel.visible &&
+        tryVerify(() => app.assistantPanelShown && Ui.exposed(app.assistantPanel.contentItem) &&
+                        Math.abs(app.assistantPanel.width - Ui.page(app).width) <= 1 &&
                         !shown(pane("mainContent")), 4000,
-                  "Opening the assistant reveals its real right-side pane in the narrow window");
+                  "The opened assistant occupies the narrow page and covers the project sidebar");
         buttons("assistant");
         press(assistantButton);
-        tryVerify(() => !app.assistantPanel.opened, 4000, "Clicking the active robot closes the actual assistant pane");
+        tryVerify(() => !app.assistantPanelShown && !Ui.exposed(app.assistantPanel.contentItem), 4000,
+                  "Clicking the active robot closes the actual assistant pane");
         panes(!row.fromSide, row.fromSide);
         buttons(row.fromSide ? "sidebar" : "main");
     }
@@ -118,9 +126,11 @@ SmallWindowSession {
         const editor = Ui.parameterValue(test, value, popup);
         verify(SettingsProof.type(editor, "7."), "Real input types an unfinished decimal without accepting it");
         compare(editor.text, "7.", "The unfinished value is present before switching");
+        compare(value.item.value, 3.88, "The editor has not submitted the input before the pointer leaves it");
         press(sidebarButton);
         panes(true, false);
-        compare(value.item.value, 3.88, "Switching panes cannot commit the unfinished value");
+        // ADR-0103 treats the toggle like any click outside a value editor.
+        tryCompare(value.item, "value", 7, 2000, "Leaving the half-typed decimal preserves its value as 7");
         press(sidebarButton);
         panes(false, true);
         compare(Ui.find(Ui.page(app), "group.cell", true), group, "The same Cell group is retained");
@@ -128,7 +138,7 @@ SmallWindowSession {
         if (!popup.visible)
             press("cell.length_a");
         tryCompare(popup, "visible", true, 2000, "The same value editor is usable on return");
-        compare(Ui.parameterValue(test, value, popup).text, "7.", "The unfinished text survives the switch");
-        compare(value.item.value, 3.88, "The saved parameter remains unedited after returning");
+        compare(Number(Ui.parameterValue(test, value, popup).text), 7, "The returned editor displays the entered value");
+        compare(value.item.value, 7, "The entered value still belongs to the project after returning");
     }
 }

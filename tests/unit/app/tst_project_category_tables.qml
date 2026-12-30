@@ -376,11 +376,12 @@ TestCase {
     }
     function test_text_controls_and_generated_groups_fit_at_minimum() {
         appWindow.width = appWindow.minimumWidth;
-        appWindow.height = AppSizes.minimumAppHeight(appWindow.width);
+        appWindow.height = AppSizes.minimumAppHeight;
         tryVerify(() => !findChild(appWindow, "app.tooSmall").visible, 2000,
                   "The window reaches the supported minimum for its compact width");
         for (const page of ["project", "structure", "experiment", "analysis", "report"]) {
             click("appBar.tab." + page);
+            Ui.waitForWorkflowPage(test, appWindow);
             const sidebar = findChild(Ui.page(appWindow), "workflow." + page + ".sidebarHost");
             if (!Ui.exposed(sidebar))
                 click("appBar.button.sideBar");

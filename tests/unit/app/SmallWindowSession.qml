@@ -43,13 +43,20 @@ TestCase {
     function button(name) {
         let control;
         tryVerify(() => {
-            control = Ui.control(Probe, app, name);
+            control = Ui.find(Ui.windowRoot(app), name);
             return control && Ui.exposed(control);
         }, 2000, "The real right app bar exposes " + name);
         return control;
     }
 
     function press(name) {
+        if (name === assistantButton) {
+            const robot = button(name);
+            verify(robot.enabled, "The assistant is available from the app bar");
+            const point = Ui.clickPoint(robot);
+            mouseClick(robot, point.x, point.y);
+            return;
+        }
         Ui.click(this, Probe, app, name);
     }
 
@@ -88,7 +95,11 @@ TestCase {
                "The sidebar button sits immediately to the left of the robot on the same row");
         compare(side.fontIcon, "ed:sidebar-right", "The sidebar keeps its approved icon");
         compare(assistant.fontIcon, "ed:assistant", "The assistant always keeps the robot");
-        tryCompare(side, "highlighted", selected === "sidebar", 2000, "Sidebar blue follows the pane displayed at the right");
-        tryCompare(assistant, "highlighted", selected === "assistant", 2000, "Robot blue follows the assistant pane");
+        const blue = control => {
+            const ink = control.contentItem.color;
+            return ink.b > ink.r + 0.12 && ink.b > ink.g + 0.035;
+        };
+        tryVerify(() => blue(side) === (selected === "sidebar") && blue(assistant) === (selected === "assistant"),
+                  2000, "Only the icon for the pane displayed on the right is painted blue");
     }
 }
