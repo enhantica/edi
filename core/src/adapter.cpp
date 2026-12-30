@@ -11010,6 +11010,9 @@ void publish_folder(const std::string& staged, const std::string& root,
 void change_project_files(const std::string& root, const std::vector<std::pair<std::string, std::string>>& files,
                           const std::vector<std::string>& removed) {
     crysta::output::change_files(root, files, removed);
+    std::vector<std::string> written;
+    for (const auto& [file, text] : files) written.push_back(file);
+    note_own_files(root, written, removed);
 }
 
 std::shared_ptr<void> set_project_aside(const std::string& root) {
@@ -18621,6 +18624,8 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
     const bool joint = sequential_fit.joint();
     const std::string& working_root = scan_working_root(*this);
     validate_descent(descent, "edi fit_sequential");
+    (void)bring_back_files(*this);  // a file that is nowhere is refused by the checks below, by its name
+    const detail::OwnResults results(working_root);
     // Only what the files' names tell, or every file before a Joint fit of the scan: the other fits check each file when they reach it.
     if (!linked_scan_demand) check_scan_files(*this, should_cancel);
     try {

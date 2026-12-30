@@ -1055,6 +1055,13 @@ std::optional<Session::SaveOperation> Session::beginSave(bool wholeTree, bool st
     // What settleHeld announced may have ended the untitled operation this save plans for, or started another one.
     if (untitled != 0 && !untitledOwns(current_untitled_, untitled)) return std::nullopt;
     operation.untitled = untitled;
+    // Before the save looks at its files: one the system removed from the temporary folder is brought back first.
+    try {
+        edi::require_project_files(project_->project());
+    } catch (const std::exception& refusal) {
+        setLastError(QString::fromUtf8(refusal.what()));
+        return std::nullopt;
+    }
     operation.snapshot = std::make_shared<const edi::Project>(project_->savedModel());
     operation.revision = project_->revision();
     operation.wholeTree = wholeTree;
@@ -1347,6 +1354,11 @@ QString Session::writeBackReports() {
     if (const QString refusal = project_->prepareSave(); !refusal.isEmpty()) return failed.arg(archive_location_, refusal);
     folder_wait_left_ = folder_wait_per_save;
     const auto hold = holdProject();
+    try {
+        edi::require_project_files(project_->project());
+    } catch (const std::exception& refusal) {
+        return failed.arg(archive_location_, QString::fromUtf8(refusal.what()));
+    }
     QJsonObject frames;
     const QString receipt = project_->linkedInputsKey(true, &frames);
     QString root;

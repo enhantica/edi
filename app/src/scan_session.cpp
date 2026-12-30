@@ -77,11 +77,8 @@ std::optional<std::string> read_file(const fs::path& path) {
 // project output (ADR-0039) and live in <project>/analysis/.
 void put_file(const fs::path& path, const std::optional<std::string>& text) {
     const std::string root = path.parent_path().parent_path().string();
-    if (!text) {
-        crysta::output::remove_file(root, path.string());
-        return;
-    }
-    crysta::output::replace_file(root, path.string(), *text);
+    if (text) edi::change_project_files(root, {{path.string(), *text}}, {});
+    else edi::change_project_files(root, {}, {path.string()});
 }
 
 std::vector<std::string> split(const std::string& line) {

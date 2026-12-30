@@ -1515,6 +1515,7 @@ static void resave_archive(edi::Project& self, bool overwrite, const std::string
                                    ". " + beside_advice);
             }
         }
+        edi::require_project_files(self);
         edi::recover_project_writes(self.path);
         edi::recover_scan_publication(self.path);
         std::filesystem::copy(std::filesystem::path(self.path), std::filesystem::path(stage),
@@ -7797,6 +7798,7 @@ NB_MODULE(_edi, m) {
                 }
                 const std::filesystem::path target = new_name_target(archive);
                 refuse_taken_name(target);
+                edi::require_project_files(self);
                 // The open project's checksums of its outside files too: its folder's text keeps none (ADR-0069).
                 publish_to_new_name(target, [&] {
                     edi::detail::write_project_archive_fresh(folder, core_path(target), self, own_place(self));

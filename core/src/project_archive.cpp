@@ -28,6 +28,7 @@
 #include "crysta/model.hpp"
 #include "crysta/project_output.hpp"
 #include "edi/display.hpp"
+#include "edi/history.hpp"
 #include "edi/io.hpp"
 #include "edi/scan.hpp"
 #include "edi/nexus.hpp"
@@ -783,6 +784,8 @@ static std::shared_ptr<const ProjectFiles> write_project_archive_impl(const std:
         written = std::make_shared<ProjectFiles>(*read_project_files(staged.string()));
         written->place = fs::weakly_canonical(target).string();
         written->digests = {{target.filename().string(), written->digests.at(staged.filename().string())}};
+        written->members = members;
+        written->held = written->digests.begin()->second;
     }
     if (!replace) {
         detail::publish_fresh_project_path(staged.string(), target.string());
@@ -1176,6 +1179,8 @@ struct Made {
     std::vector<fs::path> paths;
     // The files an archive unpacked into one of them held beside its project's folder.
     std::map<fs::path, std::vector<std::string>> beside;
+    // What edi wrote (true) or took away (false) in one of them since the archive was opened or saved.
+    std::map<fs::path, std::map<std::string, bool>> own;
     Made() = default;
     Made(const Made&) = delete;
     Made& operator=(const Made&) = delete;
@@ -1249,7 +1254,9 @@ static std::vector<std::string> zip_members(Reader& reader) {
     return names;
 }
 
-bool holds_project(const std::string& path) {
+// The names in the list of the archive at `path`, read without its files; none for a file of another kind. IoError when
+// the list cannot be read.
+static std::vector<std::string> archive_names(const std::string& path) {
     std::vector<std::string> names;
     try {
         if (h5_name(path)) {
@@ -1287,6 +1294,11 @@ bool holds_project(const std::string& path) {
     } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): a file that cannot be read has no names
     }
     std::erase_if(names, [](const std::string& name) { return system_member(name); });
+    return names;
+}
+
+bool holds_project(const std::string& path) {
+    const std::vector<std::string> names = archive_names(path);
     if (names.empty()) return false;
     if (std::ranges::find(names, "project.edi") != names.end()) return true;
     const std::string folder = names.front().substr(0, names.front().find('/')) + '/';
@@ -1314,6 +1326,205 @@ void drop_files_beside_project(const std::string& folder) {
     const std::lock_guard lock(made().mutex);
     const auto root = recorded_root(made().paths, fs::path(folder).lexically_normal());
     if (root != made().paths.end()) made().beside.erase(*root);
+}
+
+namespace {
+// `name` is one of `places`, or a file in one that is a folder.
+bool in_places(const std::vector<std::string>& places, const std::string& name) {
+    return std::ranges::any_of(places, [&name](const std::string& place) {
+        return name == place || (name.starts_with(place) && name[place.size()] == '/');
+    });
+}
+
+std::string name_in(const fs::path& folder, const std::string& file) {
+    const fs::path path(file);
+    return (path.is_absolute() ? path.lexically_relative(folder) : path).lexically_normal().generic_string();
+}
+
+// The note of the archive the project works on, if any.
+const ProjectFiles* archive_note(const Project& project) {
+    const ProjectFiles* const files = project.link()->files.get();
+    return files == nullptr || files->one_file ? files : files->archive.get();
+}
+
+// The archive is still the file its note lists.
+bool same_archive(const ProjectFiles& note) { return !note.held.empty() && online::file_sha256(note.place) == note.held; }
+
+struct Missing {
+    std::vector<std::string> archived;  // the archive's copy is the newest
+    std::vector<std::string> newer;     // written since: the archive has none, or an older one
+};
+
+Missing missing_files(const Project& project, const ProjectFiles& note, const fs::path& folder, const fs::path& root) {
+    std::map<std::string, bool> own;
+    {
+        const std::lock_guard lock(made().mutex);
+        if (const auto found = made().own.find(root); found != made().own.end()) own = found->second;
+    }
+    const auto gone = [&folder](const std::string& name) {
+        std::error_code error;
+        return fs::symlink_status(folder / fs::path(name), error).type() == fs::file_type::not_found;
+    };
+    const std::vector<std::string> data = detail::data_places(project);
+    Missing missing;
+    for (const std::string& name : note.members) {
+        if (own.contains(name) || save_regenerates(name) || (in_places(note.data, name) && !in_places(data, name))) continue;
+        if (gone(name)) missing.archived.push_back(name);
+    }
+    for (const auto& [name, there] : own) {
+        const bool used = name.starts_with("analysis/") || name.starts_with("reports/") || in_places(data, name);
+        if (there && used && !stored_member_excluded(name) && !save_regenerates(name) && gone(name)) missing.newer.push_back(name);
+    }
+    return missing;
+}
+}  // namespace
+
+std::vector<std::string> detail::data_places(const Project& project) {
+    const std::string& folder = link_folder(project);
+    std::vector<std::string> places;
+    const auto add = [&](const std::string& file) {
+        const std::string name =
+            fs::path(linked_data_file(folder, file)).lexically_relative(fs::absolute(folder).lexically_normal()).generic_string();
+        if (!name.empty() && name != "." && !name.starts_with("..") && !stored_member_excluded(name)) places.push_back(name);
+    };
+    if (folder.empty()) return places;
+    if (project.sequential_fit.declared() && !project.sequential_fit.data_dir.empty())
+        add((fs::path(project.sequential_fit.data_dir) / "").parent_path().string());
+    for (const auto& experiment : project.experiments)
+        if (experiment->collection_id.empty() && experiment->data_url.empty() && !experiment->data_path.empty())
+            add(experiment->data_path);
+    return places;
+}
+
+std::shared_ptr<const ProjectFiles> detail::with_members(const Project& project, const ProjectFiles& file) {
+    auto note = std::make_shared<ProjectFiles>(file);
+    note->held = file.digests.empty() ? std::string{} : file.digests.begin()->second;
+    note->data = data_places(project);
+    std::vector<std::string> names;
+    try {
+        names = archive_names(file.place);
+    } catch (const IoError&) {  // NOLINT(bugprone-empty-catch): it was read whole just now; without its list nothing comes back
+    }
+    std::string top;
+    if (!names.empty() && std::ranges::find(names, "project.edi") == names.end()) {
+        for (const std::string& name : names)
+            if (const std::size_t cut = name.find('/'); cut != std::string::npos && name.substr(cut) == "/project.edi")
+                top = name.substr(0, cut + 1);
+    }
+    for (const std::string& name : names) {
+        if (name.ends_with('/') || !name.starts_with(top)) continue;
+        if (std::string inside = name.substr(top.size()); !stored_member_excluded(inside)) note->members.push_back(std::move(inside));
+    }
+    return note;
+}
+
+void note_own_files(const std::string& folder, const std::vector<std::string>& written,
+                    const std::vector<std::string>& removed) {
+    const fs::path place = fs::path(folder).lexically_normal();
+    const std::lock_guard lock(made().mutex);
+    const auto root = recorded_root(made().paths, place);
+    if (root == made().paths.end()) return;
+    std::map<std::string, bool>& own = made().own[*root];
+    for (const std::string& file : removed) own[name_in(place, file)] = false;
+    for (const std::string& file : written) own[name_in(place, file)] = true;
+}
+
+void detail::forget_own_files(const std::string& folder) {
+    const std::lock_guard lock(made().mutex);
+    const auto root = recorded_root(made().paths, fs::path(folder).lexically_normal());
+    if (root != made().paths.end()) made().own.erase(*root);
+}
+
+// Each file of `analysis/` with its size and time.
+static std::map<std::string, std::string> result_files(const std::string& folder) {
+    std::map<std::string, std::string> files;
+    std::error_code error;
+    for (fs::recursive_directory_iterator it(fs::path(folder) / "analysis", error), end; !error && it != end; it.increment(error)) {
+        std::error_code status;
+        if (!it->is_regular_file(status)) continue;
+        files[it->path().lexically_relative(folder).generic_string()] =
+            std::to_string(it->file_size(status)) + ' ' + std::to_string(it->last_write_time(status).time_since_epoch().count());
+    }
+    return files;
+}
+
+detail::OwnResults::OwnResults(std::string folder) : folder_(std::move(folder)) {
+    if (archive_directory_root(folder_).empty()) folder_.clear();
+    else before_ = result_files(folder_);
+}
+
+detail::OwnResults::~OwnResults() {
+    if (folder_.empty()) return;
+    try {
+        const std::map<std::string, std::string> now = result_files(folder_);
+        std::vector<std::string> written, removed;
+        for (const auto& [name, state] : now)
+            if (const auto had = before_.find(name); had == before_.end() || had->second != state) written.push_back(name);
+        for (const auto& [name, state] : before_)
+            if (!now.contains(name)) removed.push_back(name);
+        note_own_files(folder_, written, removed);
+    } catch (...) {  // NOLINT(bugprone-empty-catch): a fit's end must not fail over its note
+    }
+}
+
+std::vector<std::string> bring_back_files(const Project& project) {
+    const ProjectFiles* const note = archive_note(project);
+    const std::string& place = link_folder(project);
+    const std::string owner = detail::archive_directory_root(place);
+    if (note == nullptr || owner.empty()) return {};
+    const fs::path root(owner);
+    const fs::path folder = fs::path(place).lexically_normal();
+    Missing missing = missing_files(project, *note, folder, root);
+    std::error_code error;
+    if (missing.archived.empty() && missing.newer.empty() && fs::is_directory(folder, error)) return {};
+    fs::create_directories(folder.parent_path(), error);
+    // Looked at again under the lock, after a write or a results publication left part way is settled.
+    const std::shared_ptr<void> lock = lock_project(folder.string());
+    recover_project_writes(folder.string());
+    make_member_folders(root.parent_path(), folder, "the project's folder");
+    if (fs::is_directory(folder / "analysis", error)) recover_scan_publication(folder.string());
+    missing = missing_files(project, *note, folder, root);
+    if (missing.archived.empty()) return missing.newer;
+    if (!fs::is_regular_file(note->place, error) || !same_archive(*note)) {
+        // What the model holds is written again without them.
+        std::erase_if(missing.archived, [](const std::string& name) { return name == "project.edi" || name == "reports/report.edi"; });
+        missing.newer.insert(missing.newer.end(), missing.archived.begin(), missing.archived.end());
+        return missing.newer;
+    }
+    // Unpacked as deep as the project's folder lies, so a link to a file outside it reads the same.
+    const std::string beside = fresh_archive_directory("back");
+    struct Release {
+        const std::string& path;
+        ~Release() { try { remove_archive_directory(path); } catch (...) {} }  // NOLINT(bugprone-empty-catch)
+    } const release{beside};
+    const fs::path inner = folder.lexically_relative(root);
+    std::vector<std::string> names = archive_names(note->place);
+    const bool at_top = inner == fs::path(".") || std::ranges::find(names, "project.edi") == names.end();
+    const fs::path from(unpack_project_file(note->place, (at_top ? fs::path(beside) : beside / inner).string(), [](const std::string&) {}));
+    for (const std::string& name : missing.archived) {
+        const fs::path file = from / fs::path(name);
+        const fs::path target = folder / fs::path(name);
+        if (!fs::is_regular_file(file, error)) continue;  // a link in the archive, which no opening unpacks
+        make_member_folders(root, target.parent_path(), name.c_str());
+        fs::rename(file, target, error);
+        if (error) fs::copy_file(file, target, error);
+        if (error) throw IoError("cannot bring back " + name + ": " + error.message());
+    }
+    return missing.newer;
+}
+
+void require_project_files(const Project& project) {
+    const std::vector<std::string> nowhere = bring_back_files(project);
+    if (nowhere.empty()) return;
+    const ProjectFiles& note = *archive_note(project);
+    const bool one = nowhere.size() == 1;
+    const bool measured = in_places(detail::data_places(project), nowhere.front());
+    std::error_code error;
+    const std::string archive = fs::path(note.place).filename().string();
+    const bool changed = fs::is_regular_file(note.place, error) && !same_archive(note);
+    throw IoError(std::string("Not saved: the ") + (measured ? "measured " : "") + (one ? "file " : "files ") + first_names(nowhere) +
+                  (one ? " is" : " are") + " no longer in the temporary folder" +
+                  (changed ? ", and another program changed " + archive + "." : " and not in " + archive + "."));
 }
 
 std::string fresh_archive_directory(const std::string& kind) {
@@ -1476,7 +1687,7 @@ void remove_archive_directory(const std::string& path) {
     auto& paths=made().paths;
     const auto found=recorded_root(paths,given);
     if(found!=paths.end()) {
-        std::error_code ignored;fs::remove_all(*found,ignored);made().beside.erase(*found);paths.erase(found);
+        std::error_code ignored;fs::remove_all(*found,ignored);made().beside.erase(*found);made().own.erase(*found);paths.erase(found);
     }
 }
 

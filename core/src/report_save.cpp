@@ -17,6 +17,7 @@
 #include "crysta/project_output.hpp"
 #include "edi/io.hpp"
 #include "edi/model.hpp"
+#include "edi/project_files.hpp"
 #include "edi/version.hpp"
 
 namespace edi {
@@ -98,6 +99,7 @@ void write_report_file(const std::string& project_path, const std::string& name,
     } catch (const std::invalid_argument& refusal) {
         throw std::runtime_error(refusal.what());
     }
+    note_own_files(project_path, {"reports/" + name}, {});
 }
 
 std::string cif_report_file(const std::string& text) {

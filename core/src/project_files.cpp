@@ -8,6 +8,7 @@
 #include <system_error>
 #include <utility>
 
+#include "edi/history.hpp"
 #include "edi/io.hpp"
 #include "edi/model.hpp"
 #include "edi/online_fetch.hpp"
@@ -120,7 +121,12 @@ std::vector<std::string> changed_files(const ProjectFiles& before, const Project
 }
 
 void remember_project_files(const Project& project, const std::string& place) {
-    project.link()->files = beside_archive(project.link()->files, read_project_files(place));
+    std::shared_ptr<const ProjectFiles> now = read_project_files(place);
+    if (now->one_file) {
+        now = detail::with_members(project, *now);
+        detail::forget_own_files(link_folder(project));
+    }
+    project.link()->files = beside_archive(project.link()->files, std::move(now));
 }
 
 void remember_project_file(const Project& project, const std::string& place, const std::string& name) {
@@ -141,7 +147,22 @@ std::vector<std::string> files_changed_elsewhere(const Project& project, const s
 }
 
 void accept_project_files(const Project& project, std::shared_ptr<const ProjectFiles> seen) {
-    if (seen) project.link()->files = beside_archive(project.link()->files, std::move(seen));
+    if (!seen) return;
+    const std::shared_ptr<const ProjectFiles> known = project.link()->files;
+    if (seen->one_file) {
+        auto note = std::make_shared<ProjectFiles>(*seen);
+        if (!note->held.empty()) {  // written by edi
+            note->data = detail::data_places(project);
+            detail::forget_own_files(link_folder(project));
+        } else if (const ProjectFiles* earlier = !known || known->one_file ? known.get() : known->archive.get()) {
+            // Another program's file: the project's files are still those of the archive it was read from.
+            note->members = earlier->members;
+            note->held = earlier->held;
+            note->data = earlier->data;
+        }
+        seen = std::move(note);
+    }
+    project.link()->files = beside_archive(known, std::move(seen));
 }
 
 std::string named_files(const std::vector<std::string>& names) {

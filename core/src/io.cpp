@@ -8294,12 +8294,12 @@ Project load_project(const std::string& path, ProjectLoadMode mode, const Warnin
         const std::shared_ptr<const ProjectFiles> files = read_project_files(path);
         const std::string folder = unpack_project_file(path, fresh_archive_directory("open"), notes);
         Project project = load_project_folder(folder, on_warning,policy);
-        project.link()->files = files;
         // The unpacked folder is temporary: the project has no directory of its own until it is saved somewhere, and
         // reads its scan data from the unpacked folder meanwhile.
         project.scan_data_root = folder;
         project.path.clear();
         project.metadata.path.clear();
+        project.link()->files = detail::with_members(project, *files);
         if (const std::string others = files_beside_project(folder); !others.empty()) {
             notes(file + " also holds files beside the project: " + others +
                   ". Saving into this archive would remove them, so save the project under another name.");
@@ -8970,6 +8970,7 @@ static void save_project_impl(const Project& project, const std::string& directo
         refuse_reserved_name(experiment_item->name, "experiment");
     }
     try {
+        require_project_files(project);
         detail::check_mode_amplitude_save(project);
         // Whether the rows are of the scan's folder is asked where the project is: read from another place, two
         // spellings of one folder may part.

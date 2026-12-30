@@ -3085,6 +3085,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool completePlanNow(const LoadPlan& plan);
     // The copied scan folder a dropped or refused load leaves behind.
     static void removeScanCopy(const std::optional<PreparedScan>& scan) noexcept;
+    // Its files are the project's from here: a save notices one the system removes (edi::note_own_files).
+    static void noteScanCopy(const PreparedScan& scan) noexcept;
     // The popup's question for the load as previewed (edi ADR-0126); empty when nothing is asked and the Settings
     // switch is off.
     DataLoadQuestion dataLoadQuestionFor(const PendingLoad& pending) const;
@@ -3166,6 +3168,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void settleApplied(int load) {
         SettlingLoad& settling = settling_loads_[load];
         settling.applied = true;
+        if (settling.copy.scan) noteScanCopy(*settling.copy.scan);
         const bool undecided = edit_calculation_ && edit_calculation_->load && !edit_calculation_->copy;
         if (settling.copy.owned && undecided) {
             const auto held = std::make_shared<HeldCopy>(std::move(settling.copy));

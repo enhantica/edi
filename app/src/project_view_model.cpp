@@ -7337,6 +7337,17 @@ void ProjectViewModel::removeScanCopy(const std::optional<PreparedScan>& scan) n
     }
 }
 
+void ProjectViewModel::noteScanCopy(const PreparedScan& scan) noexcept {
+    try {
+        const std::string folder = QDir(scan.directory).filePath(scan.folder).toStdString();
+        if (edi::detail::archive_directory_root(folder).empty()) return;
+        std::vector<std::string> files = edi::project_archive_members(folder);
+        for (std::string& file : files) file = scan.folder.toStdString() + '/' + file;
+        edi::note_own_files(scan.directory.toStdString(), files, {});
+    } catch (...) {
+    }
+}
+
 void ProjectViewModel::finishDataLoad(int id, std::map<std::string, ReadOutcome> outcomes,
                                       const QString& copy_error) {
     if (!pending_load_ || pending_load_->id != id) return;

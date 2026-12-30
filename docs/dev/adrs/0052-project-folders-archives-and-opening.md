@@ -45,7 +45,11 @@ not the project being read (measured with the app's software renderer, as on the
    the project to that folder, leaving the archive as it was. The command line is the exception: its `fit` and `calc`
    take a `.zip` too but write back only into `--output DIR`, since an input is never a command's output. Save opens Save project as only where writing back is
    impossible: a bundled example, an archive in a read-only place, or the browser's uploaded copy. The unpacked
-   folder's other files, its reports among them, are carried into every save. An archive with a top folder can hold
+   folder's other files, its reports among them, are carried into every save. The system may remove files of that
+   folder while the project is open, so edi keeps the archive's list of files and its SHA-256: before every save, and
+   before a scan is fitted, a file missing in the folder comes back from the archive while that is unchanged. A save
+   that needs a file found in neither place is refused, names the file and writes nothing. What edi wrote or took
+   away in the folder since, and data the project reads no more, is not taken from the archive. An archive with a top folder can hold
    files beside it, which are not the project's: opening it warns, naming them (not a system's own, such as
    `.DS_Store`), and *Save* and `save()` stop before they rewrite that archive, as they would remove them. The desktop
    app asks, with Save as…, Overwrite and Cancel, and `save(overwrite=True)` rewrites it (owner, 2026-12-24); the web
