@@ -24,6 +24,7 @@ Item {
     Component {
         id: inertRow
         Item {
+            required property int index
             width: 1
             height: 25
         }
@@ -178,12 +179,13 @@ Item {
                 return typeof declared === "string" ? declared : (declared?.role ?? "");
             }).filter(role => role !== "");
             const host = table.measuringHost;
-            let measuredRows = 0;
+            let measuredRows = [];
             let previous = host.children.length;
             host.childrenChanged.connect(() => {
-                const now = host.children.length;
-                measuredRows += Math.max(0, now - previous);
-                previous = now;
+                const children = host.children;
+                for (let i = previous; i < children.length; ++i)
+                    measuredRows.push(children[i].index);
+                previous = children.length;
             });
             let passes = 0;
             table.contentWidthsChanged.connect(() => ++passes);
@@ -192,16 +194,27 @@ Item {
                 const reads = {};
                 roles.forEach(role => reads[role] = []);
                 passes = 0;
-                measuredRows = 0;
+                measuredRows = [];
                 table.sourceModel = source(count, roles, reads, "sample " + count);
                 tryCompare(table, "count", count, 5000, "The view receives the complete synthetic model");
                 tryVerify(() => passes > 0 && !table.refitting && !table.measureRunning,
                           5000, "The real table completes its width work");
                 compare(passes, 1, data.table + " publishes one width pass per complete model change");
-                verify(measuredRows <= longModelSample, data.table + " makes at most 201 measuring delegates");
-                for (const role of roles)
-                    verify(reads[role].length <= longModelSample, data.table + " limits reads of " + role + " to 201 rows");
-                samples.push([measuredRows, ...roles.map(role => reads[role].length)]);
+                const expected = sampledRows(count);
+                const distinct = Array.from(new Set(measuredRows)).sort((a, b) => a - b);
+                if (measuredRows.length) {
+                    compare(distinct, expected, data.table + " measures the first 200 delegates and the last row");
+                    const lastCreations = measuredRows.filter(row => row === count - 1).length;
+                    verify(lastCreations === 1 || lastCreations === 2,
+                           data.table + " creates the last delegate once, or twice across slices");
+                    compare(measuredRows.length, 200 + lastCreations,
+                            data.table + " creates 201 delegates, or 202 if the last row is measured twice");
+                }
+                for (const role of roles) {
+                    if (reads[role].length)
+                        compare(reads[role], expected, data.table + " reads the first 200 and last row of " + role);
+                }
+                samples.push([distinct.length, ...roles.map(role => reads[role].length)]);
             }
             compare(samples[1], samples[0], data.table + " does the same width work at both long row counts");
         }
@@ -227,7 +240,6 @@ Item {
             const accessed = data.roles.concat(reserved);
             let passes = 0;
             table.contentWidthsChanged.connect(() => ++passes);
-            let reference = [];
             for (const [prefix, count] of [["load", 1201], ["replace", 4097], ["undo", 1201], ["reopen", 4097]]) {
                 const observed = {};
                 accessed.forEach(role => observed[role] = []);
@@ -240,17 +252,9 @@ Item {
                 compare(passes, 1, "A complete model change publishes one width pass: " + prefix);
                 for (const role of reserved)
                     compare(observed[role].length, 0, "Fixed columns never read rows to size " + role);
-                const sizes = data.roles.map(role => {
-                    const reads = observed[role];
-                    verify(reads.length > 0 && reads.length <= longModelSample,
-                           role + " uses at most 201 row texts: " + prefix + " read " + reads.length);
-                    compare(new Set(reads).size, reads.length, "Each sampled " + role + " is read once per change");
-                    return reads.length;
-                });
-                if (prefix === "load")
-                    reference = sizes;
-                else
-                    compare(sizes, reference, "Text measuring work is independent of the long model size: " + prefix);
+                const expected = sampledRows(count);
+                for (const role of data.roles)
+                    compare(observed[role], expected, role + " reads exactly the first 200 and last row: " + prefix);
             }
         }
 
@@ -259,7 +263,9 @@ Item {
         }
 
         // A long table samples the first 200 rows and its final row, where a growing label can be widest.
-        readonly property int longModelSample: 201
+        function sampledRows(count) {
+        return [...Array.from({length: 200}, (_, row) => row), count - 1];
+    }
 
         function test_measured_rows_give_the_widest_cell_of_each_column() {
             const table = createTemporaryObject(declaredTable, surface);
