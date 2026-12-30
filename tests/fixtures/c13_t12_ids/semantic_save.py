@@ -5,6 +5,7 @@ from decimal import Decimal
 
 import gemmi
 
+from tests.fixtures.c13_t12_ids.derived_save import CALCULATED
 from tests.fixtures.project_save.completion import model_inputs
 from tests.fixtures.project_save.reference import (
     declared_rule,
@@ -34,19 +35,6 @@ DECIMAL_PARAMETERS = {
     '_peak.broad_gauss_sigma_2',
     '_peak.broad_gauss_u',
     '_peak.broad_lorentz_y',
-}
-DERIVED_CATEGORIES = {
-    '_atom_sites_cartn_transform',
-    '_expanded_atom_site',
-    '_geom_bond',
-    '_refln',
-    '_space_group_symop',
-}
-DERIVED_DATA = {
-    '_data.calc_status',
-    '_data.d_spacing',
-    '_data.intensity_bkg',
-    '_data.intensity_calc',
 }
 
 
@@ -83,14 +71,6 @@ def cif_blocks(data):
                 groups.add(frozenset(tags))
         result[block.name] = values, groups
     return result
-
-
-def current_schema(name, values):
-    if name.startswith('experiments/'):
-        return '6'
-    if name.startswith('structures/') and '_expanded_atom_site.id' in values:
-        return '4'
-    return '3'
 
 
 def same_numeric_slot(old, new):
@@ -131,26 +111,24 @@ def legitimate_value_change(tag, old, new, source):
     )
 
 
-def require_retained_fields(name, archived, projected, written, source):
-    old_blocks, new_blocks, written_blocks = map(cif_blocks, (archived, projected, written))
-    assert old_blocks.keys() == new_blocks.keys() == written_blocks.keys(), (
+def require_retained_fields(name, archived, projected, source):
+    old_blocks, new_blocks = map(cif_blocks, (archived, projected))
+    # Comment placement and block or column order outside the parsed model are free.
+    assert old_blocks.keys() == new_blocks.keys(), (
         'The format transition retains every datablock identity and file association'
     )
     for block, (before, before_groups) in old_blocks.items():
         after, after_groups = new_blocks[block]
-        literal, _ = written_blocks[block]
-        assert literal['_edi.schema_version'] == (current_schema(name, literal),), (
-            'The emitted file declares the exact schema of its current categories'
-        )
         removed = before.keys() - after.keys()
         assert not removed or (
             removed == {'_absorption.abscor2'}
             and tuple(map(Decimal, before['_absorption.abscor2'])) == (0,)
         ), f'{name} lost archived fields {sorted(removed)}'
         added = after.keys() - before.keys()
-        assert all(
-            tag in DERIVED_DATA or tag.split('.', 1)[0] in DERIVED_CATEGORIES for tag in added
-        ), f'{name} added fields outside the declared carried calculation {sorted(added)}'
+        # The independent calculation audit checks the presence and contents
+        # of these exact items on the literal files, even for byte matches.
+        unexpected = added - CALCULATED
+        assert not unexpected, f'{name} added undeclared calculated fields {sorted(unexpected)}'
         expected_groups = {group - removed for group in before_groups if group - removed}
         actual_groups = {group - added for group in after_groups if group - added}
         assert actual_groups == expected_groups, f'{name} changed how retained fields share rows'

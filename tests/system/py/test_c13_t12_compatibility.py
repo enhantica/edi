@@ -6,12 +6,15 @@ import operator
 import re
 import sys
 import zipfile
+from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
 import pytest
 
+from tests.fixtures.c13_t12_ids.derived_save import has_carried_pattern, require_save_additions
 from tests.fixtures.c13_t12_ids.semantic_save import (
+    cif_blocks,
     require_frozen_parameters,
     require_retained_fields,
 )
@@ -292,11 +295,24 @@ def retained_comments(data):
     return comments + re.findall(r'#[^\n]*', text[end:])
 
 
-def require_frozen_saved_records(before, row, tmp_path, record_property):
-    after = snapshot(tmp_path / 'saved')
-    if set(before) != set(after):
+def require_frozen_saved_records(before, row, tmp_path, record_property, save_clock):
+    literal = snapshot(tmp_path / 'saved')
+    if set(before) != set(literal):
         record_property('group', 'e-other')
         pytest.fail(' identity spelling changed the saved file population: ' + row['path'])
+    source = tmp_path / 'input'
+    written_files = {
+        name: cif_blocks(raw) for name, raw in literal.items() if name.endswith('.edi')
+    }
+    source_files = {
+        name: cif_blocks((source / name).read_bytes())
+        for name in written_files
+        if (source / name).is_file()
+    }
+    original = engine.Project.load(source)
+    carried = has_carried_pattern(source_files)
+    inventory = require_save_additions(source, source_files, written_files, original, save_clock)
+    record_property('saved_additions', json.dumps(inventory, sort_keys=True))
     # Prove the newly stored keys against the frozen input before projecting
     # them onto the original ordinal byte witness. All other bytes remain.
     after = snapshot(
@@ -322,25 +338,20 @@ def require_frozen_saved_records(before, row, tmp_path, record_property):
                 assert retained_comments(a) == retained_comments(b), (
                     f'The format transition cannot change unrelated comments: {name}'
                 )
-                require_retained_fields(
-                    name, a, b, (tmp_path / 'saved' / name).read_bytes(), tmp_path / 'input'
-                )
+                require_retained_fields(name, a, b, tmp_path / 'input')
                 migrated.append(name)
     if migrated:
-        # Save adopts its own formatted values. Reload the immutable input
-        # separately so the projected expectation never comes from that adoption.
-        original = engine.Project.load(tmp_path / 'input')
+        # A carried calculation rounded its private model. Project the saved
+        # parameter state from the untouched frozen input again in that case.
+        frozen = engine.Project.load(source) if carried else original
         reopened = engine.Project.load(tmp_path / 'saved')
-        require_frozen_parameters(original, reopened, tmp_path / 'input')
-        if any(
-            b'_data.intensity_calc' in path.read_bytes()
-            for path in (tmp_path / 'input/experiments').glob('*.edi')
-        ):
-            check_computed(tmp_path / 'saved', engine)
+        require_frozen_parameters(frozen, reopened, source)
         record_property('schema_and_precision_migration', ','.join(migrated))
         record_property('group', 'schema-and-precision-migration')
     else:
         record_property('group', 'b-identity-delimiters' if changed else 'a-identical')
+    if carried:
+        check_computed(tmp_path / 'saved', engine)
     record_property('differing_files', ','.join(changed))
 
 
@@ -383,13 +394,17 @@ def test_frozen_project_bytes_or_named_identity_only_difference(tmp_path, row, r
         record_property('group', 'baseline-save-refusal')
         record_property('reason', str(caught.value))
         return
+    created, previous = model.metadata.created, model.metadata.last_modified
+    started = datetime.now(UTC).replace(microsecond=0)
     try:
         model.save_as(tmp_path / 'saved')
     except (RuntimeError, ValueError) as error:
         record_property('group', 'd-save-refusal')
         record_property('reason', str(error))
         pytest.fail(' accepted project now refuses save: ' + row['path'] + '; ' + str(error))
-    require_frozen_saved_records(before, row, tmp_path, record_property)
+    save_clock = created, previous, started, datetime.now(UTC).replace(microsecond=0)
+    record_property('save_clock', json.dumps([stamp.isoformat() for stamp in save_clock]))
+    require_frozen_saved_records(before, row, tmp_path, record_property, save_clock)
 
 
 def require_calculation_range_save(model, source, saved, tmp_path, record_property):
