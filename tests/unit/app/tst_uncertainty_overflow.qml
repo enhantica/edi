@@ -710,12 +710,23 @@ TestCase {
         const viewportCenter = (table.width + pinnedColumnEdge(cell)) / 2;
         const wanted = Math.max(table.originX, Math.min(table.originX + range, before + center - viewportCenter));
         const thumb = bar.contentItem;
-        const start = thumb.mapToItem(bar, thumb.width / 2, thumb.height / 2);
+        const point = Qt.point(thumb.width / 2, thumb.height / 2);
+        let opacity = thumb.color?.a ?? 1;
+        for (let item = thumb; item; item = item.parent)
+            opacity *= item.opacity;
+        verify(opacity > 0 && Ui.visiblePointerPoint(appWindow, thumb, point) !== null,
+               "The horizontal scrollbar thumb is visible at the press point");
+        compare(Ui.pointerCover(appWindow, thumb, point), "", "The horizontal scrollbar thumb is clear at the press point");
+        const start = thumb.mapToItem(bar, point.x, point.y);
         const travel = bar.width - bar.leftPadding - bar.rightPadding - thumb.width;
         verify(travel > 0 && Math.abs(wanted - before) > 0.5, fault + "; the scrollbar cannot bring the uncertainty into view");
+        const deadline = Date.now() + 2000;
         mouseDrag(bar, start.x, start.y, travel * (wanted - before) / range, 0);
         tryVerify(() => Math.abs(table.contentX - before) > 0.5 && !table.moving,
-                  2000, "Dragging the real horizontal scrollbar moves the table and settles");
+                  Math.max(1, deadline - Date.now()), "Dragging the real horizontal scrollbar moves the table and settles");
+        appWindow.update();
+        const remaining = deadline - Date.now();
+        verify(remaining > 0 && waitForRendering(table, remaining), "The whole uncertainty is drawn within the scroll deadline");
     }
     function uncertaintyGlyphs(cell, value, minimum) {
         fuzzyCompare(Ui.numericText(cell.text), value, 1e-18,
@@ -769,9 +780,8 @@ TestCase {
             const fault = uncertaintyVisibilityFault(cell, glyphs);
             if (fault) {
                 revealUncertainty(cell, glyphs, fault);
-                appWindow.update();
-                verify(waitForRendering(table), "The whole uncertainty is drawn after horizontal input");
-                verify(!Style.Sizes.sideBarBelow && Math.abs(sidebarWidth("analysis") - minimum) < 1,
+                const sidebar = Ui.find(Ui.page(appWindow), "workflow.analysis.sidebarHost", true);
+                verify(!Style.Sizes.sideBarBelow && sidebar && Math.abs(sidebar.width - minimum) < 1,
                        "Scrolling keeps the landscape sidebar at its Manual minimum");
                 glyphs = uncertaintyGlyphs(cell, value, minimum);
             }
