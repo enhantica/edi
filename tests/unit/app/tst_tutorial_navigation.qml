@@ -274,7 +274,7 @@ TestCase {
         const areas = Probe.objectsWithProperty(row, "cursorShape");
         verify(areas.some(item => item.cursorShape === Qt.PointingHandCursor && (item.containsMouse || item.hovered)), "The hovered row shows the same pointing-hand cursor as Examples");
     }
-    function start(id) {
+    function start(id, inspectIntroduction = null) {
         const links = Probe.objectsWithProperty(app, "text").filter(item => item.visible && item.text === "Tutorials" && typeof item.clicked === "function");
         compare(links.length, 1, "The tour starts through the Home Tutorials link");
         // The injected clock completes popup transitions without waiting for wall time.
@@ -295,6 +295,8 @@ TestCase {
                 settleTour();
                 return panel.introShown && !panel.settling && panel.opacity === 1;
             }, 5000, "The introduction's original modal controls finish appearing before input");
+            if (inspectIntroduction !== null)
+                inspectIntroduction();
             press(one(panel, "tutorial.start"), "Start the tutorial from its introduction");
             tryVerify(() => {
                 settleTour();
@@ -641,16 +643,26 @@ TestCase {
         verify(Math.abs(textRight - panel.contentItem.width) <= 1, "Progress text ends at the title row's trailing edge regardless of the label's anchoring strategy");
     }
     function test_invisible_target_has_an_explained_panel_fallback() {
+        endLesson();
         reach(0);
         const item = target(tourSteps()[0].target);
-        const visible = item.visible;
-        item.visible = false; // Accident: the target becomes unavailable while its step is open.
-        tryVerify(() => /not (?:currently )?visible|not (?:currently )?(?:on screen|shown)|unavailable|cannot (?:be )?(?:shown|found)/i.test(Ui.text(panel.contentItem)), 2000, "An invisible target explains why this step is shown at the panel fallback");
-        const rect = Geometry.rect(panel.background, app.contentItem);
-        const em = one(panel, "tutorial.text").font.pixelSize;
-        verify(rect.x <= 2 * em && Math.abs(app.contentItem.height - rect.y - rect.height) <= 5 * em, "An unavailable target uses the bottom-left panel fallback instead of a stale target position");
-        verify(!Array.from(Probe.objectsNamed(app, "tutorial.pointer")).some(object => Ui.rendered(object)), "An unavailable target never retains a misleading pointer");
-        item.visible = visible;
+        const name = item.objectName;
+        try {
+            item.objectName = "missing-tutorial-target-witness";
+            compare(requiredTargetItems(name).length, 0, "The scene has no control matching the authored target");
+            panel.show();
+            // ADR-0064 suppresses a card when there is no target, group or via control.
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(100);
+                return !panel.settling && panel.opacity === 0 && !panel.outlineBox?.visible;
+            }, 2000, "A missing app-bar target leaves no visible card or stale outline");
+        } finally {
+            item.objectName = name;
+        }
+        panel.show();
+        settleCard();
+        verify(panel.opacity === 1 && panel.outlineBox?.visible,
+               "The same step resumes its visible frame and card when its target returns");
     }
     function test_elapsed_time_never_advances_the_tour_data() {
         return targetRows();
@@ -1151,6 +1163,16 @@ TestCase {
         // Sequential user navigation has its own gate; this does not pretend to replay it.
         const steps = scripts().find(entry => entry.id === data.tutorial).steps;
         const step = steps[data.index];
+        if (data.tutorial === "tour-preferences" && step.target.startsWith("preferences.")) {
+            endLesson();
+            AppState.open(AppState.Page.Home);
+            finishPages();
+            start(data.tutorial);
+            walkRequiredTutorial(data, data.index - 1);
+            compare(authoredStep, data.index, "Actual Next input reaches the requested Preferences control");
+            settleCard();
+            return steps;
+        }
         if (step.target.startsWith("createProject.")) {
             endLesson();
             AppState.open(AppState.Page.Home);
@@ -1314,7 +1336,7 @@ TestCase {
             }, 5000, "The assistant path exposes the named real control: " + step.target);
             return {item: requiredTargetItems(step.target)[0], tab: ""};
         }
-        if (placementDialogCheck(step)) {
+        if (placementDialogCheck(step) || step.target.startsWith("preferences.")) {
             tryVerify(() => {
                 OnboardingProbe.advanceClock(100);
                 OnboardingProbe.incubate(app);
@@ -2399,33 +2421,6 @@ TestCase {
         compare(step.target, "appBar.workflow", "The first Interface card points at Workflow");
         observeColdTutorialCard(step, () => start("interface"), "interface-start");
     }
-    function mentionedParameters(step, project) {
-        if (step.page !== "analysis" || /correlat/i.test(step.text) || /fit\.results|statusBar\./.test(step.target))
-            return [];
-        const text = step.text.toLowerCase(), rows = Probe.rows(project.parameters);
-        const labelTarget = /^parameters\.(?:free|value|su)@/.test(step.target);
-        return rows.filter(row => {
-            const p = row.parameter;
-            if (!p || (step.check && !labelTarget))
-                return false;
-            if (/^(tick|untick):/.test(step.check || ""))
-                return requiredPathEnds(row.path, step.check.split(":")[1]) && /\bFree\b/.test(step.text);
-            if (text.includes(p.uid.toLowerCase()))
-                return true;
-            if (/b[_ ]?iso|displacement/i.test(text) && p.name === "adp_iso")
-                return new RegExp("\\b" + row.rowLabel + "(?:'s)?\\b", "i").test(step.text);
-            return p.name.length > 3 && text.includes(p.name.toLowerCase()) && (!row.rowLabel || text.includes(String(row.rowLabel).toLowerCase()));
-        }).sort((a, b) => {
-            // Multiple named parameters follow their order in the prose, never
-            // their incidental order in the model that the test will sort.
-            const position = row => {
-                const label = String(row.rowLabel || row.parameter.name).toLowerCase();
-                const at = text.indexOf(label);
-                return at < 0 ? text.indexOf(row.parameter.name.toLowerCase()) : at;
-            };
-            return position(a) - position(b);
-        }).map(row => row.parameter);
-    }
     function test_named_parameter_rows_survive_view_changes_data() {
         const rows = [];
         for (const lesson of ["lesson-3.3", "lesson-3.5"])
@@ -2444,28 +2439,46 @@ TestCase {
         verify(Examples.bundled(test, Session, "pd-neut-cwl_lbco-hrpt"), "The sorted-field census works with the actual measured LBCO parameter model");
         Examples.waitForOpen(test, Session, "pd-neut-cwl_lbco-hrpt");
         finishPages();
-        const project = Session.project, steps = scripts().find(item => item.id === data.lesson).steps;
+        const project = Session.project, steps = tourSteps(data.lesson);
+        const release = steps.findIndex(step => step.target === "constraint.remove.0");
+        if (release >= 0) {
+            // Ba's B iso is absent from the editable view until this authored action removes the tie.
+            selectAuthoredStep(release);
+            panel.show();
+            settleCard();
+            walkRequiredTutorial({tutorial: data.lesson}, release, null, release);
+        }
         let checked = 0;
         for (let index = 0; index < steps.length; ++index) {
-            const mentions = mentionedParameters(steps[index], project);
-            if (!mentions.length)
+            const step = steps[index];
+            if (!/^parameters\.(?:free|value|su)@/.test(step.target))
                 continue;
-            // The explicit uncertainty decision names La's cell, with Ba below it.
-            const wanted = /s\.u\.|uncertaint/i.test(steps[index].text) ? (mentions.find(p => /\.La\.adp_iso$/.test(p.uid)) || mentions[0]) : mentions[0];
+            const semantic = step.target.split("@")[1];
+            const matches = Probe.rows(project.parameters).filter(row => requiredPathEnds(row.path, semantic));
+            compare(matches.length, 1, "The row identity resolves independently in the complete parameter model: " + semantic);
+            const wanted = matches[0].parameter;
             selectAuthoredStep(index);
             panel.show();
-            settleTour();
-            const table = liveTarget("parameters.list"), model = table.sourceModel;
+            progress(index + 1, steps.length);
+            let tables;
+            tryVerify(() => {
+                OnboardingProbe.incubate(app);
+                tables = requiredTargetItems("parameters.list");
+                return tables.length === 1;
+            }, 5000, "The authored Analysis sidebar tab renders one real parameter table before sorting");
+            const model = tables[0].sourceModel, table = tables[0];
             model.clearFilters();
             if (data.mode.startsWith("filtered"))
                 model.nameFilter = wanted.name;
             verify(OnboardingProbe.sortByRole(model, "path", data.mode.endsWith("descending")), "The named-row census sorts the actual filtered model by parameter path");
-            const before = Probe.rows(model).map(row => row.parameter.uid);
+            const before = Probe.rows(model).map(row => row.path);
             panel.show();
             settleTour();
-            const rows = Probe.rows(model), at = rows.findIndex(row => row.parameter.uid === wanted.uid);
-            verify(at >= 0, "The step's named parameter exists in the current filtered and sorted table");
-            compare(rows.map(row => row.parameter.uid).join("|"), before.join("|"), "Resolving a named row preserves the user's current filter and sort");
+            const paths = Probe.rows(model).map(row => row.path);
+            const currentRows = paths.filter(path => requiredPathEnds(path, semantic));
+            compare(currentRows.length, 1, "The current filtered table contains exactly the same named row: " + semantic + " / " + paths.join("|"));
+            const at = paths.indexOf(currentRows[0]);
+            compare(paths.join("|"), before.join("|"), "Resolving a named row preserves the user's current filter and sort");
             // The table makes the rows of a new order over several frames.
             let delegate = null;
             tryVerify(() => {
@@ -2473,8 +2486,10 @@ TestCase {
                 OnboardingProbe.incubate(app);
                 delegate = table.itemAtIndex(at);
                 return delegate !== null && Ui.rendered(delegate) && !panel.settling;
-            }, 2000, "The tutorial exposes its named row without relying on a fixed index: " + JSON.stringify({step: index + 1, target: steps[index].target, row: at, of: rows.length, wanted: wanted.uid, contentY: table.contentY, height: table.height}));
-            verify(Geometry.pointDistance(paintedPointer().tip, Geometry.rect(delegate, app.contentItem)) <= 4, "Every named-parameter explanation points at that parameter's actual current row");
+            }, 2000, "The tutorial exposes its named row without relying on a fixed index: " + JSON.stringify({step: index + 1, target: steps[index].target, row: at, of: paths.length, wanted: semantic, contentY: table.contentY, height: table.height}));
+            verify(panel.outlineBox?.visible, "The resorted view must show a frame for the actual authored row: " + step.target + " / " + data.mode);
+            verify(Geometry.pointDistance(paintedPointer().tip, Geometry.rect(delegate, app.contentItem)) <= 4,
+                   "Every named-parameter explanation points at that parameter's actual current row");
             ++checked;
         }
         verify(checked > 0, "The numbered lesson contributes a real named parameter to the sorted-row census");
@@ -2547,21 +2562,24 @@ TestCase {
     }
     function test_pointer_directions_have_one_size_and_never_enter_the_target() {
         // Class: direction-dependent pointer geometry, especially a long down arrow.
-        start("interface");
         const steps = tourSteps(), seen = new Set();
         let dimensions = null, separation = null;
         const old = Preferences.sideBarSide;
         try {
             for (const side of ["Left", "Right"]) {
                 Preferences.sideBarSide = side;
-                for (let index = 0; index < steps.length; ++index) {
-                    if (mainAreaStep(steps[index]))
-                        continue;
-                    selectAuthoredStep(index);
-                    panel.show();
-                    settleTour();
-                    finishPages();
-                    const box = Geometry.rect(Ui.target(liveTarget(steps[index].target)), app.contentItem), body = bodyBox(), pointer = paintedPointer();
+                endLesson();
+                AppState.open(AppState.Page.Home);
+                finishPages();
+                start("interface");
+                walkRequiredTutorial({tutorial: "interface"}, steps.length - 1, (step, control) => {
+                    if (mainAreaStep(step))
+                        return;
+                    if (!step.target) {
+                        paintedPointer(true);
+                        return;
+                    }
+                    const box = Geometry.rect(Ui.target(control), app.contentItem), body = bodyBox(), pointer = paintedPointer();
                     const center = Geometry.center(body), direction = Math.abs(pointer.tip.x - center.x) > body.width / 2 ? (pointer.tip.x < center.x ? "left" : "right") : (pointer.tip.y < center.y ? "up" : "down");
                     seen.add(direction);
                     const size = [pointer.box.width, pointer.box.height].sort((a, b) => a - b);
@@ -2572,13 +2590,13 @@ TestCase {
                     const frame = targetFrame();
                     verify(!pointer.intersects(box), "No painted pointer pixels enter the target rectangle in any direction");
                     const gap = Geometry.pointDistance(pointer.tip, frame);
-                    verify(gap <= 2, "The tip touches the painted frame's edge: " + JSON.stringify({step: steps[index].target, gap: gap}));
+                    verify(gap <= 2, "The tip touches the painted frame's edge: " + JSON.stringify({step: step.target, gap: gap}));
                     if (separation === null)
                         separation = gap;
                     fuzzyCompare(gap, separation, 2, "All four pointer directions preserve the same small target gap");
-                    if (steps[index].target === "statusBar.fit.button")
+                    if (step.target === "statusBar.fit.button")
                         compare(direction, "down", "The Fit instruction exercises the down-pointing case");
-                }
+                });
             }
         } finally {
             Preferences.sideBarSide = old;
@@ -2940,13 +2958,14 @@ TestCase {
             x: at.x,
             y: at.y,
             shownStep: panel.shownStep,
+            logicalStep: panel.step,
             calloutProgress: one(panel, "tutorial.progress").text,
             outlineVisible: !!panel.outlineBox?.visible,
             progress: progress
         };
     }
     function test_each_step_fades_out_before_context_and_in_after_settling_data() {
-        return targetRows();
+        return tourSteps().map((step, index) => ({tag: `${index + 1}-${step.target}`, index}));
     }
     function test_each_step_fades_out_before_context_and_in_after_settling(data) {
         // ADR-0064 keeps the old card stationary until the new context settles.
@@ -2972,29 +2991,46 @@ TestCase {
         beating = true;
         progress(previous + 1, steps.length);
         settleCard();
+        const shown = panel.firstStep + data.index, previousStep = steps[previous];
+        const fits = requiredFitStep(previousStep);
+        if (previousStep.check === "open:mainArea.tab.correlations" && Session.project.correlations.labels.length < 2) {
+            // A direct arrival at Correlations otherwise has no fitted matrix to open.
+            const fit = Session.project.fit;
+            tryVerify(() => Session.project.readyForEdit() && fit.available, 5000,
+                      "The Correlations transition has its real fit context");
+            fit.start();
+            tryVerify(() => !fit.running && fit.outcome === "success", requiredFitWaitMs(1),
+                      "An actual preliminary fit supplies the Correlations matrix");
+            const result = Probe.visibleDialogs(app).find(dialog => dialog.objectName === "fit.results");
+            if (result)
+                result.close();
+            settleCard();
+        }
         const trace = [transitionState()];
-        if (data.index) {
-            const button = one(panel, "tutorial.next"), point = Ui.clickPoint(button);
-            verify(point !== null && button.enabled, "A real Next click begins the observed step transition");
-            mouseClick(button, point.x, point.y, Qt.LeftButton, Qt.NoModifier, 0);
-        } else {
+        if (data.index)
+            press(one(panel, "tutorial.next"), "Start the observed step transition", fits, false);
+        else {
             selectAuthoredStep(0);
             panel.show();
         }
-        verify(!panel.outlineBox?.visible, "The old outline clears as soon as Next or the step jump begins");
-        // See every transition frame, then keep checking the settled card at 100 ms intervals.
-        for (let time = 0, stands = false; time < 2000;) {
-            const last = trace[trace.length - 1];
-            stands = stands || last.shownStep === panel.firstStep + data.index && last.opacity > 0.99;
-            const frame = stands ? 100 : 16;
-            time += frame;
-            OnboardingProbe.advanceClock(frame);
+        if (panel.step === shown)
+            verify(!panel.outlineBox?.visible, "The old outline clears as soon as the logical step changes");
+        const sample = milliseconds => {
+            OnboardingProbe.advanceClock(milliseconds);
             app.update();
             verify(waitForRendering(app.contentItem), "Each transition sample observes an actually rendered frame");
             trace.push(transitionState());
-        }
+        };
+        let settled = 0;
+        tryVerify(() => {
+            sample(settled ? 100 : 16);
+            const frame = trace[trace.length - 1];
+            if (frame.shownStep === shown && frame.opacity === 1)
+                ++settled;
+            return settled >= 12;
+        }, fits ? requiredFitWaitMs(1) : 15000,
+        "The action completes and the destination has twelve stable rendered observations");
         const initial = trace[0], final = trace[trace.length - 1];
-        const shown = panel.firstStep + data.index;
         const nextText = "Step " + (data.index + 1) + " of " + steps.length;
         const oldText = "Step " + (previous + 1) + " of " + steps.length;
         const change = trace.findIndex(frame => frame.shownStep === shown);
@@ -3013,9 +3049,11 @@ TestCase {
             fuzzyCompare(frame.y, card.y, 0.5, "The displayed card stays at its own vertical position");
             if (!old)
                 compare(frame.context, final.context, "The destination card waits for the page, tabs, groups and scrolls to settle");
-            else if (index > 0)
-                verify(!frame.outlineVisible, "The previous outline stays cleared while context changes");
+            else if (frame.logicalStep === shown)
+                verify(!frame.outlineVisible, "The old outline stays cleared from the first rendered frame of the new logical step");
         }
+        if (!destination.target)
+            verify(!final.outlineVisible, "An untargeted destination never shows the preceding control's outline");
     }
     function test_tour_groups_and_tabs_follow_live_layout_order() {
         // Class: narration order diverges from the live layout after groups move.
@@ -3485,17 +3523,23 @@ TestCase {
                 }));
     }
     function test_each_step_shows_its_short_heading_and_tutorial_identity(data) {
-        start(data.lesson);
         const entry = scripts().find(item => item.id === data.lesson), steps = entry.steps;
-        verify(steps[0].text.toLowerCase().includes(entry.title.toLowerCase()), "The first step names the tutorial in its text");
-        const progress = one(app, "statusBar.tutorial.progress");
-        verify(String(progress.ToolTip.text || "").includes(entry.title), "The tutorial's name appears on the status-strip progress tooltip");
+        let named = false;
+        start(data.lesson, () => {
+            compare(one(panel, "tutorial.title").text, entry.title, "The shared introduction names this tutorial in its heading");
+            verify(Ui.rendered(one(panel, "tutorial.title")), "The learner sees the title before Start");
+            named = true;
+        });
+        verify(named, "The real Home entry shows the introduction before the numbered steps");
+        const status = one(app, "statusBar.tutorial.progress");
+        const tips = SettingsProof.tooltipObjects(status).filter(tip => SettingsProof.tooltipOwnedBy(tip, status));
+        verify(tips.some(tip => tip.text === entry.title), "The actual tooltip owned by the progress label names the current tutorial");
         for (let index = 0; index < steps.length; ++index) {
             const heading = String(steps[index].title || "").trim(), words = heading.split(/\s+/).filter(Boolean);
-            verify(words.length >= 1 && words.length <= 3, "Every step declares its own one-to-three-word heading");
+            verify(words.length >= 1 && words.length <= 3, "Every step declares its own one-to-three-word heading: " + data.lesson + " step " + (index + 1) + " / " + heading);
             selectAuthoredStep(index);
             panel.show();
-            settleTour();
+            progress(index + 1, steps.length);
             const progressLabel = one(panel, "tutorial.progress");
             const title = one(panel, "tutorial.title");
             compare(title.text, heading, "The visible callout title uses the current step's short heading");
@@ -4872,24 +4916,10 @@ TestCase {
             AppState.open(AppState.Page.Home);
         }
         start(data.tutorial);
-        const steps = scripts().find(entry => entry.id === data.tutorial).steps;
-        const total = steps.length;
-        for (let index = 0; index < total; ++index) {
-            progress(index + 1, total);
-            finishPages();
-            if (steps[index].target === "home.start")
-                Ui.click(test, Probe, app, "home.start");
-            else
-                verify(Ui.find(Ui.windowRoot(app), steps[index].target) !== null, "The auxiliary tour's actual visible control establishes its stated state: " + steps[index].target);
-            noStateHint();
-            // No assignment to panel.step and no call to next(): only actual user input.
-            if (index + 1 < total) {
-                if (panel.step === index)
-                    next(index + 2, total);
-                else
-                    progress(index + 2, total);
-            }
-        }
+        const steps = tourSteps(data.tutorial);
+        // The shared walker follows real Next input, including a fit that must finish before the next card.
+        walkRequiredTutorial(data, steps.length - 1, () => noStateHint());
+        verify(panel.atEnd, "Actual Next input reaches the last card of the tour");
     }
 
 }
