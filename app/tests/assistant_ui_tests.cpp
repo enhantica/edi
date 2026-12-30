@@ -6047,7 +6047,14 @@ private slots:
     }
 #endif
 
+    // A letter typed as the list opens stays in its search, and the assistant's step ends without a choice.
+    void aliasSearchTypesPlainNameAndSelectsDecoratedEntry_data() {
+        QTest::addColumn<bool>("letter");
+        QTest::newRow("untouched") << false;
+        QTest::newRow("the user types a letter") << true;
+    }
     void aliasSearchTypesPlainNameAndSelectsDecoratedEntry() {
+        QFETCH(bool, letter);
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
         QQmlComponent component(&engine);
@@ -6093,10 +6100,28 @@ private slots:
             return true;
         };
         request.finishCommit = [] {};
-        request.completed = [&](bool ok, const QString& message, edi_app::ControlCause) {
-            delivered = ok; diagnostic = message; done = true;
+        auto cause = edi_app::ControlCause::None;
+        request.completed = [&](bool ok, const QString& message, edi_app::ControlCause why) {
+            delivered = ok; diagnostic = message; cause = why; done = true;
         };
         input.start(std::move(request));
+        if (letter) {
+            const auto search = [window] {
+                auto* item = window->activeFocusItem();
+                return item && item->objectName() == QLatin1String("comboBox.search") ? item : nullptr;
+            };
+            QTRY_VERIFY_WITH_TIMEOUT(search(), 10000);
+            const QPointer<QQuickItem> field(search());
+            QTest::keyClick(window, Qt::Key_X);
+            QCOMPARE(field->property("text").toString(), QString("x"));
+            QVERIFY(QTest::qWaitFor([&] { return done; }, 10000));
+            QVERIFY(field);
+            QCOMPARE(field->property("text").toString(), QString("x"));
+            QVERIFY(!delivered);
+            QCOMPARE(cause, edi_app::ControlCause::ManualInput);
+            QCOMPARE(target->property("currentIndex").toInt(), 0);
+            return;
+        }
         QVERIFY(QTest::qWaitFor([&] { return done; }, 10000));
         QVERIFY2(delivered, qPrintable(diagnostic));
         QCOMPARE(typed, QString("phase.cell.length_b"));

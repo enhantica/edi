@@ -1252,6 +1252,11 @@ void AssistantWidgetInput::advanceSelect(const std::shared_ptr<Request>& request
         !choiceKeyboardOwned() || (request->kind==Kind::SearchChoice && window_->activeFocusItem()!=editor) || editor->property("inputMethodComposing").toBool()) { if(self)self->fail(request,id,ControlCause::Delivery, QT_TR_NOOP("The original draft lost keyboard ownership"), true); return; }
     // cppcheck-suppress identicalConditionAfterEarlyExit ; a signal or event above can delete this object
     if (!self || serial_ != id || request_ != request || !editor) return;
+    // The list opens with an empty search, so any text in it is the user's: it stays, and the step ends.
+    if (request->kind == Kind::SearchChoice && !editor->property("text").toString().isEmpty()) {
+        self->fail(request, id, ControlCause::ManualInput, QT_TR_NOOP("Finish the current manual input first"), false);
+        return;
+    }
     const auto old = injecting_; injecting_ = true;
     {
         const auto release = qScopeGuard([self,old] { if (self) self->injecting_ = old; });
