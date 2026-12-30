@@ -87,28 +87,34 @@ TestCase {
         const before = SettingsProof.projectArchiveBytes(earlier.archive);
         verify(before.length > 0, "The original fitted archive is published on disk");
         verify(SettingsProof.remove(workingFolder(), data.missing), "The cleaner removes the named working member");
-        Session.project.name = "saved-with-complete-data";
-        let saved = saveResult();
-        for (let attempt = 0; !saved && attempt < 2; ++attempt) {
+        Session.project.name = "rescued-scan-edit";
+        for (let attempt = 1; attempt <= 3; ++attempt) {
+            Session.clearError();
+            verify(!saveResult(), "Plain Save refuses missing " + data.missing + " on attempt " + attempt);
             verify(Session.lastError.replace(/\\/g, "/").includes(data.missing),
-                   "Plain Save's refusal identifies the missing member: " + Session.lastError);
-            console.info("ARCHIVE_SAVE_POLICY refusal " + Session.lastError);
+                   "Each refusal identifies the missing member: " + Session.lastError);
             compare(SettingsProof.projectArchiveBytes(earlier.archive), before,
-                    "Refusal leaves the fitted archive byte for byte");
-            if (attempt === 0)
-                saved = saveResult();
+                    "Each refusal leaves the fitted archive byte for byte");
         }
-        if (!saved)
-            return;
 
-        open(earlier.archive);
-        compare(Session.project.name, "saved-with-complete-data", "Success retains the user's project edit");
-        const members = Object.keys(SettingsProof.projectFolderBytes(workingFolder()));
-        verify(members.includes(results), "Success publishes the required fitted results member");
-        compare(SettingsProof.text(workingFolder(), results), earlier.rows, "Success retains every fitted result");
-        verify(members.includes(laterPoint),
-               "Success publishes the required later measured member");
-        compare(SettingsProof.text(workingFolder(), laterPoint), earlier.point, "Success retains the authored later measurements");
+        if (data.missing !== results)
+            return;
+        const priorMessages = Probe.rows(Session.loadWarnings).map(row => row.message);
+        const rescued = SettingsProof.childUrl(SettingsProof.emptyDirectory(), "rescued.zip");
+        SaveOutcome.verifySave(test, Session, () => Session.saveProjectAs(rescued, true, false),
+                               "Save As publishes the remaining project under its fresh name");
+        const added = Probe.rows(Session.loadWarnings).filter(row => !priorMessages.includes(row.message));
+        verify(added.some(row => row.severity === "information"
+                                && row.message.replace(/\\/g, "/").includes(results)),
+               "Save As tells the user which fitted results the new project cannot include");
+        compare(SettingsProof.projectArchiveBytes(earlier.archive), before,
+                "Saving under the new name leaves the prior fitted archive byte for byte");
+        open(rescued);
+        compare(Session.project.name, "rescued-scan-edit", "The new name preserves the user's edit");
+        verify(!Object.keys(SettingsProof.projectFolderBytes(workingFolder())).includes(results),
+               "The new archive does not invent replacement fit results");
+        compare(SettingsProof.text(workingFolder(), laterPoint), earlier.point,
+                "The new archive preserves the authored measurements");
     }
 
     function test_reset_keeps_swept_results_out_of_the_next_archive() {

@@ -116,11 +116,25 @@ def spawn_open(base, archive, receipt, mode):
     return [sys.executable, '-c', _OPEN, str(base), str(archive), str(receipt), mode]
 
 
+def archive_lease(copy, base):
+    for folder in (copy, *copy.parents):
+        if folder == base or not folder.is_relative_to(base):
+            break
+        lease = folder.with_name(f'{folder.name}.lock')
+        if lease.is_file():
+            return folder, lease
+    pytest.fail('The real opened archive must hold a lease beside its working root')
+
+
+def age_archive_work(root, lease):
+    old = time.time() - 31 * 24 * 60 * 60
+    for path in (root, *root.rglob('*'), lease):
+        os.utime(path, (old, old))
+
+
 def test_another_open_reaps_dead_work_and_leaves_live_work(tmp_path, locations, archive):
     base, _ = locations
     ready = tmp_path / 'live'
-    gone = tmp_path / 'dead'
-    probe = tmp_path / 'probe'
     live = subprocess.Popen(
         spawn_open(base, archive, ready, 'live'),
         stdin=subprocess.PIPE,
@@ -136,18 +150,41 @@ def test_another_open_reaps_dead_work_and_leaves_live_work(tmp_path, locations, 
         )
         live_copy = Path(ready.read_text(encoding='utf-8'))
         live_bytes = (live_copy / 'project.edi').read_bytes()
+        age_archive_work(*archive_lease(live_copy, base))
 
-        subprocess.run(spawn_open(base, archive, gone, 'dead'), check=True, timeout=10)
-        dead_copy = Path(gone.read_text(encoding='utf-8'))
-        assert dead_copy != live_copy and (dead_copy / 'project.edi').is_file(), (
-            'A different process really died leaving its working copy behind'
-        )
+        # Both child processes leave their working copies without normal shutdown.
+        receipt = tmp_path / 'recent'
+        subprocess.run(spawn_open(base, archive, receipt, 'dead'), check=True, timeout=10)
+        recent_copy = Path(receipt.read_text(encoding='utf-8'))
+        recent_bytes = (recent_copy / 'project.edi').read_bytes()
+        recent_work = archive_lease(recent_copy, base)
+        age_archive_work(*recent_work)
+        # One recent member protects the whole copy even if the directory and lease are old.
+        os.utime(recent_copy / 'project.edi', None)
 
-        subprocess.run(spawn_open(base, archive, probe, 'normal'), check=True, timeout=10)
-        assert not dead_copy.exists(), 'A later open reaps the dead process working copy'
-        assert live.poll() is None and (live_copy / 'project.edi').read_bytes() == live_bytes, (
-            'The same sweep leaves the live process and its exact project bytes alone'
+        receipt = tmp_path / 'dead'
+        subprocess.run(spawn_open(base, archive, receipt, 'dead'), check=True, timeout=10)
+        dead_copy = Path(receipt.read_text(encoding='utf-8'))
+        assert (
+            len({live_copy, recent_copy, dead_copy}) == 3 and (dead_copy / 'project.edi').is_file()
+        ), 'The three actual opens use distinct working copies and leave the dead copy present'
+        dead_root, dead_lease = archive_lease(dead_copy, base)
+        age_archive_work(dead_root, dead_lease)
+
+        subprocess.run(
+            spawn_open(base, archive, tmp_path / 'probe', 'normal'), check=True, timeout=10
         )
+        assert not dead_root.exists() and not dead_lease.exists(), (
+            'A later open reaps the aged work with a released lease'
+        )
+        assert live.poll() is None, 'The same sweep leaves the live process running'
+        archive_lease(live_copy, base)
+        assert (live_copy / 'project.edi').read_bytes() == live_bytes, (
+            'A held lease protects the exact live project bytes'
+        )
+        assert (
+            recent_work[1].is_file() and (recent_copy / 'project.edi').read_bytes() == recent_bytes
+        ), 'A released lease does not authorize removal of recent work'
     finally:
         if live.poll() is None:
             live.terminate()
