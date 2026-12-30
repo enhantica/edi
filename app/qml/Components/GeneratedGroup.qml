@@ -151,10 +151,15 @@ Column {
                 // a displacement as in the Atomic displacement table, a choice a
                 // fixed text, a flag (true, false) a short one; a parameter's name and any other value (a symmetry
                 // operation, a site's label, an ID) is a name: its own text's width, left, never cut while there is room.
-                // Its texts sit in one list per row, so it is measured from its rows.
                 readonly property var dataKinds: categoryData.cells.map(cell => group.showsNumber(cell.name, cell.kind) ? (cell.parameter && !categoryData.output ? "bracketed" : atomsInCell && cell.name === "u_iso" ? "displacement" : "number") : cell.kind === "choice" || cell.kind === "readout" ? "text" : cell.kind === "flag" ? "short" : "name")
                 columnKinds: ["index"].concat(dataKinds)
                 columnNames: categoryData.cells.map(cell => cell.name)
+                // A name's text is its value as written. A selector, a flag and a parameter's name with its icon come with
+                // more than their letters: a table with one is measured from its rows.
+                columnTexts: [""].concat(categoryData.cells.map((cell, index) => dataKinds[index] !== "name" || cell.kind === "parameter" ? "" : ({
+                            role: row => categoryData.value(row, cell.column),
+                            edited: !readOnly && group.source !== null && group.source.file !== ""
+                        })))
                 readonly property bool atomsInCell: group.categoryId === "expanded_atom_site"
                 // The atoms in the cell scroll sideways once their numbers are at their shortest, the row number, ID and site
                 // kept in view (edi ADR-0103, as Atom sites).

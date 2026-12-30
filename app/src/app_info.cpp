@@ -8073,10 +8073,17 @@ bool tableKindReserved(const QJSValue& kind) {
 // The widest text of one role of the table's model, in the plain font, or as an input draws it while edited: bold, with
 // a character's room for the caret. Read from the model itself, so no row is made. A model over 1000 rows is read
 // for its first `atOnce` rows and its last one, as tableMeasureRows measures it.
-double tableRoleWidth(const QJSValue& model, const QString& role, bool edited, bool boldText, int atOnce,
+double tableRoleWidth(const QJSValue& model, const QJSValue& text, bool edited, bool boldText, int atOnce,
                       QObject* metrics, QObject* bold) {
     QStringList texts;
-    if (auto* items = qobject_cast<QAbstractItemModel*>(model.toQObject())) {
+    const QString role = text.isCallable() ? QString() : text.toString();
+    auto* items = qobject_cast<QAbstractItemModel*>(model.toQObject());
+    if (text.isCallable()) {
+        const int count = items != nullptr ? items->rowCount() : model.property(QStringLiteral("length")).toInt();
+        const int limit = count > 1000 ? std::min(count, atOnce) : count;
+        for (int row = 0; row < limit; ++row) texts.append(text.call({QJSValue(row)}).toString());
+        if (limit < count) texts.append(text.call({QJSValue(count - 1)}).toString());
+    } else if (items != nullptr) {
         const int roleId = items->roleNames().key(role.toUtf8(), -1);
         const int count = items->rowCount();
         const int limit = count > 1000 ? std::min(count, atOnce) : count;
@@ -8094,18 +8101,19 @@ double tableRoleWidth(const QJSValue& model, const QString& role, bool edited, b
     }
     QObject* font = (edited || boldText) && bold != nullptr ? bold : metrics;
     double widest = 0;
-    for (const auto& text : texts) {
+    for (const auto& written : texts) {
         qreal width = 0;
-        if (font != nullptr) QMetaObject::invokeMethod(font, "advanceWidth", Q_RETURN_ARG(qreal, width), Q_ARG(QString, text));
+        if (font != nullptr) QMetaObject::invokeMethod(font, "advanceWidth", Q_RETURN_ARG(qreal, width), Q_ARG(QString, written));
         widest = std::max(widest, double(width));
     }
     if (edited && bold != nullptr && !texts.isEmpty()) widest += bold->property("averageCharacterWidth").toReal();
     return widest;
 }
-// A column's declared text: a role's name, or {role, edited} for a column of inputs; an empty role when none.
-QString tableTextRole(const QJSValue& text) {
-    const auto role = text.isObject() ? text.property(QStringLiteral("role")) : text;
-    return role.isString() ? role.toString() : QString();
+// A column's declared text: a role's name or a function of the row, or {role, edited} for a column of inputs; undefined
+// when none.
+QJSValue tableTextRole(const QJSValue& text) {
+    const auto role = text.isObject() && !text.isCallable() ? text.property(QStringLiteral("role")) : text;
+    return role.isCallable() || (role.isString() && !role.toString().isEmpty()) ? role : QJSValue();
 }
 // Whether every column of a kind table takes its width from its kind or a declared role, so none is measured from
 // its rows.
@@ -8117,7 +8125,7 @@ bool tableDeclared(const PanelUsageFrame& f) {
     if (!panelUsageReady(f)) return false;
     const int count = kinds.property(QStringLiteral("length")).toInt();
     for (int index = 0; index < count; ++index)
-        if (!tableKindReserved(kinds.property(static_cast<quint32>(index))) && tableTextRole(texts.property(static_cast<quint32>(index))).isEmpty())
+        if (!tableKindReserved(kinds.property(static_cast<quint32>(index))) && tableTextRole(texts.property(static_cast<quint32>(index))).isUndefined())
             return false;
     return count > 0;
 }
@@ -8141,13 +8149,22 @@ std::optional<std::vector<double>> tableDeclaredContent(const PanelUsageFrame& f
         const auto kind = kinds.property(static_cast<quint32>(index));
         if (tableKindReserved(kind)) continue;
         const auto text = texts.property(static_cast<quint32>(index));
-        const QString role = tableTextRole(text);
-        if (role.isEmpty()) return std::nullopt;
+        const auto role = tableTextRole(text);
+        if (role.isUndefined()) return std::nullopt;
         const bool edited = text.isObject() && text.property(QStringLiteral("edited")).toBool();
         const bool boldText = text.isObject() && text.property(QStringLiteral("bold")).toBool();
         const double widest = tableRoleWidth(model, role, edited, boldText, atOnce, metrics, bold);
-        widths[static_cast<std::size_t>(index)] = widest <= 0 ? 0.0
-            : std::ceil(widest) + margin + (kind.toString() == QLatin1String("code") ? panelUsageContextRead(f, "codeInset").toNumber() + panelUsageContextRead(f, "codeArrowRoom").toNumber() : margin);
+        if (widest <= 0) continue;
+        const bool code = kind.toString() == QLatin1String("code");
+        double beside = margin;
+        if (code) {
+            const double arrow = panelUsageContextRead(f, "codeArrowRoom").toNumber();
+            // A list's box rounds its text up with the arrow's room, then stands on a whole pixel: up to two more.
+            beside = panelUsageContextRead(f, "codeInset").toNumber() + (arrow > 0 ? std::ceil(arrow) + 1 : 0);
+        }
+        const double width = std::ceil(widest) + margin + beside;
+        // An input and a list take whole pixels.
+        widths[static_cast<std::size_t>(index)] = code || edited ? std::ceil(width) : width;
     }
     return widths;
 }
@@ -8564,7 +8581,11 @@ void ApplicationInfo::tableDataChanged(const QJSValue& topLeft, const QJSValue& 
     // A table of declared columns reads only its model's texts, no row: its widths stay known while it is folded or
     // hidden.
     if (kindModel && tableDeclared(f)) {
-        projectInvoke(f, "table", "refit");
+        // Where a wider name narrows the other columns, a changed text's width comes a second after the last change, so
+        // an edit moves no column (T6).
+        if (panelUsageTruth(assistantContextField(f, "table", "narrowsFirst")) && panelUsageRead(f, assistantContextField(f, "table", "contentWidths"), "length").toInt() > 0 && panelUsageTruth(assistantContextField(f, "table", "drawn")))
+            panelUsageMemberCall(f, panelUsageContextRead(f, "quietRefit"), "restart", {});
+        else projectInvoke(f, "table", "refit");
         return;
     }
     // Changed rows fit the columns again, number columns included (their widths come from the measured rows), but a

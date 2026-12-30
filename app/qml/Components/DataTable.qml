@@ -469,12 +469,13 @@ EaComponents.ListView {
     property var columnSamples: ({})
     onColumnSamplesChanged: fitKinds()
     // Where a text column's texts are, by column: the model role it shows, or {role, edited: true} for a column of
-    // inputs (measured in bold with room for the caret), or {role, bold: true} for bold labels. When every text
-    // column names one, the
-    // widths come from the kinds, the headers and the model alone: no row is made to measure them, so they are known
-    // while the table's group is folded and a first unfold changes nothing (edi ADR-0105). A table
-    // whose text is not a plain role (icons, a selector, a derived text) is measured from its rows.
+    // inputs (measured in bold with room for the caret), or {role, bold: true} for bold labels. A text put together from
+    // roles is a function of the row, in place of the role. When every text column names one, the widths come from the
+    // kinds, the headers and the model alone: no row is made to measure them, so they are known while the table's group
+    // is folded and a first unfold changes nothing (edi ADR-0105). A table
+    // whose text comes with more than its letters (icons, a selector) is measured from its rows.
     property var columnTexts: []
+    onColumnTextsChanged: Qt.callLater(refit)
     readonly property bool kindModel: columnKinds.length > 0
     function kindIsControl(kind: var): bool {
         return kind === "control" || kind === "mark";
