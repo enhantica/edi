@@ -299,6 +299,21 @@ std::string quantity_html(std::string_view title) {
     return found.format("$1$5$7$9<sub>$2$3$4$6$8$10</sub>") + escaped(title.substr(static_cast<std::size_t>(found.length())));
 }
 
+// A chart's title as HTML: `Rwp 2.31 % · χ² 1.04`, each part starting with its quantity's name.
+std::string figure_title_html(std::string_view title) {
+    constexpr std::string_view dot = " \xC2\xB7 ";
+    std::string out;
+    while (true) {
+        const std::size_t end = title.find(dot);
+        const std::string_view part = title.substr(0, end);
+        const std::size_t name = std::min(part.find(' '), part.size());
+        out += quantity_html(part.substr(0, name)) + escaped(part.substr(name));
+        if (end == std::string_view::npos) return out;
+        out += dot;
+        title.remove_prefix(end + dot.size());
+    }
+}
+
 // Code as the text of a <script> element: a "</script" in it, in any case, would end the element early, so its "/" is
 // written as "\/", which JavaScript reads the same inside a string.
 std::string script_text(std::string_view code) {
@@ -960,10 +975,11 @@ private:
         heading(3, number() + whole(index + 1) + ".", id);
         if (charts() && document()) {
             // The figure's image, by its kind and index: a structure view framed as a table is, a chart with no border.
-            DocumentCell cell{"<img src=\"" + std::string(figure) + "-" + whole(index) + "\" width=\"" +
+            const bool structure = std::string_view(figure) == "structure";
+            DocumentCell cell{(structure ? std::string() : figure_caption(index)) + "<img src=\"" + std::string(figure) + "-" + whole(index) + "\" width=\"" +
                                   fixed2(figure_width_.value_or(0.0)) + "\">",
                               "left", 1, 0.0, 0.0};
-            document_table(nullptr, {{cell}}, false, std::string_view(figure) == "structure");
+            document_table(nullptr, {{cell}}, false, structure);
         } else if (charts()) {
             out_ += "<div class=\"figure " + std::string(figure) + "-figure\" data-index=\"" + whole(index) +
                     "\"></div>\n";
@@ -974,6 +990,22 @@ private:
         if (!document()) {
             out_ += "</article>\n";
         }
+    }
+
+    // A chart's title over its image in the static report, as text a reader can find and copy: the image leaves it out.
+    std::string figure_caption(std::size_t index) const {
+        const ReportExperiment& experiment = model_.experiments.at(index);
+        std::string out;
+        const auto line = [&out](const std::string& html) {
+            if (!html.empty()) out += html + "<br>";
+        };
+        if (experiment.single_crystal) {
+            line(figure_title_html(experiment.single_crystal->title));
+            line(escaped(experiment.single_crystal->statistics));
+        } else {
+            line(figure_title_html(experiment.pattern.title));
+        }
+        return out;
     }
 
     // A scan's evolution charts, one to a row with no border round them: in the HTML report a column of figures, in

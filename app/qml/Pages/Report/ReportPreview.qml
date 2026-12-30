@@ -619,6 +619,7 @@ Flickable {
     Component {
         id: printSingleCrystal
         SingleCrystalChart {
+            titleInText: true
             colors: FigureColors {
                 light: true
             }
