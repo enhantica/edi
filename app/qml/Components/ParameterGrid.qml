@@ -31,8 +31,8 @@ Grid {
     // At most `maxColumns` (fewer to fill the rows evenly), and fewer still where a field would be too narrow for its
     // value at four significant digits (AppSizes.fieldMinimumFor).
     readonly property int widestColumns: fillRows && fieldCount > 0 ? Math.ceil(fieldCount / Math.ceil(fieldCount / maxColumns)) : maxColumns
-    // The room the field with the widest unit needs: each row of fields asks its own (the strain coefficients' 10⁻¹² Å⁻⁴
-    // is twice as wide as the peak widths' deg²).
+    // The room the field with the widest unit needs: each row of fields asks its own (the strain coefficients' Å⁻⁴ is
+    // wider than a size's µm).
     readonly property real fieldLeast: {
         let least = AppSizes.fieldMinimumFor("");
         for (let at = 0; at < made.count; ++at) {

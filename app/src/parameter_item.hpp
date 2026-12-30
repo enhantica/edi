@@ -212,6 +212,8 @@ class ParameterItem : public QObject {
     QString shortName() const { return short_name_; }
     QString tableName() const { return table_name_; }
     QString displayUnits() const { return display_units_; }
+    // Whether the parameter is a size or strain coefficient, named by its basis label.
+    bool isCoefficient() const { return !coefficient_label_.isEmpty(); }
     double minimum() const { return minimum_; }
     double maximum() const { return maximum_; }
     bool outsideRange() const { return value_ < minimum_ || value_ > maximum_; }

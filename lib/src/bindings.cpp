@@ -5709,7 +5709,7 @@ NB_MODULE(_edi, m) {
             },
             nb::for_getter(nb::keep_alive<0, 1>()))
         // ADR-0129: each reflection's apparent sizes and strain, of one structure or all: its structure, hkl
-        // and d, LVol and LArea (nm), FullProf's apparent size 1/β_V (Å) and the apparent strain (10⁻⁶). Read from
+        // and d, LVol and LArea (nm), FullProf's apparent size 1/β_V (Å) and the apparent strain (a fraction). Read from
         // `refln`, so it calculates first when needed; NaN where a phase models no size or strain.
         .def(
             "apparent_sizes",
@@ -6499,7 +6499,7 @@ NB_MODULE(_edi, m) {
         .def_prop_ro("f_squared_total_calc", [live_refln](const edi::PowderReflnDataBase& r) {
             return readonly_array(live_refln(r).f_squared_total_calc);
         })
-        // ADR-0129: each reflection's LVol and LArea (nm) and apparent strain (10⁻⁶), NaN for a part its phase
+        // ADR-0129: each reflection's LVol and LArea (nm) and apparent strain (a fraction), NaN for a part its phase
         // does not model; empty when no phase has a size or strain model.
         .def_prop_ro("size_lvol",
                      [live_refln](const edi::PowderReflnDataBase& r) { return readonly_array(live_refln(r).size_lvol); })

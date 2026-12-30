@@ -916,8 +916,11 @@ void add_microstructure_coefficients(ReportCategory& next, const Category& liste
                           header(category_id + ".value")};
     const auto rows = [&](const auto& loop) {
         for (const auto& row : loop) {
-            next.table.rows.push_back(
-                {row->structure_id.value(), row->label.value(), value_cell(row->value)});
+            // The unit goes with the coefficient, as an ellipsoid's and a harmonic's differ in one table.
+            const std::string units = units_of(row->value, row->label.value());
+            next.table.rows.push_back({row->structure_id.value(),
+                                       row->label.value() + (units.empty() ? std::string() : " (" + units + ")"),
+                                       value_cell(row->value)});
         }
     };
     if (listed.id == edi::microstructure::kSizeCoefficientCategory) rows(experiment.size_coefficients);
