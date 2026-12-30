@@ -1051,9 +1051,13 @@ bool ReportViewModel::writeTickedFormats(const QHash<QString, QImage>& images, c
 }
 
 bool ReportViewModel::recordWrittenFiles(const std::vector<edi::ReportFile>& rows, const QDir& reports) {
-    if (project_.fit() != nullptr) project_.fit()->noteTrialFile(reports.filePath(QStringLiteral("report.edi")));
+    const QString settings = reports.filePath(QStringLiteral("report.edi"));
     try {
+        const auto held = edi::lock_project(project_.project().path);  // no other writer between the write and the note
+        if (project_.fit() != nullptr) project_.fit()->noteTrialFile(settings);
         project_.recordReportFiles(rows, true);
+        if (QFile written(settings); project_.fit() != nullptr && written.open(QIODevice::ReadOnly))
+            project_.fit()->noteTrialReport(settings, written.readAll());
         if (project_.fit() != nullptr)
             for (const edi::ReportFile& row : rows) {
                 const QString file = reports.filePath(QString::fromStdString(row.name.value()));

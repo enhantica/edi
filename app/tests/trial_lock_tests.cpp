@@ -4854,6 +4854,8 @@ private slots:
         QTest::newRow("as-written") << false << false << QString();
         QTest::newRow("changed-since") << true << false << kept;
         QTest::newRow("another-writer-holds-the-lock") << false << true << QString();
+        QTest::newRow("another-writer-replaces-it-meanwhile") << true << true << kept;
+        QTest::newRow("report.edi-changed") << false << false << QStringLiteral("report.edi changed since the assistant saved it");
 #ifndef Q_OS_WIN
         QTest::newRow("reports-cannot-be-written") << false << false << QStringLiteral("could not be written");
 #endif
@@ -4979,7 +4981,8 @@ private slots:
             QFile file(to);
             return file.open(QIODevice::Append) && file.write("\n# mine\n") > 0;
         };
-        if (changed) QVERIFY(append(path));
+        if (changed && !locked) QVERIFY(append(path));
+        if (row_name == "report.edi-changed") QVERIFY(append(copy.filePath(QStringLiteral("reports/report.edi"))));
         const QString folder = copy.filePath(QStringLiteral("reports"));
         const auto permissions = QFile::permissions(folder);
         const auto writable = qScopeGuard([&] { QFile::setPermissions(folder, permissions); });
@@ -4994,7 +4997,7 @@ private slots:
                 const auto held = edi::lock_project(copy.path().toStdString());
                 holding.set_value();
                 std::this_thread::sleep_for(std::chrono::seconds(1));
-                kept = QFile::exists(path);
+                kept = QFile::exists(path) && (!changed || append(path));
             });
             holding.get_future().wait();
         }
@@ -5006,7 +5009,7 @@ private slots:
         const auto held = [&](const edi::Project& in) {
             return std::ranges::any_of(in.report_files, [&](const auto& each) { return each->name.value() == name; });
         };
-        if (row_name != "reports-cannot-be-written") QCOMPARE(held(project.project()), stays);
+        QCOMPARE(held(project.project()), stays);
         QCOMPARE(held(edi::load_project(copy.path().toStdString())), stays);
         // The user reads what was not put back and why, and the assistant's answer is given the same words once.
         QCOMPARE(told.count(), stays ? 1 : 0);

@@ -2104,17 +2104,13 @@ bool FitViewModel::restoreAccepted(quint64 owner) {
     restoring_ = true;
     const auto restoration = qScopeGuard([self] { if (self) self->restoring_ = false; });
     edi::Project back(*accepted);
-    report_notes_.clear();
-    const std::vector<QString> reports = keepReports(back);
+    back.report_files = project_.report_files;  // until their files go back
     const QString refusal = owner_.restoreProject(back);
     // cppcheck-suppress identicalConditionAfterEarlyExit ; the calls above can delete it
     if (!self) return false;
-    if (!refusal.isEmpty() || owner_.retired_) {
-        report_notes_.clear();
-        return false;
-    }
+    if (!refusal.isEmpty() || owner_.retired_) return false;
     // The rejected trial leaves no Undo step behind: Undo continues from the accepted fit, never into the trial.
-    restoreTrialFiles(reports);
+    report_notes_ = restoreTrialReports(*accepted);
     candidate_ = stop_rollback_ = false;
     dropTrialHistory();
     manual_since_accepted_ = false;
@@ -2234,83 +2230,71 @@ void FitViewModel::noteTrialReport(const QString& path, const QByteArray& bytes,
     else found->second.written = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256);
 }
 
-namespace {
-
-// Whether the file at `path` still holds what the trial wrote there.
-bool holds_written(const QString& path, const QByteArray& written) {
+bool FitViewModel::TrialFile::stands(const QString& path) const {
     QFile file(path);
-    return file.open(QIODevice::ReadOnly) && QCryptographicHash::hash(file.readAll(), QCryptographicHash::Sha256) == written;
+    if (!file.open(QIODevice::ReadOnly)) return written.isEmpty() && !before && !file.exists();
+    const QByteArray bytes = file.readAll();
+    return written.isEmpty() ? before == bytes : QCryptographicHash::hash(bytes, QCryptographicHash::Sha256) == written;
 }
 
-}  // namespace
-
-std::vector<QString> FitViewModel::keepReports(edi::Project& back) {
-    // A report goes back, its row with its file, where both are still what the trial wrote (edi ADR-0149).
-    const auto same = [](const edi::ReportFile& one, const edi::ReportFile& other) {
-        return one.format == other.format && one.saved == other.saved && one.digest == other.digest &&
-               one.project_last_modified == other.project_last_modified;
-    };
-    const auto row_of = [](const edi::Project& project, const std::string& name) -> const edi::ReportFile* {
-        for (const auto& row : project.report_files)
-            if (row->name.value() == name) return row.get();
-        return nullptr;
-    };
-    const QDir reports(QDir(QString::fromStdString(project_.path)).filePath(QStringLiteral("reports")));
-    std::vector<QString> going;
-    std::set<std::string> gone;
-    for (const auto& [path, file] : trial_files_) {
-        if (path == reports.filePath(QStringLiteral("report.edi")) || file.written.isEmpty()) continue;
-        const std::string name = QFileInfo(path).fileName().toStdString();
-        const edi::ReportFile* row = row_of(project_, name);
-        if (holds_written(path, file.written) && (file.row ? row != nullptr && same(*row, *file.row) : row == nullptr)) {
-            going.push_back(path);
-            gone.insert(name);
-        } else {
-            report_notes_.append(tr("The report %1 changed since the assistant saved it, so it is kept").arg(path));
-        }
-    }
-    std::vector<edi::ReportFile> rows;
-    for (const auto& row : back.report_files)
-        if (gone.contains(row->name.value()) || row_of(project_, row->name.value()) != nullptr) rows.push_back(*row);
-    for (const auto& row : project_.report_files) {
-        const std::string name = row->name.value();
-        if (gone.contains(name)) continue;
-        const auto kept = std::ranges::find(rows, name, [](const edi::ReportFile& each) { return each.name.value(); });
-        if (kept != rows.end()) *kept = *row;
-        else rows.push_back(*row);
-    }
-    back.report_files = {};
-    for (const edi::ReportFile& row : rows) back.report_files.push_back(row);
-    return going;
-}
-
-void FitViewModel::restoreTrialFiles(const std::vector<QString>& back) {
+// A report goes back, its row with its file, where both are still what the trial wrote (edi ADR-0149): decided under
+// the project's lock and changed in one write set with reports/report.edi. What stays, and why, is answered.
+QStringList FitViewModel::restoreTrialReports(const edi::Project& accepted) {
     const auto files = std::exchange(trial_files_, {});
-    if (files.empty() || project_.path.empty()) return;
-    QStringList names;  // what the next write is of
-    for (const QString& path : back) names.append(QFileInfo(path).fileName());
-    if (names.isEmpty()) names.append(QStringLiteral("reports/report.edi"));
+    const QString settings = QDir(QString::fromStdString(project_.path)).filePath(QStringLiteral("reports/report.edi"));
+    QStringList told, going;
+    for (const auto& [path, file] : files)
+        if (path != settings && !file.written.isEmpty()) going.append(path);
+    if (going.isEmpty() || project_.path.empty()) return told;
+    const auto kept = [](const QString& path) {
+        return tr("The report %1 changed since the assistant saved it, so it is kept").arg(path);
+    };
+    const auto row_of = [](const edi::ItemVec<edi::ReportFile>& rows, const std::string& name) {
+        return std::ranges::find_if(rows, [&](const auto& row) { return row->name.value() == name; });
+    };
+    const edi::ItemVec<edi::ReportFile> before = project_.report_files;
     try {
-        // ADR-0137: one write set under the project's lock. Another writer may have replaced a report while this waited.
         const auto held = edi::lock_project(project_.path);
+        edi::recover_project_writes(project_.path);
+        if (const auto noted = files.find(settings); noted != files.end() && !noted->second.stands(settings))
+            throw std::runtime_error(kept(settings).toStdString());
         std::vector<std::pair<std::string, std::string>> earlier;
         std::vector<std::string> removed;
-        for (const QString& path : back) {
+        std::set<std::string> gone;
+        for (const QString& path : std::exchange(going, {})) {
             const TrialFile& file = files.at(path);
-            if (!holds_written(path, file.written)) {
-                report_notes_.append(tr("The report %1 changed since the assistant saved it, so it is kept").arg(path));
+            const std::string name = QFileInfo(path).fileName().toStdString();
+            const auto row = row_of(before, name);
+            const bool same = file.row ? row != before.end() && (*row)->format == file.row->format &&
+                                             (*row)->saved == file.row->saved && (*row)->digest == file.row->digest &&
+                                             (*row)->project_last_modified == file.row->project_last_modified
+                                       : row == before.end();
+            if (!same || !file.stands(path)) {
+                told.append(kept(path));
                 continue;
             }
+            going.append(path);
+            gone.insert(name);
             if (file.before) earlier.emplace_back(path.toStdString(), file.before->toStdString());
             else removed.push_back(path.toStdString());
         }
-        if (!earlier.empty() || !removed.empty()) edi::change_project_files(project_.path, earlier, removed);
-        names = {QStringLiteral("reports/report.edi")};
-        // reports/report.edi lists the project's rows again, as a Save report writes them.
-        edi::save_report_settings(project_, project_.path);
+        project_.report_files = {};
+        for (const auto& row : before) {
+            const std::string name = row->name.value();
+            if (!gone.contains(name)) project_.report_files.push_back(*row);
+            else if (const auto was = row_of(accepted.report_files, name); was != accepted.report_files.end())
+                project_.report_files.push_back(**was);
+        }
+        if (!going.isEmpty()) edi::change_report_files(project_, project_.path, std::move(earlier), std::move(removed));
     } catch (const std::exception& error) {
-        report_notes_.append(tr("%1 could not be written: %2").arg(names.join(QStringLiteral(", ")), QString::fromUtf8(error.what())));
+        project_.report_files = before;
+        QStringList names;
+        for (const QString& path : going) names.append(QFileInfo(path).fileName());
+        told.append(tr("%1 could not be written: %2").arg(names.join(QStringLiteral(", ")), QString::fromUtf8(error.what())));
     }
+    owner_.reportRowsChanged();
+    emit owner_.report()->savedReportsChanged();
+    return told;
 }
 
 void FitViewModel::dropTrialHistory() noexcept {
