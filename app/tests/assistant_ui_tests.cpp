@@ -3660,6 +3660,8 @@ private slots:
             for (const char* name : {"EDI_UI_OWNED_THREADS", "EDI_UI_THREAD_ID", "EDI_UI_TURN_END"}) qunsetenv(name);
         });
         const auto restore = offlinePeer({}, storage.filePath("peer"));
+        auto engine = std::make_unique<QQmlApplicationEngine>();
+        edi_app::configure_engine(*engine);  // publishes the settings path the store writes to
         // A second account of this test only, for the row that switches to it.
         edi_app::AssistantAccounts store(edi_app::settings_file_path(), edi_app::AssistantAccounts::defaultAccountsRoot());
         const auto previousActive = QSettings(edi_app::settings_file_path(), QSettings::IniFormat).value("Assistant/activeAccount");
@@ -3672,8 +3674,6 @@ private slots:
             if (previousActive.isValid()) settings.setValue("Assistant/activeAccount", previousActive);
             else settings.remove("Assistant/activeAccount");
         });
-        auto engine = std::make_unique<QQmlApplicationEngine>();
-        edi_app::configure_engine(*engine);
         edi_app::test::assistant_defaults();
         std::unique_ptr<QObject> root;
         {
