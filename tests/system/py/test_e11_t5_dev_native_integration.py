@@ -20950,6 +20950,9 @@ def test_original_usage_ready_loading_coalescing_empty_error_and_zero_keep_truth
 # the app's own last pending write drains before an account confirmation.
 
 
+@pytest.mark.parametrize(
+    'account_barrier', [False, True], ids=['normal', 'initial-account-pending']
+)
 def test_original_connect_without_usage_popup_automatically_obtains_current_valid_usage(
     main_actor, account_barrier
 ):
