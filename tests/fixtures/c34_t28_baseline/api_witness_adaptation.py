@@ -75,6 +75,100 @@ SAVE_EDITS = [
             ' edi)\n'
         ),
     ),
+    (
+        (
+            '\n'
+            'def test_mixed_bank_save_precedes_lazy_recalculation(tmp_path):\n'
+            '    # This gate checks bank-local freshness, not NCAF physics. The existing\n'
+            '    # three-point public project keeps both save/read rounds within the tier.\n'
+            "    source = tmp_path / 'two-bank-input'\n"
+            '    march._project(source, None)\n'
+            "    original = (source / 'experiments/experiment.edi').read_text()\n"
+            '    # The same zero background is explicit so the independent interpolation\n'
+            '    # reference reaches authored anchors, without changing the Bragg witness.\n'
+            '    original += (\n'
+            "        '\\n_background.type line-segment\\nloop_\\n_background.id\\n'\n"
+        ),
+        (
+            '\n'
+            'def three_point_input(source):\n'
+            '    march._project(source, None)\n'
+            "    experiment = source / 'experiments/experiment.edi'\n"
+            '    text = experiment.read_text() + (\n'
+            "        '\\n_background.type line-segment\\nloop_\\n_background.id\\n'\n"
+        ),
+    ),
+    (
+        (
+            '    )\n'
+            "    (source / 'experiments/experiment.edi').write_text(original)\n"
+            "    assert original.startswith('data_experiment\\n'), (\n"
+        ),
+        (
+            '    )\n'
+            '    experiment.write_text(text)\n'
+            '    return text\n'
+            '\n'
+            '\n'
+            'def test_mixed_bank_save_precedes_lazy_recalculation(tmp_path):\n'
+            '    # The three-point inputs preserve the Bragg witness and give the independent\n'
+            '    # background interpolation check explicit anchors on both banks.\n'
+            "    source = tmp_path / 'two-bank-input'\n"
+            '    original = three_point_input(source)\n'
+            "    assert original.startswith('data_experiment\\n'), (\n"
+        ),
+    ),
+    (
+        (
+            'def test_equal_write_stales_before_read_then_recalculates(tmp_path, route):\n'
+            "    project = edi.Project.load(CORPUS / 'si-sepd-s2/project')\n"
+            '    project.analysis.calculate()\n'
+        ),
+        (
+            'def test_equal_write_stales_before_read_then_recalculates(tmp_path, route):\n'
+            "    if route == 'parameter':\n"
+            "        project = edi.Project.load(CORPUS / 'si-sepd-s2/project')\n"
+            '    else:\n'
+            '        # Keep the save-and-reopen check within the integration budget. The\n'
+            '        # non-equal measured-write cases below still use the full TOF corpus.\n'
+            "        source = tmp_path / 'measured-input'\n"
+            '        three_point_input(source)\n'
+            '        project = edi.Project.load(source)\n'
+            '    project.analysis.calculate()\n'
+        ),
+    ),
+    (
+        (
+            '        data = project.experiment.data\n'
+            '        setattr(data, name, list(getattr(data, name)))\n'
+            "    assert '_data.intensity_calc' in saved_text(project, tmp_path / route), (\n"
+            "        'Save renews held results after an equal dependency "
+            "write before any non-UI read'\n"
+            '    )\n'
+            "    check_computed(tmp_path / route / 'saved', edi)\n"
+            '    assert np.asarray(project.experiment.data.intensity_calc).size, (\n'
+            "        ' an equal-write non-UI read recalculates rather than returns empty'\n"
+            '    )\n'
+        ),
+        (
+            '        data = project.experiment.data\n'
+            '        before = np.asarray(data.intensity_calc).copy()\n'
+            '        setattr(data, name, list(getattr(data, name)))\n'
+            "    assert '_data.intensity_calc' in saved_text(project, tmp_path / route), (\n"
+            "        'Save renews current results after an equal parameter or observation write'\n"
+            '    )\n'
+            "    check_computed(tmp_path / route / 'saved', edi)\n"
+            "    if route != 'parameter':\n"
+            '        np.testing.assert_array_equal(\n'
+            '            data.intensity_calc,\n'
+            '            before,\n'
+            "            err_msg='An equal measured write preserves the current result',\n"
+            '        )\n'
+            '    assert np.asarray(project.experiment.data.intensity_calc).size, (\n'
+            "        'An equal write leaves a usable non-UI calculated column'\n"
+            '    )\n'
+        ),
+    ),
 ]
 
 
