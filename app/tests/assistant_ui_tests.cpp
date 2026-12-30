@@ -9121,25 +9121,30 @@ private slots:
         };
         std::map<const edi::Parameter*, double> before, after;
         std::set<const edi::Parameter*> opened;
-        int covers = 0;
-        int together = 0, fits = 0;  // the values that changed in one open field, and the fits begun after that
+        const edi::Parameter* first = nullptr;  // the field the values are set in
+        QPointer<QQuickItem> cover;
+        QString hidden;  // the later field under the cover
+        bool over = false, begun = false;
+        int together = 0;  // the values that changed in one open field
+        std::unique_ptr<QSignalSpy> presses;
+        qsizetype pressed = 0;  // before the values were set
         QObject observer;
         const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
             auto* model = session.project();
             before = scales(*model->assistantProject());
+            auto* button = namedItem(window.contentItem(), "statusBar.fit.button");
+            QVERIFY(button);
+            presses = std::make_unique<QSignalSpy>(button, SIGNAL(clicked()));
             connect(model->fit(), &edi_app::FitViewModel::runningChanged, &observer, [&, fit = model->fit(), assistant = session.assistant()] {
-                if (together == 0 || !fit->running()) return;
-                ++fits;
+                if (together == 0 || !fit->running() || std::exchange(begun, true)) return;
                 QTimer::singleShot(0, assistant, [assistant] { assistant->cancel(); });
             });
-            auto* sample = new QTimer(&observer);
-            sample->setInterval(10);
-            sample->setTimerType(Qt::PreciseTimer);
-            connect(sample, &QTimer::timeout, &observer, [&, model, scales, last = before, root = &window]() mutable {
-                if (!model->assistantProject() || fits > 0) return;
+            const auto look = [&, model, scales, last = before, root = &window]() mutable {
+                if (!model->assistantProject() || begun) return;
                 const auto now = scales(*model->assistantProject());
                 const auto was = std::exchange(last, now);
                 const edi::Parameter* field = nullptr;
+                QQuickItem* editor = nullptr;
                 bool reads = false;
                 QList<QQuickItem*> items{root->contentItem()};
                 while (!items.isEmpty() && !field) {
@@ -9148,6 +9153,7 @@ private slots:
                     const auto* shown = item->objectName().endsWith(".popup.value") ? qobject_cast<edi_app::ParameterItem*>(item->property("item").value<QObject*>()) : nullptr;
                     if (shown && now.contains(shown->parameter())) {
                         field = shown->parameter();
+                        editor = item;
                         bool number = false;
                         const double text = item->property("text").toString().toDouble(&number);
                         reads = number && std::abs(text - now.at(field)) <= 1e-4 * std::abs(now.at(field));
@@ -9158,20 +9164,36 @@ private slots:
                 if (together == 0) {
                     for (const auto& [parameter, value] : now) together += was.contains(parameter) && was.at(parameter) != value;
                     if (together == 0) return;
+                    first = field;
+                    pressed = presses->count();
                 }
-                if (!reads || !opened.insert(field).second || !covered || opened.size() > 1) return;
-                // The other value fields only: the Fit button can still be clicked.
-                static const QRegularExpression cell("^parameters\\.value\\.\\d+$");
-                for (auto* item : root->contentItem()->findChildren<QQuickItem*>(cell)) {
-                    QQmlComponent area(qmlEngine(root));
-                    area.setData("import QtQuick\nMouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; z: 1000 }", QUrl());
-                    auto* cover = qobject_cast<QQuickItem*>(area.create());
-                    QVERIFY2(cover, qPrintable(area.errorString()));
-                    cover->setParent(item);
-                    cover->setParentItem(item);
-                    ++covers;
-                }
-            });
+                if (covered && field != first) {
+                    if (!cover) {
+                        QQmlComponent area(qmlEngine(root));
+                        area.setData("import QtQuick\nMouseArea { acceptedButtons: Qt.AllButtons }", QUrl());
+                        cover = qobject_cast<QQuickItem*>(area.create());
+                        QVERIFY2(cover, qPrintable(area.errorString()));
+                        cover->setParent(root->contentItem());
+                        cover->setParentItem(root->contentItem());
+                        cover->setZ(1e7);
+                        hidden = editor->objectName();
+                    }
+                    const QRectF box = sceneBox(*editor);
+                    cover->setPosition(box.topLeft());
+                    cover->setSize(box.size());
+                    const auto beside = root->contentItem()->childItems();
+                    over = cover->isVisible() && std::ranges::all_of(beside, [&](const auto* item) { return item == cover || item->z() < cover->z(); }) &&
+                           sceneBox(*cover).contains(box.center());
+                } else if (reads)
+                    opened.insert(field);
+            };
+            // Each frame too, before it is drawn: a field that opens is covered before it is seen.
+            const auto shared = std::make_shared<std::decay_t<decltype(look)>>(look);
+            connect(&window, &QQuickWindow::afterAnimating, &observer, [shared] { (*shared)(); });
+            auto* sample = new QTimer(&observer);
+            sample->setInterval(10);
+            sample->setTimerType(Qt::PreciseTimer);
+            connect(sample, &QTimer::timeout, &observer, [shared] { (*shared)(); });
             sample->start();
         };
         const ToolRunHook settled = [&](QQuickWindow&, edi_app::Session& session) {
@@ -9184,19 +9206,19 @@ private slots:
                     {QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", QJsonObject{{"purpose", "Fit the model with Auto fit"}}}}},
                     true, out, watch, settled, 300000);
         if (QTest::currentTestFailed()) return;
-        qInfo().noquote() << "set together:" << together << "opened:" << opened.size() << "fits:" << fits << QJsonDocument(out.value(0)).toJson(QJsonDocument::Compact).left(1500);
+        const auto fits = presses->count() - pressed;  // Fit clicked after the values were set
+        qInfo().noquote() << "set together:" << together << "opened:" << opened.size() << "fits:" << fits << "covered:" << hidden << QJsonDocument(out.value(0)).toJson(QJsonDocument::Compact).left(1500);
         QCOMPARE(together, 3);
         QCOMPARE(opened.size(), std::size_t(covered ? 1 : 3));
-        QCOMPARE(fits, covered ? 0 : 1);
+        QCOMPARE(fits, qsizetype(covered ? 0 : 1));
         QCOMPARE(after, before);
         if (!covered) return;
-        QVERIFY(covers > 0);
+        QVERIFY2(over, "The later field is under the cover");
         const auto answer = out.front();
         QCOMPARE(answer.value("status").toString(), QStringLiteral("refused"));
-        QVERIFY(answer.value("restored").toBool());
-        const auto step = answer.value("last_step").toObject();
-        QCOMPARE(step.value("values_set").toInt(), 3);
-        QCOMPARE(step.value("fields_opened").toArray().size(), 1);
+        QVERIFY(answer.value("report").toObject().value("project_restored").toBool());
+        const auto said = answer.value("message").toString();
+        QVERIFY2(said.contains(hidden + " did not answer within"), qPrintable(said));
     }
 
     // A shown standard fit stopped, or refused, part way: the live project gets back the free flags and relations it
