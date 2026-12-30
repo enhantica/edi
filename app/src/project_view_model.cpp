@@ -14228,7 +14228,9 @@ void ProjectViewModel::recordOpenedFit() {
     if (!fit_->canUndo()) return syncUndo();
     const edi::Project& held = scanTemplateOrModel();
     edi::Project earlier(held);
-    const edi::UndoFitOutcome outcome = edi::restore_fit_start(earlier);
+    // The start cannot be worked out while a constraint does not hold: the step then only says so (savedFitRefusal).
+    const bool holds = edi::relation_problems(held).empty();
+    if (holds) edi::restore_fit_start(earlier);
     if (scan_) {
         // The scan's own results are not that fit's.
         earlier.fit_result.scan_results = held.fit_result.scan_results;
@@ -14246,7 +14248,7 @@ void ProjectViewModel::recordOpenedFit() {
     step.folder = edi::link_folder(*project_);
     auto extra = std::make_shared<StepExtra>();
     extra->fit = true;
-    extra->unrestored = outcome.unrestored_parameters;
+    extra->constraint_fails = !holds;
     // A dataset's fit is named in the scan's run record: Undo takes that back to the run before it, Redo names it
     // again.
     if (scan_ && scan_session_->run().last_single) {
@@ -14865,6 +14867,11 @@ void ProjectViewModel::undo() {
     if (!can_undo_) {
         return;
     }
+    if (const QString refusal = savedFitRefusal(); !refusal.isEmpty()) {
+        setLastError(refusal);
+        announceRefused(refusal);
+        return;
+    }
     if (input && (fit_undo_input_ != input || !fitUndoAvailable() || input->attempt != fit_->undo_attempt_)) return;
     // The newest record is kept until its reversal succeeds: a refused restore (a parameter it names was
     // removed or renamed since) leaves it in place, with the refusal as the message. A fit's undo can drop
@@ -14965,12 +14972,6 @@ void ProjectViewModel::undo() {
     syncUndo();
     // A Text-tab edit taken back: the file's warnings are those of the state restored.
     if (undone && !edited.isEmpty() && !retired_) reportFileWarnings(edited);
-    if (undone && extra != nullptr && !extra->unrestored.empty() && !retired_) {
-        QStringList names;
-        for (const std::string& name : extra->unrestored) names.append(QString::fromStdString(name));
-        setLastError(tr("No value from before the fit was saved for %1. The fitted value stays, without its uncertainty.")
-                         .arg(names.join(QStringLiteral(", "))));
-    }
 }
 
 void ProjectViewModel::refreshCategories() {
@@ -15665,6 +15666,13 @@ void ProjectViewModel::workIn(const QString& folder) {
 QString ProjectViewModel::trialLockRefusal() const {
     return fit_ != nullptr && fit_->trialOpen()
                ? tr("The assistant is trying a change.\nLet it finish or press Stop before editing or saving the project.")
+               : QString();
+}
+
+QString ProjectViewModel::savedFitRefusal() const {
+    const StepExtra* newest = extraOf(history_.next_undo());
+    return newest != nullptr && newest->constraint_fails
+               ? tr("To undo the saved fit, first repair the constraint that does not hold or switch it off, then save the project and open it again.")
                : QString();
 }
 

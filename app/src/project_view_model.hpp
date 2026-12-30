@@ -1989,6 +1989,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void recordReportFiles(const std::vector<edi::ReportFile>& rows, bool admitted);
     // The trial lock's own plain message while an assistant trial is open, else empty (edi ADR-0055).
     QString trialLockRefusal() const;
+    // Why the next Undo, of a saved fit, is refused; empty when it is not.
+    QString savedFitRefusal() const;
     // The assistant edit in progress (its own-edit identity), which the trial lock admits.
     std::uint64_t assistant_edit_ = 0;
     // Takes a refusal of that edit into the answer of the assistant's running call; false when no answer will hold it.
@@ -2141,7 +2143,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::string fitted_dataset;  // the scan's dataset a fit made here is of, by file name
         std::uint64_t last_start = 0;  // the number no start typed before that fit has passed
         QString file;                // the Text tab's file, when the step was its apply
-        std::vector<std::string> unrestored;  // the values an opened project's fit leaves as fitted when undone
+        bool constraint_fails = false;  // an opened project's fit, not undone while a constraint does not hold
         bool fitted_values = false;  // a fit an edit with no way back left only the values of
         bool shown_only = false;     // the shown model took it, not the scan's template
         int shown_experiment = -1;   // the experiment shown before others were added

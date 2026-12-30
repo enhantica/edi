@@ -14167,38 +14167,11 @@ bool groups_resolve(const Project& project) {
 }
 }  // namespace
 
-namespace {
-// Constraints that do not hold set nothing: a fit is undone without them, and the others still apply. Returns the names
-// of the parameters they set.
-std::vector<std::string> leave_out_broken(RelationProject& converted) {
-    crysta::Project& project = *converted.project;
-    std::vector<std::string> left;
-    if (crysta::relation_problems(project).empty()) return left;
-    const std::vector<crysta::ParameterConstraint> all(project.constraints.begin(), project.constraints.end());
-    std::vector<crysta::ParameterConstraint> kept;
-    project.constraints.clear();
-    const std::size_t others = crysta::relation_problems(project).size();
-    for (const crysta::ParameterConstraint& constraint : all) {
-        kept.push_back(constraint);
-        project.constraints.assign(kept);
-        if (crysta::relation_problems(project).size() <= others) continue;
-        kept.pop_back();
-        const std::string text = constraint.expression;
-        const std::string target = text.substr(0, text.find_first_of(" \t="));
-        for (const crysta::ParameterAlias& alias : project.aliases)
-            if (alias.id.value() == target) left.push_back(alias.parameter_unique_name);
-    }
-    project.constraints.assign(kept);
-    return left;
-}
-}  // namespace
-
 void restore_dependent_uncertainties(Project& project, bool keep_stated) {
     if (project.structures.empty() || !groups_resolve(project)) {
         return;
     }
     RelationProject converted = relation_project_with_fit(project);
-    (void)leave_out_broken(converted);
     take_dependent_uncertainties(project, converted, crysta::compile_relations(*converted.project, false), keep_stated);
 }
 
@@ -14487,11 +14460,9 @@ void detail::complete_edit_relations(Project& candidate) {
 
 // A dependent with a start row took its e.s.d. from it, and after a fit each one holds the state it had before, a
 // present zero for none. A file has no row for a symmetry follower, so one read from it states nothing: its state is
-// that of what sets it. A value a broken constraint set comes back only from its own start row: without one it cannot be
-// worked out, so it stays, loses the fit's e.s.d. and is named.
-std::vector<std::string> restore_dependents(Project& project, const std::set<const Parameter*>& restored) {
+// that of what sets it.
+void restore_dependents(Project& project, const std::set<const Parameter*>& restored) {
     RelationProject converted = relation_project(project);
-    const std::vector<std::string> left = leave_out_broken(converted);
     const crysta::RelationGraph relations = crysta::compile_relations(*converted.project, false);
     copy_dependents(*converted.project, project, Completion::Values);
     std::map<std::string, Parameter*> by_name;
@@ -14509,16 +14480,6 @@ std::vector<std::string> restore_dependents(Project& project, const std::set<con
             target.start_uncertainty = crysta::Uncertainty::none();
         }
     }
-    std::vector<std::string> unrestored;
-    for (const std::string& name : left) {
-        const auto found = by_name.find(name);
-        if (found == by_name.end() || restored.contains(found->second)) continue;
-        Parameter& target = *found->second;
-        if (target.uncertainty.get() == target.start_uncertainty.get()) continue;  // the fit did not reach it
-        target.uncertainty = target.start_uncertainty.get();
-        target.start_uncertainty = crysta::Uncertainty::none();
-        unrestored.push_back(name);
-    }
     // A shared copy the fit only gave its group's s.u. goes back with the group's fitted member.
     for (const NamedSlot& slot : named_slots(project)) {
         Parameter& copy = *slot.parameter;
@@ -14530,7 +14491,6 @@ std::vector<std::string> restore_dependents(Project& project, const std::set<con
             copy.start_uncertainty = crysta::Uncertainty::none();
         }
     }
-    return unrestored;
 }
 
 int background_max_order(const std::string& type) {
