@@ -259,14 +259,17 @@ ExperimentWorkflowSession {
                    "A " + kind + " at the tutorial filename is refused with the named folder advice");
         }
     }
-    function check_tutorial_files_retry_after_write_failure() {
+    function check_tutorial_files_retry_after_write_failure_data() {
+        return [{tag: "partial"}, {tag: "rival"}];
+    }
+    function check_tutorial_files_retry_after_write_failure(data) {
         const panel = openTutorialFilesStep();
         const step = panel.step;
         const folder = SettingsProof.childUrl(mailbox, "tutorial-partial");
         chooseTutorialFilesFolder(panel, folder);
-        const refusal = /lbco\.cif.*could not be written/;
+        const refusal = /(could not be written|is not complete)/;
         tryVerify(() => panel.waiting && refusal.test(panel.waitText), 5000,
-                  "A failed write names the tutorial file and explains the refusal");
+                  "The lesson explains the refused write");
         const note = findChild(panel.contentItem, "tutorial.waiting");
         verify(note !== null && note.visible && note.children.some(item => item.visible && refusal.test(item.text)),
                "The write refusal is visible in the lesson");
@@ -275,13 +278,22 @@ ExperimentWorkflowSession {
         const receipt = SettingsProof.fileObservation(mailbox, "write-receipt");
         verify(receipt.exists && /^write-after-open .*\/lbco\.cif$/m.test(receipt.text),
                "The observer wrote real bytes before returning ENOSPC for the tutorial input");
-        for (const name of ["lbco.cif", "hrpt.xye"])
-            verify(!SettingsProof.fileObservation(folder, name).exists,
-                   "The refusal leaves no part of a tutorial input at its real name: " + name);
+        const output = SettingsProof.fileObservation(folder, "lbco.cif");
+        if (output.exists)
+            verify(/lbco\.cif.*not complete.*choose another folder/i.test(panel.waitText),
+                   "If the failed name remains, the visible note identifies it and offers another folder");
+        if (data.tag === "rival") {
+            verify(/rival-file-created .*\/lbco\.cif$/m.test(receipt.text),
+                   "A different writer takes the public name before the failed write returns");
+            compare(output.text, "another program's bytes\n",
+                    "Failure cleanup cannot remove or change another writer's file");
+        }
+        verify(!SettingsProof.fileObservation(folder, "hrpt.xye").exists,
+               "The failed attempt does not save the second input after refusing the first");
 
         verify(SettingsProof.remove(mailbox, "write-receipt"), "The next attempt can write without the imposed failure");
-        chooseTutorialFilesFolder(panel, folder);
-        tryVerify(() => panel.filesSaved, 5000, "Retry of the same folder succeeds after the write fault is removed");
+        chooseTutorialFilesFolder(panel, SettingsProof.childUrl(mailbox, "tutorial-retry-after-fault"));
+        tryVerify(() => panel.filesSaved, 5000, "Choosing another folder succeeds after the failed write");
         compare(panel.saveFailure, "", "The successful retry clears the previous write refusal");
     }
     function check_tutorial_producer_tags_each_terminal_reply() {

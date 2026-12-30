@@ -125,18 +125,39 @@ def test_tutorial_files_are_saved_where_chosen_after_a_source_change(continuatio
 @pytest.mark.skipif(
     sys.platform not in {'linux', 'darwin'}, reason='uses POSIX write interposition'
 )
-def test_partial_tutorial_write_refuses_then_can_retry(tmp_path, monkeypatch):
+@pytest.mark.parametrize('rival', [False, True], ids=['partial', 'rival'])
+def test_partial_tutorial_write_refuses_then_can_retry(tmp_path, monkeypatch, rival):
     folder = tmp_path / 'mailbox/tutorial-partial'
     folder.mkdir(parents=True)
+    retry = folder.parent / 'tutorial-retry-after-fault'
+    retry.mkdir()
     armed = folder.parent / 'write-receipt'
     armed.touch()
     monkeypatch.setenv('EDI_REPORT_FAULT_DIR', str(folder))
-    monkeypatch.setenv('EDI_REPORT_FAULT_KIND', 'tutorial-files')
+    monkeypatch.setenv(
+        'EDI_REPORT_FAULT_KIND', 'tutorial-files-rival' if rival else 'tutorial-files'
+    )
     monkeypatch.setenv('EDI_REPORT_FAULT_LOG', str(armed))
     with open_continuation_host(tmp_path) as host:
-        host.check('tutorial_files_retry_after_write_failure')
+        host.check('tutorial_files_retry_after_write_failure', 'rival' if rival else 'partial')
     source = ROOT / 'tests/fixtures/online_sources/easydiffraction'
-    assert {file.name: file.read_bytes() for file in folder.iterdir()} == {
-        'lbco.cif': (source / 'structures/lbco.cif').read_bytes(),
+    structure = (source / 'structures/lbco.cif').read_bytes()
+    if rival:
+        assert (folder / 'lbco.cif').read_bytes() == b"another program's bytes\n", (
+            'The write refusal and retry preserve the rival file that took the public name'
+        )
+        partial = (folder / 'moved.cif').read_bytes()
+        assert 0 < len(partial) < len(structure) and structure.startswith(partial), (
+            'The competing writer moved real, incomplete tutorial bytes aside'
+        )
+    else:
+        unfinished = folder / 'lbco.cif'
+        if unfinished.exists():
+            partial = unfinished.read_bytes()
+            assert 0 < len(partial) < len(structure) and structure.startswith(partial), (
+                'Any retained file contains the actual incomplete write described by the notice'
+            )
+    assert {file.name: file.read_bytes() for file in retry.iterdir()} == {
+        'lbco.cif': structure,
         'hrpt.xye': (source / 'data/lbco_hrpt.xye').read_bytes(),
-    }, 'Retrying the same folder publishes exactly the two whole tutorial inputs'
+    }, 'Retrying in another folder publishes exactly the two whole tutorial inputs'

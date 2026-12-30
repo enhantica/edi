@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <sys/uio.h>
 #include <unistd.h>
 #include "../project_output/fault_interpose.h"
@@ -108,11 +109,12 @@ static int target(const struct report_fault* fault, int fd, char* path, const vo
         if (!strcmp(kind, "settings-write")) return size && settings_bytes(buffer, size);
         return size == 0 && staged_settings(path);
     }
-    if (!strcmp(kind, "tutorial-files")) {
+    if (!strcmp(kind, "tutorial-files") || !strcmp(kind, "tutorial-files-rival")) {
         const size_t size = strlen(directory);
         const char* leaf = strrchr(path, '/');
         return !strncmp(path, directory, size) && path[size] == '/' && leaf &&
-               !strcmp(leaf, "/lbco.cif") && fault->log && access(fault->log, F_OK) == 0;
+               (!strcmp(leaf, "/lbco.cif") || !strcmp(leaf, "/moved.cif")) &&
+               fault->log && access(fault->log, F_OK) == 0;
     }
     const int pdf = !strcmp(kind, "pdf");
     /* The shared stage is beside reports/. Only its content identifies the format. */
@@ -133,13 +135,37 @@ static int target(const struct report_fault* fault, int fd, char* path, const vo
     if (pdf) return strstr(base, ".pdf") != NULL || (size >= 4 && !memcmp(buffer, "%PDF", 4));
     return !strstr(base, "report.edi") && !strstr(base, ".pdf") && !strstr(base, ".cif");
 }
+static int first_tutorial_prefix(const struct report_fault* fault) {
+    if (strncmp(fault->kind, "tutorial-files", sizeof("tutorial-files") - 1)) return 1;
+    struct stat log;
+    return stat(fault->log, &log) == 0 && log.st_size == 0;
+}
+
+static void observed_prefix(const struct report_fault* fault, const char* path) {
+    receipt(fault, "write-after-open", path);
+    if (strcmp(fault->kind, "tutorial-files-rival")) return;
+    // Another program moves the in-flight file aside and gives its own file the original name.
+    const char* root = fault->descriptor_directory;
+    char moved[PATH_MAX], rival[PATH_MAX];
+    const int m = snprintf(moved, sizeof(moved), "%s/moved.cif", root);
+    const int r = snprintf(rival, sizeof(rival), "%s/lbco.cif", root);
+    if (m < 0 || (size_t)m >= sizeof(moved) || r < 0 || (size_t)r >= sizeof(rival) ||
+        CACHED_REAL(rename)(path, moved)) abort();
+    static const char foreign[] = "another program's bytes\n";
+    const int fd = open(rival, O_WRONLY | O_CREAT | O_EXCL, 0600);
+    if (fd < 0 || CACHED_REAL(write)(fd, foreign, sizeof(foreign) - 1) != sizeof(foreign) - 1 ||
+        CACHED_REAL(close)(fd)) abort();
+    receipt(fault, "rival-file-created", rival);
+}
+
 ssize_t FAULT(write)(int fd, const void* buffer, size_t size) {
     const struct report_fault* fault = atomic_load_explicit(&active, memory_order_acquire);
     const int entered_errno = errno;
     char path[PATH_MAX];
     if (fault && size && target(fault, fd, path, buffer, size)) {
-        if (CACHED_REAL(write)(fd, buffer, size < 64 ? size : 64) > 0)
-            receipt(fault, "write-after-open", path);
+        if (first_tutorial_prefix(fault) &&
+            CACHED_REAL(write)(fd, buffer, size < 64 ? size : 64) > 0)
+            observed_prefix(fault, path);
         errno = ENOSPC;
         return -1;
     }
@@ -151,8 +177,10 @@ ssize_t FAULT(writev)(int fd, const struct iovec* vectors, int count) {
     const int entered_errno = errno;
     char path[PATH_MAX];
     if (fault && count > 0 && target(fault, fd, path, vectors[0].iov_base, vectors[0].iov_len)) {
-        if (CACHED_REAL(write)(fd, vectors[0].iov_base, vectors[0].iov_len < 64 ? vectors[0].iov_len : 64) > 0)
-            receipt(fault, "write-after-open", path);
+        const size_t size = vectors[0].iov_len;
+        if (first_tutorial_prefix(fault) &&
+            CACHED_REAL(write)(fd, vectors[0].iov_base, size < 64 ? size : 64) > 0)
+            observed_prefix(fault, path);
         errno = ENOSPC;
         return -1;
     }
