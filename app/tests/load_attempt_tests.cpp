@@ -922,7 +922,7 @@ Item {
             const forms = [bare];
             if (value === 0)
                 forms.push("0");
-            else if (isFinite(value) && NumberText.isNumber(bare) && !/[%°]$/.test(bare))
+            else if (isFinite(value) && NumberText.isNumber(bare) && !/[%°]$/.test(bare) && !(Number(bare) !== 0 && Math.abs(Number(bare)) >= 1e-4 && Math.abs(Number(bare)) < 1))
                 forms.push(NumberText.poweredDigits(value, 1));
             if (value !== 0 && /^[-+]?[0-9]*\.?[0-9]+$/.test(bare))
                 forms.push(NumberText.plainDigits(value, Math.max(1, Math.floor(Math.log10(Math.abs(value))) + 1)));

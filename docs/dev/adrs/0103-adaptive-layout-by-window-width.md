@@ -109,7 +109,7 @@ built from it was accepted on 2026-11-21.
      values shown; a name, ID or file column from its text, the widest of the model role it declares
      (`DataTable.columnTexts`), read from the model, never from made rows (edi ADR-0105). Columns of one
      kind are equal to the pixel (ADP 11 = 22 = 33 = 12 = 13 = 23). The typical value counts with its sign, its power of
-     ten and the mark after it, in the bold of a free value: a displacement's is -0.00026 or -9.0×10⁻⁵. Its columns
+     ten and the mark after it, in the bold of a free value: a displacement's is -0.00026 or -9×10⁻⁵. Its columns
      narrow no further than the shortest whole form, -9×10⁻¹¹ without the mark, and Change holds −2×10¹⁰%.
      In a table that narrows and then scrolls sideways (Atom sites, Atomic displacement, Atoms in the cell, modes) that limit
      comes from its own numbers: the widest of their shortest whole forms (`DataTable.columnNumbers`) or of the titles,

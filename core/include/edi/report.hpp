@@ -106,16 +106,18 @@ bool su_rank_undetermined(const FitResultRecord& record, std::string_view name);
 bool shown_fitted(const FitResultRecord& record, std::string_view name);
 
 // The app's and the report's choice between a number's two forms: `mantissa` times ten to `power` in plain decimals,
-// unless "×10ⁿ" is strictly shorter as shown, each superscript counting one ("4680", "10000", "0.00056", but
-// "1.25×10⁸"; the owner, 2026-12-10).
+// unless "×10ⁿ" is strictly shorter as shown, each superscript counting one ("4680", "10000", but "1.25×10⁸"; the owner,
+// 2026-12-10). A number below 0.0001 always has its power of ten and one from there to 1 never ("0.00012", "9×10⁻⁵";
+// the owner, 2026-12-30).
 std::string shorter_form(const std::string& mantissa, int power);
 // The two forms themselves, for a chart axis, which writes all its ticks in one.
 std::string plain_form(const std::string& mantissa, int power);
 std::string power_form(const std::string& mantissa, int power);
 // A parameter table's number: `decimal` (the number as the table writes it, in decimals) when 0.001 <= |value| < 1000 or
 // the value is 0, else three significant digits, with `display` in their shorter form ("4680", "1.87×10⁻¹⁰") and on the
-// command line always as "4.68e3".
-std::string table_number(double value, const std::string& decimal, bool display);
+// command line always as "4.68e3". A displayed number has no zeros at its end ("0.5", "5×10⁻⁷"; the owner, 2026-12-29),
+// but for a statistic or a percentage, whose `decimal` has `fixed_decimals`.
+std::string table_number(double value, const std::string& decimal, bool display, bool fixed_decimals = false);
 // A value without an s.u. in an input field, outside 0.001 to 1000: up to six significant digits, where a table has three,
 // in the form table_number would choose ("2401", "1.23457×10⁻⁶").
 std::string input_number(double value);

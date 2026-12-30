@@ -4749,13 +4749,13 @@ QString powerOfTen(int power) {
 bool finiteNumber(const QJSValue& value) { return value.isNumber() && std::isfinite(value.toNumber()); }
 
 // A number's text by the rule for numbers (edi::table_number): a decimal when 0.001 <= |x| < 1000 ("9.3e1" is 93), else
-// three significant digits, times a power of ten only where that is shorter ("4680", "8.40×10⁻⁶"). A text that is not a
+// three significant digits, times a power of ten by that rule ("4680", "8.4×10⁻⁶"). A text that is not a
 // number, or is already written that way, is returned as it is.
-QString shownNumberText(const QString& text) {
+QString shownNumberText(const QString& text, bool fixedDecimals = false) {
     bool ok = false;
     const double number = text.trimmed().toDouble(&ok);
     if (!ok || !std::isfinite(number)) return text;
-    return QString::fromStdString(edi::table_number(number, text.trimmed().toStdString(), true));
+    return QString::fromStdString(edi::table_number(number, text.trimmed().toStdString(), true, fixedDecimals));
 }
 }  // namespace
 
@@ -4904,7 +4904,7 @@ void parameterTextRefit(const PanelUsageFrame& f, bool textCell, bool digits) {
     const bool focused = panelUsageTruth(panelUsageContextRead(f, textCell ? "typing" : "activeFocus"));
     const bool numeric = textCell && panelUsageTruth(panelUsageContextRead(f, "numeric"));
     const auto numberText = panelUsageContextRead(f, "NumberText");
-    if (numeric && !focused) shown = panelUsageMemberCall(f, numberText, "compact", {shown});
+    if (numeric && !focused) shown = panelUsageMemberCall(f, numberText, "compact", {shown, panelUsageContextRead(f, "fixedDecimals")});
     if (digits && !focused) {
         QJSValue number = textCell ? (numeric ? panelUsageContextRead(f, "displayNumber") : panelUsageMemberCall(f, numberText, "numberOf", {shown}))
                                    : panelUsageContextRead(f, "item");
@@ -9432,7 +9432,7 @@ QJSValue ApplicationInfo::numberPresentation(NumberOperation operation, const QJ
     case NumberRounded: return QJSValue(shownPair(value, second, fourth).first);
     case NumberError: return shownSu(value, third);
     case NumberOwnUncertainty: return shownSu(value, second);
-    case NumberCompact:
+    case NumberCompact: return value.isString() ? QJSValue(shownNumberText(value.toString(), second.toBool())) : value;
     case NumberWrittenNarrow: return value.isString() ? QJSValue(shownNumberText(value.toString())) : value;
     case NumberAxisFormat:
     case NumberAxisTick:
@@ -12255,7 +12255,7 @@ void ApplicationInfo::spaceGroupNumberCommit(const QJSValue& text) const {
 QJSValue ApplicationInfo::reflectionShown(const QJSValue& uid, const QJSValue& value, bool residual) const {
     const auto f = panelUsageEngine(this); if (value.isUndefined() || panelUsageTruth(panelUsageGlobalCall(f, "isNaN", {value}))) return QJSValue(QStringLiteral(""));
     if (residual && finiteNumber(value))
-        return QJSValue(QString::fromStdString(edi::table_number(value.toNumber(), QString::number(value.toNumber(), 'f', 2).toStdString(), true)));
+        return QJSValue(QString::fromStdString(edi::table_number(value.toNumber(), QString::number(value.toNumber(), 'f', 2).toStdString(), true, true)));
     return residual ? panelUsageMemberCall(f, value, "toFixed", {QJSValue(2)}) : projectInvoke(f, "Session", "display", {uid, value});
 }
 QJSValue ApplicationInfo::exampleChoiceIndex(const QJSValue& model, const QJSValue& value) const {

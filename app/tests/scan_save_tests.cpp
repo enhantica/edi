@@ -1105,7 +1105,8 @@ private slots:
         QCOMPARE(beside(), QStringList{QStringLiteral("as.zip")});
     }
 
-    // ADR-0017 §21: plain decimals unless the power of ten is strictly shorter, lengths counted by hand.
+    // ADR-0017 §21: plain decimals unless the power of ten is strictly shorter, lengths counted by hand; below 0.0001 always
+    // with it, from there to 1 never, and no zeros at the end of a number without an s.u.
     void numbersTakeTheirShorterForm_data() {
         QTest::addColumn<double>("value");
         QTest::addColumn<QString>("number");
@@ -1115,13 +1116,21 @@ private slots:
         QTest::newRow("tof linear") << 4677.88 << "4677.88" << "0.56" << "4677.88" << "0.56";
         QTest::newRow("no su") << 4677.88 << "4677.88" << "" << "4680" << "";
         QTest::newRow("ten thousand") << 10000.0 << "10000" << "" << "10000" << "";
-        QTest::newRow("small tie") << 0.00056 << "0.00056" << "" << "0.000560" << "";
+        QTest::newRow("small without zeros") << 0.00056 << "0.00056" << "" << "0.00056" << "";
+        QTest::newRow("smallest plain") << -0.0001 << "-0.0001" << "" << "-0.0001" << "";
+        QTest::newRow("largest with a power") << -0.00009 << "-0.00009" << "" << "-9×10⁻⁵" << "";
+        QTest::newRow("rounded up to plain") << 0.00009996 << "0.00009996" << "" << "0.0001" << "";
+        QTest::newRow("three digits") << 0.00048731 << "0.00048731" << "" << "0.000487" << "";
+        QTest::newRow("decimals without zeros") << 1.5 << "1.50000" << "" << "1.5" << "";
+        QTest::newRow("small power without zeros") << 5e-7 << "0.0000005" << "" << "5×10⁻⁷" << "";
+        QTest::newRow("round number stays plain") << 100000.0 << "100000" << "" << "100000" << "";
+        QTest::newRow("zeros of the su") << 0.05 << "0.0500" << "0.0012" << "0.0500" << "0.0012";
         QTest::newRow("large tie") << 12500000.0 << "12500000" << "" << "12500000" << "";
         QTest::newRow("shorter") << 125000000.0 << "125000000" << "" << "1.25×10⁸" << "";
         QTest::newRow("negative") << -1.87e-10 << "-0.000000000187" << "" << "-1.87×10⁻¹⁰" << "";
         QTest::newRow("small pair") << 3.7e-6 << "0.000003700" << "0.000000008" << "3.700×10⁻⁶" << "8×10⁻⁹";
         QTest::newRow("su alone shorter") << 3.89086 << "3.89086" << "0.00002" << "3.89086" << "2×10⁻⁵";
-        QTest::newRow("su tie") << 3.890864 << "3.890864" << "0.000018" << "3.890864" << "0.000018";
+        QTest::newRow("su below the limit") << 3.890864 << "3.890864" << "0.000018" << "3.890864" << "1.8×10⁻⁵";
         QTest::newRow("whole pair") << 22900000.0 << "22900000" << "100000" << "22900000" << "100000";
         QTest::newRow("su ending in zero") << 156.0 << "156" << "80" << "156" << "80";
         QTest::newRow("large su ending in zero") << 156000000.0 << "156000000" << "80000000" << "1.56×10⁸" << "8.0×10⁷";
@@ -1817,9 +1826,18 @@ private slots:
         QCoreApplication::processEvents();
         QCOMPARE(item->property("value").toDouble(), stored);
         // The table's value and s.u.: the value to the s.u.'s last decimal, the s.u. with one or two significant digits.
-        const auto decimals = [](const QString& text) {
-            const qsizetype dot = text.indexOf(u'.');
-            return dot < 0 ? 0 : static_cast<int>(text.size() - dot - 1);
+        // An s.u. below 0.0001 has a power of ten.
+        const auto power = [](const QString& text) {
+            QString digits = text.section(QStringLiteral("×10"), 1);
+            const QString raised = QStringLiteral("⁰¹²³⁴⁵⁶⁷⁸⁹");
+            for (QChar& one : digits)
+                one = one == u'⁻' ? QChar(u'-') : QChar(u'0' + static_cast<char16_t>(raised.indexOf(one)));
+            return digits.toInt();
+        };
+        const auto decimals = [&](const QString& text) {
+            const QString plain = text.section(QStringLiteral("×10"), 0, 0);
+            const qsizetype dot = plain.indexOf(u'.');
+            return (dot < 0 ? 0 : static_cast<int>(plain.size() - dot - 1)) - power(text);
         };
         const QString shown = item->property("fileValue").toString();
         const QString su = item->property("fileSu").toString();
@@ -1829,8 +1847,10 @@ private slots:
                                     .arg(stored, 0, 'g', 17)
                                     .arg(uncertainty, 0, 'g', 17)
                                     .arg(saved);
-        const QString digits = QString(su).remove(u'.').remove(QRegularExpression(QStringLiteral("^0+")));
+        const QString mantissa = su.section(QStringLiteral("×10"), 0, 0);
+        const QString digits = QString(mantissa).remove(u'.').remove(QRegularExpression(QStringLiteral("^0+")));
         QVERIFY2(digits.size() >= 1 && digits.size() <= 2, qPrintable(message));
+        QCOMPARE(su.contains(QStringLiteral("×10")), uncertainty < 1e-4);
         QVERIFY2(decimals(shown) == decimals(su), qPrintable(message));
         QVERIFY2(std::abs(shown.toDouble() - stored) <= uncertainty, qPrintable(message));
         if (exact) {
@@ -1890,7 +1910,7 @@ private slots:
         // A new s.u. that leaves the value's text as it is still tells the table its s.u. changed.
         // One step of the s.u.'s last digit, as the rule rounds it up, never across a power of ten.
         const double unit = std::pow(10.0, -decimals(su));
-        core->uncertainty = crysta::Uncertainty::known(su.toDouble() + (su.back().digitValue() <= 7 ? 0.5 * unit : -1.5 * unit));
+        core->uncertainty = crysta::Uncertainty::known(mantissa.toDouble() * std::pow(10.0, power(su)) + (mantissa.back().digitValue() <= 7 ? 0.5 * unit : -1.5 * unit));
         QSignalSpy valueSpy(item, SIGNAL(fileValueChanged()));
         QSignalSpy suSpy(item, SIGNAL(fileSuChanged()));
         parameter->publish();
@@ -1951,14 +1971,14 @@ private slots:
         QTest::addColumn<QString>("shown");
         // The texts a cell shows as it narrows, each at the width that holds it and nothing longer, worked by hand
         // from the owner's rule (2026-12-10): the leading digits one at a time, never fewer than two and never one
-        // before the decimal point, then two digits times a power of ten (1.0×10⁴, its second digit kept); a number
+        // before the decimal point, then two digits times a power of ten, without a zero at the end (1×10⁶); a number
         // written with a power of ten loses digits in that form.
         QTest::addColumn<QStringList>("narrowed");
         QTest::newRow("label") << QByteArray("NumberLabel { number: \"12600000\"") << "12600000"
                                << QStringList{QStringLiteral("1.3×10⁷")};
         QTest::newRow("numeric text") << QByteArray("TextCell { accepts: \"number\"; value: 1038980; height: 20") << "1040000"
-                                      << QStringList{QStringLiteral("1.0×10⁶")};
-        // 1.0×10⁴ is wider than 10400, so nothing shorter exists and the cell keeps the number.
+                                      << QStringList{QStringLiteral("1×10⁶")};
+        // 1×10⁴ is the last form of 10400, and narrower.
         QTest::newRow("five digits") << QByteArray("TextCell { accepts: \"number\"; value: 10389.8; height: 20") << "10400"
                                      << QStringList{QStringLiteral("10400")};
         QTest::newRow("number written as text") << QByteArray("TextCell { readOnly: true; numberCell: true; value: \"-12.34567\"; height: 20") << "-12.34567"
@@ -5057,7 +5077,7 @@ private slots:
         std::map<int, DisplayForms> forms{{0, {{"-18000(5100)", "-18000", "-1.8×10⁴", "-2×10⁴"}, "-18000"}},
                                           {1, {{"9300(1600)", "9300", "9.3×10³", "9×10³"}, "9300"}},
                                           {2, {{"-3700(1500)", "-3700", "-3.7×10³", "-4×10³"}, "-3700"}},
-                                          {6, {{"-3774.98", "-3775.0", "-3775", "-3.8×10³", "-4×10³"}, "-3775"}}};
+                                          {6, {{"-3774.98", "-3775", "-3.8×10³", "-4×10³"}, "-3775"}}};
         const auto wrong = [&] {
             QStringList all;
             for (const auto& [at, display] : forms) {

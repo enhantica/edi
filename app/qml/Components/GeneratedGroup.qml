@@ -166,7 +166,7 @@ Column {
                         if (atomsInCell && ["number", "displacement"].includes(dataKinds[index]))
                             numbers[index + 1] = row => {
                                 const token = categoryData.value(row, cell.column);
-                                return token === "" || !isFinite(Number(token)) ? token : NumberText.compact(Session.display(cell.uid, Number(token)));
+                                return token === "" || !isFinite(Number(token)) ? token : NumberText.compact(Session.display(cell.uid, Number(token)), true);
                             };
                     return numbers;
                 }
