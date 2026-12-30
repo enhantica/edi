@@ -3518,6 +3518,18 @@ UNMEASURED:awaiting-candidate-run	tests/integration/py/test_c11_t41_corpus_fit_p
 0.010	tests/integration/py/test_c13_t4_march.py::test_texture_prebuilt_axis_obeys_loader_domain[index_h]
 0.020	tests/integration/py/test_c13_t4_march.py::test_texture_prebuilt_axis_obeys_loader_domain[index_k]
 0.010	tests/integration/py/test_c13_t4_march.py::test_texture_prebuilt_axis_obeys_loader_domain[index_l]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_c13_t6_background.py::test_a_new_background_uses_the_retained_points_for_its_basis[exactly-two-chebyshev]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_c13_t6_background.py::test_a_new_background_uses_the_retained_points_for_its_basis[exactly-two-polynomial]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_c13_t6_background.py::test_a_new_background_uses_the_retained_points_for_its_basis[excluded-ends-chebyshev]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_c13_t6_background.py::test_a_new_background_uses_the_retained_points_for_its_basis[excluded-ends-polynomial]
+0.030	tests/integration/py/test_c13_t6_background.py::test_a_new_background_uses_the_retained_points_for_its_basis[no-point-fallback-chebyshev]
+0.070	tests/integration/py/test_c13_t6_background.py::test_a_new_background_uses_the_retained_points_for_its_basis[no-point-fallback-polynomial]
+0.010	tests/integration/py/test_c13_t6_background.py::test_a_new_background_uses_the_retained_points_for_its_basis[one-point-fallback-chebyshev]
+0.010	tests/integration/py/test_c13_t6_background.py::test_a_new_background_uses_the_retained_points_for_its_basis[one-point-fallback-polynomial]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_c13_t6_background.py::test_a_new_background_uses_the_retained_points_for_its_basis[unusable-uncertainty-chebyshev]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_c13_t6_background.py::test_a_new_background_uses_the_retained_points_for_its_basis[unusable-uncertainty-polynomial]
+0.090	tests/integration/py/test_c13_t6_background.py::test_a_saved_background_keeps_its_declared_curve_when_regions_change[chebyshev]
+0.020	tests/integration/py/test_c13_t6_background.py::test_a_saved_background_keeps_its_declared_curve_when_regions_change[polynomial]
 0.030	tests/integration/py/test_c13_t6_background.py::test_background_declaration_values_and_free_flags_survive_two_saves[cecoal]
 0.020	tests/integration/py/test_c13_t6_background.py::test_background_declaration_values_and_free_flags_survive_two_saves[lab6]
 0.110	tests/integration/py/test_c13_t6_background.py::test_background_declaration_values_and_free_flags_survive_two_saves[pearl]
@@ -237660,6 +237672,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_fitting_mode_weights.py:
 0.350	tests/integration/py/test_frozen_writer_bytes.py::test_c11_t4_existing_tof_writer_goldens_remain_byte_exact
 0.990	tests/integration/py/test_frozen_writer_bytes.py::test_c11_t56_datablock_bytes_match_pre_fix_regression_pins
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_chebyshev_measured_range.py::test_a_gap_in_the_free_terms_of_a_shorter_pattern_names_the_way_out
+UNMEASURED:failed-in-this-run	tests/integration/py/test_fullprof_chebyshev_measured_range.py::test_a_narrower_background_exports_and_imports_the_same_chebyshev_curve
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_chebyshev_measured_range.py::test_a_pattern_measured_to_its_ends_keeps_its_coefficients
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_chebyshev_measured_range.py::test_an_unmeasured_last_point_gives_the_same_curve_over_the_shorter_data[all fixed]
 UNMEASURED:awaiting-candidate-run	tests/integration/py/test_fullprof_chebyshev_measured_range.py::test_an_unmeasured_last_point_gives_the_same_curve_over_the_shorter_data[as it is]

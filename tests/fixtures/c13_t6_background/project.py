@@ -85,7 +85,11 @@ _background.intensity
             f'{i + 1} {i} {value:.17g}{"()" if i in free else ""}\n'
             for i, value in enumerate(coefficients)
         )
-    data = ''.join(f'{a:.17g} {b:.17g} 1\n' for a, b in zip(x, observed, strict=True))
+    uncertainties = row.get('uncertainties', [1] * len(x))
+    data = ''.join(
+        f'{a:.17g} {b:.17g} {su:.17g}\n'
+        for a, b, su in zip(x, observed, uncertainties, strict=True)
+    )
     (root / 'experiments/experiment.edi').write_text(f'''data_experiment
 _edi.schema_version 3
 _calculator.type crysta

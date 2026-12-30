@@ -201,3 +201,98 @@ def test_invalid_polynomial_declarations_refuse_before_calculation(tmp_path, dam
     file.write_text(text.replace(old, new, 1))
     with pytest.raises((ValueError, RuntimeError)):
         _load_and_calculate(directory)
+
+
+_RANGE_GRID = np.arange(10.0, 100.0, 10.0)
+_RANGE_BASIS = {
+    'project': 'pd-neut-cwl_background_range',
+    'origin': 37.0,
+    'x_min': 26.0,
+    'x_max': 64.0,
+    'coefficients': [40.0, -3.0, 2.0],
+}
+
+
+def _range_constants(experiment):
+    return experiment.background_origin, experiment.background_x_min, experiment.background_x_max
+
+
+@pytest.mark.parametrize('kind', ['chebyshev', 'polynomial'])
+@pytest.mark.parametrize(
+    ('regions', 'unmeasured', 'ends'),
+    [
+        pytest.param([(5, 25), (65, 95)], [], (30, 60), id='excluded-ends'),
+        pytest.param([(5, 15), (85, 95)], [20, 30, 80], (40, 70), id='unusable-uncertainty'),
+        pytest.param([(5, 35), (55, 95)], [], (40, 50), id='exactly-two'),
+        pytest.param([(5, 35), (45, 95)], [], (10, 90), id='one-point-fallback'),
+        pytest.param([(5, 95)], [], (10, 90), id='no-point-fallback'),
+    ],
+)
+def test_a_new_background_uses_the_retained_points_for_its_basis(
+    tmp_path, kind, regions, unmeasured, ends
+):
+    x = _RANGE_GRID
+    sigma = np.where(np.isin(x, unmeasured), 0.0, 1.0)
+    project = load_project(
+        tmp_path, {**_RANGE_BASIS, 'uncertainties': sigma}, x, 20 + x / 10, kind='line-segment'
+    )
+    experiment = project.experiment
+    assert list(experiment.data.axis()) == list(x), (
+        'The complete authored axis must reach the selector'
+    )
+    assert list(experiment.data.intensity_meas_su) == list(sigma), (
+        'The supplied zero uncertainties must remain unusable measured points'
+    )
+    experiment.excluded_regions = regions
+    experiment.background.type = kind
+
+    low, high = ends
+    expected = (None, low, high) if kind == 'chebyshev' else ((low + high) / 2, None, None)
+    assert _range_constants(experiment) == expected, (
+        'The new series uses the first and last eligible points, or the full axis below two points'
+    )
+
+
+@pytest.mark.parametrize('kind', ['chebyshev', 'polynomial'])
+def test_a_saved_background_keeps_its_declared_curve_when_regions_change(tmp_path, kind):
+    row = {**_RANGE_BASIS, 'type': kind}
+    x = _RANGE_GRID
+    folder = MATERIALIZE(tmp_path / 'old', row, x, 20 + x / 10)
+    path = folder / 'experiments/experiment.edi'
+    with path.open('a') as f:
+        f.write(
+            '\nloop_\n_excluded_region.id\n_excluded_region.start\n_excluded_region.end\n'
+            '1 5 35\n2 75 95\n'
+        )
+    project = engine.Project.load(folder)
+    experiment = project.experiment
+    expected = basis(row, x) @ row['coefficients']
+    constants = (
+        (None, row['x_min'], row['x_max']) if kind == 'chebyshev' else (row['origin'], None, None)
+    )
+    assert _range_constants(experiment) == constants, (
+        'Opening an existing project keeps its saved basis even with excluded ends'
+    )
+    before = (x > 35) & (x < 75)
+    np.testing.assert_allclose(
+        _background(project),
+        np.where(before, expected, np.nan),
+        rtol=0,
+        atol=1e-9,
+        err_msg='An existing project evaluates its saved series on the original included points',
+    )
+    experiment.excluded_regions = [(45, 65)]
+    after = (x < 45) | (x > 65)
+    np.testing.assert_allclose(
+        _background(project),
+        np.where(after, expected, np.nan),
+        rtol=0,
+        atol=1e-9,
+        err_msg='A later exclusion preserves the curve even at re-included points',
+    )
+    assert _range_constants(experiment) == constants, (
+        'Changing the fit mask leaves the declared basis of the existing coefficients'
+    )
+    assert [term.coef.value for term in experiment.background_terms] == row['coefficients'], (
+        'Changing the fit mask leaves every existing coefficient in its original basis'
+    )

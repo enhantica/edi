@@ -129,3 +129,50 @@ def test_a_gap_in_the_free_terms_of_a_shorter_pattern_names_the_way_out(tmp_path
     # With every parameter fixed the same project has a copy.
     project.export('FullProf', str(tmp_path / 'fixed'), fixed=True)
     assert (tmp_path / 'fixed/project.pcr').is_file(), 'A copy with all fixed is written'
+
+
+def test_a_narrower_background_exports_and_imports_the_same_chebyshev_curve(tmp_path):
+    project = _project(tmp_path / 'native', last_measured=True)
+    experiment = project.experiments[0]
+    experiment.excluded_regions = []
+    low, high = 5000.0, 15000.0
+    experiment.background_x_min = low
+    experiment.background_x_max = high
+    coefficients = [30.0, -4.0, 2.0]
+    for term in experiment.background_terms:
+        term.coef.value = coefficients[term.order] if term.order < len(coefficients) else 0.0
+
+    folder = tmp_path / 'fullprof'
+    project.export('FullProf', str(folder), fixed=True)
+    pcr = folder / 'project.pcr'
+    x = _points(next(folder.glob('*.dat')))
+    assert x[0] < low < high < x[-1], (
+        'The exported measured data extend beyond both ends of the authored series'
+    )
+    values, _ = _written(pcr)
+    np.testing.assert_allclose(
+        _series(x, x[0], x[-1], values),
+        _series(x, low, high, coefficients),
+        rtol=1e-9,
+        atol=1e-8,
+        err_msg='FullProf coefficients reproduce the authored series across the data',
+    )
+
+    restored = edi.Project.load(pcr)
+    restored.analysis.calculate()
+    experiment = restored.experiments[0]
+    restored_x = np.asarray(experiment.data.axis())
+    np.testing.assert_allclose(
+        restored_x,
+        x,
+        rtol=0,
+        atol=1e-3,
+        err_msg='Reopening the FullProf copy retains the complete exported measured axis',
+    )
+    np.testing.assert_allclose(
+        experiment.data.intensity_bkg,
+        _series(restored_x, low, high, coefficients),
+        rtol=1e-9,
+        atol=1e-8,
+        err_msg='The reopened copy keeps the authored background at all measured points',
+    )
