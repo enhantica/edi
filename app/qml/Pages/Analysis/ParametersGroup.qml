@@ -432,6 +432,16 @@ SideBarGroup {
             // Its columns by kind, measured from their content (DataTable.columnKinds); the widths are this table's
             // own rule below, which drops columns in a narrow sidebar.
             columnKinds: ["index", "name", "value", "value", "unit", "uncertainty", "change", "number", "number"].concat(group.measured ? ["control", "control", "control"] : [])
+            columnTexts: ["", row => nameLine(parameterFilter.parameterAt(row))]
+            // The lines handed out for their widths, by all that a width hangs on: an edit, a filter or a new width of the
+            // sidebar makes none of 1000 again.
+            property var nameLines: new Map()
+            function nameLine(item) {
+                const key = [EaStyle.Sizes.fontPixelSize, item.blockKind, item.category, item.phaseIndex, item.rowLabel, item.name, item.tableName].join("|");
+                if (!nameLines.has(key))
+                    nameLines.set(key, ParameterNames.segments(item));
+                return nameLines.get(key);
+            }
             onRowActivated: row => group.selected = parameterFilter.parameterAt(row)
 
             // A layout of its own (the owner, 2026-10-27): every column as wide as its type (ADR-0103 decision 4), the
@@ -569,8 +579,6 @@ SideBarGroup {
                 onTriggered: table.refit()
             }
             onFittedWidthsChanged: reportLater.restart()
-            // Start, Value, s.u. and Change: the columns that narrow when the row is too wide.
-            readonly property var numberColumns: [2, 3, 5, 6]
             function shows(column: int): bool {
                 return !droppedColumns.includes(column);
             }
@@ -616,7 +624,6 @@ SideBarGroup {
             readonly property var stepInputs: [needFor([6, 8, 7, 2, 4]), needFor([]), group.pickerRowNeed, count > 0]
             onStepInputsChanged: noteLater.restart()
             readonly property var shownColumns: fittedColumns.filter(column => shows(column))
-            readonly property real shownSum: shownColumns.reduce((sum, column) => sum + columnWidth(column), 0)
             function fittedColumn(column: int): real {
                 return shownColumns.includes(column) ? Math.ceil(columnWidth(column)) : 0;
             }
@@ -638,8 +645,6 @@ SideBarGroup {
                 const used = taking.reduce((sum, column) => sum + column, 0) + EaStyle.Sizes.tableColumnSpacing * Math.max(0, taking.length - 1);
                 return Math.floor(width - rowPadding * 2 - EaStyle.Sizes.borderThickness * 2 - used);
             }
-            // Nothing shared out before the columns are measured: a leftover of columns of nothing overran the row.
-            readonly property bool measuredColumns: (contentWidths[3] ?? 0) > 0
             // The name takes what is left up to the name budget (the widest bundled example's name), so at the Auto stop
             // the space before Free is at most one column gap for every example (W5); more is spare before Free (T4). A
             // name wider than the budget takes the room up to its own width first: no name is cut while space is spare

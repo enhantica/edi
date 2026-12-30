@@ -6,7 +6,7 @@ import EasyApplication.Gui.Components as EaComponents
 
 import edi.app
 
-// Atom sites and a generated table name the texts of their columns (edi ADR-0105): the widths come from the model, as
+// Sidebar tables and a generated table name the texts of their columns (edi ADR-0105): the widths come from the model, as
 // wide as the drawn cells ask for, and no row is made beside the view to measure them.
 Item {
     id: root
@@ -25,6 +25,19 @@ Item {
         categoryId: "excluded_region"
     }
 
+    ParametersGroup {
+        id: parameters
+        y: 300
+        width: 624
+        visible: false
+    }
+    Component {
+        id: parametersComponent
+        ParametersGroup {
+            width: 624
+            project: Session.project
+        }
+    }
     // A name and a status, whose text can be named or left to the rows; `reads` counts the names read for the widths.
     Component {
         id: namedComponent
@@ -113,6 +126,8 @@ Item {
         function cleanup() {
             group.structure = null;
             generated.source = null;
+            parameters.project = null;
+            parameters.visible = false;
             Session.closeProject();
         }
         function test_the_first_frame_is_the_layout_data() {
@@ -131,12 +146,17 @@ Item {
                     tag: "atoms in the cell",
                     component: cellAtomsComponent,
                     list: "generated.expanded_atom_site.list"
+                },
+                {
+                    tag: "parameters",
+                    component: parametersComponent,
+                    list: "parameters.list"
                 }
             ];
         }
         // Every painted frame that shows the table has its columns as they stay, the numbers of one kind equal.
         function test_the_first_frame_is_the_layout(data) {
-            verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_ceb6-d20/project")), Session.lastError);
+            verify(Session.openProject(Qt.resolvedUrl(`../../../docs/user/cli/${data.project ?? "pd-neut-cwl_ceb6-d20"}/project`)), Session.lastError);
             // The calculation brings the reflections and each structure's column, so a table is opened after it.
             tryVerify(() => Session.project.currentExperiment.reflections.count > 0 && Session.project.currentExperiment.pattern.componentNames.length > 0, 20000);
             wait(100);
@@ -150,6 +170,8 @@ Item {
                 const layout = JSON.stringify(widths);
                 if (!layouts.includes(layout))
                     layouts.push(layout);
+                if (!table.kindFloors || Object.keys(table.columnSamples).length > 0)
+                    return;
                 const first = table.columnKinds.indexOf("value") >= 0 ? "value" : "number";
                 const same = widths.filter((width, column) => table.columnKinds[column] === first && width > 1 && column !== table.fillerIndex);
                 verify(same.every(width => width === same[0]), `equal ${first} columns: ${layout}`);
@@ -247,6 +269,44 @@ Item {
             for (let row = 0; row < table.count; ++row)
                 rows.push(table.itemAtIndex(row));
             fuzzyCompare(table.contentWidths[1], table.fitColumns(rows)[1], 1, "the ID");
+        }
+        // A parameter's name is a line of icons and texts: the pieces' widths added are the drawn line's.
+        function test_the_parameters_fit_their_drawn_names_data() {
+            return [
+                {
+                    tag: "displacements",
+                    project: "pd-neut-cwl_lbco-hrpt"
+                },
+                {
+                    tag: "moments",
+                    project: "pd-neut-cwl_nio-d20_synthetic"
+                }
+            ];
+        }
+        function test_the_parameters_fit_their_drawn_names(data) {
+            verify(Session.openProject(Qt.resolvedUrl(`../../../docs/user/cli/${data.project}/project`)), Session.lastError);
+            parameters.visible = true;
+            parameters.project = Session.project;
+            const table = ItemLocator.findUnder(parameters, "parameters.list");
+            tryVerify(() => table.drawn && !table.refitting && table.count > 0 && table.contentWidths[1] > 0, 20000);
+            wait(50);
+            compare(table.measureRun, 0, "no row is made to be measured");
+            let widest = 0;
+            for (let row = 0; row < table.count; ++row) {
+                table.positionViewAtIndex(row, ListView.Contain);
+                table.forceLayout();
+                widest = Math.max(widest, ItemLocator.findUnder(table, `parameters.name.${row}`).implicitWidth);
+            }
+            verify(table.contentWidths[1] >= widest, `${table.contentWidths[1]} px hold the widest name's ${widest} px`);
+            fuzzyCompare(table.contentWidths[1], widest, 1, "the name");
+            // An edit, a filter and another width of the table make no row either.
+            const parameter = table.sourceModel.parameterAt(0);
+            parameter.value = parameter.value + 0.001;
+            table.sourceModel.nameFilter = "scale";
+            wait(1300);
+            table.sourceModel.nameFilter = "";
+            tryVerify(() => table.count > 1 && !table.refitting);
+            compare(table.measureRun, 0);
         }
         function test_the_columns_fit_the_drawn_cells_data() {
             return [
