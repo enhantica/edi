@@ -14,8 +14,8 @@ import edi.app
 Item {
     id: root
 
-    width: 600
-    height: 400
+    width: 760
+    height: 800
 
     DataTable {
         id: table
@@ -154,6 +154,12 @@ Item {
         }
     }
 
+    AtomSitesGroup {
+        id: atoms
+        y: 380
+        width: 624
+    }
+
     NumberLabel {
         id: exponentCell
 
@@ -216,6 +222,57 @@ Item {
             wait(100);
             compare(ordered.cuts, 0);
             compare(ordered.cutFrames, 0, "frames with a text cut");
+        }
+
+        // The room a cell leaves its number and the mark after it, and where that room ends.
+        function roomEndIn(cell: Item): real {
+            return cell.width - cell.fullRightPadding + Math.max(0, cell.badgeSpace - AppSizes.tableCellMargin);
+        }
+        function room(cell: Item): real {
+            return roomEndIn(cell) - cell.leftPadding;
+        }
+        function roomEnd(cell: Item): real {
+            return cell.mapToItem(atoms, roomEndIn(cell), 0).x;
+        }
+        // Atom sites as drawn: its four number columns give their numbers and titles the same room, and what the last is
+        // wider stands empty before the row's buttons.
+        function test_atom_sites_leaves_the_spare_before_its_buttons() {
+            verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+            atoms.structure = Session.project.currentStructure;
+            const sites = ItemLocator.findUnder(atoms, "atomSites.list");
+            const atRest = () => sites.drawn && sites.count > 0 && sites.itemAtIndex(sites.count - 1) !== null && !sites.measureRunning && !sites.refitting;
+            tryVerify(atRest, 5000);
+            const cellsOf = row => ["fractX", "fractY", "fractZ", "occupancy"].map(name => ItemLocator.findUnder(sites, `atomSite.${name}.${row}`));
+            const shown = cell => cell.shownValue === cell.valueText && cell.contentWidth <= cell.width - cell.leftPadding - cell.fullRightPadding + 0.5;
+            let spares = 0;
+            for (let width = 540; width <= 560; ++width) {
+                sites.width = width;
+                tryVerify(() => Math.abs(sites.width - width) < 1 && atRest());
+                wait(60);
+                for (let row = 0; row < sites.count; ++row) {
+                    const cells = cellsOf(row);
+                    const spare = cells[3].width - cells[0].width;
+                    if (spare > 0.5)
+                        ++spares;
+                    for (const cell of cells)
+                        fuzzyCompare(room(cell), room(cells[0]), 0.01, `the room of a number at ${width}`);
+                    // The same margin after the last number as after the others, then the spare.
+                    const after = cell => cell.mapToItem(atoms, cell.width, 0).x - roomEnd(cell);
+                    fuzzyCompare(after(cells[3]), after(cells[0]) + spare, 0.01, `left out before the buttons at ${width}`);
+                }
+                const titles = [3, 4, 5, 7].map(column => Array.from(sites.headerItem.contentRowData).filter(cell => cell.width !== undefined)[column]);
+                const base = titles[0].rightPadding;
+                fuzzyCompare(titles[3].rightPadding, base + titles[3].width - titles[0].width, 0.01, `the title's room at ${width}`);
+            }
+            verify(spares > 0, "a width left some pixels over");
+            sites.width = 740;
+            tryVerify(() => sites.width > 700 && atRest());
+            wait(60);
+            for (let row = 0; row < sites.count; ++row)
+                for (const cell of cellsOf(row))
+                    verify(shown(cell), `${cell.objectName} shows ${cell.shownValue} of ${cell.valueText}`);
+            atoms.structure = null;
+            Session.closeProject();
         }
 
         function test_signed_exponent_fits_a_narrow_cell() {
