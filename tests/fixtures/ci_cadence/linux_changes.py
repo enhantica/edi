@@ -22,6 +22,9 @@ NATIVE_BUILD = 'Build the native code once (core-build, then edi_tests in the sa
 BROWSER = 'pixi run --skip-deps wasm-parallel-check'
 TWO_THREADS = 'The two-thread witness (ThreadSanitizer)'
 
+# ADR-0147 budgets the seeded series separately on Linux and the weekly suite on macOS.
+SYSTEM_JOB_MINUTES = {'system': 115, 'system-macos': 120}
+
 CHANGES = {
     # Every full run reads the list of known reds, the candidate too (ADR-0147).
     'changed settings': {'PYTEST_PLUGINS': KNOWN_REDS},
@@ -42,8 +45,6 @@ CHANGES = {
         'GIT_HTTP_LOW_SPEED_TIME': {'60'},
         'SYSTEM_TIER': {'system'},  # ROUTES: the same job runs the CIF matrices
     },
-    # ADR-0147: the seeded series gets its time in the first Linux system part.
-    'added job settings': {('system', 'JOB_MINUTES'): {'115'}},
     'steps': {
         # ROUTES: a job of its own builds the native code; the app job no longer waits for it.
         (

@@ -59,6 +59,7 @@ from tests.system.py.ci_shipped_cadence import (
     step_errors,
     steps_by_job,
     suite_steps,
+    system_job_budget_errors,
 )
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -1129,10 +1130,37 @@ def test_linux_keeps_frozen_groups_and_gate_commands(event):
             'ADR-0147: a pull request and a push to dev keep the build and lint steps'
         )
         return
+    assert not (budget_errors := system_job_budget_errors(workflow)), (
+        f'ADR-0147: system routes use their exact runner and test budgets: {budget_errors}'
+    )
     for route in FULL_ROUTES[event]:
         assert not linux_errors(workflow, event, ACCEPTED_LINUX, route), (
             'A full route keeps every accepted Linux step, apart from the named changes'
         )
+    if event == 'schedule':
+        for name, old, minutes in (('system', 90, 115), ('system-macos', 30, 120)):
+            for field in ('JOB_MINUTES', 'timeout-minutes'):
+                damaged = copy.deepcopy(workflow)
+                job = damaged['jobs'][name]
+                settings = job['env'] if field == 'JOB_MINUTES' else job
+                for replacement in (old, minutes - 1):
+                    settings[field] = replacement
+                    assert system_job_budget_errors(damaged) == [
+                        f'{name}: {field} must be {minutes}, got {replacement}'
+                    ], 'A stale or unequal budget fails even when the other budget is correct'
+                del settings[field]
+                assert system_job_budget_errors(damaged) == [
+                    f'{name}: {field} must be {minutes}, got None'
+                ], 'A missing job field fails even when the other budget is correct'
+            damaged = copy.deepcopy(workflow)
+            job = damaged['jobs'][name]
+            job['steps'] = [
+                *job['steps'],
+                {'name': 'Override control', 'env': {'JOB_MINUTES': old}},
+            ]
+            assert system_job_budget_errors(damaged) == [
+                f'{name}: Override control: JOB_MINUTES must stay {minutes}'
+            ], 'A step cannot restore a stale test budget despite correct job fields'
     for file, job, title, command in OWN_STEPS:
         steps = document(ROOT / '.github/workflows' / file)['jobs'][job]['steps']
         found = [step for step in steps if step.get('name') == title]
