@@ -26,12 +26,14 @@ constexpr std::array<std::string_view, 5> kIntensities{"_pd_proc_intensity_total
                                                        "_pd_meas_intensity_total", "_pd_meas_counts_total"};
 constexpr std::string_view kWeight = "_pd_proc_ls_weight";
 
+constexpr std::size_t kNone = std::string::npos;
+
 struct List {
     std::vector<std::string> tags;  // as written
     std::vector<std::string> names;  // in the older spelling, in lower case
     std::span<const Token> values;
-    std::optional<std::size_t> x, y, sigma, weight;  // the columns of a measured pattern
-    [[nodiscard]] bool measured() const { return x && y; }
+    std::size_t x = kNone, y = kNone, sigma = kNone, weight = kNone;  // the columns of a measured pattern
+    [[nodiscard]] bool measured() const { return x != kNone && y != kNone; }
 };
 
 struct Text {
@@ -49,20 +51,20 @@ std::string older_spelling(const std::string& tag) {
     return name;
 }
 
-std::optional<std::size_t> column(const List& list, std::string_view name) {
+std::size_t column(const List& list, std::string_view name) {
     const auto at = std::ranges::find(list.names, name);
-    return at == list.names.end() ? std::nullopt : std::optional<std::size_t>(at - list.names.begin());
+    return at == list.names.end() ? kNone : static_cast<std::size_t>(at - list.names.begin());
 }
 
 void name_columns(List& list) {
     for (const std::string_view name : kPositions)
-        if (!list.x) list.x = column(list, name);
+        if (list.x == kNone) list.x = column(list, name);
     for (const std::string_view name : kIntensities) {
-        const std::optional<std::size_t> y = column(list, name);
-        if (!y || list.sigma) continue;
+        const std::size_t y = column(list, name);
+        if (y == kNone || list.sigma != kNone) continue;
         list.sigma = column(list, std::string(name) + "_su");
-        if (!list.sigma) list.sigma = column(list, std::string(name) + "_esd");
-        if (!list.y || list.sigma) list.y = y;
+        if (list.sigma == kNone) list.sigma = column(list, std::string(name) + "_esd");
+        if (list.y == kNone || list.sigma != kNone) list.y = y;
     }
     list.weight = column(list, kWeight);
 }
@@ -106,7 +108,7 @@ bool looks_like_columns(const List& list) {
 bool plain_columns(const Text& file) {
     const auto rows = std::ranges::count_if(file.lists, looks_like_columns);
     const auto right = std::ranges::count_if(file.lists, [](const List& list) {
-        return looks_like_columns(list) && list.x == 0U && list.y == 1U && (list.tags.size() == 2 || list.sigma == 2U);
+        return looks_like_columns(list) && list.x == 0 && list.y == 1 && (list.tags.size() == 2 || list.sigma == 2);
     });
     const auto measured = std::ranges::count_if(file.lists, &List::measured);
     return rows == 1 && right == 1 && measured == 1;
@@ -170,22 +172,24 @@ InstrumentData read_powder_cif(const std::string& bytes, const std::string& file
                                   "measured or processed intensity, such as _pd_proc.intensity_total");
     const List& list = *chosen;
     const std::size_t columns = list.tags.size();
+    const bool with_su = list.sigma != kNone;
+    const bool with_weight = list.weight != kNone;
     const std::string at = file_name + ", line " + (list.values.empty() ? std::string("?") : std::to_string(file.line(list.values[0])));
     if (list.values.empty() || list.values.size() % columns != 0)
-        throw IoError(at + ": the list of " + list.tags[*list.y] + " holds " + std::to_string(list.values.size()) + " values, which do not fill rows of " +
+        throw IoError(at + ": the list of " + list.tags[list.y] + " holds " + std::to_string(list.values.size()) + " values, which do not fill rows of " +
                       std::to_string(columns) + " columns");
     const std::size_t rows = list.values.size() / columns;
-    bool bracketed = !list.sigma;
+    bool bracketed = !with_su;
     for (std::size_t row = 0; row < rows && bracketed; ++row) {
-        const Token& token = list.values[row * columns + *list.y];
+        const Token& token = list.values[row * columns + list.y];
         bracketed = !split_su(token.text).su.empty() || token.text == "?" || token.text == ".";
     }
-    if (!list.sigma && !list.weight && !bracketed && columns > 2) {
+    if (!with_su && !with_weight && !bracketed && columns > 2) {
         std::string others;
         for (std::size_t i = 0; i < columns; ++i)
-            if (i != *list.x && i != *list.y) others += (others.empty() ? "" : ", ") + list.tags[i];
-        throw IoError(at + ": " + others + " is neither the uncertainty nor the weight of " + list.tags[*list.y] +
-                      ". Name the column of uncertainties " + list.tags[*list.y] + "_su, or leave only the position and the intensity in the list.");
+            if (i != list.x && i != list.y) others += (others.empty() ? "" : ", ") + list.tags[i];
+        throw IoError(at + ": " + others + " is neither the uncertainty nor the weight of " + list.tags[list.y] +
+                      ". Name the column of uncertainties " + list.tags[list.y] + "_su, or leave only the position and the intensity in the list.");
     }
     std::size_t unknown = 0;
     // A value of CIF, or none for `?` and `.`.
@@ -199,40 +203,40 @@ InstrumentData read_powder_cif(const std::string& bytes, const std::string& file
         return read;
     };
     InstrumentScan scan;
-    const bool weighted = !list.sigma && !bracketed && list.weight;
-    scan.supplied = list.sigma || bracketed || weighted;
+    const bool weighted = !with_su && !bracketed && with_weight;
+    scan.supplied = with_su || bracketed || weighted;
     scan.exact = weighted;
     for (std::size_t row = 0; row < rows; ++row) {
-        const std::optional<double> x = value(row, *list.x);
-        const std::optional<double> y = value(row, *list.y);
+        const std::optional<double> x = value(row, list.x);
+        const std::optional<double> y = value(row, list.y);
         std::optional<double> sigma = 0.;
-        if (list.sigma) sigma = value(row, *list.sigma);
-        else if (weighted) sigma = value(row, *list.weight);
-        else if (bracketed && y && read_number(split_su(list.values[row * columns + *list.y].text).su, *sigma) != NumberToken::ok)
+        if (with_su) sigma = value(row, list.sigma);
+        else if (weighted) sigma = value(row, list.weight);
+        else if (bracketed && y && read_number(split_su(list.values[row * columns + list.y].text).su, *sigma) != NumberToken::ok)
             sigma.reset();
         if (!x || !y || !sigma) {
             ++unknown;
             continue;
         }
         if (weighted && *sigma < 0.) {
-            const Token& token = list.values[row * columns + *list.weight];
+            const Token& token = list.values[row * columns + list.weight];
             throw IoError(file_name + ", line " + std::to_string(file.line(token)) + ": the weight " + token.text + " in the column " +
-                          list.tags[*list.weight] + " is negative");
+                          list.tags[list.weight] + " is negative");
         }
         scan.x.push_back(*x);
         scan.y.push_back(*y);
         if (weighted) scan.sigma.push_back(*sigma == 0. ? 0. : 1. / std::sqrt(*sigma));
         else scan.sigma.push_back(scan.supplied ? *sigma : std::sqrt(std::max(*y, 0.)));
-        scan.x_text.push_back(list.values[row * columns + *list.x].text);
+        scan.x_text.push_back(split_su(list.values[row * columns + list.x].text).value);
     }
     if (weighted && std::ranges::none_of(scan.sigma, [](double sigma) { return sigma > 0.; }))
-        throw IoError(at + ": every weight in the column " + list.tags[*list.weight] + " is 0, which leaves every point out of a fit");
+        throw IoError(at + ": every weight in the column " + list.tags[list.weight] + " is 0, which leaves every point out of a fit");
     const auto say = [&scan](const std::string& part) { scan.note += (scan.note.empty() ? "" : "; ") + part; };
     if (weighted)
-        say("the column " + list.tags[*list.weight] + " holds weights, so each uncertainty is 1/√weight, and a weight of 0 leaves its point out");
-    else if (list.weight)
-        say("the uncertainties are those of " + list.tags[list.sigma ? *list.sigma : *list.y] + ", and the weights in " +
-            list.tags[*list.weight] + " are not used");
+        say("the column " + list.tags[list.weight] + " holds weights, so each uncertainty is 1/√weight, and a weight of 0 leaves its point out");
+    else if (with_weight)
+        say("the uncertainties are those of " + list.tags[with_su ? list.sigma : list.y] + ", and the weights in " +
+            list.tags[list.weight] + " are not used");
     if (const auto lists = std::ranges::count_if(file.lists, &List::measured); lists > 1)
         say("the first of the file's " + std::to_string(lists) + " lists of a measured pattern was read, from line " +
             std::to_string(file.line(list.values[0])));
