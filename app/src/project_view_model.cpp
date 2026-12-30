@@ -1054,13 +1054,9 @@ void ProjectViewModel::recordReportFiles(const std::vector<edi::ReportFile>& row
         project.report_files = before;
         throw;
     }
-    reportRowsChanged();
-}
-
-void ProjectViewModel::reportRowsChanged() {
     // A scan's save writes its template, so the rows go there too; the texts a save writes show them.
     if (scan_template_) {
-        scan_template_->report_files = project_->report_files;
+        scan_template_->report_files = project.report_files;
     }
     saved_files_.reset();
     discovered_files_.reset();

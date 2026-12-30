@@ -58,8 +58,7 @@ parameters records 30 628 correlations, which take 26 MB as rows.
 9. **The assistant's trial stays apart** until it is accepted, or the user or an edit with no way back takes it over,
    and then joins the history in one go. Rejecting it brings back the project, the scan's run record and the redo steps
    as they were when it opened. A report the trial saved goes with it, its row and its file, unless either changed since.
-   What goes back is decided under the project's lock and changed in one write set with `reports/report.edi` (ADR-0137).
-   When that file changed since, all the reports stay. The user and the assistant are told of each report that stays,
+   They go in one write set under the project's lock (ADR-0137). The user and the assistant are told when one stays,
    and why.
    While the assistant works on a trial, edits, Undo and every save are refused (ADR-0055).
    **A fit shown step by step keeps its own steps out of the history.** The boxes it ticks, the relations it adds, the

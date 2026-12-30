@@ -1987,7 +1987,6 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // saveRefusal, after reading the scan's results again when they changed on disk (that refuses this save).
     QString prepareSave(bool admitted = false);
     void recordReportFiles(const std::vector<edi::ReportFile>& rows, bool admitted);
-    void reportRowsChanged();  // the rows changed with reports/report.edi
     // The trial lock's own plain message while an assistant trial is open, else empty (edi ADR-0055).
     QString trialLockRefusal() const;
     // The assistant edit in progress (its own-edit identity), which the trial lock admits.

@@ -10461,18 +10461,6 @@ bool save_report_settings(const Project& model, const std::string& directory) {
 #endif
 }
 
-void change_report_files(const Project& model, const std::string& directory,
-                         std::vector<std::pair<std::string, std::string>> files, std::vector<std::string> removed) {
-    const crysta::Project carrier(std::vector<crysta::Structure>{}, std::vector<crysta::BraggPdExperiment>{},
-                                  [&model](crysta::Project& project) { copy_report_settings(model, project); });
-    const std::string text = crysta::report_settings_text(carrier);
-    const std::string settings = (std::filesystem::path(directory) / "reports" / "report.edi").string();
-    if (text.empty()) removed.push_back(settings);
-    else files.emplace_back(settings, text);
-    crysta::output::change_files(directory, files, removed);
-    if (!text.empty()) remember_project_file(model, directory, "reports/report.edi");
-}
-
 std::string report_settings_text(const Project& model) {
 #if __has_include("crysta/report_settings.hpp")  // drop the guard when the pin moves
     const crysta::Project carrier(std::vector<crysta::Structure>{}, std::vector<crysta::BraggPdExperiment>{},
