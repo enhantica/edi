@@ -346,7 +346,7 @@
         - '^reduced χ² 2\.54, Rwp 6\.33%$'
       step-06:
         - '^reduced χ² 2\.48, Rwp 6\.25%$'
-        - '^S040 <value = 16[23]\d\(2[01]\d\) \(free=True\)>$'
+        - '^S040 <value = 6\.(4[89]|5\d)e-9\(8\d\) \(free=True\)>$'
       step-08:
         - '^reduced χ² 2\.34, Rwp 6\.07%$'
         - '^<L₂ = 79\.[6-8]\(2[7-9]\) nm \(free=True\)>$'
@@ -357,7 +357,7 @@
         - '^_fit_result\.reduced_chi_square 2\.54'
       step-06:
         - '^_fit_result\.reduced_chi_square 2\.47'
-        - '^LaMnO3 S040 16[23]\d\(2[01]\d\)$'
+        - '^LaMnO3 S040 6\.(4[89]|5\d)e-9\(8\d\)$'
       step-08:
         - '^_fit_result\.reduced_chi_square 2\.34'
         - '^length_2 79\.[6-8]\(2[7-9]\)$'

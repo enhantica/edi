@@ -162,21 +162,21 @@
       "tol_rel": null
     },
     "param.microstructure_strain_coefficient.S040.value": {
-      "value": 2768.97049396,
+      "value": 1.107588197584e-8,
       "kind": "reference",
-      "tol_abs": 1530.0,
+      "tol_abs": 6.12e-9,
       "tol_rel": null
     },
     "param.microstructure_strain_coefficient.S004.value": {
-      "value": -20.62806009,
+      "value": -8.251224036e-11,
       "kind": "reference",
-      "tol_abs": 393.0,
+      "tol_abs": 1.572e-9,
       "tol_rel": null
     },
     "param.microstructure_strain_coefficient.S022.value": {
-      "value": 2973.17165335,
+      "value": 1.1892686613400e-8,
       "kind": "reference",
-      "tol_abs": 2000.0,
+      "tol_abs": 8.0e-9,
       "tol_rel": null
     }
   }
