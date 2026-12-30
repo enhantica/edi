@@ -4825,6 +4825,8 @@ struct AssistantViewModel::State {
         std::size_t parameter_at = 0;
         std::size_t parameter_asked = 0;  // the entries after these are there for the header's menu alone
         bool parameter_applied = false, parameter_uncertain = false;
+        // The values a shown Auto fit's next fit holds: the first field sets them all, the others then show theirs.
+        bool together = false, together_set = false;
         bool parameter_group = false, fit_undo_visible = false;
         bool parameter_filter_pending = false;
         NativeCall call;
@@ -5330,7 +5332,7 @@ struct AssistantViewModel::State {
             run->parameter=entry->parameter; run->value=entry->value; run->free=entry->free; run->go(entry->route);
             if (!widget_entry_current(run,entry)) { widget_refuse(run,widget_outcome_error); return; }
             const bool unchanged = run->tool == "set_parameters" ? entry->member->value.get()==entry->value : entry->member->free.get()==entry->free;
-            if (!unchanged) {
+            if (!unchanged || run->together_set) {
                 run->input.reset(); run->edit_scope=0; run->reveal_steps=0; run->still_waits=0; run->still_bounds={};
                 run->parameterFilter.clear();
                 run->valueText.clear();
@@ -6678,7 +6680,8 @@ struct AssistantViewModel::State {
                 const bool actual=entry && widget_parameter_binding_current(*entry) &&
                     (run->tool=="set_parameters" ? entry->parameter->value()==entry->value && entry->member->value.get()==entry->value :
                         entry->parameter->isFree()==entry->free && entry->member->free.get()==entry->free);
-                const bool settled=input && input->consumed && input->outcome.applied && input->outcome.published && actual;
+                const bool settled=actual && (run->together_set || (input && input->consumed && input->outcome.applied && input->outcome.published));
+                run->together_set=run->together && settled;
                 run->parameter_uncertain = run->parameter_uncertain || (input && input->outcome.applied);
                 if(input && input->consumed && !input->outcome.applied && delivered)run->parameter_uncertain=false;
                 if(delivered && !settled)control_failure(run,ControlCause::Commit);
@@ -6833,6 +6836,11 @@ struct AssistantViewModel::State {
             run->input = run->tool == "set_parameters"
                 ? run->project->prepareWidgetValue(*run->parameter->parameter(), run->value)
                 : run->project->prepareWidgetFree(*run->parameter->parameter(), run->free);
+            if (run->together)
+                for (const auto& each : run->parameter_entries) {
+                    if (!widget_parameter_binding_current(each)) throw std::runtime_error("A parameter Auto fit sets is no longer the same one");
+                    run->input->together.emplace_back(each.member, each.value);
+                }
         }
         if(!run->parameter_entries.empty())run->parameter_uncertain=true;
         if (native_call) native_call->may_have_written = true; // Immediately before the genuine final event, not during typing.
@@ -7571,7 +7579,7 @@ struct AssistantViewModel::State {
                 if(delivered && run->tool!="set_free" && run->tool!="run_fit")
                     widget_popup_route(run,cell,free_input,[this,run,entry,free_input,settle] {
                         if(free_input){parameter_popup_close(run);settle(true,{});return;}
-                        widget_apply_parameter(run,false);
+                        if(!run->together_set)widget_apply_parameter(run,false);
                         if(!widget_entry_owned(run,entry))return;
                         if(visible_sequence){visible_sequence->unseen=true;visible_sequence->touched=false;}
                         if(run->popup_editor)step_control(run->popup_editor->objectName());
@@ -12739,7 +12747,14 @@ struct AssistantViewModel::State {
         for (const auto& [path, value] : run->fit->stagedValues())
             values.append(QJsonObject{{"path", QString::fromStdString(path)}, {"value", value}});
         if (values.isEmpty()) return false;
+        // The calculation of a step before it still decides about that step.
+        if (project->editUndecided()) {
+            --run->sync_steps;
+            visible_sequence_later(run, [this, run] { visible_sequence_next(run); });
+            return true;
+        }
         native_start_widget("set_parameters", {{"values", values}});
+        if (native_widget) native_widget->together = true;
         return true;
     }
     // Clicks Fit for the next fit, first opening the Analysis page as a user would when it is not the one shown.

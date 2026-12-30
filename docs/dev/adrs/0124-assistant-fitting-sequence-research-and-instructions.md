@@ -119,7 +119,9 @@ project. Source comments that name this ADR for a stage, a limit or a held value
     pointer on it, and no key strokes. The field shows the new number before it closes; if it does not within the limit of
     every shown step, the Auto fit ends there and no Fit follows, unless the user closed it. A fit that costs too much beside
     the one before it goes back by one Undo to the result of that one, and a value the next fit holds is again set by its
-    own step, never by the Undo, also when it is the project's first value (2026-12-28).
+    own step, never by the Undo, also when it is the project's first value (2026-12-28). All values one fit holds are one
+    edit, made in the first of their fields, so the project never holds a part of them; the pointer then opens the others,
+    each showing its new number. That fit decides about them, so no calculation takes one back before it (2026-12-30).
   - A fit's values and pattern are shown when it ends. When the sequence does not keep them (a physical check, a
     strong correlation, χ² no lower) and the next fit starts from the kept values, the pointer clicks Undo and they
     are back; only then are the boxes or the relations changed and Fit clicked again. Trial values that stay need no

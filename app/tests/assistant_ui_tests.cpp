@@ -8870,6 +8870,9 @@ private slots:
         QTest::newRow("the field is covered") << "covered";
         QTest::newRow("closed by the user's Escape") << "escape";
         QTest::newRow("closed by the user's press") << "press";
+#if defined(Q_OS_LINUX)
+        QTest::newRow("the connection is lost") << "lost";
+#endif
     }
     void shownHeldValueChangesInItsOpenField() {
         QFETCH(QString, edit);
@@ -8896,9 +8899,12 @@ private slots:
         qint64 stood = -1;
         bool pointed = false;
         int fits = 0;  // begun after the value was set
+        bool lost = false;
+        QPointer<edi_app::ProjectViewModel> project_model;
         QObject observer;
         const ToolRunHook watch = [&](QQuickWindow& window, edi_app::Session& session) {
             auto* model = session.project();
+            project_model = model;
             unfreeAll(*model);
             // The project's own term each time: a fit's result can put another one in its place.
             const auto held = [model] {
@@ -8956,6 +8962,9 @@ private slots:
                 if (const auto file = qEnvironmentVariable("EDI_HELD_VALUE_PICTURE"); !file.isEmpty()) root->grabWindow().save(file);
                 QTimer::singleShot(0, assistant, [&, model, held, assistant, root] {
                     if (edit.isEmpty()) assistant->cancel();
+#if defined(Q_OS_LINUX)
+                    else if (edit == "lost") lost = endLocalPeer();
+#endif
                     else if (edit == "escape") QTest::keyClick(root, Qt::Key_Escape);
                     else if (edit == "press") QTest::mouseClick(root, Qt::LeftButton, {}, namedItem(root->contentItem(), "statusBar.fit.button")->mapToScene({-200, 5}).toPoint());
                     else if (edit == "gone") {
@@ -8989,7 +8998,8 @@ private slots:
         QList<QJsonObject> out;
         toolAnswers(project, storage.filePath("held"),
                     {QJsonObject{{"tool", "run_fit_sequence"}, {"arguments", QJsonObject{{"purpose", "Fit the model with Auto fit"}}}}},
-                    true, out, watch, settled, 300000);
+                    true, out, watch, settled, 300000, {QStringLiteral("idle")},
+                    edit == "lost" ? std::function<bool()>([&] { return lost && project_model && !project_model->fitHoldsProject(); }) : nullptr);
         if (QTest::currentTestFailed()) return;
         qInfo().noquote() << "held:" << changed << "in" << field << "open for" << stood << "ms, pointer on it:" << pointed << "then reads" << reads;
         QVERIFY2(!changed.isEmpty(), "The fit holds Lorentzian Y at zero");

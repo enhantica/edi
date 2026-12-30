@@ -12750,7 +12750,13 @@ QString ProjectViewModel::assign_parameter_value(edi::Parameter& parameter, doub
     widget_input_executing_ = true;
     const QPointer<ProjectViewModel> self(this);
     const auto release = qScopeGuard([self] { if (self) self->widget_input_executing_ = false; });
-    input->outcome = applyRecordedEdit(valueEdit(parameter, value), false);
+    std::vector<std::pair<edi::Parameter*, double>> fields;
+    if (!input->together.empty())
+        for (const auto& entry : edi::parameter_entries(*project_))
+            for (const auto& [member, to] : input->together)
+                if (entry.parameter == member)
+                    for (edi::Parameter* copy : edi::shared_group(*project_, *entry.parameter)) fields.emplace_back(copy, to);
+    input->outcome = applyRecordedEdit(fields.empty() ? valueEdit(parameter, value) : edi::Edit::values(std::move(fields), project_.get()), false);
     return input->outcome.applied ? QString{} : input->outcome.message;
 }
 
@@ -13094,8 +13100,12 @@ ProjectViewModel::EditOutcome ProjectViewModel::writeEdit(const edi::Edit& chang
         // A change the user made to a project that calculates, data loaded into it included: its calculation decides
         // whether it stays. Opening a project adds no undo step, so a project that cannot be calculated keeps it.
         // A listener of the edit can have closed the project, whose preview is gone then: nothing waits for it.
-        if (result.applied && self && !retired_ && !restoring && !applying_view_ && !scan_projection &&
-            (!calculation_refused_ || edit_calculation_)) {
+        // What a shown Auto fit sets for its next fit is judged by that fit. A change the user makes before the values it set
+        // are calculated is not refused for them, as one made after that is not.
+        const bool for_next_fit = parameter_input && !parameter_input->together.empty();
+        if (result.applied && for_next_fit && preview_->newest_request() != asked) next_fit_request_ = preview_->newest_request();
+        if (result.applied && self && !retired_ && !restoring && !applying_view_ && !scan_projection && !for_next_fit &&
+            next_fit_request_ == 0 && (!calculation_refused_ || edit_calculation_)) {
             // An edit no calculation reads, with none due, has nothing to wait for.
             if ((preview_->newest_request() != asked && calculation_reads(*project_, change.footprint())) || edit_calculation_ ||
                 refused_edit_ || load != 0) {
@@ -16679,6 +16689,7 @@ void ProjectViewModel::published(const edi::PreviewResult& result) {
     }
     calculation_refused_ = !result.refusal.empty() && waiting.isEmpty() && !refused_as_incomplete(*project_);
     calculation_refusal_ = result.refusal;
+    if (result.generation >= next_fit_request_) next_fit_request_ = 0;
     if (result.generation != 0) {
         calculated_once_ = true;
         uncalculated_.reset();

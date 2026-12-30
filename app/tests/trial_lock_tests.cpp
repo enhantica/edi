@@ -5425,6 +5425,134 @@ private slots:
         const edi::CalculationResult result = edi::calculate(snapshot, token);
         QCOMPARE(QString::fromStdString(result.refusal), refusal);
     }
+    // What the worker was given before is done and told.
+    static void workerDone(ProjectViewModel& project) {
+        for (int round = 0; round < 2; ++round) {
+            const auto done = std::make_shared<bool>(false);
+            project.worker_->submit("test", [done](const edi::work::CancelToken&, const edi::work::Emit&) -> edi::work::Delivery {
+                return [done] { *done = true; };
+            });
+            QTRY_VERIFY_WITH_TIMEOUT(*done, 30000);
+            QCoreApplication::processEvents();
+        }
+    }
+    // A width term of the project, set by the assistant or the user.
+    static void setWidth(ProjectViewModel& project, char term, double value, bool assistant = true) {
+        std::optional<ProjectViewModel::AssistantEditScope> scope;
+        if (assistant) scope.emplace(&project, 1);
+        const auto& peak = project.assistantProject()->experiments[0]->peak;
+        const edi::Parameter* parameter = term == 'u' ? &*peak.broad_gauss_u : term == 'v' ? &*peak.broad_gauss_v : &*peak.broad_gauss_w;
+        for (const auto& slot : edi::named_slots(*project.assistantProject()))
+            if (slot.parameter == parameter) {
+                project.parameterNamed(QString::fromStdString(slot.unique_name))->setValue(value);
+                break;
+            }
+    }
+    static std::array<double, 3> widths(ProjectViewModel& project) {
+        const auto& peak = project.assistantProject()->experiments[0]->peak;
+        return {peak.broad_gauss_u->value.get(), peak.broad_gauss_v->value.get(), peak.broad_gauss_w->value.get()};
+    }
+    // The width terms the next fit of a shown Auto fit starts from, as the assistant's step sets them: in one edit, or one
+    // after the other where a step has no more than one.
+    static void setForNextFit(ProjectViewModel& project, const std::vector<std::pair<char, double>>& values) {
+        const ProjectViewModel::AssistantEditScope scope(&project, 1);
+        const auto& peak = project.assistantProject()->experiments[0]->peak;
+        const auto term = [&](char name) -> const edi::Parameter* {
+            return name == 'u' ? &*peak.broad_gauss_u : name == 'v' ? &*peak.broad_gauss_v : &*peak.broad_gauss_w;
+        };
+        const auto together = [&](auto& input) {
+            if constexpr (requires { input.together; }) {
+                for (const auto& [other, to] : values) input.together.emplace_back(term(other), to);
+                return true;
+            }
+            return false;
+        };
+        for (const auto& [name, value] : values) {
+            QTRY_VERIFY_WITH_TIMEOUT(project.readyForEdit(), 30000);
+            const auto input = project.prepareWidgetValue(*term(name), value);
+            const bool all = together(*input);
+            for (const auto& slot : edi::named_slots(*project.assistantProject()))
+                if (slot.parameter == term(name)) {
+                    project.parameterNamed(QString::fromStdString(slot.unique_name))->setValue(value);
+                    break;
+                }
+            project.finishWidgetInput(input);
+            QVERIFY2(input->outcome.applied, qPrintable(input->outcome.message));
+            if (all) return;
+            workerDone(project);
+        }
+    }
+    // A shown Auto fit sets the values its next fit starts from, here width terms with which no pattern can be calculated.
+    // They come together, and that fit decides about them: none goes back before it, however soon the calculation ends. What
+    // the user changes meanwhile stays, judged without them.
+    void valuesOfAShownFitWaitForItsNextStep_data() {
+        QTest::addColumn<QString>("then");
+        for (const char* then : {"the next step", "the end", "the user's change", "the user's change at once"})
+            QTest::newRow(then) << then;
+    }
+    void valuesOfAShownFitWaitForItsNextStep() {
+        QFETCH(QString, then);
+        ProjectViewModel project(lbcoProject(std::nullopt), nullptr);
+        const auto decided = [&] { return !project.calculating() && !project.editUndecided() && project.readyForEdit(); };
+        QTRY_VERIFY_WITH_TIMEOUT(decided(), 60000);
+        const auto before = widths(project);
+        setWidth(project, 'w', 0.3, false);
+        QTRY_VERIFY_WITH_TIMEOUT(decided(), 30000);
+        project.undo();
+        QTRY_VERIFY_WITH_TIMEOUT(decided(), 30000);
+        QCOMPARE(widths(project), before);
+        QVERIFY(project.canRedo() && !project.canUndo());
+        const auto cell = [&] { return project.assistantProject()->structures[0]->cell.length_a.value.get(); };
+        const double side = cell();
+        QStringList told;
+        connect(&project, &ProjectViewModel::assistantChangeTakenBack, this, [&](const QString&, const QString& reason) { told << reason; });
+        const auto restore = [&] { setForNextFit(project, {{'u', before[0]}, {'v', before[1]}, {'w', before[2]}}); };
+        bool ended = false;
+        project.fit()->starting_.before = std::make_shared<edi::Project>(*project.assistantProject());
+        project.openShownFit([&] {
+            // The user takes over: the fit ends once that edit is through, here after all the worker had to do.
+            QMetaObject::invokeMethod(&project, [&] {
+                workerDone(project);
+                restore();
+                project.endShownFit(true);
+                ended = true;
+            }, Qt::QueuedConnection);
+        });
+        setForNextFit(project, {{'v', 0}, {'w', 0}, {'u', 0}});
+        if (QTest::currentTestFailed()) return;
+        if (then != "the user's change at once") workerDone(project);
+        QCOMPARE(widths(project), (std::array<double, 3>{0, 0, 0}));
+        if (then.startsWith("the user's")) {
+            QTRY_VERIFY_WITH_TIMEOUT(project.readyForEdit(), 30000);
+            project.parameterNamed("lbco.cell.length_a")->setValue(3.9);
+            QCOMPARE(project.lastError(), QString());
+            QTRY_VERIFY_WITH_TIMEOUT(ended && decided(), 30000);
+            QCOMPARE(widths(project), before);
+            QCOMPARE(cell(), 3.9);
+            QVERIFY(project.assistantProject()->experiments[0]->computed_current());
+            QVERIFY(project.canUndo());
+            project.undo();
+            QCOMPARE(cell(), side);
+            return;
+        }
+        if (then == "the end") restore();
+        else setForNextFit(project, {{'w', 0.2}});
+        if (QTest::currentTestFailed()) return;
+        workerDone(project);
+        project.endShownFit(then == "the end");
+        QTRY_VERIFY_WITH_TIMEOUT(decided(), 30000);
+        QVERIFY2(told.isEmpty(), qPrintable(told.join('\n')));
+        QVERIFY(project.assistantProject()->experiments[0]->computed_current());
+        if (then == "the end") QVERIFY(project.canRedo());
+        else {
+            QCOMPARE(widths(project), (std::array<double, 3>{0, 0, 0.2}));
+            QVERIFY(project.canUndo() && !project.canRedo());
+            project.undo();
+            QTRY_VERIFY_WITH_TIMEOUT(decided(), 30000);
+        }
+        QCOMPARE(widths(project), before);
+        QVERIFY(!project.canUndo());
+    }
 };
 }
 QTEST_MAIN(edi_app::TrialLockTests)
