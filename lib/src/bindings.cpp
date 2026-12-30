@@ -521,6 +521,7 @@ static void follow_shared_field(const std::vector<edi::Parameter*>& copies,
                                 const edi::Parameter& field) {
     for (edi::Parameter* copy : copies) {
         copy->value = field.value.get();
+        copy->given = field.given;
         copy->uncertainty = field.uncertainty.get();
         copy->placeholder = field.placeholder;
         copy->free = field.free.get();
