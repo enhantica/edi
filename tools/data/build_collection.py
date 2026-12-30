@@ -107,6 +107,18 @@ def hill(symbols: list[str]) -> str:
     return ' '.join(unique)
 
 
+def hill_formula(formula: str) -> str:
+    """A stated formula with its elements in Hill order, each with its count as written.
+
+    One that is not element and count parted by spaces stays as it is: the core orders what it reads.
+    """
+    parts = re.findall(r'(?<!\S)([A-Z][a-z]?)([0-9.]*)(?!\S)', formula)
+    counts = dict(parts)
+    if not parts or len(counts) != len(formula.split()):
+        return formula
+    return ' '.join(symbol + counts[symbol] for symbol in hill(list(counts)).split())
+
+
 def structure_facts(text: str) -> dict:
     """What a structure file says about itself: space group, cell and the elements present."""
     facts = {}
@@ -120,7 +132,7 @@ def structure_facts(text: str) -> dict:
         group = group or cif_value(text, tag)
     formula = cif_value(text, '_chemical_formula_sum') or cif_value(text, '_chemical_formula.sum')
     if formula:
-        facts['formula'] = formula
+        facts['formula'] = hill_formula(formula)
     if group:
         facts['space_group'] = group
     # The project's dotted tags (`_cell.length_a`) or a plain CIF's (`_cell_length_a`, as COD
