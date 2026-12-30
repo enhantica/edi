@@ -204,16 +204,20 @@ Item {
                 `${table.objectName} at ${table.width} px: ${change} finishes measuring and expanding within two seconds`);
             verify(geometrySettled(table, expandedOwner), "Geometry capture cannot admit queued fit, unpolished layout or incomplete declared owner expansion");
         }
-        function paintedGeometry(table, data, width, change, apply, ready) {
+        function paintedGeometry(table, data, width, change, apply, ready, sample, finishFixture) {
             const window = surface.Window.window;
             let started, elapsed = -1;
             function frame() {
                 const row = table.itemAtIndex(0);
-                if (elapsed < 0 && table.width === width && table.sourceModel === rows
+                if (table.width === width && table.sourceModel === rows
                         && table.count === data.rows && table.drawn && table.headerItem
                         && row && row.visible && row.width > 0 && row.height > 0
-                        && !isPolishScheduled(table) && ready())
-                    elapsed = Date.now() - started;
+                        && (sample || !isPolishScheduled(table)) && ready()) {
+                    if (elapsed < 0)
+                        elapsed = Date.now() - started;
+                    if (sample)
+                        sample(row);
+                }
             }
             window.frameSwapped.connect(frame);
             try {
@@ -226,6 +230,13 @@ Item {
                 `${table.objectName} at ${width} px: ${change} must reach a drawn frame within two seconds`);
                 verify(elapsed <= 2000,
                     `${table.objectName} at ${width} px: ${change} first drew after ${elapsed} ms`);
+                if (finishFixture) {
+                    tryVerify(() => {
+                        window.update();
+                        return finishFixture();
+                    }, 10000, "The synthetic model completes its initial offscreen measurement");
+                    verify(waitForRendering(table), "The settled synthetic fixture reaches a frame");
+                }
             } finally {
                 window.frameSwapped.disconnect(frame);
             }
@@ -406,9 +417,34 @@ Item {
                 alignment: cell.horizontalAlignment, ink: inkBounds(cell, table),
                 padding: paddingObservation(cell),
                 nestedPadding: Render.texts(cell).map(paddingObservation).filter(pad => pad !== null)});
-            return {width: table.width,
+            return {width: table.width, sideways: table.scrollsSideways,
                 body: body.map(capture), head: head.map(capture), fixed, selectors,
                 declaredKinds: table.columnKinds.slice()};
+        }
+        function numberRoom(cell) {
+            return cell.width - cell.padding.left - cell.padding.right;
+        }
+        function numberReserve(data, record, side, column) {
+            // T5 includes the mark in the reserve. T4's empty filler is after
+            // the reserve and disappears when the table scrolls.
+            const spare = column === data.elasticColumn && !record.sideways
+                ? Math.max(0, record.head[column].padding.right - cellMargin()) : 0;
+            return record[side][column].width - spare;
+        }
+        function numericErrors(data, record) {
+            const errors = [];
+            for (const [kind, columns] of Object.entries(data.numericGroups)) {
+                if (columns.some(column => record.declaredKinds[column] !== kind))
+                    errors.push(`The consumer must declare ${kind} for authored columns ${columns}`);
+                if (columns.length < 2)
+                    continue;
+                for (const owner of ["body", "head"]) {
+                    const widths = columns.map(column => numberReserve(data, record, owner, column));
+                    if (Math.max(...widths) - Math.min(...widths) > 1)
+                        errors.push(`Same-kind numbers have unequal reserved widths (${owner} ${kind}: ${widths})`);
+                }
+            }
+            return errors;
         }
         function policyErrors(data, record) {
             const errors = [];
@@ -435,19 +471,7 @@ Item {
             for (const column of data.flex)
                 if (record.body[column].alignment !== record.head[column].alignment)
                     errors.push("scientific header/body alignment");
-            for (const kind of ["number", "value", "short"]) {
-                const sameKind = data.flex.filter(column => record.declaredKinds[column] === kind);
-                if (sameKind.length < 2)
-                    continue;
-                for (const owner of ["body", "head"]) {
-                    const contentWidths = sameKind.map(column => {
-                        const cell = record[owner][column];
-                        return cell.width - cell.padding.left - cell.padding.right;
-                    });
-                    if (Math.max(...contentWidths) - Math.min(...contentWidths) > 1)
-                        errors.push(`same-kind numbers have unequal content widths (${owner} ${kind}: ${contentWidths})`);
-                }
-            }
+            errors.push(...numericErrors(data, record));
             for (const action of data.actions) {
                 const cell = record.body[action];
                 if (data.pinned && cell.x + cell.width > record.width + 0.6)
@@ -502,6 +526,18 @@ Item {
             broken.body.splice(removed, 1);
             broken.head.splice(removed, 1);
             verify(policyErrors(data, broken).includes("column population"), "Removing a declared column cannot satisfy the complete column observer");
+            const double = Object.values(data.numericGroups).find(columns => columns.length > 1);
+            if (double) {
+                broken = copy();
+                broken.declaredKinds[double[0]] = "text";
+                verify(numericErrors(data, broken).some(error => error.startsWith("The consumer must declare")),
+                    "Reclassifying a number cannot remove it from an authored equality group");
+                broken = copy();
+                broken.body[double[0]].width += 2;
+                broken.head[double[0]].width += 2;
+                verify(numericErrors(data, broken).some(error => error.startsWith("Same-kind numbers")),
+                    "Matching header and body cannot hide unequal widths within a numeric kind");
+            }
             for (const fixed of second.fixed) {
                 broken = copy();
                 broken.body[fixed.column].width *= 2;
@@ -585,40 +621,107 @@ Item {
                 return cells.filter(cell => cell.visible);
             return cells;
         }
-        function checkScrollableEnd(data, table, body, head) {
+        function cellEdge(cell, table, offset = 0) {
+            return cell.mapToItem(table, offset, 0).x;
+        }
+        function scrollFrame(table, distance) {
+            table.contentX = table.originX + distance;
+            verify(waitForRendering(table), "The production table draws at the requested scroll position");
+        }
+        function checkWholeScrollNumber(cell, title, uid, expected, units) {
+            const text = Probe.plainText(cell.text);
+            compare(Ui.numericText(text), expected, `The visible ${uid} number is the authored value`);
+            const room = item => item.width - item.leftPadding - item.rightPadding;
+            const fits = (label, font, available) => {
+                ink.text = label;
+                ink.font = font;
+                return fixedInkViewportFits(available, ink.advanceWidth);
+            };
+            verify(!text.includes("…") && fits(text, cell.font, room(cell)),
+                `The complete ${uid} number fits its actual viewport`);
+            compare(title.uid, uid, "The number sits under its independently identified header");
+            const forms = Session.labelForms(uid);
+            const unit = units ? Session.units(uid) : "";
+            const suffix = unit ? ` (${unit})` : "";
+            const labels = [Session.parameterTitle(uid), forms.longText, forms.shortText]
+                .filter(Boolean).map(label => Probe.plainText(label + suffix));
+            if (title.form === "icon") {
+                verify(forms.icon && Render.texts(title).some(item => item.text === forms.icon
+                    && fits(item.text, item.font, room(title))),
+                    `The whole registered ${uid} header icon fits its viewport`);
+            } else {
+                const label = Probe.plainText(title.text);
+                verify(labels.includes(label) && !label.includes("…")
+                    && fits(label, title.font, room(title)),
+                    `The ${uid} header shows a whole registered form (${label} in ${room(title)} px)`);
+            }
+        }
+        function checkScrollableEnd(data, table, body, head, authored = false) {
             verify(table.scrollsInSidebar && table.scrollsSideways && table.contentWidth > table.width,
                 "A permitted overflow has a real horizontal scroll range");
+            const start = table.contentX - table.originX;
+            const end = table.contentWidth - table.width;
             const lastNumber = data.flex[data.flex.length - 1];
-            const start = table.contentX;
             const leading = [body, head].map(cells => cells.slice(0, data.pinned)
-                .map(cell => cell.mapToItem(table, 0, 0).x));
-            for (const cells of [body, head]) {
-                const last = cells[lastNumber];
-                if (last.mapToItem(table, last.width, 0).x > table.width + 0.6)
-                    compare(last.opacity, 0, "A trailing number or header cut by the viewport is hidden");
+                .map(cell => cellEdge(cell, table)));
+            for (const distance of [0, end / 2, end]) {
+                scrollFrame(table, distance);
+                for (const [owner, cells] of [body, head].entries())
+                    for (let column = 0; column < data.pinned; ++column)
+                        fuzzyCompare(cellEdge(cells[column], table), leading[owner][column], 0.6,
+                            "The row number and identity keep their places in both header and body");
+                let shown = 0;
+                for (const column of Object.keys(data.scrollNumbers)) {
+                    const cell = body[column], title = head[column];
+                    const pin = body[data.pinned - 1];
+                    const left = cellEdge(cell, table), right = cellEdge(cell, table, cell.width);
+                    const whole = left >= cellEdge(pin, table, pin.width) - 0.05 && right <= table.width + 0.05;
+                    fuzzyCompare(cellEdge(title, table), left, 0.6, "A number and its header scroll together");
+                    compare(cell.opacity, whole ? 1 : 0, "Only whole numbers are drawn at both scroll edges");
+                    compare(title.opacity, whole ? 1 : 0, "Only whole headers are drawn at both scroll edges");
+                    if (whole) {
+                        ++shown;
+                        if (authored)
+                            checkWholeScrollNumber(cell, title, ...data.scrollNumbers[column]);
+                    }
+                }
+                verify(shown > 0, "The scroll position shows at least one authored number beneath its header");
             }
-            table.contentX = table.originX + table.contentWidth - table.width;
-            verify(waitForRendering(table) && table.atXEnd && table.contentX > start,
-                "The actual sideways viewport reaches and draws its right edge");
-            for (const [owner, cells] of [body, head].entries()) {
-                const last = cells[lastNumber];
-                const pin = cells[data.pinned - 1];
-                const left = last.mapToItem(table, 0, 0).x;
-                const right = last.mapToItem(table, last.width, 0).x;
-                compare(last.opacity, 1, "The last number and its header are drawn at the scroll end");
-                verify(left >= pin.mapToItem(table, pin.width, 0).x - 0.6 && right <= table.width + 0.6,
-                    "The last number and its header are wholly within the scrolling viewport");
-                const text = Probe.plainText(last.text);
-                const room = last.width - last.leftPadding - last.rightPadding;
-                const inkWidth = advance(text, last.font);
-                verify(text.length > 0 && !text.includes("…") && inkWidth <= room + 0.6,
-                    `The complete drawn ${owner ? "header" : "number"} ${text} fits ${room} px at the scroll end (ink ${inkWidth} px)`);
-                for (let column = 0; column < data.pinned; ++column)
-                    fuzzyCompare(cells[column].mapToItem(table, 0, 0).x, leading[owner][column], 0.6,
-                        "The row number and fixed identity keep their places in both header and body");
+            verify(table.atXEnd, "The production viewport reaches its right edge");
+            compare(body[lastNumber].opacity, 1, "The last whole number is reachable");
+            for (const column of data.actions) {
+                const action = body[column];
+                verify(action.opacity === 1 && cellEdge(action, table, action.width) <= table.width + 0.6,
+                    "The actual trailing button is wholly visible at the scroll end");
             }
-            table.contentX = start;
-            verify(waitForRendering(table), "The table draws again at the original scroll position");
+            scrollFrame(table, start);
+        }
+        function pressBehindScrollCover(table, row, cell, edge, button = false) {
+            const end = table.contentWidth - table.width;
+            const distance = cellEdge(cell, table, cell.width / 2) - table.originX + table.contentX - edge;
+            verify(distance > 0 && distance < end, "The scroll range can deliberately cover half the target cell");
+            scrollFrame(table, distance);
+            compare(cell.opacity, 0, "The pressed cell is hidden behind the viewport edge");
+            const offset = edge === table.width ? cell.width / 4 : 3 * cell.width / 4;
+            const local = Qt.point(offset, cell.height / 2);
+            const point = cell.mapToItem(table, local.x, local.y);
+            const originalCount = Session.project.currentStructure.atomSites.count;
+            let activated = false;
+            const noteActivation = () => activated = true;
+            const activation = button ? cell.pressedChanged : cell.popupOpenChanged;
+            activation.connect(noteActivation);
+            try {
+                const receiver = Ui.pointerCover(surface.Window.window, cell, local);
+                verify(receiver.startsWith("table.cellCover"), `The press is aimed at the masked row (${receiver})`);
+                mouseClick(table, point.x, point.y);
+                verify(!activated && !cell.activeFocus,
+                    "A hidden cell cannot receive a button press or enter an editor");
+                compare(Session.project.currentStructure.atomSites.count, originalCount,
+                    "The masked press leaves all real atom sites present");
+            } finally {
+                activation.disconnect(noteActivation);
+                scrollFrame(table, 0);
+            }
         }
         function test_whole_number_at_horizontal_end_data() {
             return test_actual_column_geometry_data().filter(data => data.pinned && data.rows === 12);
@@ -629,14 +732,29 @@ Item {
             const {table} = createGeometryFixture(data, width, kind === "atoms");
             paintedGeometry(table, data, width, "model publication", () => publishGeometryRows(table),
                 () => geometrySettled(table));
-            const body = geometryCells(table.itemAtIndex(0), kind);
+            const row = table.itemAtIndex(0);
+            const body = geometryCells(row, kind);
             const head = geometryCells(table.headerItem, kind);
-            checkScrollableEnd(data, table, body, head);
+            const kindErrors = numericErrors(data, policyRecord(table, body, head, [], []));
+            checkScrollableEnd(data, table, body, head, true);
+            if (kind === "atoms") {
+                const pin = body[data.pinned - 1];
+                pressBehindScrollCover(table, row, body[4], cellEdge(pin, table, pin.width));
+                pressBehindScrollCover(table, row, body[7], table.width);
+                pressBehindScrollCover(table, row, body[8], table.width, true);
+            }
+            compare(kindErrors.join(", "), "", "The narrow table preserves the fixture's declared equal number groups");
         }
         function test_actual_column_geometry_data() {
             const kinds = [
                 {
                     tag: "atoms",
+                    numericGroups: {value: [3, 4, 5, 7]},
+                    // Li1 in the authored table_display structure.
+                    scrollNumbers: {
+                        3: ["atom_site.fract_x", 0, false], 4: ["atom_site.fract_y", 0, false],
+                        5: ["atom_site.fract_z", 0, false], 7: ["atom_site.occupancy", 1, false]
+                    },
                     kinds: ["numbering", "text", "selector", "number", "number", "number", "selector", "number", "icon"],
                     expectedPolicy: "equal",
                     pinned: 2,
@@ -651,6 +769,7 @@ Item {
                 },
                 {
                     tag: "experiments",
+                    numericGroups: {},
                     expandedGroupBoxOwner: true,
                     kinds: ["numbering", "icon", "icon", "experiment-name", "selector", "selector", "selector", "icon"],
                     expectedPolicy: "content",
@@ -664,6 +783,7 @@ Item {
                 },
                 {
                     tag: "background",
+                    numericGroups: {number: [2], value: [3]},
                     kinds: ["numbering", "text", "number", "number", "spacer", "icon"],
                     expectedPolicy: "content",
                     actions: [5],
@@ -678,6 +798,7 @@ Item {
                 },
                 {
                     tag: "exclusions",
+                    numericGroups: {number: [2, 3]},
                     kinds: ["numbering", "text", "number", "number", "spacer", "icon"],
                     expectedPolicy: "content",
                     actions: [5],
@@ -692,6 +813,7 @@ Item {
                 },
                 {
                     tag: "orientation",
+                    numericGroups: {short: [3, 4, 5], value: [6, 7]},
                     kinds: ["numbering", "icon", "selector", "text", "text", "text", "number", "number", "icon"],
                     expectedPolicy: "content",
                     actions: [8],
@@ -705,6 +827,12 @@ Item {
                 },
                 {
                     tag: "reflections",
+                    numericGroups: {number: [2, 3, 4]},
+                    // The authored reflection's d, 2θ and F² from createGeometryFixture.
+                    scrollNumbers: {
+                        2: ["refln.d_spacing", 3.4, true], 3: ["refln.two_theta", 12, true],
+                        4: ["refln.f_squared_calc", 123.4, false]
+                    },
                     pinned: 2,
                     kinds: ["numbering", "text", "number", "number", "number"],
                     expectedPolicy: "content",
@@ -798,20 +926,75 @@ Item {
             // These stand-alone fixtures need a viewport that crosses a real row.
             table.roomHeight = table.heightFor(4.5);
         }
+        function initialGeometry(table, row, kind) {
+            const body = geometryCells(row, kind), head = geometryCells(table.headerItem, kind);
+            const next = table.itemAtIndex(4);
+            return {
+                record: policyRecord(table, body, head, [], []),
+                height: table.height,
+                halfRow: next ? (table.height - next.mapToItem(table, 0, 0).y) / next.height : -1
+            };
+        }
+        function checkFirstGeometry(data, frames) {
+            verify(frames.length > 0, "The large fixture has an observed first drawn frame");
+            const first = frames[0];
+            compare(first.record.body.length, data.count, "The first frame draws all authored body columns");
+            compare(first.record.head.length, data.count, "The first frame draws all authored header columns");
+            const numericColumns = Object.values(data.numericGroups).reduce((all, cols) => all.concat(cols), []);
+            let nameWidth = first.record.body[data.idColumn].width;
+            let widened = false;
+            for (const [index, frame] of frames.entries()) {
+                const record = frame.record;
+                compare(numericErrors(data, record).join(", "), "",
+                    `Frame ${index + 1} has the independently declared same-kind number widths`);
+                fuzzyCompare(frame.height, first.height, 0.6, "T7 keeps the height of the first drawn frame");
+                verify(Math.abs(frame.halfRow - 0.5) < 0.06, "T7 draws the authored half of the fifth row from the first frame");
+                compare(record.body.length, data.count, "The drawn frame retains all body columns");
+                compare(record.head.length, data.count, "The drawn frame retains all header columns");
+                for (const col of numericColumns) {
+                    const body = record.body[col], head = record.head[col];
+                    fuzzyCompare(head.x, body.x, 0.6, `Frame ${index + 1} aligns scientific header ${col} with its column`);
+                    fuzzyCompare(head.width, body.width, 0.6, `Frame ${index + 1} matches the width of scientific column ${col}`);
+                }
+                for (const side of ["body", "head"]) {
+                    for (let col = 0; col < data.count; ++col) {
+                        if (col === data.idColumn)
+                            continue;
+                        const cell = record[side][col];
+                        if (!numericColumns.includes(col)) {
+                            fuzzyCompare(cell.width, first.record[side][col].width, 0.6,
+                                `T6 keeps non-name column ${col} at its first drawn width`);
+                            continue;
+                        }
+                        verify(numberRoom(cell) > 0 && cell.ink && cell.ink.right <= cell.x + cell.width + 0.6,
+                            `Frame ${index + 1} fits the number or header in column ${col}`);
+                        fuzzyCompare(numberReserve(data, record, side, col),
+                            numberReserve(data, first.record, side, col), 0.6,
+                            `T6 leaves scientific column ${col} at its first drawn width`);
+                    }
+                }
+                const nextNameWidth = record.body[data.idColumn].width;
+                if (Math.abs(nextNameWidth - nameWidth) > 0.6) {
+                    verify(!widened && nextNameWidth > nameWidth, "T6 allows one late widening of the name column");
+                    widened = true;
+                    nameWidth = nextNameWidth;
+                }
+            }
+        }
         function test_actual_column_geometry(data) {
             const kind = data.tag.split("-")[0];
             const {group, table} = createGeometryFixture(data, 610);
             const expandedOwner = data.expandedGroupBoxOwner ? group : null;
             const offscreenFixture = data.rows === 112 && (kind === "atoms" || kind === "orientation");
+            const initialFrames = [];
             paintedGeometry(table, data, 610, "model publication", () => publishGeometryRows(table),
-                () => offscreenFixture || geometrySettled(table, expandedOwner));
-            if (offscreenFixture) {
-                // T6 permits the initial offscreen measurement to finish after first paint.
-                // Complete that synthetic fixture work before timing any resize.
-                tryVerify(() => table.measuredCount === data.rows && table.measuredRevision === table.modelRevision
-                    && !table.measureRunning && geometrySettled(table, expandedOwner), 10000,
-                    "The whole synthetic fixture has completed its first measurement of the installed model revision");
-            }
+                () => offscreenFixture || geometrySettled(table, expandedOwner),
+                offscreenFixture ? row => initialFrames.push(initialGeometry(table, row, kind)) : null,
+                offscreenFixture ? () => table.measuredCount === data.rows
+                    && table.measuredRevision === table.modelRevision && !table.measureRunning
+                    && geometrySettled(table, expandedOwner) : null);
+            if (offscreenFixture)
+                checkFirstGeometry(data, initialFrames);
             const widths = [], records = [], seenIdentifiers = [];
             for (const width of [610, 930]) {
                 if (width !== table.width)
