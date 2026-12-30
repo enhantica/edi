@@ -57,9 +57,11 @@ prevent.
     plus the group and other bits of the destination folder, each change checked, so the owner can always traverse and
     remove the tree; any failure removes the staging folder and reports it. What the download replaces stays until
     the new tree is complete: a folder is exchanged by the swap every save uses (ADR-0137), so a failure or a stop
-    leaves the old folder, and what replaces an entry of it keeps that entry's permissions. Its marker stays with it;
+    leaves the old folder. A stopped exchange is settled before the next download looks at the folder or the network.
+    A file or a link with the folder's name is refused before anything is read or written;
   - a cached project counts only when complete: its marker, a hidden `.<folder>.complete` file beside it holding the
-    archive's SHA-256, is written last after the rename, and a later download reuses the folder only when that marker
+    archive's SHA-256, is written last after the rename (one that cannot be written does not fail the download: the
+    next one fetches again), and a later download reuses the folder only when that marker
     is a plain file naming the index's digest and the folder and its `project.edi` are plain entries. Anything else is
     replaced by a fresh download. An index that records no digest gives a folder named `<entry id>` alone, which can be
     the user's own: its marker is empty, and without `overwrite` a folder there that is not a complete download is

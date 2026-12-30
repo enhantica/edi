@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <optional>
 #include <sstream>
 #include <iterator>
 #include <random>
@@ -150,44 +151,45 @@ void finish_permissions(const fs::path& staging, const fs::path& destination) {
     }
 }
 
-// Put the complete tree `staging` at `target`, whose project lock the caller holds. What is there goes only once the
-// new tree has the name, and comes back when it cannot get it.
-void put_in_place(const fs::path& staging, const fs::path& target) {
+// The lock of a project folder about to be looked at or replaced, once an exchange of it that was stopped part way is
+// settled. A file or a link with its name is refused: neither is ever replaced or followed.
+std::shared_ptr<void> settled(const Placement& where) {
+    if (where.folder.empty()) return {};
     std::error_code ec;
-    const auto refuse = [&](const std::string& why) {
-        throw IoError("Cannot put " + target.string() + " in place: " + why);
-    };
-    const fs::file_type there = fs::symlink_status(target, ec).type();
-    if (there == fs::file_type::directory) {
-        try {
-            edi::publish_folder(staging.string(), target.string());
-        } catch (const std::exception& refusal) {
-            refuse(refusal.what());
-        }
-        return;
-    }
-    // The exchange takes folders only. A link or a file there is replaced itself, never followed.
-    fs::path aside;
-    if (there != fs::file_type::not_found) {
-        aside = private_name(target, ".replaced");
-        fs::rename(target, aside, ec);
-        if (ec) refuse(ec.message());
-    }
-    fs::rename(staging, target, ec);
-    if (ec) {
-        const std::string why = ec.message();
-        if (!aside.empty()) fs::rename(aside, target, ec);
-        refuse(why);
-    }
-    if (!aside.empty()) fs::remove(aside, ec);
+    if (const auto there = fs::symlink_status(where.folder, ec); fs::exists(there) && !fs::is_directory(there))
+        throw IoError(where.folder + " is a file or a link, not a folder; move it away or choose another destination");
+    auto lock = edi::lock_project(where.folder);
+    edi::recover_project_writes(where.folder);
+    return lock;
 }
 
-// Unpack into a folder this call creates and owns beside `target`, then put the complete tree in place and write its
-// marker. Every filesystem step is checked; on any failure the staging folder goes, and what was at `target` stays with
-// its marker. That marker also fits the new tree: a folder's name holds the start of its archive's digest.
+// Put the complete tree `staging` at `target`, whose lock the caller holds, and write its marker. An old folder goes
+// only once the new one has the name; when it stays, so does its marker.
+void put_in_place(const fs::path& staging, const fs::path& target, const std::string& digest) {
+    std::error_code ec;
+    const fs::path marker = marker_of(target);
+    const std::optional<std::string> earlier = plain_file(marker) ? std::optional(read_file(marker)) : std::nullopt;
+    const auto mark = [&marker](const std::string& text) {
+        try {
+            write_through_staging(marker, text);
+        } catch (const IoError&) {  // NOLINT(bugprone-empty-catch) without it the next download fetches again
+        }
+    };
+    fs::remove(marker, ec);
+    try {
+        if (fs::is_directory(target)) edi::publish_folder(staging.string(), target.string());
+        else if (fs::rename(staging, target, ec); ec) throw IoError(ec.message());
+    } catch (const std::exception& refusal) {
+        if (earlier && fs::exists(target, ec)) mark(*earlier);
+        throw IoError("Cannot put " + target.string() + " in place: " + refusal.what());
+    }
+    mark(digest);
+}
+
+// Unpack into a folder this call creates and owns beside `target`, then put the complete tree in place. Every filesystem
+// step is checked; on any failure the staging folder goes, and what was at `target` stays with its marker.
 std::string unpack_staged(std::string_view bytes, const fs::path& target, const std::string& digest) {
     std::error_code ec;
-    if (fs::symlink_status(target, ec).type() == fs::file_type::not_found) fs::remove(marker_of(target), ec);
     fs::path staging;
     for (int attempt = 0; attempt < 100 && staging.empty(); ++attempt) {
         const fs::path name = private_name(target, ".unpacking");
@@ -201,12 +203,11 @@ std::string unpack_staged(std::string_view bytes, const fs::path& target, const 
                      .lexically_relative(staging)
                      .string();
         finish_permissions(staging, target.parent_path());
-        put_in_place(staging, target);
+        put_in_place(staging, target, digest);
     } catch (...) {
         fs::remove_all(staging, ec);
         throw;
     }
-    write_through_staging(marker_of(target), digest);
     return inside.empty() || inside == "." ? target.string() : (target / inside).string();
 }
 
@@ -398,12 +399,7 @@ std::string stored(const Placement& where, const File& file) {
 
 std::string store(const Placement& where, const File& file, std::string_view bytes, bool overwrite) {
     if (const auto problem = content_problem(bytes, file, where.file); !problem.empty()) throw std::runtime_error(problem);
-    // An exchange of the folder that was stopped part way is settled before anything looks at it.
-    std::shared_ptr<void> lock;
-    if (std::error_code error; !where.folder.empty() && !fs::is_symlink(where.folder, error)) {
-        lock = edi::lock_project(where.folder);
-        edi::recover_project_writes(where.folder);
-    }
+    const std::shared_ptr<void> lock = settled(where);
     if (!overwrite) {
         if (const auto kept = stored(where, file); !kept.empty()) return kept;
     }
@@ -555,6 +551,7 @@ std::string download(const std::vector<std::string>& sources, const std::string&
         }
     if (chosen == nullptr) throw std::invalid_argument("Entry '" + entry.id + "' has no " + format + " file");
     const Placement where = placement(destination, entry, *chosen);
+    settled(where);  // before the network, so an old folder is back offline too
     if (!overwrite) {
         refuse_other_entry(index, destination, entry, *chosen, where);
         if (std::string kept = stored(where, *chosen); !kept.empty()) return kept;
