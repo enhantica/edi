@@ -148,8 +148,7 @@ EaComponents.ApplicationWindow {
 
     // The supported minimum (AppSizes): the window cannot be made smaller than every page is made for.
     minimumWidth: AppSizes.minimumAppWidth
-    // The headless platforms warn on every later size-hint change and nobody drags their window, so they keep one value.
-    minimumHeight: Qt.platform.pluginName === "offscreen" || Qt.platform.pluginName === "minimal" ? AppSizes.minimumAppHeight(AppSizes.sideBarBelowWidth) : AppSizes.minimumAppHeight(width)
+    minimumHeight: AppSizes.minimumAppHeight
     // Below 600 px the app bar keeps Save, Undo, the pages as icons, the assistant and Preferences (ADR-0103 decision 2).
     readonly property bool compactAppBar: AppSizes.compact
 
@@ -272,17 +271,34 @@ EaComponents.ApplicationWindow {
         onUpdateRequested: window.updateApplication()
     }
 
+    // Blue is what is shown at the right: the sidebar or the assistant (the owner, 2026-12-30).
     appBarRightButtons: [
+        EaElements.ToolButton {
+            objectName: "appBar.button.sideBar"
+            readonly property bool shows: enabled && AppState.sideShown && !assistantToggle.assistantSelected
+            fontIcon: "ed:sidebar-right"
+            checked: shows
+            enabled: EaGlobals.Vars.appBarCurrentIndex !== AppState.Page.Home
+            ToolTip.text: !enabled ? qsTr("The sidebar is on the project's pages") : !shows ? qsTr("Show the sidebar") : AppSizes.oneSide ? qsTr("Show the main view") : qsTr("Hide the sidebar")
+            Accessible.name: shows ? qsTr("Hide the sidebar") : qsTr("Show the sidebar")
+            onClicked: {
+                const show = !shows;
+                if (assistantToggle.assistantSelected)
+                    assistantToggle.click();
+                AppState.showSideBar(show);
+            }
+        },
         EaElements.ToolButton {
             id: assistantToggle
             KeyNavigation.tab: window.assistantPanelVisible && window.assistantPanelShown ? window.assistantPanel.firstFocusItem : null
             objectName: "assistant.toggle"
             readonly property bool assistantSelected: ApplicationInfo.assistantAvailable && window.assistantPanelShown
-            fontIcon: assistantSelected ? "ed:sidebar-right" : "ed:assistant"
+            fontIcon: "ed:assistant"
+            checked: assistantSelected
             // Without the assistant built in (the web, ADR-0023 §6) the button stays, and opens the note instead.
             enabled: !ApplicationInfo.assistantBuilt || !ApplicationInfo.assistantAvailable || window.assistantWorkflowPage !== null
-            ToolTip.text: !ApplicationInfo.assistantBuilt ? qsTr("AI assistant: available in the desktop app") : !ApplicationInfo.assistantAvailable ? ApplicationInfo.assistantUnavailableReason : window.assistantWorkflowPage === null ? qsTr("Assistant is available on project workflow pages") : assistantToggle.assistantSelected ? qsTr("Show project sidebar") : qsTr("Open assistant")
-            Accessible.name: !ApplicationInfo.assistantAvailable ? qsTr("AI assistant unavailable") : assistantToggle.assistantSelected ? qsTr("Show project sidebar") : qsTr("Open assistant")
+            ToolTip.text: !ApplicationInfo.assistantBuilt ? qsTr("AI assistant: available in the desktop app") : !ApplicationInfo.assistantAvailable ? ApplicationInfo.assistantUnavailableReason : window.assistantWorkflowPage === null ? qsTr("Assistant is available on project workflow pages") : assistantToggle.assistantSelected ? qsTr("Close assistant") : qsTr("Open assistant")
+            Accessible.name: !ApplicationInfo.assistantAvailable ? qsTr("AI assistant unavailable") : assistantToggle.assistantSelected ? qsTr("Close assistant") : qsTr("Open assistant")
             Accessible.description: ApplicationInfo.assistantBuilt ? ApplicationInfo.assistantUnavailableReason : qsTr("The AI assistant is available in the desktop app")
             onClicked: ApplicationInfo.assistantBuilt ? ApplicationInfo.assistantToolbarActivated(window, assistantToggle, window.assistantPanel, Session, Preferences, assistantDesktopOnlyDialog) : assistantDesktopOnlyDialog.open()
         },
@@ -798,7 +814,7 @@ EaComponents.ApplicationWindow {
         parent: Overlay.overlay
         anchors.fill: parent
         z: 1000000
-        visible: window.width < AppSizes.minimumAppWidth || window.height < AppSizes.minimumAppHeight(window.width)
+        visible: window.width < AppSizes.minimumAppWidth || window.height < AppSizes.minimumAppHeight
         color: EaStyle.Colors.contentBackground
 
         // The content beneath takes no pointer input while it is hidden.
@@ -842,16 +858,16 @@ EaComponents.ApplicationWindow {
     }
 
     // The sidebar's width follows the window smoothly (AppSizes.sideBarWidthFor; ADR-0103 decision 3); below
-    // AppSizes.sideBarBelowWidth it sits under the main view at the window's full width (WorkflowPage).
+    // AppSizes.switchWidth it has the window's full width, shown instead of the main view (WorkflowPage).
     Binding {
         target: AppSizes
         property: "appWidth"
         value: window.width
     }
     Binding {
-        target: EaStyle.Sizes
-        property: "sideBarBelow"
-        value: AppSizes.appWidth < AppSizes.sideBarBelowWidth
+        target: AppState
+        property: "assistantBeside"
+        value: ApplicationInfo.assistantBuilt && window.assistantWorkflowPage !== null && (window.assistantPanelShown || Session.assistant.showingActions)
     }
     // The width steps as last measured, so a chosen width mode holds before any project's table is laid out, and kept
     // whenever a table notes them again (the owner, 2026-11-22).
@@ -890,7 +906,7 @@ EaComponents.ApplicationWindow {
     Binding {
         target: EaStyle.Sizes
         property: "sideBarWidth"
-        value: EaStyle.Sizes.sideBarBelow ? Math.round(AppSizes.appWidth) : AppSizes.sideBarWidthChosen(AppSizes.appWidth, Preferences.sideBarWidthMode, Preferences.sideBarManualWidth)
+        value: AppSizes.oneSide ? Math.round(AppSizes.appWidth) : AppSizes.sideBarWidthChosen(AppSizes.appWidth, Preferences.sideBarWidthMode, Preferences.sideBarManualWidth)
     }
 
     Shortcut {

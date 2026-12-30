@@ -331,7 +331,6 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_PROPERTY(edi_app::StructureViewModel* currentStructure READ currentStructure NOTIFY currentStructureChanged)
     Q_PROPERTY(edi_app::ExperimentViewModel* currentExperiment READ currentExperiment NOTIFY currentExperimentChanged)
     // The most rows of Bragg ticks a pattern of the project's has: one per linked structure, two for a magnetic one.
-    Q_PROPERTY(int patternBraggRows READ patternBraggRows NOTIFY patternBraggRowsChanged)
     Q_PROPERTY(bool canLoadStructure READ canLoadStructure NOTIFY canLoadStructureChanged)
     // Create experiment adds an experiment without data, beside experiments with data too: a fit skips it, a
     // calculation covers it. A scan project keeps its one template experiment.
@@ -599,7 +598,6 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void setCurrentExperimentIndex(int index);
     StructureViewModel* currentStructure() const { return structure_models_.value(current_structure_); }
     ExperimentViewModel* currentExperiment() const { return experiment_models_.value(current_experiment_); }
-    int patternBraggRows() const { return pattern_bragg_rows_; }
     // A project holds any number of structures (phases); loading one is always possible.
     bool canLoadStructure() const { return true; }
     bool canCreateExperiment() const;
@@ -1465,7 +1463,6 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void currentExperimentGroupChanged();
     void currentDatasetIndexChanged();
     void currentExperimentChanged();
-    void patternBraggRowsChanged();
     void canLoadStructureChanged();
     void canCreateExperimentChanged();
     void newExperimentTargetChanged();
@@ -2469,8 +2466,6 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     PatternExport* pattern_export_;
     StructureViewOptions* structure_view_options_;
     int current_structure_ = -1;
-    int pattern_bragg_rows_ = 0;
-    void syncPatternBraggRows();
     int current_experiment_ = -1;
     int series_revision_ = 0;
     void syncSeries();
