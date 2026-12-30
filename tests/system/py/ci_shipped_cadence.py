@@ -14,7 +14,11 @@ from pathlib import Path
 
 import yaml
 
-from tests.fixtures.ci_cadence.linux_changes import REQUIRED_TASK_CHANGES, TASKS
+from tests.fixtures.ci_cadence.linux_changes import (
+    REQUIRED_TASK_CHANGES,
+    SYSTEM_JOB_MINUTES,
+    TASKS,
+)
 from tests.fixtures.fast_ci.workflow import run_shell
 from tests.system.py.ci_execution_contract import (
     contexts,
@@ -349,7 +353,8 @@ def step_errors(accepted, actual, changes):
             change = changes['steps'].get((job, title), {})
             if change.get('dropped'):
                 continue
-            now = actual.get(change.get('job', job), {}).get(title)
+            current_job = change.get('job', job)
+            now = actual.get(current_job, {}).get(title)
             if now is None:
                 errors.append(f'{job}: {title}: gone')
                 continue
@@ -364,11 +369,30 @@ def step_errors(accepted, actual, changes):
             )
             env = {**before['env'], **changes['changed settings'], **change.get('settings', {})}
             env = {k: v for k, v in env.items() if k not in change.get('without', ())}
+            if current_job in SYSTEM_JOB_MINUTES:
+                env['JOB_MINUTES'] = str(SYSTEM_JOB_MINUTES[current_job])
             for key in sorted(env.keys() | now['env'].keys()):
                 value = now['env'].get(key)
-                expected = [env[key]] if key in env else added.get(key, ())
+                expected = [env[key]] if key in env else added.get(key, set())
                 if value not in expected:
                     errors.append(f'{job}: {title}: setting {key} is {value!r}')
+    return errors
+
+
+def system_job_budget_errors(workflow):
+    errors = []
+    for name, minutes in SYSTEM_JOB_MINUTES.items():
+        job = workflow['jobs'].get(name, {})
+        env_minutes = job.get('env', {}).get('JOB_MINUTES')
+        if str(env_minutes) != str(minutes):
+            errors.append(f'{name}: JOB_MINUTES must be {minutes}, got {env_minutes!r}')
+        timeout = job.get('timeout-minutes')
+        if type(timeout) is not int or timeout != minutes:
+            errors.append(f'{name}: timeout-minutes must be {minutes}, got {timeout!r}')
+        for step in job.get('steps', []):
+            override = step.get('env', {})
+            if 'JOB_MINUTES' in override and str(override['JOB_MINUTES']) != str(minutes):
+                errors.append(f'{name}: {step.get("name")}: JOB_MINUTES must stay {minutes}')
     return errors
 
 

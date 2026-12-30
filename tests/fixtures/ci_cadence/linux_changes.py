@@ -22,6 +22,9 @@ NATIVE_BUILD = 'Build the native code once (core-build, then edi_tests in the sa
 BROWSER = 'pixi run --skip-deps wasm-parallel-check'
 TWO_THREADS = 'The two-thread witness (ThreadSanitizer)'
 
+# ADR-0147 budgets the seeded series separately on Linux and the weekly suite on macOS.
+SYSTEM_JOB_MINUTES = {'system': 115, 'system-macos': 120}
+
 CHANGES = {
     # Every full run reads the list of known reds, the candidate too (ADR-0147).
     'changed settings': {'PYTEST_PLUGINS': KNOWN_REDS},
@@ -222,10 +225,13 @@ TASKS = {
     # edi 81044912a: run the same binary through the exact-outcome registry adapter.
     'app-test-scan-save': [
         (
-            'QT_QUICK_BACKEND=software build/app/app/edi_scan_save_tests',
             (
-                'QT_QUICK_BACKEND=software python tools/ci/scan_save_outcomes.py '
+                'QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software '
                 'build/app/app/edi_scan_save_tests'
+            ),
+            (
+                'QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software '
+                'python tools/ci/scan_save_outcomes.py build/app/app/edi_scan_save_tests'
             ),
         ),
     ],

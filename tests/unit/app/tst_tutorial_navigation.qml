@@ -208,9 +208,13 @@ TestCase {
             settleTour(startsFit ? item : null);
     }
     function settleTour(polishTarget) {
+        const fitting = () => Session.project?.fit.running || Session.project?.fit.waitingForData;
+        const fitWasActive = fitting();
         OnboardingProbe.advanceClock(1000);
         OnboardingProbe.advanceClock(1000);
-        verify(waitForPolish(polishTarget || app), "The injected transition settles its clicked control during a fit and the whole window for ordinary inputs");
+        // The fit can keep the window busy for more than the ordinary transition budget.
+        const limit = !polishTarget && (fitWasActive || fitting()) ? 20000 : 5000;
+        verify(waitForPolish(polishTarget || app, limit), "The injected transition settles its clicked control during a fit and the whole window for ordinary inputs");
     }
     // The list makes the rows below its visible part while the app is idle.
     function tutorialRow(id) {
@@ -4138,6 +4142,33 @@ TestCase {
         compare(requiredFitWaitMs(13), 65000, "Further datasets each add the unchanged system-tier five-second work allowance");
         compare(requiredFitWaitMs(73), 365000, "The 73-pattern scan has a finite work-derived completion guard");
     }
+    function scanCompletedBeforeStop(step) {
+        const fit = Session.project?.fit;
+        return panel.waitStep === step && fit?.scanMode && !fit.running && !fit.waitingForData &&
+            fit.outcome === "success" && AppState.fitResultsOpen;
+    }
+    function restartAndStopScan() {
+        const fit = Session.project.fit;
+        const waitForUi = predicate => {
+            OnboardingProbe.advanceClock(100);
+            OnboardingProbe.incubate(app);
+            return predicate();
+        };
+        press(liveTarget("fit.results.ok"), "Close the completed scan results", false, false);
+        tryVerify(() => waitForUi(() => !AppState.fitResultsOpen && fit.canReset), 5000,
+            "The completed tutorial scan offers Reset fits after results close");
+        press(liveTarget("statusBar.fit.reset"), "Reset the tutorial scan", false, false);
+        const question = () => Probe.visibleDialogs(app).find(dialog => dialog.objectName === "statusBar.fit.resetDialog");
+        tryVerify(() => waitForUi(() => question()?.opened), 5000, "Reset asks before clearing the tutorial results");
+        press(Ui.dialogButton(question(), "statusBar.fit.resetDialog.ok"), "Confirm clearing the tutorial scan results", false, false);
+        tryVerify(() => waitForUi(() => fit.scanFitted === 0 && !question() && fit.available), 15000,
+            "Reset makes a fresh scan available at the same tutorial card");
+        const button = liveTarget("statusBar.fit.button");
+        press(button, "Fit the reset tutorial scan", false, false);
+        tryVerify(() => waitForUi(() => fit.running && button.operation === "stopFit"), 15000,
+            "The restarted scan offers Stop while the fit runs");
+        press(button, "Stop the restarted tutorial scan", false, false);
+    }
     function walkRequiredTutorial(data, last, inspect = null, from = 0) {
         const first = panel.firstStep;
         const steps = panel.steps.slice(first);
@@ -4225,11 +4256,21 @@ TestCase {
                     }
                 }
             }
+            const scanStop = data.tutorial === "lesson-6.7" && step.check === "fit-stopped";
             tryVerify(() => {
                 OnboardingProbe.advanceClock(asyncPrefix ? 150 : 16);
                 OnboardingProbe.incubate(app);
-                return panel.step > liveIndex;
+                return panel.step > liveIndex || (scanStop && scanCompletedBeforeStop(liveIndex));
             }, 60000, "The panel advances after the declared action completes, including asynchronous loads");
+            if (scanStop && panel.step === liveIndex) {
+                restartAndStopScan();
+                tryVerify(() => {
+                    OnboardingProbe.advanceClock(16);
+                    OnboardingProbe.incubate(app);
+                    return Session.project.fit.outcome === "stopped" && panel.step > liveIndex;
+                }, 20000, "A real Stop advances the recovered scan to its stopped results");
+                console.info("TUTORIAL_SCAN_STOP_RECOVERED " + data.tutorial);
+            }
             compare(panel.step, liveIndex + 1, "The panel reaches the next written step without skipping its target");
             if (data.recipe && step.target === "background.estimate") {
                 verify(recipeBackgroundReset.count + recipeBackgroundInserted.count > 0, "Each taught Estimate replaces actual background rows before the lesson advances");
