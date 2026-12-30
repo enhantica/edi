@@ -777,8 +777,25 @@ private slots:
         const QString place = QFileInfo(expected).canonicalFilePath();
         return !place.isEmpty() && QFileInfo(held).canonicalFilePath().startsWith(place + u'/');
     }
-    // What is wrong with one parameter cell, or nothing. `marked` counts the marks drawn, `gave` those that gave way.
-    static QString cellFault(QQuickItem* cell, int& marked, int& gave) {
+    // The width of the shortest form a cell may write a number in (ADR-0017 §21): as it is, one digit times a power of ten,
+    // or plain, with one digit or the whole digits before the point. A number written with a power of ten keeps it.
+    static qreal shortestForm(const QString& written, double value, const QFontMetricsF& metrics) {
+        if (value == 0) return metrics.horizontalAdvance(u'0');
+        int power = int(std::floor(std::log10(std::abs(value))));
+        const int decimals = std::max(0, -power);
+        const QString plain = QString::number(value, 'f', decimals);
+        int first = int(std::round(std::abs(value) / std::pow(10.0, power)));
+        if (first == 10) first = 1, ++power;
+        const QString superscriptDigits = QString::fromUtf8("⁰¹²³⁴⁵⁶⁷⁸⁹");
+        QString powered = (value < 0 ? QStringLiteral("-") : QString()) + QChar(u'0' + first) + QString::fromUtf8(power < 0 ? "×10⁻" : "×10");
+        for (const QChar digit : QString::number(std::abs(power))) powered += superscriptDigits.at(digit.digitValue());
+        const QString bare = QString(written).remove(QRegularExpression(QStringLiteral("\\([0-9]+\\)")));
+        const qreal width = std::min(metrics.horizontalAdvance(powered), metrics.horizontalAdvance(bare));
+        return written.contains(QString::fromUtf8("×10")) ? width : std::min(width, metrics.horizontalAdvance(plain));
+    }
+    // What is wrong with one parameter cell, or nothing. `marked` counts the marks drawn, `gave` those that gave way;
+    // `spare` becomes the least room any of them had left beside the shortest form of its number.
+    static QString cellFault(QQuickItem* cell, int& marked, int& gave, qreal* spare = nullptr) {
         const auto* item = cell->property("item").value<ParameterItem*>();
         const QString text = cell->property("text").toString();
         const QString where = QStringLiteral("%1 %2 in %3: ").arg(cell->objectName(), text).arg(cell->width());
@@ -802,6 +819,8 @@ private slots:
         if (!tied) return {};
         if (!cell->property("helpText").toString().contains(cell->property("valueBadge").value<QObject*>()->property("title").toString()))
             return where + QStringLiteral("hover");
+        const qreal over = end - left - shortestForm(cell->property("valueText").toString(), item->value(), QFontMetricsF(font)) - cell->property("markWidth").toReal();
+        if (spare != nullptr) *spare = std::min(*spare, over);
         if (mark->isVisible()) {
             ++marked;
             const qreal start = cell->property("effectiveHorizontalAlignment").toInt() == Qt::AlignRight ? room - content
@@ -812,15 +831,7 @@ private slots:
         }
         ++gave;
         // Given way only where the shortest form and the mark together have no room.
-        const bool zero = item->value() == 0;
-        int power = zero ? 0 : int(std::floor(std::log10(std::abs(item->value()))));
-        int first = int(std::round(std::abs(item->value()) / std::pow(10.0, power)));
-        if (first == 10) first = 1, ++power;
-        const QString superscriptDigits = QString::fromUtf8("⁰¹²³⁴⁵⁶⁷⁸⁹");
-        QString shortest = (item->value() < 0 ? QStringLiteral("-") : QString()) + QChar(u'0' + first) + QString::fromUtf8(power < 0 ? "×10⁻" : "×10");
-        for (const QChar digit : QString::number(std::abs(power))) shortest += superscriptDigits.at(digit.digitValue());
-        if (zero) shortest = QStringLiteral("0");
-        if (left + QFontMetricsF(font).horizontalAdvance(shortest) + cell->property("markWidth").toReal() <= end - 1)
+        if (over >= 0)
             return where + QStringLiteral("mark gone with room for it");
         return {};
     }
@@ -1083,6 +1094,7 @@ Item {
         for (int step = 0; whole - 1 - 3 * step >= 320; ++step) widths.append(whole - 1 - 3 * step);
         widths.append(whole);
         int mostGave = 0;
+        qreal spare = whole;
         QSet<QString> zeros;
         for (qsizetype at = 0; at < widths.size(); ++at) {
             table->setWidth(widths.at(at));
@@ -1091,7 +1103,7 @@ Item {
             for (int row = 0; row < 3; ++row)
                 for (const QString& name : names) {
                     if (cell(name, row)->property("item").value<ParameterItem*>() == nullptr) continue;
-                    const QString fault = cellFault(cell(name, row), marked, gave);
+                    const QString fault = cellFault(cell(name, row), marked, gave, &spare);
                     QVERIFY2(fault.isEmpty(), qPrintable(QStringLiteral("at %1: %2").arg(widths.at(at)).arg(fault)));
                 }
             QVERIFY(marked + gave >= 6);
@@ -1106,8 +1118,8 @@ Item {
             for (const auto& [name, value] : {std::pair{"ani12", "0.00026"}, std::pair{"ani13", "0.00017"}})
                 QVERIFY2(cell(name, 2)->property("text").toString().contains(QLatin1String(value)), qPrintable(cell(name, 2)->property("text").toString()));
         }
-        // Only a negative one is ever too wide for its mark: the columns are as wide as the widest of the table's shortest forms.
-        QCOMPARE(mostGave > 0, tied.startsWith(QLatin1Char('-')));
+        // A mark gives way exactly where a number's shortest form and its mark have no room together, which the font decides.
+        QVERIFY2((mostGave > 0) == (spare < 0), qPrintable(QStringLiteral("%1 gave way, %2 px to spare").arg(mostGave).arg(spare)));
         // The zero, which keeps its uncertainty while it is free, showed every decimal where it fitted and fewer where not.
         if (!free) return;
         const QString seen = QStringList(zeros.cbegin(), zeros.cend()).join(QStringLiteral(", "));
