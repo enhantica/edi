@@ -308,8 +308,8 @@ def check_replayed_view(receipt, row):
             f'step {number} {target} exactly once'
         )
     for state in arrivals:
-        assert state['collapsed'] is False, (
-            'The authored path opens the field group before asking for the field: '
+        assert state['open'] is True, (
+            'The rendered field is in its open sidebar group on arrival: '
             f'{lesson} step {number} {state["group"]}'
         )
         assert state['tabInstructed'], (
