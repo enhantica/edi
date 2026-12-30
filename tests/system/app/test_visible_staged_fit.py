@@ -242,25 +242,23 @@ WATCH_SCRIPT = """
     if (hiddenBank) {
         const list = named('parameters.list');
         const filter = list.sourceModel;
-        const erasers = ['parameters.clearFilters', 'parameters.clearFiltersBelow'].map(named);
+        const eraser = named('parameters.clearFilters');
         watch.snapshot = () => {
             const listed = new Set(Array.from({length: list.count}, (_, i) =>
                 filter.text(i, 'path')));
             return {datablock: filter.datablockFilter, name: filter.nameFilter,
                     category: filter.categoryFilter, variability: filter.variability,
-                    erasers: erasers.filter(item => item.visible).map(item => item.objectName),
+                    erasers: eraser.visible ? [eraser.objectName] : [],
                     paths: paths.filter(path => listed.has(path))};
         };
         watch.log.filterResets = [];
-        for (const clear of erasers) {
-            clear.clicked.connect(() => {
-                const reset = {control: clear.objectName,
-                               pointer: clear.visible && inside(clear, pressed),
-                               beforeFits: watch.log.clicks.length};
-                watch.log.filterResets.push(reset);
-                Qt.callLater(() => { reset.after = watch.snapshot(); });
-            });
-        }
+        eraser.clicked.connect(() => {
+            const reset = {control: eraser.objectName,
+                           pointer: eraser.visible && inside(eraser, pressed),
+                           beforeFits: watch.log.clicks.length};
+            watch.log.filterResets.push(reset);
+            Qt.callLater(() => { reset.after = watch.snapshot(); });
+        });
     }
     if (retry) {
         const undo = named('appBar.button.undo');
@@ -1009,16 +1007,18 @@ def test_shown_joint_auto_fit_reveals_parameters_in_another_datablock(tmp_path, 
             ), 'Enter the starting name filter through the visible search field'
             actor.until(lambda _row: native.qml(actor, FINAL_SNAPSHOT)['name'] == search)
         if layout == 'narrow':
-            # The search box is only offered beside the chart. Retain its live filter on resize.
             actor.command('resize', width=560)
+            switch = native.control_expression('appBar.button.sideBar', exposed=True)
+            assert native.qml(
+                actor,
+                f'(() => {{ if (!AppState.sideShown) {switch}.clicked(); return true; }})()',
+            ), 'The compact window reaches its Parameters pane through the real sidebar control'
         initial = {
             'datablock': 'experiment:good',
             'name': search,
             'category': '',
             'variability': 0,
-            'erasers': [
-                'parameters.clearFiltersBelow' if layout == 'narrow' else 'parameters.clearFilters'
-            ],
+            'erasers': ['parameters.clearFilters'],
             'paths': [good_offset],
         }
         actor.until(lambda _row: native.qml(actor, FINAL_SNAPSHOT) == initial)
@@ -1043,14 +1043,12 @@ def test_shown_joint_auto_fit_reveals_parameters_in_another_datablock(tmp_path, 
                 'paths': [good_offset],
                 'resets': 0,
             }, 'The wide eraser cue must resize the window with the original filter still set'
-        eraser = 'parameters.clearFilters' if layout == 'wide' else 'parameters.clearFiltersBelow'
         assert trace['filterResets'] == [
             {
-                'control': eraser,
+                'control': 'parameters.clearFilters',
                 'pointer': True,
                 'beforeFits': 0,
-                'after': initial
-                | {'datablock': '', 'name': '', 'erasers': [eraser], 'paths': selected},
+                'after': initial | {'datablock': '', 'name': '', 'paths': selected},
             }
         ], 'One shown Clear all filters click must reveal the requested rows before fitting'
         assert report['fitting_mode'] == 'joint' and [fit['stage'] for fit in report['fits']] == [

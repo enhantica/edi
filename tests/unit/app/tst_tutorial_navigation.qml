@@ -2952,8 +2952,9 @@ TestCase {
     }
     function test_narrow_step_reveals_its_own_side_and_restores_the_choice_data() {
         return [
-            {tag: "from-main", fromSide: false, lesson: "lesson-2.1", target: "cell.length_a"},
-            {tag: "from-sidebar", fromSide: true, lesson: "interface", target: "mainArea.tab.pattern"}
+            {tag: "from-main", fromSide: false, withAssistant: false, lesson: "lesson-2.1", target: "cell.length_a"},
+            {tag: "from-sidebar", fromSide: true, withAssistant: false, lesson: "interface", target: "mainArea.tab.pattern"},
+            {tag: "with-open-assistant", fromSide: true, withAssistant: true, lesson: "interface", target: "mainArea.tab.pattern"}
         ];
     }
 
@@ -2982,6 +2983,8 @@ TestCase {
         if (Ui.exposed(main) !== Ui.exposed(side) && Ui.exposed(side) !== data.fromSide)
             Ui.click(test, Probe, app, "appBar.button.sideBar");
         expectSide(data.fromSide);
+        const savedNarrow = Preferences.sideBarInstead, savedWide = Preferences.sideBarBeside;
+        const robot = Ui.find(Ui.windowRoot(app), "assistant.toggle");
         const entry = scripts().find(tutorial => tutorial.id === data.lesson);
         verify(entry, "The relevant tutorial is a shipped authored lesson");
         const index = entry.steps.findIndex(step => step.page === "structure" && step.target === data.target);
@@ -2997,11 +3000,36 @@ TestCase {
             const control = Ui.find(host, data.target);
             return control && Ui.exposed(control) && panel.visible;
         }, 4000, "The visible tutorial card has its actual target exposed on the newly revealed pane");
+        if (data.withAssistant) {
+            if (!ApplicationInfo.assistantAvailable)
+                skip("The desktop assistant runtime is required for the authored step conflict");
+            app.width = 1200;
+            Ui.waitForWorkflowPage(test, app, () => OnboardingProbe.advanceClock(100));
+            verify(robot && robot.enabled, "The real assistant can be opened beside the running lesson");
+            const point = Ui.clickPoint(robot);
+            mouseClick(robot, point.x, point.y);
+            tryVerify(() => app.assistantPanelShown && Ui.exposed(app.assistantPanel.contentItem),
+                      3000, "Opening the robot exposes its actual panel while the chart step is active");
+            app.width = 800;
+            expectSide(false);
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(100);
+                return app.assistantPanelShown && !app.assistantPanelVisible;
+            }, 3000, "The chart step wins after crossing the width, with chat still open");
+            compare(Preferences.sideBarInstead, savedNarrow, "The tutorial never writes the narrow choice");
+            compare(Preferences.sideBarBeside, savedWide, "The tutorial never writes the wide choice");
+        }
         panel.stop();
         tryVerify(() => {
             OnboardingProbe.advanceClock(100);
             return panel.tutorial === null;
         }, 3000, "The actual tutorial ends");
+        if (data.withAssistant) {
+            tryVerify(() => app.assistantPanelVisible, 3000, "Ending the lesson returns to the still-open chat");
+            const point = Ui.clickPoint(robot);
+            mouseClick(robot, point.x, point.y);
+            tryVerify(() => !app.assistantPanelShown, 3000, "Closing chat restores the user's own choice");
+        }
         expectSide(data.fromSide);
     }
 

@@ -103,6 +103,43 @@ SmallWindowSession {
                   "Switching panes preserves the actual nondefault sidebar scroll position");
     }
 
+    function test_draft_survives_f6_and_a_wide_to_narrow_resize() {
+        start(1080);
+        verify(shown(pane("sidebarHost")), "The draft begins on the visible wide sidebar");
+        Ui.expandGroup(test, Probe, app, "group.cell");
+        const value = Ui.control(Probe, app, "cell.length_a");
+        press("cell.length_a");
+        const popup = findChild(value, Ui.parameterPopupName(value));
+        tryCompare(popup, "visible", true, 2000, "Opening the real field exposes its popup");
+        const editor = Ui.parameterValue(test, value, popup);
+        const initial = value.item.value;
+        verify(SettingsProof.type(editor, "3.9"), "The real editor accepts a complete numeric draft");
+        compare(editor.text, "3.9", "The draft is pending before the resize");
+        verify(editor.activeFocus, "The original popup field has focus before crossing the width");
+
+        resize(800);
+        panes(true, false);
+        compare(value.item.value, initial, "Narrowing must leave the complete draft unapplied");
+        keyClick(Qt.Key_F6);
+        panes(false, true);
+        tryCompare(popup, "visible", true, 2000, "F6 restores the original numeric popup");
+        tryCompare(editor, "activeFocus", true, 2000, "F6 restores focus to the original numeric field");
+        compare(editor.text, "3.9", "The exact draft comes back after the width crossed the switch");
+        compare(value.item.value, initial, "Restoring the editor does not submit its draft");
+    }
+
+    function test_report_tab_has_a_pointer_target_at_the_minimum() {
+        start(360, 600, "analysis");
+        const report = button("appBar.tab.report"), sidebar = button(sidebarButton);
+        const right = report.mapToItem(app.contentItem, report.width, report.height / 2);
+        const left = sidebar.mapToItem(app.contentItem, 0, sidebar.height / 2);
+        verify(left.x > right.x, "The Report target ends before the sidebar button begins");
+        compare(report.iconOnly, true, "The compact bar uses the Report icon without a caption");
+        press("appBar.tab.report");
+        tryCompare(app.appBarCentralTabs, "currentIndex", AppState.Page.Report, 2000,
+                   "A pointer on the Report icon opens Report at the supported minimum");
+    }
+
     function test_draft_and_open_group_survive_a_switch() {
         start();
         panes(true, false);
