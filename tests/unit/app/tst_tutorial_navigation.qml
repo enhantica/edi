@@ -1539,6 +1539,37 @@ TestCase {
         return lessonRows();
     }
     function test_field_has_an_explicit_group_and_tab_predecessor(data) {
+        const authored = scripts().find(entry => entry.id === data.tutorial).steps;
+        const previous = authored[data.index - 1], current = authored[data.index];
+        if (data.tutorial.startsWith("lesson-7.") && previous?.target === "examples.search"
+                && current.target.startsWith("examples.open.")) {
+            // The worked example has an offline prefix. The search opens the
+            // Examples group before its result, with no account session needed.
+            endLesson();
+            AppState.open(AppState.Page.Home);
+            finishPages();
+            start(data.tutorial);
+            let groupWasOpen = false;
+            const arriving = () => {
+                if (panel.step === panel.firstStep + data.index) {
+                    const group = Ui.find(Ui.page(app), "group.examples", true);
+                    groupWasOpen = group !== null && !group.collapsed;
+                }
+            };
+            panel.stepChanged.connect(arriving);
+            try {
+                walkRequiredTutorial(data, data.index, (step, item, source, index) => {
+                    if (index === data.index) {
+                        verify(groupWasOpen, "The authored search leaves Examples open before asking for its result");
+                        compare(sidebarFieldGroup(item)?.objectName, "group.examples",
+                            "The rendered result belongs to that same Examples group");
+                    }
+                });
+            } finally {
+                panel.stepChanged.disconnect(arriving);
+            }
+            return;
+        }
         const lamn = data.tutorial === "lesson-3.16";
         const steps = isolateLessonStep(data, !lamn), step = steps[data.index];
         const findFolded = lamn && step.target === "microstructure.strain_model.0";
