@@ -9774,8 +9774,8 @@ std::string keep_fit_beside(const Project& project, const std::string& place, co
             ::rmdir(beside.c_str());
 #endif
             if (const fs::file_status left = fs::symlink_status(beside, error); fs::is_directory(left) || !fs::status_known(left))
-                problem += ". The folder " + beside.string() +
-                           " remains; the fitted copy in it may be incomplete, check it before you use it.";
+                problem += ". The folder " + (fs::is_directory(left) ? beside.string() + " remains" : "may remain at " + beside.string()) +
+                           "; the fitted copy in it may be incomplete, check it before you use it.";
             break;
         }
     }
