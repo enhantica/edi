@@ -20,6 +20,7 @@ import json
 import math
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -247,6 +248,26 @@ def shown(unit: Unit) -> str:
     return case.name if count == 1 else f'{case.name} ({piece + 1}/{count})'
 
 
+def run_case(command: list[str], case: Path, timeout: float | None) -> int:
+    if not sys.platform.startswith('linux') or case.name != 'tst_pattern_polish_drawn.qml':
+        return subprocess.run(command, check=False, timeout=timeout).returncode
+    launcher = ROOT / 'tests/fixtures/scan_views/run.sh'
+    # This pixel suite requires OpenGL. Give its existing capture launcher the same time budget.
+    # Stop the whole group on expiry, including the private display servers.
+    with subprocess.Popen(['bash', str(launcher), *command], start_new_session=True) as process:
+        try:
+            return process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(process.pid, signal.SIGTERM)
+                process.wait(timeout=1)
+            except ProcessLookupError:
+                pass
+            except subprocess.TimeoutExpired:
+                os.killpg(process.pid, signal.SIGKILL)
+            raise
+
+
 def execute(
     runner: str, case: Path, batch: list[str], limit: float | None
 ) -> tuple[dict, bool, bool]:
@@ -263,9 +284,7 @@ def execute(
         log = Path(folder) / 'report.txt'
         command = [runner, '-input', str(case), '-o', f'{log},txt', '-o', '-,txt', *batch]
         try:
-            status = subprocess.run(
-                command, check=False, timeout=None if stop is None else max(stop, 1)
-            ).returncode
+            status = run_case(command, case, None if stop is None else max(stop, 1))
         except subprocess.TimeoutExpired:
             status = None
         text = log.read_text(encoding='utf-8', errors='replace') if log.exists() else ''
