@@ -74,6 +74,11 @@
 #include <utility>
 #include <vector>
 #include <iomanip>
+#if defined(_WIN32)
+#include <direct.h>
+#else
+#include <unistd.h>
+#endif
 
 #include "cif_lexer.hpp"
 
@@ -9761,10 +9766,16 @@ std::string keep_fit_beside(const Project& project, const std::string& place, co
                    (left_out.note().empty() ? std::string() : ". " + left_out.note());
         } catch (const std::exception& failed) {
             problem = failed.what();
-            // Only an empty folder goes: a save can fail after the project is written, and the fit is in it then.
-            fs::remove(beside, error);
-            if (fs::exists(beside, error))
-                problem += ". What could be written is in " + beside.string() + "; check it before you use it";
+            // Only an empty folder goes, never a file or a link: a save can fail after the project is written, and the
+            // fit is in it then.
+#if defined(_WIN32)
+            if (fs::is_directory(fs::symlink_status(beside, error))) ::_wrmdir(beside.c_str());
+#else
+            ::rmdir(beside.c_str());
+#endif
+            if (const fs::file_status left = fs::symlink_status(beside, error); fs::is_directory(left) || !fs::status_known(left))
+                problem += ". The folder " + (fs::is_directory(left) ? beside.string() + " remains" : "may remain at " + beside.string()) +
+                           "; the fitted copy in it may be incomplete, check it before you use it.";
             break;
         }
     }

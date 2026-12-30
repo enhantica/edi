@@ -260,8 +260,8 @@ def fitted_folder_faults(tmp_path_factory):
 
 
 @pytest.mark.skipif(sys.platform != 'linux', reason='observes Linux directory flush and rename')
-@pytest.mark.parametrize('late', [False, True], ids=['empty', 'nonempty'])
-def test_fitted_folder_is_only_removed_if_empty(folder, tmp_path, fitted_folder_faults, late):
+@pytest.mark.parametrize('state', ['empty', 'nonempty', 'rival-file'])
+def test_fitted_folder_is_only_removed_if_empty(folder, tmp_path, fitted_folder_faults, state):
     fitted = folder.with_name('lbco-fitted')
     receipt = tmp_path / 'save-fault.log'
     env = dict(os.environ)
@@ -273,8 +273,11 @@ def test_fitted_folder_is_only_removed_if_empty(folder, tmp_path, fitted_folder_
         EDI_TEST_FITTED_RECEIPT=str(receipt),
     )
     env.pop('EDI_TEST_FITTED_LATE', None)
-    if late:
+    env.pop('EDI_TEST_FITTED_RIVAL', None)
+    if state == 'nonempty':
         env['EDI_TEST_FITTED_LATE'] = '1'
+    elif state == 'rival-file':
+        env['EDI_TEST_FITTED_RIVAL'] = '1'
     outcome = subprocess.run(
         [
             sys.executable,
@@ -302,7 +305,7 @@ def test_fitted_folder_is_only_removed_if_empty(folder, tmp_path, fitted_folder_
     )
     assert title(folder) != MINE, 'The failed kept save never writes over the original project'
     details = receipt.read_text().splitlines() if receipt.is_file() else []
-    if late:
+    if state == 'nonempty':
         assert details == [
             'fitted project installed',
             'directory flush refused after installation',
@@ -318,9 +321,20 @@ def test_fitted_folder_is_only_removed_if_empty(folder, tmp_path, fitted_folder_
             'Every model record of the fitted copy survives the late failure'
         )
         assert (
-            b'What could be written is in ' + os.fsencode(fitted) + b'; check it before you use it'
-            in outcome.stderr
-        ), 'The late refusal names where the user can find the preserved copy'
+            b'The folder ' + os.fsencode(fitted) + b' remains; '
+            b'the fitted copy in it may be incomplete, check it before you use it.'
+        ) in outcome.stderr, 'The late refusal names where the user can find the preserved copy'
+    elif state == 'rival-file':
+        assert details == [
+            'a file took the empty reservation before cleanup',
+            'refused before installing the fitted project',
+        ], f'The rival file took the name before cleanup: {outcome.stderr!r}'
+        assert fitted.is_file() and not fitted.is_symlink() and fitted.read_bytes() == (
+            b'another program owns this file\n'
+        ), 'Cleanup leaves every byte of the file placed by the other program'
+        assert (b'The folder ' + os.fsencode(fitted)) not in outcome.stderr, (
+            'The refusal does not tell the user that an incomplete fitted folder owns the name'
+        )
     else:
         assert details == ['refused before installing the fitted project'], (
             f'The empty fitted folder was never filled: {outcome.stderr!r}'
