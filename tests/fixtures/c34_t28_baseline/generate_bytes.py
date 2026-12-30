@@ -13,6 +13,7 @@ import io
 import json
 import re
 import shutil
+import stat
 import subprocess
 import tarfile
 import tempfile
@@ -189,6 +190,37 @@ def saved_hashes(directory, *, excluded=False, order_reference=None):
     return result
 
 
+def raw_source_inventory(source):
+    if not source.exists() and not source.is_symlink():
+        return None
+    entries = {}
+    for path in (source, *source.rglob('*')):
+        kind = stat.S_IFMT(path.lstat().st_mode)
+        content = None
+        if kind == stat.S_IFREG:
+            content = hashlib.sha256(path.read_bytes()).hexdigest()
+        elif kind == stat.S_IFLNK:
+            content = path.readlink()
+        entries[path.relative_to(source).as_posix()] = (kind, content)
+    return entries
+
+
+def save_as_preserving_source(project, source, destination):
+    before = raw_source_inventory(source)
+    try:
+        project.save_as(destination)
+    finally:
+        after = raw_source_inventory(source)
+        assert (after is None) == (before is None), (
+            f'Save As to {destination.name} changed whether the loaded source exists: {source}'
+        )
+        before, after = before or {}, after or {}
+        changed = sorted(
+            name for name in before.keys() | after.keys() if before.get(name) != after.get(name)
+        )
+        assert not changed, f'Save As to {destination.name} changed loaded source paths: {changed}'
+
+
 def observe(
     source, destination, *, calculator=False, historical_weights=False, retain_files=False
 ):
@@ -217,11 +249,14 @@ def observe(
         project_file.write_text(text)
         project = package.Project.load(controlled)
         if retain_files:
-            project.save_as(destination)
-    # Historical pins were captured after deleting the authoring copy. New scan
-    # invariants retain that copy until their measured files have been saved.
-    if not retain_files:
-        project.save_as(destination)
+            save_as_preserving_source(project, controlled, destination)
+        else:
+            # The historical pins were captured without an on-disk source. Exercise the
+            # live-source boundary first, then replay the pin with an independent load.
+            save_as_preserving_source(project, controlled, controlled.with_name('live-save'))
+            project = package.Project.load(controlled)
+            shutil.rmtree(controlled)
+            save_as_preserving_source(project, controlled, destination)
     if historical_weights:
         return {
             p.relative_to(destination).as_posix(): hashlib.sha256(

@@ -9,6 +9,7 @@ import pytest
 
 from tests.fixtures.c34_t28_baseline import generate_bytes as byte_reference
 from tests.fixtures.c34_t28_baseline import generate_freshness as reference
+from tests.fixtures.project_save.computed_columns import check as check_computed
 
 ROOT = Path(__file__).resolve().parents[3]
 BASELINE = json.loads((reference.HERE / 'freshness.json').read_text())
@@ -83,24 +84,43 @@ def calculated_tables(folder):
 )
 def test_python_write_keeps_the_pre_move_freshness_regression_pin(tmp_path, route):
     expected = BASELINE['routes'][route]
-    project, window = reference.prepared(edi, tmp_path, route, ROOT)
+    project, window = reference.prepared(edi, tmp_path / route, route, ROOT)
     before = reference.state(project, window, tmp_path / 'before')
-    assert before == expected['before'], 'The unchanged start still matches the pre-move receipt'
-
+    assert before == expected['before'], 'The input has a live calculation and geometry'
+    assert expected['refused'] is None, 'The fixture records an admitted Python write'
     reference.mutate(project, route)
-    # Assignment of the current structure to itself leaves that same geometry current.
-    expected_current = (
-        True if route == 'whole-structure' else expected['after']['held_window_current']
-    )
-    assert window.is_current() == expected_current, (
-        'The write preserves the declared live invalidation before any Save As calculation: '
-        + route
+
+    # ADR-0016: this reader requires an already-current result and never calculates.
+    # The old save observation is still the pin for invalidation before Save.
+    experiment = project.experiment.name
+    structure = project.structure.name
+    assert expected['after']['pattern_saved'] == expected['after']['reflections_saved']
+    keeps_pattern = route == 'whole-structure' or expected['after']['pattern_saved']
+    if keeps_pattern:
+        edi.magnetic_unexplained_peaks(project, experiment, structure)
+    else:
+        with pytest.raises(ValueError, match='calculate the current pattern'):
+            edi.magnetic_unexplained_peaks(project, experiment, structure)
+    # Assigning the structure to itself leaves that same geometry current.
+    expected_current = route == 'whole-structure' or expected['after']['held_window_current']
+    assert bool(window.is_current()) is expected_current, (
+        'The retained geometry keeps the pre-move invalidation rule'
     )
 
-    # ADR-0052 now calculates before saving an already calculated project. The
-    # old file flags described a writer that omitted invalidated units.
+    # ADR-0052: Save renews carried results from the values actually written.
+    # Their presence alone would also accept the stale pre-edit columns.
     destination = tmp_path / 'after'
-    project.save_as(destination)
+    after = reference.state(project, window, destination)
+    assert after == (
+        expected['after']
+        | {
+            'held_window_current': expected_current,
+            'geometry_saved': True,
+            'pattern_saved': True,
+            'reflections_saved': True,
+        }
+    ), 'Saving refreshes the carried calculation without reviving a stale held window'
+    check_computed(destination, edi)
     actual = calculated_tables(destination)
     assert set(actual) == {'_expanded_atom_site.id', '_data.intensity_calc', '_refln.id'}, (
         'Save As writes all three previously calculated units after the input edit: ' + route

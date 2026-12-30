@@ -414,10 +414,11 @@ def check_added_descriptors(old_data, actual, relative):
     )
     lines = actual.splitlines(keepends=True)
     for key, value, start, end in record_spans(actual, added):
-        # Simple words need no quotes. Keep the saved spelling and line boundary
-        # pinned before removing precisely the independently declared fields.
-        scalar = value if re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._+/-]*', value) else f'"{value}"'
-        assert end == start + 1 and lines[start] == f'{key} {scalar}\n'.encode(), (
+        assert re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9-]*', value) and (
+            gemmi.cif.quote(value) == value
+        ), 'The added descriptor fixture must supply a bare CIF token'
+        line = f'{key} {value}\n'.encode()
+        assert end == start + 1 and lines[start] == line and actual.count(line) == 1, (
             'Each added experiment descriptor must have one canonical saved line: ' + key
         )
     retained = records(old_data, added)

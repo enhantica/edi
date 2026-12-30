@@ -21,10 +21,71 @@ APP_BUILD = 'Build the app host, the test runner and the image comparator'
 NATIVE_BUILD = 'Build the native code once (core-build, then edi_tests in the same tree)'
 BROWSER = 'pixi run --skip-deps wasm-parallel-check'
 TWO_THREADS = 'The two-thread witness (ThreadSanitizer)'
+LINUX_SYSTEM_MINUTES = 115  # 0e45d7b45, ADR-0147: preserve time for the seeded series.
+MACOS_TEST_LIMIT = "${{ runner.os == 'macOS' && 30 || 360 }}"
+MACOS_APP_TIER_LIMIT = "${{ runner.os == 'macOS' && 110 || 35 }}"
+
+# Step limits in 0e45d7b45^, before ADR-0147's system job allowance. The seeded
+# series has its own 15-minute limit (a1e284632). An unlisted step has no limit.
+LINUX_STEP_LIMITS = {
+    'build-linux': {
+        APP_BUILD: 100,
+        "List this platform's tests": 20,
+        'Link the scan host for the system jobs': 30,
+        "Link the selector's app": 15,
+        'Check assistant UI witnesses before app artifact transfer': 3,
+        "Generate the platform's moc files": 67,
+    },
+    'build-webassembly': {
+        'Add 16 GB of swap': 5,
+        'Build the multithread kit and pack the site': 100,
+        "List this platform's tests": 20,
+    },
+    'native-linux': {
+        NATIVE_BUILD: "${{ runner.os == 'Windows' && 150 || runner.os == 'Linux' && 80 || 74 }}",
+    },
+    'static-linux': {
+        "Configure the app's build tree": 21,
+        'Verify the generated moc files against the analyzer configuration': 67,
+        'clang-tidy with the Clang Static Analyzer (zero findings)': 112,
+        'cppcheck (zero findings)': 48,
+    },
+    'system': {
+        'Fetch the pinned HDF5, zlib and HighFive sources': 10,
+        'Add 16 GB of swap for the browser app': 5,
+        'Tests (declared group, system part)': (
+            "${{ (env.SYSTEM_TIER == 'builders' || env.SYSTEM_TIER == 'system' "
+            "&& runner.os == 'macOS') && 115 || 85 }}"
+        ),
+        'Seeded series (slow cadence)': 15,
+    },
+    'test-linux': {
+        'Check assistant UI witnesses after app artifact transfer': 3,
+        'C++ unit tests': MACOS_TEST_LIMIT,
+        TWO_THREADS: 30,
+        'Execute the CLI projects through python -m edi fit': MACOS_TEST_LIMIT,
+        'Check assistant edits, controls and runtime lifetime': MACOS_TEST_LIMIT,
+        "Check the assistant's interface": "${{ runner.os == 'macOS' && 205 || 70 }}",
+        'Check the slow shown Auto fit cases': 70,
+        'Check the shown Auto fit sequence cases': 70,
+        'Prepare the onboarding test prerequisites': MACOS_TEST_LIMIT,
+        "The app group's Python tests (tests/integration/app)": MACOS_APP_TIER_LIMIT,
+        'Long app history case': 25,
+        'Native scan, save and workflow tests': 35,
+        "The app's Qt Quick Test tier": MACOS_APP_TIER_LIMIT,
+    },
+    'test-webassembly': {
+        "Check the browser's kept data cache": 10,
+        'Check the parallel engine in the browser': 20,
+        'Check the browser fit routes and science': 50,
+        'Check the one-worker browser fits and science': 30,
+    },
+}
 
 CHANGES = {
     # Every full run reads the list of known reds, the candidate too (ADR-0147).
     'changed settings': {'PYTEST_PLUGINS': KNOWN_REDS},
+    'job settings': {'system': {'JOB_MINUTES': str(LINUX_SYSTEM_MINUTES)}},
     # The only settings a step may have gained, each with its values.
     'added settings': {
         'CRYSTA_SOURCE': {''},  # ADR-0148: where crysta comes from; empty is edi's own build
@@ -219,7 +280,7 @@ REQUIRED_TASK_CHANGES = {'app-test-assistant-lifetime', 'app-test-scan-save'}
 
 # Tasks the accepted steps call. Each change names the reviewed command it replaces.
 TASKS = {
-    # edi 81044912a: run the same binary through the exact-outcome registry adapter.
+    # 81044912a: run the same binary and recognize only the registered native assertion.
     'app-test-scan-save': [
         (
             'QT_QUICK_BACKEND=software build/app/app/edi_scan_save_tests',

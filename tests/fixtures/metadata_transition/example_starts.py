@@ -24,14 +24,15 @@ def rows():
     return receipt()['files']
 
 
-def project_hashes(project):
-    return {
-        path.relative_to(project).as_posix(): hashlib.sha256(
-            example_constraints.previous_content(path.read_bytes())
-        ).hexdigest()
-        for path in sorted(project.rglob('*'))
-        if path.is_file()
-    }
+def project_hashes(project, *, historical=False):
+    hashes = {}
+    for path in sorted(project.rglob('*')):
+        if path.is_file():
+            data = path.read_bytes()
+            if historical:
+                data = example_constraints.previous_content(data)
+            hashes[path.relative_to(project).as_posix()] = hashlib.sha256(data).hexdigest()
+    return hashes
 
 
 def previous_bytes(name, data):
