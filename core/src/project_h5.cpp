@@ -305,7 +305,7 @@ void read_project_h5(const std::string& path, const std::function<void(const std
                 }
             }
         } catch (const HighFive::Exception& error) {
-            throw std::invalid_argument(path + " could not be read as HDF5: " + error.what());
+            throw UnreadableHdf5(path + " could not be read as HDF5: " + error.what());
         }
     });
 }
