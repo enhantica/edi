@@ -120,7 +120,13 @@ TestCase {
     }
 
     function test_three_project_buttons(data) {
+        tryCompare(app, "geometryRestored", true, 2000, "The Project window completes its startup restore");
+        app.width = 1280;
+        app.height = 800;
+        tryVerify(() => app.width === 1280 && app.height === 800, 2000,
+                  "The Project buttons use the authored 1280 × 800 window");
         prepareState(data);
+        Ui.waitForWorkflowPage(test, app);
         const buttons = projectButtons();
         compare(buttons.map(item => item.objectName), ["project.create", "project.load", "project.saveAs"],
                 "Project renders exactly three actions in the requested order");
@@ -132,7 +138,11 @@ TestCase {
                "The three project actions share the same visible row width");
         for (const button of buttons) {
             Ui.scrollIntoView(button);
-            verify(Ui.rendered(button), "Each project entry button is visibly available in its real sidebar");
+            tryVerify(() => !Ui.moving(Ui.page(app)), 2000, "The sidebar scroll settles for " + button.objectName);
+            verify(waitForPolish(Ui.page(app), 2000), "The sidebar lays out " + button.objectName);
+            app.update();
+            verify(waitForRendering(app.contentItem, 2000), "The sidebar draws " + button.objectName);
+            verify(Ui.rendered(button), "The Project action is visible in its real sidebar: " + button.objectName);
         }
     }
 
