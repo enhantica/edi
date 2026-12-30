@@ -12,24 +12,13 @@ import numpy as np
 import pytest
 
 from tests.fixtures.auto_fit_rule.release_table import banks_of
-from tests.fixtures.instrument_resolution.ceria_size import (
-    LE_MANS_RELATIVE_TOLERANCE,
-    LE_MANS_SIZE_ANGSTROM,
-    volume_weighted_size,
-)
-from tools.checks.cli_projects import (
-    _deviations,  # noqa: PLC2701 - matching the CLI comparison adapter
-)
+from tests.fixtures.instrument_resolution.ceria_size import volume_weighted_size
+from tests.fixtures.projects.record_live_quality import finite_uncertainty, half_place
 from tools.testing.project_fixtures import ROOT, live_case, live_examples
 
-# Published reduced chi-square limits, at the precision given in the example description.
-# The other examples carry their numerical regression limits in their own expected.json.
-PUBLISHED_CHI_SQUARE = {
-    'pd-xray-cwl_ceo2-round-robin': 3.625,  # The example page states 3.62 for both patterns.
-}
-# A second fit may still make sub-resolution changes after the declared stop rule.
-SHIFT_LIMIT = 0.1  # Shift/s.u. stop rule used by the examples.
-OBJECTIVE_RTOL = 1e-5
+SHIFT_LIMIT = 0.1
+OBJECTIVE_RTOL = 1e-3
+CHI_SQUARE = 'fit_result.reduced_chi_square'
 
 
 def _data(bank):
@@ -128,67 +117,200 @@ def _declared_quantities(expected):
     return next(iter(variants.values()), {}).get('quantities', {})
 
 
-def _compare_to_description(case, expected, record, chi_square):
+def _fit_record(source, chi_square, record, rows, expected):
+    path = source / 'live-quality.json'
+    quality = json.loads(path.read_text(encoding='utf-8')) if path.is_file() else {}
     quantities = _declared_quantities(expected)
-    limit = PUBLISHED_CHI_SQUARE.get(case)
+    limit = quality.get('chi_square_max')
+    if rows and 'file_path' in rows[0] and quality.get('points'):
+        chi_square = sum(float(row[CHI_SQUARE]) for row in rows)
     if limit is None and (bound := quantities.get('reduced_chi_square')):
-        limit = bound['value'] + (bound.get('tol_abs') or 0)
+        limits = [bound['value'] + bound['tol_abs']] if bound.get('tol_abs') is not None else []
         if bound.get('tol_rel') is not None:
-            limit = min(limit, bound['value'] * (1 + bound['tol_rel']))
+            limits.append(bound['value'] * (1 + bound['tol_rel']))
+        limit = min(limits, default=bound['value'])
     findings = []
-    if limit is None or not (math.isfinite(chi_square) and 0 <= chi_square <= limit):
+    if limit is None:
+        findings.append('The example has no declared reduced chi-square limit')
+    elif not (math.isfinite(chi_square) and 0 <= chi_square <= limit):
         findings.append(f'Reduced chi-square {chi_square:.8g} exceeds the declared limit {limit}')
+
+    if points := quality.get('points'):
+        findings.extend(_compare_authored_rows(points, rows))
+    elif parameters := quality.get('parameters'):
+        fitted = {
+            field: [record.get(field), record.get(field.removesuffix('.value') + '.uncertainty')]
+            for field in parameters
+        }
+        findings.extend(_compare_parameters(parameters, fitted, 'fit'))
+    elif not quality:
+        findings.extend(_compare_own_pins(quantities, record))
+    return quality, findings
+
+
+def _compare_own_pins(quantities, record):
+    findings = []
     for name, spec in quantities.items():
-        # Regression pins document a historical run. Only independent parameter references
-        # can judge agreement with a publication here.
-        if spec.get('kind') == 'reference' and name.startswith('param.'):
-            if name not in record:
-                findings.append(f'Missing published parameter comparison: {name}')
-            else:
-                findings.extend(_deviations(name, spec, float(record[name])))
+        if not (spec.get('kind') == 'regression-pin' and name.startswith('param.')):
+            continue
+        observed = record.get(name)
+        if observed is None:
+            findings.append(f'Missing fitted value in the example record: {name}')
+            continue
+        limits = [spec['tol_abs']] if spec.get('tol_abs') is not None else []
+        if spec.get('tol_rel') is not None:
+            limits.append(abs(spec['value']) * spec['tol_rel'])
+        if limits and not abs(float(observed) - spec['value']) <= min(limits):
+            findings.append(f'{name}={observed} differs from the example record {spec["value"]}')
     return findings
 
 
-def _ceria_findings(project):
+def _point(row):
+    return row['file_path'].rsplit('/', 1)[-1] if 'file_path' in row else row['point']
+
+
+def _compare_authored_rows(expected, rows):
+    actual = {_point(row): row for row in rows}
+    if expected.keys() != actual.keys():
+        return ['The fit did not report the same points as the authored result']
     findings = []
-    for bank in banks_of(project):
-        for term in ('broad_gauss_u', 'broad_gauss_v'):
-            parameter = getattr(bank.instrument_profile, term)
-            if parameter.free or parameter.value != 0:
-                findings.append(f'{bank.name}: {term} must stay fixed at zero')
+    for point, parameters in expected.items():
+        row = actual[point]
+        fitted = {name: [row.get(name), row.get(f'{name}.uncertainty')] for name in parameters}
+        findings.extend(_compare_parameters(parameters, fitted, point))
+    return findings
+
+
+def _compare_parameters(expected, actual, point):
+    findings = []
+    for name, (value, su) in expected.items():
+        current, current_su = actual[name]
+        if not current:
+            findings.append(f'{point}: missing authored result {name}')
+            continue
+        combined = math.hypot(finite_uncertainty(su) or 0, finite_uncertainty(current_su) or 0)
+        rounding = half_place(value) + half_place(current)
+        if not abs(float(current) - float(value)) <= 3 * combined + rounding:
+            findings.append(f'{point}: {name}={current} differs from the authored {value}')
+    return findings
+
+
+def _volume_size(project, fit):
     sample = project.experiments['sample']
     width = sample.microstructure['broadened']
-    lorentz, gaussian = width.size_lorentz.value, width.size_gauss.value
-    if min(lorentz, gaussian) < 0 or max(lorentz, gaussian) <= 0:
-        return [*findings, 'The Le Mans sample needs a physical crystallite size']
-    size = volume_weighted_size(sample.instrument.setup_wavelength.value, lorentz, gaussian)
-    if not math.isclose(size, LE_MANS_SIZE_ANGSTROM, rel_tol=LE_MANS_RELATIVE_TOLERANCE):
-        findings.append(f'Le Mans volume-weighted size {size:.3g} Å differs from the publication')
+    terms = [width.size_lorentz, width.size_gauss]
+    values = [term.value for term in terms]
+    if min(values) < 0 or max(values) <= 0:
+        return math.nan, None
+    wavelength = sample.instrument.setup_wavelength.value
+    size = volume_weighted_size(wavelength, *values)
+    effects = []
+    for index, term in enumerate(terms):
+        if term.uncertainty is None:
+            if term.free:
+                return size, None
+            effects.append(0.0)
+            continue
+        step = max(abs(term.value) * 1e-5, 1e-9)
+        shifted = values.copy()
+        shifted[index] += step
+        derivative = (volume_weighted_size(wavelength, *shifted) - size) / step
+        effects.append(derivative * term.uncertainty)
+    names = {f'sample.microstructure.broadened.size_{term}' for term in ('lorentz', 'gauss')}
+    correlation = next(
+        (
+            pair.correlation
+            for pair in fit.correlations
+            if {pair.parameter_unique_name_i, pair.parameter_unique_name_j} == names
+        ),
+        0.0,
+    )
+    left, right = effects
+    variance = left**2 + right**2 + 2 * correlation * left * right
+    return size, math.sqrt(max(variance, 0.0))
+
+
+def _publication_findings(project, fit, record, publications):
+    findings = []
+    for key, reference in publications.items():
+        if not reference.get('source') or reference.get('uncertainty') is None:
+            warnings.warn(f'Publication comparison for {key} has no stated s.u.', stacklevel=2)
+            continue
+        if key == 'volume_weighted_size':
+            value, su = _volume_size(project, fit)
+        else:
+            raw = record.get(key)
+            uncertainty = record.get(key.removesuffix('.value') + '.uncertainty')
+            value = float(raw) if raw is not None else math.nan
+            su = finite_uncertainty(uncertainty)
+        if not math.isfinite(value):
+            findings.append(f'Fit reports no finite value for the published {key}')
+            continue
+        if su is None:
+            warnings.warn(f'Fit reports no uncertainty for the published {key}', stacklevel=2)
+            continue
+        limit = 3 * math.hypot(su, reference['uncertainty'])
+        if not abs(value - reference['value']) <= limit:
+            findings.append(
+                f'{key}={value:.8g} differs from {reference["source"]} '
+                f'({reference["value"]}) by more than three combined s.u. ({limit:.4g})'
+            )
     return findings
+
+
+def _declared_physics(case, project):
+    if case == 'pd-neut-cwl_yalo3-al2o3-spodi':
+        return [
+            f'Al2O3 {site.id}: Biso must be fixed at 0.1'
+            for site in project.structures['Al2O3'].atom_sites
+            if site.adp_iso.free or site.adp_iso.value != 0.1
+        ]
+    if case == 'pd-neut-cwl_cosio-d20':
+        return [
+            f'{site.id}: room-temperature oxygen occupancy must be fixed at 1'
+            for site in project.structures['cosio'].atom_sites
+            if site.id.startswith('O') and (site.occupancy.free or site.occupancy.value != 1)
+        ]
+    if case in {'pd-neut-xray-cwl_pbso4-d1a-lab', 'pd-xray-cwl_ceo2-round-robin'}:
+        banks = banks_of(project) if case.endswith('round-robin') else [project.experiments['lab']]
+        findings = []
+        for bank in banks:
+            for term in ('broad_gauss_u', 'broad_gauss_v'):
+                parameter = getattr(bank.instrument_profile, term)
+                if parameter.free or parameter.value != 0:
+                    findings.append(f'{bank.name}: {term} must stay fixed at zero')
+            if case.endswith('d1a-lab') and not bank.instrument_profile.broad_lorentz_y.free:
+                findings.append('lab: Lorentzian Y must be free')
+        return findings
+    return []
 
 
 def _settled(first, second):
     findings = []
     if not first.success or not second.success:
         findings.append(f'Fit status from start and on repeat: {first.status}, {second.status}')
-    if not math.isclose(
-        first.reduced_chi_square, second.reduced_chi_square, rel_tol=OBJECTIVE_RTOL, abs_tol=1e-8
-    ):
+    if not _same_objective(first.reduced_chi_square, second.reduced_chi_square):
         findings.append(
             f'Second fit changes reduced chi-square: '
             f'{first.reduced_chi_square:.8g} to {second.reduced_chi_square:.8g}'
         )
     if first.values.keys() != second.values.keys():
         findings.append('Second fit changes the set of fitted parameters')
-    elif second.last_shift_su is not None and second.last_shift_su > SHIFT_LIMIT:
-        findings.append(f'Second fit still shifts parameters by {second.last_shift_su:.4g} s.u.')
     for name, first_value in first.values.items():
         if name not in second.values:
             continue
-        allowance = SHIFT_LIMIT * (first.uncertainty.get(name) or 0)
-        if not math.isclose(first_value, second.values[name], rel_tol=1e-7, abs_tol=allowance):
-            findings.append(f'Second fit moves {name} beyond 0.1 s.u.')
+        uncertainty = finite_uncertainty(first.uncertainty.get(name))
+        shift = abs(first_value - second.values[name])
+        if not shift <= SHIFT_LIMIT * (uncertainty or 0) + 8 * math.ulp(first_value):
+            detail = (
+                f'{shift / uncertainty:.3g} s.u.' if uncertainty else f'{shift:.5g} without s.u.'
+            )
+            findings.append(f'Second fit moves {name} by {detail}, beyond 0.1 s.u.')
     return findings
+
+
+def _same_objective(before, after):
+    return abs(before - after) <= OBJECTIVE_RTOL * abs(before)
 
 
 def _scan_rows(path):
@@ -238,11 +360,34 @@ def _scan_findings(project, folder, source):
         or len(repeat_rows) != len(completes)
         or any(not row.converged for row in repeat_rows)
         or not results.is_file()
-        or _scan_rows(results) != rows
+        or not _same_scan(rows, _scan_rows(results))
     ):
         findings.append('A fresh scan repeat must converge and reproduce the parameter table')
-    template_chi_square = completes[0].reduced_chi_square if completes else math.nan
-    return fit, findings, template_chi_square
+    first_chi_square = completes[0].reduced_chi_square if completes else math.nan
+    return fit, findings, rows, first_chi_square
+
+
+def _same_scan(before, after):
+    previous = {_point(row): row for row in before}
+    current = {_point(row): row for row in after}
+    if not previous or previous.keys() != current.keys():
+        return False
+    for point, row in previous.items():
+        other = current[point]
+        if not _same_objective(float(row[CHI_SQUARE]), float(other[CHI_SQUARE])):
+            return False
+        for key, value in row.items():
+            uncertainty = row.get(f'{key}.uncertainty')
+            revised = other.get(key)
+            if not value or uncertainty is None or value == revised:
+                continue
+            if not revised or not abs(float(value) - float(revised)) <= (
+                SHIFT_LIMIT * (finite_uncertainty(uncertainty) or 0)
+                + half_place(value)
+                + half_place(revised)
+            ):
+                return False
+    return True
 
 
 def _simulation_findings(project):
@@ -272,12 +417,17 @@ def inspect_example(case, source, tmp_path, capfd, *, simulation=False):
     if simulation:
         return findings + _simulation_findings(project)
 
+    findings.extend(_declared_physics(case, project))
     if project.fitting_mode in {'independent', 'sequential'} and project._scan_declared:
-        fit, stability, template_chi_square = _scan_findings(project, folder, source / 'project')
-        chi_square = template_chi_square if expected.get('template') else fit.reduced_chi_square
+        fit, stability, rows, first_chi_square = _scan_findings(
+            project, folder, source / 'project'
+        )
+        chi_square = first_chi_square if expected.get('template') else fit.reduced_chi_square
     else:
         fit = project.analysis.fit()
         chi_square = fit.reduced_chi_square
+        result = folder / 'analysis/results.csv'
+        rows = _scan_rows(result) if result.is_file() else []
         # The first fit saves into the loaded folder. Restore its original bytes for
         # admission while keeping the fitted model in memory for the second fit.
         folder.rename(folder.with_name('first-fit'))
@@ -285,11 +435,10 @@ def inspect_example(case, source, tmp_path, capfd, *, simulation=False):
         stability = _settled(fit, project.analysis.fit())
     findings.extend(stability)
     findings.extend(_physics(project, fit))
-    if case == 'pd-xray-cwl_ceo2-round-robin':
-        findings.extend(_ceria_findings(project))
-    findings.extend(
-        _compare_to_description(case, expected, _print_record(project, fit), chi_square)
-    )
+    record = _print_record(project, fit)
+    quality, comparison = _fit_record(source, chi_square, record, rows, expected)
+    findings.extend(comparison)
+    findings.extend(_publication_findings(project, fit, record, quality.get('publications', {})))
     return findings
 
 

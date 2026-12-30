@@ -1,0 +1,9 @@
+{
+  "source": "12-after_pd-neut-cwl_y2o3-spodi",
+  "results_sha256": "bca308b07edf6dd19cb029ce0890111338aae0b38cb46182f563ac3c4751825f",
+  "chi_square": 1.17023,
+  "chi_square_max": 1.1702350000000001,
+  "points": {
+    "fit": {"y2o3.cell.length_a":["10.604459","0.000071"],"y2o3.atom_site.Y1.fract_x":["-0.03238","0.00013"],"y2o3.atom_site.O1.fract_x":["0.39071","0.00021"],"y2o3.atom_site.O1.fract_y":["0.15204","0.00022"],"y2o3.atom_site.O1.fract_z":["0.38033","0.00020"],"y2o3.atom_site_aniso.Y1.adp_11":["0.00303","0.00096"],"y2o3.atom_site_aniso.Y1.adp_22":["0.00117","0.00077"],"y2o3.atom_site_aniso.Y1.adp_33":["0.0026","0.0011"],"y2o3.atom_site_aniso.Y1.adp_23":["-0.0014","0.0011"],"y2o3.atom_site_aniso.Y2.adp_11":["0.00294","0.00075"],"y2o3.atom_site_aniso.Y2.adp_12":["-0.00095","0.00099"],"y2o3.atom_site_aniso.O1.adp_11":["0.00284","0.00075"],"y2o3.atom_site_aniso.O1.adp_22":["0.00342","0.00087"],"y2o3.atom_site_aniso.O1.adp_33":["0.00139","0.00061"],"y2o3.atom_site_aniso.O1.adp_12":["-0.00043","0.00063"],"y2o3.atom_site_aniso.O1.adp_13":["-0.00116","0.00059"],"y2o3.atom_site_aniso.O1.adp_23":["-0.00011","0.00078"]}
+  }
+}

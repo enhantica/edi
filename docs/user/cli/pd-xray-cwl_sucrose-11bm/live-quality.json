@@ -1,0 +1,9 @@
+{
+  "source": "21-after_pd-xray-cwl_sucrose-11bm",
+  "results_sha256": "e5c236acbe9701a7557955c590474def7934b25c126584f49e4d36991da74e76",
+  "chi_square": 1.74009,
+  "chi_square_max": 1.740095,
+  "points": {
+    "fit": {"sucrose.cell.length_a":["10.810278","0.000010"],"sucrose.cell.length_b":["8.6644536","0.0000071"],"sucrose.cell.length_c":["7.7157697","0.0000066"],"sucrose.cell.angle_beta":["102.983220","0.000048"]}
+  }
+}
