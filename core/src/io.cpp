@@ -9026,7 +9026,8 @@ Project read_saved_project(const std::string& directory) {
     // Adopt/compare the same completed relation values as the calculation, not
     // separately rounded redundant tokens of tied/dependent parameters.
     // Independent values and every saved uncertainty still come from the file.
-    complete_relations(saved);
+    // A constraint between a B and a U sets nothing: every value is as written.
+    if (mixed_displacements(saved).empty()) complete_relations(saved);
     return saved;
 }
 
@@ -9497,7 +9498,8 @@ bool settle_save(Project& project, const std::function<Project()>& read, const s
                (item->data.has_value() && !item->data->intensity_calc.empty()) ||
                (item->reflections.has_value() && !item->reflections->intensity_calc.empty());
     });
-    if (!calculated) {
+    // Nor is one calculated whose constraint ties a B to a U: it is saved as it is.
+    if (!calculated || waits_for_mixed_displacements(project)) {
         // Written once more from the values it took, so what a save derives from them (weight fractions, the
         // isotropic mirror of an anisotropic ADP) is derived from what the files hold, and the next save writes the
         // same bytes.
@@ -9632,7 +9634,7 @@ class ScratchSave {
     // What the scratch save holds, as adopting a save reads it (read_saved_project).
     Project saved_values() const {
         Project saved = read(ProjectLoadPolicy::SavedValues, nullptr, {});
-        complete_relations(saved);
+        if (mixed_displacements(saved).empty()) complete_relations(saved);
         return saved;
     }
 

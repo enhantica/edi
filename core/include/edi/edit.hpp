@@ -3178,7 +3178,8 @@ class Edit {
                 candidate.constraints[at]->enabled = enabled;
                 if (enabled && candidate.structures.empty())
                     throw std::invalid_argument("An active constraint requires a structure");
-                complete_relations(candidate);
+                // Several can tie a B to a U: they are switched off one after another.
+                if (enabled || mixed_displacements(candidate).empty()) complete_relations(candidate);
                 readmit_shared(project, candidate);
             }
             member.enabled = enabled;
@@ -3327,9 +3328,12 @@ class Edit {
 
     template <typename Change>
     static void check_relation_change(Project& project, Change&& change) {
-        if (!detail::has_magnetic_moments(project) && !detail::has_magnetic_mode_families(project)) return;
+        const bool magnetic = detail::has_magnetic_moments(project) || detail::has_magnetic_mode_families(project);
+        if (!magnetic && project.constraints.empty()) return;
         Project candidate = project;
         change(candidate);
+        refuse_added_mixed_displacements(project, candidate);
+        if (!magnetic) return;
         detail::complete_edit_relations(candidate);
         detail::check_mode_amplitude_edit(project, candidate);
     }

@@ -16691,7 +16691,9 @@ void ProjectViewModel::published(const edi::PreviewResult& result) {
     if (edit_calculation_ && result.generation >= edit_calculation_->generation) {
         // A project still being built, such as a single crystal before its structure, keeps the edit (edi ADR-0149).
         // So does an edit that added a part it lacked, and one of a project that could not be calculated before it.
+        // A changed displacement type stays too: a tied pair is moved from B to U one atom at a time (edi ADR-0024).
         if (!result.refusal.empty() && waiting.isEmpty() && !finishing_scan &&
+            !edi::refused_for_mixed_displacements(*project_, result.refusal) &&
             missing_parts(*project_) >= edit_calculation_->missing && !refused_as_incomplete(*project_) &&
             !refusedAsOpened()) {
             // The reversal is queued once the refusal is announced: an Undo queued by a listener comes first.
