@@ -8,6 +8,7 @@
 #include <system_error>
 #include <utility>
 
+#include "edi/history.hpp"
 #include "edi/io.hpp"
 #include "edi/model.hpp"
 #include "edi/online_fetch.hpp"
@@ -172,11 +173,19 @@ std::string missing_measured_text(const Project& project, const Project& noted) 
     return (missing.size() == 1 ? "the measured file " : "the measured files ") + named_files(missing);
 }
 
-void require_measured_files(const Project& project, const Project& noted) {
-    const std::string missing = missing_measured_text(project, noted);
+std::string missing_files_text(const Project& project, const Project& noted) {
+    std::string text = missing_measured_text(project, noted);
+    if (!project.sequential_fit.declared()) return text;  // a single fit's results are written from the project
+    if (const std::vector<std::string> lost = lost_scan_results(link_folder(noted)); !lost.empty())
+        text += (text.empty() ? "" : " and ") + std::string("the scan results ") + named_files(lost);
+    return text;
+}
+
+void require_project_files(const Project& project, const Project& noted) {
+    const std::string missing = missing_files_text(project, noted);
     if (missing.empty()) return;
-    throw IoError("Not saved: " + missing + " can no longer be found, and the save would remove " +
-                  (missing.starts_with("the measured files") ? "them" : "it") +
+    const bool one = missing.starts_with("the measured file ") && missing.find(" and the scan results ") == std::string::npos;
+    throw IoError("Not saved: " + missing + " can no longer be found, and the save would remove " + (one ? "it" : "them") +
                   " from the project's file. Save the project under a new name to keep your changes.");
 }
 

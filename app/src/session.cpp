@@ -913,7 +913,7 @@ bool Session::saveWith(const SaveOperation& operation) {
     // A Save moves the open project to what it writes: changed since the plan, it is planned again (edi ADR-0069).
     if (!planned(operation)) return queueReplan(operation), false;
     try {
-        edi::require_measured_files(*operation.snapshot, project_->project());
+        edi::require_project_files(*operation.snapshot, project_->project());
     } catch (const std::exception& refusal) {
         setLastError(QString::fromUtf8(refusal.what()));
         return false;
@@ -1355,7 +1355,7 @@ QString Session::writeBackReports() {
     folder_wait_left_ = folder_wait_per_save;
     const auto hold = holdProject();
     try {
-        edi::require_measured_files(project_->savedModel(), project_->project());
+        edi::require_project_files(project_->savedModel(), project_->project());
     } catch (const std::exception& refusal) {
         return failed.arg(archive_location_, QString::fromUtf8(refusal.what()));
     }
@@ -1715,8 +1715,8 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
         receiver->replacement_generation_==replacement && !target->retired_ &&
         (!untitled || (untitled==receiver->current_untitled_ && !untitled->settled() && !untitled->superseding()));};
     if(!current())return false;
-    // A new project takes the measured files that are left, and says so before it is written.
-    if(const auto missing=edi::missing_measured_text(*operation.snapshot,target->project());!missing.empty() && !replanning_)
+    // A new project takes the files that are left, and says so before it is written.
+    if(const auto missing=edi::missing_files_text(*operation.snapshot,target->project());!missing.empty() && !replanning_)
         emit target->information(tr("The new project is incomplete: %1 can no longer be found.").arg(QString::fromStdString(missing)));
     if(!current())return false;
     if(!destination.isLocalFile() || destination.toLocalFile().isEmpty()) {
@@ -1780,7 +1780,7 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
                         :edi::detail::write_project_archive_fresh(staged.folder.toStdString(),where.toStdString(),*staged.project,
                                                                   accessSource(true));
             if(seen)kept=trash_replaced(earlier);
-            if(!copy)moveZipStageToTemporary(staged);
+            if(!copy)keepWorkFolder(staged);
         } else {
             if(linkedDataMoves(staged,where)) {
                 setLastError(tr("The project's linked data could not be declared for %1: nothing was written").arg(where));
@@ -1895,7 +1895,7 @@ void Session::noteLocalProjectSaved(const QString& path) {
         emit localProjectSaved(canonical);
 }
 
-bool Session::publishArchive(const Staged& staged, const QString& archive) {
+bool Session::publishArchive(Staged& staged, const QString& archive) {
     QString kept;
     try {
         if (confirmed_file_ && confirmed_for_ == replacement_generation_ && QFileInfo::exists(archive)) {
@@ -1914,6 +1914,7 @@ bool Session::publishArchive(const Staged& staged, const QString& archive) {
         return false;
     }
     // The archive holds the staged snapshot: the open project takes it and works in its folder from now on.
+    keepWorkFolder(staged);
     project_->takeStaged(staged.folder, *staged.project, staged.scan);
     releaseTemporaryFolder();
     temporary_folder_ = staged.root;
@@ -2110,51 +2111,12 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
     return true;
 }
 
-void Session::moveZipStageToTemporary(Staged& staged) {
+void Session::keepWorkFolder(Staged& staged) {
     if (!staged.project) return;
-    const std::string from = staged.folder.toStdString();
-    const auto inside = QDir::cleanPath(staged.folder) + QLatin1Char('/');
-    const auto stays = [&](const std::string& declared) {
-        if (declared.empty() || QDir::isAbsolutePath(QString::fromStdString(declared))) return false;
-        const auto file = QString::fromStdString(edi::linked_data_file(from, declared));
-        return !QDir::cleanPath(file).startsWith(inside);
-    };
-    bool linked = stays(staged.project->sequential_fit.data_dir);
-    for (const auto& experiment : staged.project->experiments) linked = linked || stays(experiment->data_path);
-    if (linked) return;
-    // The archive is already written: from here nothing may refuse the save, so whatever fails keeps the project
-    // working from the stage, where it already is.
-    QString root;
-    try {
-        root = QString::fromStdString(edi::fresh_archive_directory("saved"));
-    } catch (const std::exception&) {
-        return;
-    }
-    const QString folder = QDir(root).filePath(QFileInfo(staged.folder).fileName());
-    const std::string to = folder.toStdString();
-    try {
-        edi::detail::rename_directory_no_replace(from, to);
-    } catch (const std::exception&) {
-        // Another drive: copied, and the stage removed below with its root.
-        std::error_code error;
-        std::filesystem::copy(std::filesystem::path(from), std::filesystem::path(to),
-                              std::filesystem::copy_options::recursive, error);
-        if (error) {
-            try { edi::remove_archive_directory(root.toStdString()); } catch (...) {}  // NOLINT(bugprone-empty-catch)
-            return;  // the project works on from the stage, as before
-        }
-    }
-    // The old stage is temporary: one left behind goes with the other temporary folders.
-    try { edi::remove_archive_directory(staged.root.toStdString()); } catch (...) {}  // NOLINT(bugprone-empty-catch)
-    auto& project = *staged.project;
-    const auto moved = [&](std::string& path) {
-        if (path == from) path = to;
-    };
-    moved(project.path);
-    moved(project.metadata.path);
-    moved(project.scan_data_root);
+    const QString folder = QString::fromStdString(edi::keep_working_folder(*staged.project, staged.folder.toStdString()));
+    if (folder == staged.folder) return;
     if (staged.scan.listing) staged.scan.listing->relocate(staged.project, staged.folder, folder);
-    staged.root = root;
+    staged.root = QString::fromStdString(edi::detail::archive_directory_root(folder.toStdString()));
     staged.folder = folder;
 }
 
