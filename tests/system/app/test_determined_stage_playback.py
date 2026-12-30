@@ -85,18 +85,7 @@ def test_the_undetermined_width_is_held_at_zero_and_retried_without_undo(profile
     assert visible_held_selection(gap, trace['freeClicks'], trial + 1, X), (
         'One visible click clears the Free box for X without any intervening Undo'
     )
-    # ADR-0124: restarting from the project and restoring the kept fit are separate steps.
-    assert trace['undoClicks'] == [
-        {'afterFits': trial + 2, 'pointer': True},
-        {'afterFits': trial + 4, 'pointer': True},
-    ], 'Exactly two toolbar Undo clicks restore the starting values and then the kept result'
-    for after_fits, purpose in (
-        (trial + 2, 'Undo after the held retry returns to the start before fitting scale alone'),
-        (trial + 4, 'Undo after the second attempt restores the first kept fit'),
-    ):
-        gap = ui[events[2 * after_fits - 1] + 1 : events[2 * after_fits]]
-        undo = [row for row in gap if control_name(row) == UNDO_CONTROL]
-        assert visible_pair(undo, enabled_at_start=False), purpose
+    check_width_undos(trace, ui, events, trial)
 
     for offset, terms, purpose in (
         (2, [SCALE], 'The restart first checks the scale alone'),
@@ -119,6 +108,29 @@ def test_the_undetermined_width_is_held_at_zero_and_retried_without_undo(profile
     assert final['chi'].rsplit('→', 1)[-1].strip() == '1.00', (
         'The final reduced chi-square is 1.00'
     )
+
+
+def check_width_undos(trace, ui, events, trial):
+    # ADR-0124: restarting from the project and restoring the kept fit are separate steps.
+    undos = trace['undoClicks']
+    assert [(undo['afterFits'], undo['pointer']) for undo in undos] == [
+        (trial + 2, True),
+        (trial + 4, True),
+    ], 'Exactly two toolbar Undo clicks restore the starting values and then the kept result'
+    opening = trace['openingValues']
+    kept = trace['results'].get(str(trial + 2))
+    assert kept and kept['values'][X] == 0 and kept['values'][SCALE] != opening[SCALE], (
+        'The held retry publishes a kept state distinct from the opening model'
+    )
+    for undo, expected, purpose in (
+        (undos[0], opening, 'The restart Undo restores the opening values before fitting scale'),
+        (undos[1], kept['values'], 'The second Undo restores the first kept fit before refitting'),
+    ):
+        after_fits = undo['afterFits']
+        gap = ui[events[2 * after_fits - 1] + 1 : events[2 * after_fits]]
+        reported = [row for row in gap if control_name(row) == UNDO_CONTROL]
+        assert visible_pair(reported, enabled_at_start=False), purpose
+        assert undo['values'] == expected, purpose
 
 
 def test_both_lorentzian_directions_are_first_released_in_one_fit_click(profile_playbacks):

@@ -268,6 +268,7 @@ WATCH_SCRIPT = """
             const free = selection(false, values);
             return {values, free, chi: project.fit.goodnessOfFit};
         };
+        watch.log.openingValues = watch.snapshot().values;
         const undo = named('appBar.button.undo');
         let armedUndo = false;
         watch.log.undoClicks = [];
@@ -275,7 +276,9 @@ WATCH_SCRIPT = """
             armedUndo = undo.visible && undo.enabled && inside(undo, pressed);
         });
         undo.clicked.connect(() => {
-            watch.log.undoClicks.push({afterFits: watch.log.clicks.length, pointer: armedUndo});
+            // The toolbar's own click handler restores the values before playback advances.
+            watch.log.undoClicks.push({afterFits: watch.log.clicks.length, pointer: armedUndo,
+                                       values: watch.snapshot().values});
             armedUndo = false;
             pressed = null;
         });
