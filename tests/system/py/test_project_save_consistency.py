@@ -3,6 +3,7 @@
 import math
 import shlex
 import shutil
+from decimal import Decimal
 from pathlib import Path
 
 import edi as engine
@@ -11,6 +12,7 @@ import pytest
 
 from tests.fixtures.project_save.reference import PAIRS, expected_pair, six_digits
 from tests.integration.py.test_report_iucr_persistence import project as numeric_project
+from tests.integration.py.test_report_iucr_persistence import saved_token
 
 
 @pytest.mark.parametrize(
@@ -46,18 +48,29 @@ def test_saved_values_follow_the_decimal_rule_and_sigma_bound(tmp_path, rule, va
 @pytest.mark.parametrize('value', [1.23456789, -1.23456789, 12345678.9, 0.00000123456789])
 @pytest.mark.parametrize('free', [False, True], ids=['fixed', 'free-without-su'])
 def test_save_without_uncertainty_preserves_fixed_input_and_the_free_rule(tmp_path, value, free):
-    loaded = engine.Project.load(numeric_project(tmp_path, '4()', None))
+    given = format(Decimal(str(value)), 'f') + '0'
+    decoration = '()' if free else ''
+    source = numeric_project(tmp_path, given + decoration, None)
+    destination = tmp_path / 'saved'
+    loaded = engine.Project.load(source)
     parameter = loaded.experiments['bank'].background[0].intensity
-    parameter.value, parameter.uncertainty, parameter.free = value, None, free
-    loaded.save_as(tmp_path / 'saved')
-    actual = engine.Project.load(tmp_path / 'saved').experiments['bank'].background[0].intensity
-    # The never-fitted free starting value keeps the existing expectation pending a decision.
-    expected = six_digits(value) if free else value
-    assert actual.value == expected, (
-        'An authored fixed value retains its given precision; a never-fitted free value follows '
-        'the existing six-digit rule'
+    assert (parameter.value, parameter.uncertainty, parameter.free) == (value, None, free), (
+        'The starting value retains its authored precision, absent uncertainty and Free flag'
     )
-    assert parameter.value == actual.value, 'Save adopts the value that reopens from disk'
+    loaded.save_as(destination)
+    written = saved_token(destination)
+    actual = engine.Project.load(destination).experiments['bank'].background[0].intensity
+    rounded = format(Decimal(str(six_digits(value))).normalize(), 'f')
+    # Crysta's matching test selects the pending Free policy. Here the edi boundary
+    # requires one of those two spellings and exact agreement between disk and model.
+    allowed = {given + decoration, rounded + decoration} if free else {given}
+    assert written in allowed, (
+        'Save writes authored fixed digits or one of the two proposed never-fitted Free spellings'
+    )
+    expected = float(written.removesuffix(decoration))
+    assert (parameter.value, actual.value) == (expected, expected), (
+        'The value written by Save exactly matches the open and reopened models'
+    )
     assert actual.uncertainty is None, (
         'An absent uncertainty stays absent: a value without brackets has none, fixed or free'
     )
