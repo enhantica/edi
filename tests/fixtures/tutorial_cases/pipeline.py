@@ -149,10 +149,16 @@ def lesson_inputs(root, *, unrun=None):
         (folder / f'lesson-{lesson}.ipynb').write_text(control_notebook(run=lesson != unrun))
 
 
-def run_failing_lesson(root, lesson):
-    """Run one lesson notebook whose second cell fails, with the runner `lessons-run` uses."""
-    source = root / 'build/lessons' / f'lesson-{lesson}.py'
-    source.with_suffix('.ipynb').unlink()
+def run_failing_lesson(root, lesson, *, keep_failed=False):
+    """Run a deliberate cell failure and optionally stage its retained notebook for conversion."""
+    target = root / 'build/lessons' / f'lesson-{lesson}.ipynb'
+    if keep_failed:
+        # The runner can retain failed verification notebooks. Use its generic path so lesson
+        # Result validation cannot discard the failed input before the converter reads it.
+        source = target.with_name('failed-conversion-control.py')
+    else:
+        source = target.with_suffix('.py')
+        target.unlink()
     source.write_text(
         '# %% [markdown]\n# # Authored failure control\n'
         "# %%\nprint('OUTPUT_BEFORE_THE_FAILURE')\n"
@@ -160,10 +166,11 @@ def run_failing_lesson(root, lesson):
     )
     script = (
         "import sys; from pathlib import Path; sys.path.insert(0, 'website'); "
-        'import run_notebooks; run_notebooks.run(Path(sys.argv[1]))'
+        'import run_notebooks; '
+        'run_notebooks.run(Path(sys.argv[1]), keep_failed=sys.argv[2] == "keep")'
     )
-    return subprocess.run(
-        [sys.executable, '-c', script, str(source)],
+    result = subprocess.run(
+        [sys.executable, '-c', script, str(source), 'keep' if keep_failed else 'discard'],
         cwd=root,
         env={**os.environ, 'EDI_SOURCE_BUILD': '1', 'JUPYTER_PLATFORM_DIRS': '1'},
         capture_output=True,
@@ -171,6 +178,9 @@ def run_failing_lesson(root, lesson):
         timeout=60,
         check=False,
     )
+    if keep_failed:
+        source.with_suffix('.ipynb').replace(target)
+    return result
 
 
 CONVERT = """import pathlib, sys
