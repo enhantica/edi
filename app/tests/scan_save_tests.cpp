@@ -1282,20 +1282,73 @@ Window {
             }
         }
     }
+    // A read-only number shown with fewer digits than it has is whole on hover, its help with it; one that is typed into
+    // shows its digits on a click, and its help alone on hover.
+    void aRoundedNumberIsWholeOnHover() {
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        engine.loadData(R"(
+import QtQuick
+import QtQuick.Controls
+import edi.app
+Window {
+    width: 1500; height: 300; visible: true
+    property real number: 0
+    Row {
+        y: 100; width: 1500; height: 40; spacing: 20
+        ValueField { objectName: "item"; width: 250; accepts: "number"; uid: "minimizer.chi_square_tolerance"; fieldValue: number }
+        ValueField { objectName: "range"; width: 250; editable: false; accepts: "number"; uid: "data_range.two_theta_min"; fieldValue: number }
+        ValueField { objectName: "field"; width: 250; accepts: "number"; fieldValue: number }
+        TextCell { objectName: "cell"; width: 250; accepts: "number"; uid: "background.intensity"; value: number }
+        TextCell { objectName: "locked"; width: 250; locked: true; accepts: "number"; uid: "background.intensity"; value: number }
+    }
+})");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        window->requestActivate();
+        QTRY_VERIFY(window->isActive());
+        const struct { double number; const char* whole; bool rounded; } rows[] = {
+            {0.0000012345678, "0.0000012345678", true}, {40126.4375123, "40126.4375123", true}, {0.000001, "0.000001", false}, {2.5, "2.5", false}};
+        for (const auto& row : rows) {
+            QVERIFY(window->setProperty("number", row.number));
+            const QString whole = QString::fromLatin1(row.whole);
+            for (const char* name : {"item", "range", "field", "cell", "locked"}) {
+                auto* const item = window->findChild<QQuickItem*>(QLatin1String(name));
+                const bool read_only = name == std::string_view("range") || name == std::string_view("locked");
+                QTest::mouseMove(window, QPoint(5, 5));
+                QTest::mouseMove(window, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
+                // The text of every popup shown now.
+                const auto popups = [&] {
+                    QStringList texts;
+                    for (auto* const popup : window->findChildren<QObject*>())
+                        if (popup->inherits("QQuickToolTip") && popup->property("visible").toBool()) texts << popup->property("text").toString();
+                    return texts;
+                };
+                const auto told = [&] { return popups().join(u'|'); };
+                if (row.rounded && read_only) {
+                    QTRY_VERIFY2(told().contains(whole), qPrintable(QLatin1String(name) + u' ' + told() + u' ' + item->property("text").toString()));
+                    if (name == std::string_view("range")) QVERIFY2(told().size() > whole.size() + 10, qPrintable(told()));
+                } else {
+                    QTest::qWait(700);
+                    QVERIFY2(!told().contains(whole), qPrintable(QLatin1String(name) + u' ' + told()));
+                }
+            }
+        }
+    }
     void aNumberFromAReportIsTyped_data() {
         QTest::addColumn<QString>("pasted");
         QTest::addColumn<double>("value");
         QTest::newRow("a power of ten") << "1×10⁻⁶" << 1e-6;
         QTest::newRow("with its s.u.") << "6.52(84)×10⁻⁹" << 6.52e-9;
-        QTest::newRow("a decimal s.u.") << "2.5(1.2)" << 2.5;
+        QTest::newRow("a decimal s.u.") << "2.5(1.2)×10²" << 250.;
         QTest::newRow("a minus sign") << "−1.25×10⁸" << -1.25e8;
         QTest::newRow("spaces") << " 1.5 × 10⁻¹² " << 1.5e-12;
         QTest::newRow("a point and a caret") << "3·10^-4" << 3e-4;
-        QTest::newRow("a program's form") << "6.52(84)e-9" << 6.52e-9;
+        QTest::newRow("a letter and a plus") << "2 x 10⁺³" << 2000.;
+        QTest::newRow("two digits above the line") << "4·10⁻¹⁰" << 4e-10;
         QTest::newRow("a plain number") << "0.0000012345678" << 0.0000012345678;
-        QTest::newRow("no number") << "1×10" << std::numeric_limits<double>::quiet_NaN();
-        QTest::newRow("two numbers") << "1×10⁻⁶ 2" << std::numeric_limits<double>::quiet_NaN();
-        QTest::newRow("open bracket") << "6.52(84×10⁻⁹" << std::numeric_limits<double>::quiet_NaN();
+        for (const char* text : {"2²", "10²", "1x106", "1×106", "1×10", "×10⁻⁶", "1×10⁻", "1×10^", "1×10⁻^6", "1×10⁶6", "1,5×10⁻⁶", "1×10⁻⁶ 2", "6.52(84×10⁻⁹", "1⁻×10⁶"})
+            QTest::newRow(text) << text << std::numeric_limits<double>::quiet_NaN();
     }
     // A number copied from a report or a paper is read by every input of a number.
     void aNumberFromAReportIsTyped() {

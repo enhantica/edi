@@ -56,6 +56,10 @@ EaElements.ParamTextField {
             "units": field.unit
         })
     readOnly: !editable
+    // A read-only number shown with fewer digits than it has is whole on hover, below the field's help; a click into any
+    // other shows them (edi ADR-0076 point 6).
+    fullText: fullValue
+    shortened: accepts === "number" && typeof fieldValue === "number" && !editable && NumberText.numberOf(text) !== fieldValue
     // A read-only number is copied whole, as a table's cell is.
     Keys.onPressed: event => {
         if (readOnly && accepts === "number" && selectedText !== "" && text !== fullValue && event.matches(StandardKey.Copy)) {
