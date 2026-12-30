@@ -351,7 +351,7 @@ def test_the_actual_sequential_replay_refuses_a_missing_or_renamed_element(fault
         if 'TUTORIAL_MUTATION_ARMED ' in line
     ]
     assert result.returncode != 0 and len(armed) == 1 and armed[0]['fault'] == fault, (
-        'Gate 4: the malformed real tutorial executes and is refused, never skipped'
+        'Gate 4: the malformed real tutorial executes and is refused, never skipped: ' + output
     )
     expected = 'The actual step names exactly one rendered current GUI element: interface / '
     assert any(
@@ -376,8 +376,11 @@ def test_the_actual_sequential_replay_refuses_a_missing_or_renamed_element(fault
 def mutated_run(runner, folder, fault, env):
     scratch = folder / fault
     scratch.mkdir()
-    for script in INPUT.parent.glob('*.js'):
-        shutil.copy2(script, scratch / script.name)
+    for support in INPUT.parent.iterdir():
+        if support.suffix == '.js' or (
+            support.suffix == '.qml' and not support.name.startswith('tst_')
+        ):
+            shutil.copy2(support, scratch / support.name)
     altered = scratch / INPUT.name
     altered.write_text(damaged_replay(INPUT.read_text(), fault))
     result = subprocess.run(

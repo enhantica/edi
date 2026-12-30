@@ -242,13 +242,16 @@ def replayed_view_case(case):
         'interface': r'^(measCalc\.points|correlations\.grid)$',
         'lesson-3.1': r'^experiments\.name\.1$',
         'lesson-3.5': r'^(correlations\.|parameters\.[^@]+@)',
-        'lesson-3.14': r'^instrument_profile\.storage_kappa$',
+        'lesson-3.14': r'^instrument_profile\.(storage_kappa|rise_alpha_1|decay_beta_0)$',
         'lesson-3.17': (
             r'^(background\.appendTerm|microstructure\.size_model\.0|experiments\.instrumentFile)$'
         ),
         'lesson-5.2': r'^(kSearch\.|chart\.(peaks|kVector)|magnetic\.)',
         'lesson-5.3': r'^magnetic\.',
-        'lesson-5.5': r'^generated\.space_group_symop_magn_centering\.list$',
+        'lesson-5.5': (
+            r'^(generated\.space_group_symop_magn_centering\.list|magneticSpaceGroup\.nameBns|'
+            r'propagationVector\.vector\.0|parentSpaceGroup\.name)$'
+        ),
         'lesson-6.1': r'^chart\.toolbar\.structureCurves$',
     }
     pattern = target_paths.get(lesson)
@@ -292,6 +295,8 @@ def check_replayed_view(receipt, row):
         + stopped_at(run, lesson)
     )
     if kind == 'field_pointer_aims_at_the_input_center':
+        if target.endswith('.list'):
+            return  # The authored step names the table, not a particular input.
         measured = markers(run, 'TUTORIAL_FIELD_POINTER ', lesson)
         assert [step['target'] for step in measured if step['step'] == number] == [target], (
             'The same authored view measures the pointer at the reached control'
@@ -398,7 +403,7 @@ def navigation_actor(request, tmp_path_factory):
             if actor is None:
                 actor = active.enter_context(
                     contextmanager(actor_for_cases)(
-                        request, tmp_path_factory, CASES, batch, collection
+                        request, tmp_path_factory, ALL_CASES, batch, collection
                     )
                 )
             try:

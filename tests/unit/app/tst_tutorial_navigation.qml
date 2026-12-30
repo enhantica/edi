@@ -1725,7 +1725,7 @@ TestCase {
         if (/^(atomSite|atomSiteAdp)\./.test(step.target)
                 || (step.target.startsWith("parameters.") && tutorial !== "lesson-3.5"))
             return;
-        const named = /(^onlineLoad\.field\..*|\.(name|source|address|radiationProbe))$/.test(step.target);
+        const named = /(^onlineLoad\.field\..*|\.(name|nameBns|source|address|radiationProbe))$/.test(step.target);
         let inputs = control === null ? [] : inputFields(control, named);
         if (named)
             tryVerify(() => {
