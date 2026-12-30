@@ -41,8 +41,8 @@ then meets the 5 s bound. The runtimes were measured serially by
 | `unit/py` | 117 | 0.1 s | **0** | — | 1.170 s | 0 |
 | `unit/cpp` | 45 | 0.1 s | **1** | — | 0.341 s | 0 |
 | `integration` | 103 | 1.0 s | **163** | — | 21.630 s | 0 |
-| `system` | 77 | 5.0 s | **82** | — | 135.570 s | 0 |
-| **total** | **342** | | **246** | | | **0** |
+| `system` | 77 | 5.0 s | **87** | — | 135.570 s | 0 |
+| **total** | **342** | | **251** | | | **0** |
 
 Measured-count columns retain the dated corpus above; listed breach counts include
 the exact-archive exception below.
@@ -480,3 +480,17 @@ The unmodified Linux replay on `148403f9c` measures setup, call and teardown.
 - 27.436 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_viewed_transcript_survives_only_owned_approved_restart_before_real_account_readiness[account-mismatch]`
 - 28.958 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_viewed_transcript_survives_only_owned_approved_restart_before_real_account_readiness[ready]`
 - 26.050 s — `tests/system/py/test_e11_t5_dev_native_integration.py::test_viewed_transcript_survives_only_owned_approved_restart_before_real_account_readiness[transport-failure]`
+
+## Shown sidebar edits at different window sizes (2026-12-30)
+
+These five Linux system rows start the native desktop, connect the offline Assistant,
+play the visible edit and verify the resulting field. A serial pytest replay on
+`bb3c16229` measured each row above the 5 s system bound. The timings are in
+`~/runs/e04-t119-tests-238/repair-final.log`. Remove each entry when the same
+end-to-end witness is measured below 5 s.
+
+- 35.530 s — `tests/system/app/test_shown_steps_low_window.py::test_shown_sidebar_edit_is_reached_without_wheel_reversal[1400x1000]`
+- 34.010 s — `tests/system/app/test_shown_steps_low_window.py::test_shown_sidebar_edit_is_reached_without_wheel_reversal[800x765]`
+- 32.980 s — `tests/system/app/test_shown_steps_low_window.py::test_shown_sidebar_edit_is_reached_without_wheel_reversal[800x845]`
+- 32.000 s — `tests/system/app/test_shown_steps_low_window.py::test_shown_sidebar_edit_is_reached_without_wheel_reversal[800x640]`
+- 31.440 s — `tests/system/app/test_shown_steps_low_window.py::test_shown_sidebar_edit_is_reached_without_wheel_reversal[800x800]`
