@@ -175,6 +175,7 @@ Popup {
     }
     required property Item toggleControl
     readonly property Item firstFocusItem: connectionButton
+    property AssistantQuestion questionCard: null
     readonly property bool tutorialAllowsEmptyArea: true
     property bool shown: Preferences.assistantShown
     property bool userTypes: false  // in a text field outside the chat, which then keeps the keyboard
@@ -471,7 +472,7 @@ Popup {
                         Accessible.name: ToolTip.text
                         KeyNavigation.priority: KeyNavigation.BeforeItem
                         KeyNavigation.backtab: connectionButton.accountView ? usageButton : panel.toggleControl
-                        KeyNavigation.tab: connectionButton.accountView ? composer.firstFocusItem : panel.toggleControl
+                        KeyNavigation.tab: connectionButton.accountView ? panel.questionCard?.firstFocusItem ?? composer.firstFocusItem : panel.toggleControl
                         onClicked: ApplicationInfo.panelConnectionActivated()
                     }
                 }
@@ -555,6 +556,9 @@ Popup {
                             width: parent.width
                             assistant: panel.assistant
                             userTypes: panel.userTypes
+                            previousItem: connectionButton
+                            nextItem: composer.firstFocusItem
+                            Component.onCompleted: panel.questionCard = this
                         }
                         AssistantTrial {
                             width: parent.width
@@ -693,7 +697,7 @@ Popup {
                     userTypes: panel.userTypes
                     toggleControl: panel.toggleControl
                     popupBoundary: panel.contentItem
-                    previousFocusItem: composer.actionsControl.enabled ? composer.actionsControl : usageButton
+                    previousFocusItem: panel.questionCard?.lastFocusItem ? panel.questionCard.lastFocusItem : composer.actionsControl.enabled ? composer.actionsControl : usageButton
                     hasPreviousUserMessage: conversation.previousUserIndex >= 0
                     hasNextUserMessage: conversation.nextUserIndex >= 0
                     onPreviousUserRequested: conversation.jumpToUser(-1)

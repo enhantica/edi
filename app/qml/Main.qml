@@ -140,9 +140,11 @@ EaComponents.ApplicationWindow {
     function enforceAssistantHomeFocus() {
         if (!ApplicationInfo.assistantBuilt)
             return;
-        if (fieldUnderChat !== null && fieldUnderChat === activeFocusItem)
+        if (typingOutsideChat && (!assistantHomeFocusCovered || fieldInUse === activeFocusItem)) {
+            fieldInUse = activeFocusItem;
             return;
-        fieldUnderChat = null;
+        }
+        fieldInUse = null;
         ApplicationInfo.enforceAssistantHomeFocus();
     }
     onAssistantHomeFocusCoveredChanged: Qt.callLater(enforceAssistantHomeFocus)
@@ -706,11 +708,12 @@ EaComponents.ApplicationWindow {
     readonly property bool assistantPanelVisible: assistantPanel ? assistantPanel.visible : false
     readonly property bool assistantPanelShown: assistantPanel ? assistantPanel.shown : false
     // A text field outside the chat that has the keyboard: the chat leaves it there unless the user opens the chat
-    // (ADR-0108 §3). A field the opening chat covers keeps it too, until the focus moves on.
+    // (ADR-0108 §3). A field the chat comes to cover keeps it too, until the focus moves on.
     readonly property var focusedItem: activeFocusItem
     readonly property bool typingOutsideChat: focusedItem !== null && "cursorPosition" in focusedItem && !focusedItem.readOnly && assistantPanel !== null && !containsAssistantItem(assistantPanel.contentItem, focusedItem)
     property bool chatAsked: false  // the user's click on the toggle is opening or closing the chat
-    property Item fieldUnderChat: null
+    property bool chatOpenedByUser: false
+    property Item fieldInUse: null  // had the keyboard before the chat covered it
     Loader {
         id: assistantPanelLoader
         Component.onCompleted: {
@@ -729,14 +732,21 @@ EaComponents.ApplicationWindow {
             panel.z = Qt.binding(() => unsavedChanges.visible || saveAsChoice.visible ? -1 : 0);
             panel.focus = Qt.binding(() => window.chatAsked || !window.typingOutsideChat);
             panel.userTypes = Qt.binding(() => window.typingOutsideChat);
-            panel.aboutToShow.connect(() => window.fieldUnderChat = window.typingOutsideChat && !window.chatAsked ? window.activeFocusItem : null);
-            panel.aboutToHide.connect(window.retireAssistantFocus);
+            panel.aboutToShow.connect(() => window.chatOpenedByUser = window.chatAsked);
+            panel.aboutToHide.connect(() => {
+                if (window.chatAsked || !window.typingOutsideChat)
+                    window.retireAssistantFocus();
+            });
             // `opened` is the popup's state as well as its signal: watch the state.
             panel.openedChanged.connect(() => {
-                if (panel.opened && (window.fieldUnderChat === null || window.fieldUnderChat !== window.activeFocusItem))
+                if (panel.opened && (window.chatOpenedByUser || !window.typingOutsideChat))
                     panel.focusComposer();
             });
-            panel.closed.connect(window.restoreAssistantFocus);
+            panel.closed.connect(() => {
+                window.restoreAssistantFocus();
+                if (window.typingOutsideChat)
+                    window.assistantFocusEpoch += 1;  // the restore that waits for the next turn of the loop gives up
+            });
         }
     }
 

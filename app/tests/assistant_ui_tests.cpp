@@ -3310,6 +3310,9 @@ private slots:
         QTest::newRow("answer, a value half typed") << false << QString("typing");
         QTest::newRow("question, a value half typed") << true << QString("typing");
         QTest::newRow("question in the open chat, a value half typed") << true << QString("open");
+        QTest::newRow("question reached with Tab") << true << QString("tab");
+        QTest::newRow("a field the chat comes to cover") << false << QString("covered");
+        QTest::newRow("the chat hides by itself") << false << QString("hides");
         QTest::newRow("answer, no field in use") << false << QString();
         QTest::newRow("question, no field in use") << true << QString();
         QTest::newRow("opened by the user") << false << QString("user");
@@ -3381,7 +3384,8 @@ private slots:
             QTRY_VERIFY(inChat());
             return;
         }
-        if (use == "open") {
+        const bool beside = use == "tab" || use == "covered" || use == "hides";
+        if (use == "open" || beside) {
             click(toggle);
             QTRY_VERIFY(opened() && inChat());
             // The open chat covers the sidebar's fields, so this one lies beside it.
@@ -3390,7 +3394,9 @@ private slots:
             field = qobject_cast<QQuickItem*>(text.create());
             QVERIFY2(field, qPrintable(text.errorString()));
             field->setParent(window->contentItem());
-            field->setParentItem(window->contentItem());
+            field->setParentItem(beside ? window->property("assistantCurrentPage").value<QQuickItem*>() : window->contentItem());
+            const auto* panel = popup->property("contentItem").value<QQuickItem*>();
+            if (beside) field->setX(field->parentItem()->mapFromScene(sceneBox(*panel).topLeft()).x() - 110);
             click(field);
             QTRY_VERIFY(field->hasActiveFocus());
         }
@@ -3398,6 +3404,20 @@ private slots:
             QVERIFY(QMetaObject::invokeMethod(field, "selectAll"));
             type("4.");
             QCOMPARE(field->property("text").toString(), QString("4."));
+        }
+        if (use == "covered" || use == "hides") {
+            if (use == "covered") {
+                window->resize(window->width() - 200, window->height());
+                QTRY_VERIFY(window->property("assistantHomeFocusCovered").toBool());
+            } else {
+                engine.singletonInstance<QObject*>("edi.app", "Preferences")->setProperty("assistantShown", false);
+                QTRY_VERIFY(!popup->property("visible").toBool());
+            }
+            QTest::qWait(300);
+            type("1");
+            QVERIFY(field->hasActiveFocus());
+            QCOMPARE(field->property("text").toString(), QString("4.1"));
+            return;
         }
         assistant->send("Look at the project.");
         QTRY_VERIFY2_WITH_TIMEOUT(opened(), qPrintable(assistant->lastError()), 10000);
@@ -3416,6 +3436,26 @@ private slots:
             QTest::keyClick(window, Qt::Key_Return);
             QTRY_COMPARE(length->value(), 4.1);
             return;  // a question about the project before this change is withdrawn
+        }
+        if (use == "tab") {
+            QQuickItem *option = nullptr, *message = nullptr;
+            QVERIFY(take(option, named("assistant.question.option.0")) && take(message, named("assistant.composer")));
+            toggle->forceActiveFocus(Qt::TabFocusReason);
+            const auto on = [&](const QQuickItem* item) { return window->activeFocusItem() == item; };
+            for (int i = 0; i < 6 && !on(option); ++i) QTest::keyClick(window, Qt::Key_Tab);
+            QVERIFY(on(option));
+            QTest::keyClick(window, Qt::Key_Tab);
+            QVERIFY(on(answer));
+            QTest::keyClick(window, Qt::Key_Tab);
+            QVERIFY(on(message));
+            QTest::keyClick(window, Qt::Key_Backtab, Qt::ShiftModifier);
+            QVERIFY(on(answer));
+            QTest::keyClick(window, Qt::Key_Backtab, Qt::ShiftModifier);
+            QVERIFY(on(option));
+            QTest::keyClick(window, Qt::Key_Backtab, Qt::ShiftModifier);
+            QVERIFY(!on(option) && inChat());
+            QCOMPARE(field->property("text").toString(), QString("4.1"));
+            return;
         }
         click(answer);
         type("n");
