@@ -70,6 +70,11 @@ Queue& queue() {
         auto* made =
             new Queue;  // NOLINT(cppcoreguidelines-owning-memory): lives as long as the process
         std::thread thread([made] {
+#ifdef EDI_HAS_HDF5
+            // Every file is closed when its job ends. libhdf5's own clean-up at the end of the process would crash on
+            // a file it could not write, as on a full disk.
+            H5dont_atexit();
+#endif
             for (;;) {
                 std::function<void()> job;
                 {
