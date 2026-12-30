@@ -138,7 +138,13 @@ static int assistantToolPeer() {
     const auto event = [&](const QString& method, const Object& params) {
         write({{"method", method}, {"params", params}});
     };
-    Object policy, item;
+    Object policy, item, late;
+    // What a marker of the test says, empty without it.
+    const auto marked = [](const QString& suffix) {
+        QFile file(qEnvironmentVariable("EDI_UI_POLICY_RECEIPT") + suffix);
+        return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+    };
+    bool confirming = false;  // the account changed as far as edi knows, and its next account/read waits for the test
     bool held = false;  // the last card's answers were read and are held unacknowledged
     const auto sequence = QJsonDocument::fromJson(qgetenv("EDI_UI_TOOL_SEQUENCE")).array();
     const auto wireReceipt = qEnvironmentVariable("EDI_UI_TOOL_WIRE_RECEIPT");
@@ -218,6 +224,8 @@ static int assistantToolPeer() {
             event("item/completed", {{"threadId", threadId}, {"turnId", turnId}, {"item", item}});
             if (++step < sequence.size()) { issue(); continue; }
             event("turn/completed", {{"threadId", threadId}, {"turn", Object{{"id", turnId}, {"status", "completed"}, {"error", QJsonValue::Null}}}});
+            confirming = QFile::remove(qEnvironmentVariable("EDI_UI_POLICY_RECEIPT") + ".confirm-account");
+            if (confirming) event("account/updated", {{"authMode", "chatgpt"}});
             continue;
         }
         if (!request.contains("id")) continue;
@@ -228,6 +236,12 @@ static int assistantToolPeer() {
             continue;
         }
         Object result;
+        // While the account is asked again, the conversation the marker names is archived elsewhere, once the test wrote it.
+        if (method == "account/read" && confirming) {
+            for (int wait = 0; wait < 2000 && marked(".archived-in-confirmation").isEmpty(); ++wait) QThread::msleep(5);
+            event("thread/archived", {{"threadId", marked(".archived-in-confirmation")}});
+            confirming = false;
+        }
         if (method == "account/read")
             result = {{"account", Object{{"type", "chatgpt"}, {"email", "ui@example.invalid"}, {"planType", "plus"}}}, {"requiresOpenaiAuth", false}};
         else if (method == "model/list")
@@ -246,19 +260,27 @@ static int assistantToolPeer() {
             }
         } else if (method == "thread/read" && qEnvironmentVariableIsSet("EDI_UI_RESUMABLE")) {
             // EDI_UI_RESUMABLE: this peer confirms edi's own conversation, so an automatic reopen succeeds.
-            // The conversation this marker names is archived elsewhere during the read, whose answer about it never comes.
+            // The read of the conversation this marker names stays unanswered.
+            if (marked(".unread") == params.value("threadId").toString()) continue;
+            // The conversation this marker names is archived elsewhere during the read, whose answer about it does not come
+            // before the third turn begins.
             QFile archived(qEnvironmentVariable("EDI_UI_POLICY_RECEIPT") + ".archived-in-read");
             if (archived.open(QIODevice::ReadOnly)) {
                 const auto gone = QString::fromUtf8(archived.readAll());
                 archived.close();
                 if (!archived.remove()) return 1;
                 event("thread/archived", {{"threadId", gone}});
-                if (gone == params.value("threadId").toString()) continue;
+                if (gone == params.value("threadId").toString()) {
+                    late = {{"id", request.value("id")}, {"result", Object{{"thread", Object{{"id", gone}, {"originator", "edi"},
+                        {"updatedAt", 1764000000}, {"status", Object{{"type", "idle"}}}}}}}};
+                    continue;
+                }
             }
             result = {{"thread", Object{{"id", params.value("threadId")}, {"originator", "edi"}, {"updatedAt", 1764000000},
                 {"status", Object{{"type", "idle"}}}}}};
         } else if (method == "thread/start" || method == "thread/resume") {
             if (method == "thread/start" && ++threadCount > 1) threadId = QStringLiteral("%1-%2").arg(firstThread).arg(threadCount);
+            if (method == "thread/resume") threadId = params.value("threadId").toString(threadId);
             const auto receipt = qEnvironmentVariable("EDI_UI_POLICY_RECEIPT");
             // With EDI_UI_RECORD_RESULTS, one line per conversation started.
             if (qEnvironmentVariableIsSet("EDI_UI_RECORD_RESULTS") && method == "thread/start") {
@@ -310,6 +332,7 @@ static int assistantToolPeer() {
                 turns.write(QJsonDocument(params).toJson(QJsonDocument::Compact) + '\n');
             }
             ++turnCount;
+            if (turnCount == 3 && !late.isEmpty()) write(std::exchange(late, {}));
             turnId = turnCount > 1 ? QStringLiteral("load-turn-t%1").arg(turnCount) : QStringLiteral("load-turn");
             policy["turnId"] = turnId;
             result = {{"turn", Object{{"id", turnId}, {"status", "inProgress"}}}, {"ediPolicy", policy}};
@@ -5653,6 +5676,8 @@ private slots:
         QTest::newRow("send-after-archive-list-fails") << "send-after-archive-list-fails";
         QTest::newRow("send-after-archive-while-read") << "send-after-archive-while-read";
         QTest::newRow("another-chosen-while-archived") << "another-chosen-while-archived";
+        QTest::newRow("another-chosen-in-confirmation-while-archived") << "another-chosen-in-confirmation-while-archived";
+        QTest::newRow("another-chosen-after-reconnect-while-archived") << "another-chosen-after-reconnect-while-archived";
         QTest::newRow("archived-held-back") << "archived-held-back";
         QTest::newRow("reset-with-files") << "reset-with-files";
         QTest::newRow("archived-with-files") << "archived-with-files";
@@ -5873,6 +5898,83 @@ private slots:
             QFile marker(receipt + ".archived-in-read");
             QVERIFY(marker.open(QIODevice::WriteOnly) && marker.write(thread) == thread.size());
         };
+        // A marker of the peer, complete as soon as it is there.
+        const auto mark = [&](const QString& suffix, const QByteArray& text) {
+            QFile marker(receipt + suffix + ".new");
+            return marker.open(QIODevice::WriteOnly) && marker.write(text) == text.size() && (marker.close(), marker.rename(receipt + suffix));
+        };
+        // The conversation and the user's own words a turn was sent with.
+        const auto turnThread = [&](int turn) { return QJsonDocument::fromJson(lines(".turns").at(turn).toUtf8()).object().value("threadId").toString(); };
+        const auto turnSays = [&](int turn, const QString& text) {
+            const auto input = QJsonDocument::fromJson(lines(".turns").at(turn).toUtf8()).object().value("input").toArray();
+            return std::ranges::count_if(input, [&](const auto& part) { return part.toObject().value("text").toString() == text; }) == 1;
+        };
+        const auto sendOnce = [&](const QString& text, const QString& thread) {
+            const auto before = lines(".turns").size();
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+            (void)assistant->submitDraft(text);
+            QTRY_VERIFY2_WITH_TIMEOUT(lines(".turns").size() == before + 1, qPrintable("not sent: " + assistant->lastError()), 10000);
+            QVERIFY2(turnSays(int(before), text), qPrintable(lines(".turns").at(before)));
+            QCOMPARE(turnThread(int(before)), thread);
+            QTRY_COMPARE_WITH_TIMEOUT(lines(".results").size(), before + 1, 30000);
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+        };
+        if (flow == "another-chosen-in-confirmation-while-archived") {
+            assistant->clearHistory();
+            QTRY_COMPARE_WITH_TIMEOUT(lines(".threads").size(), 2, 10000);
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+            QVERIFY(mark(".confirm-account", "1"));
+            sendOnce("The second one.", "load-thread-2");
+            if (QTest::currentTestFailed()) return;
+            QTRY_VERIFY_WITH_TIMEOUT(!assistant->draftAdmissionReady(), 10000);
+            assistant->selectSession("load-thread");
+            QVERIFY2(assistant->sessionsLoading(), qPrintable(assistant->sessionsError()));
+            QVERIFY(mark(".archived-in-confirmation", "load-thread-2"));
+            QTRY_VERIFY2_WITH_TIMEOUT(shown("Read this project."), qPrintable(assistant->sessionsError() + " " + assistant->lastError()), 10000);
+            QVERIFY2(assistant->sessionsError().isEmpty(), qPrintable(assistant->sessionsError()));
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+            sendOnce("Go on.", "load-thread");
+            if (QTest::currentTestFailed()) return;
+            QCOMPARE(lines(".threads").size(), 2);
+            assistant->clearHistory();
+            return;
+        }
+        if (flow == "another-chosen-after-reconnect-while-archived") {
+            // The read of the second conversation ends the connection by its time limit. After connecting again the user
+            // opens the first one, and an archive of the second during that read ends nothing.
+            assistant->clearHistory();
+            QTRY_COMPARE_WITH_TIMEOUT(lines(".threads").size(), 2, 10000);
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+            sendOnce("The second one.", "load-thread-2");
+            if (QTest::currentTestFailed()) return;
+            QVERIFY(mark(".unread", "load-thread-2"));
+            {
+                const auto limit = qScopeGuard([usual = std::exchange(edi_app::CodexAgent::answer_ms, 200)] { edi_app::CodexAgent::answer_ms = usual; });
+                assistant->selectSession("load-thread-2");
+                QVERIFY(assistant->sessionsLoading());
+            }
+            QTRY_VERIFY_WITH_TIMEOUT(!assistant->connected(), 10000);
+            QVERIFY(QFile::remove(receipt + ".unread"));
+            const auto connected = [&] {
+                if (!assistant->connected() && !assistant->canCancel()) assistant->signIn();
+                return assistant->connected() && assistant->draftAdmissionReady();
+            };
+            QTRY_VERIFY2_WITH_TIMEOUT(connected(), qPrintable(assistant->lastError()), 15000);
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+            archivedInRead("load-thread-2");
+            if (QTest::currentTestFailed()) return;
+            QString said;
+            connect(assistant, &edi_app::AssistantViewModel::sessionsChanged, window, [&] { said += assistant->sessionsError(); });
+            QTRY_VERIFY_WITH_TIMEOUT((assistant->selectSession("load-thread"), assistant->sessionsLoading()), 15000);
+            QTRY_VERIFY2_WITH_TIMEOUT(!QFileInfo::exists(receipt + ".archived-in-read") && !assistant->sessionsLoading(), "the list stays busy", 10000);
+            QTRY_VERIFY2_WITH_TIMEOUT(shown("Read this project."), qPrintable(said + " " + assistant->lastError()), 10000);
+            QVERIFY2(said.isEmpty(), qPrintable(said));
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+            sendOnce("Go on.", "load-thread");
+            if (QTest::currentTestFailed()) return;
+            assistant->clearHistory();
+            return;
+        }
         if (flow == "another-chosen-while-archived") {
             // The open conversation is archived elsewhere while the user opens an earlier one: that one opens.
             assistant->clearHistory();
@@ -5885,7 +5987,7 @@ private slots:
             QTRY_VERIFY2_WITH_TIMEOUT(!assistant->sessionsLoading(), "the list stays busy", 10000);
             QTRY_VERIFY2_WITH_TIMEOUT(shown("Read this project."), qPrintable(assistant->sessionsError() + " " + assistant->lastError()), 10000);
             QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
-            send("Go on.", 2);
+            sendOnce("Go on.", "load-thread");
             if (QTest::currentTestFailed()) return;
             QCOMPARE(lines(".threads").size(), 2);  // no third conversation
             assistant->clearHistory();
@@ -5895,9 +5997,14 @@ private slots:
             // Without a Reset: after the open conversation was archived, the next message is sent at the first Send.
             QFile fails(receipt + ".list-fails");
             if (flow == "send-after-archive-list-fails") QVERIFY(fails.open(QIODevice::WriteOnly));
+            constexpr qint64 limit = 2000;
+            QElapsedTimer asked;
             if (flow == "send-after-archive-while-read") {
                 archivedInRead("load-thread");
                 if (QTest::currentTestFailed()) return;
+                const auto usual = std::exchange(edi_app::CodexAgent::answer_ms, limit);
+                const auto put_back = qScopeGuard([usual] { edi_app::CodexAgent::answer_ms = usual; });
+                asked.start();
                 assistant->selectSession("load-thread");
                 QVERIFY(assistant->sessionsLoading());
             } else assistant->archiveSession("load-thread");
@@ -5905,9 +6012,21 @@ private slots:
             QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
             QTRY_VERIFY2_WITH_TIMEOUT(assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
             QVERIFY(!assistant->contextConsentRequired());
-            (void)assistant->submitDraft("Start here.");
-            QTRY_VERIFY2_WITH_TIMEOUT(lines(".turns").size() == 2, qPrintable("not sent: " + assistant->lastError()), 10000);
-            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+            sendOnce("Start here.", "load-thread-2");
+            if (QTest::currentTestFailed()) return;
+            if (flow == "send-after-archive-while-read") {
+                // The connection outlives the limit of the read nobody waits for, and its answer, which comes as the next
+                // turn begins, changes nothing.
+                QTRY_VERIFY_WITH_TIMEOUT(asked.hasExpired(limit + 500), 10000);
+                QVERIFY2(assistant->connected(), qPrintable(assistant->lastError()));
+                const auto said = assistant->lastError() + assistant->sessionsError();
+                sendOnce("And on.", "load-thread-2");
+                if (QTest::currentTestFailed()) return;
+                sendOnce("And further.", "load-thread-2");
+                if (QTest::currentTestFailed()) return;
+                QVERIFY(assistant->connected());
+                QCOMPARE(assistant->lastError() + assistant->sessionsError(), said);
+            }
             QCOMPARE(lines(".threads").size(), 2);  // one new conversation
             assistant->clearHistory();
             return;

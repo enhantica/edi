@@ -57,6 +57,11 @@ public:
                 const std::function<bool()>& admit = {}) override;
     bool reject(const QJsonValue& originalId) override;
     void resolved(const QJsonValue& originalId) override;
+    // Nothing waits for this request's answer any longer: no time limit ends the connection for it, and a late answer
+    // is still taken.
+    void letAnswerCome(const QString& id) { pending_deadlines_.remove(id); }
+    // How long a control request may stay unanswered; a test makes it shorter.
+    static inline qint64 answer_ms = edi::assistant::Limits::http_json_ms;
     bool deferServerRequest(const QJsonValue& originalId,quint64 originalGeneration) override;
     void resumeDeferredRequests(quint64 originalGeneration) override;
     void activity() override;

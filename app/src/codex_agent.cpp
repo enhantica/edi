@@ -610,7 +610,7 @@ QString CodexAgent::request(const QString& method, const QJsonObject& params, co
 
         if (optional) optional_usage_ids_.insert(id);
         pending_.insert(id, method); pending_sizes_.insert(id, bytes);
-        pending_deadlines_.insert(id, clock_.elapsed() + static_cast<qint64>(Limits::http_json_ms));
+        pending_deadlines_.insert(id, clock_.elapsed() + answer_ms);
         pending_bytes_ += bytes; charged = true;
         if (!write(envelope, [&] { return !prepare || prepare(id); }, optional || static_cast<bool>(prepare), optional)) { discard(); return {}; }
         return id;

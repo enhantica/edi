@@ -3187,6 +3187,7 @@ struct AssistantViewModel::State {
         bool operator==(const SessionRequest&) const = default;
     };
     QMap<QString,SessionRequest> session_requests;
+    QSet<QString> session_ended_reads; // Reads an archive ended: a late answer means nothing.
     QMap<QString,Object> session_metadata;
     QString sessions_cursor;
     QSet<QString> sessions_seen_cursors;
@@ -3484,9 +3485,20 @@ struct AssistantViewModel::State {
         retire_session_history(id);
         if(session_history_explicit_target==id)session_history_explicit_target.clear();
         if(resume_checkpoint && resume_checkpoint->thread==id){resume_checkpoint.reset();generic_resuming=false;}
-        // Nothing waits any longer for the read of a conversation that was chosen and is now archived.
-        const auto reads=session_requests.removeIf([&id](const auto& request){return request->kind=="select-read" && request->target==id;});
-        if(reads>0 || session_restore_target==id || session_selection_target==id) {
+        // Nothing waits any longer for the read of a conversation that was chosen and is now archived. Only a read that is
+        // still current ends the wait it began: one from before a reconnect is just removed.
+        bool read=false;
+        for(auto it=session_requests.begin();it!=session_requests.end();) {
+            if(it->kind!="select-read" || it->target!=id) {++it;continue;}
+            read=read || session_request_current(*it);
+            if(auto* codex=qobject_cast<CodexAgent*>(transport.data()))codex->letAnswerCome(it.key());
+            session_ended_reads.insert(it.key());
+            it=session_requests.erase(it);
+        }
+        // A conversation chosen while the account is confirmed stays chosen when the open one is archived.
+        const bool chosen=generic_thread==id && account_selection_wait && account_selection_wait->thread==id &&
+            account_selection_wait->target!=id && account_selection_wait->proof.input_current();
+        if(read || session_restore_target==id || session_selection_target==id) {
             fail_session_operation(session_operation,id,QObject::tr("This conversation was archived. Its project and history are kept."));
             if(!current())return false;
         }
@@ -3517,6 +3529,7 @@ struct AssistantViewModel::State {
         generic_items.clear();generic_item_rows.clear();generic_final_items.clear();generic_summary_parts.clear();
         release_reset_files();
         if(!current())return false;
+        if(chosen && account_selection_wait) {account_selection_wait->thread.clear();account_selection_wait->proof=file_projection();}
         generic_retiring=wasRetiring;transport->settleOperation();
         return current();
     }
@@ -18815,6 +18828,7 @@ struct AssistantViewModel::State {
             return;
         }
         if(method=="account/read" && id!=account_read_rpc)return;
+        if(method=="thread/read" && session_ended_reads.remove(id))return;
         if((method=="thread/start" || method=="thread/resume") && account_confirmation_pending) {
             account_bootstrap_reply=AccountBootstrapReply{id,method,reply,publication,agent?agent->outputGeneration():0};return;
         }
