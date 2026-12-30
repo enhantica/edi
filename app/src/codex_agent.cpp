@@ -790,7 +790,7 @@ void CodexAgent::receiveReply(const QJsonObject& envelope) {
     const auto id = idValue.toString(); const auto method = pending_.take(id);
     pending_deadlines_.remove(id); pending_bytes_ -= pending_sizes_.take(id);
     optional_usage_ids_.remove(id);
-    emit response(id, method, envelope);
+    if (!method.isEmpty()) emit response(id, method, envelope);
 }
 namespace {
 // Whether the objects and lists of a line lie deeper inside each other than the limit; brackets in a text do not count.

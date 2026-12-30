@@ -3182,12 +3182,12 @@ struct AssistantViewModel::State {
         QString kind,target,cursor,currentThread,email,name;
         quint64 binding=0,account=0,transport=0,epoch=0,operation=0;
         QPointer<ProjectViewModel> project;
+        QPointer<AssistantProvider> provider; // Whose request it is: another account's provider numbers its own from the start.
         Object account_reply,account_params;QString account_method;
         bool account_unwritten=false,account_issuing=false,current_thread_archived=false;
         bool operator==(const SessionRequest&) const = default;
     };
     QMap<QString,SessionRequest> session_requests;
-    QSet<QString> session_ended_reads; // Reads an archive ended: a late answer means nothing.
     QMap<QString,Object> session_metadata;
     QString sessions_cursor;
     QSet<QString> sessions_seen_cursors;
@@ -3404,7 +3404,7 @@ struct AssistantViewModel::State {
         SessionRequest request{.kind=kind,.target=target,.cursor=params.value("cursor").toString(),.currentThread=generic_thread,
             .email=generic_native.value("account").toObject().value("email").toString(),.name=params.value("name").toString(),
             .binding=generation,.account=usage_epoch,.transport=transport?transport->outputGeneration():0,.epoch=sessions_epoch,
-            .operation=session_operation,.project=project,.account_reply={},.account_params={},.account_method={},
+            .operation=session_operation,.project=project,.provider=transport,.account_reply={},.account_params={},.account_method={},
             .account_unwritten=false,.account_issuing=false,.current_thread_archived=false};
         const auto current=[&] {return receiver && receiver->state_.get()==this && transport && agent.get()==transport && session_request_current(request);};
         if(!current())return {};
@@ -3491,8 +3491,7 @@ struct AssistantViewModel::State {
         for(auto it=session_requests.begin();it!=session_requests.end();) {
             if(it->kind!="select-read" || it->target!=id) {++it;continue;}
             read=read || session_request_current(*it);
-            if(auto* codex=qobject_cast<CodexAgent*>(transport.data()))codex->letAnswerCome(it.key());
-            session_ended_reads.insert(it.key());
+            if(auto* codex=qobject_cast<CodexAgent*>(it->provider.data()))codex->letAnswerCome(it.key());
             it=session_requests.erase(it);
         }
         // A conversation chosen while the account is confirmed stays chosen when the open one is archived.
@@ -18828,7 +18827,6 @@ struct AssistantViewModel::State {
             return;
         }
         if(method=="account/read" && id!=account_read_rpc)return;
-        if(method=="thread/read" && session_ended_reads.remove(id))return;
         if((method=="thread/start" || method=="thread/resume") && account_confirmation_pending) {
             account_bootstrap_reply=AccountBootstrapReply{id,method,reply,publication,agent?agent->outputGeneration():0};return;
         }

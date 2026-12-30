@@ -42,6 +42,7 @@
 #include <QTimer>
 #include <QUuid>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <csignal>
 #include <functional>
@@ -229,6 +230,12 @@ static int assistantToolPeer() {
             continue;
         }
         if (!request.contains("id")) continue;
+        // With EDI_UI_RECORD_RESULTS, the number of the last request, as edi counts them.
+        if (qEnvironmentVariableIsSet("EDI_UI_RECORD_RESULTS")) {
+            QFile numbers(qEnvironmentVariable("EDI_UI_POLICY_RECEIPT") + ".numbers");
+            if (!numbers.open(QIODevice::Append)) return 1;
+            numbers.write((request.value("id").toString() + ' ' + method + '\n').toUtf8());
+        }
         if (replies.contains(method)) {
             auto reply = replies.value(method).toObject();
             reply["id"] = request.value("id");
@@ -339,6 +346,10 @@ static int assistantToolPeer() {
         } else if (method == "thread/list") {
             // While the test keeps this marker, the list of conversations is no valid one.
             if (QFileInfo::exists(qEnvironmentVariable("EDI_UI_POLICY_RECEIPT") + ".list-fails")) result = {{"data", QJsonValue::Null}};
+            // The conversation this marker names is listed.
+            else if (const auto listed = marked(".listed"); !listed.isEmpty())
+                result = {{"data", QJsonArray{Object{{"id", listed}, {"originator", "edi"}, {"updatedAt", 1764000000}, {"status", Object{{"type", "idle"}}}}}},
+                    {"nextCursor", QJsonValue::Null}};
             else result = {{"data", QJsonArray{}}, {"nextCursor", QJsonValue::Null}};
         }
         // A reopened conversation's history: this peer keeps none, so one empty page.
@@ -5678,6 +5689,7 @@ private slots:
         QTest::newRow("another-chosen-while-archived") << "another-chosen-while-archived";
         QTest::newRow("another-chosen-in-confirmation-while-archived") << "another-chosen-in-confirmation-while-archived";
         QTest::newRow("another-chosen-after-reconnect-while-archived") << "another-chosen-after-reconnect-while-archived";
+        QTest::newRow("account-switched-while-archived") << "account-switched-while-archived";
         QTest::newRow("archived-held-back") << "archived-held-back";
         QTest::newRow("reset-with-files") << "reset-with-files";
         QTest::newRow("archived-with-files") << "archived-with-files";
@@ -5972,6 +5984,76 @@ private slots:
             QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
             sendOnce("Go on.", "load-thread");
             if (QTest::currentTestFailed()) return;
+            assistant->clearHistory();
+            return;
+        }
+        if (flow == "account-switched-while-archived") {
+            // The open conversation is archived during its read, which is never answered. The next account's requests are
+            // counted from the start again, and its answer to the read of the same number is its own.
+            edi_app::AssistantAccounts store(edi_app::settings_file_path(), edi_app::AssistantAccounts::defaultAccountsRoot());
+            const auto previous = QSettings(edi_app::settings_file_path(), QSettings::IniFormat).value("Assistant/activeAccount");
+            // Both are switched to, so that their connections are counted alike.
+            std::array accounts{store.create(edi_app::AssistantProviderId::ChatGpt, {}), store.create(edi_app::AssistantProviderId::ChatGpt, {})};
+            for (auto& account : accounts) {
+                account.email = "ui@example.invalid";  // as the peer answers
+                store.save(account);
+            }
+            const auto forget = qScopeGuard([&] {
+                qunsetenv("EDI_UI_THREAD_ID");
+                for (const auto& account : accounts) {
+                    store.remove(edi_app::AssistantProviderId::ChatGpt, account.id);
+                    (void)store.removeHome(account.home);
+                }
+                QSettings settings(edi_app::settings_file_path(), QSettings::IniFormat);
+                if (previous.isValid()) settings.setValue("Assistant/activeAccount", previous);
+                else settings.remove("Assistant/activeAccount");
+            });
+            // edi-<connection>-<number>, both counted by the account's own provider.
+            const auto lastRead = [&] {
+                const auto reads = lines(".numbers").filter(" thread/read");
+                return reads.isEmpty() ? QString() : reads.constLast().section(' ', 0, 0);
+            };
+            const auto number = [&] { return lines(".numbers").constLast().section(' ', 0, 0).section('-', 2, 2).toInt(); };
+            // Each refresh asks for the list; the account's limits may be asked for after it. Ends when nothing more is asked.
+            const auto refresh = [&] {
+                auto asked = lines(".numbers").size();
+                assistant->refreshSessions();
+                if (!QTest::qWaitFor([&] { return lines(".numbers").size() > asked && !assistant->sessionsLoading(); }, 10000)) return false;
+                do {
+                    asked = lines(".numbers").size();
+                    QTest::qWait(100);
+                } while (lines(".numbers").size() != asked);
+                return true;
+            };
+            const auto connected = [&] {
+                if (!assistant->connected() && !assistant->canCancel()) assistant->signIn();
+                return assistant->connected() && assistant->draftAdmissionReady() && assistant->state() == "idle" && !assistant->sessionsLoading();
+            };
+            qputenv("EDI_UI_THREAD_ID", "first-thread");
+            assistant->switchAccount("chatgpt", accounts[0].id);
+            QTRY_VERIFY2_WITH_TIMEOUT(connected(), qPrintable(assistant->lastError()), 15000);
+            while (number() < 20) QVERIFY(refresh());
+            QVERIFY(mark(".listed", "load-thread"));
+            QVERIFY(refresh());
+            archivedInRead("load-thread");
+            if (QTest::currentTestFailed()) return;
+            assistant->selectSession("load-thread");
+            QTRY_VERIFY_WITH_TIMEOUT(!assistant->sessionsLoading() && assistant->state() == "idle", 10000);
+            const QString ended = lastRead();
+            QVERIFY(!ended.isEmpty());
+            qputenv("EDI_UI_THREAD_ID", "other-thread");
+            QVERIFY(QFile::remove(receipt + ".listed") && mark(".listed", "other-thread"));
+            assistant->switchAccount("chatgpt", accounts[1].id);
+            QTRY_VERIFY2_WITH_TIMEOUT(connected(), qPrintable(assistant->lastError()), 15000);
+            while (number() < ended.section('-', 2, 2).toInt() - 1) QVERIFY(refresh());
+            assistant->selectSession("other-thread");
+            QVERIFY2(assistant->sessionsLoading(), qPrintable(assistant->sessionsError()));
+            QTRY_COMPARE_WITH_TIMEOUT(lastRead(), ended, 10000);  // the same number, or the row proves nothing
+            QTRY_VERIFY2_WITH_TIMEOUT(!assistant->sessionsLoading(), "the list stays busy", 10000);
+            QVERIFY2(assistant->sessionsError().isEmpty(), qPrintable(assistant->sessionsError()));
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 10000);
+            QVERIFY(assistant->connected());
+            QCOMPARE(assistant->sessions()->text(0, "id"), QString("other-thread"));
             assistant->clearHistory();
             return;
         }
