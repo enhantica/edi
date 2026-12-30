@@ -127,7 +127,8 @@ std::string display_text(const Parameter& parameter, const std::string& su_rule,
 /// A value of a numeric item without an s.u., by the item's dictionary format.
 std::string display_text(std::string_view uid, double value, std::string_view variant = {});
 /// The same value as a display shows it, by the app's one rule for numbers: a decimal when 0.001 <= |x| < 1000, else
-/// three significant digits in the shorter form ("4680", "8.40×10⁻⁶"; "4.68e3", "8.40e-6" without `display`).
+/// three significant digits, by table_number's choice of form ("4680", "8.4×10⁻⁶"; "4.68e3", "8.40e-6" without `display`). Only
+/// a statistic and a percentage keep the zeros at their end.
 std::string shown_text(std::string_view uid, double value, std::string_view variant = {}, bool display = true);
 // The number that text writes: the value, or a hundred times it where the item is shown in percent (0.1432 as 14.32).
 double shown_number(std::string_view uid, double value, std::string_view variant = {});

@@ -53,10 +53,12 @@ EaComponents.ListViewTextInput {
     readonly property string shown: shownValue
     // A position on the pattern's axis keeps its digits in any column (NumberText.measured).
     property bool whole: false
+    // A number shown by its item's display format keeps the zeros it ends with.
+    readonly property bool fixedDecimals: displayed
     function refit() {
         ApplicationInfo.textCellRefit();
         if (whole && numeric && !typing)
-            shownValue = NumberText.measured(NumberText.compact(written), displayNumber);
+            shownValue = NumberText.measured(NumberText.compact(written, fixedDecimals), displayNumber);
     }
     onRoomChanged: refit()
     onWrittenChanged: refit()
@@ -125,7 +127,7 @@ EaComponents.ListViewTextInput {
     }
     // As wide as the whole number, not the shown text: a cell no table has sized (DataTable's measuring rows) takes this
     // width, and a width that followed `shown` would feed back into it.
-    implicitWidth: Math.ceil(Math.max(NumberText.renderedWidth(written, metrics), numeric ? NumberText.renderedWidth(NumberText.compact(written), metrics) : 0)) + leftPadding + rightPadding
+    implicitWidth: Math.ceil(Math.max(NumberText.renderedWidth(written, metrics), numeric ? NumberText.renderedWidth(NumberText.compact(written, fixedDecimals), metrics) : 0)) + leftPadding + rightPadding
     // A number wider than its cell shows fewer digits, then two digits times a power of ten, while it is not edited,
     // never a smaller font (NumberText.rowValue, in the refit; ADR-0017 §21); so does one a page wrote as text in a cell
     // that shows a value.

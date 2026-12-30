@@ -6,8 +6,10 @@ import QtQuick
 import edi.app
 
 // The one rule for a number shown in the app (the owner, 2026-12-10; ADR-0017 §21): plain decimals, unless the same
-// digits times a power of ten are strictly shorter as shown (`4680`, `10000`, `0.00056`, but `1.25×10⁸`). Outside
-// 0.001 <= |x| < 1000 a value without an uncertainty has three significant digits in a table and up to six in a field
+// digits times a power of ten are strictly shorter as shown (`4680`, `10000`, but `1.25×10⁸`). A number below 0.0001
+// always has its power of ten and one from there to 1 never, in any column and beside any mark (`0.00012`, `9×10⁻⁵`; the
+// owner, 2026-12-30). A value without an uncertainty has no zeros at its end (`0.0005`, `5×10⁻⁷`; the owner, 2026-12-29).
+// Outside 0.001 <= |x| < 1000 a value without an uncertainty has three significant digits in a table and up to six in a field
 // (`entered`). A value with an uncertainty is rounded
 // by the project's rule for standard uncertainties, and each of the two takes its own shorter form, never the other's
 // power of ten (`4677.88`, `0.56`). The text never depends on the cell's width or on whether the parameter is free; a
@@ -90,17 +92,22 @@ QtObject {
     // A parameter's value in a row of fields or a table cell while it is not edited, by the owner's digits table
     // (2026-12-10 23:41; every table, 2026-12-16): the popup's text (`popup`) where it fits `room` at the cell's own
     // font, else fewer significant digits, one only where two would be cut, and never a digit before the decimal point
-    // dropped (563 stays 563); a power of ten only where the plain form does not fit. The font never shrinks: the rows wrap before
+    // dropped (563 stays 563); a power of ten only where the plain form does not fit, and never for a number from 0.0001 to
+    // 1, which would then read otherwise than its neighbours. The font never shrinks: the rows wrap before
     // that (AppSizes.fieldColumns), and the hover text keeps every digit.
     // `item` is the parameter the text stands for, or the number itself; a unit sign after the digits (°, %) stays. A
     // number written with a power of ten (1.2345×10⁻⁶) loses digits in that form, at last down to one. A value with its
     // uncertainty in brackets first loses the brackets, its own digits being those the uncertainty leaves it.
-    function rowValue(item, popup, room, metrics) {
+    // The zeros a shorter form ends with go, unless its number has an uncertainty (`certain`, when `item` cannot say).
+    function rowValue(item, popup, room, metrics, certain) {
         const value = item === null ? NaN : typeof item === "number" ? item : Number(item.value);
+        // Zeros the text itself ends with were given by an uncertainty, or by a fixed number of decimals.
+        const keepsZeros = certain === true || item !== null && typeof item === "object" && item.hasUncertainty === true && item.uncertainty > 0 || /\.[0-9]*0(×|$)/.test(popup);
+        const shortened = text => keepsZeros ? text : withoutEndingZeros(text);
         const sign = /( ?[%°])$/.exec(popup);
         if (sign !== null) {
             const digits = popup.slice(0, -sign[1].length);
-            const withUnit = unit => rowValue(value, digits, room <= 0 ? 0 : Math.max(0.01, room - metrics.advanceWidth(unit)), metrics) + unit;
+            const withUnit = unit => rowValue(value, digits, room <= 0 ? 0 : Math.max(0.01, room - metrics.advanceWidth(unit)), metrics, keepsZeros) + unit;
             const spaced = withUnit(sign[1]);
             // The space before the unit goes before a digit is cut.
             return room <= 0 || metrics.advanceWidth(spaced) <= room + 0.01 ? spaced : withUnit(sign[1].trim());
@@ -108,10 +115,10 @@ QtObject {
         // A sign written before the digits stays and takes its room: a fit's change is +3.4% or −78.6%, with a true minus.
         const lead = /^[+−]/.exec(popup);
         if (lead !== null)
-            return lead[0] + rowValue(Math.abs(value), popup.slice(1), room <= 0 ? 0 : Math.max(0.01, room - metrics.advanceWidth(lead[0])), metrics);
+            return lead[0] + rowValue(Math.abs(value), popup.slice(1), room <= 0 ? 0 : Math.max(0.01, room - metrics.advanceWidth(lead[0])), metrics, keepsZeros);
         const bare = withoutUncertainty(popup);
         if (bare !== popup)
-            return room <= 0 || metrics.advanceWidth(popup) <= room + 0.01 ? popup : rowValue(value, bare, room, metrics);
+            return room <= 0 || metrics.advanceWidth(popup) <= room + 0.01 ? popup : rowValue(value, bare, room, metrics, true);
         // A zero has no digit to round away: it loses decimals, at last down to 0.
         if (value === 0 && /^-?0*\.?0+$/.test(popup)) {
             const point = popup.indexOf(".");
@@ -138,20 +145,25 @@ QtObject {
         const least = Math.min(most, Math.max(2, Math.floor(Math.log10(Math.abs(value))) + 1));
         if (written) {
             for (let digits = most - 1; digits >= least; --digits) {
-                const shorter = plainDigits(value, digits);
+                const shorter = shortened(plainDigits(value, digits));
                 if (fits(shorter))
                     return shorter;
             }
         } else {
             // A number written with a power of ten keeps the form and loses digits, never its exponent.
             for (let digits = most - 1; digits > 2; --digits) {
-                const shorter = poweredDigits(value, digits);
+                const shorter = shortened(poweredDigits(value, digits));
                 if (fits(shorter))
                     return shorter;
             }
         }
+        // One significant digit is the last form of a small number written plainly: a power of ten is not for its size.
+        if (written && staysPlain(popup)) {
+            const last = shortened(plainDigits(value, 1));
+            return renderedWidth(last, metrics) < renderedWidth(popup, metrics) ? last : popup;
+        }
         // Then two significant digits times a power of ten, the one scientific form a cell shows.
-        const powered = poweredDigits(value, 2);
+        const powered = shortened(poweredDigits(value, 2));
         if ((written || most > 2) && fits(powered))
             return powered;
         // One digit where two would be cut (4 for 3.8909): a number without its last characters is another number.
@@ -165,15 +177,26 @@ QtObject {
         // its rule did not give (9×10⁻⁹ is not 9.0×10⁻⁹).
         if (!written)
             return most > 2 ? powered : popup;
-        const plain = plainDigits(value, least);
+        const plain = shortened(plainDigits(value, least));
         if (renderedWidth(powered, metrics) < renderedWidth(plain, metrics))
             return powered;
         // No form is narrower: the number stays as it is written, never with other digits in the same room.
         return least < most ? plain : popup;
     }
 
+    // Whether the plain number `text` is from 0.0001 to 1 in size, where no cell writes a power of ten.
+    function staysPlain(text) {
+        const size = Math.abs(Number(text));
+        return size >= 1e-4 && size < 1;
+    }
+
+    // A number's text without the zeros that end its fraction, before a power of ten too.
+    function withoutEndingZeros(text) {
+        return text.replace(/(\.[0-9]*?)0+(?=×|$)/, "$1").replace(/\.(?=×|$)/, "");
+    }
+
     // The width of the shortest form rowValue may give the number `text`, whole: as written, one digit times a power
-    // of ten, or, written in plain decimals, one significant digit or the whole digits before the point. What a column
+    // of ten (not from 0.0001 to 1), or, written in plain decimals, one significant digit or the whole digits before the point. What a column
     // that narrows to its own numbers keeps room for (DataTable.numberNeeds).
     function shortestWidth(text, metrics) {
         return widestShortest([text], metrics);
@@ -202,7 +225,7 @@ QtObject {
                 if (widthOf(short) <= widest || widthOf(bare) <= widest)
                     continue;
                 let least = Math.min(widthOf(short), widthOf(bare));
-                if (value !== 0 && isFinite(value) && isNumber(bare) && !/[%°]$/.test(bare))
+                if (value !== 0 && isFinite(value) && isNumber(bare) && !/[%°]$/.test(bare) && !(plain && staysPlain(bare)))
                     least = Math.min(least, widthOf(poweredDigits(value, 1)));
                 widest = Math.max(widest, least);
             }
@@ -346,10 +369,10 @@ QtObject {
         return ApplicationInfo.numberPresentation(ApplicationInfo.NumberDecimal, text, undefined, undefined, undefined);
     }
 
-    // A number's text by the rule for numbers, without an uncertainty (`4680`, `8.40×10⁻⁶`). A text that is not a number is returned as
-    // it is; `significant` is not used.
-    function compact(text, significant) {
-        return ApplicationInfo.numberPresentation(ApplicationInfo.NumberCompact, text, significant, undefined, undefined);
+    // A number's text by the rule for numbers, without an uncertainty (`4680`, `8.4×10⁻⁶`). A text that is not a number is
+    // returned as it is. With `fixedDecimals`, for a statistic or an axis tick, it keeps the zeros it ends with.
+    function compact(text, fixedDecimals) {
+        return ApplicationInfo.numberPresentation(ApplicationInfo.NumberCompact, text, fixedDecimals === true, undefined, undefined);
     }
 
     // The written value/SU pair, retaining its meaningful last digit and all
