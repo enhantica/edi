@@ -195,6 +195,7 @@ struct FitSequenceReport {
     /// The weighted sum of squares the sequence started from over the final N − P (ADR-0124): the start and the end
     /// compared on one parameter count.
     double reduced_chi_square_start = std::numeric_limits<double>::quiet_NaN();
+    bool start_as_opened = false;  ///< the start is the project's before a magnetic scale was tied
     std::optional<double> rp, rwp, rexp;  ///< fractions, as the fit record keeps them
     double weighted_sum_of_squares = std::numeric_limits<double>::quiet_NaN();
     std::vector<std::string> experiments;

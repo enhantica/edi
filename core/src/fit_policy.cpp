@@ -857,11 +857,14 @@ std::vector<BankMetric> present_banks(const Project& project, const std::vector<
     std::vector<BankMetric> banks;
     for (std::size_t at = 0; at < project.experiments.size(); ++at) {
         if (std::ranges::find(names, project.experiments[at]->name.value()) == names.end()) continue;
-        One one(project, at);
-        one.copy.constraints.assign({});  // the values are set, and one may name another experiment
-        one.copy.aliases.assign({});
-        const auto held = present_agreement(one.copy);
-        if (held.chi_square) banks.push_back(held_bank(one, held));
+        try {
+            One one(project, at);
+            one.copy.constraints.assign({});  // the values are set, and one may name another experiment
+            one.copy.aliases.assign({});
+            const auto held = present_agreement(one.copy);
+            if (held.chi_square) banks.push_back(held_bank(one, held));
+        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): it is missing from the list
+        }
     }
     return banks;
 }

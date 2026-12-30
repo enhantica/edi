@@ -735,15 +735,13 @@ struct MagneticScale {
     double factor = 0;
     bool related = false;             // a constraint of the user's names one of the two, and goes first
     bool ruled = false;               // one that is on names this scale
-    bool xray = false;                // an X-ray pattern, which does not see moments, tells nothing of it
+    bool xray = false;                // an X-ray pattern, which does not see moments: this rule leaves it alone
     // What the preparation of a run made of it, once for the whole run.
     bool tied = false;           // its relation is set
     bool leader_fitted = false;  // the run fits the scale it follows
     bool follows() const { return !leader.empty() && !related; }
     // The nuclear phase it belongs to is not known, and no constraint names it.
     bool alone() const { return beside_nuclear && !xray && leader.empty() && !ruled; }
-    // Why it cannot be told from the moments (ADR-0124): X-rays, or a difference pattern.
-    std::string unresolved() const { return xray && !ruled ? "xray_pattern" : !beside_nuclear ? "difference_pattern" : ""; }
 };
 
 // The nuclear phase is the only one on the pattern with the space group the magnetic phase names as its parent; where it
@@ -878,9 +876,13 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
     };
     const auto unresolved = [&](const ParameterEntry& walk) {
         const auto scale = std::ranges::find(magnetic, walk.path, &MagneticScale::path);
-        if (scale == magnetic.end() || !scale->alone()) return scale == magnetic.end() ? std::string() : scale->unresolved();
-        // Fitted with its moments it would trade off with them.
+        if (scale == magnetic.end() || (scale->beside_nuclear && !scale->alone())) return std::string();
+        // Fitted with its moments it would trade off with them (ADR-0124). A ticked one beside held moments is told by them.
         const bool moments = std::ranges::any_of(entries, [&](const Entry& entry) { return entry.walk.block_name == scale->phase && is_moment(entry.walk.path) && requested(entry.walk); });
+        if (!scale->beside_nuclear) {
+            const bool known = std::ranges::any_of(entries, [&](const Entry& entry) { return entry.walk.block_name == scale->phase && entry.walk.path.find(".crystalaxis_") != std::string::npos && entry.walk.parameter->value.get() != 0; });
+            return std::string(moments || !known || nothing_free || scale->xray ? "difference_pattern" : "");
+        }
         return std::string(moments ? "no_parent_phase" : "");
     };
     const bool single = plan.family == FitSequenceFamily::SingleCrystalCw || plan.family == FitSequenceFamily::SingleCrystalTof;
@@ -3724,9 +3726,12 @@ std::string FitSequenceRun::State::admission(const Trial& judged, Covariance& co
 // A fit's starting record with the sequence's own start in it, on that fit's parameter count: the
 // relations just added may have moved a value, which is not where the project started.
 IterationRecord FitSequenceRun::State::from_start(IterationRecord pre_fit) const {
+    // The fit starts with the magnetic scales tied: without a figure of the project as opened there is none.
+    if (opened && !accepted_result && (!start_record || !pre_fit.objective_value || !(*pre_fit.objective_value > 0)))
+        pre_fit.reduced_chi_square = std::numeric_limits<double>::quiet_NaN();
     if (accepted_result || !start_record || !pre_fit.objective_value ||
         !(*pre_fit.objective_value > 0))
-        return opened && start_record && !accepted_result ? start_record->pre_fit : pre_fit;
+        return pre_fit;
     if (mode == "independent") return start_record->pre_fit;
     const double scaled = pre_fit.reduced_chi_square * (start_wss / *pre_fit.objective_value);
     if (start_wss != *pre_fit.objective_value) pre_fit = start_record->pre_fit;
@@ -6015,7 +6020,8 @@ std::unique_ptr<Project> with_moments(const Project& project, const std::string&
     all.insert(own.begin(), own.end());
     for (const auto& entry : parameter_entries(*scaled)) {
         if (!all.contains(entry.parameter)) continue;
-        if (entry.parameter->dependence == Dependence::Constrained || in_a_constraint(*scaled, entry)) return nullptr;
+        // What the engine itself derives from the amplitudes or the modulus follows them.
+        if ((entry.parameter->dependence == Dependence::Constrained && !entry.parameter->computed) || in_a_constraint(*scaled, entry)) return nullptr;
         if (own.contains(entry.parameter) && entry.parameter->value.get() != 0 && entry.parameter->dependence != Dependence::SymmetryTied && !planned.contains(entry.path)) return nullptr;
     }
     for (auto* moment : all) {
@@ -6068,13 +6074,8 @@ void FitSequenceRun::State::tie(const std::vector<MagneticScale*>& scales, const
         return;
     }
     if (cancelled()) return;
-    std::string failed = "check_unavailable:component_metric:" + scales.front()->bank;
-    try {
-        if (opened_banks.empty()) opened_banks = detail::present_banks(*origin, bank_names);
-        failed = component_check(bank_names, opened_banks, detail::present_banks(*related, bank_names));
-    } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): it stays the comparison that is not available
-    }
-    if (!failed.empty()) {
+    if (opened_banks.empty()) opened_banks = detail::present_banks(*origin, bank_names);
+    if (const auto failed = component_check(bank_names, opened_banks, detail::present_banks(*related, bank_names)); !failed.empty()) {
         const std::string bank = failed.substr(failed.find(':', failed.find(':') + 1) + 1);
         if (failed.starts_with("check_failed:")) return hold("dearer", bank + " would fit more than 2 % worse.");
         return hold("unknown", bank + " could not be compared with and without this constraint.");
@@ -6105,6 +6106,7 @@ void FitSequenceRun::State::tie_magnetic_scales() {
     if (!ties_before.empty()) {
         opened = std::exchange(origin, std::make_unique<Project>(*accepted));
         starts = values_of(*accepted);
+        report.start_as_opened = true;
     }
     report.relations_added = ties_before;
     const auto left = [&](const auto& path) { return contains(gone, path); };

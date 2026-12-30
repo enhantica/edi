@@ -39,14 +39,16 @@ squares, χ²ᵣ is χ² / (N − P).
    ticked S/L is fitted. The scale of a magnetic-only phase follows a nuclear one above zero: scale_mag = scale_nuc
    (V_nuc / V_mag)², set once before the first fit. It is the only nuclear phase of the pattern with the parent space
    group the magnetic one names, or the only one there if it names none. Without such a phase there is no tie: the
-   scale is fitted, or held when the moments are fitted. Magnetic peaks go with the scale times the moments squared.
-   When all patterns that see a phase change its scale by the same factor k, its moments start at 1/√k of their value,
-   so the pattern stays. This needs that all moments that are not 0 are to be fitted, that no constraint, on or off,
-   names one, and that all stay within their limits. Every tie is checked before any fit: with all ties so far, χ² of
-   each dataset is at most 2 % above that of the project as opened, beside 10⁻⁹ per point for rounding. A tie that
-   fails, or cannot be compared, is not set: the scale is held, and the result says why. X-ray patterns see no
-   moments: no tie there. User ties, on or off, go first. A magnetic scale neither tied nor fitted is named: the
-   moments depend on it. With only this tie to set, the run completes without a fit.
+   scale is fitted, or held when the moments are fitted. On a pattern with no nuclear phase it is fitted only when
+   ticked with the moments held and not all 0. Magnetic peaks go with the scale times the moments squared. When all
+   patterns that see a phase change its scale by the same factor k, its moments start at 1/√k of their value, so the
+   pattern stays. This needs that all moments that are not 0 are to be fitted, that no constraint of the user, on or
+   off, names one, and that all stay within their limits. Of modes the amplitudes start so, of a moment in spherical
+   form its modulus. Every tie is checked before any fit: with all ties so far, χ² of each dataset is at most 2 %
+   above that of the project as opened, beside 10⁻⁹ per point for rounding. A tie that fails, or cannot be compared,
+   is not set: the scale is held, and the result says why. The scale on an X-ray pattern is not tied. User ties, on or
+   off, go first. A magnetic scale neither tied nor fitted is named: the moments depend on it. With only this tie to
+   set, the run completes without a fit.
 9. **Tried effects.** Each stays only if it passes its test, with the s.u. of Bérar and Lelann.
    - extinction, single crystal: F = (χ²_without / χ²_with − 1) × reflections / terms is at least 4, the value above
      3 s.u. Reported as "extinction or another loss at the strongest reflections";

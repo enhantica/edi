@@ -155,7 +155,6 @@ const std::map<std::string, const char*, std::less<>>& rule_words() {
         {"no_anchor", "needs a fixed cell or another dataset"},
         {"user_apertures", "both apertures are given"},
         {"difference_pattern", "not fitted with a difference pattern"},
-        {"xray_pattern", "not fitted: X-rays do not see moments"},
         {"no_parent_phase", "held with its moments: no single nuclear phase has its parent space group"},
         {"no_data", "not fitted: no data in the fitted range"},
         {"dense_background", "not fitted: more than one background point for ten data points"},
