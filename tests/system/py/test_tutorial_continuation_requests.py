@@ -65,4 +65,50 @@ def test_tutorial_step_goes_on_by_itself_after_a_source_change(continuation_host
 
 
 def test_tutorial_files_are_saved_where_chosen_after_a_source_change(continuation_host):
+    source = ROOT / 'tests/fixtures/online_sources/easydiffraction'
+    structure = (source / 'structures/lbco.cif').read_bytes()
+    pattern = (source / 'data/lbco_hrpt.xye').read_bytes()
+    edited = bytearray(pattern)
+    edited[-1] ^= 1
+    root = continuation_host.mailbox
+    conflict = root / 'tutorial-conflict'
+    identical = root / 'tutorial-identical'
+    retry = root / 'tutorial-retry'
+    linked = root / 'tutorial-link'
+    directory = root / 'tutorial-directory'
+    for folder in (conflict, identical, retry, linked, directory):
+        folder.mkdir()
+    (conflict / 'hrpt.xye').write_bytes(edited)
+    original = identical / 'hrpt.xye'
+    original.write_bytes(pattern)
+    os.utime(original, (946684800, 946684800))
+    modified = original.stat().st_mtime_ns
+    (linked / 'hrpt.xye').symlink_to(original)
+    (directory / 'hrpt.xye').mkdir()
+    (directory / 'hrpt.xye' / 'user.txt').write_bytes(b'keep this file')
+
     continuation_host.check('tutorial_saves_where_chosen_after_a_source_change')
+
+    assert sorted(path.name for path in conflict.iterdir()) == ['hrpt.xye'], (
+        'An edited second file prevents the first file and all other output from being written'
+    )
+    assert (conflict / 'hrpt.xye').read_bytes() == edited, (
+        'An edited file of the same length keeps every original byte'
+    )
+    assert sorted(path.name for path in linked.iterdir()) == ['hrpt.xye'], (
+        'A link at the second name prevents any other output'
+    )
+    assert (linked / 'hrpt.xye').is_symlink() and (linked / 'hrpt.xye').resolve() == original, (
+        'An existing link with the expected bytes stays a link to its original target'
+    )
+    assert sorted(path.name for path in directory.iterdir()) == ['hrpt.xye'] and (
+        directory / 'hrpt.xye' / 'user.txt'
+    ).read_bytes() == b'keep this file', 'An existing directory stays in place with its contents'
+    assert original.stat().st_mtime_ns == modified, (
+        'An identical file is accepted without replacing or rewriting it'
+    )
+    for folder in (identical, retry):
+        assert {file.name: file.read_bytes() for file in folder.iterdir()} == {
+            'lbco.cif': structure,
+            'hrpt.xye': pattern,
+        }, 'Both successful folder choices contain exactly the authored tutorial inputs'
