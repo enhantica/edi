@@ -383,9 +383,9 @@ TestCase {
             pageAreaCallout(step);
             return;
         }
-        const item = target(step.target), body = panel.background;
+        const item = target(step.target);
         const bodyBox = test.bodyBox(), targetBox = Geometry.rect(item, app.contentItem);
-        const gap = Geometry.distance(bodyBox, targetBox);
+        const gap = Geometry.distance(bodyBox, calloutReference(step, targetBox));
         verify(Geometry.overlap(bodyBox, targetBox) <= 0.05 * Math.min(bodyBox.width * bodyBox.height, targetBox.width * targetBox.height), "An adjacent callout does not obscure the control it explains");
         verify(gap <= 2 * one(panel, "tutorial.text").font.pixelSize, "A callout is within two text heights of its named control, not fixed in a window corner: " + step.target + " gap=" + gap);
     }
@@ -400,6 +400,24 @@ TestCase {
             width: panel.width,
             height: panel.height
         };
+    }
+    function calloutReference(step, controlBox) {
+        // ADR-0120 frames the entire view when the step describes the view itself.
+        // Read the tab strip and main content edges independently of the callout locator.
+        if (!["structure.view.plot", "chart.view.main", "measCalc.points", "correlations.grid",
+              "scanView.stacked", "scanView.map", "evolution.view"].includes(step.target))
+            return controlBox;
+        const main = Ui.page(app)?.item?.pageViewItem;
+        verify(main && main.bar, "The whole-view step has its visible main view and tab strip: " + step.target);
+        const content = Geometry.rect(main, app.contentItem), tabs = Geometry.rect(main.bar, app.contentItem);
+        const top = tabs.y + tabs.height, bottom = content.y + content.height;
+        verify(content.width > 0 && bottom > top, "The framed view has room below its tabs");
+        const view = Qt.rect(content.x, top, content.width, bottom - top);
+        const frame = targetFrame();
+        for (const edge of ["left", "right", "top", "bottom"])
+            fuzzyCompare(frame[edge], view[edge], 1, "The outline follows the whole view at its " + edge + " edge");
+        compare(Geometry.overlap(bodyBox(), view), 0, "The callout leaves the whole framed view clear");
+        return view;
     }
     function outline() {
         const shapes = Render.descendants(panel.background).filter(item => OnboardingProbe.inheritsType(item, "QQuickShape"));
@@ -527,7 +545,8 @@ TestCase {
             pageAreaCallout(step);
             return;
         }
-        const pointer = paintedPointer(), targetBox = Geometry.rect(target(step.target), app.contentItem);
+        const pointer = paintedPointer();
+        const targetBox = calloutReference(step, Geometry.rect(target(step.target), app.contentItem));
         verify(Geometry.distance(pointer.box, bodyBox()) <= 3, "The actual pointer joins the callout boundary");
         verify(Geometry.pointDistance(pointer.tip, targetBox) <= 2 * one(panel, "tutorial.text").font.pixelSize, "The painted pointer reaches toward the actual named control: " + JSON.stringify({tip: pointer.tip, box: pointer.box, card: bodyBox(), target: targetBox}));
     }
@@ -2638,7 +2657,8 @@ TestCase {
             return selectedContext();
         }
         // A group's card stands beside its open box, not only its header.
-        const rect = Geometry.rect(step.target.startsWith("group.") ? current : Ui.target(current), app.contentItem);
+        const control = Geometry.rect(step.target.startsWith("group.") ? current : Ui.target(current), app.contentItem);
+        const rect = calloutReference(step, control);
         verify(Geometry.distance(bodyBox(), rect) <= 2 * one(panel, "tutorial.text").font.pixelSize, "The callout attaches to the current visible copy instead of floating in a corner: " + JSON.stringify({step: step.target, card: bodyBox(), target: rect}));
         const pointer = paintedPointer();
         verify(Geometry.pointDistance(pointer.tip, rect) <= 2 * one(panel, "tutorial.text").font.pixelSize, "The painted tip reaches the current-tab target");
