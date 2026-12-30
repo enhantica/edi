@@ -2,11 +2,9 @@
 
 import csv
 import os
-import re
 import select
 import shutil
 import signal
-import socket
 import subprocess
 import sys
 import time
@@ -201,6 +199,52 @@ def test_parent_relative_scan_data_belongs_to_the_real_project_folder(tmp_path):
     )
 
 
+@pytest.mark.skipif(sys.platform == 'win32', reason='Requires an unprivileged directory symlink')
+def test_parent_link_preserves_the_typed_project_base_for_parent_relative_data(tmp_path):
+    actual = scan_project(tmp_path / 'physical' / 'anchor' / 'project')
+    physical_data = actual.parents[1] / 'shared'
+    typed_parent = tmp_path / 'typed' / 'anchor'
+    typed_parent.mkdir(parents=True)
+    typed_data = typed_parent / 'shared'
+    alias = typed_parent / 'view'
+    alias.symlink_to(actual.parent, target_is_directory=True)
+    opened_at = alias / actual.name
+    (actual / SCAN).rename(typed_data)
+    (typed_data / '01.xy').rename(typed_data / 'typed.xy')
+    (typed_data / '02.xy').unlink()
+    (typed_data / '03.xy').unlink()
+    physical_data.mkdir()
+    (physical_data / 'other.xy').write_text(
+        ''.join(f'{angle} {angle * 7} 1\n' for angle in range(20, 101, 2))
+    )
+    analysis = actual / 'analysis/analysis.edi'
+    analysis.write_text(analysis.read_text().replace(str(SCAN), '../../shared'))
+    expected_data, other_data = members(typed_data), members(physical_data)
+
+    project = edi.Project.load(opened_at)
+    assert Path(project.location) == opened_at, (
+        'Opening through a parent link retains the path the user typed'
+    )
+    project.experiments[0].linked_structures[0].scale.free = True
+    project.fit_sequential()
+    result = actual / 'analysis/results.csv'
+    with result.open(newline='') as stream:
+        measured = [row['file_path'] for row in csv.DictReader(stream)]
+    assert measured == ['../../shared/other.xy'], (
+        'The parent-relative declaration reads the same file through a parent alias as 26.20'
+    )
+    project.metadata.title = AFTER
+    project.save()
+
+    reopened = edi.Project.load(opened_at)
+    assert (Path(reopened.location), reopened.metadata.title) == (opened_at, AFTER), (
+        'Save persists the edit and a new opening still uses the typed parent alias'
+    )
+    assert members(typed_data) == expected_data and members(physical_data) == other_data, (
+        'The two data folders keep their different measured inputs unchanged'
+    )
+
+
 @pytest.fixture(scope='module')
 def archive_pause(tmp_path_factory):
     library = tmp_path_factory.mktemp('archive-pause') / 'archive-pause.so'
@@ -296,8 +340,12 @@ with open(sys.argv[1], 'r+b') as handle:
             child.communicate(input=b'', timeout=5)
 
 
-def draft_mark(archive, host):
-    return f'edi draft of {archive} on-{host}\n'.encode()
+def draft_lock(folder):
+    return folder.with_suffix('.lock')
+
+
+def draft_mark(folder):
+    return f'edi work folder {folder.name}\n'.encode()
 
 
 def age_draft(path, days):
@@ -306,15 +354,24 @@ def age_draft(path, days):
         os.utime(member, (then, then))
 
 
-def plant_draft(folder, archive, marker=None, *, extra=False):
+def plant_draft(folder, archive, *, marker='correct', extra=False):
     folder.mkdir()
     (folder / 'archive').write_bytes(archive)
-    if marker is not None:
-        (folder / 'mark').write_bytes(marker)
-        (folder / 'lock').touch()
+    if marker == 'correct':
+        draft_lock(folder).write_bytes(draft_mark(folder))
+    elif marker == 'wrong':
+        draft_lock(folder).write_bytes(draft_mark(folder.with_name('some-other-folder')))
     if extra:
         (folder / 'personal.bin').write_bytes(b'the user owns these bytes\0')
+    age_draft(folder, 31)
+    if draft_lock(folder).is_file():
+        age_draft(draft_lock(folder), 31)
     return folder
+
+
+def draft_snapshot(folder):
+    lock = draft_lock(folder)
+    return members(folder), lock.read_bytes() if lock.is_file() else None
 
 
 @pytest.mark.skipif(
@@ -342,59 +399,64 @@ def test_next_archive_save_reaps_only_the_unused_edi_draft(
         )
     assert draft.is_file(), 'An interrupted save leaves a genuine private draft for the next save'
 
-    draft_files = members(draft.parent)
-    host = re.sub(r'[^A-Za-z0-9-]', '_', socket.gethostname())
-    same_archive = draft_mark(target.name, host)
-    other_archive = draft_mark(f'other.{kind}', host)
-    other_host = draft_mark(target.name, host + '-different')
+    before = draft_snapshot(draft.parent)
+    lock = draft_lock(draft.parent)
     payload = draft.read_bytes()
     protected = {}
     for index, (marker, extra) in enumerate((
-        (same_archive, True),
-        (None, False),
-        (other_archive, False),
-        (other_host, False),
+        ('correct', True),
+        ('absent', False),
+        ('wrong', False),
     )):
         folder = plant_draft(
-            tmp_path / f'publish-{stopped.pid}-0-{index}', payload, marker, extra=extra
+            tmp_path / f'publish-{stopped.pid}-0-{index}', payload, marker=marker, extra=extra
         )
-        age_draft(folder, 31)
-        protected[folder] = members(folder)
-    live = plant_draft(tmp_path / f'publish-{stopped.pid}-0-4', payload, same_archive)
-    age_draft(live, 31)
-    protected[live] = members(live)
+        protected[folder] = draft_snapshot(folder)
+    live = plant_draft(tmp_path / f'publish-{stopped.pid}-0-3', payload)
+    protected[live] = draft_snapshot(live)
 
-    with hold_draft_lock(live / 'lock') as living:
+    with hold_draft_lock(draft_lock(live)) as living:
         project = edi.Project.load(target)
         project.metadata.title = 'A fresh Save leaves young interrupted work'
         age_draft(draft.parent, 29)
+        if lock.is_file():
+            age_draft(lock, 31)
         project.save()
-        assert members(draft.parent) == draft_files, (
-            'A stopped draft younger than thirty days keeps the interrupted edit'
+        assert draft_snapshot(draft.parent) == before, (
+            'An old lock cannot make a young draft eligible for cleanup'
         )
         age_draft(draft.parent, 31)
+        if lock.is_file():
+            age_draft(lock, 29)
+        project.save()
+        assert draft_snapshot(draft.parent) == before, (
+            'An old draft cannot make its young sibling lock eligible for cleanup'
+        )
+        if lock.is_file():
+            age_draft(lock, 31)
         age_draft(draft, 29)
         project.save()
-        assert members(draft.parent) == draft_files, (
-            'A newer draft member protects an older marked folder from cleanup'
+        assert draft_snapshot(draft.parent) == before, (
+            'A newer archive member protects an older marked folder from cleanup'
         )
-        age_draft(draft.parent, 31)
+        age_draft(draft, 31)
         project.metadata.title = AFTER
         project.save()
         assert living.poll() is None, (
             'The same archive still has a live draft owner during cleanup'
         )
-        for directory, before in protected.items():
-            assert members(directory) == before, f'Cleanup leaves {directory.name} byte for byte'
-        stopped_draft_removed = not draft.parent.exists()
+        for directory, expected in protected.items():
+            assert draft_snapshot(directory) == expected, (
+                f'Cleanup leaves the files and sibling marker of {directory.name} byte for byte'
+            )
+        stopped_draft_removed = not draft.parent.exists() and not lock.exists()
         check_reopen(target, tmp_path, measured)
         assert stopped_draft_removed, (
-            'The next save removes the stopped Edi draft beside this archive'
+            'The next save removes the aged stopped draft and its sibling lock'
         )
-    assert (
-        set(draft_files) == {Path('archive'), Path('mark'), Path('lock')}
-        and draft_files[Path('mark')] == same_archive
-    ), 'An in-place writer marks exactly its private archive, name and host before publication'
+    assert before == ({Path('archive'): payload}, draft_mark(draft.parent)), (
+        'An interrupted in-place save has the real sibling marker and only its archive'
+    )
 
 
 @pytest.mark.skipif(
@@ -416,21 +478,28 @@ def test_first_archive_save_leaves_its_only_copy_if_stopped(
         assert stopped.wait(timeout=5) == -signal.SIGKILL, (
             'The new archive writer really stops before publication'
         )
-    first_draft = members(draft.parent)
-    assert set(first_draft) == {Path('archive')}, (
-        'The only copy of a first Save As has no removable in-place draft marker'
-    )
-    age_draft(draft.parent, 31)
+    first_draft = draft_snapshot(draft.parent)
+    lock = draft_lock(draft.parent)
     project = edi.Project.load(source)
     project.save_as(target)
-    project.metadata.title = AFTER
-    project.save()
-    assert members(draft.parent) == first_draft, (
-        'Later Save As and Save preserve the interrupted first archive byte for byte'
+    assert draft_snapshot(draft.parent) == first_draft, (
+        'A fresh Save As keeps the younger interrupted first archive and its sibling marker'
     )
     rescued = tmp_path / f'rescued.{kind}'
     shutil.copyfile(draft, rescued)
     assert edi.Project.load(rescued).metadata.title == 'The interrupted edit', (
         'The preserved draft is the only archive with the earlier unsaved edit'
     )
-    check_reopen(target, tmp_path, members(source / SCAN))
+    age_draft(draft.parent, 31)
+    if lock.is_file():
+        age_draft(lock, 31)
+    project.metadata.title = AFTER
+    another = tmp_path / f'another.{kind}'
+    project.save_as(another)
+    assert not draft.parent.exists() and not lock.exists(), (
+        'A successful fresh Save As also removes a stopped draft and sibling lock after 30 days'
+    )
+    assert first_draft == ({Path('archive'): rescued.read_bytes()}, draft_mark(draft.parent)), (
+        'An interrupted first save holds exactly its archive and the real sibling marker'
+    )
+    check_reopen(another, tmp_path, members(source / SCAN))

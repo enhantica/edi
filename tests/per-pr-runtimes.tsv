@@ -243160,6 +243160,7 @@ UNMEASURED:awaiting-candidate-run	tests/integration/py/test_save_as_second_run.p
 UNMEASURED:requires-the-archive-cleanup-repair	tests/integration/py/test_save_link_and_archive_drafts.py::test_next_archive_save_reaps_only_the_unused_edi_draft[h5]
 UNMEASURED:requires-the-archive-cleanup-repair	tests/integration/py/test_save_link_and_archive_drafts.py::test_next_archive_save_reaps_only_the_unused_edi_draft[zip]
 UNMEASURED:requires-the-folder-link-save-repair	tests/integration/py/test_save_link_and_archive_drafts.py::test_ordinary_project_saved_through_its_folder_link
+0.710	tests/integration/py/test_save_link_and_archive_drafts.py::test_parent_link_preserves_the_typed_project_base_for_parent_relative_data
 UNMEASURED:requires-the-folder-link-save-repair	tests/integration/py/test_save_link_and_archive_drafts.py::test_parent_relative_scan_data_belongs_to_the_real_project_folder
 0.100	tests/integration/py/test_save_link_and_archive_drafts.py::test_project_opened_through_folder_link_can_be_saved[folder]
 0.200	tests/integration/py/test_save_link_and_archive_drafts.py::test_project_opened_through_folder_link_can_be_saved[h5]
