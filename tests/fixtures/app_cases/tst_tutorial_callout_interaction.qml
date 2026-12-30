@@ -566,6 +566,65 @@ TestCase {
         }
     }
 
+    Component {
+        id: obstacleTree
+
+        Item {
+            x: 40
+            y: 60
+            width: 300
+            height: 200
+            property alias plot: plottedItem
+
+            Item {
+                id: plottedItem
+                x: 180
+                width: 100
+                height: 80
+                function tutorialPlotted() {
+                    return true;
+                }
+            }
+
+            Item {
+                x: 10
+                y: 20
+                width: 100
+                height: 100
+                property bool collapsible: true
+
+                Button {
+                    x: 5
+                    y: 45
+                    width: 80
+                    height: 24
+                    Button {
+                        width: 10
+                        height: 10
+                    }
+                }
+            }
+
+            Button {
+                visible: false
+                x: 120
+                width: 50
+                height: 20
+            }
+        }
+    }
+
+    function test_obstacle_inventory_uses_visible_geometry() {
+        const fixture = createTemporaryObject(obstacleTree, window.contentItem);
+        verify(fixture, "The obstacle witness is attached to the live window");
+        const inventory = ItemLocator.cardObstacles(fixture, 18);
+        compare(inventory.plots.length, 1, "The visible plot appears once in the placement inventory");
+        compare(inventory.plots[0], fixture.plot, "Placement receives the exact plotted item");
+        compare(inventory.controls.length, 2, "The group and its visible button count once each");
+        compare(inventory.controls[0], Qt.rect(50, 80, 100, 18), "The group contributes its title height in window coordinates");
+        compare(inventory.controls[1], Qt.rect(55, 125, 80, 24), "The visible button contributes its scene rectangle without counting its children");
+    }
+
     function test_facing_edge_finds_empty_space_between_controls() {
         const target = Qt.rect(450, 260, 100, 34);
         const occupied = [Qt.rect(550, 170, 140, 80), Qt.rect(550, 320, 140, 160)];
