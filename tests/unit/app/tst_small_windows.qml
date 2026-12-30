@@ -71,18 +71,17 @@ SmallWindowSession {
     }
 
     function test_sidebar_scroll_place_survives_a_switch() {
-        start(360, 640);
+        start(360, 640, "analysis");
         panes(true, false);
         buttons("main");
         press(sidebarButton);
         panes(false, true);
-        Ui.expandGroup(test, Probe, app, "group.atom_site");
-        const group = Ui.find(Ui.page(app), "group.atom_site", true);
-        verify(group, "The real Atom sites group is available as a scroll landmark");
-        let viewport = group.parent;
-        while (viewport && !(typeof viewport.contentY === "number" && viewport.contentHeight > viewport.height + 8))
-            viewport = viewport.parent;
-        verify(viewport, "The low narrow sidebar has enough content to move away from its start");
+        Ui.expandGroup(test, Probe, app, "group.parameters");
+        const group = Ui.find(Ui.page(app), "group.parameters", true);
+        const viewport = Ui.find(Ui.page(app), "parameters.list", true);
+        verify(group && viewport, "The real Analysis group exposes its parameter list");
+        tryVerify(() => viewport.contentHeight - viewport.height > 8, 2000,
+                  "The parameter list has enough rows to move away from its start");
         const origin = viewport.originY ?? 0;
         const place = origin + Math.min(37, viewport.contentHeight - viewport.height);
         viewport.contentY = place;

@@ -11,14 +11,15 @@ TestCase {
     property var app
     readonly property string sidebarButton: "appBar.button.sideBar"
     readonly property string assistantButton: "assistant.toggle"
-    readonly property string pageName: "structure"
+    property string pageName: "structure"
 
     Component {
         id: application
         Main { visible: true }
     }
 
-    function start(width = 800, height = 800) {
+    function start(width = 800, height = 800, page = "structure") {
+        pageName = page;
         const fixture = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/e04_t1/editable-project"));
         verify(Session.openProject(fixture), "The narrow-window witness starts with a real editable project");
         app = application.createObject(null, {width, height});
@@ -26,7 +27,8 @@ TestCase {
         app.requestActivate();
         tryCompare(app, "active", true, 2500, "The actual window owns input");
         Ui.click(this, Probe, app, "appBar.tab." + pageName);
-        Ui.waitForWorkflowPage(this, app);
+        // Startup can restore its last geometry after creating Main.
+        resize(width, height);
     }
 
     function cleanup() {
