@@ -5489,7 +5489,8 @@ private slots:
     void valuesOfAShownFitWaitForItsNextStep_data() {
         QTest::addColumn<QString>("then");
         for (const char* then : {"the next step", "the end", "the user's change", "the user's change at once",
-                                 "the user's wrong change", "the user's wrong change at once"})
+                                 "the user's wrong change", "the user's wrong change at once",
+                                 "the user's change at once, all zero", "the user's wrong change, all zero"})
             QTest::newRow(then) << then;
     }
     void valuesOfAShownFitWaitForItsNextStep() {
@@ -5512,7 +5513,9 @@ private slots:
         QStringList reasons;  // as the user is told them; the takeover's own edits then clear lastError()
         connect(&project, &ProjectViewModel::refused, this, [&](const QString& message) { reasons << message; });
         const auto restore = [&] {
-            setForNextFit(project, {{'u', before[0]}, {'v', before[1]}, {'w', before[2]}});
+            // The width the user changed is the user's.
+            if (wrong) setForNextFit(project, {{'u', before[0]}, {'w', before[2]}});
+            else setForNextFit(project, {{'u', before[0]}, {'v', before[1]}, {'w', before[2]}});
         };
         bool ended = false;
         project.fit()->starting_.before = std::make_shared<edi::Project>(*project.assistantProject());
@@ -5525,20 +5528,25 @@ private slots:
                 ended = true;
             }, Qt::QueuedConnection);
         });
-        // Two terms for one fit and then the last by itself, as in a real Auto fit of five datasets.
-        setForNextFit(project, {{'v', 0}, {'w', 0}});
+        // Values the project can be calculated with, where the user changes something before that calculation or something wrong.
+        const bool zero = then.endsWith("all zero");
+        const bool calculable = !zero && (wrong || then.endsWith("at once"));
+        if (calculable) setForNextFit(project, {{'w', 0.3}, {'u', before[0] + 0.01}});
+        else {
+            // Two terms for one fit and then the last by itself, as in a real Auto fit of five datasets.
+            setForNextFit(project, {{'v', 0}, {'w', 0}});
+            if (QTest::currentTestFailed()) return;
+            workerDone(project);
+            setForNextFit(project, {{'u', 0}});
+        }
         if (QTest::currentTestFailed()) return;
-        workerDone(project);
-        setForNextFit(project, {{'u', 0}});
-        if (QTest::currentTestFailed()) return;
-        if (!then.endsWith("at once")) workerDone(project);
-        QCOMPARE(widths(project), (std::array<double, 3>{0, 0, 0}));
+        if (!then.contains("at once")) workerDone(project);
+        QCOMPARE(widths(project), calculable ? (std::array<double, 3>{before[0] + 0.01, before[1], 0.3}) : (std::array<double, 3>{0, 0, 0}));
         if (then.startsWith("the user's")) {
             QTRY_VERIFY_WITH_TIMEOUT(project.readyForEdit(), 30000);
             if (wrong) setWidth(project, 'v', -5, false);
             else project.parameterNamed("lbco.cell.length_a")->setValue(3.9);
-            // The last value has gone back already, before the edit was taken in.
-            QCOMPARE(widths(project), (std::array<double, 3>{before[0], wrong ? -5.0 : 0.0, 0}));
+            QCOMPARE(project.lastError(), QString());
             QTRY_VERIFY_WITH_TIMEOUT(ended && decided(), 30000);
             QCOMPARE(widths(project), before);
             if (wrong) {

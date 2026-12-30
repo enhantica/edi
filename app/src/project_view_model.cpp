@@ -13765,21 +13765,7 @@ void ProjectViewModel::noteShownEdit(ShownEdit edit) {
                 if (same(*then, *now, field) && (prior == write.before.parameters.end() || same(*prior, *now, field)))
                     held[field] = found->second[field];
         }
-    write.next_fit = widget_input_ && widget_input_->next_fit;
     staged_writes_.push_back(std::move(write));
-}
-
-// Before an edit of the user's, which is then judged on a project without them. The takeover takes back the rest.
-void ProjectViewModel::takeNextFitValuesBack() {
-    if (!userEditsShownFit() || nextFitStep() == 0) return;
-    const QPointer<ProjectViewModel> self(this);
-    const edi::History::Id going = newestStep();
-    reversing_ = true;
-    const auto reversed = qScopeGuard([self] { if (self) self->reversing_ = false; });
-    undo();
-    if (!self || retired_ || newestStep() == going) return;
-    calculation_refused_ = false;
-    calculation_refusal_.clear();
 }
 
 void ProjectViewModel::rebaseStep(edi::History::Id id, const StepRebase& rebase) {
@@ -14296,10 +14282,6 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& chang
     const PublicationScope publication(*this);
     const QPointer<ProjectViewModel> self(this);
     const QString warning = tr("The edit was applied and Undo retained, but its presentation could not be completed");
-    if (change.is_in_place() && !(fit_ && fit_->running()) && editReadinessRefusal(false).isEmpty()) {
-        takeNextFitValuesBack();
-        if (!self || retired_) return {};
-    }
     // One drag is one Undo step (edi ADR-0070): its first step records the project as the drag found it, the rest add
     // nothing, and the release trims that record to what the whole drag changed.
     const bool dragging = adjusting_ && !structural;
@@ -14900,7 +14882,7 @@ void ProjectViewModel::undo() {
         return;
     }
     // The Undo a shown staged fit offered for a result it did not keep: what goes back is the fit's own still.
-    const bool staged_back = (input && stagedUndoReady()) || (reversing_ && nextFitStep() == going);
+    const bool staged_back = input && stagedUndoReady();
     const auto shown_owned = staged_back ? fit_->stagedOwned() : std::vector<std::pair<std::string, bool>>{};
     auto shown_before = staged_back ? edi::capture_relations(*project_) : edi::RelationsUndo{};
     const auto shown_were = staged_back ? writeIds() : std::map<std::string, std::array<std::uint64_t, 3>>{};
@@ -14916,7 +14898,7 @@ void ProjectViewModel::undo() {
     }
     // The assistant's Undo goes back to the accepted state, which its trial can be several steps from.
     if (extra == nullptr || !(extra->fit && input)) {
-        if (!undoStep(going, step_extra, undone, edited, staged_back && input ? &input->outcome : nullptr)) return;
+        if (!undoStep(going, step_extra, undone, edited, staged_back ? &input->outcome : nullptr)) return;
     } else {
         if (!undoFitStep(going, extra, whole_trial, undone)) return;
     }
