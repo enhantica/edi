@@ -805,8 +805,14 @@ def test_an_aggregate_qt_deadline_follows_completed_data_rows(
         def kill(self):
             self.returncode = -9
 
+    def start_process(command, *, start_new_session):
+        assert command == ['runner'] and start_new_session is False, (
+            'The synthetic aggregate uses the unchanged command without a new session'
+        )
+        return Process()
+
     monkeypatch.setattr(qt_tier.time, 'monotonic', lambda: clock)
-    monkeypatch.setattr(qt_tier.subprocess, 'Popen', lambda *_args: Process())
+    monkeypatch.setattr(qt_tier.subprocess, 'Popen', start_process)
     result = qt_tier.execute_with_row_progress(['runner'], log, 'Tabs::test_rows', 2, left)
     assert result == expected, (
         'Distinct completed data rows buy their own interval, chatter cannot extend it, '

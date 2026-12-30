@@ -23,9 +23,7 @@ SCALE_CELL_OFFSET = {
     'hrpt.instrument.calib_twotheta_offset',
     'lbco.cell.length_a',
 }
-BACKGROUND = SCALE_CELL_OFFSET | {
-    f'hrpt.background.{row}.intensity' for row in range(1, 6)
-}
+BACKGROUND = SCALE_CELL_OFFSET | {f'hrpt.background.{row}.intensity' for row in range(1, 6)}
 PEAK_WIDTHS = BACKGROUND | {
     f'hrpt.instrument_profile.{width}'
     for width in ('broad_gauss_u', 'broad_gauss_v', 'broad_gauss_w', 'broad_lorentz_y')
@@ -64,8 +62,8 @@ def record_lbco_fits(record, snapshots):
         observed.append(ident)
         match = fits[0]
         witnessed = (
-            commands[:match.start()] + f'cp -R lbco {before}\n{match[1]}\n'
-            f'cp lbco/analysis/analysis.edi {after}' + commands[match.end():]
+            commands[: match.start()] + f'cp -R lbco {before}\n{match[1]}\n'
+            f'cp lbco/analysis/analysis.edi {after}' + commands[match.end() :]
         )
         steps.append({**step, 'cli': witnessed})
     assert observed == list(LBCO_CHECKPOINTS[record['id']]), (
@@ -104,8 +102,10 @@ def check_lbco_fits(lesson, snapshots):
         assert int(result.find_value('_fit_result.n_free_parameters')) == len(free), (
             f'{label} saves the count from its exact fitted set'
         )
-        assert chi_square[0] <= float(result.find_value('_fit_result.reduced_chi_square')) <= (
-            chi_square[1]
+        assert (
+            chi_square[0]
+            <= float(result.find_value('_fit_result.reduced_chi_square'))
+            <= (chi_square[1])
         ), f'{label} reaches the reduced chi-square stated for that fit checkpoint'
 
 

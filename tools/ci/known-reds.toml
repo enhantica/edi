@@ -17069,7 +17069,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:39"
+error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:37"
 issue = "500"
 
 [[test]]
@@ -17078,7 +17078,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:39"
+error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:37"
 issue = "500"
 
 [[test]]
@@ -17087,7 +17087,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:39"
+error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:37"
 issue = "500"
 
 [[test]]
@@ -17096,7 +17096,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:39"
+error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:37"
 issue = "500"
 
 [[test]]
@@ -17105,7 +17105,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:39"
+error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:37"
 issue = "500"
 
 [[test]]
@@ -17114,7 +17114,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:39"
+error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:37"
 issue = "500"
 
 [[test]]
@@ -17123,7 +17123,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:39"
+error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:37"
 issue = "500"
 
 [[test]]
@@ -17132,7 +17132,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:39"
+error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:37"
 issue = "500"
 
 [[test]]
@@ -17141,7 +17141,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:39"
+error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:37"
 issue = "500"
 
 [[test]]
@@ -17150,7 +17150,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:39"
+error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:37"
 issue = "500"
 
 [[test]]
@@ -17159,7 +17159,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:39"
+error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:37"
 issue = "500"
 
 [[test]]
@@ -17168,7 +17168,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:39"
+error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:37"
 issue = "500"
 
 [[test]]
@@ -17177,7 +17177,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:39"
+error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:37"
 issue = "500"
 
 [[test]]
@@ -17186,7 +17186,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:39"
+error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:37"
 issue = "500"
 
 [[test]]
@@ -17195,7 +17195,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:39"
+error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:37"
 issue = "500"
 
 [[test]]
@@ -17204,7 +17204,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:39"
+error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:37"
 issue = "500"
 
 [[test]]
@@ -17213,7 +17213,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:39"
+error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:37"
 issue = "500"
 
 [[test]]
@@ -17222,7 +17222,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:39"
+error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:37"
 issue = "500"
 
 [[test]]
@@ -17231,7 +17231,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:39"
+error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:37"
 issue = "500"
 
 [[test]]
@@ -17240,7 +17240,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:39"
+error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:37"
 issue = "500"
 
 [[test]]
@@ -17249,7 +17249,7 @@ platforms = ["Linux"]
 owner = "slot C"
 reason = "Tutorial and lesson pages: command-line lessons, display tables, filters, catalogue rows, AI group style, visible steps and examples."
 expires = 2027-01-15
-error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:39"
+error = "AssertionError tests/system/py/test_tutorial_command_line_workflows.py:37"
 issue = "500"
 
 [[test]]
