@@ -611,7 +611,8 @@ def test_finished_scale_fit_keeps_its_rows_when_stop_interrupts_scale_edits(tmp_
             const now = testAppObjects.fitValues();
             const written = scales.filter(path => Number.isFinite(press.values[path])
                 && Number.isFinite(result.result[path])
-                && press.values[path] !== result.result[path] && now[path] === result.result[path]);
+                && press.values[path] !== result.result[path]
+                && now[path] === result.result[path]);
             if (written.length !== scales.length) return null;
             const fields = watch.openedFields();
             if (fields.length !== 1) return null;
@@ -913,7 +914,8 @@ def assert_terminal_undo(trace, marked, press, kept):
                 f'Unexpected write to {path}: {row["values"].get(path)}'
             )
         assert values.shown_step_writes(trace, edit, len(trace) - 1, paths, before) == paths, (
-            'The kept numbers must be written through the first editor and each shown before release'
+            'The kept numbers must be written through the first editor '
+            'and each shown before release'
         )
         remaining -= paths
         before = row.get('fields', before)

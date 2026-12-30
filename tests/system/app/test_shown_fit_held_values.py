@@ -480,7 +480,11 @@ def shown_step_writes(trace, write, stop, paths, before):
         pending = {path for path in pending if row['values'].get(path) == values.get(path)}
         for field in row.get('fields', []):
             path = field['path']
-            if path in pending and field['number'] is not None and field['number'] == values.get(path):
+            if (
+                path in pending
+                and field['number'] is not None
+                and field['number'] == values.get(path)
+            ):
                 shown.add(path)
                 pending.remove(path)
         if not pending:
