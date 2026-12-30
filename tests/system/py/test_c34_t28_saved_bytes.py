@@ -775,7 +775,14 @@ def test_byte_witness_observes_value_order_inventory_and_measured_files(tmp_path
 def require_current_input(case, source):
     retake = example_starts.receipt()['projects'].get(case)
     if retake is not None:
-        assert example_starts.project_hashes(source) == retake['after'], (
+        expected = retake['after']
+        if case in INPUT_TRANSITIONS['cases']:
+            transition = INPUT_TRANSITIONS['cases'][case]
+            assert transition['before']['input_sha256'] == expected, (
+                'The current input transition retains the complete committed retake witness'
+            )
+            expected = transition['after']['input_sha256']
+        assert example_starts.project_hashes(source) == expected, (
             'The current fixed-point witness retains the complete committed retake input bytes'
         )
         return

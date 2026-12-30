@@ -601,6 +601,67 @@
         }
       },
       "decision": "Edi ADR-0114, 32271138d; original experiment and structure bytes from 6c8a98e07"
+    },
+    "repo:docs/user/cli/pd-neut-tof_ho2bacuo5-wish/project": {
+      "after": {
+        "input_sha256": {
+          "analysis/analysis.edi": "096d41c6eacb148afb1fec7b66d96e47602f65015f02537bdec28c611f0d525a",
+          "experiments/wish.edi": "6bf614e3b718f936eb4651838f20f73cb935720107dafd9765b200c0544e2ea8",
+          "project.edi": "ecc5e9772c25fa0fe878b1237a783e143465f5c6100df4a5a70e4abbaf8e78ef",
+          "structures/Ho2BaCuO5.edi": "3f99490d74a513dfe461729e72d22c4a10dd27a0013d4634e3b215aced859d9c",
+          "structures/Ho2O3.edi": "74735a204681079c7788be9ba98479227ee322089683dea20e9e4418193a47aa"
+        }
+      },
+      "before": {
+        "input_sha256": {
+          "analysis/analysis.edi": "5929d1f4e5ea8292d4a2b10af2cc19def97d63a1118c76da5cf9f93c4c4a6011",
+          "experiments/wish.edi": "511d3429f03d40c4e58610266fa929e1efc22e585d7d7c7418e2deb3e32ccae9",
+          "project.edi": "ecc5e9772c25fa0fe878b1237a783e143465f5c6100df4a5a70e4abbaf8e78ef",
+          "structures/Ho2BaCuO5.edi": "3f99490d74a513dfe461729e72d22c4a10dd27a0013d4634e3b215aced859d9c",
+          "structures/Ho2O3.edi": "74735a204681079c7788be9ba98479227ee322089683dea20e9e4418193a47aa"
+        }
+      },
+      "kind": "Committed bank and structure changes after the retake, with the original retake bytes retained"
+    },
+    "repo:docs/user/cli/pd-xray-cwl_ceo2-round-robin/project": {
+      "after": {
+        "input_sha256": {
+          "analysis/analysis.edi": "a575e81b86031f731a73679b0e5e2cff984ddcd03bfa23965ca0d24d8cdc5a2c",
+          "experiments/sample.edi": "fb12f6324fd9bf775775f7b28062278c88f31808d1c9fb52b6d82712c0f1597d",
+          "experiments/standard.edi": "ca3712f087fb4a270fdc2912125cf2f838bc638f28812abfc4b6b31bbe7dec47",
+          "project.edi": "0febe956f033dff7e7cad05925a7dd0b0406058bbea1cd105ac01f6bcae9e217",
+          "structures/annealed.edi": "bd9a8528d5ace30dc56c19ffacfc6d8d343f15c48a4a51adfb7073adb0ff467e",
+          "structures/broadened.edi": "623513f6a0dd976c29672e8397ff8e8488a5b079c93ba986c843595b447aeebb"
+        }
+      },
+      "before": {
+        "input_sha256": {
+          "analysis/analysis.edi": "9a95bbed9e75c1a9984f6b36631d74ae300c348bcaf418b9e1e5c806f68877e9",
+          "experiments/standard.edi": "da0ea6e3cd6e49c82ac89728777e01a2cd33ec75f9ced292aa775cfb5eba375f",
+          "project.edi": "665996108bffe93de5d4be72a0f21de1f1935e9ac34ea58535c9ed6981b6e72d",
+          "structures/annealed.edi": "0585e963838d29cad6d7e512135a4ea4d282b69a45e86c0519a4e660e3a6dac3"
+        }
+      },
+      "kind": "Committed joined and surface-roughness inputs, followed by a byte-exact second-save fixed point"
+    },
+    "repo:docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project": {
+      "after": {
+        "input_sha256": {
+          "analysis/analysis.edi": "9a95bbed9e75c1a9984f6b36631d74ae300c348bcaf418b9e1e5c806f68877e9",
+          "experiments/sample.edi": "6175cf6832b318c648d64cf49e74985c050e7ba4e6b7b89ca6d52db02ba5010e",
+          "project.edi": "e053faa36dfd6272722026096bbfc45038c7577ea2113def0176c034652c2ef9",
+          "structures/broadened.edi": "623513f6a0dd976c29672e8397ff8e8488a5b079c93ba986c843595b447aeebb"
+        }
+      },
+      "before": {
+        "input_sha256": {
+          "analysis/analysis.edi": "9a95bbed9e75c1a9984f6b36631d74ae300c348bcaf418b9e1e5c806f68877e9",
+          "experiments/sample.edi": "080345259e177ea062ad91797f5d35e7fe40363624e06c22572f315b28a6b5a7",
+          "project.edi": "d3a47ad51240379f0cdea21e549081d6a5e48bdca8edade8882d6baa37e48702",
+          "structures/broadened.edi": "5316ca61ef5be0636c7d8fcb2bf600e1d9886afa75c9a946497f56eab6f272a3"
+        }
+      },
+      "kind": "Committed joined and surface-roughness inputs, followed by a byte-exact second-save fixed point"
     }
   },
   "catalogue_identity_aliases": {
@@ -1575,6 +1636,25 @@
         "experiments/heidi.edi": "0b599ca8ca6006b41ed3529601d1f598a27ab90e54629b2457835da65db1ca19",
         "project.edi": "90d31b729d7fc79d0340362e62f600dc0cf33d4cc022382f4edd630a301ce787",
         "structures/tb2ti2o7.edi": "745e6cd90c21ab52226e3dc3fc5693682b5570a4e0515fc0f780f4c47b3c499e"
+      }
+    },
+    "repo:docs/user/cli/pd-neut-tof_y2cugamn4o12-wish_scan-32p/project": {
+      "input_sha256": {
+        "analysis/analysis.edi": "80480df1471110e9e99cf0ef6bbbd737c8f5d51db80468a6baa985a947cf39e3",
+        "experiments/wish_2_9.edi": "32bdd6367be0e94460239e8f33713716164e123876e5fef9fc033023e69bedd6",
+        "experiments/wish_3_8.edi": "9b5340bf735e92fd7811a878b03deec573be8372634cddad9f3f48945ae1b1a1",
+        "experiments/wish_4_7.edi": "2867c39fbe6052ecdce9cd37bff6568f4295a48178cc5290e39d757d09d72c18",
+        "experiments/wish_5_6.edi": "63c194ab218be7d28f8015b92ab2f709b5e1e5d85b496308716445555322a63c",
+        "project.edi": "aab69b5fb76ac98ff6cae59f81018928113497ad0a53562c30454ad972865b93",
+        "structures/y2cugamn4o12_137_513.edi": "a0aaa52898b4db099e637fb1e911f2a14bfc4f7cb8832c3f2fe13893a49b402c"
+      }
+    },
+    "repo:docs/user/cli/pd-xray-cwl_sucrose-11bm/project": {
+      "input_sha256": {
+        "analysis/analysis.edi": "532dfa718a40bb9269debce3e7e59ea4e131b0d3d18f1a9cc7487c341cd9f924",
+        "experiments/bm11.edi": "fa34f3cb289e6ef9f97e1b1f15721843717570b2e976bf1f03d44363bbaab62f",
+        "project.edi": "396e2af52f0f32952cfebe0c4569796599e81d14efc58d6f1cc481fd339c1313",
+        "structures/sucrose.edi": "59f227c091136bf5a612e3c6645c82c7be59a758992dd4fa3a4e79b5451ccce5"
       }
     }
   },
