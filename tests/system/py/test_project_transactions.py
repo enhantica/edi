@@ -1232,11 +1232,11 @@ def test_actual_app_fields_and_text_decode_to_exact_save_policy_values(
         expected = [1 / 3, 2 / 3, 1 / 4]
     elif kind == 'ordinary':
         source = ordinary_position(tmp_path / 'input')
-        names, expected = ('fract_x',), [0.123457]
+        names, expected = ('fract_x',), [0.123456789]
     else:
         source = bank_angle(tmp_path / 'input', exact=kind == 'bank-exact')
         names = ('setup_twotheta_bank',)
-        expected = [94.90931761529106 if kind == 'bank-exact' else 94.9093]
+        expected = [94.90931761529106]
     row = observe(observer, 'exact-fields', tmp_path, source)[0]
     if surface == 'field':
         actual = []

@@ -109,7 +109,7 @@ TestCase {
         verify(field !== null, "Cell display is checked through its real field");
         Ui.scrollIntoView(field);
         const written = FileSpelling.parameter(Session.project.currentStructure.text.text, "cell.length_a");
-        compare(Number(written), 3.89092, "The file and the Text tab write six digits");
+        compare(written, "3.890915", "The fixed cell keeps its full input in the file and Text tab");
         tryCompare(field, "text", "3.890915", 2000, "The field shows every digit of a value that fits it");
         compare(field.label, "Length a", "The field has the sidebar title of the owner's table (ADR-0139)");
         verify(field.ToolTip.text.includes("Cell length a"), "The field tooltip has the parameter's full name");
@@ -215,7 +215,7 @@ TestCase {
 
     // What a row shows (the owner's digits table, 2026-12-10): a field the value with every digit where it fits, and
     // fewer digits only where it does not; a table cell three digits outside 0.001 to 1000, and otherwise the text of
-    // the file, which has six digits.
+    // the file, including the authored digits of a fixed value.
     function test_category_data() {
         return [
             {tag: "cell", page: "structure", tier: "basic", group: "cell", uid: "cell.length_a", value: 3.890915, shown: "3.890915"},
@@ -250,10 +250,12 @@ TestCase {
         field.item.value = data.value;
         verify(!field.item.hasUncertainty, "A typed value has no s.u.");
         const written = FileSpelling.parameter(FileSpelling.block(Session.project, field.item), data.uid);
-        compare(Number(written), Number(data.value.toPrecision(6)), "The file and the Text tab write six digits");
+        const expected = field.item.free ? Number(data.value.toPrecision(6)) : data.value;
+        compare(Number(written), expected, "The file keeps the fixed input or the existing free-value spelling");
+        const shown = data.shown || String(expected);
         tryVerify(() => Review.descendants(field).some(item =>
-            Displayed.problem(item, data.shown || written, false) === ""), 2000,
-            "Every value is drawn with the digits of its place: " + (data.shown || written) + ", not " +
+            Displayed.problem(item, shown, false) === ""), 2000,
+            "Every value is drawn with the digits of its place: " + shown + ", not " +
             Review.descendants(field).filter(item => typeof item.text === "string" && item.text !== "").map(item => item.text));
         if (data.tooWide)
             verify(field.fullMetrics.advanceWidth(data.tooWide) > field.room,

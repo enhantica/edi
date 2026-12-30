@@ -6,6 +6,8 @@ import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import TooltipAcceptance 1.0
 import "UiInteraction.js" as Ui
+import "FileSpelling.js" as FileSpelling
+import "SaveOutcome.js" as SaveOutcome
 
 TestCase {
     id: test
@@ -166,6 +168,59 @@ TestCase {
     function dismiss(input) {
         keyClick(Qt.Key_Escape, Qt.NoModifier, 0);
         tryCompare(input.popup, "visible", false, 2000, "Escape closes this popup");
+    }
+
+    function test_fixed_value_keeps_the_typed_zero_and_undo_restores_the_old_token() {
+        const location = Session.projectDirectoryUrl(Session.project.path);
+        const file = "experiments/hrpt.edi";
+        const original = SettingsProof.text(location, file);
+        const tag = "instrument.setup_wavelength";
+        const authored = /^_instrument\.setup_wavelength 1\.494$/m;
+        verify(authored.test(original), "The scratch project has the authored fixed wavelength");
+        Session.closeProject();
+        verify(SettingsProof.write(location, file, original.replace(authored, "_" + tag + " 0.5")),
+               "The input copy gives the wavelength as exactly 0.5");
+        verify(Session.openProject(location), "The real window reopens the authored input");
+        const identity = "hrpt." + tag;
+        const field = findControl({page: "experiment", group: "instrument", control: tag,
+                                   parameter: identity, original: 0.5});
+        verify(!field.item.free, "The wavelength is fixed before typing");
+        verify(waitForPolish(appWindow), "The fixed field is laid out before the press");
+        const input = openValue(field, true);
+        verifySelected(input, "0.5");
+        typeDigits("0.50");
+        compare(input.editor.text, "0.50", "Physical typing puts the extra zero in the draft");
+        keyClick(Qt.Key_Return, Qt.NoModifier, 0);
+        tryCompare(field.item, "fileEditValue", "0.50", 2000,
+                   "Return commits the typed spelling, even though its numerical value is unchanged");
+        if (input.popup.visible)
+            dismiss(input);
+        verify(Session.project.canUndo, "Changing the spelling alone records a real edit");
+        compare(field.item.value, 0.5, "The spelling edit keeps the numerical wavelength");
+        compare(field.text, "0.50", "The wide fixed input shows the exact typed token");
+
+        const cell = findControl({page: "analysis", group: "parameters", table: "parameters.list",
+                                  parameter: identity, original: 0.5});
+        compare(cell.text, "0.50", "The Analysis value shows the same fixed token");
+        Ui.click(test, Probe, appWindow, "appBar.tab.experiment");
+        Ui.click(test, Probe, appWindow, "sideBar.tab.text");
+        let editor = null;
+        tryVerify(() => {
+            editor = Ui.find(Ui.page(appWindow), "text.view", true);
+            return editor && Ui.rendered(editor) && editor.text.includes("_" + tag);
+        }, 2000, "The real rendered Experiment Text tab presents its authored wavelength");
+        compare(FileSpelling.parameter(editor.text, tag), "0.50",
+                "The Text tab shows the exact same typed zero");
+        SaveOutcome.verifySave(test, Session, () => Session.save(), "Save writes the typed token");
+        compare(FileSpelling.parameter(SettingsProof.text(location, file), tag), "0.50",
+                "The actual written file contains the typed zero");
+
+        Ui.click(test, Probe, appWindow, "appBar.button.undo");
+        tryVerify(() => FileSpelling.parameter(editor.text, tag) === "0.5", 2000,
+                  "Undo restores the original spelling in the Text tab");
+        SaveOutcome.verifySave(test, Session, () => Session.save(), "Save writes the original token after Undo");
+        compare(FileSpelling.parameter(SettingsProof.text(location, file), tag), "0.5",
+                "The actual written file contains the original spelling after Undo");
     }
 
     function test_replaces_or_cancels_the_selected_value(data) {

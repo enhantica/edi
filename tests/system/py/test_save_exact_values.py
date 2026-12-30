@@ -112,7 +112,7 @@ def test_nonterminating_special_positions_remain_exact_on_every_saved_surface(
 
 @pytest.mark.parametrize('operation', ['save', 'save-as'])
 @pytest.mark.parametrize('surface', ['file', 'adopted', 'reopened'])
-def test_an_ordinary_fixed_coordinate_keeps_the_six_digit_rule(tmp_path, operation, surface):
+def test_an_ordinary_fixed_coordinate_keeps_its_given_digits(tmp_path, operation, surface):
     source = ordinary_position(tmp_path / 'input')
     project = ENGINE.Project.load(source)
     assert (
@@ -122,13 +122,14 @@ def test_an_ordinary_fixed_coordinate_keeps_the_six_digit_rule(tmp_path, operati
     project.save() if operation == 'save' else project.save_as(destination)
     if surface == 'file':
         row = loop_rows((destination / 'structures/phase.edi').read_text(), '_atom_site')[0]
-        actual = float(row['_atom_site.fract_x'])
-    else:
-        owner = project if surface == 'adopted' else ENGINE.Project.load(destination)
-        actual = owner.structures['phase'].atom_sites[0].fract_x.value
-    assert actual.hex() == float('0.123457').hex(), (
-        'An ordinary fixed coordinate follows six significant digits '
-        'rather than the symmetry exception'
+        assert row['_atom_site.fract_x'] == '0.123456789', (
+            'The file keeps the given fixed coordinate token exactly'
+        )
+        return
+    owner = project if surface == 'adopted' else ENGINE.Project.load(destination)
+    actual = owner.structures['phase'].atom_sites[0].fract_x.value
+    assert actual.hex() == float('0.123456789').hex(), (
+        'The open and reopened fixed coordinate retains every bit of the authored value'
     )
 
 
@@ -142,18 +143,18 @@ def test_bank_angle_file_adoption_and_reopen_honor_exact_fallback(
     project = ENGINE.Project.load(source)
     destination = source if operation == 'save' else tmp_path / 'saved'
     project.save() if operation == 'save' else project.save_as(destination)
-    expected = float('94.90931761529106' if exact else '94.9093')
+    expected = '94.90931761529106'
     if surface == 'file':
-        actual = float(
+        assert (
             decimal_cell(
                 (destination / 'experiments/bank.edi').read_text(),
                 '_instrument.setup_twotheta_bank',
             )
-        )
-    else:
-        owner = project if surface == 'adopted' else ENGINE.Project.load(destination)
-        actual = number(owner.experiments['bank'].instrument.setup_twotheta_bank)
-    assert actual.hex() == expected.hex(), (
-        'The setting is six digits normally and the exact original double '
-        'in the all-exact save fallback'
+            == expected
+        ), 'Both save modes keep the complete authored bank angle token'
+        return
+    owner = project if surface == 'adopted' else ENGINE.Project.load(destination)
+    actual = number(owner.experiments['bank'].instrument.setup_twotheta_bank)
+    assert actual.hex() == float(expected).hex(), (
+        'Both save modes adopt and reopen the same exact authored bank angle'
     )

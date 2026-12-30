@@ -491,18 +491,9 @@ def test_native_instrument_round_trip_keeps_independent_cw_laws(tmp_path):
     assert not lorentz or gemmi.cif.as_string(lorentz) == 'tan_theta', (
         'The Lorentzian basis must remain independently tan when Gaussian uses two theta.'
     )
-    # Crysta ADR-0092 §7 specifies six significant digits for values without an s.u.
-    saved = {
-        '_instrument_profile.broad_gauss_u': 0.00000213470,
-        '_instrument_profile.broad_gauss_v': -0.000137239,
-        '_instrument_profile.broad_gauss_w': 0.0247835,
-        '_instrument_profile.broad_lorentz_x': 0.0123416,
-        '_instrument_profile.broad_lorentz_y': 0.0325413,
-        '_instrument_profile.broad_lorentz_z': 0.00519414,
-    }
-    assert {tag: float(block.find_value(tag)) for tag in saved} == saved, (
-        'Native CW must preserve all six coefficients at documented save precision.'
-    )
+    assert {tag: block.find_value(tag) for tag in expected} == {
+        tag: repr(value) for tag, value in expected.items()
+    }, 'All six fixed coefficients retain the full tokens written in the native input.'
 
 
 def test_native_instrument_round_trip_keeps_the_tof_crossover_law(tmp_path):

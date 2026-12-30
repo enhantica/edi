@@ -187,9 +187,9 @@ GsasMeasuredSession {
                 }, 8000, "The selected copied point exposes the observations of its own group");
                 const group = expected.get(x);
                 observations(reopened, group.points[point].rows);
-                // A saved fixed value keeps six significant digits, so 4230.125 reopens as 4230.13.
+                // A copied group retains the full entered fixed calibration.
                 const difc = reopened.currentExperiment.instrument.parameterNamed("calib_d_to_tof_linear").value;
-                compare(Number(difc.toPrecision(6)), Number(group.difc.toPrecision(6)),
+                compare(difc, group.difc,
                         "Each copied group keeps its own entered DIFC at every point");
                 expected.delete(x);
             }
