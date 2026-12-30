@@ -119,10 +119,12 @@ TestCase {
             fuzzyCompare(parameter.uncertainty, found.su, Math.abs(found.su) * 1e-12, "The observed uncertainty agrees with the independently decoded saved bracket");
         return found;
     }
-    function cellAt(index, column) {
+    function cellAt(index, column, beforeReading = null) {
         table.positionViewAtIndex(index, ListView.Contain);
         table.forceLayout();
         tryVerify(() => table.itemAtIndex(index) !== null, 2000, "Scrolling materializes the actual requested numeric row");
+        if (beforeReading)
+            beforeReading();
         const row = table.itemAtIndex(index);
         const cells = Render.cells(row);
         verify(cells.length >= 8, "The actual parameter delegate retains its eight scientific columns");
@@ -506,24 +508,48 @@ TestCase {
                 });
         return cases;
     }
+    function compactSidebarFault(wideWidth) {
+        if (Style.Sizes.sideBarBelow)
+            return "the Analysis sidebar is below the chart";
+        const page = Ui.page(appWindow);
+        const sidebar = Ui.find(page, "workflow.analysis.sidebarHost", true);
+        const pane = Ui.find(page, "workflow.analysis.mainContent", true);
+        if (!sidebar || !pane)
+            return "the Analysis sidebar or chart pane is missing";
+        const root = appWindow.contentItem;
+        const side = sidebar.mapToItem(root, 0, 0, sidebar.width, sidebar.height);
+        const view = pane.mapToItem(root, 0, 0, pane.width, pane.height);
+        const beside = side.x >= view.x + view.width - 1 || view.x >= side.x + side.width - 1;
+        const overlap = Math.min(side.y + side.height, view.y + view.height) - Math.max(side.y, view.y);
+        if (!beside || overlap <= 1)
+            return "the Analysis sidebar is not beside the chart";
+        const compact = AppSizes.sideBarSteps.compact;
+        if (Preferences.sideBarWidthMode !== "compact" || !(compact > 0) || side.width >= wideWidth || Math.abs(side.width - compact) >= 1)
+            return "the actual sidebar is " + side.width + " px, expected the " + compact + " px Compact preset";
+        return "";
+    }
     function test_latp_own_exponent(data) {
         Preferences.sideBarWidthMode = "auto";
         openLatp(data.rule);
         const rows = Probe.rows(table.sourceModel), failures = [];
-        if (data.layout === "narrow") {
-            const before = sidebarWidth("analysis");
+        const narrow = data.layout === "narrow";
+        let wideWidth = 0;
+        if (narrow) {
+            settleWindowWidth(1600);
+            wideWidth = sidebarWidth("analysis");
             Preferences.sideBarWidthMode = "compact";
-            tryVerify(() => AppSizes.sideBarSteps.compact > 0 && Style.Sizes.sideBarWidth < before &&
-                      Math.abs(Style.Sizes.sideBarWidth - AppSizes.sideBarSteps.compact) < 1,
-                      2000, "The real Analysis sidebar narrows to its Compact preset");
+            tryVerify(() => compactSidebarFault(wideWidth) === "", 2000,
+                      "The real Analysis sidebar narrows to its Compact preset beside the chart");
             verify(waitForPolish(table), "The LATP table finishes layout in the Compact sidebar");
             appWindow.update();
             verify(waitForRendering(table), "The Compact sidebar draws the production LATP table");
         }
+        const checkLayout = narrow ? () => compare(compactSidebarFault(wideWidth), "",
+                                                    "Each measured LATP cell is in the drawn Compact landscape sidebar") : null;
         rows.forEach((row, index) => {
             const ref = latpReference(row.parameter, data.rule);
             for (const column of ["value", "su"]) {
-                const cell = cellAt(index, column);
+                const cell = cellAt(index, column, checkLayout);
                 const forms = referenceForms(ref, column);
                 const pixels = columnPixelSize(column);
                 const fault = numericFault(cell, forms, pixels);
