@@ -670,4 +670,58 @@ TestCase {
         const capture = PatternProof.capture(appWindow, "free-success-green-" + data.theme);
         verify(capture.openGL && capture.saved, "Both shared-green themes retain actual OpenGL captures");
     }
+
+    function test_joint_uncertainty_at_manual_minimum() {
+        const mode = Preferences.sideBarWidthMode;
+        const manualWidth = Preferences.sideBarManualWidth;
+        try {
+            Preferences.sideBarWidthMode = "auto";
+            openLatp("iucr_19");
+            Session.project.analysis.fittingMode = "joint";
+            tryCompare(Session.project.analysis, "fittingMode", "joint", 2000, "The scan's fitting mode is Joint");
+            settleWindowWidth(1600);
+
+            // The same minimum that a drag of the Manual sidebar handle can save.
+            const minimum = Math.round(20 * Style.Sizes.fontPixelSize);
+            Preferences.sideBarManualWidth = minimum;
+            Preferences.sideBarWidthMode = "manual";
+            tryVerify(() => !Style.Sizes.sideBarBelow && Style.Sizes.sideBarWidth === minimum,
+                      2000, "The landscape Analysis sidebar reaches its Manual minimum");
+            verify(Math.abs(sidebarWidth("analysis") - minimum) < 1, "The sidebar host has the width a user can drag to");
+            verify(waitForPolish(table), "The Joint Parameters table finishes layout at the Manual minimum");
+
+            const rows = Probe.rows(table.sourceModel);
+            const index = rows.findIndex(row => row.parameter.rowLabel === "latp");
+            verify(index >= 0, "The Joint table contains the authored LATP scale");
+            const ref = latpReference(rows[index].parameter, "iucr_19");
+            fuzzyCompare(ref.su, 8.09e-9, 1e-18, "The witness is a saved uncertainty of order 9 × 10⁻⁹");
+            const cell = cellAt(index, "su");
+            const shared = findChild(table.headerItem, "parameters.sharedHeader");
+            const free = findChild(table.headerItem, "parameters.freeHeader");
+            verify(shared && shared.visible && free && free.visible, "The narrow Joint table keeps Shared and Free");
+            Ui.scrollIntoView(cell);
+            if (table.scrollsSideways) {
+                verify(table.contentWidth > table.width, "The sideways scrolling table has a usable horizontal range");
+                const x = cell.mapToItem(table.contentItem, 0, 0).x;
+                table.contentX = Math.max(table.originX, Math.min(table.originX + table.contentWidth - table.width,
+                                                                  x - (table.width - cell.width) / 2));
+            }
+            appWindow.update();
+            verify(waitForRendering(cell), "The LATP uncertainty is drawn at the Manual minimum");
+            verify(!Style.Sizes.sideBarBelow && Math.abs(sidebarWidth("analysis") - minimum) < 1,
+                   "The drawn Joint table stays in the landscape sidebar at its Manual minimum");
+            fuzzyCompare(Ui.numericText(cell.text), Number(ref.su_text), 1e-18,
+                         "The Joint table displays the independently rounded LATP uncertainty");
+            ownWidth(cell, cell.text);
+            const glyphWidth = Math.max(metrics.advanceWidth, metrics.tightBoundingRect.width, cell.contentWidth);
+            const bounds = cell.mapToItem(table, 0, 0, cell.width, cell.height);
+            verify(cell.visible && !cell.truncated && bounds.x >= -0.5 && bounds.x + bounds.width <= table.width + 0.5 &&
+                   glyphWidth <= room(cell) + 0.5,
+                   "The LATP uncertainty " + cell.text + " needs " + glyphWidth + " px in " + room(cell) +
+                   " px of cell room at the " + minimum + " px Manual sidebar minimum, sideways scroll " + table.scrollsSideways);
+        } finally {
+            Preferences.sideBarManualWidth = manualWidth;
+            Preferences.sideBarWidthMode = mode;
+        }
+    }
 }
