@@ -98,7 +98,8 @@ def check_saved_inputs(folder, route):
     )
     background = 0.125 if route == 'background' else 0
     assert [float(row[0]) for row in experiment.find('_background.', ['intensity'])] == [
-        background, 0
+        background,
+        0,
     ], f'{route} saves the intended background anchors'
     site = 'renamed' if route == 'site-id-changed' else 'Si'
     assert list(structure.find_values('_atom_site.id')) == [site], f'{route} saves the site ID'
