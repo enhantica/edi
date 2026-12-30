@@ -50,7 +50,7 @@ Item {
     readonly property real em: EaStyle.Sizes.fontPixelSize
     readonly property real sideMargin: AppSizes.mainAreaMargin
     // Where the toolbar and the block selector row above it end, from the chart's right edge.
-    readonly property real toolbarRightInset: sideMargin
+    readonly property real toolbarRightInset: AppSizes.selectorRowRightMargin
     readonly property real titleGutter: Math.round(em * 1.6)
     // The toolbar line at the top, as the pattern chart's, and the room under it: enough for the notes above the plot
     // and for the colour bar's top label, centred on the bar's end.
@@ -739,13 +739,13 @@ Item {
         id: scanToolbar
 
         objectName: "scanView." + chart.mode + ".toolbar"
-        // Across the chart, each line centred between its side margins, where the block selector row is.
+        // Across the chart, centred under the block selector row.
         x: 0
         width: chart.width
         y: chart.toolbarTop
         height: implicitHeight
         leftEdge: chart.sideMargin
-        rightEdge: chart.width - chart.sideMargin
+        rightEdge: chart.width - chart.toolbarRightInset
 
         ToolbarComboBox {
             // As wide as it reads, so the controls keep to one row (the owner, 2026-11-16).

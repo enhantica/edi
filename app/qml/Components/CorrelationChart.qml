@@ -62,7 +62,7 @@ Item {
 
     readonly property real em: EaStyle.Sizes.fontPixelSize
     readonly property real sideMargin: AppSizes.mainAreaMargin
-    readonly property real toolbarRightInset: sideMargin
+    readonly property real toolbarRightInset: AppSizes.selectorRowRightMargin
 
     // diffraction-lib's colour scale (plotly.py _correlation_colorscale_for_background).
     readonly property color negativeColor: "#d73027"

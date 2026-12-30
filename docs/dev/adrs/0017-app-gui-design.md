@@ -425,8 +425,9 @@ and `stepMaximum`. The step is shown whole: where one row would cut it, the fiel
   pages, under the main view's tab bar and above the chart toolbar, a row (`Components/MainAreaBlockSelector.qml`,
   `objectName` `mainArea.blocks`) on the chart background: a compact combo box (`Components/BlockSelector.qml`),
   then the previous and next buttons (held, they repeat at about the keyboard's rate, as the arrow keys do; owner,
-  2026-10-06), the last one's right edge on the right edge of the chart toolbar below
-  (which differs by page: each chart states it as `toolbarRightInset`). The chart toolbar's margin is above the
+  2026-10-06). The row fills the main area on every page and view alike (the owner, 2026-11-17), ending one em
+  (`AppSizes.selectorRowRightMargin`) from its right edge, and the chart toolbar below is centred under it: its span
+  ends there too (each chart's `toolbarRightInset`). The chart toolbar's margin is above the
   row, and one margin, the chart's own above its toolbar, separates it from the chart, with no line (the owner
   compared the two, 2026-10-05); the row and the chart toolbar below it start at the main area's margin
   (`AppSizes.mainAreaMargin`, 2 em, the pattern chart's room right of its plot areas; the owner, 2026-10-05); the box and the buttons are a toolbar group's spacing apart. The

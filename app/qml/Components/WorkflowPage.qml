@@ -101,7 +101,7 @@ EaComponents.ContentPage {
     property string blockKind: ""
     property int blockIndex: 0
     // Where the selector row ends, from the main area's right edge: the right edge of the chart toolbar below.
-    property real blockSelectorRightInset: EaStyle.Sizes.fontPixelSize
+    property real blockSelectorRightInset: AppSizes.selectorRowRightMargin
     // The blocks' fit-outcome role and the shown block's outcome (experiments; BlockSelector).
     property string blockOutcomeRole: ""
     property string blockCurrentOutcome: ""

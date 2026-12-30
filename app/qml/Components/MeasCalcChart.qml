@@ -49,7 +49,7 @@ Item {
     readonly property real topMargin: em
     readonly property real belowToolbar: AppSizes.mainAreaMargin
     readonly property real toolbarLeft: AppSizes.mainAreaMargin
-    readonly property real toolbarRightInset: width - (view.x + view.plotArea.x + view.plotArea.width)
+    readonly property real toolbarRightInset: AppSizes.selectorRowRightMargin
     // Both axes' scale, as the pattern chart's y scale: 0 linear, 1 square root, 2 log; one for every page's copy.
     readonly property int axesScale: AppState.measCalcScale
     readonly property var scalePrefixes: ["", "√", "log₁₀ "]

@@ -566,8 +566,9 @@ Item {
         yMax: controller.yMax
     }
 
-    // How far the plot areas' right border is from the chart's edge: the block selector row above ends there too.
-    readonly property real toolbarRightInset: width - (mainView.x + mainView.plotArea.x + mainView.plotArea.width)
+    // Where the toolbar's span ends: with the block selector row above, or in a report preview, which has no such row, at
+    // the plot areas' right border.
+    readonly property real toolbarRightInset: chart.report ? width - (mainView.x + mainView.plotArea.x + mainView.plotArea.width) : AppSizes.selectorRowRightMargin
 
     // The toolbar, the one rule of every chart's (ToolbarLines; the owner, 2026-10-24): every control on one line,
     // centred under the block selector row, when they fit; else the comboboxes above and the buttons below. The
