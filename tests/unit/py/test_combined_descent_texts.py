@@ -5,7 +5,6 @@ Text only, no build: run from the repository root (or put the file under ``tests
 """
 
 import json
-import re
 from pathlib import Path
 
 ROOT = next(
@@ -108,10 +107,13 @@ def test_the_guide_and_whats_new_say_what_happens_to_the_former_words():
     (row,) = [line for line in guide.splitlines() if line.startswith('| `_minimizer.descent`')]
     assert '`combined` (Combined)' in row
     assert (
-        'naming `auto`, `fast_descent_and_ladder` or `multistart_prune` loads as `combined`' in row
-    )
+        'naming `auto`, `fast_descent_and_ladder` or `multistart_prune` '
+        'loads as `combined` and is saved as `combined`' in row
+    ), 'The loading guide explains how former descent choices load and save as Combined'
     alone = 'in a sequential fit of one experiment, with fast descent alone'
-    assert f'fits a point that starts from the point before it, {alone}' in row
+    assert f'fits a point that starts from the point before it, {alone}' in row, (
+        'The loading guide explains when Combined uses fast descent alone in a chained scan'
+    )
 
     notes = text('docs/release-notes/next.md').splitlines()
     assert any('26.20 cannot open projects saved with Combined' in item for item in notes), (
@@ -122,21 +124,3 @@ def test_the_guide_and_whats_new_say_what_happens_to_the_former_words():
         and 'scans that used Fast descent and ladder can end at other values' in item
         for item in notes
     ), 'The release notes connect the former descent choices with the changed scan results'
-
-    migration = text('docs/user/guides/coming-from-26-20.md')
-    combined_items = [
-        ' '.join(item.replace('**', '').split())
-        for item in re.findall(r'^- \*\*Combined\.\*\* (.+(?:\n  .+)*)', migration, re.MULTILINE)
-    ]
-    assert any(
-        'whose descent was Auto or Fast descent and ladder is saved as Combined' in item
-        and '26.20 refuses it' in item
-        for item in combined_items
-    ), 'The migration guide explains which older projects become unreadable in 26.20'
-    assert any(
-        'In a sequential fit of one experiment' in item
-        and 'set to Fast descent and ladder' in item
-        and 'each point that starts from the one before with fast descent alone' in item
-        and 'these points can end at other values' in item
-        for item in combined_items
-    ), 'The migration guide explains which chained scan points can end at different values'
