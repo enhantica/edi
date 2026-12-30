@@ -48,7 +48,6 @@ try:
 except ImportError:  # pragma: no cover - the environment decides
     edi = None
 
-SAME_PLACE = 0.02  # angstrom: a file's rounded 0.3333 is a third
 SCHEMA = 'edi-data-index/1'
 KINDS = ('structure', 'experiment', 'data', 'project')
 FOLDERS = {
@@ -200,22 +199,23 @@ def cif_tag(block: cif.Block, category: str, name: str) -> list[str]:
     return cif_column(block, f'_{category}.{name}', f'_{category}_{name}')
 
 
-def orbit_size(operations: list[gemmi.Op], cell: gemmi.UnitCell, place: list[float]) -> int:
+def orbit_size(operations: list[gemmi.Op], cell: gemmi.UnitCell, written: list[str]) -> int:
     """How many places in the cell the operations give a site; 0 when that is not certain.
 
-    A site less than half an angstrom from its image, but not on it, is a split site or a rounded
-    special one: the file does not say which.
+    Images on or near the site are one place if their middle has the site's digits, as a third
+    has those of 0.3333. If not, it is a split site or a special one written off its place.
     """
-    distances = [
-        cell.orthogonalize(
-            gemmi.Fractional(*((a - b + 0.5) % 1 - 0.5 for a, b in zip(image, place, strict=True)))
-        ).length()
-        for image in (operation.apply_to_xyz(place) for operation in operations)
-    ]
-    same = sum(distance < SAME_PLACE for distance in distances)
-    if not same or len(distances) % same or any(SAME_PLACE <= d < 0.5 for d in distances):
-        return 0
-    return len(distances) // same
+    place = [number(text) for text in written]
+    steps = [0.1 ** len(text.partition('(')[0].partition('.')[2]) for text in written]
+    near = []
+    for image in (operation.apply_to_xyz(place) for operation in operations):
+        away = [(a - b + 0.5) % 1 - 0.5 for a, b in zip(image, place, strict=True)]
+        rounded = all(abs(d) < 2.1 * step < 1 for d, step in zip(away, steps, strict=True))
+        if rounded or cell.orthogonalize(gemmi.Fractional(*away)).length() < 0.5:
+            near.append(away)
+    middle = [sum(axis) / len(near) for axis in zip(*near, strict=True)]
+    sure = all(abs(d) < 0.9 * step for d, step in zip(middle, steps, strict=True))
+    return len(operations) // len(near) if sure and len(operations) % len(near) == 0 else 0
 
 
 def element_of(symbol: str) -> str:
@@ -243,10 +243,10 @@ def atom_sites(block: cif.Block) -> list[tuple[str, int, float | None]]:
     sites = []
     for row, kind in enumerate(kinds):
         symbol = labels[row] if cif.is_null(kind) and labels else kind
-        place = [number(column[row]) for column in places]
+        place = [column[row] for column in places]
         if stated[row].isdigit():
             multiplicity = int(stated[row])
-        elif operations and None not in place:
+        elif operations and None not in map(number, place):
             multiplicity = orbit_size(operations, gemmi.UnitCell(*cell), place)
         else:
             multiplicity = 0
@@ -300,10 +300,10 @@ def composition(text: str) -> dict:
     sites = [site for block in blocks for site in atom_sites(block)]
     present = [symbol for symbol, _, share in sites if symbol and share != 0]
     elements = hill(present or re.findall(r'[A-Z][a-z]?', formula)).split()
-    # Several blocks with sites are several structures, or one twice.
-    counted = counted_formula(sites) if len(blocks) == 1 else ''
+    # Several blocks with sites: no block's formula is the file's.
+    known = (hill_formula(formula) or counted_formula(sites)) if len(blocks) == 1 else ''
     facts = {
-        'formula': hill_formula(formula) or counted or ' '.join(elements),
+        'formula': known or ' '.join(elements),
         'elements': elements,
     }
     return {key: value for key, value in facts.items() if value}
@@ -831,12 +831,22 @@ def _entry_problems(output: Path, entry: dict, seen: set, by_id: dict) -> list[s
     # Every entry carries its sample's formula and elements where its files define them (the owner,
     # 2026-11-04).
     missing = [key for key in ('formula', 'elements') if not entry.get(key)]
-    defined = sample_facts(_structure_texts(output, entry, by_id)) if missing else {}
+    defined = sample_facts(_structure_texts(output, entry, by_id))
     problems.extend(
         f'{where} has no {key} although its files define {"one" if key == "formula" else "them"}'
         for key in missing
         if defined.get(key)
     )
+    for key in ('formula', 'elements') if entry.get('kind') != 'experiment' else ():
+        ours, theirs = (
+            re.findall(r'([A-Z][a-z]?)([\d.]*)', str(f.get(key, ''))) for f in (entry, defined)
+        )
+        both = all(any(count for _, count in parts) for parts in (ours, theirs))
+        differ = (
+            sorted(ours) != sorted(theirs) if both else dict(ours).keys() != dict(theirs).keys()
+        )
+        if ours and theirs and differ and '(' not in str(entry[key]):
+            problems.append(f'{where} gives the {key} {entry[key]}, its files {defined[key]}')
     if not entry_id:
         problems.append('an entry has no id')
     elif not isinstance(entry_id, str):
