@@ -6,6 +6,7 @@ whose uncertainty would come from its own counts is still left out. The expected
 written below.
 """
 
+import csv
 import math
 import shutil
 from pathlib import Path
@@ -49,9 +50,9 @@ def test_without_a_valid_uncertainty_they_are_left_out(tmp_path):
     negative = [(x, y, -1 if y <= 0 else s) for x, y, s in ROWS]
     assert [row[0] for row in loaded(written(tmp_path, negative))] == [10, 13, 14, 15]
     # One value in every row was not measured, so it is nobody's uncertainty.
-    alike = [(10 + i, y, 1) for i, y in enumerate([40, 0, -3, 90, 5, 25, 60, 70, 80, 30, 20])]
+    alike = [(10 + i, y, 1) for i, y in enumerate([40, 0, -3, 90, 5, 25, 60, 70, 80, 30, 20, 50])]
     kept = loaded(written(tmp_path, alike))
-    assert [row[0] for row in kept] == [10, 13, 14, 15, 16, 17, 18, 19, 20]
+    assert [row[0] for row in kept] == [10, *range(13, 22)]
 
 
 def test_a_zero_uncertainty_beside_others_still_means_not_measured(tmp_path):
@@ -122,3 +123,71 @@ def test_the_points_of_a_weak_pattern_give_its_true_level(tmp_path):
     level = sum(w * y for w, (_, y, _) in zip(weights, kept, strict=True)) / sum(weights)
     assert len(kept) == 2000
     assert level == pytest.approx(0.5, abs=0.02)
+
+
+def _changed(rows, kind):
+    """The rows of a scan file with a stretch as `kind` says, and the lines before them."""
+    head = []
+    changed = [list(row) for row in rows]
+    for i, row in enumerate(changed[:12]):
+        row[1] = (0, -40, 60, -3)[i % 4]
+        if kind == 'no uncertainties':
+            row[1] = max(row[1], 0)
+        if kind == 'a zero among them':
+            row[2] = 0 if i % 3 == 0 else row[2]
+    if kind == 'no uncertainties':
+        changed = [row[:2] for row in changed]
+    if kind == 'made from the counts':
+        head = ['# uncertainties: from the counts']
+    if kind == 'two rows of one x, unsorted':
+        changed[3:3] = [[changed[5][0], 77, 0]]
+    return head, changed
+
+
+KINDS = [
+    'uncertainties',
+    'no uncertainties',
+    'a zero among them',
+    'made from the counts',
+    'two rows of one x, unsorted',
+]
+
+
+@pytest.mark.parametrize('kind', KINDS)
+def test_a_scan_holds_the_points_a_load_holds(tmp_path, kind):
+    folder = tmp_path / 'project'
+    shutil.copytree(SCAN, folder)
+    expected = {}
+    for path in sorted((folder / 'experiments/d20_scan').iterdir()):
+        lines = path.read_text(encoding='utf-8').splitlines()
+        rows = [r for line in lines if len(r := line.split()) == 3 and r[0][0].isdigit()]
+        head, rows = _changed([[float(v) for v in row] for row in rows], kind)
+        head += [line for line in lines if line.startswith('TEMP')]
+        text = [' '.join(f'{v:.10g}' for v in row) for row in rows]
+        path.write_text('\n'.join([*head, *text]) + '\n', encoding='utf-8')
+        expected[path.stem] = loaded(path)
+    project = edi.Project.load(folder)
+    project._save_scan_patterns(tmp_path / 'patterns')
+    for name, points in expected.items():
+        with (tmp_path / 'patterns' / f'{name}.csv').open(encoding='utf-8') as table:
+            columns = ('two_theta', 'intensity_meas', 'intensity_meas_su')
+            scanned = [tuple(float(row[c]) for c in columns) for row in csv.DictReader(table)]
+        assert scanned == [pytest.approx(point, rel=1e-6) for point in points]
+        assert any(y <= 0 for _, y, _ in points) == (
+            kind in {'uncertainties', 'a zero among them', 'two rows of one x, unsorted'}
+        )
+
+
+def test_a_point_below_zero_never_changes_the_weight_of_another(tmp_path):
+    above = [(10 + i, 100 + 7 * i, 10 + 0.3 * i) for i in range(20)]
+    placeholders = [(10 + i, 100 + 7 * i, 4) for i in range(20)]
+    for rows in (above, placeholders):
+        alone = loaded(written(tmp_path, rows))
+        for below in [(5, -3, 2), (5, 0, 1e9), (5, -8, 1e-12), (5, -1, -1)]:
+            both = loaded(written(tmp_path, [*rows, below]))
+            assert [row for row in both if row[1] > 0] == alone
+
+
+def test_a_load_says_how_many_of_them_count(tmp_path):
+    with pytest.warns(match='2 of 6 points are at or below zero with an uncertainty of their own'):
+        loaded(written(tmp_path, ROWS))

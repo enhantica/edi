@@ -120,7 +120,10 @@ std::string instrument_data_maker(const std::string& path, std::istream& file) {
     if (head.empty() || head.find('\0') != std::string::npos) return {};
     file.clear();
     file.seekg(0);
-    return ill_layout(file) != 0 ? "ILL" : "";
+    if (ill_layout(file) != 0) return "ILL";
+    file.clear();
+    file.seekg(0);
+    return is_powder_cif(file) ? "CIF" : "";
 }
 
 InstrumentData read_instrument_data(const std::string& path, const std::string& name) {
@@ -129,6 +132,7 @@ InstrumentData read_instrument_data(const std::string& path, const std::string& 
     const std::string maker = instrument_data_maker(path);
     if (maker == "ILL") return read_ill(path, where);
     const std::string bytes = data_file_bytes(path, where);
+    if (maker == "CIF") return read_powder_cif(bytes, where);
     if (maker == "Bruker") return read_bruker(bytes, where);
     if (maker == "STOE") return read_stoe_raw(bytes, where);
     if (maker == "PANalytical") return read_xrdml(bytes, where);

@@ -147,5 +147,10 @@ InstrumentData read_rasx(const std::string& bytes, const std::string& file_name)
 int ill_layout(std::istream& file);
 int ill_layout(const std::string& path);
 InstrumentData read_ill(const std::string& path, const std::string& file_name);
+// A CIF that names powder items (cif_data.cpp).
+bool is_powder_cif(std::istream& file);
+// Whether its measured list is all that a reader of plain columns finds in it, so that a project can link it.
+bool cif_rows_are_columns(std::istream& file);
+InstrumentData read_powder_cif(const std::string& bytes, const std::string& file_name);
 
 }  // namespace edi::detail

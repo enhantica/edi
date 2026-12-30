@@ -525,7 +525,7 @@ void FitResultListModel::setScan(const ScanSummary& summary) {
         row(QStringLiteral("minus-circle"), tr("Skipped (not fitted)"), QString::number(summary.skipped));
     }
     if (summary.negative_points > 0) {
-        row(QStringLiteral("minus-circle"), tr("Points skipped (negative intensity)"),
+        row(QStringLiteral("minus-circle"), tr("Points skipped (zero or negative intensity)"),
             QString::number(summary.negative_points));
     }
     if (summary.fitted > 0) {
