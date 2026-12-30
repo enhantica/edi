@@ -79,7 +79,7 @@
   "qt_function_limits": {
     "tst_tutorial_navigation.qml": {
       "limit": 30,
-      "functions": 74,
+      "functions": 77,
       "long_functions": {
         "test_all_lesson_pointers_keep_one_size_and_touch_the_target": 240,
         "test_back_never_replays_an_already_satisfied_action": 400,
