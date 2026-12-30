@@ -275,12 +275,17 @@ def _declared_physics(case, project):
         banks = banks_of(project) if case.endswith('round-robin') else [project.experiments['lab']]
         findings = []
         for bank in banks:
+            profile = bank.instrument_profile
             for term in ('broad_gauss_u', 'broad_gauss_v'):
-                parameter = getattr(bank.instrument_profile, term)
-                if parameter.free or parameter.value != 0:
+                parameter = getattr(profile, term, None)
+                if parameter is None or parameter.free or parameter.value != 0:
                     findings.append(f'{bank.name}: {term} must stay fixed at zero')
-            if case.endswith('d1a-lab') and not bank.instrument_profile.broad_lorentz_y.free:
-                findings.append('lab: Lorentzian Y must be free')
+            if case.endswith('d1a-lab'):
+                lorentzian_y = getattr(profile, 'broad_lorentz_y', None)
+                if lorentzian_y is None:
+                    findings.append('lab: the current profile does not expose Lorentzian Y')
+                elif not lorentzian_y.free:
+                    findings.append('lab: Lorentzian Y must be free')
         return findings
     return []
 
