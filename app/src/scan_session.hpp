@@ -121,6 +121,7 @@ class ScanSession : public QObject {
     // project until then, so that no refusal, nor the app's end, loses it.
     struct Cleared {
         std::vector<std::pair<std::string, std::string>> files;
+        std::vector<std::string> lost;  // results the archive holds that were gone before (edi::lost_scan_results)
         Run run;
         std::string aside;
         std::shared_ptr<QLockFile> held;  // while this app has them set aside

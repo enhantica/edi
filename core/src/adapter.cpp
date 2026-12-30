@@ -6955,7 +6955,7 @@ std::vector<std::string> missing_measured_files(const Project& project, const Pr
     const ProjectFiles* const note = files == nullptr || files->one_file ? files : files->archive.get();
     if (note == nullptr || !project.sequential_fit.declared() || hdf5_series_experiment(project) != nullptr) return missing;
     // The archive's files in the scan's folder that the scan's patterns select.
-    const std::string top = archived_scan_folder(project);
+    const std::string top = archived_scan_folder(project, note->members);
     crysta::SequentialFitConfig config;
     fill_crysta_sequential(scan_runtime_config(project), config);
     std::vector<std::string> patterns;
@@ -18725,26 +18725,39 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                 scan_state_present(data_root / "analysis" / name, std::string("analysis/") + name);
             }
         }
-        // Results lost before this run stay lost, unless it publishes a new set: a Continue adds to the set there is, and
-        // a run stopped before its first change leaves it. What crysta itself removes is no loss.
+        // The scan's results stay expected through this run, unless it is a new pass that wrote a set of its own: a
+        // Continue adds to the set there is, and a run stopped before its first change leaves it.
         struct RunResults {
             const std::string& root;
-            std::vector<std::string> lost;
-            std::optional<ScanResultFiles> replaces;  // the files as a run that makes a new set found them
+            const ScanResultFiles before = scan_result_files(root);
+            std::vector<std::string> expected = lost_scan_results(root);
+            bool new_pass = false;
             ~RunResults() {
                 try {
-                    note_scan_results(root, replaces && *replaces != scan_result_files(root) ? std::vector<std::string>() : lost);
+                    const auto written = [this](const auto& file) {
+                        const auto was = before.find(file.first);
+                        return was == before.end() || was->second != file.second;
+                    };
+                    if (new_pass && std::ranges::any_of(scan_result_files(root), written)) expected.clear();
+                    note_scan_results(root, expected);
                 } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): a save then refuses once more
                 }
             }
-        } run_results{working_root, lost_scan_results(working_root), {}};
+        } run_results{working_root};
+        for (const auto& [name, time] : run_results.before) {
+            // A Continue drops a file without rows, and the older ledger once results.csv holds its cells.
+            std::ifstream in(std::filesystem::path(working_root) / name);
+            std::string line;
+            if (std::getline(in, line) && std::getline(in, line) && name != "analysis/results-provenance.csv")
+                run_results.expected.push_back(name);
+        }
         std::optional<ScanPreamble> held_preamble;  // sent at the scan's own decision (crysta::ScanPassScope)
         if (on_scan_start) held_preamble = scan_start_facts(*this, cproject, runtime, working_root, data_root, csv_path);
         const bool preamble_delivered = held_preamble.has_value();
         // The preamble goes out when crysta's scan driver takes its decision, before its first fit: a new pass
         // (a complete scan, a pending start on a fitted point, a Joint fit of the scan) carries none of the rows there.
-        const crysta::ScanPassScope scan_pass([&held_preamble, &on_scan_start, &run_results, &csv_path](bool new_pass) {
-            if (new_pass || !std::filesystem::exists(csv_path)) run_results.replaces = scan_result_files(run_results.root);
+        const crysta::ScanPassScope scan_pass([&held_preamble, &on_scan_start, &run_results](bool new_pass) {
+            run_results.new_pass = new_pass;
             if (!held_preamble) return;
             held_preamble->new_pass = new_pass;
             if (new_pass) held_preamble->completed_rows.clear();
