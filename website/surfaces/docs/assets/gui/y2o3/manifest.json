@@ -265,7 +265,7 @@
             "scene": "09-experiment-data"
         },
         {
-            "action": "import-data:capture-output/inputs/measured/spodi.xye",
+            "action": "import-data:capture-output/inputs/spodi.xye",
             "scene": "09-experiment-data"
         },
         {
@@ -1621,15 +1621,11 @@
             "scene": "guide-analysis-shown-parameters"
         }
     ],
-    "binary_sha256": "8e1e82d0e80ac099d77b68fd343d0774b8fc7186bc3929aa3dc961db885f9738",
+    "binary_sha256": "0674a72bed35005ce3c8b1af6de53b9a7a50f6220414a8f9ac56435a6de5f553",
     "dependencies": [
         {
             "file": "inputs/analysis/analysis.edi",
             "sha256": "1e59c0da22d1a5246a031013c7dc61ac906ee4aa6c1cc4c72b321be27c9480d3"
-        },
-        {
-            "file": "inputs/measured/spodi.xye",
-            "sha256": "8cfc3e4ceb7380210cee5b921d92632981beca372c0649005e3bdf71d5c57943"
         },
         {
             "file": "inputs/structures/y2o3.edi",
@@ -1699,7 +1695,7 @@
     "inputs": {
         "data": {
             "file": "inputs/spodi.xye",
-            "sha256": "1abbb95e5a9073b7673f72546fb98376878fc9cbe6d20cbd5999b9bea83eeada"
+            "sha256": "8cfc3e4ceb7380210cee5b921d92632981beca372c0649005e3bdf71d5c57943"
         },
         "experiment": {
             "file": "inputs/experiments/spodi.edi",
@@ -2545,8 +2541,8 @@
         }
     ],
     "schema": 1,
-    "script_sha256": "f6b65ab4293fac551e067d2768cb535536c20220506a66b658916d980ebc3512",
-    "source_revision": "48c492de9586171dcbe101dc076581879e9bceb8",
+    "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
+    "source_revision": "04a529b7e4aaa3f628ccb68176f605729517da93",
     "status": "complete",
     "workflow": "creation"
 }

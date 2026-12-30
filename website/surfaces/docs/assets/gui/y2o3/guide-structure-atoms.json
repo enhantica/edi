@@ -7,7 +7,7 @@
     ],
     "id": "guide-structure-atoms",
     "image": "guide-structure-atoms.webp",
-    "image_sha256": "12bce2ef61270a7595d2c53673022e4b5abec67cda54a1a51a4818ed83986cea",
+    "image_sha256": "2acbc8b95e76de5bb16dc60219723629c02908376b52c63c6a3770a33c9b5599",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1508,7 +1508,7 @@
                 19
             ],
             "enabled": true,
-            "label": "2.49→1.34 3 0.11s",
+            "label": "2.49→1.34 3 0.15s",
             "visible_bounds": [
                 1177,
                 769,
@@ -1993,8 +1993,8 @@
     ],
     "qt_version": "6.11.2",
     "schema": 1,
-    "script_sha256": "f6b65ab4293fac551e067d2768cb535536c20220506a66b658916d980ebc3512",
-    "source_revision": "48c492de9586171dcbe101dc076581879e9bceb8",
+    "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
+    "source_revision": "04a529b7e4aaa3f628ccb68176f605729517da93",
     "state": {
         "experiments": 1,
         "fit_outcome": "success",

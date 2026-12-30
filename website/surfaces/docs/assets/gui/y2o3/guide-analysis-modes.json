@@ -7,7 +7,7 @@
     ],
     "id": "guide-analysis-modes",
     "image": "guide-analysis-modes.webp",
-    "image_sha256": "0557d47d0a572c32d24c9625eaa7395cc7a0fc66061c46aebbf06d233c02a74a",
+    "image_sha256": "4461f5512a702a2ebdedc6b4b02a98fbdc01ce94e5d89dcd53350e6e88f83e36",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1469,7 +1469,7 @@
                 19
             ],
             "enabled": true,
-            "label": "2.49→1.34 3 0.11s",
+            "label": "2.49→1.34 3 0.15s",
             "visible_bounds": [
                 1177,
                 769,
@@ -1656,8 +1656,8 @@
     ],
     "qt_version": "6.11.2",
     "schema": 1,
-    "script_sha256": "f6b65ab4293fac551e067d2768cb535536c20220506a66b658916d980ebc3512",
-    "source_revision": "48c492de9586171dcbe101dc076581879e9bceb8",
+    "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
+    "source_revision": "04a529b7e4aaa3f628ccb68176f605729517da93",
     "state": {
         "experiments": 1,
         "fit_outcome": "success",

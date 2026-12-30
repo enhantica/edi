@@ -7,7 +7,7 @@
     ],
     "id": "guide-experiment-absorption",
     "image": "guide-experiment-absorption.webp",
-    "image_sha256": "ed147a6b1f40a8c52581225588f916ef86af823c0060f4d8b1dccdd9b6c3a96d",
+    "image_sha256": "1eda8aedf23e1d88e8e770731a0d3cffdaf75e2caac4fd9e043d2c57130e74cc",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1443,7 +1443,7 @@
                 19
             ],
             "enabled": true,
-            "label": "2.49→1.34 3 0.11s",
+            "label": "2.49→1.34 3 0.15s",
             "visible_bounds": [
                 1177,
                 769,
@@ -1630,8 +1630,8 @@
     ],
     "qt_version": "6.11.2",
     "schema": 1,
-    "script_sha256": "f6b65ab4293fac551e067d2768cb535536c20220506a66b658916d980ebc3512",
-    "source_revision": "48c492de9586171dcbe101dc076581879e9bceb8",
+    "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
+    "source_revision": "04a529b7e4aaa3f628ccb68176f605729517da93",
     "state": {
         "experiments": 1,
         "fit_outcome": "success",

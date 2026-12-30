@@ -7,7 +7,7 @@
     ],
     "id": "12-correlations",
     "image": "12-correlations.webp",
-    "image_sha256": "4dba7c26d38b51269b4df26cb8420c824669d26b5f120f53953b1d16c34b26a4",
+    "image_sha256": "7f9ead2af54f1e33be98ee151c55f925a3017c3a0eaf2a08e76f9c8b23d34719",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -3018,7 +3018,7 @@
                 19
             ],
             "enabled": true,
-            "label": "2.49→1.34 3 0.11s",
+            "label": "2.49→1.34 3 0.15s",
             "visible_bounds": [
                 1177,
                 769,
@@ -3205,8 +3205,8 @@
     ],
     "qt_version": "6.11.2",
     "schema": 1,
-    "script_sha256": "f6b65ab4293fac551e067d2768cb535536c20220506a66b658916d980ebc3512",
-    "source_revision": "48c492de9586171dcbe101dc076581879e9bceb8",
+    "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
+    "source_revision": "04a529b7e4aaa3f628ccb68176f605729517da93",
     "state": {
         "experiments": 1,
         "fit_outcome": "success",

@@ -8,7 +8,7 @@
     ],
     "id": "12-fit-scale-cell",
     "image": "12-fit-scale-cell.webp",
-    "image_sha256": "e2285013f6bf46f88848d8e12656500e4e910db497c5a101190c2d6af81835a5",
+    "image_sha256": "6cb557b77edb170899b7856f6279b4d29c50352874c873551584a694faa62eb0",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -2904,17 +2904,17 @@
         },
         "statusBar.fit": {
             "bounds": [
-                1055,
+                1063,
                 769,
-                411,
+                403,
                 19
             ],
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                1055,
+                1063,
                 769,
-                411,
+                403,
                 19
             ]
         },
@@ -2953,7 +2953,7 @@
         },
         "statusBar.fit.outcome": {
             "bounds": [
-                1073,
+                1081,
                 769,
                 87,
                 19
@@ -2962,7 +2962,7 @@
             "icon": "ed:fit-converged",
             "label": "",
             "visible_bounds": [
-                1073,
+                1081,
                 769,
                 87,
                 19
@@ -2973,17 +2973,17 @@
         },
         "statusBar.fit.values": {
             "bounds": [
-                1177,
+                1185,
                 769,
-                218,
+                210,
                 19
             ],
             "enabled": true,
-            "label": "8.01→6.20 4 0.25s",
+            "label": "8.01→6.20 4 0.2s",
             "visible_bounds": [
-                1177,
+                1185,
                 769,
-                218,
+                210,
                 19
             ]
         },
@@ -3166,8 +3166,8 @@
     ],
     "qt_version": "6.11.2",
     "schema": 1,
-    "script_sha256": "f6b65ab4293fac551e067d2768cb535536c20220506a66b658916d980ebc3512",
-    "source_revision": "48c492de9586171dcbe101dc076581879e9bceb8",
+    "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
+    "source_revision": "04a529b7e4aaa3f628ccb68176f605729517da93",
     "state": {
         "experiments": 1,
         "fit_outcome": "success",

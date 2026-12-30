@@ -8,7 +8,7 @@
     ],
     "id": "10-experiment-loaded",
     "image": "10-experiment-loaded.webp",
-    "image_sha256": "d3e49991e26f02685a1eea3d5d4fa29e1f2aef0dd2157b163209628f9d0c4985",
+    "image_sha256": "b8403a13b1415c0621bc62af950cbab4418c195e7b485f6bb912737c8d279185",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -2313,8 +2313,8 @@
     ],
     "qt_version": "6.11.2",
     "schema": 1,
-    "script_sha256": "f6b65ab4293fac551e067d2768cb535536c20220506a66b658916d980ebc3512",
-    "source_revision": "48c492de9586171dcbe101dc076581879e9bceb8",
+    "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
+    "source_revision": "04a529b7e4aaa3f628ccb68176f605729517da93",
     "state": {
         "experiments": 1,
         "fit_outcome": "",

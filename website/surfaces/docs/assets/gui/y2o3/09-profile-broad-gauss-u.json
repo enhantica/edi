@@ -7,7 +7,7 @@
     ],
     "id": "09-profile-broad-gauss-u",
     "image": "09-profile-broad-gauss-u.webp",
-    "image_sha256": "f9cc972c6871b3df58f8eb41abb7ebdb324f9872153672cac65c95327a5e5535",
+    "image_sha256": "c2972ec65527cdd5f9490a1561e0f50206a4ae21a7a4ecf968f68e797de47efb",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1797,8 +1797,8 @@
     ],
     "qt_version": "6.11.2",
     "schema": 1,
-    "script_sha256": "f6b65ab4293fac551e067d2768cb535536c20220506a66b658916d980ebc3512",
-    "source_revision": "48c492de9586171dcbe101dc076581879e9bceb8",
+    "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
+    "source_revision": "04a529b7e4aaa3f628ccb68176f605729517da93",
     "state": {
         "experiments": 1,
         "fit_outcome": "",

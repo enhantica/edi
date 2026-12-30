@@ -9,7 +9,7 @@
     ],
     "id": "01-home",
     "image": "01-home.webp",
-    "image_sha256": "7bf13b4f2f82ba6b5f9e818177c1095432bab2cdff3c02f366a71d28d6e55e07",
+    "image_sha256": "e134673ce53f3a07abe32339961be7415938b3bfd958905567905c984a633556",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -302,7 +302,7 @@
                 35,
                 35
             ],
-            "enabled": true,
+            "enabled": false,
             "icon": "ed:assistant",
             "label": "",
             "visible_bounds": [
@@ -591,8 +591,8 @@
     ],
     "qt_version": "6.11.2",
     "schema": 1,
-    "script_sha256": "f6b65ab4293fac551e067d2768cb535536c20220506a66b658916d980ebc3512",
-    "source_revision": "48c492de9586171dcbe101dc076581879e9bceb8",
+    "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
+    "source_revision": "04a529b7e4aaa3f628ccb68176f605729517da93",
     "state": {
         "experiments": 0,
         "fit_outcome": "",

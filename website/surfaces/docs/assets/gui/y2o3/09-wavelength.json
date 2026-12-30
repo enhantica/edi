@@ -7,7 +7,7 @@
     ],
     "id": "09-wavelength",
     "image": "09-wavelength.webp",
-    "image_sha256": "f5cb71fc6bc5594c3e8a922a7618bb4777d48967c4e7a31f33618f014d2c48df",
+    "image_sha256": "6fd452cbd65479f207eacf2a89c4ede5e6f86d4999d332fe880751712e9bdf80",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1789,8 +1789,8 @@
     ],
     "qt_version": "6.11.2",
     "schema": 1,
-    "script_sha256": "f6b65ab4293fac551e067d2768cb535536c20220506a66b658916d980ebc3512",
-    "source_revision": "48c492de9586171dcbe101dc076581879e9bceb8",
+    "script_sha256": "6765efd5c10b64de40cebe1b21905b72738763da3caab215d4bdf3ca44901d5f",
+    "source_revision": "04a529b7e4aaa3f628ccb68176f605729517da93",
     "state": {
         "experiments": 1,
         "fit_outcome": "",
