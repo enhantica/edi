@@ -69,28 +69,35 @@ def assert_resume_work(work):
     )
 
 
+def observed_scan_source(native):
+    call = '        const auto fit_job = [&](ScanJob& job) {'
+    optimizer = ': fit_scan_file(*worker.project, on_iteration, cancel);'
+    preflight = 'fit_scan_file(check, {}, [] { return true; })'
+    assert all(native.count(site) == 1 for site in (call, optimizer, preflight)), (
+        'Stop and continue: the pinned driver has one scan dispatch, optimizer and preflight'
+    )
+    # A silent redundant fit inside continuation: no subscriber and no CSV append.
+    injection = (
+        call + '\n'
+        '            if (observing && escape_enabled && job.index == existing.size() && '
+        '!existing.empty()) {\n'
+        '                Project duplicate(*workers[job.worker].project);\n'
+        '                duplicate.experiment().data =\n'
+        '                    read_scan_data(scan_dir / file_names.front());\n'
+        '                fit_scan_file(duplicate, {}, {});\n'
+        '            }'
+    )
+    # The explicitly cancelled preflight only validates input and performs no optimizer step.
+    return native.replace(call, injection).replace(preflight, 'preflight_scan_file(check)')
+
+
 @pytest.fixture(scope='module')
 def native_resume(tmp_path_factory):
     root = tmp_path_factory.mktemp('native-resume')
     prefix = crysta_reference_prefix()
     source = crysta_reference_source()
     native = (source / 'src/core/sequential.cpp').read_text()
-    call = (
-        'job.result = fit_scan_file(*worker.project, on_iteration,\n'
-        '                                           concurrent ? worker_cancel : should_cancel);'
-    )
-    assert native.count(call) == 1, (
-        'Stop and continue: the observer must intercept the real scan optimizer boundary once'
-    )
-    # A silent redundant fit inside continuation: no subscriber and no CSV append.
-    injection = (
-        'if (observing && escape_enabled && job.index == existing.size() && '
-        '!existing.empty()) {\n            Project duplicate(*worker.project);\n    '
-        '        duplicate.experiment().data = read_scan_data(scan_dir / '
-        'file_names.front());\n            fit_scan_file(duplicate, {}, '
-        '{});\n        }\n        ' + call
-    )
-    (root / 'observed_sequential.cpp').write_text(native.replace(call, injection))
+    (root / 'observed_sequential.cpp').write_text(observed_scan_source(native))
     artifact = Path(sys.modules['edi._edi'].__file__).resolve().parents[2]
     executable = root / 'resume'
     compiler = os.environ.get('CXX', 'c++')
