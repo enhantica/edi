@@ -3408,9 +3408,9 @@ def test_native_fit_uses_current_statusbar_owner_from_structure_page(
                 'for(const child of item.children||[]){const found=seek(child);'
                 'if(found)return found;}return null;};const tab=seek(page);const '
                 'point=tab?tab.mapToItem(contentItem,0,0):null;o.rows=o.rows.concat([{'
-                'assistant_visible:assistantPanel.visible,logical_selected:assistantTo'
-                'ggle.assistantSelected,formula_correct:assistantToggle.assistantSelec'
-                'ted===(ApplicationInfo.assistantAvailable&&assistantPanel.shown)'
+                'assistant_visible:assistantPanel.visible,formula_correct:'
+                'assistantToggle.fontIcon==="ed:assistant"&&'
+                'assistantToggle.highlighted===assistantPanel.visible'
                 ',normal_exposed:!!page&&page.current&&page.ena'
                 'bled&&!!tab&&tab.visible&&tab.enabled&&point.x>=0&&point.y>=0&&point.'
                 'x+tab.width<=contentItem.width&&point.y+tab.height<=contentItem.heigh'
@@ -3418,8 +3418,8 @@ def test_native_fit_uses_current_statusbar_owner_from_structure_page(
                 'true;})()'
             ),
         ), (
-            'The same Main observer reads physical normal controls and the original logical '
-            'preference formula at the real Fit cue'
+            'The same Main observer reads the actual normal controls and robot highlight '
+            'at the real Fit cue'
         )
     actor.request(
         'Fit the current independent polynomial background using its existing free parameters.'
@@ -3450,8 +3450,8 @@ def test_native_fit_uses_current_statusbar_owner_from_structure_page(
             row['normal_exposed'] and not row['assistant_visible'] and row['formula_correct']
             for row in physical
         ), (
-            'Real current normal controls are exposed at every Fit cue while the retained '
-            'selected-bit observation follows its original return/preference formula'
+            'Real normal controls are exposed at every Fit cue and the hidden Assistant '
+            'keeps its unhighlighted robot'
         )
         qml(
             actor,
@@ -17384,7 +17384,8 @@ def _original_toolbar_pane_state(actor):
     return qml(
         actor,
         '({visible:assistantPanel.visible,opened:assistantPanel.opened,selected:assistantToggle.assistantSelected,'
-        'icon:assistantToggle.fontIcon,project:String(Session.project),showingActions:Session.assistant.showingActions})',
+        'highlighted:assistantToggle.highlighted,icon:assistantToggle.fontIcon,'
+        'project:String(Session.project),showingActions:Session.assistant.showingActions})',
     )
 
 
@@ -17453,9 +17454,8 @@ def test_manual_original_assistant_toolbar_keeps_exact_visible_prefix_then_new_r
         )
     )
     pane = _original_toolbar_pane_state(actor)
-    assert pane['selected'] and pane['icon'] == 'ed:sidebar-right', (
-        'After the actual manual Open Assistant action, pane and toolbar icon must agree on '
-        'the visible Assistant'
+    assert pane['selected'] and pane['highlighted'] and pane['icon'] == 'ed:assistant', (
+        'Manual Open Assistant displays the pane and highlights the unchanged robot in the toolbar'
     )
     actor.until(
         lambda value: bool(actor.responses()) and value['ui']['state'] == 'idle',
@@ -17636,8 +17636,8 @@ def test_manual_original_assistant_toolbar_does_not_stop_active_background_fit(
         )
     )
     pane = _original_toolbar_pane_state(actor)
-    assert pane['selected'] and pane['icon'] == 'ed:sidebar-right', (
-        'Manual Assistant visibility and its real toolbar icon agree while a native Fit runs'
+    assert pane['selected'] and pane['highlighted'] and pane['icon'] == 'ed:assistant', (
+        'The visible Assistant has its highlighted robot while a native Fit runs'
     )
     actor.until(
         lambda _value: bool(actor.responses()) and not qml(actor, 'Session.project.fit.running'),
