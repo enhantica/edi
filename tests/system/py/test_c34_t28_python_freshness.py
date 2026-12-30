@@ -59,13 +59,60 @@ def test_python_freshness_inputs_and_route_inventory_stay_bound(tmp_path, monkey
     ), ' I23 every sequential input, including each data frame, stays pinned'
 
 
+def calculated_tables(folder):
+    """The actual computed rows, with headers and values from the saved model."""
+    found = {}
+    for store, tags in {
+        'structures': ('_expanded_atom_site.id',),
+        'experiments': ('_data.intensity_calc', '_refln.id'),
+    }.items():
+        (file,) = (folder / store).glob('*.edi')
+        for table in file.read_text().split('\n\n'):
+            if not table.lstrip().startswith('loop_\n'):
+                continue
+            lines = table.splitlines()
+            for tag in tags:
+                if tag in lines:
+                    assert tag not in found, 'The saved model contains each computed table once'
+                    found[tag] = table
+    return found
+
+
 @pytest.mark.parametrize(
     'route', [r for r in reference.ROUTES if r not in {'sequential', 'fit', 'undo'}]
 )
 def test_python_write_keeps_the_pre_move_freshness_regression_pin(tmp_path, route):
-    observed = reference.observe(route, tmp_path / route, ROOT)
-    assert observed == BASELINE['routes'][route], (
-        ' I23 a Python write preserves the exact old geometry and pattern renewal: ' + route
+    expected = BASELINE['routes'][route]
+    project, window = reference.prepared(edi, tmp_path, route, ROOT)
+    before = reference.state(project, window, tmp_path / 'before')
+    assert before == expected['before'], 'The unchanged start still matches the pre-move receipt'
+
+    reference.mutate(project, route)
+    # Assignment of the current structure to itself leaves that same geometry current.
+    expected_current = (
+        True if route == 'whole-structure' else expected['after']['held_window_current']
+    )
+    assert window.is_current() == expected_current, (
+        'The write preserves the declared live invalidation before any Save As calculation: '
+        + route
+    )
+
+    # ADR-0052 now calculates before saving an already calculated project. The
+    # old file flags described a writer that omitted invalidated units.
+    destination = tmp_path / 'after'
+    project.save_as(destination)
+    actual = calculated_tables(destination)
+    assert set(actual) == {'_expanded_atom_site.id', '_data.intensity_calc', '_refln.id'}, (
+        'Save As writes all three previously calculated units after the input edit: ' + route
+    )
+    reopened = edi.Project.load(destination)
+    reopened.analysis.calculate()
+    _ = reopened.structure.expanded_atom_sites
+    control = tmp_path / 'recalculated'
+    reopened.save_as(control)
+    assert actual == calculated_tables(control), (
+        'The geometry, pattern and reflection rows agree with recalculation of the saved inputs: '
+        + route
     )
 
 
