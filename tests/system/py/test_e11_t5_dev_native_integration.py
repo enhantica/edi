@@ -12010,7 +12010,7 @@ def test_abandoned_original_deferred_open_settles_intent_and_unblocks_real_attac
 # Exact genuine app/provider persistence is copied into normal fresh paths before
 # Session construction. Scientific inputs and their physical identities stay put.
 def _capture_exact_cache_manifest(actor, label):
-    app_root = Path(actor.last['test_settings']['app_local_data'])
+    app_root = _app_local_data(actor)
     folder = actor.folder / ('genuine-cache-' + label)
     folder.mkdir()
     entries = []
@@ -14075,11 +14075,52 @@ def _archive_after_pending_history(actor, thread_id, release, original_history):
     qml(actor, f'({dialog})?.close()')
 
 
-@pytest.mark.parametrize('entrance', ['root_ack', 'actual_notice'])
+def _second_send_during_archived_history(actor, release, start_count):
+    def new_thread():
+        starts = _session_wire(actor, 'thread/start')[start_count:]
+        if not starts:
+            return None
+        for line in actor.trace.with_suffix('.sent.jsonl').read_text().splitlines():
+            reply = json.loads(line)
+            if reply.get('id') == starts[0]['id']:
+                return reply.get('result', {}).get('thread', {}).get('id')
+        return None
+
+    actor.until(
+        lambda value: (
+            value['ui']['state'] == 'idle'
+            and not value['ui']['can_cancel']
+            and bool(new_thread())
+            and qml(actor, 'Session.assistant.draftAdmissionReady')
+        )
+    )
+    thread = new_thread()
+    assert not release.exists(), 'A history is still held when the user presses Send again'
+    text = 'My second Send after the archive notice must reach the new conversation.'
+    actor.request(text)
+
+    def second_turns():
+        return [
+            row['params']
+            for row in _session_wire(actor, 'turn/start')
+            if any(item.get('text') == text for item in row['params']['input'])
+        ]
+
+    actor.until(lambda value: value['ui']['state'] == 'idle' and bool(second_turns()))
+    turns = second_turns()
+    assert len(turns) == 1 and [item.get('text') for item in turns[0]['input']].count(text) == 1, (
+        'The second Send reaches the provider exactly once and keeps the full typed text'
+    )
+    assert turns[0]['threadId'] == thread, 'The second Send goes to the replacement B thread'
+    return thread
+
+
+@pytest.mark.parametrize('entrance', ['root_ack', 'actual_notice', 'actual_notice_second_send'])
 def test_archive_retires_original_inflight_history_before_later_same_current_read(
     main_actor, entrance
 ):
-    actor = main_actor([[], []])
+    second_send = entrance == 'actual_notice_second_send'
+    actor = main_actor([[], [], []] if second_send else [[], []])
     _session_configure(
         actor, session_fixture={'threads': [], 'page_size': 12}, observe_context_continuity=True
     )
@@ -14104,6 +14145,7 @@ def test_archive_retires_original_inflight_history_before_later_same_current_rea
     assert original_history['params']['threadId'] == original_thread, (
         'The deliberately held history request belongs to the exact original current A thread'
     )
+    start_count = len(_session_wire(actor, 'thread/start'))
     try:
         if entrance == 'root_ack':
             _archive_after_pending_history(actor, original_thread, release, original_history)
@@ -14117,9 +14159,15 @@ def test_archive_retires_original_inflight_history_before_later_same_current_rea
             actor.command('refresh_usage')
         actor.until(lambda value: not value['ui']['can_cancel'] and value['ui']['connected'])
         prompt = 'A new explicit B conversation after original A was archived'
-        if entrance == 'actual_notice':
+        if entrance != 'root_ack':
             prompt += ' with history still outstanding'
         actor.request(prompt + '.')
+        if second_send:
+            assert (
+                _second_send_during_archived_history(actor, release, start_count)
+                != original_thread
+            ), 'The second Send reaches the new conversation while the archived read is still held'
+            return
         actor.until(
             lambda value: (
                 value['ui']['state'] == 'idle' and len(_session_state(actor)['inputs']) == 2
@@ -14129,7 +14177,7 @@ def test_archive_retires_original_inflight_history_before_later_same_current_rea
         assert current_thread != original_thread, (
             'The later history owner is a genuinely different actually submitted B thread'
         )
-        if entrance == 'actual_notice':
+        if entrance != 'root_ack':
             _release_pending_archive_history(actor, release, original_history)
         actor.command('click', name='assistant.sessions')
         _session_wait(actor)
@@ -18463,7 +18511,7 @@ def _assert_exact_original_admitted_user_input(
 # scroll forcing. Native search draft and physical option input remain original.
 def _watch_original_alias_search_focus(actor, marker):
     source = r"""(function(){const project=Session.project,vm=Session.assistant;
-        const probe=Qt.createQmlObject('import QtQuick; Item {id:focusProbe;property var facts:[];property var boxes:[];property var fields:[];property var groups:[];property var groupFacts:[];property var groupGaps:[];property var connections:[];property bool finished:false;property var scan:null;property var ready:null;Timer {interval:16;repeat:true;running:!focusProbe.finished;onTriggered:if(focusProbe.scan)focusProbe.scan();}}',window.contentItem);probe.objectName=MARKER;
+        const probe=Qt.createQmlObject('import QtQuick; Item {id:focusProbe;property var facts:[];property var boxes:[];property var popups:[];property var fields:[];property var groups:[];property var groupFacts:[];property var groupGaps:[];property var connections:[];property bool finished:false;property var scan:null;property var ready:null;Timer {interval:16;repeat:true;running:!focusProbe.finished;onTriggered:if(focusProbe.scan)focusProbe.scan();}}',window.contentItem);probe.objectName=MARKER;
         function current(){return Qt.isQtObject(project)&&Qt.isQtObject(vm)&&Session.project===project&&Session.assistant===vm;}
         function rect(x){if(!Qt.isQtObject(x))return null;const p=x.mapToItem(null,0,0);return {x:p.x,y:p.y,width:x.width,height:x.height};}
         function inside(x,owner){for(let p=x;p;p=p.parent)if(p===owner)return true;return false;}
@@ -18539,7 +18587,9 @@ def _watch_original_alias_search_focus(actor, marker):
         function viewFor(box){for(let p=box;p;p=p.parent)if(typeof p.contentY==='number'&&typeof p.contentHeight==='number')return p;return null;}
         function viewports(box){const out=[];for(let p=box;p;p=p.parent)if(typeof p.contentY==='number'&&typeof p.contentHeight==='number')out.push({object:String(p),name:p.objectName,contentY:p.contentY,originY:p.originY,contentHeight:p.contentHeight,height:p.height,interactive:p.interactive,atYBeginning:p.atYBeginning,atYEnd:p.atYEnd,clip:p.clip,bounds:rect(p)});return out;}
         function snap(kind,box,field){const popup=box.popup,list=popup?popup.contentItem:null,focus=window.activeFocusItem,group=groupFor(box),view=viewFor(box);
+            if(popup&&probe.popups.indexOf(popup)<0)probe.popups.push(popup);
             return {kind:kind,control:box.objectName,ownerCurrent:current(),box:String(box),popup:String(popup),field:field?String(field):null,
+                boxId:probe.boxes.indexOf(box),popupId:probe.popups.indexOf(popup),
                 popupVisible:popup?popup.visible:false,popupOpened:popup?popup.opened:false,searchable:box.searchable,
                 sameWindow:box.Window.window===window&&(!field||field.Window.window===window),fieldInOriginalPopup:!!field&&!!list&&inside(field,list),
                 fieldName:field?field.objectName:null,fieldActiveFocus:field?field.activeFocus:false,fieldVisible:field?field.visible:false,fieldEnabled:field?field.enabled:false,actualFocusIsField:!!field&&focus===field,
@@ -18923,9 +18973,13 @@ def test_original_alias_search_focus_after_prior_filter_to_collapsed_extras_pres
             'before its scientific choice; otherwise this channel is unreached'
         )
         if interference == 'user_search':
+            assert boundary['boxId'] >= 0 and boundary['popupId'] >= 0, (
+                'Input begins in an observed row item and its observed popup'
+            )
             assert any(
                 fact['kind'] == 'search_text_changed'
-                and fact['control'] == 'alias.parameter.0'
+                and fact['boxId'] == boundary['boxId']
+                and fact['popupId'] == boundary['popupId']
                 and fact['fieldText'] == 'x'
                 and fact['ownerCurrent']
                 and fact['sameWindow']
@@ -20891,235 +20945,9 @@ def test_original_usage_ready_loading_coalescing_empty_error_and_zero_keep_truth
                 pass
 
 
-def _release_original_owned_usage_gate(actor, fifo, ready, token):
-    actor.until(lambda _value: ready.is_file())
-    proof = json.loads(ready.read_text())
-    owned = actor.command('usage_transport_snapshot')['reply']
-    assert (
-        proof['pid'] == owned['peer_pid']
-        and proof['parent_pid'] == owned['peer_parent']
-        and owned['original_vm_child']
-        and fifo.parent == actor.folder
-    ), 'Required:  release original owned usage gate.'
-    descriptor = os.open(fifo, os.O_WRONLY | os.O_NONBLOCK)
-    try:
-        assert os.write(descriptor, token) == 1, 'Required:  release original owned usage gate.'
-    finally:
-        os.close(descriptor)
-    return proof
-
-
-def test_original_usage_waiting_last_drain_before_same_account_reply_continues_without_replay(  # noqa: PLR0914, PLR0915
-    main_actor,
-):
-    actor = main_actor([[], []])
-
-    def fifo(name):
-        path = actor.folder / name
-        os.mkfifo(path, 0o600)
-        return path
-
-    drain = fifo('original-usage-stdin-drain.fifo')
-    notify_fifo = fifo('original-usage-mode-notification.fifo')
-    drain_ready = actor.folder / 'original-usage-stdin-held.json'
-    notify_ready = actor.folder / 'original-usage-notification-held.json'
-    confirm = _original_usage_fifo_reply(
-        actor,
-        'same-account-read',
-        result={
-            'account': {
-                'type': 'chatgpt',
-                'email': 'integration@example.invalid',
-                'planType': 'plus',
-            },
-            'requiresOpenaiAuth': False,
-        },
-    )
-    final = _original_usage_fifo_reply(
-        actor, 'after-same-account', result=_original_usage_window(19)
-    )
-    block = {
-        'result': _original_usage_window(37),
-        'hold_stdin_after_reply': {
-            'drain_fifo': str(drain),
-            'ready': str(drain_ready),
-            'notification_fifo': str(notify_fifo),
-            'notification_ready': str(notify_ready),
-            'notification': {
-                'method': 'account/updated',
-                'params': {'authMode': 'chatgpt', 'planType': None},
-            },
-        },
-    }
-    _session_configure(
-        actor,
-        session_fixture={'threads': [], 'page_size': 12},
-        fixture_usage_default_response={'result': _original_usage_window(37)},
-        final_text='The original read-only transport scheduling observation is complete.',
-    )
-    facts = {
-        'status': 'UNREACHED',
-        'original_mode_notification': block['hold_stdin_after_reply']['notification'],
-    }
-
-    def retain(stage):
-        row = {
-            'stage': stage,
-            'usage': _original_usage_value(actor),
-            'transport': actor.command('usage_transport_snapshot')['reply'],
-            'wire': _session_wire(actor),
-        }
-        facts.setdefault('boundaries', []).append(row)
-        (actor.folder / 'original-usage-last-drain-account-order.json').write_text(
-            json.dumps(facts, indent=2) + '\n'
-        )
-        return row
-
-    try:
-        actor.connect()
-        actor.until(lambda _value: _original_usage_value(actor)['state'] == 'ready')
-        original_account = qml(actor, 'Session.assistant.account')
-        assert original_account.get('email') == 'integration@example.invalid', (
-            'The independent same-account fixture reaches its actual original correlated identity'
-        )
-        _session_request_with_original_disclosure(
-            actor,
-            (
-                'Establish the actual ordinary retained thread before this separate read-only '
-                'transport scheduling witness.'
-            ),
-        )
-        _session_completed(actor, 1)
-        actor.until(
-            lambda _value: (
-                actor.command('usage_transport_snapshot')['reply']['actual_bytes_to_write'] == 0
-                and not actor.command('usage_transport_snapshot')['reply'][
-                    'pending_turn_start_ids'
-                ]
-            )
-        )
-        retain('before_real_transport_hold')
-        _session_configure(actor, fixture_usage_responses=[block, final])
-        actor.command('refresh_usage')
-        actor.until(
-            lambda _value: (
-                drain_ready.is_file()
-                and notify_ready.is_file()
-                and _original_usage_value(actor)['state'] == 'ready'
-            )
-        )
-        # A genuine ordinary bounded user turn fills the owned child pipe while
-        # its real stdin reader is held. No QProcess/private queue value is set.
-        large = 'Read-only original usage transport scheduling witness.\n' + '.' * (1048576 // 2)
-        facts['original_user_bytes'] = len(large.encode())
-        facts['original_user_sha256'] = hashlib.sha256(large.encode()).hexdigest()
-        _session_request_with_original_disclosure(actor, large)
-        actor.command('refresh_usage')
-        waiting = retain('actual_unadmitted_usage_waiting')
-        assert (
-            waiting['usage']['state'] == 'waiting'
-            and waiting['transport']['optional_usage_backpressured']
-            and waiting['transport']['actual_bytes_to_write'] > 0
-            and waiting['transport']['pending_turn_start_ids']
-            and not waiting['transport']['pending_usage_ids']
-        ), (
-            'A real nonempty physical queue and unadmitted optional read must reach waiting; '
-            'otherwise this permutation is UNREACHED'
-        )
-        _session_configure(actor, fixture_account_read_response=confirm)
-        facts['notification_release'] = _release_original_owned_usage_gate(
-            actor, notify_fifo, notify_ready, b'N'
-        )
-        actor.until(
-            lambda _value: bool(
-                actor.command('usage_transport_snapshot')['reply']['pending_account_read_ids']
-            )
-        )
-        pending = retain('same_account_read_really_issued_before_drain')
-        assert (
-            pending['transport']['pending_account_read_ids']
-            and pending['usage']['state'] == 'waiting'
-        ), (
-            'Required: original usage waiting last drain before same account '
-            'reply continues without replay.'
-        )
-        facts['drain_release'] = _release_original_owned_usage_gate(
-            actor, drain, drain_ready, b'D'
-        )
-        actor.until(lambda _value: Path(confirm['ready']).is_file())
-        before_reply = retain('last_real_drain_before_account_reply')
-        account_id = json.loads(Path(confirm['ready']).read_text(encoding='utf-8'))['request_id']
-        hints = [
-            event
-            for event in before_reply['transport']['events']
-            if event['kind'] == 'optional_usage_ready'
-            and event['current_owner']
-            and not event['backpressured']
-            and account_id in event['pending_account_read_ids']
-        ]
-        assert (
-            hints
-            and before_reply['transport']['actual_bytes_to_write'] == 0
-            and not before_reply['transport']['pending_usage_ids']
-            and before_reply['usage']['state'] == 'waiting'
-        ), (
-            'The LAST actual original drain hint arrives while the exact account/read is still '
-            'pending and optional usage is not admitted'
-        )
-        assert not any(
-            row.get('id') == account_id and 'result' in row
-            for row in map(
-                json.loads, actor.trace.with_suffix('.sent.jsonl').read_text().splitlines()
-            )
-        ), (
-            'The original same-account confirmation response is genuinely withheld, not an '
-            'already-settled flag'
-        )
-        before_count = len(_session_wire(actor, 'account/rateLimits/read'))
-        _release_original_usage_reply(actor, confirm, account_id, method='account/read')
-        # No refresh/replayed send or synthetic ready hint after confirmation.
-        actor.until(
-            lambda _value: len(_session_wire(actor, 'account/rateLimits/read')) == before_count + 1
-        )
-        resumed = retain('account_completion_alone_admits_waiting_usage')
-        assert qml(actor, 'Session.assistant.account') == original_account, (
-            'Required: original usage waiting last drain before same account '
-            'reply continues without replay.'
-        )
-        assert (
-            resumed['usage']['state'] == 'loading'
-            and len(resumed['transport']['pending_usage_ids']) == 1
-        ), (
-            'Required: original usage waiting last drain before same account '
-            'reply continues without replay.'
-        )
-        request = _session_wire(actor, 'account/rateLimits/read')[-1]
-        _release_original_usage_reply(actor, final, request['id'])
-        actor.until(lambda _value: _original_usage_value(actor)['state'] == 'ready')
-        facts['status'] = 'REACHED_REAL_QUEUE_DRAIN_BEFORE_SAME_ACCOUNT_REPLY'
-        retain('original_waiting_operation_settled_once')
-    finally:
-        # Release only owned descriptors; no RPC or model input retry. Original
-        # commands/child teardown retain any failed or uncertain boundary.
-        for path, ready, token in [
-            (drain, drain_ready, b'D'),
-            (notify_fifo, notify_ready, b'N'),
-            (Path(confirm['release_fifo']), Path(confirm['ready']), b'R'),
-            (Path(final['release_fifo']), Path(final['ready']), b'R'),
-        ]:
-            if not ready.is_file():
-                continue
-            try:  # noqa: PLW0717
-                descriptor = os.open(path, os.O_WRONLY | os.O_NONBLOCK)
-                try:
-                    os.write(descriptor, token)
-                finally:
-                    os.close(descriptor)
-            except OSError:
-                pass
-        (actor.folder / 'original-usage-last-drain-account-order.json').write_text(
-            json.dumps(facts, indent=2) + '\n'
-        )
+# Holding the provider's stdin leaves the guard free to buffer 1 MiB. This
+# fixture cannot test whether a usage read resumes once, without replay, when
+# the app's own last pending write drains before an account confirmation.
 
 
 @pytest.mark.parametrize(
