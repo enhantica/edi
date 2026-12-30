@@ -1746,54 +1746,83 @@ TestCase {
         const themes = test_callout_uses_amber_data();
         return themes.concat(themes.map(row => ({tag: row.tag + "-footer", theme: row.theme, footer: true})));
     }
+    function calloutInk(label) {
+        const opacity = label.opacity;
+        const point = label.mapToItem(app.contentItem, label.width / 2, label.height / 2);
+        let background;
+        try {
+            label.opacity = 0;
+            verify(waitForRendering(app.contentItem), "The contrast observer captures the composited background");
+            const image = grabImage(app.contentItem), scale = image.width / app.contentItem.width;
+            background = image.pixel(Math.floor(point.x * scale), Math.floor(point.y * scale));
+        } finally {
+            label.opacity = opacity;
+        }
+        let effective = label.color.a;
+        for (let parent = label; parent; parent = parent.parent)
+            effective *= parent.opacity;
+        const ink = Qt.rgba(label.color.r * effective + background.r * (1 - effective),
+            label.color.g * effective + background.g * (1 - effective),
+            label.color.b * effective + background.b * (1 - effective), 1);
+        const a = relativeLuminance(ink), b = relativeLuminance(background);
+        return {ink: String(ink), background: String(background), ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)};
+    }
+    function footerInk() {
+        const samples = {};
+        for (const action of ["stop", "back", "next"]) {
+            const button = one(panel, "tutorial." + action);
+            const glyphs = Render.texts(button).filter(item => Ui.rendered(item));
+            verify(glyphs.length > 0, "Contrast includes the original rendered glyph of " + action);
+            samples[action] = {active: button.clickable, ink: glyphs.map(calloutInk)};
+        }
+        return samples;
+    }
     function test_callout_text_is_readable(data) {
         const saved = Style.Colors.theme;
         try {
             Style.Colors.theme = data.theme === "light" ? Style.Colors.LightTheme : Style.Colors.DarkTheme;
             start("interface");
             verify(waitForRendering(outline().shape), "The single callout shape is painted in the selected theme");
+            if (data.footer) {
+                const first = footerInk();
+                verify(first.stop.active && first.next.active && !first.back.active,
+                    "The first step exposes two active actions and a disabled Back glyph");
+                next(2, tourSteps().length);
+                settleCard();
+                const second = footerInk(), failures = [];
+                verify(second.back.active && second.stop.active && second.next.active,
+                    "The second step exposes the same Back glyph as an enabled action");
+                compare(first.back.ink.length, second.back.ink.length,
+                    "The same glyph parts are compared before and after Back becomes enabled");
+                for (let index = 0; index < first.back.ink.length; ++index)
+                    verify(first.back.ink[index].ratio > 1 && first.back.ink[index].ratio < second.back.ink[index].ratio,
+                        "The disabled Back glyph is visible and visibly quieter than its enabled state");
+                for (const [index, footer] of [first, second].entries())
+                    for (const [action, sample] of Object.entries(footer))
+                        if (sample.active)
+                            for (const ink of sample.ink)
+                                if (ink.ratio < 4.5)
+                                    failures.push(Object.assign({step: index + 1, action}, ink));
+                verify(failures.length === 0, "The active callout footer glyphs retain 4.5:1 contrast: " + JSON.stringify(failures));
+                return;
+            }
             const title = one(panel, "tutorial.title");
             const visible = Render.texts(panel.contentItem).filter(item => Ui.rendered(item));
             verify(visible.includes(title), "The contrast check includes the actual rendered title");
             const footerLabels = new Set();
-            for (const action of ["stop", "back", "next"]) {
-                const button = one(panel, "tutorial." + action);
-                const labels = Render.descendants(button).filter(item => visible.includes(item));
-                verify(labels.length > 0, "The contrast check includes the glyph of each footer button");
-                labels.forEach(label => footerLabels.add(label));
-            }
-            const labels = visible.filter(label => footerLabels.has(label) === Boolean(data.footer));
+            for (const action of ["stop", "back", "next"])
+                for (const label of Render.texts(one(panel, "tutorial." + action)))
+                    footerLabels.add(label);
             const headerFailures = [], failures = [];
-            // Collect every low-contrast label so a known heading cannot hide a second fault.
-            for (const label of labels) {
-                const opacity = label.opacity;
-                label.opacity = 0;
-                verify(waitForRendering(app.contentItem), "The text contrast observer captures the composited background");
-                const image = grabImage(app.contentItem), point = label.mapToItem(app.contentItem, label.width / 2, label.height / 2);
-                const scale = image.width / app.contentItem.width;
-                const background = image.pixel(Math.floor(point.x * scale), Math.floor(point.y * scale));
-                label.opacity = opacity;
-                let effective = label.color.a;
-                for (let parent = label; parent; parent = parent.parent)
-                    effective *= parent.opacity;
-                const ink = Qt.rgba(label.color.r * effective + background.r * (1 - effective), label.color.g * effective + background.g * (1 - effective), label.color.b * effective + background.b * (1 - effective), 1);
-                const a = relativeLuminance(ink), b = relativeLuminance(background);
-                const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-                if (ratio >= 4.5)
-                    continue;
-                if (data.footer)
-                    failures.push([label.text, String(ink), String(background)]);
-                else if (label.parent === title.parent)
-                    headerFailures.push([label.objectName, label.text, String(ink), String(background)]);
-                else
-                    failures.push({text: label.text, ink: String(ink), background: String(background), ratio});
-            }
-            if (data.footer) {
-                verify(failures.length === 0, "The callout footer glyphs retain 4.5:1 contrast: " + JSON.stringify(failures.sort()));
-                return;
+            for (const label of visible.filter(item => !footerLabels.has(item))) {
+                const ink = calloutInk(label);
+                if (ink.ratio < 4.5) {
+                    const sample = Object.assign({object: label.objectName, text: label.text}, ink);
+                    (label.parent === title.parent ? headerFailures : failures).push(sample);
+                }
             }
             verify(failures.length === 0, "The rest of the callout retains 4.5:1 contrast: " + JSON.stringify(failures));
-            verify(headerFailures.length === 0, "The callout header retains 4.5:1 contrast: " + JSON.stringify(headerFailures.sort()));
+            verify(headerFailures.length === 0, "The callout header retains 4.5:1 contrast: " + JSON.stringify(headerFailures));
         } finally {
             Style.Colors.theme = saved;
         }
