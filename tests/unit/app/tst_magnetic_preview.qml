@@ -2226,9 +2226,14 @@ TestCase {
             const option = list.itemAtIndex(index);
             const choice = Ui.compactClickPoint(test, option);
             mouseClick(option, choice.x, choice.y);
-            tryCompare(ion, "currentText", "none", 3000, "The compact Ion list applies the clicked choice");
-            const moment = findChild(table.itemAtIndex(0), "atomSiteMoment.mx.0");
-            verify(moment && moment.item === null, "The clicked choice removes the moment from the same row");
+            tryVerify(() => {
+                const currentTable = findChild(Ui.page(appWindow), "atomSiteMoments.list");
+                const row = currentTable?.itemAtIndex(0);
+                if (!row) return false;
+                const selector = findChild(row, "atomSiteMoment.ion.0");
+                const moment = findChild(row, "atomSiteMoment.mx.0");
+                return selector?.currentText === "none" && moment && moment.item === null;
+            }, 3000, "The clicked Ion choice shows none and removes the moment from the same cobalt row");
         });
     }
 }

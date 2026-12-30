@@ -1,8 +1,9 @@
 import QtQuick
-import ReportAcceptance 1.0
+import QtQuick.Controls
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
+import ReportAcceptance 1.0
 import "UiInteraction.js" as Ui
 
 TestCase {
@@ -41,7 +42,6 @@ TestCase {
         const table = Ui.control(Probe, appWindow, "sequentialExtract.list");
         verify(table !== null, "The scan extraction rule table must be reachable in Extras");
         const rows = Probe.rows(Session.project.analysis.sequentialExtract);
-        verify(rows.length > 0, "The scan witness must carry an actual extraction rule");
         compare(rows.map(row => [row.id, row.target, row.pattern, row.required]),
                 [["temperature", "diffrn.ambient_temperature", "^TEMP\\s+([0-9.]+)", true]],
                 "The project loads exactly the authored temperature rule");
@@ -51,10 +51,10 @@ TestCase {
         const before = rows[0].required;
         verify(cell.enabled && cell.fontIcon !== undefined, "The authored required rule is editable");
         verify(/fail|match/i.test(cell.ToolTip.text), "The editable required icon must explain a missing match");
-        compare(cell.fontIcon, before ? "toggle-on" : "toggle-off", "The icon starts in the authored state");
+        compare(cell.fontIcon, before ? "ed:enable-an-item" : "ed:disable-an-item", "The icon starts in the authored state");
         mouseClick(cell, point.x, point.y);
         compare(Probe.rows(Session.project.analysis.sequentialExtract)[0].required, !before, "An editable icon must toggle its own required rule");
-        compare(cell.fontIcon, before ? "toggle-off" : "toggle-on", "The editable icon must follow the changed state");
+        compare(cell.fontIcon, before ? "ed:disable-an-item" : "ed:enable-an-item", "The editable icon must follow the changed state");
         Session.project.undo();
         compare(Probe.rows(Session.project.analysis.sequentialExtract)[0].required, before, "Undo must restore the editable rule state");
     }

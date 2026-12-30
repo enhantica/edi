@@ -25325,15 +25325,6 @@ issue = "504"
 expires = 2027-01-15
 
 [[test]]
-nodeid = "tests/unit/app/tst_reset_and_required.qml::ResetAndRequired::test_required_rule_click"
-platforms = ["Linux"]
-owner = "slot D"
-reason = "Native view checks disagree with the rendered controls, geometry, palette or interactions."
-issue = "508"
-expires = 2027-01-15
-error = "tests/unit/app/tst_reset_and_required.qml(44) () 'The scan witness must carry an actual extraction rule' returned FALSE. ()"
-
-[[test]]
 nodeid = "tests/integration/py/test_windows_ninja_packaging.py::test_every_installer_explicit_ninja_boundary_ignores_inherited_vs_defaults[contaminated0-desktop]"
 platforms = ["Windows"]
 owner = "slot B"

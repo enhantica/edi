@@ -116,13 +116,15 @@ TestCase {
         const project = Session.project;
         tryCompare(project, "calculating", false, 10000, "The width witness settles before Fit");
         page("experiment");
-        Ui.waitForWorkflowPage(test, app);
-        Ui.expandGroup(test, Probe, app, "group.peak_profile");
+        const timeLeft = Ui.readinessDeadline(test, 5000, "the Experiment page, Peak profile and its width fields");
+        Ui.waitForWorkflowPage(test, app, null, timeLeft);
+        Ui.expandGroup(test, Probe, app, "group.peak_profile", false, timeLeft);
         const field = name => {
             const id = "instrument_profile." + name;
             let control;
             tryVerify(() => (control = Ui.control(Probe, app, id)) && Ui.rendered(control),
-                      5000, "The instrument profile renders " + name);
+                      timeLeft(5000), "The instrument profile renders " + name);
+            timeLeft();
             return control;
         };
         return {folder, project, u: field(names[0]), w: field(names[1])};
@@ -633,12 +635,7 @@ TestCase {
                 if (parent.moving === true || isPolishScheduled(parent)) return false;
             return at !== null;
         }, 5000, "The scrolled control and its containing layouts settle at an exposed pointer target");
-        let delay = 0;
-        for (let parent = item.parent; parent; parent = parent.parent) {
-            if (typeof parent.pressDelay === "number")
-                delay = Math.max(delay, parent.pressDelay + 1);
-        }
-        mouseClick(target, at.x, at.y, Qt.LeftButton, Qt.NoModifier, delay);
+        mouseClick(target, at.x, at.y, Qt.LeftButton, Qt.NoModifier, Ui.pressDelayFor(item));
     }
 
     function rowAt(table, index) {
@@ -797,14 +794,14 @@ TestCase {
         verify(scale && scale.visible && scale.enabled, "The Le Bail phase still displays its held scale value");
         verify(!scale.item.fittable, "The Le Bail scale is ineligible for fitting");
         verify(/Le Bail|profile match|intensit/i.test(String(scale.item.fitReason)), "The disabled Free control names intensity extraction in its reason");
+        const timeLeft = Ui.readinessDeadline(test, 4000, "the compact Le Bail scale and its popup");
         Ui.scrollIntoView(scale);
-        const point = Ui.pointerAfterFrame(test, app, scale);
-        let delay = 0;
-        for (let parent = scale.parent; parent; parent = parent.parent)
-            if (typeof parent.pressDelay === "number")
-                delay = Math.max(delay, parent.pressDelay + 1);
-        mouseClick(scale, point.x, point.y, Qt.LeftButton, Qt.NoModifier, delay);
-        const popup = Ui.openedParameterPopup(test, scale);
+        verify(waitForPolish(app, timeLeft(2000)), "The compact sidebar lays out its sticky heading after scrolling");
+        // Entering the scrolled range can pin the heading. Reposition against its new limits.
+        Ui.scrollIntoView(scale);
+        const point = Ui.pointerAfterFrame(test, app, scale, null, timeLeft);
+        mouseClick(scale, point.x, point.y, Qt.LeftButton, Qt.NoModifier, Ui.pressDelayFor(scale));
+        const popup = Ui.openedParameterPopup(test, scale, timeLeft);
         const toggle = Ui.parameterPopupItem(test, scale, popup, "free");
         verify(toggle && !toggle.enabled, "The real Le Bail scale Free checkbox is disabled");
         keyClick(Qt.Key_Escape);
