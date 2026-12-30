@@ -1421,23 +1421,32 @@ ScanResultFiles scan_result_files(const std::string& folder) {
     return files;
 }
 
-std::string archived_scan_folder(const Project& project) {
+std::string archived_scan_folder(const Project& project, const std::vector<std::string>& members) {
     const std::string& folder = link_folder(project);
     const std::string& declared = project.sequential_fit.data_dir;
     if (folder.empty() || declared.empty()) return {};
+    const std::lock_guard lock(made().mutex);
+    const auto root = recorded_root(made().paths, fs::path(folder).lexically_normal());
+    std::map<std::string, std::string> none;
+    std::map<std::string, std::string>& known = root == made().paths.end() ? none : made().scan_folders[*root];
+    if (const auto found = known.find(declared); found != known.end()) return found->second;
     const std::string file = linked_data_file(folder, declared);
     std::error_code error;
     const fs::path real = fs::weakly_canonical(file, error);
     std::string name = (real.lexically_relative(fs::weakly_canonical(folder, error)) / "").generic_string();
     if (name == "./") name.clear();
-    const bool there = fs::is_directory(file, error);
-    const std::lock_guard lock(made().mutex);
-    const auto root = recorded_root(made().paths, fs::path(folder).lexically_normal());
-    if (root == made().paths.end()) return name;
-    std::map<std::string, std::string>& known = made().scan_folders[*root];
-    if (there) known[declared] = name;
-    const auto found = known.find(declared);
-    return found == known.end() ? name : found->second;
+    if (!fs::is_directory(file, error)) return name;
+    std::string seen = "/";  // the last member's folder; members of one folder follow each other
+    for (const std::string& member : members) {
+        const std::string in = member.substr(0, member.rfind('/') + 1);
+        if (in == seen) continue;
+        seen = in;
+        if (!fs::equivalent(fs::path(folder) / fs::path(in), file, error)) continue;
+        name = in;
+        break;
+    }
+    known[declared] = name;
+    return name;
 }
 
 std::string unpack_project_to_open(const std::string& path, const WarningSink& on_warning) {
@@ -1484,13 +1493,14 @@ std::string keep_working_folder(Project& project, const std::string& folder) {
         remove_archive_directory(folder);
     }
     note_scan_results(kept);
-    (void)archived_scan_folder(project);
+    (void)archived_scan_folder(project, {});  // the archive was written from this disk
     return kept;
 }
 
 void note_scan_results(const std::string& folder, const std::vector<std::string>& lost) {
     std::vector<std::string> names = lost;
-    for (const auto& [name, time] : scan_result_files(folder)) names.push_back(name);
+    for (const auto& [name, time] : scan_result_files(folder))
+        if (std::ranges::find(names, name) == names.end()) names.push_back(name);
     const std::lock_guard lock(made().mutex);
     const auto root = recorded_root(made().paths, fs::path(folder).lexically_normal());
     if (root != made().paths.end()) made().results[*root] = std::move(names);

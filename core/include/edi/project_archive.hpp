@@ -99,8 +99,9 @@ void note_scan_results(const std::string& folder, const std::vector<std::string>
 std::vector<std::string> lost_scan_results(const std::string& folder);
 
 /// The scan's folder relative to the project's, spelled as on the disk and in the archive (`Scans/` where the project
-/// declares `scans` on Windows or Mac), empty for the project's own. Known from an earlier call once the folder is gone.
-std::string archived_scan_folder(const Project& project);
+/// declares `scans` on Windows or Mac), empty for the project's own. Taken from the archive's `members`, or from the disk,
+/// at the first call that finds the folder, and the same from then on, whatever the folder is later.
+std::string archived_scan_folder(const Project& project, const std::vector<std::string>& members);
 
 /// The files of the project in the archive at `path`, relative to the project, read from the archive's list alone. None
 /// when it cannot be read.
