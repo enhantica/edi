@@ -3212,8 +3212,10 @@ void FitViewModel::showOutcome(const edi::FitReport& report, const edi::FitResul
     const QString outcome_text = handed_back    ? handed_back_text(*report.sequence, owner_.registry_->items())
                                  : not_physical ? outcome_word(outcome)
                                                 : status_text(shown_status(report.status, result.stopping_rule));
-    // A sequence's before is its own start, which it reported once; its result's pre-fit is its last stage's.
-    const double before = report.sequence && std::isfinite(chi_before_) ? chi_before_ : result.pre_fit.reduced_chi_square;
+    // A sequence's before is its own start, which it reported once; its result's pre-fit is its last stage's, never shown as
+    // the start, even where that is not known.
+    const double before = !report.sequence ? result.pre_fit.reduced_chi_square
+                          : std::isfinite(chi_before_) ? chi_before_ : report.sequence->reduced_chi_square_start;
     setProgress(steps, QStringLiteral("%1 → %2").arg(chi(before), chi(result.reduced_chi_square)),
                 outcome_text, outcome);
     if (owner_.retired_) return;

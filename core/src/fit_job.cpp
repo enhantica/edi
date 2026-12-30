@@ -559,7 +559,7 @@ struct FitJob::State {
             // An unexpected error is not the user's to read: the dialog says what happened, the report keeps it.
             report.refusal = sequence.reason.starts_with("internal_error:")
                                  ? "Auto fit could not finish; the project is unchanged"
-                                 : sequence.reason.empty() ? sequence.status : sequence.reason;
+                                 : fit_sequence_refusal(sequence);
         } else if (adopt(self, outcome)) {
             report.result = sequence.result;
             report.status = FitStatus::DONE;

@@ -341,9 +341,7 @@ class FitViewModel : public QObject {
     QString stagedRefusal() const {
         const auto* report = job_ ? job_->sequence_report() : nullptr;
         if (!report || report->status != "refused") return {};
-        QString said = QString::fromStdString(report->reason);
-        for (const auto& warning : report->scale_warnings) said += QLatin1Char('\n') + QString::fromStdString(warning);
-        return said;
+        return QString::fromStdString(edi::fit_sequence_refusal(*report));
     }
     // Nothing of it is left to run, its closing fits included; and it ended stopped, which adopts nothing.
     bool stagedSequenceFinished() const noexcept { return job_ && job_->sequence_finished(); }
