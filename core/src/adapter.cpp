@@ -20110,6 +20110,7 @@ bool refresh_background_estimates(Project& project, std::vector<std::pair<std::s
     const BuiltExperiments banks = calculation_banks(project.experiments);
     crysta::Project engine(to_crysta_structures(project), experiment_list(banks));
     fill_crysta_relations(project, engine);
+    fill_crysta_sequential(project.sequential_fit, engine.sequential_fit);  // its Shared names
     std::vector<std::pair<std::size_t, std::string>> engine_reasons;
     crysta::refresh_background_estimates(engine, reasons != nullptr ? &engine_reasons : nullptr);
     if (reasons != nullptr) {
