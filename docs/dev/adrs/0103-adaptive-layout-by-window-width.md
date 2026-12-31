@@ -59,6 +59,8 @@ built from it was accepted on 2026-11-21.
    window. Where that is not enough, with a larger font or the window buttons of macOS, the gaps shrink further, evenly,
    then the page icons, down to the size of the buttons' icons; nothing leaves the window and nothing overlaps. In the
    smallest window a button's press area is at least 24 px wide, which WCAG 2.2 asks for (2.5.8), and as high as the bar.
+   On Windows it begins below the strip of the window's own buttons, which lies over the top of the bar and keeps its
+   presses: at the usual sizes the strip is 31 px of the bar's 77 and 46 px are left.
    The line under the current page stays under its icon while the window changes, and slides when the page changes (the
    owner, 2026-12-31).
 

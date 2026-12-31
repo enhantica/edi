@@ -179,6 +179,61 @@ TestCase {
         compare(AppSizes.bar.pageIcon, EaStyle.Sizes.largeIconPixelSize);
     }
 
+    // On Windows the strip of the window's own buttons lies over the top of the bar: the buttons take the press below it,
+    // and what is drawn stays where it was.
+    function test_the_window_buttons_keep_their_strip_data() {
+        return [
+            {
+                tag: "as it is",
+                font: 14,
+                strip: 31,
+                left: 46
+            },
+            {
+                tag: "font scale 1.25",
+                font: 18,
+                strip: 31,
+                left: 68
+            },
+            {
+                tag: "a strip nearly as high as the bar",
+                font: 14,
+                strip: 70,
+                left: 24
+            }
+        ];
+    }
+    function test_the_window_buttons_keep_their_strip(data) {
+        restart(data.font);
+        resize(360);
+        const buttons = leftButtons.concat(rightButtons).map(named);
+        const places = () => buttons.map(button => [button.contentItem.mapToItem(null, 0, button.contentItem.height / 2).y, button.background.mapToItem(null, 0, 0).y, button.background.height]);
+        tryVerify(() => buttons.every(button => button.height === window.appBar.height && button.mapToItem(window.appBar, 0, 0).y === 0));
+        const before = places();
+        window.windowButtonsStrip = data.strip;
+        for (const row of window.appBar.children)
+            waitForItemPolished(row);
+        const top = window.appBar.height - data.left;
+        for (const button of buttons) {
+            tryVerify(() => Math.abs(button.mapToItem(window.appBar, 0, 0).y - top) < 0.6, 1000, `${button.objectName}: ${button.mapToItem(window.appBar, 0, 0).y} for ${top}`);
+            compare(button.height, data.left);
+            verify(button.width >= 24);
+        }
+        places().forEach((place, index) => place.forEach((value, part) => verify(Math.abs(value - before[index][part]) < 0.1, `${buttons[index].objectName}: ${place} for ${before[index]}`)));
+        // A press just below the strip is the button's, one in the strip is not.
+        const button = named("appBar.button.preferences");
+        for (const [y, taken] of [[top + 2, true], [top - 2, false]]) {
+            const at = button.mapFromItem(window.appBar, 0, y);
+            mousePress(button, button.width / 2, at.y);
+            compare(button.pressed, taken, String(y));
+            mouseMove(button, -100, at.y);
+            mouseRelease(button, -100, at.y);
+        }
+        // With room the buttons are as always.
+        resize(640);
+        tryCompare(button, "height", EaStyle.Sizes.toolButtonHeight);
+    }
+
     // Each icon keeps to its place while the window grows: one of its edges, or its middle.
     function test_the_app_bar_never_jumps() {
         resize(360);
