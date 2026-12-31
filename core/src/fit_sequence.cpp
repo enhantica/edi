@@ -728,9 +728,18 @@ std::set<const Parameter*> in_constraints(const Project& project, bool on = fals
     return named;
 }
 
-// Whether a dataset gives this phase an extinction: its intensities are then not in proportion to |F|^2.
-bool has_extinction(const Project& project, const std::string& phase) {
+// Why the engine refused a fit, without what the fit's own entry sets before it: the report says that the fit could not run.
+std::string refused_by_engine(const std::exception& error) {
+    constexpr std::string_view entry = "edi fit failed: ";
+    std::string_view said = error.what();
+    while (said.starts_with(entry)) said.remove_prefix(entry.size());
+    return "engine_refusal: " + std::string(said);
+}
+
+// Whether a dataset, or the named one, gives this phase an extinction: its intensities are then not in proportion to |F|^2.
+bool has_extinction(const Project& project, const std::string& phase, const std::string& named = {}) {
     return std::ranges::any_of(project.experiments, [&](const auto& bank) {
+        if (!named.empty() && bank->name.value() != named) return false;
         if (!detail::takes_structure(project, *bank, phase)) return false;
         if (bank->extinction.type && *bank->extinction.type != "none") return true;
         return std::ranges::any_of(bank->linked_structures, [&](const auto& link) {
@@ -801,15 +810,16 @@ std::vector<MagneticScale> magnetic_scales(const Project& project) {
     return scales;
 }
 
-// Sets the relation of one such scale. An alias either scale has is used, and new names are free of every id of the project.
-std::string tie_magnetic_scale(Project& project, const MagneticScale& scale) {
-    using namespace assistant::detail;
-    std::vector<NativeAliasInput> aliases;
+// Sets the relations of such scales and settles them once. An alias a scale has is used, and new names are free of every id
+// of the project. The rows are added here and not by the relation edit of the user: that writes and reads the whole project
+// to check the amplitudes of the magnetic modes, which no scale changes.
+std::vector<std::string> relate_magnetic_scales(Project& project, const std::vector<MagneticScale*>& scales) {
     const auto entries = parameter_entries(project);
+    std::map<const Parameter*, std::string> names;
+    for (const auto& slot : named_slots(project)) names.emplace(slot.parameter, slot.unique_name);
     const auto taken = [&](const std::string& id) {
         const auto same = [&](const auto& row) { return row->id.value() == id; };
-        return std::ranges::any_of(project.aliases, same) || std::ranges::any_of(project.constraints, same) ||
-               std::ranges::any_of(aliases, [&](const auto& row) { return row.id == id; });
+        return std::ranges::any_of(project.aliases, same) || std::ranges::any_of(project.constraints, same);
     };
     const auto free_id = [&](std::string base) {
         // The letters a constraint can name.
@@ -819,25 +829,35 @@ std::string tie_magnetic_scale(Project& project, const MagneticScale& scale) {
         return id;
     };
     const auto entry_of = [&](const std::string& path) -> const ParameterEntry& { return *std::ranges::find(entries, path, &ParameterEntry::path); };
-    const ActiveView view(project);
-    const auto alias_of = [&](const ParameterEntry& entry) {
+    const auto alias_of = [&](const MagneticScale& scale, const ParameterEntry& entry) {
+        const ActiveView view(project);
         const auto row = std::ranges::find_if(project.aliases, [&](const auto& item) { return view.resolve(item->parameter_unique_name.value()) == entry.parameter; });
         if (row != project.aliases.end()) return std::string((*row)->id.value());
-        aliases.push_back({free_id("scale_" + scale.bank + "_" + entry.row_label), entry.path});
-        return aliases.back().id;
+        ParameterAlias alias;
+        alias.id = free_id("scale_" + scale.bank + "_" + entry.row_label);
+        alias.parameter_unique_name = names.at(entry.parameter);
+        std::string id(alias.id.value());
+        project.aliases.push_back(std::move(alias));
+        return id;
     };
-    const auto &leads = entry_of(scale.leader_path), &own = entry_of(scale.path);
-    const std::string leader = alias_of(leads), follower = alias_of(own);
-    std::string expression = follower;
-    expression.append(" = ").append(leader).append(" * ").append(detail::relation_number(scale.factor));
-    const bool named = std::ranges::any_of(project.constraints, [&](const auto& row) { return row->id.value() == follower; });
-    prepare_relation_append(project, aliases, {{named ? free_id(follower) : follower, expression, true}})();
+    std::vector<std::string> expressions;
+    for (const auto* scale : scales) {
+        const std::string leader = alias_of(*scale, entry_of(scale->leader_path)), follower = alias_of(*scale, entry_of(scale->path));
+        ParameterConstraint constraint;
+        constraint.expression = expressions.emplace_back(follower + " = " + leader + " * " + detail::relation_number(scale->factor));
+        const bool named = std::ranges::any_of(project.constraints, [&](const auto& row) { return row->id.value() == follower; });
+        constraint.id = named ? free_id(follower) : follower;
+        project.constraints.push_back(std::move(constraint));
+    }
     complete_relations(project);
-    own.parameter->free = false;
-    // What it had was of a scale fitted by itself.
-    const auto su = leads.parameter->uncertainty.get().number();
-    own.parameter->uncertainty = su ? Uncertainty::known(*su * scale.factor) : Uncertainty::none();
-    return expression;
+    for (const auto* scale : scales) {
+        auto& own = *entry_of(scale->path).parameter;
+        own.free = false;
+        // What it had was of a scale fitted by itself.
+        const auto su = entry_of(scale->leader_path).parameter->uncertainty.get().number();
+        own.uncertainty = su ? Uncertainty::known(*su * scale->factor) : Uncertainty::none();
+    }
+    return expressions;
 }
 
 FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& options,
@@ -3222,6 +3242,7 @@ struct FitSequenceRun::State : KeptResult {
     std::unique_ptr<Project> opened;         // the project without them, where there are any
     std::vector<BankMetric> opened_banks;    // and how it agrees with each dataset, by which each of them was judged
     std::vector<detail::PhaseCurves> curves;  // the patterns with the relations set so far
+    std::set<std::string> calculated;        // the datasets whose last calculation describes the project as it is
     bool first_kept = false;  // the fit of everything selected is the result, so no group runs
     // The stage's tried list before any tie, and the directions its attempts so far freed as their own
     // parameters: a retry may make the other member of a mixed site the independent one.
@@ -3924,6 +3945,14 @@ FitSequenceRun::State::State(Project& project, const FitSequenceOptions& given)
     report.experiments = bank_names;
     starts = values_of(*accepted);  // the report's Start column: the values before the sequence
     origin = std::make_unique<Project>(*accepted);
+    // A background estimated above, for one, makes the calculation the project came with an earlier one.
+    if (std::ranges::any_of(magnetic, &MagneticScale::follows))
+        for (const auto& given : project.experiments) {
+            const auto same = std::ranges::find_if(origin->experiments, [&](const auto& item) { return item->name.value() == given->name.value(); });
+            if (same != origin->experiments.end() && given->computed_current() &&
+                detail::calculation_values(project.structures, *given) == detail::calculation_values(origin->structures, **same))
+                calculated.insert(given->name.value());
+        }
 
     // cppcheck-suppress passedByValue ; a coroutine keeps its own copy: a reference would outlive the caller's text
     finish = [this](std::string given_status, std::string given_reason) -> Part<FitSequenceReport> {
@@ -4428,7 +4457,7 @@ Part<std::string> FitSequenceRun::State::fit_scales(Project& scales, FitSequence
             row.fits.back().rwp.reset();
         }
     } catch (const std::exception& error) {
-        failure = std::string("engine_refusal: ") + error.what();
+        failure = refused_by_engine(error);
         row.fits.push_back({.kind = "first"});
     }
     if (!failure.empty()) row.fits.back().kind = "scales";
@@ -4777,7 +4806,7 @@ Part<FitSequenceRun::State::GroupFit> FitSequenceRun::State::fit_group(GroupAsk 
                     note_trial(outcome.name, fitted, *candidate);
                 }
             } catch (const std::exception& error) {
-                failure = std::string("engine_refusal: ") + error.what();
+                failure = refused_by_engine(error);
                 outcome.fits.push_back({.kind = kind, .reason = failure, .held = outcome.retry_removed});
             }
         }
@@ -6116,34 +6145,71 @@ std::string FitSequenceRun::State::check_ties(const std::vector<MagneticScale*>&
         return banks;
     };
     if (opened_banks.empty()) {
-        // One calculation serves every relation. It has each scale at the value of its relation, as one of 0 has no curve.
         const auto asked = [&](const MagneticScale& scale) { return scale.follows() && starts.at(scale.leader_path) > 0; };
+        // Each scale at the value of its relation, as one of 0 has no curve.
         Project all(*origin);
         for (const auto& entry : parameter_entries(all))
             if (const auto scale = std::ranges::find(magnetic, entry.path, &MagneticScale::path); entry.parameter && scale != magnetic.end() && asked(*scale))
                 entry.parameter->value = set(*scale);
-        curves = detail::phase_curves(all, bank_names);
-        for (const auto& scale : magnetic)
-            if (asked(scale)) move(curves, scale, 1.0);
+        // A scale only multiplies the curve of its phase, so the last calculation serves every relation where it is current.
+        const auto stored = [&](const std::string& name) -> std::optional<detail::PhaseCurves> {
+            if (!calculated.contains(name)) return std::nullopt;
+            const auto bank = std::ranges::find_if(origin->experiments, [&](const auto& item) { return item->name.value() == name; });
+            auto kept = detail::stored_phase_curves(**bank);
+            for (const auto& scale : magnetic) {
+                if (!kept || scale.bank != name || !asked(scale)) continue;
+                if (const double start = starts.at(scale.path); start != 0) {
+                    const auto curve = kept->phases.find(scale.phase);
+                    if (curve == kept->phases.end()) return std::nullopt;
+                    for (auto& value : curve->second) value *= set(scale) / start;
+                } else {
+                    auto alone = detail::phase_curves(all, name, scale.phase);
+                    if (!alone || alone->rows != kept->rows || !alone->phases.contains(scale.phase)) return std::nullopt;
+                    kept->phases[scale.phase] = std::move(alone->phases.find(scale.phase)->second);
+                }
+            }
+            return kept;
+        };
+        for (const auto& name : bank_names) {
+            if (cancelled()) return "cancelled";
+            auto bank = stored(name);
+            if (!bank) {
+                bank = detail::phase_curves(all, name);
+                if (!bank) continue;
+                std::vector<detail::PhaseCurves> one{std::move(*bank)};
+                for (const auto& scale : magnetic)
+                    if (asked(scale)) move(one, scale, 1.0);
+                bank = std::move(one.front());
+            }
+            curves.push_back(std::move(*bank));
+        }
         opened_banks = agreement(curves);
     }
     auto trial = curves;
     for (const auto* scale : scales) move(trial, *scale, -1.0);
     if (moved) {
-        // With other moments the phase has another curve: it takes the place of the one above.
+        // With other moments the phase has another curve: it takes the place of the one above. Without an extinction it is
+        // the one the phase had, as its scale and its |F|^2 change against each other.
         const auto& phase = scales.front()->phase;
-        std::vector<std::string> banks;
-        for (const auto* scale : scales) banks.push_back(scale->bank);
-        auto fresh = detail::phase_curves(*moved, banks);
         for (auto& bank : trial) {
-            if (!contains(banks, bank.bank)) continue;
-            const auto found = std::ranges::find(fresh, bank.bank, &detail::PhaseCurves::bank);
+            const auto scale = std::ranges::find(scales, bank.bank, &MagneticScale::bank);
+            if (scale == scales.end()) continue;
             const auto old = bank.phases.find(phase);
-            if (found == fresh.end() || old == bank.phases.end() || !found->phases.contains(phase) || found->residual.size() != bank.residual.size()) {
+            if (old == bank.phases.end()) {
                 bank.residual.clear();  // nothing to compare
                 continue;
             }
-            auto& curve = found->phases.find(phase)->second;
+            std::vector<double> curve = old->second;
+            if (has_extinction(*moved, phase, bank.bank)) {
+                if (cancelled()) return "cancelled";
+                auto fresh = detail::phase_curves(*moved, bank.bank, phase);
+                if (!fresh || fresh->rows != bank.rows || !fresh->phases.contains(phase)) {
+                    bank.residual.clear();
+                    continue;
+                }
+                curve = std::move(fresh->phases.find(phase)->second);
+            } else
+                for (auto& value : curve) value *= starts.at((*scale)->path) / set(**scale);
             for (std::size_t i = 0; i < bank.residual.size(); ++i) bank.residual[i] += old->second[i] - curve[i];
             old->second = std::move(curve);
         }
@@ -6173,7 +6239,7 @@ void FitSequenceRun::State::tie(const std::vector<MagneticScale*>& scales, const
     std::unique_ptr<Project> together;
     bool shared = false;  // other datasets see these moments too
     try {
-        for (const auto* scale : scales) relations.push_back(tie_magnetic_scale(*related, *scale));
+        relations = relate_magnetic_scales(*related, scales);
         // The moments go with the scale where every dataset that sees them changes it alike.
         const auto now = values_of(*related);
         const auto change = [&](const auto* scale) { return now.at(scale->path) / starts.at(scale->path); };
@@ -6204,7 +6270,9 @@ void FitSequenceRun::State::tie(const std::vector<MagneticScale*>& scales, const
         }
         return;
     }
-    if (const auto failed = same_pattern ? std::string() : check_ties(scales, moved ? related.get() : nullptr); !failed.empty()) {
+    const auto failed = same_pattern ? std::string() : check_ties(scales, moved ? related.get() : nullptr);
+    if (cancelled()) return;
+    if (!failed.empty()) {
         // Each dataset for itself then, with the moments as they are.
         if (scales.size() > 1) {
             for (auto* scale : scales) tie({scale}, planned);

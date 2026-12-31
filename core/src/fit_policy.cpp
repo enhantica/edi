@@ -869,35 +869,46 @@ BankMetric PhaseCurves::agreement() const {
     return {bank, residual.size(), rwp_of(sum, weight), sum};
 }
 
-std::vector<PhaseCurves> phase_curves(const Project& project, const std::vector<std::string>& names) {
-    std::vector<PhaseCurves> found;
+std::optional<PhaseCurves> stored_phase_curves(const BraggPdExperiment& experiment) {
+    if (!experiment.data) return std::nullopt;
+    const PdDataBase& data = *experiment.data;
+    const auto& residual = data.residual.values();
+    const auto& order = data.component_order.values();
+    const auto& net = data.component_intensities_net.values();
+    const std::vector<double>&observed = data.intensity_meas.get(), &su = data.intensity_meas_su.get();
+    if (residual.empty() || observed.size() != residual.size() || su.size() != residual.size() || net.size() != residual.size() * order.size()) return std::nullopt;
+    PhaseCurves curves{.bank = experiment.name.value(), .rows = {}, .residual = {}, .observed = {}, .phases = {}};
+    for (std::size_t row = 0; row < residual.size(); ++row) {
+        if (!std::isfinite(residual[row]) || !(su[row] > 0)) continue;  // left out of the fit
+        curves.rows.push_back(row);
+        curves.residual.push_back(residual[row] / su[row]);
+        curves.observed.push_back(observed[row] / su[row]);
+    }
+    for (std::size_t phase = 0; phase < order.size(); ++phase) {
+        auto& curve = curves.phases[order[phase]];
+        curve.reserve(curves.rows.size());
+        for (const auto row : curves.rows) curve.push_back(net[row * order.size() + phase] / su[row]);
+    }
+    return curves;
+}
+
+std::optional<PhaseCurves> phase_curves(const Project& project, const std::string& name, const std::string& only) {
     for (std::size_t at = 0; at < project.experiments.size(); ++at) {
-        if (std::ranges::find(names, project.experiments[at]->name.value()) == names.end()) continue;
+        if (project.experiments[at]->name.value() != name) continue;
         try {
             One one(project, at);
             one.copy.constraints.assign({});  // the values are set; the caller moves none a constraint names
             one.copy.aliases.assign({});
+            if (!only.empty())
+                for (const auto& link : one.copy.experiment().linked_structures)
+                    if (linked_name(project, *link) != only) link->enabled = false;
             one.copy.calculate(DueEstimates::Defer);
-            if (!one.copy.experiment().data) continue;
-            const PdDataBase& data = *one.copy.experiment().data;
-            const auto& residual = data.residual.values();
-            const auto& order = data.component_order.values();
-            const auto& net = data.component_intensities_net.values();
-            const std::vector<double>&observed = data.intensity_meas.get(), &su = data.intensity_meas_su.get();
-            if (observed.size() != residual.size() || su.size() != residual.size() || net.size() != residual.size() * order.size()) continue;
-            PhaseCurves curves{.bank = project.experiments[at]->name.value(), .residual = {}, .observed = {}, .phases = {}};
-            for (std::size_t row = 0; row < residual.size(); ++row) {
-                if (!std::isfinite(residual[row]) || !(su[row] > 0)) continue;  // left out of the fit
-                curves.residual.push_back(residual[row] / su[row]);
-                curves.observed.push_back(observed[row] / su[row]);
-                for (std::size_t phase = 0; phase < order.size(); ++phase)
-                    curves.phases[order[phase]].push_back(net[row * order.size() + phase] / su[row]);
-            }
-            found.push_back(std::move(curves));
-        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): it is missing from the list
+            return stored_phase_curves(one.copy.experiment());
+        } catch (const std::exception&) {
+            return std::nullopt;
         }
     }
-    return found;
+    return std::nullopt;
 }
 
 // edi ADR-0081: the independent mode without a scan. Each experiment fits alone, as a single fit of a copy holding it

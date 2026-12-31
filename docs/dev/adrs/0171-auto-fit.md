@@ -48,8 +48,9 @@ squares, χ²ᵣ is χ² / (N − P).
    tie, and one with extinction, is checked before the first fit, with the moments as the tie leaves them: the scale
    follows if χ² after setting the tie is no more than 2 % higher in any dataset, else it stays. Compared is χ² of each
    dataset, calculated with all ties so far, with that of the project as opened, beside 10⁻⁹ per point for rounding.
-   One calculation of each pattern serves all ties, as a phase's curve goes with its scale; a phase with an extinction
-   whose moments start at 1/√k needs one more, with those moments. If the tie of a phase in several datasets fails,
+   The last calculation of each pattern serves all ties, or a new one where it is not current, as a phase's curve goes
+   with its scale. A phase with an extinction whose moments start at 1/√k is calculated alone for that pattern, with
+   those moments, and so is one whose scale is 0. If the tie of a phase in several datasets fails,
    each dataset is asked by itself with the moments as they are, and the result names each that stays and why. The list
    of a shown run calculates no pattern: it says this before the click, and the box is clear either way. The scale on
    an X-ray pattern is not tied. User ties, on or off, go first: a scale or a moment such a constraint names, by any

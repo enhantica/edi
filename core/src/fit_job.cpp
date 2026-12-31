@@ -876,13 +876,23 @@ FitSequenceCallbacks sequence_callbacks(const Self& self, const work::CancelToke
     return callbacks;
 }
 
+// The snapshot a sequence runs on. Its patterns are those of the live project's last calculation, so what is current there
+// is current in it, and the run need not calculate it again.
+std::shared_ptr<WorkSnapshot> sequence_snapshot(const Project& live) {
+    auto snapshot = std::make_shared<WorkSnapshot>(snapshot_for_work(live));
+    std::vector<bool> current;
+    for (const auto& experiment : live.experiments) current.push_back(experiment->computed_current());
+    if (std::ranges::find(current, true) != current.end()) mark_calculation_current(snapshot->project, current, {});
+    return snapshot;
+}
+
 }  // namespace
 
 bool FitJob::start_sequence(FitSequenceOptions options, std::function<void(const FitSequenceStageOutcome&)> stage) {
     if (state_->ticket != 0 || state_->steps || fits_a_scan(state_->live)) {
         return false;
     }
-    auto snapshot = std::make_shared<WorkSnapshot>(snapshot_for_work(state_->live));
+    auto snapshot = sequence_snapshot(state_->live);
     auto inputs = std::make_shared<FitInputs>(inputs_of(state_->live));
     const CoresBudget budget = cores_budget_for_mode(fit_kind(snapshot->project));
     state_->solver_clock.reset();
@@ -971,7 +981,7 @@ const FitSequencePlan* FitJob::begin_sequence(FitSequenceOptions options) {
         return nullptr;
     }
     State::Steps steps;
-    steps.snapshot = std::make_shared<WorkSnapshot>(snapshot_for_work(state_->live));
+    steps.snapshot = sequence_snapshot(state_->live);
     steps.start = std::make_shared<const Project>(steps.snapshot->project);
     steps.inputs = std::make_shared<FitInputs>(inputs_of(state_->live));
     steps.run = std::make_shared<FitSequenceRun>(steps.snapshot->project, options);
