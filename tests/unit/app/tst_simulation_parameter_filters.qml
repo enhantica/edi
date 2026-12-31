@@ -120,8 +120,10 @@ TestCase {
         const cell = Probe.rows(table.sourceModel);
         verify(cell.length > 0 && cell.length < structural.length && cell.every(row => /^cell\./.test(row.parameter.uid)), "The Cell category narrows the actual structure parameter rows");
         typeName("length");
-        const named = Probe.rows(table.sourceModel);
-        verify(named.length > 0 && named.length < cell.length && named.every(row => /length/i.test(row.parameter.name)), "Typed name filtering narrows Cell rows to length parameters");
+        tryVerify(() => {
+            const named = Probe.rows(table.sourceModel);
+            return named.length > 0 && named.length < cell.length && named.every(row => /length/i.test(row.parameter.name));
+        }, 1000, "The typed name query publishes only the matching Cell length rows");
         Ui.click(test, Probe, appWindow, "parameters.clearFilters");
         compare(Probe.rows(table.sourceModel).map(row => row.parameter.uid).sort(), inventory.map(row => row.parameter.uid).sort(), "Clear restores the actual full parameter inventory with and without measurements");
     }

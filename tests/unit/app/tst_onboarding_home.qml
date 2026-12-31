@@ -115,6 +115,19 @@ TestCase {
             fail("Home feedback routing never invokes a network transport");
         };
     }
+    function test_about_feedback_stays_in_app() {
+        stubFeedback();
+        click(button("About " + ApplicationInfo.name));
+        const about = openedHomePopup("about");
+        verify(!Probe.objectsWithProperty(about.contentItem, "text").some(item => item.visible &&
+                    typeof item.clicked === "function" && /feedback/i.test(item.text)),
+               "About leaves feedback to the Home action as required by ADR-0063");
+        keyClick(Qt.Key_Escape);
+        tryCompare(about, "visible", false, 2000, "About closes before Home accepts another press");
+        click(button("Help and feedback"));
+        openedHomePopup("feedback.form");
+        compare(OnboardingProbe.urls().length, 0, "About and Home feedback stay in the app");
+    }
     function test_feedback_opens_one_form_with_default_attachment() {
         stubFeedback();
         click(button("Help and feedback"));

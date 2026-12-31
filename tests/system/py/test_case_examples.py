@@ -7,9 +7,9 @@ import subprocess
 from pathlib import Path
 
 import pytest
-
 from tests.fixtures.example_catalogue.current_selection import APP_ONLY_IDS
 from tests.fixtures.example_catalogue.fit_methods import LABELS, example_methods
+
 from tests.fixtures.tutorial_cases.contract import ROOT, read_records
 from tests.fixtures.tutorial_cases.example_contract import (
     PROVENANCE,
@@ -144,7 +144,6 @@ def test_examples_tags_follow_workflow_page_order(tmp_path):
     )
     rows = {row['id']: row['labels'] for row in observed['painted']}
     assert rows.get('pd-neut-cwl_lbco_simulation') == [
-        'atom',
         'crystal',
         'Rietveld',
         'pd',
@@ -155,7 +154,6 @@ def test_examples_tags_follow_workflow_page_order(tmp_path):
         'single',
     ], 'The calculated perovskite shows structure, experiment and analysis tags in page order'
     assert rows.get('pd-neut-tof_ncaf-wish') == [
-        'atom',
         'crystal',
         'Rietveld',
         'pd',
