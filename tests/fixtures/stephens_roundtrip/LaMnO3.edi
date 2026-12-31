@@ -1,0 +1,31 @@
+# The released 26.20 LaMnO3 model, with the structural inputs held fixed.
+data_LaMnO3
+
+_space_group.name_h_m "P b n m"
+_space_group.coord_system_code cab
+_space_group.it_number 62
+
+_cell.length_a 5.536492
+_cell.length_b 5.747116
+_cell.length_c 7.692631
+_cell.angle_alpha 90
+_cell.angle_beta 90
+_cell.angle_gamma 90
+
+loop_
+_atom_site.id
+_atom_site.type_symbol
+_atom_site.fract_x
+_atom_site.fract_y
+_atom_site.fract_z
+_atom_site.wyckoff_letter
+_atom_site.multiplicity
+_atom_site.occupancy
+_atom_site.adp_iso
+_atom_site.adp_type
+La La -0.0077 0.04912 0.25 c 4 1 0.33691 Biso
+Mn Mn 0.5 0 0 b 4 1 0.19811 Biso
+O1 O 0.07428 0.48722 0.25 c 4 1 0.49241 Biso
+O2 O 0.72563 0.30655 0.03845 d 8 1 0.41641 Biso
+
+_edi.schema_version 4

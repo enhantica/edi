@@ -2188,6 +2188,7 @@ UNMEASURED:expected-product-red	tests/integration/cpp/test_magnetic_k_consumers.
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_magnetic_k_consumers.cpp::The published coupled magnetic mode names both arms
 0.055	tests/integration/cpp/test_magnetic_legacy_editor.cpp::Regression pin preserves type I native and FullProf editor paths
 0.023	tests/integration/cpp/test_magnetic_legacy_editor.cpp::Regression pin preserves type III native and FullProf editor paths
+1.227	tests/integration/cpp/test_measured_fit_roundtrip.cpp::A simulated bank leaves the measured Stephens fit intact through Save
 UNMEASURED:not-produced-by-this-run	tests/integration/cpp/test_mode_parent_lifecycle.cpp::A selected reference without its last basis is diagnosed on every text route
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/integration/cpp/test_mode_parent_lifecycle.cpp::Clearing a displacive family preserves the fitted magnetic sibling
 UNMEASURED:local-host-above-quiet-measurement-limit	tests/integration/cpp/test_mode_parent_lifecycle.cpp::Clearing and restoring one mode family preserves a fitted sibling history

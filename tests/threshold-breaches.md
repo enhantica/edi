@@ -40,9 +40,9 @@ then meets the 5 s bound. The runtimes were measured serially by
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `unit/py` | 117 | 0.1 s | **0** | — | 1.170 s | 0 |
 | `unit/cpp` | 45 | 0.1 s | **1** | — | 0.341 s | 0 |
-| `integration` | 103 | 1.0 s | **163** | — | 21.630 s | 0 |
+| `integration` | 103 | 1.0 s | **164** | — | 21.630 s | 0 |
 | `system` | 77 | 5.0 s | **87** | — | 135.570 s | 0 |
-| **total** | **342** | | **251** | | | **0** |
+| **total** | **342** | | **252** | | | **0** |
 
 Measured-count columns retain the dated corpus above; listed breach counts include
 the exact-archive exception below.
@@ -57,7 +57,7 @@ the exact-archive exception below.
 
 - none
 
-### `integration` — bound 1.0 s, 2 breach(es)
+### `integration` — bound 1.0 s, 3 breach(es)
 
 - 21.630 s — `tests/integration/app/test_online_copy_choice.py::test_linked_scan_read_ahead_and_priority[213-progress]`
   - Focused Linux Qt replay with pytest `--durations=0`. The case opens the production
@@ -65,6 +65,10 @@ the exact-archive exception below.
 
 - 1.518 s — `tests/integration/py/test_e04_t5_calculator_save.py::test_e04_t5_writer_emits_calculator_on_each_experiment`
   - Recorded in `tests/per-pr-runtimes.tsv`.
+
+- 1.227 s — `tests/integration/cpp/test_measured_fit_roundtrip.cpp::A simulated bank leaves the measured Stephens fit intact through Save`
+  - Median of three focused Linux runs with the repaired release core and the current measured points.
+    The case fits and reopens two project copies to exercise the mixed-experiment save path.
 
 ### `system` — bound 5.0 s, 6 breach(es)
 
