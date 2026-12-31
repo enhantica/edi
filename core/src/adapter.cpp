@@ -17800,6 +17800,10 @@ crysta::FitResultBase pooled_engine_result(const Project& model, const FitResult
 }
 }  // namespace
 
+std::string results_problem_text(const std::string& problem) {
+    return problem == crysta::kScanResultsKept ? problem : "The results table was not replaced: " + problem;
+}
+
 std::string detail::write_independent_record(const Project& project, const FitResultBase& outcome) {
     if (record_root(project).empty() || WithoutFitRecord::active()) return {};
     // The fit stands: files that cannot be written are a warning.
@@ -18135,7 +18139,6 @@ detail::PresentAgreement detail::present_agreement(const Project& alone) {
     const crysta::ProfileFactors& own = quality.experiments.front();
     out.n_points = own.n_points;
     out.chi_square = finite_factor(own.chi_square);
-    if (own.n_points > 0) out.rp = finite_factor(own.rp);
     // With no parameter fitted, rexp² is the number of points over the sum of w·yobs².
     if (own.rexp > 0.0) out.observation_weight = static_cast<double>(own.n_points) / (own.rexp * own.rexp);
     return out;
