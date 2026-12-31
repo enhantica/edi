@@ -4201,6 +4201,11 @@ void read_microstructure(const Block& block, BraggPdExperiment& experiment,
                 const auto change = detail::coefficient_unit_change(category, item->label.value());
                 value.value = change(value.value);
                 value.uncertainty = in_present_unit(value.uncertainty, change);
+                if (value.value != 0.0) {
+                    // The exact product counts as given, so a save writes all its digits (edi ADR-0152 point 7).
+                    value.given = detail::coefficient_text_in_present_unit(category, item->label.value(), value.given);
+                    value.value = to_double(value.given, where);
+                }
             }
             read_into(item->value, value, where);
             rows.push_back(std::move(item));
