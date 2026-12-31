@@ -186,7 +186,7 @@ def test_release_application_behavior(tmp_path, file, suite, case):
     run_release_case(tmp_path, file, suite, qt_selector(case))
 
 
-def run_release_case(tmp_path, file, suite, case, *, limit=120):
+def release_case_invocation(tmp_path, file, suite, case):
     runner = Path(os.environ.get('EDI_APP_TEST_RUNNER', ROOT / 'build/app/app/edi_app_tests'))
     assert runner.is_file(), 'The current production Qt acceptance runner must be available'
     environment = {
@@ -198,15 +198,21 @@ def run_release_case(tmp_path, file, suite, case, *, limit=120):
         'XDG_CONFIG_HOME': str(tmp_path / 'config'),
     }
     environment.pop('EDI_ONLINE_SOURCES', None)
+    command = [
+        str(runner),
+        '-input',
+        str(Path(__file__).with_name(f'tst_{file}.qml')),
+        '-o',
+        '-,txt',
+        f'{suite}::{case}',
+    ]
+    return command, environment
+
+
+def run_release_case(tmp_path, file, suite, case, *, limit=120):
+    command, environment = release_case_invocation(tmp_path, file, suite, case)
     result = subprocess.run(
-        [
-            str(runner),
-            '-input',
-            str(Path(__file__).with_name(f'tst_{file}.qml')),
-            '-o',
-            '-,txt',
-            f'{suite}::{case}',
-        ],
+        command,
         env=environment,
         cwd=ROOT,
         capture_output=True,

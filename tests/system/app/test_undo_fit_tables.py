@@ -30,7 +30,12 @@ def fit_project(tmp_path):
 
 
 @pytest.mark.parametrize(
-    'case', ['undo_first_fit_removes_both_tables', 'two_fits_restore_their_own_tables']
+    'case',
+    [
+        'undo_first_fit_removes_both_tables',
+        'two_fits_restore_their_own_tables',
+        'saved_fit_undo_only_retires_tables_on_save',
+    ],
 )
 def test_history_restores_the_actual_fit_tables(tmp_path, case):
     fit_project(tmp_path)

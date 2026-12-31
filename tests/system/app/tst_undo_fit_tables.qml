@@ -4,6 +4,7 @@ import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
+import "../../unit/app/SaveOutcome.js" as SaveOutcome
 
 TestCase {
     id: test
@@ -63,6 +64,17 @@ TestCase {
                   "Undo actually restores the intended model before checking the tables");
     }
 
+    function save(project, message) {
+        // The fit writes its tables before its finishing callback returns.
+        let nextTurn = false;
+        Qt.callLater(() => { nextTurn = true; });
+        tryVerify(() => nextTurn && !project.calculating && project.undoBlocked === "", 10000,
+                  "The live project is ready for an ordinary Save");
+        SaveOutcome.verifySave(test, Session, () => Session.save(), message);
+        tryVerify(() => !project.modified && project.undoBlocked === "", 15000,
+                  "Save has finished before checking the files on disk");
+    }
+
     function test_undo_first_fit_removes_both_tables() {
         const project = open();
         const start = value();
@@ -88,14 +100,43 @@ TestCase {
         tryVerify(() => !project.calculating && value() === secondValue, 10000,
                   "Redo restores the second measured cell");
         compare(resultBytes(), second, "Redo restores both exact tables of the second accepted fit");
-        verify(Session.save(), "Ordinary Save writes the redone project");
-        tryVerify(() => !project.modified && project.undoBlocked === "", 15000, "Save finishes on the redone project");
+        save(project, "Ordinary Save writes the redone project");
         compare(resultBytes(), second, "Save keeps the redone fit's exact tables");
         Session.closeProject();
         open();
         verify(Session.project.fit.results.count > 0 && Math.abs(value() - secondValue) < 1e-5,
                "The saved model reopens with the second fit and its saved cell");
         compare(resultBytes(), second, "Reopening keeps the redone fit's exact tables");
+    }
+
+    function test_saved_fit_undo_only_retires_tables_on_save() {
+        let project = open();
+        const start = value();
+        fit();
+        save(project, "The measured fit is saved before testing the reopened project");
+        const saved = resultBytes();
+        const fitted = value();
+        verify(saved.every(Boolean) && fitted !== start, "The saved project owns both outputs of a real fit");
+
+        Session.closeProject();
+        project = open();
+        verify(project.fit.results.count > 0, "Opening the saved project restores its saved fit");
+        goBack(project, start);
+        compare(project.fit.results.count, 0, "The live fit has been undone");
+        Session.closeProject();
+        tryVerify(() => Session.project === null, 10000, "The undone project closes without a Save");
+        compare(resultBytes(), saved, "Closing without Save keeps the saved project's exact fit tables");
+
+        project = open();
+        verify(project.fit.results.count > 0 && Math.abs(value() - fitted) < 1e-5,
+               "The saved project also keeps the fitted model after closing without Save");
+        goBack(project, start);
+        save(project, "Save writes the reopened project after Undo removed its fit");
+        compare(resultBytes(), [null, null], "Saving the project without a fit removes its saved fit tables");
+        Session.closeProject();
+        project = open();
+        compare(project.fit.results.count, 0, "The project now reopens without a fitted state");
+        compare(resultBytes(), [null, null], "Reopening never brings back the retired saved fit tables");
     }
 
     function test_undo_with_unwritable_tables() {
