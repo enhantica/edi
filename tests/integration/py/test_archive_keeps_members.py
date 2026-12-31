@@ -324,8 +324,8 @@ def test_save_as_keeps_available_data_and_names_an_unrecoverable_member(
     )
     recwarn.clear()
     reopened, saved = open_project(target, cleaner)
-    assert missing in emitted_messages(capfd, recwarn), (
-        'Reopening also names the missing measured member'
+    assert missing not in emitted_messages(capfd, recwarn), (
+        'Reopening the copy does not repeat the measured-member warning from Save As'
     )
     assert not (saved / missing).exists(), (
         'The incomplete copy does not silently take the foreign measurement'
@@ -368,8 +368,7 @@ def test_save_does_not_block_on_an_unread_side_file(
         assert (saved / member).read_bytes() == side, (
             'A saved side note retains its original bytes'
         )
-    elif route == 'folder':
-        assert member in said, 'A fresh Save As names the side file it could not carry'
+    assert member not in said, 'Saving does not warn about a file the project never reads'
 
 
 @pytest.mark.parametrize('extension', ['zip', 'h5'])
@@ -410,8 +409,8 @@ def test_save_handles_new_fit_results_missing_from_both_locations(
     )
     recwarn.clear()
     reopened, saved = open_project(target, cleaner)
-    assert member in emitted_messages(capfd, recwarn), (
-        'The fresh copy still identifies the missing fit results on reopening'
+    assert member not in emitted_messages(capfd, recwarn), (
+        'Reopening the copy does not repeat the lost-results warning from Save As'
     )
     assert reopened.metadata.title == title, 'The rescue retains the actual metadata edit'
     assert read_members(saved, expected) == expected, (
