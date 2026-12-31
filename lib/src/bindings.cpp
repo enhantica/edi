@@ -2079,6 +2079,21 @@ static void add_experiment_checked(edi::views::ExperimentsView& view, const std:
     });
 }
 
+// A loaded structure replaces the one of its name (R15). Two files can name their blocks alike, so
+// a different one that goes is told.
+static void add_loaded_structure_told(edi::views::StructuresView& view,
+                                      std::shared_ptr<edi::Structure> item) {
+    const std::string key = view.key_of(*item);
+    const std::ptrdiff_t at = view.find_first(key);
+    const bool differs =
+        at >= 0 && !edi::same_structure_content(*view.vec()[static_cast<std::size_t>(at)], *item);
+    view.set_item(key, std::move(item));
+    if (differs)
+        warn_text("the project held another structure named '" + key +
+                  "', and the loaded one replaced it. To keep both, give one of them another name "
+                  "first");
+}
+
 // Experiments read from a file or a text, and their membership rows, added as one change: a name the project holds is
 // refused, so no experiment is lost to an import, and the change is proven on a copy of the project first.
 static void add_loaded_checked(edi::views::ExperimentsView& view, const std::vector<edi::BraggPdExperiment>& loaded,
@@ -2289,8 +2304,7 @@ static void def_collection_views(nb::module_& m) {
             nb::object built =
                 nb::module_::import_("edi").attr("StructureFactory").attr("from_cif_str")(cif_str);
             auto item = nb::cast<std::shared_ptr<edi::Structure>>(built);
-            const std::string key = self.key_of(*item);
-            self.set_item(key, std::move(item));
+            add_loaded_structure_told(self, std::move(item));
         },
         "cif_str"_a,
         "Create a structure from CIF content and add it (upstream Structures.add_from_cif_str).");
@@ -2300,8 +2314,7 @@ static void def_collection_views(nb::module_& m) {
             nb::object built =
                 nb::module_::import_("edi").attr("StructureFactory").attr("from_cif_path")(cif_path);
             auto item = nb::cast<std::shared_ptr<edi::Structure>>(built);
-            const std::string key = self.key_of(*item);
-            self.set_item(key, std::move(item));
+            add_loaded_structure_told(self, std::move(item));
         },
         "cif_path"_a,
         "Create a structure from a CIF file and add it (upstream Structures.add_from_cif_path).");
@@ -2311,8 +2324,7 @@ static void def_collection_views(nb::module_& m) {
             nb::object built =
                 nb::module_::import_("edi").attr("StructureFactory").attr("from_cif_path")(edi_path);
             auto item = nb::cast<std::shared_ptr<edi::Structure>>(built);
-            const std::string key = self.key_of(*item);
-            self.set_item(key, std::move(item));
+            add_loaded_structure_told(self, std::move(item));
         },
         "edi_path"_a,
         "Create a structure from an .edi file and add it (upstream Structures.add_from_edi_path).");

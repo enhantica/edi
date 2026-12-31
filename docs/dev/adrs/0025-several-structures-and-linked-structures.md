@@ -28,7 +28,8 @@ core, its files, its Python library and its app.
    (`<structure>.<path>`), and a phase's scale is `linked_structures[<id>].scale`. Sites with the same id in
    different structures stay apart.
 3. **Python.** `project.structures` and `project.experiments` are keyed collections (keys, names, item by name or
-   position, `len`, `in`, iteration). `experiment.linked_structures` is the keyed loop, with `create` and `remove`.
+   position, `len`, `in`, iteration). A structure loaded from a file replaces the one of its name, as `add` does,
+   and a warning says so when the two differ. `experiment.linked_structures` is the keyed loop, with `create` and `remove`.
 4. **App.**
    - The Structure, Experiment and Analysis pages pick their block with the shared `BlockSelector`: each entry
      reads `name · file`, and two square buttons with up and down arrows step to the previous or next block,
