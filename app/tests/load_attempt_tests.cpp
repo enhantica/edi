@@ -350,7 +350,8 @@ void leave_fit(edi::Project& project) {
     project.fit_result.success = true;
     project.fit_result.exit_reason = "done";
     edi::ExperimentBase& fitted = *project.experiments.front();
-    fitted.fit_n_data_points = 3000;
+    fitted.fit_n_data_points = static_cast<int>(
+        std::ranges::count_if(edi::point_exclusions(fitted), [](const edi::PointExclusion& row) { return !row.out(); }));
     fitted.fit_prof_r_factor = 0.041;
     fitted.fit_prof_wr_factor = 0.052;
     fitted.fit_prof_wr_expected = 0.047;
@@ -870,6 +871,7 @@ private:
         return {numberWidth, cell->width() - cell->property("leftPadding").toReal() - reserve};
     }
 
+private slots:
     // The parameters that the symmetry of smallDisplacements' structure ties or fixes, written out here from the sites of
     // I a -3: Y1 on a twofold axis (x, 0, 1/4), Y2 on a threefold one (1/4, 1/4, 1/4), O1 in a general position.
     static bool tiedBySymmetry(const ParameterItem& item) {
